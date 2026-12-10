@@ -1,9 +1,8 @@
-"""The automatic opacity of a 3D plot is the overdraw rule (design-091-auto-opacity.md), not 1.
+"""The automatic opacity of a 3D plot is 1 (the operator's decision), though the overdraw rule (design-091-auto-opacity.md) gives 2D plots less.
 
 The 200-cell fixture is too sparse for the shipped level to make anything translucent, so the rule's level is made small
-(as test_auto_point_area.py steepens the size curve). A new 3D Cell Plot (z on an obs column, no opacity named) draws its
-points at the rule's value for the 3D size and the area the data box covers; where the browser cannot blend by depth the
-scene says so and the opacity is 1. A link that names an opacity keeps it. Needs Playwright with Chromium; skipped
+(as test_auto_point_area.py steepens the size curve) and the 2D rule is then well under 1; a new 3D Cell Plot (z on an obs
+column, no opacity named) still draws at 1. A link that names an opacity keeps it. Needs Playwright with Chromium; skipped
 otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import pytest
@@ -31,7 +30,8 @@ LOAD = """async () => {
     const opacities = [...new Set(traces.map(t => t.marker.opacity))];
     const fallback = !!status && status.mode === 'legacy' && !['off', 'no-oit-objects', null, undefined].includes(status.reason);
     const want = m.autoPointStyle(n, { ...m.pointStyleBase(), opaque3D: fallback }, true, area).opacity;
-    return {n, opacities, fallback, want, rect: fl && fl._size ? fl._size.w * fl._size.h : null, area,
+    const rule2D = m.autoPointStyle(n, m.pointStyleBase(), false, area).opacity;
+    return {n, opacities, fallback, want, rule2D, rect: fl && fl._size ? fl._size.w * fl._size.h : null, area,
             ratio: fl && fl.scene ? fl.scene.aspectratio : null, mode: status && status.mode};
   };
 }"""
@@ -68,24 +68,14 @@ def _markers(page, condition="s.n > 0"):
     return page.evaluate("() => window.__s13.state()")
 
 
-def test_a_new_3d_plot_draws_the_rules_opacity_and_one_without_depth_blending(server):
+def test_a_new_3d_plot_draws_automatic_opacity_1_even_where_the_rule_would_make_it_translucent(server):
     def body(page):
         page.goto(_link(server, "umap", x=EMB("X_umap", "0"), y=EMB("X_umap", "1"), z=Z, equalAspect=False,
                           pointSize=ABSENT, pointOpacity=ABSENT))
-        m = _markers(page, "s.n > 0 && s.opacities.length === 1 && s.opacities[0] === s.want")
-        assert m["opacities"] == [m["want"]], m
-        if not m["fallback"]:
-            assert m["want"] < 1, m      # the small level makes the 200 cells translucent
-    _run_steep(server, body)
-
-
-def test_the_area_of_a_3d_plot_is_the_part_the_data_box_covers(server):
-    def body(page):
-        page.goto(_link(server, "umap", x=EMB("X_umap", "0"), y=EMB("X_umap", "1"), z=Z, equalAspect=True,
-                          pointSize=ABSENT, pointOpacity=ABSENT))
-        m = _markers(page, "s.n > 0 && s.ratio")
-        assert all(m["ratio"][k] > 0 for k in "xyz"), m     # the scene's aspect ratio can be read
-        assert 0 < m["area"] <= m["rect"], m
+        m = _markers(page, "s.n > 0")
+        # the level is made so small that the 2D rule would give this plot well under 1
+        assert m["rule2D"] < 1, m
+        assert m["opacities"] == [1], m
     _run_steep(server, body)
 
 

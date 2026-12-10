@@ -14,7 +14,6 @@
 
 import { applyAutoPointStyle, pointStyleBase } from './point-style.js';
 import { followBlendFallback } from './blend-fallback.js';
-import { coveredArea3D } from './covered-area-3d.js';
 import { notifySettle } from './settle-bus.js';
 import { coveredShare, coveredArea, extentsOf, fittedShare, predictedEqualShare } from './covered-area.js';
 
@@ -79,8 +78,7 @@ const FRACTIONS = new WeakMap();
 // (a 3D scene, an axis that is not linear: its range is not in data units)
 function viewArea(gd, source, w, h) {
   const fl = gd && gd._fullLayout;
-  if (fl && fl.scene) return coveredArea3D(w, h, fl.scene.aspectratio);
-  if (!fl || !fl.xaxis || !fl.yaxis || fl.xaxis.type !== 'linear' || fl.yaxis.type !== 'linear') return w * h;
+  if (!fl || fl.scene || !fl.xaxis || !fl.yaxis || fl.xaxis.type !== 'linear' || fl.yaxis.type !== 'linear') return w * h;
   const extents = extentsOf(source);
   return coveredArea(w, h, coveredShare(extents, fl.xaxis.range, fl.yaxis.range), fittedShare(extents, w, h));
 }
@@ -121,7 +119,6 @@ export function plotArea(gd, settings, source = gd) {
 export function prefitArea(gd, settings, w, h) {
   if (!(w > 0 && h > 0)) return NaN;
   const fl = gd._fullLayout;
-  if (fl && fl.scene) return coveredArea3D(w, h, fl.scene.aspectratio);
   const equal = !!(fl && fl.yaxis && fl.yaxis.scaleanchor) && !settings.viewport2D;
   const share = equal ? predictedEqualShare(extentsOf(gd), w, h) : null;
   if (share) return coveredArea(w, h, share);

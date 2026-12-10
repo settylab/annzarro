@@ -104,12 +104,11 @@ its own **Width** and **Height** ({doc}`export`) gets the automatic values for i
 area, so it looks as dense as the screen. In a 2D plot it also follows the zoom: once a zoom or
 pan has settled, the count is the points inside the view, so a close view of a dense
 region gets larger, more opaque points; Reset axes (or a double click) goes back to the
-value for every point drawn. In a 3D plot the automatic size follows the area as in 2D, and the automatic opacity follows the overdraw as in 2D, with the smaller 3D size and the
-part of the plot the data box covers; a value of 0.9 or more is drawn as 1, so a small 3D plot stays opaque, and it is not recomputed while you turn the plot.
+value for every point drawn. In a 3D plot the automatic size follows the area as in 2D, and the automatic opacity is always 1.
 Below 1, overlapping 3D points blend by depth: whichever point is nearer shows on top, however the points are ordered and from
 whichever side you look. Only when the browser lacks float render targets (or the memory for them) does the plot fall
 back to blending in drawing order, so that a far group can show over a near one after you rotate the plot; the status strip
-under the plot then says "Transparency in draw order" and why; the automatic opacity is 1 there. An opacity you choose is kept in 3D as well; its tooltip says the same.
+under the plot then says "Transparency in draw order" and why. An opacity you choose is kept in 3D as well; its tooltip says the same.
 A 3D plot of more than 1 million cells is drawn in large-plot mode ({doc}`subsets`): while you turn or zoom it, a thinned preview keeps it
 smooth (plots with translucent points do this from 1.5 million cells, opaque ones from 4 million; the plot says "Preview: every 4th cell"), and all cells
 and hover return when you stop. Colours of groups, the colour scale and its direction, the categorical palette, hidden legend entries, point size and the flips

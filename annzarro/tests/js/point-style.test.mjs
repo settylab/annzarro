@@ -127,28 +127,21 @@ test('automatic sizes are ones scattergl draws: whole steps of 100/255 px', () =
     assert.equal(settings.pointSize, 0.392);   // the curve's 0.27 raised to the smallest step
 });
 
-test('3D: automatic opacity is the overdraw rule with the 3D size (the bundled Plotly blends translucent scatter3d points by depth); 1 for few points, above the cap, and without depth blending', () => {
-    for (const n of [0, 200]) assert.equal(autoPointStyle(n, BASE, true).opacity, 1, `n=${n}`);
-    for (const n of [1e5, 1e6, 95.6e6]) {
-        const s3 = autoPointStyle(n, BASE, true);
-        assert.ok(s3.opacity < 1, `n=${n}`);
-        assert.equal(s3.opacity, autoOpacity({ n, size: s3.size, area: REF_AREA, is3D: true }), `n=${n}`);
-        // the 3D points are drawn smaller, so a plot is more opaque than the 2D one of the same count
-        assert.ok(s3.opacity >= autoPointStyle(n, BASE).opacity, `n=${n}`);
+test('3D: automatic opacity is 1 at every N, whatever the 2D base, the area, a size set or the flags (the operator decided translucent 3D is the user\'s choice)', () => {
+    for (const n of [0, 200, 1e5, 1e6, 95.6e6]) {
+        assert.equal(autoPointStyle(n, BASE, true).opacity, 1, `n=${n}`);
+        assert.equal(autoPointStyle(n, { size: 5, opacity: 0.6 }, true).opacity, 1, 'whatever the 2D base');
+        assert.equal(autoPointStyle(n, BASE, true, REF_AREA / 4, 6).opacity, 1, 'a size set, a small area');
+        assert.equal(autoPointStyle(n, { ...BASE, level: 2, max3D: 5e5 }, true).opacity, 1);
     }
-    // 1 above the translucency cap, and where the browser cannot blend by depth
-    assert.equal(autoPointStyle(1e6, { ...BASE, max3D: 5e5 }, true).opacity, 1);
-    assert.ok(autoPointStyle(1e6, { ...BASE, max3D: 5e6 }, true).opacity < 1);
-    assert.equal(autoPointStyle(1e6, { ...BASE, opaque3D: true }, true).opacity, 1);
-    assert.ok(autoPointStyle(1e6, { ...BASE, opaque3D: true }).opacity < 1, '2D never reads the flag');
-    // 2D -> 3D -> 2D on automatic opacity: the 2D value, then the 3D one, then the 2D value again
+    // 2D -> 3D -> 2D on automatic opacity: the 2D value, then 1, then the 2D value again
     const settings = { pointSize: 5, pointOpacity: 1, autoPointSize: true, autoPointOpacity: true, z: null };
     applyAutoPointStyle(settings, 1e6, BASE);
     const flat = settings.pointOpacity;
     assert.ok(flat < 1);
     settings.z = { type: 'obsm', key: 'X_umap', column: '2' };
     applyAutoPointStyle(settings, 1e6, BASE);
-    assert.equal(settings.pointOpacity, autoPointStyle(1e6, BASE, true).opacity);
+    assert.equal(settings.pointOpacity, 1);
     settings.z = null;
     applyAutoPointStyle(settings, 1e6, BASE);
     assert.equal(settings.pointOpacity, flat);
@@ -219,12 +212,10 @@ test('plot area: N points in k times the area draw as N/k points do; larger is l
         assert.ok(big.size > ref.size, `n=${n} bigger`);
         assert.ok(small.size < ref.size, `n=${n} smaller`);
     }
-    // 3D: the size follows the area, the opacity the rule for that size and area
+    // 3D: the size follows the area, the opacity stays 1
     assert.ok(autoPointStyle(1e6, BASE, true, REF_AREA * 4).size > autoPointStyle(1e6, BASE, true).size);
-    for (const k of [4, 1 / 4]) {
-        const s3 = autoPointStyle(1e6, BASE, true, REF_AREA * k);
-        assert.equal(s3.opacity, autoOpacity({ n: 1e6, size: s3.size, area: REF_AREA * k, is3D: true }));
-    }
+    assert.equal(autoPointStyle(1e6, BASE, true, REF_AREA * 4).opacity, 1);
+    assert.equal(autoPointStyle(1e6, BASE, true, REF_AREA / 4).opacity, 1);
 });
 
 test('plot area: the factor is held within 1/8 and 8; never above the base for few points', async () => {

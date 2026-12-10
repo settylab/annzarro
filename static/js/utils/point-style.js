@@ -100,11 +100,9 @@ export function areaCount(n, area) {
  * snapPointSize); both are at least one step (0.392 px). `manualSize`: a size
  * the user set; the opacity then follows it.
  *
- * 3D opacity is the same rule (scatter3d blends translucent points by depth)
- * with the 3D size and area, and 1 where depth blending is not wanted or not
- * there: above `base.max3D` points (Config LARGE_3D_TRANSLUCENT_MAX_POINTS, 0:
- * no cap) and where the browser cannot blend by depth (`base.opaque3D`, set
- * by noteBlendFallback).
+ * 3D opacity is always 1 (the operator's decision: translucent 3D is a choice the user makes, not an automatic value). The rule
+ * (auto-opacity.js) takes `is3D` and the 3D area (covered-area-3d.js) for the day that changes; `base.max3D` and `base.opaque3D` are inert
+ * until then.
  */
 export function autoPointStyle(n, base, is3D = false, area = REF_AREA, manualSize = undefined) {
   const nEff = areaCount(n, area);
@@ -115,7 +113,7 @@ export function autoPointStyle(n, base, is3D = false, area = REF_AREA, manualSiz
   const opaque = is3D && (base.opaque3D === true || (base.max3D > 0 && n > base.max3D));
   return {
     size: drawn,
-    opacity: opaque ? 1 : autoOpacity({
+    opacity: is3D || opaque ? 1 : autoOpacity({
       n, size: manualSize > 0 ? manualSize : drawn, area: area > 0 ? area : REF_AREA, is3D, base: base.opacity,
       level: base.level > 0 ? base.level : AUTO_OPACITY_LEVEL
     })
