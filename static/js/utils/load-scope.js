@@ -25,8 +25,10 @@
  *  6. `endLoad` comes after the load's last commit, in a `finally`.
  *  7. Controllers come from `newController()`, so that `abortAllLoads` reaches them.
  *
- * This module is a leaf: it imports nothing.
+ * This module imports only the leaf utils/settle-bus.js (a load that ends tells a waiting headless export).
  */
+
+import { notifySettle } from './settle-bus.js';
 
 const _loads = new WeakMap();        // host -> Map(kind -> AbortController)
 const _cancelled = new WeakSet();    // signals aborted by the Cancel button
@@ -167,6 +169,7 @@ function _partialCount(host) {
 
 /** The partial count of `host` may have changed: release whoever waits for it to reach 0. */
 function _changed(host) {
+    notifySettle();
     const waiting = _waiters.get(host);
     if (!waiting || _partialCount(host) > 0) return;
     _waiters.delete(host);

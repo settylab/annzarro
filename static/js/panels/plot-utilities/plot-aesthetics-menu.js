@@ -19,6 +19,7 @@ import {
   hasSessionStyle, setSessionStyle, clearSessionStyle, effectiveStyle, onSessionStyleChange, STYLE_TYPES, LOOK_TYPES
 } from '../../utils/session-style.js';
 import { exportCheck, guarded, refusalText, bindingLabel } from '../../utils/memory-guard-ui.js';
+import { panelImage, EXPORT_ADVICE } from '../../utils/panel-image.js';
 import { showPointStyle } from './panel-ui-update.js';
 import { registerPresets } from './aesthetics-kinds.js';
 import { mountPlotOptions } from './options-popover.js';
@@ -218,8 +219,6 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   
 
 export { exportOptions };
-
-const EXPORT_ADVICE = 'Export it as shown instead, close a plot, or show fewer cells.';
 
 /**
  * The memory guard of the Export buttons (the shared renderer draws them, options-popover.js). A full-resolution export
@@ -1171,23 +1170,20 @@ export async function exportPlot(plotContainer, format, settings, how = 'full') 
   }
   const panelId = getPanelId(plotContainer);
   const downloadButton = document.getElementById(how === 'shown' ? `download-shown-${format}-${panelId}` : `download-${format}-${panelId}`);
-  const opts = exportOptions(settings);
-  if (format === 'svg') opts.scale = 1;      // vector: no pixels to sharpen, and the size stays as set
   const filename = 'plot_' + new Date()
     .toISOString()
     .replace(/[:.]/g, '-');
 
-  // checked again at the click: the panels open may have changed since the menu was drawn
-  const check = how === 'full' ? exportCheck(plotContainer, opts) : null;
-  if (check && check.verdict === 'block') {
-    refuseInStatus(plotContainer, 'exported', check);
-    return;
-  }
   _exportInProgress = true;
   const done = markBusy(downloadButton, 'Preparing image\u2026');
   try {
-    await guarded(check, { panel: panelId, action: 'export', format }, () =>
-      exportImage(plotContainer, how, { format, ...opts, filename }));
+    // checked again at the click (the panels open may have changed since the menu was drawn); one rule with the headless export
+    const made = await panelImage(plotContainer, format, { options: exportOptions(settings), how, panel: panelId,
+      make: (opts) => exportImage(plotContainer, how, { format, ...opts, filename }) });
+    if (made.refused) {
+      refuseInStatus(plotContainer, 'exported', made.refused.check);
+      return;
+    }
     setStatusTag(plotContainer, 'export', null);
   } catch (err) {
     console.error('Error exporting plot:', err);
