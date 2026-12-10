@@ -190,6 +190,12 @@ RISKY_CONFIG = {
                                                            ("colour max 0.2", _menu_control(CP, "color-max", "fill", "0.2")),
                                                            ("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
                                                            ("centre at 0", _click(f"#center-colormap-{CP}"))]),
+    # f18's review of the first fix
+    "review-no-colour-then-axis-with-nan": ({"color": {"type": "none", "key": "", "column": ""}, "x": UMAP(0), "y": OBS("score")},
+                                           [("x obs pseudotime", _axis(CP, "x", OBS("pseudotime")))]),
+    "review-hover-column-then-mask-change": ({"hoverInfo": [{"type": "obs", "key": "cell_type"}], "color": OBS("pseudotime"), "x": UMAP(0), "y": UMAP(1)},
+                                             [("hide NaN", _menu_control(CP, "hide-nan", "toggle")), ("hide NaN", _menu_control(CP, "hide-nan", "toggle")),
+                                              ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
     "r5-outliers-clear-max-then-scale": ({"color": OBS("depth")}, [("colour max 1", _menu_control(CP, "color-max", "fill", "1")),
                                                                   ("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
                                                                   ("colour max cleared", _menu_control(CP, "color-max", "fill", "")), _SCALE("Reds"),

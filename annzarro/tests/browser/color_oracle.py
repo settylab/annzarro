@@ -98,6 +98,8 @@ def check(read, config, gene, subset=None):
             if bad:
                 out.append(f"{ax} wrong for {len(bad)}/{len(idx)} points of trace {tr['i']} {tr['name']!r}, e.g. {bad[:3]}")
         f = fields["color"]
+        if (config.get("color") or {}).get("type") in (None, "none") and tr["color"] is not None and tr["name"] != "Focused Cell":
+            out.append(f"no colour is drawn but trace {tr['i']} has per-point colour values (the colour became numbers with no scale)")
         if f is None:
             continue
         kind, truth = f
