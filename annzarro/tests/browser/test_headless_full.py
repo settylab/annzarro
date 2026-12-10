@@ -1,0 +1,158 @@
+"""A headless export never writes a thinned (preview) picture of a large plot.
+
+A large plot previews on its open (every k-th point, ``data-az-lod`` ``preview``) and a large 3D plot while it turns; the full picture
+follows when the level of detail settles. An export reads the plot's canvases and draws an off-screen clone, so it must never run
+in a preview. These tests hold that for the headless route (static/js/app/headless.js):
+
+1. ``status``/``settled`` do not call a plot final while it still shows its preview, and ``settled`` does not wait out the settle clock:
+   a run forces the full frame (the clock is set to ten minutes here, so a wait on it would fail by timeout).
+2. ``exportPanel`` taken straight from a preview (2D: the open; 3D: a turn) first draws the full picture, and the off-screen clone it
+   exports holds every point (the clone's point traces add up to the dataset's 200 cells) and is not itself in a preview.
+3. The export taken in the preview and the export taken after the full picture was confirmed are the same image.
+4. Data-level sampling is not a preview: a view of one part of the cells exports as designed, with its coverage notice in the image.
+
+The committed 200-cell fixture is served with ``large_plot_points`` 100 (every plot is large) and the level of detail's minimum
+lowered by the test, as test_gesture_lod.py and test_large_3d.py do.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
+"""
+import base64
+import json
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402,F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser import test_large_3d as large3d  # noqa: E402
+from annzarro.tests.browser.test_axis_title_restore import _start  # noqa: E402
+from annzarro.tests.browser.test_gesture_lod import GD, PID, STATE, COUNTERS, page, server  # noqa: E402,F401  (fixtures)
+from annzarro.tests.browser.test_gl_scene import DRAWN, _link  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+
+CELLS = 200          # the fixture's cells
+CLOCK = 600000       # the level of detail's settle clock: ten minutes, so only a forced full frame ends a preview in time
+
+SET_CLOCK = """async ([id, config]) => { const { Config } = await import('/static/js/config.js');
+    Object.assign(Config.DEFAULTS, config); await window.PanelManager.getPanel(id).refreshPlot(); }"""
+OPEN = "([doc, opts]) => window.annzarroHeadless.open(doc, opts)"
+SETTLED = "([ids, opts]) => window.annzarroHeadless.settled(ids, opts)"
+STATUS = "(ids) => window.annzarroHeadless.status(ids)"
+# every image the export draws off screen: the plot the page holds in the preview is the main one; the clone is what is exported
+CAPTURE = """([pid]) => { const P = Plotly; const orig = P.Snapshot.toSVG; window.__clones = [];
+    const main = document.querySelector(`.tile[data-tile-id="${pid}"] .js-plotly-plot`);
+    P.Snapshot.toSVG = function (gd, ...a) {
+      const scene = gd._fullLayout._plots && gd._fullLayout._plots.xy && gd._fullLayout._plots.xy._scene;
+      window.__clones.push({ isMain: gd === main, main: main.dataset.azLod,
+        points: gd.data.filter((t) => t.meta === 'az-points').reduce((s, t) => s + (t.x || []).length, 0),
+        lod: scene && scene.lod ? scene.lod.state : null });
+      return orig.call(this, gd, ...a);
+    }; window.__restoreSvg = () => { P.Snapshot.toSVG = orig; }; }"""
+EXPORT = "([id, opts]) => window.annzarroHeadless.exportPanel(id, opts)"
+
+
+def _doc(url, store, **view):
+    enc = url.split("#view=")[1]
+    shown = json.loads(base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4)))
+    shown.update(view)
+    return {"name": "headless full", "dataset": store, "view": shown}
+
+
+def _start_2d_preview(page, server, **view):
+    """The plot opened in its preview: the level of detail's clock is long, so the preview stays until something ends it."""
+    root, store = server
+    url = _link(root, store)
+    page.goto(url)
+    until(page, DRAWN, ["%s" % GD, True], timeout=60)
+    page.evaluate(SET_CLOCK, [PID, {"LOD_MIN_POINTS": 100, "LOD_BUDGET": 60, "LOD_SETTLE_MS": CLOCK}])
+    until(page, DRAWN, [GD, True], timeout=60)
+    assert page.evaluate(STATE, GD) == "preview", "the open previews: the test needs a preview to export from"
+    return _doc(url, store, **view)
+
+
+def test_status_does_not_call_a_plot_final_while_it_shows_its_preview(page, server):
+    _start_2d_preview(page, server)
+    got = page.evaluate(STATUS, [PID])
+    assert any(w["panel"] == PID and "all points" in w["why"] for w in got["waiting"]), got
+
+
+def test_settled_forces_the_full_frame_and_does_not_wait_for_the_settle_clock(page, server):
+    doc = _start_2d_preview(page, server)
+    assert page.evaluate(OPEN, [doc, {"dataset": doc["dataset"]}])["status"] == "success"
+    done = page.evaluate(SETTLED, [[PID], {"timeoutMs": 90000}])      # the clock is ten minutes: only a forced frame can end it
+    assert done["ok"] is True and done["panels"][PID]["state"] == "ready", done
+    c = page.evaluate(COUNTERS, GD)
+    assert c["state"] == "full" and c["shown"] == c["total"], c
+
+
+def test_an_export_taken_in_the_preview_holds_every_point_and_equals_the_one_after_it(page, server):
+    _start_2d_preview(page, server)
+    page.evaluate(CAPTURE, [PID])
+    first = page.evaluate(EXPORT, [PID, {"formats": ["png"]}])         # straight from the preview: no settled() first
+    assert first["png"].startswith("data:image/png;base64,"), first
+    seen = page.evaluate("() => window.__clones")
+    assert len(seen) == 1 and seen[0]["isMain"] is False, seen
+    assert seen[0]["main"] == "full", "the plot on the page drew its full picture before the export read it"
+    assert seen[0]["points"] == CELLS, "the exported clone holds every cell, not every 4th"
+    assert seen[0]["lod"] in (None, "off"), "and is not itself in a preview"
+    c = page.evaluate(COUNTERS, GD)
+    assert c["shown"] == c["total"], c
+    again = page.evaluate(EXPORT, [PID, {"formats": ["png"]}])         # after the full picture was confirmed
+    assert again["png"] == first["png"], "the same image: the preview made no difference"
+    page.evaluate("() => window.__restoreSvg()")
+
+
+def test_a_view_of_part_of_the_cells_exports_as_designed_with_its_coverage_notice(page, server):
+    root, store = server
+    url = _link(root, store)
+    doc = _doc(url, store, subset={"n": 50, "seed": 0})
+    page.goto(f"{root}/?dataset_path={store}")
+    page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
+    assert page.evaluate(OPEN, [doc, {"dataset": store}])["status"] == "success"
+    done = page.evaluate(SETTLED, [[PID], {"timeoutMs": 90000}])
+    assert done["ok"] is True and done["panels"][PID]["state"] == "ready", done
+    page.evaluate(CAPTURE, [PID])
+    got = page.evaluate(EXPORT, [PID, {"formats": ["svg"]}])
+    clone = page.evaluate("() => window.__clones")[0]
+    assert 0 < clone["points"] < CELLS, "a part of the cells is the plot as designed, not a preview"
+    assert "not in part 1 of 4" in got["svg"], "the coverage notice is in the image"
+    page.evaluate("() => window.__restoreSvg()")
+
+
+@pytest.fixture(scope="module")
+def server3d(tmp_path_factory):
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100)
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def _start_3d_turning(page, root):
+    url = large3d.link(root, large3d.CELL_TYPE)
+    page.goto(url)
+    until(page, large3d.DRAWN, large3d.GD, timeout=60)
+    page.evaluate(SET_CLOCK, [large3d.PID, {"LOD3D_MIN_POINTS": 100, "LOD3D_BUDGET": 60, "LOD_SETTLE_MS": CLOCK}])
+    until(page, large3d.DRAWN, large3d.GD, timeout=60)
+    page.evaluate(large3d.TURN, large3d.GD)      # turning it; with the clock at ten minutes the preview stays until something ends it
+    until(page, "(g) => document.querySelector(g).dataset.azLod === 'preview'", large3d.GD, timeout=30)
+    assert page.evaluate(STATE, large3d.GD) == "preview", "the plot is turning: the test needs a preview to export from"
+    return _doc(url, large3d.plot_mode.STORE)
+
+
+def test_a_3d_plot_that_is_turning_is_not_final_and_exports_every_point(page, server3d):
+    doc = _start_3d_turning(page, server3d)
+    got = page.evaluate(STATUS, [large3d.PID])
+    assert any(w["panel"] == large3d.PID and "all points" in w["why"] for w in got["waiting"]), got
+    page.evaluate(CAPTURE, [large3d.PID])
+    first = page.evaluate(EXPORT, [large3d.PID, {"formats": ["png"]}])
+    assert first["png"].startswith("data:image/png;base64,"), first
+    clone = page.evaluate("() => window.__clones")[0]
+    assert clone["isMain"] is False and clone["main"] == "full", clone
+    assert clone["points"] == CELLS, "every cell is in the exported 3D picture"
+    c = page.evaluate("(g) => { const l = document.querySelector(g).__azLod; return { shown: l.shown, total: l.total }; }", large3d.GD)
+    assert c["shown"] == c["total"], c
+    page.evaluate("() => window.__restoreSvg()")
+    assert doc["view"]
