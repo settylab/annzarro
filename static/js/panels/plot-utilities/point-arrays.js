@@ -12,7 +12,10 @@ export function pointAttr(trace, attr) {
   return attr === 'marker.color' ? (trace.marker && trace.marker.color) : trace[attr];
 }
 
-/** Whether a mask drops any point (null: none). The one rule for whether a drawn trace is cut: it always holds the points with no x, y or z. */
+/**
+ * Whether a mask drops any point (null: none). The rule for whether a drawn point trace is cut: it always holds the points with no x, y or z.
+ * Categorical colour is the exception (plot-make.js createPlot): its traces are written by name, so a point with no axis value stays in its trace.
+ */
 export function maskDrops(indexMask) {
   if (!indexMask) return false;
   for (let i = 0; i < indexMask.length; i++) if (!indexMask[i]) return true;

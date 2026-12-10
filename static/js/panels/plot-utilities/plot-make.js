@@ -3043,6 +3043,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
       loadCoverage = loadCoverage.withGap(GAP.FAILED,
         `only ${entities.length} ${unit} names are available for ${data.x.values.length} data points`,
         `${unit} names`, data.x.values.length - entities.length);
+      data[entityKey] = entities.concat(new Array(data.x.values.length - entities.length).fill(''));   // unnamed points keep their place
     }
   }
 
@@ -3064,7 +3065,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
   ), unit);
   
   // cut by the mask whenever it drops a point (one rule with the incremental update, point-arrays.js); the mask is noted once drawn, below
-  const filteredData = (maskDrops(indexMask) || data.tableFilterUnresolved) ? applyFilterMask(data, indexMask) : data;
+  const filteredData = ((data.colorType === 'categorical' ? (settings.hideNaN || settings.hideOutliers || filterStats.offHidden > 0) : maskDrops(indexMask)) || data.tableFilterUnresolved) ? applyFilterMask(data, indexMask) : data;
   noteMask(plotContainer, undefined);
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied
   plotContainer.__drawnUnresolved = !!data.tableFilterUnresolved;
