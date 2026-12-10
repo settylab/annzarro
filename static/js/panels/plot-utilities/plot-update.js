@@ -8,9 +8,6 @@ import {
   loadAxisData, 
   createFilterMask, 
   applyFilterMask, 
-  maskDrops,
-  misalignedReport,
-  maskSignature,
   updateTableEntities,
   panelLoadCoverage,
   withSubsetCoverage,
@@ -51,6 +48,7 @@ import { Config } from '../../config.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
+import { maskDrops, maskSignature, noteMask, drawnMask, misalignedReport } from './point-arrays.js';
 const FOCUS_RING = 'focused-ring';   // trace.meta of the ring of a cell outside the subset: a no-fill dot is hollow too
 
 
@@ -214,11 +212,11 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         const { indexMask, filterStats } = createFilterMask(data, settings);
 
         // The arrays of a point trace are paired by POSITION, so they are written under one mask or not at all. This trace's were
-        // written under `plotContainer.__azMask`; when the mask now differs (an axis with a missing value, Hide outliers whose
+        // written under the figure's recorded mask (point-arrays.js); when the mask now differs (an axis with a missing value, Hide outliers whose
         // bounds a Log or Center reset, a colour with no NaN left) a lone write of one array (colour alone, one axis alone) would
         // leave the others on the old points: the incremental filter restyle below writes ALL of them from the one mask.
         const maskSig = maskSignature(indexMask);
-        if (!isCategorical && plotContainer.data.length === 1 && plotContainer.__azMask !== maskSig) updateOptions.filter = true;
+        if (!isCategorical && plotContainer.data.length === 1 && drawnMask(plotContainer) !== maskSig) updateOptions.filter = true;
 
         // Hiding or showing points changes the number drawn: automatic size
         // and opacity follow it (the styling step below restyles the markers)
@@ -276,14 +274,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         const combinedMask = indexMask.map((keep, i) => keep && data.tableFilterMask[i]);
                         const filteredData = applyFilterMask(data, combinedMask);
                         
-                        const update = wholeUpdate(filteredData, entityType);
-                        
-                        if (shouldBe3D && filteredData.z) {
-                            update.z = [filteredData.z.values];
-                        }
-                        
-                        // Only update the "In table" trace
-                        Plotly.restyle(plotContainer, update, [tableTraceIndex]);
+                        restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, tableTraceIndex);
                     } else {
                         // If no "In table" trace found, try to find any trace that's not "Not in table"
                         const alternativeTraceIndex = plotContainer.data.findIndex(trace => trace && trace.name !== "Not in table");
@@ -293,38 +284,19 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                             const combinedMask = indexMask.map((keep, i) => keep && data.tableFilterMask[i]);
                             const filteredData = applyFilterMask(data, combinedMask);
                             
-                            const update = wholeUpdate(filteredData, entityType);
-                            
-                            if (shouldBe3D && filteredData.z) {
-                                update.z = [filteredData.z.values];
-                            }
-                            
-                            // Update the alternative trace
-                            Plotly.restyle(plotContainer, update, [alternativeTraceIndex]);
+                            restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, alternativeTraceIndex);
                         } else {
                             // If no suitable trace found, fall back to standard approach
                             const filteredData = applyFilterMask(data, indexMask);
                             
-                            const update = wholeUpdate(filteredData, entityType);
-                            
-                            if (shouldBe3D && filteredData.z) {
-                                update.z = [filteredData.z.values];
-                            }
-                            
-                            Plotly.restyle(plotContainer, update, [0]);
+                            restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, 0);
                         }
                     }
                 } else {
                     // Standard approach without table filtering
                     const filteredData = applyFilterMask(data, indexMask);
                     
-                    const update = wholeUpdate(filteredData, entityType);
-                    
-                    if (shouldBe3D && filteredData.z) {
-                        update.z = [filteredData.z.values];
-                    }
-                    
-                    Plotly.restyle(plotContainer, update, [0]);
+                    restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, 0);
                 }
             }
         }
@@ -852,10 +824,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         if (outOfStep) {
             console.error(`Cell Plot arrays out of step (${plotContainer.id || 'plot'}): ${outOfStep}`);
             if (!isCategorical && plotContainer.data.length === 1 && data[entityType]) {
-                const whole = applyFilterMask(data, indexMask);
-                const update = wholeUpdate(whole, entityType);
-                if (shouldBe3D && whole.z) update.z = [whole.z.values];
-                Plotly.restyle(plotContainer, update, [0]);
+                restyleWhole(plotContainer, applyFilterMask(data, indexMask), entityType, shouldBe3D, 0);
                 outOfStep = misalignedReport(plotContainer);
             }
             if (outOfStep) refreshPlot();
@@ -930,7 +899,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         }
 
         // the mask this trace's arrays are written under now (a table-grouped or per-category figure has none to keep)
-        plotContainer.__azMask = (!isCategorical && plotContainer.data.length === 1) ? maskSig : undefined;
+        noteMask(plotContainer, (!isCategorical && plotContainer.data.length === 1) ? maskSig : undefined);
 
         applyAllAestheticSettings(plotContainer, settings);
         // the log colour bar's ticks once more, after the aesthetics: they give the colour bar again without them,
@@ -950,7 +919,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
 }
 
 /** Every per-point array of a trace cut by one mask, as one restyle (the colour only when there is one). */
-function wholeUpdate(filteredData, entityType) {
+function restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, traceIndex) {
     const update = {
         x: [filteredData.x.values],
         y: [filteredData.y.values],
@@ -958,7 +927,8 @@ function wholeUpdate(filteredData, entityType) {
         customdata: [filteredData.customdata]
     };
     if (filteredData.color) update['marker.color'] = [filteredData.color];
-    return update;
+    if (shouldBe3D && filteredData.z) update.z = [filteredData.z.values];
+    return Plotly.restyle(plotContainer, update, [traceIndex]);
 }
 
 /** Thrown inside updatePlotElements' batch when only a full redraw can show the update. */

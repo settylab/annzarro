@@ -44,6 +44,7 @@ import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt, isList } from '../../utils/take-at.js';
+import { SORTED_ATTRS, pointAttr as _get, maskDrops, maskSignature, noteMask, misalignedArrays } from './point-arrays.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
@@ -1911,37 +1912,6 @@ export async function applyHoverInfo(plotContainer, data, settings) {
  * calls unsortTraces first and sortTracesByColor last; the permutation lives
  * on the trace (_azOrder) only in between.
  */
-const SORTED_ATTRS = ['x', 'y', 'z', 'text', 'customdata', 'hovertext', 'marker.color'];
-
-function _get(trace, attr) {
-  return attr === 'marker.color' ? (trace.marker && trace.marker.color) : trace[attr];
-}
-
-/**
- * The per-point arrays of a trace that do not have the trace's length (its customdata's, else its x's): [{ attr, length }].
- * The arrays pair by POSITION, so any difference puts values on the wrong points. Empty when the trace is whole.
- */
-export function misalignedArrays(trace) {
-  const list = (a) => Array.isArray(a) || (ArrayBuffer.isView(a) && !(a instanceof DataView));
-  if (!trace || trace.mode !== 'markers' || !list(trace.customdata)) return [];
-  const n = trace.customdata.length;
-  const bad = [];
-  for (const attr of SORTED_ATTRS) {
-    const arr = _get(trace, attr);
-    if (list(arr) && arr.length !== n) bad.push({ attr, length: arr.length, expected: n });
-  }
-  return bad;
-}
-
-/** What a figure's point traces say is out of step, one line per trace; '' when every trace is whole. */
-export function misalignedReport(gd) {
-  const lines = [];
-  for (const [i, t] of (gd && gd.data ? gd.data : []).entries()) {
-    const bad = misalignedArrays(t);
-    if (bad.length) lines.push(`trace ${i} ${t.name}: ${bad.map(b => `${b.attr} ${b.length} of ${b.expected}`).join(', ')}`);
-  }
-  return lines.join('; ');
-}
 
 function _permuted(trace, order) {
   const n = order.length;
@@ -2133,26 +2103,6 @@ export async function applyLogColorbar(gd, data, settings) {
 export function hasAxisValue(v) {
   if (v == null || v === '') return false;
   return typeof v === 'number' ? !Number.isNaN(v) : true;
-}
-
-/** Whether a mask drops any point (null: none). */
-export function maskDrops(indexMask) {
-  if (!indexMask) return false;
-  for (let i = 0; i < indexMask.length; i++) if (!indexMask[i]) return true;
-  return false;
-}
-
-/**
- * The identity of the mask a trace's arrays were written under: the number of points kept and a hash of which. 'all' when it drops
- * none (the trace holds every point). A write of ONE per-point array is allowed only when the current mask has the trace's identity.
- */
-export function maskSignature(indexMask) {
-  if (!maskDrops(indexMask)) return 'all';
-  let h = 2166136261, kept = 0;
-  for (let i = 0; i < indexMask.length; i++) {
-    if (indexMask[i]) { kept++; h = Math.imul(h ^ (i + 1), 16777619); }
-  }
-  return `${kept}:${(h >>> 0).toString(16)}`;
 }
 
 export function createFilterMask(data, settings) {
@@ -3112,17 +3062,12 @@ export async function createPlot(container, plotContainer, settings, data, id, i
     unit
   ), unit);
   
-  // Apply the filter mask only if explicit filtering is enabled
+  // Apply the filter mask whenever it drops a point (one rule with the incremental update, point-arrays.js)
   let filteredData = data;
-  // (the cells of a group turned off in a grouping the plot uses are dropped the same way: filterStats.offHidden)
-  // ONE rule, shared with the incremental update (plot-update.js): the mask applies whenever it drops a point. It always holds the
-  // points with no x, y or z; testing the settings only left those in the trace, and every later write under the mask then
-  // disagreed with the arrays drawn here (colours and positions on the wrong cells)
   if (maskDrops(indexMask) || data.tableFilterUnresolved) {
     filteredData = applyFilterMask(data, indexMask);
   }
-  // the mask these arrays were written under: a lone write of one array is only allowed under the same mask (updateNow)
-  plotContainer.__azMask = maskSignature(indexMask);
+  noteMask(plotContainer, maskSignature(indexMask));
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied
   plotContainer.__drawnUnresolved = !!data.tableFilterUnresolved;
   
