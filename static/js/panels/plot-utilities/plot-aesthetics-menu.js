@@ -211,8 +211,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
 
   // the settings have the defaults the plot stores, and the modebar camera exports at the size and scale set in Export
   initializeAestheticsSettings(settings);
-  // an export is the first draw of the saved view at its own size (export-layout.js), not the tile as it is
-  if (plotContainer) Object.assign(plotContainer, { __exportOptions: () => exportOptions(settings),
+  if (plotContainer) Object.assign(plotContainer, { __exportOptions: () => exportOptions(settings),   // an export is the first draw of the saved view at its own size (export-layout.js), not the tile as it is
     __azExportFigure: () => exportFigure(plotContainer, settings), __azExportRanges: (copy) => exportRanges(copy, settings) });
 
   // Return cleanup function
@@ -714,7 +713,6 @@ function updateLineWidths(plotContainer, settings) {
         Plotly.relayout(plotContainer, update);
     }
 }
-
 
 /**
  * Update plot background color
