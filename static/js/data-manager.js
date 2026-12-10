@@ -547,11 +547,11 @@ const DataManager = (function() {
             if (typeof _subsetRequest === 'function') {
                 _subsetRequest = _subsetRequest(_datasetStructure ? _datasetStructure.n_obs : null);
             }
-            _subset = await _resolveSubset(datasetPath, previousSubset, signal);
-
-            // Load cells and genes
-            const nShown = _subset ? _subset.n : (_datasetStructure && _datasetStructure.n_obs);
-            _cells = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs);
+            const next = await _resolveSubset(datasetPath, previousSubset, signal);
+            // Load cells and genes; the subset and its cells are set together (no read sees the new subset with no cells)
+            const nShown = next ? next.n : (_datasetStructure && _datasetStructure.n_obs);
+            const shown = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs, next);
+            _subset = next; _cells = shown;
             
             if (signal && signal.aborted) {
                 throw new DOMException("Dataset loading aborted", "AbortError");

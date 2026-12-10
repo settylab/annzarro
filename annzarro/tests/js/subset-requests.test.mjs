@@ -214,7 +214,6 @@ test('the generation moves again when a part step has swapped both the subset an
     let midSwap = null;
     globalThis.fetch = async (url) => {
         const u = new URL(url, 'http://localhost');
-        const q = Object.fromEntries(u.searchParams);
         if (u.pathname.endsWith('/data/dataset_structure')) return json({ n_obs: 4 });
         if (u.pathname.endsWith('/data/subset')) return json({ subset: { n: 2, seed: 0 }, key: KEY, n: 2, n_total: 4, n_eligible: 4, defaults: { threshold: 3, size: 2, seed: 0 } });
         if (u.pathname.endsWith('/data/cells')) { midSwap = DataManager.getDatasetGeneration(); return json({ cells: ['c1', 'c3'] }); }
@@ -229,4 +228,24 @@ test('the generation moves again when a part step has swapped both the subset an
     assert.notEqual(midSwap, undefined, 'the cells were read during the swap');
     assert.ok(opened !== undefined);
     assert.ok(DataManager.getDatasetGeneration() > midSwap, 'a load that started while the cells were being read carries a generation that is no longer current');
+});
+
+test('opening a dataset sets its subset together with its cells: a read made while the names load does not see the new subset with no cells', async () => {
+    CacheManager.clear();
+    const reads = [];
+    globalThis.fetch = async (url) => {
+        const u = new URL(url, 'http://localhost');
+        if (u.pathname.endsWith('/data/dataset_structure')) return json({ n_obs: 4 });
+        if (u.pathname.endsWith('/data/subset')) return json(u.searchParams.get('dataset_path') === BIG ? { subset: { n: 2, seed: 0 }, key: KEY, n: 2, n_total: 4, n_eligible: 4, defaults: { threshold: 3, size: 2, seed: 0 } } : { subset: null, key: null, n: 3, n_total: 3, n_eligible: 3, defaults: { threshold: 3, size: 2, seed: 0 } });
+        if (u.pathname.endsWith('/data/cells')) { reads.push([DataManager.getSubsetParam(), DataManager.getCells()]); return json({ cells: ['c1', 'c3'] }); }
+        if (u.pathname.endsWith('/data/genes')) return json({ genes: ['g0', 'g1'] });
+        return json({ data: [] });
+    };
+    DataManager.setSubsetRequest('auto');
+    await DataManager.setCurrentDataset(SMALL, true);            // another dataset first: no subset
+    await DataManager.setCurrentDataset(BIG, true);
+    assert.equal(reads.length, 2, 'the cells of both datasets were read');
+    assert.notEqual(reads[1][0], KEY, 'the new subset is not set while its cells are still being read');
+    assert.equal(DataManager.getSubsetParam(), KEY);
+    assert.deepEqual(DataManager.getCells(), ['c1', 'c3']);
 });

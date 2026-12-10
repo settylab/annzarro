@@ -424,7 +424,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // Get unique category values and prepare color data
                 const catValues = data.colorCategories || sortedDistinct(data.color);
                 // a provider's colours are its own (a grouping's); a column's are stored in uns
-                let customColors = data.colorColours || null;
+                let customColors = data.colorColours || null; const colorBefore = data.color;   // the uns read below awaits: a write may swap the colour meanwhile
                 
                 // Try to load custom colors from uns if categoryPalette is set to "uns"
                 // (read whichever palette is chosen: the menu offers Dataset colors while the column has some)
@@ -446,7 +446,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     }
                 }
                 
-                if (!isPlotDataCurrent(data) || (!data.colorColours && maskSignature(createFilterMask(data, settings).indexMask) !== maskSig)) refreshPlot();
+                if (!isPlotDataCurrent(data) || data.color !== colorBefore || (!data.colorColours && maskSignature(createFilterMask(data, settings).indexMask) !== maskSig)) refreshPlot();
 
                 // Process categories to create traces for each category, from
                 // the same masked points as the full render: with Hide NaN on,
