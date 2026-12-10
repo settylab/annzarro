@@ -31,6 +31,19 @@ export function maskSignature(indexMask) {
   return `${kept}:${(h >>> 0).toString(16)}`;
 }
 
+/** The number of points a mask signature keeps, of `n` points ('all' keeps n). */
+function keptBy(signature, n) {
+  return signature === 'all' ? n : Number(String(signature).split(':')[0]);
+}
+
+/** '' when the figure's one point trace has as many points as the mask `signature` keeps (undefined: nothing recorded), else what is wrong. */
+export function countMismatch(gd, signature, n) {
+  const t = gd.data && gd.data[0];
+  if (signature === undefined || !t || !list(t.customdata)) return '';
+  const kept = keptBy(signature, n);
+  return t.customdata.length === kept ? '' : `${t.customdata.length} points drawn, the mask kept ${kept}`;
+}
+
 const drawnUnder = new WeakMap();
 /** Remember the mask a figure's single point trace was written under (undefined: no single trace to keep). */
 export function noteMask(gd, signature) {

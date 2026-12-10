@@ -55,6 +55,11 @@ _FOCUS = (
     + [lambda r: (lambda f: (f"y {f['key']} {f['column']}", _axis(CP, "y", f)))(r.choice([UMAP(1), UMAP(0), WIDE(3), OBS("depth")]))]
     + [lambda r: ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))])
 
+def _hover(seed):
+    """Every other walk has a hover column on: its labels are per-point arrays too (f18's review)."""
+    return {"hoverInfo": [{"type": "obs", "key": "cell_type"}]} if seed % 2 else {}
+
+
 READ_STATE = """(id) => { const p = window.PanelManager.getPanel(id);
   return import('/static/js/data-manager.js').then((m) => ({ config: JSON.parse(JSON.stringify(p.getConfig())), gene: m.DataManager.getFocusedGene ? m.DataManager.getFocusedGene() : null })); }"""
 
@@ -93,7 +98,7 @@ def run_walk(h, rng, steps, label, vocabulary=None):
 
 @pytest.mark.parametrize("seed", range(SEEDS))
 def test_cell_plot_matches_the_dataset(browser, served, seed):
-    h = _cell_plot(browser, served)
+    h = _cell_plot(browser, served, **_hover(seed))
     found, _, read = mismatches(h.page)
     assert not found, f"the first draw is wrong: {found}"
     run_walk(h, random.Random(SEED_BASE + seed), STEPS, f"cell plot, seed {seed}")
@@ -101,7 +106,7 @@ def test_cell_plot_matches_the_dataset(browser, served, seed):
 
 @pytest.mark.parametrize("seed", range(SEEDS))
 def test_cell_plot_numeric_colour_walk(browser, served, seed):
-    h = _cell_plot(browser, served)
+    h = _cell_plot(browser, served, **_hover(seed))
     run_walk(h, random.Random(SEED_BASE + 500 + seed), STEPS, f"cell plot numeric, seed {seed}", _FOCUS)
 
 

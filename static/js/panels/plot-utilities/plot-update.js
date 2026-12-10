@@ -48,7 +48,7 @@ import { Config } from '../../config.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
-import { maskDrops, maskSignature, noteMask, drawnMask, misalignedReport } from './point-arrays.js';
+import { maskDrops, maskSignature, noteMask, drawnMask, misalignedReport, countMismatch } from './point-arrays.js';
 const FOCUS_RING = 'focused-ring';   // trace.meta of the ring of a cell outside the subset: a no-fill dot is hollow too
 
 
@@ -216,6 +216,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // bounds a Log or Center reset, a colour with no NaN left) a lone write of one array (colour alone, one axis alone) would
         // leave the others on the old points: the incremental filter restyle below writes ALL of them from the one mask.
         const maskSig = maskSignature(indexMask);
+        const wrongCount = !isCategorical && plotContainer.data.length === 1 ? countMismatch(plotContainer, drawnMask(plotContainer), data[entityType].length) : '';
+        if (wrongCount) { console.error(`Cell Plot arrays out of step (${plotContainer.id || 'plot'}): ${wrongCount}`); refreshPlot(); }
         if (!isCategorical && plotContainer.data.length === 1 && drawnMask(plotContainer) !== maskSig) updateOptions.filter = true;
 
         // Hiding or showing points changes the number drawn: automatic size
@@ -820,7 +822,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // Fail closed: whatever the edits above did, the per-point arrays of a trace must have one length before anything is sorted
         // or drawn. A bug if not: said loudly (the tests fail on it), repaired by writing ALL arrays from the one mask, and a full
         // redraw only when that does not make the trace whole.
-        let outOfStep = misalignedReport(plotContainer);
+        let outOfStep = misalignedReport(plotContainer) || (!isCategorical && plotContainer.data.length === 1 ? countMismatch(plotContainer, maskSig, data[entityType].length) : '');
         if (outOfStep) {
             console.error(`Cell Plot arrays out of step (${plotContainer.id || 'plot'}): ${outOfStep}`);
             if (!isCategorical && plotContainer.data.length === 1 && data[entityType]) {
@@ -918,7 +920,6 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
     }
 }
 
-/** Every per-point array of a trace cut by one mask, as one restyle (the colour only when there is one). */
 function restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, traceIndex) {
     const update = {
         x: [filteredData.x.values],
@@ -926,7 +927,10 @@ function restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, trace
         text: [DataManager.cellLabels(filteredData[entityType])],
         customdata: [filteredData.customdata]
     };
-    if (filteredData.color) update['marker.color'] = [filteredData.color];
+    // colour only when numeric (a constant colour has no per-point array); a hover column's labels go: applyHoverInfo writes them again
+    if (filteredData.colorType === 'numerical' && filteredData.color) update['marker.color'] = [filteredData.color];
+    const was = plotContainer.data[traceIndex];
+    if (was && Array.isArray(was.hovertext)) update.hovertext = [null];
     if (shouldBe3D && filteredData.z) update.z = [filteredData.z.values];
     return Plotly.restyle(plotContainer, update, [traceIndex]);
 }

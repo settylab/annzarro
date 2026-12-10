@@ -2025,8 +2025,8 @@ export async function sortTracesByColor(gd, settings) {
       await Plotly.restyle(gd, _permuted(t, order), [i]);
       gd.data[i]._azOrder = order;
     } catch (err) {
-      if (/arrays out of step/.test(err && err.message)) console.error(err.message, `(${gd.id || 'plot'}, colour sort skipped)`);
-      else console.warn('Colour sort skipped:', err && err.message);
+      if (/arrays out of step/.test(err && err.message)) { console.error(err.message, `(${gd.id || 'plot'}, colour sort)`); throw err; }
+      console.warn('Colour sort skipped:', err && err.message);
     }
   }
 }
@@ -2039,13 +2039,13 @@ export async function unsortTraces(gd) {
     const order = t._azOrder;
     const inverse = new Array(order.length);
     order.forEach((orig, pos) => { inverse[orig] = pos; });
-    delete t._azOrder;
     try {
       await Plotly.restyle(gd, _permuted(t, inverse), [i]);
     } catch (err) {
-      if (/arrays out of step/.test(err && err.message)) console.error(err.message, `(${gd.id || 'plot'}, colour unsort skipped)`);
-      else console.warn('Colour unsort skipped:', err && err.message);
+      if (/arrays out of step/.test(err && err.message)) { console.error(err.message, `(${gd.id || 'plot'}, colour unsort)`); throw err; }
+      console.warn('Colour unsort skipped:', err && err.message);
     }
+    delete gd.data[i]._azOrder;       // forgotten only once the points are back in data order (a mismatch throws before)
   }
 }
 
@@ -3062,12 +3062,11 @@ export async function createPlot(container, plotContainer, settings, data, id, i
     unit
   ), unit);
   
-  // Apply the filter mask whenever it drops a point (one rule with the incremental update, point-arrays.js)
-  let filteredData = data;
+  let filteredData = data;       // cut by the mask whenever it drops a point (one rule with the incremental update, point-arrays.js)
   if (maskDrops(indexMask) || data.tableFilterUnresolved) {
     filteredData = applyFilterMask(data, indexMask);
   }
-  noteMask(plotContainer, maskSignature(indexMask));
+  noteMask(plotContainer, undefined);       // noted once drawn, below
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied
   plotContainer.__drawnUnresolved = !!data.tableFilterUnresolved;
   
@@ -3545,6 +3544,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
       attachClickHandler(plotContainer, [baseTrace], filteredData, settings);
     }
   }
+  noteMask(plotContainer, maskSignature(indexMask));
   if (settings[highlightKey]) {
     highlightFocusedEntity(plotContainer, filteredData, settings);
   }
