@@ -128,6 +128,7 @@ users' computers) has the memory and time it protects.
 | `matrix_values`{#cost-matrix-values} | 400,000 | 1 to 4,000,000 | server and browser | safety | `too_many_values` in the result; the browser does not ask (`matrix_too_large`) |
 | `genes_all_groups_mb`{#cost-genes-all-groups-mb} | 64 | 1 to 640 | server | safety | `422 all_groups_too_large` (before the genes are read), or `refused: {reason: "all_groups_too_large", count, limit}` in the result when the grouping is resolved in the request; ask for the group alone |
 | `box_values`{#cost-box-values} | 16,000,000 | 1 to 64,000,000 | server and browser | safety | a Cell-Gene box request over groups that holds more statistic values (groups x rows) is refused with `box_values` in the result, before any gene is read |
+| `box_count`{#cost-box-count} | 2,000 | 1 to 20,000 | server and browser | safety | a Cell-Gene box request of single cells per group (rows x groups that are on) with more boxes is refused with `box_count` in the result, before any gene is read |
 | `box_points`{#cost-box-points} | 200,000 | 1 to 2,000,000 | server and browser | safety | a Cell-Gene box request that asks for more single cells for its swarms (points per box x boxes) is refused with `box_points` |
 | `genes_per_section`{#cost-genes-per-section} | 2,000 | 1 to 20,000 | browser | when to ask | the browser does not ask (`too_many_genes`) |
 | `groups`{#cost-groups} | 2,000 | 2 to 20,000 | server and browser | safety | `too_many_groups`, `too_many_levels` in the result |

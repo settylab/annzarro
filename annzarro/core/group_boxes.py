@@ -12,7 +12,8 @@ The request::
      "bins": 256, "extremes": 20, "whisker": 1.5, "estimate_only": false, "confirm": false}
 
 ``features`` are the grouping shape's (``group_features.parse_features``; a feature's threshold is not used here).
-``over`` is ``cells`` (the default), or ``groups`` (``core/group_boxes_groups.py``, slice A7a). ``points``
+``over`` is ``cells`` (the default), ``groups`` (``core/group_boxes_groups.py``, slice A7a) or ``group_cells``
+(``core/group_boxes_cells.py``: the cells of each group). ``points``
 (``{"max": 500, "seed": 0}``, optional) adds a seeded sample of single cells beside the records
 (``core/group_boxes_points.py``: the blocks ``point_offsets``, ``point_rows`` and ``point_values``). ``bins`` is 16 to 1,024, ``extremes`` 0 to 100,
 ``whisker`` a positive number; anything else is refused (``bad_request``).
@@ -68,7 +69,7 @@ _AT = {name: i for i, name in enumerate(STATS)}
 #: Every field the shape takes (the route pops ``force``).
 BODY_FIELDS = ("shape", "over", "features", "subset", "bins", "extremes", "whisker", "estimate_only", "confirm",
                "points")
-OVER = ("cells", "groups")
+OVER = ("cells", "groups", "group_cells")
 BINS_DEFAULT, BINS_MIN, BINS_MAX = 256, 16, 1024
 EXTREMES_DEFAULT, EXTREMES_MAX = 20, 100
 WHISKER_DEFAULT = 1.5
@@ -120,6 +121,9 @@ def parse_request(body: Any) -> Request:
     if over == "groups":                              # slice A7a: core/group_boxes_groups.py
         from . import group_boxes_groups
         return group_boxes_groups.parse_request(body)
+    if over == "group_cells":                         # core/group_boxes_cells.py
+        from . import group_boxes_cells
+        return group_boxes_cells.parse_request(body)
     cg._unknown(body, BODY_FIELDS, "the request")
     if body.get("shape") != "boxes":
         raise _bad("This parser takes the boxes shape.", "bad_shape")
@@ -191,6 +195,9 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     if request.over == "groups":
         from . import group_boxes_groups
         return group_boxes_groups.plan(reader, dataset_path, request)
+    if request.over == "group_cells":
+        from . import group_boxes_cells
+        return group_boxes_cells.plan(reader, dataset_path, request)
     work = gf.plan_work(reader, dataset_path, request.features, ())
     n_cells = work.n_cells
     box_values = 0
@@ -451,6 +458,10 @@ def compute(plan_: Plan, rows: Optional[np.ndarray] = None, *, should_stop: Opti
     if plan_.request.over == "groups":
         from . import group_boxes_groups
         yield from group_boxes_groups.compute(plan_, rows, should_stop=should_stop, pause=pause, on_entries=on_entries)
+        return
+    if plan_.request.over == "group_cells":
+        from . import group_boxes_cells
+        yield from group_boxes_cells.compute(plan_, rows, should_stop=should_stop, pause=pause, on_entries=on_entries)
         return
     request, work = plan_.request, plan_.work
     n_obs = work.n_cells

@@ -104,6 +104,10 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
            label="Box values over groups",
            help="Most statistic values (8 bytes each) one Cell-Gene box request over groups holds at once: groups x "
                 "rows under Group, over genes, or under the group scaling; a larger one is refused with box_values."),
+    _limit("box_count", 2_000, 20_000, enforced="both",
+           label="Cell-Gene boxes of single cells",
+           help="Most boxes (rows x groups that are on) one Cell-Gene box request of single cells per group makes; a "
+                "larger one is refused with box_count."),
     _limit("box_points", 200_000, 2_000_000, enforced="both",
            label="Cell-Gene swarm points",
            help="Most single cells one Cell-Gene box request sends for its swarms: points per box x boxes; a larger "

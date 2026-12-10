@@ -71,25 +71,35 @@ def sample(n: int, points: Points, key: str, rows: Optional[np.ndarray] = None) 
     return pos, (pos if rows is None else np.asarray(rows, dtype=np.int64)[pos])
 
 
+def z_function(values: np.ndarray, variant: Tuple, n_obs: int):
+    """``(z_of, constant)`` for a gene's canonical ``values``: ``z_of`` maps raw values to the records' z-scores (mean
+    and SD over every cell of the dataset, clipped), None for a variant with no transform; ``constant`` is True for a
+    z-scored gene with no spread (it has no value)."""
+    transform, clip = variant
+    if transform != "zscore":
+        return None, False
+    ref = gs.gene_reference(values, n_obs)
+    if ref.constant:
+        return None, True
+    mean, sd = ref.mean, ref.sd
+
+    def z_of(x: np.ndarray) -> np.ndarray:
+        out = (x - mean) / sd
+        return out if clip is None else np.clip(out, -clip, clip)
+    return z_of, False
+
+
 def gene_values(at: Optional[np.ndarray], values: np.ndarray, variant: Tuple, n_obs: int,
                 srows: np.ndarray) -> Optional[np.ndarray]:
     """A gene's values (float32) in the dataset rows ``srows``, from its stored entries (``at``) or its whole column
     (``at`` None): None for a z-scored gene with no spread. A z-score is over every cell of the dataset, clipped, as
     the records take it (``group_boxes._gene_box``)."""
-    transform, clip = variant
     values = np.asarray(values)
     if at is not None:
         at, values = gs._canonical(np.asarray(at), values)
-    z_of = None
-    if transform == "zscore":
-        ref = gs.gene_reference(values, n_obs)
-        if ref.constant:
-            return None
-        mean, sd = ref.mean, ref.sd
-
-        def z_of(x: np.ndarray) -> np.ndarray:
-            out = (x - mean) / sd
-            return out if clip is None else np.clip(out, -clip, clip)
+    z_of, constant = z_function(values, variant, n_obs)
+    if constant:
+        return None
     if at is None:
         out = values[srows].astype(np.float64)
     else:
