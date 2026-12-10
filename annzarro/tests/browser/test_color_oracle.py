@@ -123,13 +123,25 @@ def test_the_oracle_sees_a_permuted_colour_and_a_swapped_axis():
     assert oracle.check(read(score, np.roll(umap[:, 0], 5), umap[:, 1]), config, None)       # positions shifted
 
 
+OUT_OF_STEP = "Cell Plot arrays out of step"       # what the app logs (console.error) when it finds its own per-point arrays disagree
+
+
+def watch(h):
+    """Collect the app's own out-of-step reports: the app repaired or redrew, but it was a bug, so the test fails."""
+    h.page.out_of_step = []
+    h.page.on("console", lambda m: h.page.out_of_step.append(m.text) if m.type == "error" and OUT_OF_STEP in m.text else None)
+    return h
+
+
 def _steps(h, steps, label):
     done = []
+    watch(h)
     try:
         for name, act in steps:
             if h.step(name, act):
                 done.append(name)
                 found, state, read = mismatches(h.page)
+                found = found + list(h.page.out_of_step)
                 assert not found, f"{label}: wrong data after {name!r}\nsteps: {done}\nmismatches: {found}"
     finally:
         h.close()
@@ -156,3 +168,36 @@ RISKY = {
 @pytest.mark.parametrize("name", sorted(RISKY))
 def test_cell_plot_risky_data_sequence(browser, served, name):
     _steps(_cell_plot(browser, served), RISKY[name], name)
+
+
+# f18's audit (audit-color-misassignment.md): a missing value on an axis (pseudotime has 20 NaN) makes the mask drop cells the full draw kept
+_NAN_AXES = {"x": OBS("pseudotime"), "y": OBS("score"), "color": OBS("depth")}
+_SCALE = lambda v: ("colour map " + v, _menu_control(CP, "color-scale", "select", v))   # noqa: E731
+RISKY_CONFIG = {
+    "r1-axis-nan-then-reverse": (_NAN_AXES, [("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
+    "r1-axis-nan-then-scale": (_NAN_AXES, [_SCALE("Reds"), ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
+    "r1-axis-nan-then-strong-on-top": (_NAN_AXES, [("sort by colour", _menu_control(CP, "sort-by-color", "toggle")),
+                                                  ("sort by colour", _menu_control(CP, "sort-by-color", "toggle"))]),
+    "r1-axis-nan-then-log": (_NAN_AXES, [("log colour", _menu_control(CP, "log-color", "toggle"))]),
+    "r1-axis-nan-then-center": (_NAN_AXES, [("centre at 0", _click(f"#center-colormap-{CP}"))]),
+    "r2-axis-nan-then-y": (_NAN_AXES, [("y obsm X_umap 0", _axis(CP, "y", UMAP(0))), ("y obs depth", _axis(CP, "y", OBS("depth")))]),
+    "r2-axis-without-nan-then-axis-with-nan": ({"x": UMAP(0), "y": UMAP(1), "color": OBS("depth")},
+                                              [("x obs pseudotime", _axis(CP, "x", OBS("pseudotime"))), ("colour obs score", _axis(CP, "color", OBS("score")))]),
+    "r3-hide-nan-categorical-to-numeric-then-reverse": ({"color": OBS("cell_type")},
+                                                       [("hide NaN", _menu_control(CP, "hide-nan", "toggle")), ("colour obs pseudotime", _axis(CP, "color", OBS("pseudotime"))),
+                                                        ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
+    "r4-outliers-then-center": ({"color": OBS("signed")}, [("colour min -0.5", _menu_control(CP, "color-min", "fill", "-0.5")),
+                                                           ("colour max 0.2", _menu_control(CP, "color-max", "fill", "0.2")),
+                                                           ("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
+                                                           ("centre at 0", _click(f"#center-colormap-{CP}"))]),
+    "r5-outliers-clear-max-then-scale": ({"color": OBS("depth")}, [("colour max 1", _menu_control(CP, "color-max", "fill", "1")),
+                                                                  ("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
+                                                                  ("colour max cleared", _menu_control(CP, "color-max", "fill", "")), _SCALE("Reds"),
+                                                                  ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
+}
+
+
+@pytest.mark.parametrize("name", sorted(RISKY_CONFIG))
+def test_cell_plot_audit_reproductions(browser, served, name):
+    extra, steps = RISKY_CONFIG[name]
+    _steps(_cell_plot(browser, served, **extra), steps, name)
