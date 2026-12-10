@@ -547,11 +547,11 @@ const DataManager = (function() {
             if (typeof _subsetRequest === 'function') {
                 _subsetRequest = _subsetRequest(_datasetStructure ? _datasetStructure.n_obs : null);
             }
-            _subset = await _resolveSubset(datasetPath, previousSubset, signal);
-
-            // Load cells and genes
-            const nShown = _subset ? _subset.n : (_datasetStructure && _datasetStructure.n_obs);
-            _cells = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs);
+            const next = await _resolveSubset(datasetPath, previousSubset, signal);
+            // Load cells and genes; the subset and its cells are set together (no read sees the new subset with no cells)
+            const nShown = next ? next.n : (_datasetStructure && _datasetStructure.n_obs);
+            const shown = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs, next);
+            _subset = next; _cells = shown;
             
             if (signal && signal.aborted) {
                 throw new DOMException("Dataset loading aborted", "AbortError");
@@ -1341,8 +1341,7 @@ const DataManager = (function() {
         return err;
     }
 
-    async function _readCellNames(datasetPath, signal, reload, next) {
-        // `next`: the subset a part step is swapping to (null: every cell), named explicitly so the read needs no _subset set early
+    async function _readCellNames(datasetPath, signal, reload, next /* the subset a part step swaps to (null: all cells), named so _subset need not be set early */) {
         const params = next === undefined ? _withSubset(Config.API.CELLS, { dataset_path: datasetPath }) : { dataset_path: datasetPath, ...(next ? { subset: next.key } : {}) };
         const fullUrl = `${Config.API.CELLS}?${new URLSearchParams(params).toString()}`;
         // 503 read_busy (the server is sending as many full name lists as it
@@ -1394,11 +1393,12 @@ const DataManager = (function() {
             // many cells are shown to name (large-plot mode shows none), and
             // for a huge dataset whatever the subset: a part of it is named
             // when something asks for a name, not at every part step
+            const probe = () => _fetchWithCache(`${Config.API.NAMES}/duplicates`, { dataset_path: datasetPath });   // the server counts repeats of the whole obs index once; the page asks once per dataset
             const stay = namesStayOnServer(expected, total);
             if (stay !== 'none') {
-                return _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' });
+                return noteDuplicates(datasetPath, _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' }), notify, probe);
             }
-            return await noteDuplicates(datasetPath, _downloadCellNames(datasetPath, signal, false, next), notify);
+            return await noteDuplicates(datasetPath, _downloadCellNames(datasetPath, signal, false, next), notify, probe);
         } catch (error) {
             // Only log non-abort errors
             if (!error || error.name !== 'AbortError') {

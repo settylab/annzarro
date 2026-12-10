@@ -311,6 +311,58 @@ test('#38/#46: switching to a categorical colour with Hide NaN on draws only wha
     assert.ok(!points.some(t => t.name === NO_VALUE_CATEGORY), 'hidden points are not drawn under NA');
 });
 
+test('a colour written while the categorical update awaits the stored colours is not drawn from the old one: the plot is loaded again (colour audit, suspect 9)', async () => {
+    const N = 8;
+    const CELLS = Array.from({ length: N }, (_, i) => `c${i}`);
+    const labels = ['A', 'B', 'A', 'B', 'A', 'B', 'A', 'B'];
+    let data;
+    Object.assign(DataManager, {
+        getCells: () => CELLS, getCellsForPanel: () => CELLS, cellLabels: (x) => x, getGenes: () => [],
+        getCurrentDataset: () => '/fixture.zarr',
+        // the stored colours are read over the network: another write lands in `data` meanwhile
+        loadUns: async () => { await new Promise((r) => setImmediate(r)); data.color = labels.map((l) => (l === 'A' ? 'B' : 'A')); return { data: null }; },
+        loadObs: async ({ columns }) => ({ data: { [columns[0]]: labels.slice() }, categories: { [columns[0]]: ['A', 'B'] } })
+    });
+    const complete = Coverage.complete(N, 'cells');
+    data = {
+        entities: 'cells', cells: CELLS,
+        x: { values: CELLS.map((_, i) => i), coverage: complete },
+        y: { values: CELLS.map((_, i) => i), coverage: complete },
+        z: null, color: CELLS.map((_, i) => i), colorType: 'numerical', colorCategories: null,
+        colorCoverage: complete, tableEntities: null, tableFilterMask: null,
+        generation: DataManager.getDatasetGeneration()
+    };
+    const settings = {
+        x: { type: 'obs', key: 'a' }, y: { type: 'obs', key: 'b' }, z: null,
+        color: { type: 'obs', key: 'celltype' }, hideNaN: false, hideOutliers: false,
+        tableFilter: 'none', categoryPalette: 'tab10'
+    };
+    const added = [];
+    const saved = globalThis.Plotly;
+    setPlotlyBatching(false);
+    globalThis.Plotly = new Proxy({}, {
+        get: (_t, p) => p === 'addTraces'
+            ? (_gd, traces) => { added.push(...[].concat(traces)); return Promise.resolve(); }
+            : p === 'deleteTraces'
+                ? (gd, i) => { gd.data.splice(i, 1); return Promise.resolve(); }
+                : () => Promise.resolve()
+    });
+    const plotContainer = {
+        data: [{ type: 'scattergl', mode: 'markers', x: [], y: [] }], layout: {},
+        parentNode: { querySelector: () => null, insertBefore() {}, appendChild() {}, children: [] },
+        querySelector: () => null, querySelectorAll: () => [],
+        classList: { add() {}, remove() {} }, dataset: {}, id: 'plot-container-u', style: {},
+        appendChild(c) { return c; }, removeChild() {}, contains: () => false
+    };
+    let refreshed = false;
+    try {
+        await loadColorDataAndUpdatePlot({}, plotContainer, settings, data, 'u', () => { refreshed = true; });
+        for (let i = 0; i < 200 && !refreshed && !added.length; i++) await new Promise((r) => setImmediate(r));
+    } finally { globalThis.Plotly = saved; setPlotlyBatching(true); }
+    assert.equal(refreshed, true, 'the draw was dropped for a full load');
+    assert.equal(added.length, 0, 'nothing was drawn from the colour that had been replaced');
+});
+
 test('legend entries are drawn at full opacity whatever the point opacity, one per trace', () => {
     const { data, settings } = panel({ color: ['A', 'A', 'B', null], categories: ['A', 'B'], hideNaN: false });
     settings.pointOpacity = 0.2;

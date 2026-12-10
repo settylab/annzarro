@@ -215,6 +215,11 @@ RISKY_CONFIG = {
                                                                      ("lock range", _menu_control(CP, "lock-range", "toggle")),
                                                                      ("log colour", _menu_control(CP, "log-color", "toggle")),
                                                                      ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
+    # R6 again, aimed: Hide outliers cuts nothing from a typed (gene score) colour until Log makes it a plain array; a locked range keeps its bounds
+    "r6-gene-score-locked-cut-then-log": ({"color": SCORE("zscore_mean")}, [("colour max 0", _menu_control(CP, "color-max", "fill", "0")),
+                                                                         ("lock range", _menu_control(CP, "lock-range", "toggle")),
+                                                                         ("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
+                                                                         ("log colour", _menu_control(CP, "log-color", "toggle"))]),
     # R7: the 3D toggle and a colour change in one task (a full load and a partial together)
     "r7-3d-and-colour-in-one-task": ({"color": OBS("score")}, [("3D toggle and colour obs depth together", _together(_menu_control(CP, "z-axis-toggle", "toggle"), _axis(CP, "color", OBS("depth")))),
                                                               ("3D toggle and colour obs pseudotime together", _together(_menu_control(CP, "z-axis-toggle", "toggle"), _axis(CP, "color", OBS("pseudotime"))))]),

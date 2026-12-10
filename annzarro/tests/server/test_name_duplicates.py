@@ -1,0 +1,92 @@
+"""
+/api/v1/data/names/duplicates: whether the dataset's cell names repeat (colour audit, suspect 10). Counted ONCE for the whole obs index
+(not per subset or part), under the read budget, from 64-bit hashes (no set of names), and kept on disk per dataset state.
+"""
+import os
+import shutil
+
+import numpy as np
+import pytest
+
+from annzarro.core import name_index, name_repeats
+from annzarro.server.core import create_app
+
+FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fixture_small.zarr")
+
+
+@pytest.fixture
+def client_and_store(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANNZARRO_HOME", str(tmp_path / "home"))
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    store = data_dir / "a.zarr"
+    shutil.copytree(FIXTURE, store)
+    name_index.clear()
+    app = create_app({"TESTING": True, "DEBUG": False, "auth_enabled": False, "data_dir": str(data_dir)})
+    yield app.test_client(), str(store)
+    name_index.clear()
+
+
+def test_count_repeats_over_lists_and_chunks():
+    assert name_repeats.count_repeats(["a", "b", "c"]) == 0
+    assert name_repeats.count_repeats(["a", "b", "a", "a"]) == 2
+    chunks = name_index.NameChunks([(b"x\ny\nx", np.array([1, 1, 1])), ["y", "z"]])
+    assert name_repeats.count_repeats(chunks) == 2       # the second x, and the y of the second chunk
+    assert name_repeats.count_repeats([]) == 0
+
+
+def test_unique_names_report_none(client_and_store):
+    client, store = client_and_store
+    body = client.get("/api/v1/data/names/duplicates", query_string={"dataset_path": store}).get_json()
+    assert body["known"] is True and body["repeats"] == 0 and body["n"] > 0 and body["limit"] == name_repeats.MAX_NAMES
+
+
+def test_counted_once_and_kept_on_disk_per_dataset_state(client_and_store):
+    _, store = client_and_store
+    calls = []
+
+    def load():
+        calls.append(1)
+        return ["c1", "c2", "c1", "c1", "c3"]
+    first = name_repeats.repeats(store, load)
+    again = name_repeats.repeats(store, load)
+    assert first == again == {"known": True, "repeats": 2, "n": 5, "limit": name_repeats.MAX_NAMES}
+    assert len(calls) == 1, "the names are read once; the second answer comes from the disk"
+    assert os.path.exists(name_repeats._file(store))
+
+
+def test_a_changed_dataset_is_counted_again(client_and_store):
+    _, store = client_and_store
+    calls = []
+
+    def load():
+        calls.append(1)
+        return ["a", "a"]
+    name_repeats.repeats(store, load)
+    os.utime(os.path.join(store, ".zattrs") if os.path.exists(os.path.join(store, ".zattrs")) else os.path.join(store, "zarr.json"),
+             (1, 1))
+    name_repeats.repeats(store, load)
+    assert len(calls) == 2
+
+
+def test_too_many_names_are_not_checked_and_not_read(monkeypatch, client_and_store):
+    _, store = client_and_store
+    monkeypatch.setattr(name_repeats, "MAX_NAMES", 3)
+    seen = []
+    monkeypatch.setattr(name_repeats, "count_repeats", lambda source: seen.append(1) or 0)
+    got = name_repeats.repeats(store, lambda: ["a", "a", "a", "a"])
+    assert got == {"known": False, "repeats": None, "n": 4, "limit": 3}
+    assert not seen, "above the cap nothing is counted"
+
+
+def test_a_part_step_does_not_count_again(client_and_store):
+    """The route has no subset: whatever subset the page has, the answer is the whole index's, from the one cache."""
+    client, store = client_and_store
+    a = client.get("/api/v1/data/names/duplicates", query_string={"dataset_path": store}).get_json()
+    b = client.get("/api/v1/data/names/duplicates", query_string={"dataset_path": store, "subset": '{"n":5,"seed":1}'}).get_json()
+    assert a == b
+
+
+def test_route_needs_a_dataset(client_and_store):
+    client, _ = client_and_store
+    assert client.get("/api/v1/data/names/duplicates").status_code == 400
