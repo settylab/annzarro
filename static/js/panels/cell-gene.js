@@ -43,7 +43,9 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
-import { plotOrd, shownGroupOrder } from '../utils/plot-levels.js';
+import { plotOrd, shownGroupOrder, withUnticked } from '../utils/plot-levels.js';
+import { createChooseLevels } from './cell-gene/levels-ui.js';
+import { pendingText, barSections, reorder } from './cell-gene/figure-parts.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
@@ -254,6 +256,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _toolbar = null;
         let _sections = null;
         let _addGenes = null;
+        let _levels = null;
         let _checklist = null;
         const _parts = [];
         const _listeners = [];
@@ -365,6 +368,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             clearTimeout(_refit);
             for (const part of _parts.splice(0)) if (part && part.destroy) part.destroy();
             if (_addGenes) _addGenes.destroy();
+            if (_levels) _levels.destroy();
         if (_sections) _sections.destroy();
             if (_scene) _scene.destroy();
             _scene = null;
@@ -863,7 +867,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const { recipe } = normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: axis.key } }] });
             const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, { ...recipe, title: axis.key });
             if (!panel) return;
-            setAxis({ type: GROUP_AXIS, key: panel.getId() });
+            setAxis({ type: GROUP_AXIS, key: panel.getId(), ...(axis.unticked ? { unticked: axis.unticked } : {}) });      // the same ids: the choice carries over
             if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
         }
 
@@ -893,7 +897,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 title: (i, text) => commit(setSectionTitle(_config, i, text), `rename ${sectionName(i)}`),
                 op: ops.op, move: ops.move, split: ops.split, half: ops.half, makeSignature: ops.makeSignature, defaultName: () => `Genes of ${_title}`
             } });
-            _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, on: {
+            _levels = createChooseLevels({ D, model: levelsModel, on: {
+                set: (unticked, label, said) => commit({ ..._config, cellAxis: withUnticked(_config.cellAxis, unticked) }, label, { said }),
+                openGrouping: openGroupingPanel, makeGrouping } });
+            _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, levels: _levels, on: {
                 axis: setAxis, newGrouping,
                 mode: (mode) => commit({ ..._config, mode }, VOCABULARY.cellGene.box.undo[mode] || 'change the mode'),
                 boxes: (boxes) => commit(splitBy({ ..._config, boxes }), VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
@@ -1161,6 +1168,18 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const panel = axis && axis.type !== 'obs' ? panelOf(axis.key) : null;
             // only a title already kept follows: a link made before has none, and opens unchanged
             if (panel && axis.label && axis.label !== panel.getTitle()) axis.label = panel.getTitle();
+        }
+
+        /** What Choose levels reads of the Groups row: the groups of the reply, the grouping's order and names, and what this plot leaves out. */
+        function levelsModel() {
+            const axis = _config.cellAxis;
+            const known = axis ? knownGroups(axisId()) : null;
+            const reply = known ? known.reply : null;
+            const g = axisGrouping();
+            const sources = groupSources().sources;
+            return { name: g ? titleOfPanel(g.getId()) : (axis ? axis.key : ''), reply, ord: reply ? sources.orderOf(axisId(), reply) : null, names: reply ? sources.namesOf(axisId(), reply) : null,
+                grouping: g ? { id: g.getId(), title: titleOfPanel(g.getId()), status: reply ? (sources.orderOf(axisId(), reply) || {}).status || null : null } : null,
+                column: axis && axis.type === 'obs' ? axis.key : null, unticked: axis ? axis.unticked : undefined };
         }
 
         function controlsModel() {
@@ -1713,41 +1732,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return { figure: { ...figure, rows: rows.length, groups: model.groups.length, missing }, order, model, colours, drawn: groups };
         }
 
-        /** "Reading 12 genes": what the placeholder rows of a plan say (CXG-18), from the genes of their sections. */
-        function pendingText(plan, pending) {
-            const genes = new Set();
-            plan.rows.forEach((row, r) => { if (pending[r]) for (const g of plan.entries[row.entry ?? row.section].genes) genes.add(g); });
-            return STATES.reading(STATES.genes(genes.size), 0, 0);
-        }
-
         /** The color bar's settings: the quantity, its scaling, and Plot Options' Min, Max, Center and title (draw.js colourBars). */
         function colourSettings(color) {
             return { id: color.id, stat: color.stat, layer: color.layer, detectAbove: color.detectAbove, scaling: color.scaling,
                 ...barSettings(_config) };
-        }
-
-        /** The rows as colourBars reads them: a one-row section with a quantity of its own apart, every other row together. */
-        function barSections(rows) {
-            const out = [];
-            let genes = null;
-            rows.forEach((row, r) => {
-                if (row.own && row.own.color) {
-                    out.push({ title: row.section.title, rows: [r], own: row.own.color });
-                } else {
-                    if (!genes) { genes = { title: '', rows: [] }; out.push(genes); }
-                    genes.rows.push(r);
-                }
-            });
-            return out;
-        }
-
-        function reorder(arr, rows, groups, G) {
-            const out = new arr.constructor(arr.length);
-            for (let k = 0; k < rows.length; k++) {
-                const from = rows[k] * G;
-                for (let j = 0; j < G; j++) out[k * G + j] = arr[from + groups[j]];
-            }
-            return out;
         }
 
         // ---------------------------------------------------------------- events from the page

@@ -1,0 +1,126 @@
+/**
+ * Choose levels on the Cell-Gene Plot's Groups row (design-091-cgene-levels): one link, **Choose levels ▾**, beside the Groups selects; its pop-over
+ * holds the levels list (the Count Plot's, ui/level-list.js: ticks with counts, a search above 200 rows, the groups the grouping turned off apart,
+ * Tick all, Tick none, Untick empty groups) and, under Names and order, **Edit names and order…**.
+ *
+ * What the plot stores is what it LEAVES OUT (`cellAxis.unticked`, utils/plot-levels.js), so a group the grouping gains later is drawn. The Count
+ * Plot's rules (cell-count/levels.js) read a kept list: `keptOf` and `untickedOf` convert, and stored ids the grouping lacks stay through every change.
+ */
+import { createPopover } from '../../ui/popover.js';
+import { levelList } from '../../ui/level-list.js';
+import { orderSection } from '../../ui/order-section.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+import { RESERVED } from '../../utils/level-id.js';
+import { levelInfo, keptOf, untickedOf, staleIds, forget, groupId } from '../../utils/plot-levels.js';
+import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis } from '../cell-count/levels.js';
+import { LEVELS_WORDS as W } from './levels-words.js';
+
+const O = VOCABULARY.order;
+/** More groups than this and the list has a search field. */
+const LONG = 200;
+
+/**
+ * @param {Object} o
+ * @param {Object} o.D - the page's DOM helper (D.el)
+ * @param {() => {name: string, reply: ?{groups: Array}, ord: ?Object, names: ?string[], grouping: ?{id: string, title: string, status: ?Object}, column: ?string,
+ *   unticked: ?string[]}} o.model - the Groups row now; `reply` null while the groups are not read
+ * @param {{set: (unticked: (string[]|undefined), label: string, said?: string) => void, openGrouping: (id: string) => void, makeGrouping: () => void}} o.on
+ * @returns {{element: HTMLElement, paint: (shown: boolean) => void, isOpen: () => boolean, destroy: () => void}}
+ */
+export function createChooseLevels({ D, model, on }) {
+    const { el } = D;
+    const link = el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-choose', hidden: true }, W.link);
+    let body = null;
+    let ctl = null;
+    let search = '';
+    let shownName = '';
+    const pop = createPopover({
+        anchor: link, name: 'cgene-levels', wide: true, title: '',
+        render: (host, control) => {
+            body = host;
+            ctl = control;
+            search = '';
+            fill();
+            return () => { body = null; ctl = null; };
+        }
+    });
+
+    /** The rows and the lists the rules read, from the reply: the tickable ids in the grouping's order. */
+    function read(m) {
+        const info = levelInfo(m.reply.groups, m.ord, m.grouping ? m.grouping.title : '');
+        const defaults = new Map();
+        m.reply.groups.forEach((g, i) => defaults.set(groupId(g.key), (m.names && m.names[i]) || groupId(g.key)));
+        if (m.ord && Array.isArray(m.ord.all)) for (const g of m.ord.all) if (!defaults.has(groupId(g.key))) defaults.set(groupId(g.key), g.name || groupId(g.key));
+        const off = new Set(info.off || []);
+        const reserved = new Set([RESERVED.other, RESERVED.na, RESERVED.small]);
+        const tickable = isGroupingAxis(info) ? info.order.filter((id) => !reserved.has(id) && !off.has(id)) : info.categories;
+        return { info, defaults, tickable, off: info.off || [] };
+    }
+
+    function section(title, ...kids) {
+        return el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: title }), el('div', { class: 'az-pop-section__body' }, ...kids));
+    }
+
+    function levelsPart(m) {
+        if (!m.reply) return [el('small', { class: 'cgene-levels__wait az-pop-help', text: W.wait })];
+        const { info, defaults, tickable, off } = read(m);
+        const un = m.unticked;
+        const asKept = () => ({ levels: keptOf(tickable, un) });
+        const write = (kept, label, said) => on.set(untickedOf(tickable, kept === undefined ? tickable : kept, un), label, said);
+        const rows = countLevelRows(asKept(), info, defaults);
+        const isGroup = isGroupingAxis(info);
+        const shown = isGroup ? visibleLevelRows(rows, search) : { rows, total: rows.length, limited: false };
+        const stale = staleIds(un, tickable, off);
+        return [
+            ...levelList({ el, prefix: 'cgene', label: VOCABULARY.plural.level, shown, rows, searchable: isGroup, long: LONG, search, empties: isGroup ? emptyTicked(rows) : 0,
+                onSearch: (text) => { search = text; fill(); const again = body && body.querySelector('.cgene-levels__search'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } },
+                words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: O.off.levelsHeading, openGrouping: O.off.openGrouping, untickEmpty: O.untickEmpty, untickEmptyTitle: O.untickEmptyTitle },
+                onTick: (r, on_) => write(countTick(asKept(), info, r.id, on_).levels, W.tickStep(on_, r.label), W.said(on_, r.label)),
+                onOpenGrouping: () => { pop.close('button'); on.openGrouping(m.grouping.id); },
+                actions: { tickAll: () => on.set(untickedOf(tickable, tickable, un), W.tickAll), tickNone: () => on.set(untickedOf(tickable, [], un), W.tickNone),
+                    untickEmpty: () => write(untickEmpty(asKept(), info).levels, O.untickEmptyStep) },
+                extra: [el('p', { class: 'cgene-levels__left az-pop-help', text: W.left })] }),
+            ...(stale.length ? [el('div', { class: 'cgene-levels__stale az-pop-help', role: 'status' }, el('span', { text: W.stale(stale.length) }), ' ',
+                el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-levels__forget', on: { click: () => on.set(forget(un, tickable, off), W.forgetStep) } }, W.forget))] : [])
+        ];
+    }
+
+    /** Names and order: a grouping's two orders and Edit names and order… (which opens it); a column's way to make a grouping of it. */
+    function orderPart(m) {
+        if (m.grouping) {
+            return orderSection(document, { title: O.sectionCount, grouping: m.grouping.title, plot: { text: O.follows(m.grouping.title), wins: null }, status: m.grouping.status,
+                onEdit: () => { pop.close('button'); on.openGrouping(m.grouping.id); } });
+        }
+        if (!m.column) return null;
+        const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit cgene-make-grouping',
+            on: { click: () => { pop.close('button'); on.makeGrouping(); } } }, O.edit);
+        return el('details', { class: 'az-pop-section az-pop-order', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
+            el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: O.columnHelp }), edit, el('p', { class: 'az-pop-help', text: O.makes(m.column, 'Groups') })));
+    }
+
+    function fill() {
+        if (!body) return;
+        const m = model();
+        const heading = body.parentElement && body.parentElement.querySelector('.az-popover-title');
+        if (heading) heading.textContent = W.title(m.name);
+        const at = Array.from(body.querySelectorAll('input, button')).indexOf(document.activeElement);
+        D.clear(body);
+        const order = orderPart(m);
+        body.appendChild(el('div', { class: 'az-pop-options' }, section('Levels', el('div', { class: 'cgene-levels' }, ...levelsPart(m))), ...(order ? [order] : [])));
+        if (at >= 0) { const again = Array.from(body.querySelectorAll('input, button'))[at]; if (again) again.focus({ preventScroll: true }); }
+        if (ctl) ctl.update();
+    }
+
+    return {
+        element: link,
+        /** Shown with groups chosen; the open pop-over follows the plot (a tick is a commit, the panel paints again). */
+        paint(visible) {
+            link.hidden = !visible;
+            if (!visible && pop.isOpen()) pop.close('button');
+            if (visible) { const m = model(); shownName = m.name; link.title = W.title(shownName); }
+            if (body) fill();
+        },
+        isOpen: () => pop.isOpen(),
+        destroy: () => pop.destroy()
+    };
+}

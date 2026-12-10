@@ -235,8 +235,9 @@ export function measureModel({ spec, datasetLayers, kinds, threshold, grouping =
  *   above(which, text), scale(value), swap(on)
  * @param {HTMLElement} opts.sections - the section list's element, in the What group
  * @param {HTMLElement} opts.addGenes - Add genes, in the What group
+ * @param {{element: HTMLElement, paint: (shown: boolean) => void}} [opts.levels] - Choose levels, after the Groups selects (levels-ui.js)
  */
-export function createControls({ D, model, on, sections, addGenes }) {
+export function createControls({ D, model, on, sections, addGenes, levels }) {
     const { el } = D;
     const field = (label, control, cls) => el('label', { class: `cgene-field ${cls || ''}` }, el('span', { class: 'cgene-field__label', text: label }), control);
     let typeShown = null;          // the type select's value while no key of it is chosen yet
@@ -290,7 +291,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
 
     // one packed block (aggregation-unify-080.md 5.2): Groups, Mode, Color, Size, Scale (Height in 3D) and Add genes wrap
     // together, then the section list, one line to a section
-    const groupsField = field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey), 'cgene-field--groups');
+    const groupsField = field('Groups', el('span', { class: 'cgene-axis' }, axisType, axisKey, ...(levels ? [levels.element] : [])), 'cgene-field--groups');
     const head = el('div', { class: 'cgene-group cgene-group--head', role: 'group', aria: { label: 'Plot setup' } },
         el('div', { class: 'cgene-row' }, groupsField, field('Mode', mode), arrangementField,
             color.element, size.element, field('Scale', scaleMenu.button), height.element, addGenes));
@@ -363,6 +364,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
         paintScale(m.color.stat, m.scale, over);
         // Gene, over cells: the groups and the group statistic are not used (kept, and back with another entry), said where they are
         axisKey.disabled = kind === 'all' && !typeShown;
+        if (levels) levels.paint(!!m.axis && kind !== 'all');        // Choose levels: with groups chosen, and not under All cells (no groups)
         color.button.hidden = over;        // single cells have no statistic: the control is not drawn at all (its reason is in One box per's tooltip)
         groupsField.title = kind === 'all' ? CG.box.cells.groups : '';
         color.element.title = !over && m.serverBoxes ? CG.box.cells.serverValue : '';      // the two z-scores are disabled under a z-score mean Color, with the reason

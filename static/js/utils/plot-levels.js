@@ -42,6 +42,13 @@ export function axisWithUnticked(axis, problems) {
     return out;
 }
 
+/** `axis` with its `unticked` list set (or removed when none). */
+export function withUnticked(axis, list) {
+    const out = { ...axis };
+    if (list && list.length) out.unticked = list; else delete out.unticked;
+    return out;
+}
+
 /** The tickable ids not in `unticked`, in the grouping's order: the kept list the Count Plot's rules read as `levels`. */
 // export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
 export function keptOf(tickable, unticked) {

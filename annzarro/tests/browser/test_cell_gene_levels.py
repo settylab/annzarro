@@ -41,3 +41,84 @@ def test_a_link_with_unticked_groups_draws_the_rest_and_a_group_not_in_the_list_
 def test_a_stored_levels_of_the_count_plot_is_not_read(page, served):
     _open_with(page, served, {"type": "obs", "key": "cell_type", "levels": ["c:Monocyte"]})
     assert page.evaluate(GROUPS, TP) >= 3
+
+
+# ---- the link and its pop-over (commit 4)
+from annzarro.tests.browser.test_cell_gene_group_off import CELL_TYPE, GA, _grouping, _toggle  # noqa: E402
+
+LINK = f"{TP} .cgene-choose"
+POP = "[data-popover='cgene-levels']"
+
+
+def _open_grouping_plot(page, served, entries=(), **fields):
+    _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA}, sections=[{"source": S1, "rows": "genes"}], **fields),
+                         S1: _sig(S1, "Markers", GENES[:3]), GA: _grouping(entries)}, open_ids=(P, S1, GA))
+    return _drawn(page)
+
+
+def _untick(page, label):
+    page.locator(f"{POP} .cgene-level__tick", has_text=label).locator("input").click()
+
+
+def test_the_link_opens_a_pop_over_with_the_groups_and_names_and_order(page, served):
+    _open_grouping_plot(page, served)
+    assert page.inner_text(LINK) == "Choose levels ▾"
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    assert page.inner_text(f"{POP} .az-popover-title") == "Levels of Grouping 1"
+    labels = page.locator(f"{POP} .cgene-level__label").all_inner_texts()
+    assert labels[:2] == ["B cell", "T cell"] and len(labels) >= 5
+    assert page.locator(f"{POP} .az-pop-order .az-pop-order__edit").count() == 1
+    assert page.locator(f"{POP} .cgene-rest, {POP} .ccnt-rest").count() == 0, "no Unticked levels radio here"
+    assert "left out of this plot" in page.inner_text(f"{POP} .cgene-levels__left")
+
+
+def test_unticking_a_group_removes_it_asks_the_server_for_nothing_says_so_and_undo_brings_it_back(page, served):
+    _open_grouping_plot(page, served)
+    all_groups = page.evaluate(GROUPS, TP)
+    asked = len(page.calls)
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    _untick(page, "T cell")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis.unticked || []).length === 1", P)
+    assert _config(page)["cellAxis"]["unticked"] == ["c:T cell"]
+    until(page, f"(s) => ({GROUPS})(s) === {all_groups - 1}", TP)
+    assert len(page.calls) == asked, "Dots narrows in the browser: no request"
+    until(page, "(s) => document.querySelector(s + ' .cgene-message').textContent.includes('T cell left out of this plot.')", TP)
+    page.keyboard.press("Escape")
+    page.click(f"{TP} .cgene-undo")
+    until(page, "(id) => !(window.PanelManager.getPanel(id).getConfig().cellAxis.unticked)", P)
+    until(page, f"(s) => ({GROUPS})(s) === {all_groups}", TP)
+
+
+def test_a_group_the_grouping_turned_off_is_listed_apart_and_cannot_be_ticked(page, served):
+    _open_grouping_plot(page, served, [{"name": "NK cell", "key": ["c:NK cell"], "off": True}])
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    assert page.locator(f"{POP} .cgene-levels__off-head").count() == 1
+    assert page.locator(f"{POP} .cgene-level--off").count() == 1
+    assert page.locator(f"{POP} .cgene-level--off input").count() == 0
+
+
+def test_edit_names_and_order_opens_the_grouping_from_the_pop_over_and_stays_in_cluster(page, served):
+    _open_grouping_plot(page, served)
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    page.click(f"{POP} .az-pop-order__edit")
+    page.wait_for_selector(POP, state="detached")
+    page.click(f"{TP} .cgene-cluster-btn")
+    page.wait_for_selector("[data-popover='cluster'] .az-pop-order__edit")
+
+
+def test_the_choice_survives_a_link_and_a_new_group_is_drawn(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA, "unticked": ["c:T cell"]}, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:3]), GA: _grouping()}, open_ids=(P, S1, GA))
+    _drawn(page)
+    n = page.evaluate(GROUPS, TP)
+    link = page.evaluate("() => window.PanelManager.saveLayout().panelConfigs")
+    assert link[P]["cellAxis"]["unticked"] == ["c:T cell"]
+    # a group that is not in the list is drawn: the same plot with another id unticked draws the others
+    _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA, "unticked": ["c:other"]}, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:3]), GA: _grouping()}, open_ids=(P, S1, GA))
+    _drawn(page)
+    assert page.evaluate(GROUPS, TP) == n + 1
