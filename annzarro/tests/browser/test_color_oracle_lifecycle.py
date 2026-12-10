@@ -18,6 +18,7 @@ from annzarro.tests.browser.test_color_oracle import (  # noqa: F401
     _FOCUS, _MINE, SEED_BASE, SEEDS, STEPS, _hover, OUT_OF_STEP)
 from annzarro.tests.browser.test_render_drift import (  # noqa: F401
     CP, TILE, _cell_plot, _menu_control, _settle, browser, served, served_large)
+from annzarro.tests.browser.test_color_oracle import _together  # noqa: E402,F401
 from annzarro.tests.core import grouping_store as gstore
 from annzarro.tests.ui_helpers import open_dataset
 
@@ -140,15 +141,19 @@ LIFE = [
 ]
 
 
-def life_walk(h, rng, steps, label, paths, by_path, vocabulary):
+def life_walk(h, rng, steps, label, paths, by_path, vocabulary, prefix=()):
+    """``prefix``: steps taken first, in order (a recipe), then the random walk."""
     done, bad = [], None
+    todo = list(prefix)
     h.page.out_of_step = []
     h.page.on("console", lambda m: h.page.out_of_step.append(m.text) if m.type == "error" and OUT_OF_STEP in m.text else None)
     try:
         tries = 0
         while len(done) < steps and tries < steps * 6 and bad is None:
             tries += 1
-            if rng.random() < 0.3:
+            if todo:
+                name, act = todo.pop(0)
+            elif rng.random() < 0.3:
                 name, act = rng.choice(LIFE)(rng, paths)
             else:
                 name, act = rng.choice(vocabulary)(rng)
@@ -226,8 +231,25 @@ def test_real_store_walk(browser, tmp_path_factory, seed):
     finally:
         _focus._make_store = original
     try:
+        import numpy as np
+
+        def quantile_of(c, q):
+            v = truth.obs[c].to_numpy().astype(float)
+            return float(np.nanquantile(v, q))
+
+        def cut(r):
+            """Colour a numeric column, bound its range inside the data, Hide outliers: the mask is now a real cut."""
+            c = r.choice(numeric)
+            lo, hi = sorted(r.sample([0.05, 0.2, 0.4, 0.6, 0.8, 0.95], 2))
+            return (f"colour {c} within [{lo}, {hi}] quantile", _together(drift._axis(CP, "color", OBS(c)),
+                                                                       _menu_control(CP, "color-min", "fill", repr(quantile_of(c, lo))),
+                                                                       _menu_control(CP, "color-max", "fill", repr(quantile_of(c, hi)))))
         vocabulary = (
-            [lambda r: (lambda c: (f"colour {c}", drift._axis(CP, "color", OBS(c))))(r.choice(numeric))] * 4
+            [cut] * 3
+            + [lambda r: ("centre at 0", drift._click(f"#center-colormap-{CP}"))] * 2
+            + [lambda r: ("lock range", _menu_control(CP, "lock-range", "toggle"))]
+            + [lambda r: ("colour range cleared", _together(_menu_control(CP, "color-min", "fill", ""), _menu_control(CP, "color-max", "fill", "")))]
+            + [lambda r: (lambda c: (f"colour {c}", drift._axis(CP, "color", OBS(c))))(r.choice(numeric))] * 4
             + ([lambda r: (lambda c: (f"colour {c}", drift._axis(CP, "color", OBS(c))))(r.choice(categorical))] * 2 if categorical else [])
             + [lambda r: (lambda e: (f"x {e[0]} {e[1] % 5}", drift._axis(CP, "x", field(e[0], r.randrange(min(e[1], 5))))))(emb(r))] * 2
             + [lambda r: (lambda e: (f"y {e[0]}", drift._axis(CP, "y", field(e[0], r.randrange(min(e[1], 5))))))(emb(r))] * 2
@@ -260,8 +282,15 @@ def test_real_store_walk(browser, tmp_path_factory, seed):
         by_path = {os.path.realpath(served_store): truth, os.path.realpath(store): truth}
         found, _ = check_all(page, by_path)
         assert not found, f"the first draw is wrong: {found}"
-        life_walk(H(), random.Random(SEED_BASE + 1500 + seed), STEPS, f"real store, seed {seed}", (served_store, served_store), by_path,
-                  vocabulary)
+        rng = random.Random(SEED_BASE + 1500 + seed)
+        recipe = []
+        if os.environ.get("ANNZARRO_ORACLE_RECIPE"):
+            # the audit's shape on this store: a numeric colour, its range bounded inside the data, Hide outliers on, then one edit that
+            # changes the range or the values (Log, Centre at 0, Reverse, a colour map): the mask changes under a trace written before
+            recipe = [cut(rng), ("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
+                      rng.choice([("log colour", _menu_control(CP, "log-color", "toggle")), ("centre at 0", drift._click(f"#center-colormap-{CP}")),
+                                  ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))])]
+        life_walk(H(), rng, STEPS, f"real store, seed {seed}", (served_store, served_store), by_path, vocabulary, prefix=recipe)
     finally:
         proc.terminate()
         proc.wait(15)

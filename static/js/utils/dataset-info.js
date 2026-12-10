@@ -15,6 +15,7 @@
 import { copyText } from './clipboard.js';
 import { renderSafeMarkdown, MAX_CHARS } from './safe-markdown.js';
 import { mountStructureSearch } from './structure-search.js';
+import { duplicateCheckLine } from './duplicate-names.js';
 
 export const PARTS = ['about', 'readme', 'structure'];
 
@@ -562,14 +563,13 @@ export function drawStructure(container, structure, { compact = false } = {}) {
     };
     const count = (n) => (n === null || n === undefined ? '?' : Number(n).toLocaleString('en-US'));
     container.appendChild(el(doc, 'p', 'dsi-summary', `${count(s.n_obs)} observations (cells) × ${count(s.n_vars)} variables (genes)`));
+    if (duplicateCheckLine(s.n_obs)) container.appendChild(el(doc, 'p', 'dsi-note', duplicateCheckLine(s.n_obs)));
     const x = el(doc, 'p', 'dsi-x');
-    x.append(el(doc, 'strong', null, 'X '));
-    x.append(doc.createTextNode(s.X ? [shapeLabel(s.X.shape), memberType(s.X)].filter(Boolean).join(', ') : 'none'));
+    x.append(el(doc, 'strong', null, 'X '), doc.createTextNode(s.X ? [shapeLabel(s.X.shape), memberType(s.X)].filter(Boolean).join(', ') : 'none'));
     container.appendChild(x);
     if (s.capped === 'deadline') {
         const cut = el(doc, 'p', 'dsi-warn dsi-cut', `Reading was cut off after ${(s.caps && s.caps.remote_budget_s) || 'a few'} s because the store is slow to answer; items below are missing.`);
-        cut.setAttribute('role', 'note');
-        container.appendChild(cut);
+        cut.setAttribute('role', 'note'); container.appendChild(cut);
     }
     for (const [key, label] of [['obs', 'obs: cell annotations'], ['var', 'var: gene annotations']]) {
         const t = s[key] || { columns: [], total: 0 };

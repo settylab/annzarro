@@ -49,9 +49,18 @@ export async function noteDuplicates(datasetPath, names, notify, probe = null) {
         _asked.add(datasetPath);
         Promise.resolve().then(probe).then((body) => {
             if (!body) return;
-            if (body.known) _tell(datasetPath, body.repeats, body.n || 0, notify);
-            else notify('Duplicate cell names: not checked', `Cell names are not checked for repeats above ${(body.limit || 0).toLocaleString('en-US')} cells (this dataset has ${(body.n || 0).toLocaleString('en-US')}). If names repeat, lookups by name find the first cell of a name only.`, 'info');
+            if (body.known) _tell(datasetPath, body.repeats, body.n || 0, notify);       // above the limit: no notice, the dataset's details say so
         }).catch(() => {});
     }
     return read;
+}
+
+/** The cells above which the server does not check names (annzarro/core/name_repeats.py MAX_NAMES; a Python test keeps them equal). */
+// export-unused-ok: the Node test drives it, and Python (test_name_duplicates.py) reads it to keep it equal to the server's cap
+export const DUPLICATE_CHECK_LIMIT = 20000000;
+
+/** The line for a dataset's details: that its names were not checked for repeats ('' when they are). */
+export function duplicateCheckLine(nObs) {
+    return Number.isFinite(nObs) && nObs > DUPLICATE_CHECK_LIMIT
+        ? `Duplicate names: not checked (over ${DUPLICATE_CHECK_LIMIT.toLocaleString('en-US')} cells)` : '';
 }
