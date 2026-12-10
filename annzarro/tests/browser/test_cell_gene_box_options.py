@@ -106,6 +106,12 @@ def test_box_color_is_greyed_with_its_reason_under_group_over_genes_and_the_grou
     assert page.locator(_option("boxColor")).is_disabled()
     assert page.get_attribute(_option("boxColor"), "title") == "Each box has its group's color."
     assert not page.locator(_option("groupLegend")).is_disabled()
+    # colors never appear without a legend: the Group legend is on by default in Group, over genes, and Plot Options turns it off and on again
+    assert page.locator(_option("groupLegend")).is_checked()
+    assert not page.locator(_option("legendColumns")).is_disabled()
+    _redrawn(page, "(p) => p.data.some((t) => t.name === 'strip legend')")
+    page.uncheck(_option("groupLegend"))
+    _redrawn(page, "(p) => !p.data.some((t) => t.name === 'strip legend')")
     assert page.locator(_option("legendColumns")).is_disabled(), "the legend's layout waits for the legend"
     page.check(_option("groupLegend"))
     _redrawn(page, "(p) => p.data.some((t) => t.name === 'strip legend')")

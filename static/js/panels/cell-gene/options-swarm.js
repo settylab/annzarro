@@ -43,7 +43,7 @@ export const ticksOf = (config) => (config.boxes === 'group_genes' || (config.bo
 // export-unused-ok: options.js greys Box color
 export const ownColours = (config) => config.boxes === 'group_genes' || config.boxes === 'group_cells' || geneColoursOn(config);
 
-/** Whether the legend of boxes with their own colors is drawn: the Group legend is off by default in Group, over genes, on in the cell entries. */
+/** Whether the legend of boxes with their own colors is drawn: on unless turned off (a link that stored it off keeps it off). */
 // export-unused-ok: options.js greys the legend's layout fields while it is off
-export const legendOn = (config) => (config.boxes === 'group_genes' ? !!(config.legend && config.legend.groups === true)
+export const legendOn = (config) => (config.boxes === 'group_genes' ? !(config.legend && config.legend.groups === false)
     : !!ownColours(config) && !(config.legend && (config.boxes === 'group_cells' ? config.legend.groups : config.legend.genes) === false));

@@ -167,7 +167,7 @@ function styleOf(config) {
         sectionTitles: c.sectionTitles !== false,
         labels: { genes: labels.genes !== false, groups: labels.groups !== false },
         titles: { plot: text(titles.plot), color: text(titles.color), size: text(titles.size), value: text(titles.value) },
-        legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups === true },
+        legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups !== false },
         // the size legend's dots (design cellgene-box-legend-083 B.2): a count 2 to 10 (null: automatic), the spacing, the orientation
         sizeDots: {
             // held to 2 to 10 and rounded, as the Plot Options box reads it (options-schema.js clean); not a number: automatic
@@ -259,7 +259,7 @@ const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'boxMean', section: 'panel:box', type: 'check', path: 'box.mean', label: WB.mean, dflt: false, when: boxMode },
     { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
     { id: 'valueTitle', section: 'axes', type: 'text', path: 'titles.value', label: WB.valueTitle, dflt: '', copy: false, when: boxMode },
-    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': (c) => c.boxes === 'group_cells' }, when: boxMode },
+    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': (c) => c.boxes === 'group_cells' || c.boxes === 'group_genes' }, when: boxMode },
     { id: 'gap', section: 'panel:sections', type: 'number', path: 'gap', label: `${WO.gap} (${WO.gapUnit})`, dflt: DEFAULT_GAP, min: 0, max: GAP_MAX, step: GAP_STEP, help: WO.gapHelp },
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },

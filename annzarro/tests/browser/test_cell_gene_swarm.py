@@ -138,3 +138,13 @@ def test_genes_over_groups_are_one_color_until_a_palette_is_chosen_and_then_have
     page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setConfig({ ...p.getConfig(), box: { palette: 'tol-bright' } }); }", P)
     until(page, "(s) => new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color).size === %d" % N_GENES, TP)
     assert page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => /Genes/.test(a.text || ''))", TP), "a legend says which gene is which"
+
+
+def test_group_over_genes_draws_the_groups_legend_by_default_and_a_link_that_stored_it_off_keeps_it_off(page, served):
+    for mode in ("swarm", "violin"):
+        _open_swarm(page, served, mode=mode, boxes="group_genes")
+        until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return e && e.dataset.state === 'ready' && document.querySelector(s + ' .cgene-plot').data.length > 1; }", TP)
+        until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)
+    _open_swarm(page, served, mode="swarm", boxes="group_genes", legend={"groups": False})
+    _wait_swarm(page)
+    assert not page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)
