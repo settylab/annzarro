@@ -290,6 +290,39 @@ def store_fingerprint(server: "LocalServer", dataset_path: str, budget_s: float 
             return body
 
 
+def compare(saved: Optional[Dict[str, Any]], current: Optional[Dict[str, Any]]) -> str:
+    """'unknown', 'same', 'fields' or 'different' (as static/js/utils/view-store.js)."""
+    if not saved or not current or saved.get("v") != current.get("v"):
+        return "unknown"
+    if (saved.get("n_obs"), saved.get("n_var")) != (current.get("n_obs"), current.get("n_var")):
+        return "different"
+    if saved.get("data") and current.get("data") and saved["data"] != current["data"]:
+        return "different"
+    if saved.get("meta") and current.get("meta") and saved["meta"] != current["meta"]:
+        return "fields"
+    return "same"
+
+
+def _texture_problems(document: Dict[str, Any], selected, options, limit: int) -> List[str]:
+    """Panels whose export would be wider or taller than the drawing context allows, with the numbers.
+
+    Known sizes only: an override, or the panel's own ``exportWidth``/``exportHeight`` with its ``scaleExport``.
+    """
+    view = document.get("view") if isinstance(document.get("view"), dict) else {}
+    layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
+    configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else {}
+    out = []
+    for panel in selected:
+        config = configs.get(panel.id) if isinstance(configs.get(panel.id), dict) else {}
+        scale = options.scale if options.scale is not None else (2 if config.get("scaleExport") is True else 1)
+        for name, override, own in (("width", options.width, config.get("exportWidth")),
+                                    ("height", options.height, config.get("exportHeight"))):
+            size = override if override is not None else own
+            if isinstance(size, (int, float)) and not isinstance(size, bool) and size * scale > limit:
+                out.append(f"{panel.id}: {name} {size:g} x scale {scale:g} = {size * scale:g} pixels")
+    return out
+
+
 def _store_message(store: str) -> str:
     return ("The dataset is not the store this view was saved on (other cells or genes). " + store
             + " Pass --allow-other-store to export it anyway.")
@@ -380,7 +413,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
     deadline = timeout * (2 + len(selected)) + 120
     with LocalServer(data_dir, verbose=verbose, config=config) as server:
         # the figure's recipe carries the store's full fingerprint: let the server finish hashing the names first
-        store_fingerprint(server, dataset_path, timeout)
+        identity = store_fingerprint(server, dataset_path, timeout)
         with Driver(program, server.root, server.token, timeout=timeout, deadline=deadline, gpu=gpu,
                     sandbox=sandbox, log=log, init_script=_page_script) as driver:
             result.browser = {"product": driver.product, "path": program.path, "source": program.source,
@@ -399,6 +432,19 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                 raise InputError(f"The panel set could not be applied: {opened.message or opened.status}")
             if not opened.webgl.get("ok", True):
                 raise NoBrowserError("this browser has no WebGL; try another with --browser PATH")
+            limit = int(opened.webgl.get("maxTexture") or 0)
+            if limit:
+                problems = _texture_problems(resolved.document, selected, options, limit)
+                if problems:
+                    raise InputError(f"This browser cannot draw an image larger than {limit} pixels a side:\n  "
+                                     + "\n  ".join(problems) + "\nLower the size or the scale (--width, --height, --scale).")
+            saved = ((resolved.document.get("view") or {}).get("store") or {}).get("fp") \
+                if isinstance(resolved.document.get("view"), dict) else None
+            level = compare(saved, identity.get("fingerprint"))
+            if level == "fields":
+                log("Note: the store has the same cells and genes as when the view was saved, but other fields.")
+            elif level == "unknown":
+                log("Note: this view records no store fingerprint (saved before v0.4.1); the store is not checked.")
             by_panel: Dict[str, list] = {}
             for entry in files:
                 by_panel.setdefault(entry[0].id, []).append(entry)

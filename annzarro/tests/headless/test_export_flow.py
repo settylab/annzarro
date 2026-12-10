@@ -93,6 +93,7 @@ class FakeDriver:
 class FakeServer:
     started = 0
     asked = []
+    fingerprint = {"v": 1, "n_obs": 200, "n_var": 10, "data": "d", "meta": "m"}
 
     def __init__(self, data_dir, verbose=False, config=None):
         FakeServer.started += 1
@@ -100,7 +101,7 @@ class FakeServer:
 
     def get(self, path, timeout=30):
         FakeServer.asked.append(path)
-        return {"status": "ready"}
+        return {"status": "ready", "fingerprint": FakeServer.fingerprint}
 
     def __enter__(self):
         return self
@@ -180,6 +181,37 @@ def test_formats_overrides_and_the_browser_flags_reach_the_driver(world):
     kwargs = FakeDriver.calls[0][2]
     assert kwargs["gpu"] is True and kwargs["sandbox"] is False and kwargs["timeout"] == 33
     assert sorted(p.name for p in tmp.glob("cell-plot-1.*")) == ["cell-plot-1.png", "cell-plot-1.svg"]
+
+
+def with_store(doc, fp):
+    doc["view"]["store"] = {"fp": fp}
+    return doc
+
+
+def test_a_store_with_other_fields_or_no_fingerprint_is_said_so(world):
+    tmp, store = world
+    logged = []
+    export.export_panels(store, with_store(panel_set(open_ids=("cell-plot-1",)), {"v": 1, "n_obs": 200, "n_var": 10,
+                                                                                  "data": "d", "meta": "other"}),
+                         out=tmp, log=logged.append)
+    assert any("other fields" in line for line in logged)
+    logged.clear()
+    export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp, log=logged.append)
+    assert any("records no store fingerprint" in line for line in logged)
+    logged.clear()
+    export.export_panels(store, with_store(panel_set(open_ids=("cell-plot-1",)), dict(FakeServer.fingerprint)),
+                         out=tmp, log=logged.append)
+    assert not any(line.startswith("Note") for line in logged)
+
+
+def test_an_image_larger_than_the_browsers_texture_limit_is_refused_with_the_numbers(world):
+    tmp, store = world
+    FakeDriver.script["open"] = driver_module.OpenResult("success", webgl={"ok": True, "maxTexture": 8192})
+    doc = panel_set(open_ids=("cell-plot-1",))
+    doc["view"]["layout"]["panelConfigs"]["cell-plot-1"].update(exportWidth=5000, scaleExport=True)
+    with pytest.raises(InputError, match=r"(?s)8192 pixels a side.*cell-plot-1: width 5000 x scale 2 = 10000"):
+        export.export_panels(store, doc, out=tmp)
+    export.export_panels(store, doc, out=tmp, width=4000, scale=2)      # 8000: fits
 
 
 def test_a_file_names_extension_sets_the_format_that_is_drawn(world):
