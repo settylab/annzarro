@@ -28,7 +28,7 @@ import { normalizeGrouping } from '../../../static/js/utils/cell-grouping.js';
 import { statisticColumn, combineRows, MOMENT_STRIDE } from '../../../static/js/utils/cell-gene-model.js';
 import { stableStringify } from '../../../static/js/utils/url-history.js';
 import {
-    normalizeCellGene, cellGeneReferences, addSection, duplicateSection, removeSection, moveSection, setSectionRows,
+    normalizeCellGene, cellGeneReferences, addSection, removeSection, moveSection, setSectionRows,
     setSectionTitle, sectionGenes, sectionLine, tooManyGenesText,
     planFeatures, buildMatrix, sectionTitle
 } from '../../../static/js/panels/cell-gene/sections.js';
@@ -171,7 +171,7 @@ test('the plot depends on its grouping and its sources, and uses them; nothing d
 
 const base = () => normalizeCellGene({}).config;
 
-test('Add genes adds a section as Genes; duplicate, move, remove and the title are one edit each, never in place', () => {
+test('Add genes adds a section as Genes; move, remove and the title are one edit each, never in place', () => {
     let cfg = base();
     const c0 = cfg;
     cfg = addSection(cfg, 's1');
@@ -179,18 +179,15 @@ test('Add genes adds a section as Genes; duplicate, move, remove and the title a
     assert.deepEqual(c0.sections, []);
     assert.deepEqual(cfg.sections, [{ source: 's1', rows: 'genes' }]);
     cfg = addSection(cfg, 't1');
-    cfg = duplicateSection(cfg, 0);
-    assert.deepEqual(cfg.sections.map((s) => s.source), ['s1', 's1', 't1']);
-    assert.notEqual(cfg.sections[0], cfg.sections[1], 'a duplicate is a copy');
-    cfg = moveSection(cfg, 2, 0);
-    assert.deepEqual(cfg.sections.map((s) => s.source), ['t1', 's1', 's1']);
+    cfg = moveSection(cfg, 1, 0);
+    assert.deepEqual(cfg.sections.map((s) => s.source), ['t1', 's1']);
     assert.equal(moveSection(cfg, 0, 5), cfg, 'out of range: nothing changes');
     cfg = setSectionTitle(cfg, 0, '  DE genes  ');
     assert.equal(cfg.sections[0].title, 'DE genes');
     cfg = setSectionTitle(cfg, 0, '');
     assert.equal('title' in cfg.sections[0], false, 'an empty title is the source title again');
     cfg = removeSection(cfg, 1);
-    assert.deepEqual(cfg.sections.map((s) => s.source), ['t1', 's1']);
+    assert.deepEqual(cfg.sections.map((s) => s.source), ['t1']);
 });
 
 test('Genes and One row: a section switches between the two and carries no setting', () => {
@@ -413,20 +410,6 @@ test('nothing is "no longer offered": a held statistic and layer read as plain c
     const layer = layerList({ datasetLayers: ['X', 'logged'], kinds: {}, stat: 'sd', held }).find((e) => e.value === 'logged');
     assert.equal(layer.label, 'logged');
     assert.equal(layer.lapsed, undefined);
-});
-
-test('⋯ Duplicate: the copy follows the section, titled "<name> (copy)", with settings of its own', () => {
-    let cfg = { ...base(), sections: [{ source: 's1', rows: 'set', color: { agg: 'mean_of_means' } }, { source: 't1', rows: 'genes' }] };
-    cfg = duplicateSection(cfg, 0, 'Pathway');
-    assert.deepEqual(cfg.sections.map((s) => s.source), ['s1', 's1', 't1']);
-    assert.equal(cfg.sections[1].title, 'Pathway (copy)');
-    assert.equal('title' in cfg.sections[0], false, 'the original keeps its source title');
-    assert.notEqual(cfg.sections[1].color, cfg.sections[0].color, 'its settings are its own objects');
-    cfg = setSectionRows(cfg, 1, 'genes');
-    assert.equal(cfg.sections[0].rows, 'set', 'changing the copy leaves the original');
-    // a copy of a copy, and a copy with no name given
-    assert.equal(duplicateSection(cfg, 1, 'Pathway (copy)').sections[2].title, 'Pathway (copy) (copy)');
-    assert.equal('title' in duplicateSection(cfg, 2).sections[3], false, 'no name given: the source title, as before');
 });
 
 // ---- S3: Mode is a select fed by the MODE_INFO registry (aggregation-unify-080.md 5.1.3)

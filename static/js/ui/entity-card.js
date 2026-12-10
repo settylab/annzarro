@@ -13,6 +13,8 @@
 import { createPopover } from './popover.js';
 import { inlineRename } from './inline-rename.js';
 
+let descriptions = 0;     // ids of the hidden descriptions
+
 /**
  * @param {Object} o
  * @param {(tag: string, props?: Object, ...kids: any[]) => HTMLElement} o.el - the DOM helper (D.el)
@@ -35,14 +37,17 @@ import { inlineRename } from './inline-rename.js';
  *   far) opens the editor again, so a redraw never takes it away
  * @param {() => void} [o.onOpen]
  * @param {(from: number, to: number) => void} [o.onMove]
+ * @param {string} [o.description] - read after the head's name by a screen reader (`aria-describedby` on a visually hidden span): its position, kind and keys
+ * @param {boolean} [o.horizontalKeys] - Alt+Left and Alt+Right move it too (a chip in a wrapping row)
  * @returns {{element: HTMLLIElement, head: HTMLElement, more: HTMLButtonElement, destroy: () => void}}
  */
 export function createEntityCard({ el, index, title, summary = '', preview = '', note = '', missing = false, kind, className = '', dragType,
-    headLabel, headTitle = '', controls = [], menu, rename = null, onOpen = null, onMove = null }) {
+    headLabel, headTitle = '', controls = [], menu, rename = null, onOpen = null, onMove = null, horizontalKeys = false, description = '' }) {
+    const describedBy = description ? `az-card-description-${++descriptions}` : null;
     let destroyed = false;
     let openTimer = null;
     // a click opens the source; a double click renames, so the open waits for the second click of a double (the system's interval)
-    const head = el('button', { type: 'button', class: 'az-card__head', aria: headLabel ? { label: headLabel } : {}, title: headTitle || undefined,
+    const head = el('button', { type: 'button', class: 'az-card__head', aria: { ...(headLabel ? { label: headLabel } : {}), ...(describedBy ? { describedby: describedBy } : {}) }, title: headTitle || undefined,
         on: { click: () => {
                 if (!onOpen) return;
                 if (!rename) { onOpen(); return; }
@@ -50,9 +55,10 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
                 openTimer = setTimeout(() => { if (!destroyed) onOpen(); }, 250);
             },
             keydown: (e) => {
-                if (!onMove || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                const back = e.key === 'ArrowUp' || (horizontalKeys && e.key === 'ArrowLeft');
+                if (!onMove || !e.altKey || !(back || e.key === 'ArrowDown' || (horizontalKeys && e.key === 'ArrowRight'))) return;
                 e.preventDefault();
-                onMove(index, index + (e.key === 'ArrowUp' ? -1 : 1));
+                onMove(index, index + (back ? -1 : 1));
             } } },
     el('span', { class: 'az-card__grip', aria: { hidden: 'true' }, text: '≡' }),
     el('span', { class: 'az-card__pos', text: String(index + 1) }),
@@ -63,7 +69,7 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
     const bar = el('div', { class: 'az-card__bar' }, head, ...controls, el('span', { class: 'az-card__menu-wrap' }, more));
     const li = el('li', { class: `az-card${missing ? ' is-missing' : ''}${className ? ` ${className}` : ''}`, draggable: 'true',
         data: { index, ...(kind ? { kind } : {}) } },
-    bar, el('div', { class: 'az-card__note', role: 'note', hidden: !note, text: note }));
+    bar, el('div', { class: 'az-card__note', role: 'note', hidden: !note, text: note }), ...(describedBy ? [el('span', { id: describedBy, class: 'visually-hidden', text: description })] : []));
 
     /** The title edited in place, where the head is: the shared editor (ui/inline-rename.js), saving once. */
     function startRename(value, report) {

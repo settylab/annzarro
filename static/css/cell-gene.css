@@ -71,7 +71,14 @@
 }
 
 /* the sections are entity cards (css/cards.css); the list sits flush in the control grid */
-.cgene-sections.az-cards { padding: 0; }
+.cgene-sections.az-cards { padding: 0; flex-direction: row; flex-wrap: wrap; align-items: flex-start; max-height: 13rem; overflow-y: auto; }
+.cgene-sections > .cgene-section { flex: 1 1 100%; }
+/* a single gene is a chip: `[n] CD3E [×] [⋯]`, several to a line, wrapping between the full-width section cards (static/js/panels/cell-gene/entry-list.js) */
+.cgene-chip { flex: 0 0 auto; max-width: 100%; }
+.cgene-chip .az-card__bar { border-radius: 3px; }
+.cgene-chip .az-card__grip { display: none; }
+.cgene-chip .az-card__x { padding: 0 4px; min-width: 24px; min-height: 24px; text-decoration: none; }
+.cgene-chip .az-card__more { min-width: 24px; min-height: 24px; }
 .cgene-lapsed { font-style: italic; }
 
 /* Cluster ▾, Color ▾ and Plot Options (X5; pop-overs since 0.8.0 WP-2, static/js/ui/popover.js): the buttons in the
@@ -121,3 +128,23 @@
 .cgene-measure__parts > .cgene-agg { align-self: stretch; min-width: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; line-height: 1; color: var(--az-text); border-color: var(--az-control-border); opacity: 1; }
 .cgene-alloff { display: flex; align-items: center; gap: 6px; padding: 8px; font-size: 0.85rem; }
 .cgene-alloff[hidden] { display: none; }
+
+/* a split section: one card, two halves down a rail (the card's own border holds both); the form is a plain word, so it reads as fixed */
+.cgene-halves { margin: 0 6px 4px 14px; padding-left: 8px; border-left: 1px solid var(--az-border-strong); display: flex; flex-direction: column; gap: 2px; }
+.cgene-half { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; }
+.cgene-half__form { flex: 0 0 4.5rem; font-weight: 600; }
+.cgene-half__text { flex: 1 1 auto; min-width: 0; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cgene-half .az-card__x { padding: 0 4px; min-width: 24px; min-height: 24px; text-decoration: none; }
+@container azcards (max-width: 340px) { .cgene-half__text { display: none; } }
+
+/* "Make a signature from these N genes", a line under the entry list, and its name step */
+.cgene-make { margin-top: 2px; }
+.cgene-make[hidden] { display: none; }
+.cgene-make__button { padding: 0 2px; font-size: 0.8125rem; }
+.cgene-make__name { display: flex; align-items: center; gap: 4px; }
+.cgene-make__input { flex: 1 1 auto; min-width: 0; }
+
+/* targets of at least 24 by 24 CSS px (WCAG 2.2 2.5.8), and the summary gives way at about 340 px (the title is the last thing cut) */
+.cgene-sections .az-card__more { min-width: 24px; min-height: 24px; }
+.cgene-section__split { min-height: 24px; padding-top: 0; padding-bottom: 0; font-size: 0.8125rem; }
+@container azcards (max-width: 340px) { .cgene-section .az-card__summary { display: none; } }

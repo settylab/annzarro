@@ -114,7 +114,7 @@ function runsOf(items, pos) {
         if (last && last.key === key) last.to = pos[i];
         else runs.push({ key, title: item.section ? item.section.title || '' : '', from: pos[i], to: pos[i] });
     });
-    return runs.some((run) => run.title) ? runs : [];
+    return runs.filter((run) => run.title);         // an untitled block (single genes) has no title above it
 }
 
 /** The lowest value of any box (its record's minimum, outliers included), or null with no value: what a log axis needs above 0. */

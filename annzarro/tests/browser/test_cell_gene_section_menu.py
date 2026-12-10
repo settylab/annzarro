@@ -1,8 +1,8 @@
 """The section ⋯ menu is on top of everything (operator, 2026-11-23: "the selection goes under the plot content and some
-options like Remove or Duplicate cannot be selected sometimes").
+options like Remove or Duplicate cannot be selected sometimes"; Duplicate was dropped in 0.9.1).
 
 The last section's menu opens over the plot in a small tile. Each item must be what the pointer hits at its centre
-(document.elementFromPoint), in dots, in a heatmap and in 3D; then Remove and Duplicate are clicked through.
+(document.elementFromPoint), in dots, in a heatmap and in 3D; then Move up and Remove are clicked through.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -51,10 +51,10 @@ def test_the_section_menu_is_on_top_of_the_plot_and_its_items_work(page, served,
     assert over, "the layout should put the menu over the plot, else this test proves nothing"
     hits = page.evaluate(HITS, ITEM)
     assert hits and all(h["hit"] for h in hits), hits
-    # Duplicate, then Remove the copy, through the menu
-    page.locator(f"{ITEM}[data-op='duplicate']:visible").click()
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 4", P)
-    _open_menu(page, 3)
+    # Move up, then Remove the moved section, through the menu
+    page.locator(f"{ITEM}[data-op='up']:visible").click()
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[1].rows === 'set'", P)
+    _open_menu(page, 1)
     assert all(h["hit"] for h in page.evaluate(HITS, ITEM))
     page.locator(f"{ITEM}[data-op='remove']:visible").click()
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 3", P)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 2", P)

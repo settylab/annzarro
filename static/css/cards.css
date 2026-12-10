@@ -34,3 +34,12 @@
 @container azcards (max-width: 420px) {
     .az-card__preview { display: none; }
 }
+
+/* A two-segment toggle (the radio pattern): both states always on screen, the checked one filled, bold and ringed, so it is not colour alone.
+   The values of the Cell Grouping's view buttons (.cgg__viewbtn); used by the Cell-Gene entry list's Genes / One row. */
+.az-seg { display: inline-flex; flex: 0 0 auto; margin: 0 2px; border: 1px solid var(--az-border-strong); border-radius: 4px; overflow: hidden; }
+.az-seg__btn { border: 0; border-radius: 0; background: var(--az-surface); padding: 2px 10px; min-height: 24px; font-size: 0.8125rem; color: inherit; white-space: nowrap; }
+.az-seg__btn + .az-seg__btn { border-left: 1px solid var(--az-border-strong); }
+.az-seg__btn[aria-checked="true"] { background: var(--az-muted); color: var(--az-surface); font-weight: 600; }
+.az-seg__btn:focus-visible { outline: 2px solid var(--az-link); outline-offset: -2px; }
+@media (forced-colors: active) { .az-seg__btn[aria-checked="true"] { border: 2px solid Highlight; } }

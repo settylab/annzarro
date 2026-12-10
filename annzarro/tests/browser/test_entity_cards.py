@@ -54,7 +54,7 @@ def test_section_card_shows_position_summary_preview(page, served):
     assert card.locator(".az-card__title").inner_text() == "Pathway"
     assert card.locator(".az-card__summary").inner_text() == "signature · 9 genes"
     assert card.locator(".az-card__preview").inner_text() == ", ".join(GENES[3:9]) + ", …"
-    assert card.locator("select.az-card__select").input_value() == "set"
+    assert card.locator(".cgene-section__rows [aria-checked='true']").get_attribute("data-rows") == "set"
     assert page.locator(f"{TP} .cgene-section__title").count() == 0, "no text field: the title is the card's text"
 
 
@@ -181,7 +181,7 @@ def test_double_click_on_the_title_renames_without_the_menu(page, served):
 
 
 def test_every_action_of_a_section_card_works_from_its_menu(page, served):
-    """What the section rows had before they were restyled: rename, duplicate, remove, open source, move up and down, and
+    """What the section rows had before they were restyled: rename, remove, open source, move up and down, and
     Genes / One row; each one undo step."""
     _both(page, served)
 
@@ -196,13 +196,11 @@ def test_every_action_of_a_section_card_works_from_its_menu(page, served):
     until(page, "([id, s]) => window.PanelManager.getPanel(id).getConfig().sections[0].source === s", [P, first[1]])
     op(0, "down")
     until(page, "([id, s]) => window.PanelManager.getPanel(id).getConfig().sections[0].source === s", [P, first[0]])
-    op(0, "duplicate")
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 3", P)
     op(1, "remove")
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 2", P)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 1", P)
     assert page.locator(f'.tile[data-tile-id="{S1}"]').count() == 0
     op(0, "open")
     page.wait_for_selector(f'.tile[data-tile-id="{S1}"]', timeout=15000)
-    page.select_option(f"{TP} .cgene-section[data-index='0'] select.cgene-section__rows", "set")
+    page.click(f"{TP} .cgene-section[data-index='0'] .cgene-section__rows [data-rows='set']")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[0].rows === 'set'", P)
-    assert n() == 2
+    assert n() == 1

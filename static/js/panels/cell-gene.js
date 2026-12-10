@@ -92,7 +92,7 @@ import {
 import {
     measureModel, pickLayer, axisChoices, axisSourceId, axisRecipe, createControls, createAddGenes
 } from './cell-gene/controls.js';
-import { createSectionList, sectionsModelOf, entryOps } from './cell-gene/entry-list.js';
+import { createSectionList, sectionsModelOf, entryOps, planEntriesOf } from './cell-gene/entry-list.js';
 import {
     gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes
 } from './cell-gene/states.js';
@@ -493,7 +493,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** Watch each section's source for edits (its genes), and stop watching the ones no section names. */
         function watchSources() {
-            const wanted = new Set(_config.sections.map((s) => s.source));
+            const wanted = new Set(_config.sections.map((s) => s.source).filter(Boolean));
             for (const [id, stop] of [..._watching]) {
                 if (!wanted.has(id)) { stop(); _watching.delete(id); _lastStatus.delete(id); _resolved.delete(id); }
             }
@@ -595,16 +595,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         function currentPlan() {
             if (_plan) return _plan;
             const dots = _config.mode === 'dots';
-            const entries = _config.sections.map((section) => {
-                const r = resolveSource(section.source);
-                const through = section.rows === 'set' && r.over && oneRowFits(r);
-                return { section, genes: through ? r.allGenes : r.genes, through, down: r.down || 0, title: sectionTitle(section, () => r.title), empty: r.empty, scoreRecipe: r.scoreRecipe };
-            });
+            const entries = planEntriesOf({ sections: _config.sections, resolveSource, oneRowFits, hasGene });
             const threshold = baseThreshold();
             const features = planFeatures({ sections: entries, color: _config.color, size: dots && sizeDrawn() ? _config.size : null,
                 height: heightOf(_config), threshold, clip: baseClip() });
             const rowsOf = new Array(entries.length).fill(0);
-            for (const row of features.rows) rowsOf[row.section]++;
+            for (const row of features.rows) rowsOf[row.entry ?? row.section]++;
             const wires = features.features.map((f) => f.wire);
             _plan = { ...features, threshold, clip: baseClip(), entries, reads: geneReads(wires), featureCount: wires.length, option: { features: features.features.map((f) => f.wire), statistics: features.statistics },
                 optionKey: features.features.map((f) => f.key).join('\u0003') + JSON.stringify(features.statistics),
@@ -858,7 +854,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         // ---------------------------------------------------------------- edits
 
-        const ops = entryOps({ config: () => _config, commit, titleOf: titleOfPanel, openSource: (id) => openSignature(id, _id), focus: (i) => _sections.focus(i) });
+        const ops = entryOps({ config: () => _config, commit, titleOf: titleOfPanel, openSource: (id) => openSignature(id, _id), focus: (i) => _sections.focus(i),
+            focusGene: (gene) => DataManager.setFocusedGene(gene), focusAdd: () => _addGenes.element.querySelector('button').focus(), focusedGene: () => DataManager.getFocusedGene(), focusToggle: (i) => _sections.focusToggle(i),
+            makeSignaturePanel: (title, genes) => PanelManager.createPanelNextTo('gene-signature', _id, { title, genes }) });
         const sectionName = ops.name;
 
         function setAxis(axis) {
@@ -903,11 +901,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const { el } = D;
             const root = el('div', { class: 'cgene-panel', data: { panelId: _id, state: 'empty' } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
-            _addGenes = createAddGenes({ D, sources: addSources, on: { add: addGenesFrom, newSignature } });
-            _sections = createSectionList({ D, model: () => sectionsModelOf({ config: _config, resolveSource, oneRowFits, baseThreshold, sizeDrawn }), on: {
+            _addGenes = createAddGenes({ D, sources: addSources, focused: () => DataManager.getFocusedGene(), canAdd: ops.canAdd, on: { add: addGenesFrom, addGene: ops.addFocused, newSignature } });
+            _sections = createSectionList({ D, model: () => sectionsModelOf({ config: _config, resolveSource, oneRowFits, baseThreshold, sizeDrawn, hasGene }), on: {
                 rows: (i, rows) => commit(setSectionRows(_config, i, rows), `${sectionName(i)} as ${rows === 'set' ? 'one row' : 'genes'}`),
                 title: (i, text) => commit(setSectionTitle(_config, i, text), `rename ${sectionName(i)}`),
-                op: ops.op, move: ops.move
+                op: ops.op, move: ops.move, split: ops.split, half: ops.half, makeSignature: ops.makeSignature, defaultName: () => `Genes of ${_title}`
             } });
             _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, on: {
                 axis: setAxis, newGrouping,
@@ -1242,7 +1240,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         function matrixWays() {
             const t = _gate.tooLarge;
             if (!t || (t.reason && t.reason !== 'box_values') || !_plan) return [];
-            const sections = _plan.shape.map((s, i) => ({ ...s, oneRow: _config.sections[i] && _config.sections[i].rows === 'set' }));
+            const sections = _plan.shape.map((s, i) => ({ ...s, oneRow: _plan.entries[i].section.rows === 'set' }));
             if (t.reason === 'box_values') {
                 return boxWaysOut({ groups: t.groups, sections, arrangement: _config.boxes || DEFAULT_BOXES, scaling: _config.scale || 'none' })
                     .map((w) => ({ ...w, title: _plan.entries[w.section].title }));
@@ -1253,9 +1251,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** A way out of the matrix limit: one undoable step (the section as one row, or removed). */
         function takeMatrixWay(way) {
-            if (!way || !_config.sections[way.section]) return;
-            if (way.kind === 'one_row') commit(setSectionRows(_config, way.section, 'set'), `${way.title} as one row`, { said: `${way.title} is shown as one row.` });
-            else if (way.kind === 'remove') commit(removeSection(_config, way.section), `remove ${way.title}`, { said: `${way.title} was removed.` });
+            const at = way && _plan && _plan.entries[way.section] ? _plan.entries[way.section].of : -1;       // the plan's entry, the configuration's index
+            if (!way || !_config.sections[at]) return;
+            if (way.kind === 'one_row') commit(setSectionRows(_config, at, 'set'), `${way.title} as one row`, { said: `${way.title} is shown as one row.` });
+            else if (way.kind === 'remove') commit(removeSection(_config, at), `remove ${way.title}`, { said: `${way.title} was removed.` });
         }
 
         /** The controls, shown when Toggle Controls hid them: a notice's or the checklist's button goes to one. */
@@ -1870,7 +1869,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** "Reading 12 genes": what the placeholder rows of a plan say (CXG-18), from the genes of their sections. */
         function pendingText(plan, pending) {
             const genes = new Set();
-            plan.rows.forEach((row, r) => { if (pending[r]) for (const g of plan.entries[row.section].genes) genes.add(g); });
+            plan.rows.forEach((row, r) => { if (pending[r]) for (const g of plan.entries[row.entry ?? row.section].genes) genes.add(g); });
             return STATES.reading(STATES.genes(genes.size), 0, 0);
         }
 

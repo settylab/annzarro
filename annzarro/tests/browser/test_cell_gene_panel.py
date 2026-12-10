@@ -240,7 +240,7 @@ def test_job3_one_row_per_pathway(page, served):
     st = _drawn(page)
     assert st["rows"] == 1
     # the set is one gene: no control of its own, only the rule in its tooltip (aggregation-unify-080.md 11)
-    assert page.locator(f"{TP} .cgene-section button").count() == 2, "the card's head and ⋯ only"
+    assert page.locator(f"{TP} .cgene-section button:not([role=radio]):not(.cgene-section__split)").count() == 2, "the card's head and ⋯ only (beside Genes / One row and Split)"
     assert CR.rule(page, TP, 0) == "Color: the mean of the genes' means: mean over genes of (sum(x) / n). Size: the fraction of cells expressing at least one gene: count(any gene x > t) / n."
     # Color reads the gene rows; Size, the share of cells expressing any gene: one score feature (`fraction_of_genes`), on Size's layer
     feats = _features(page.calls)
@@ -263,16 +263,15 @@ def test_a_sections_genes_are_requested_once_and_one_gene_adds_one_feature(page,
     assert sorted(f["name"] for f in feats if f["kind"] == "gene") == GENES[0:4]
     assert [f["column"] for f in feats if f["kind"] == "score"] == ["fraction_of_genes"]
     assert len(page.calls) == 1
-    # a duplicate section asks for nothing
-    page.click(f"{TP} .cgene-section >> nth=0 >> .az-card__more")
-    page.click("[data-popover='card-menu'] .az-card__op[data-op='duplicate']")
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 3", P)
-    _settle(page, "a duplicate section reads genes that are held; no request should follow")
+    # a split section (its genes and one more one-row) asks for nothing
+    page.click(f"{TP} .cgene-section >> nth=0 >> .cgene-section__split")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[0].rows === 'both'", P)
+    _settle(page, "a split section reads genes that are held; no request should follow")
     assert len(page.calls) == 1
     # one gene more in the signature: one request, for that gene alone
     page.evaluate("(id) => window.PanelManager.getPanel(id).addGenes(['GENE020'])", S1)
     until(page, "(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'"
-                " && window.PanelManager.getPanel('cell-gene-P')._debugState().rows === 11", TP, timeout=60)
+                " && window.PanelManager.getPanel('cell-gene-P')._debugState().rows === 7", TP, timeout=60)
     assert len(page.calls) == 2
     # the gene alone, and the one-row section's any-gene score, whose set changed
     assert [f["name"] for f in page.calls[1]["features"] if f["kind"] == "gene"] == ["GENE020"]
@@ -288,16 +287,18 @@ def test_the_section_list_edits_are_undoable_steps(page, served):
     # Add genes lists signatures under their heading, then New signature…
     page.click(f"{TP} .cgene-add")
     items = page.locator("[data-popover='add-genes'] [role='menuitem']")
-    assert [items.nth(i).inner_text() for i in range(items.count())] == ["B cell markers", "T cell markers", "New signature…"]
-    assert page.locator("[data-popover='add-genes'] [role='group']").first.get_attribute("aria-label") == "Gene signatures"
-    items.nth(0).click()
+    # the focused gene comes first (0.9.1: a single gene); then the signatures, then New signature…
+    assert "cgene-add-focused" in items.nth(0).get_attribute("class")
+    assert [items.nth(i).inner_text() for i in range(1, items.count())] == ["B cell markers", "T cell markers", "New signature…"]
+    assert page.locator("[data-popover='add-genes'] [role='group']").nth(1).get_attribute("aria-label") == "Gene signatures"
+    items.nth(1).click()
     page.click(f"{TP} .cgene-add")
-    page.locator("[data-popover='add-genes'] [role='menuitem']").nth(1).click()
+    page.locator("[data-popover='add-genes'] [role='menuitem']").nth(2).click()      # the second signature (the focused gene is item 0)
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 2", P)
     sec = page.locator(f"{TP} .cgene-section")
     assert sec.nth(0).locator(".az-card__title").inner_text() == "B cell markers"
     # Genes / One row is a select
-    assert sec.nth(0).locator("select.cgene-section__rows").count() == 1
+    assert sec.nth(0).locator(".cgene-section__rows").count() == 1
     CR.show_as(page, TP, 1, "set")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[1].rows === 'set'", P)
     # the title, renamed in place from the ⋯ menu
@@ -311,7 +312,7 @@ def test_the_section_list_edits_are_undoable_steps(page, served):
     # Move down from the ⋯ menu, announced; Alt+Up on the focused section moves it back
     sec.nth(0).locator(".az-card__more").click()
     labels = page.locator("[data-popover='card-menu'] .az-card__op")
-    assert [labels.nth(i).inner_text() for i in range(labels.count())] == ["Rename", "Duplicate", "Remove", "Open source", "Move up", "Move down"]
+    assert [labels.nth(i).inner_text() for i in range(labels.count())] == ["Rename", "Open source", "Move up", "Move down", "Remove"]
     page.locator("[data-popover='card-menu'] .az-card__op[data-op='down']").click()
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[1].title === 'B cells'", P)
     assert "moved to position 2 of 2" in page.locator(f"{TP} .cgene-message").inner_text()

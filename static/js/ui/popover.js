@@ -323,7 +323,8 @@ export function createPopover(cfg) {
     }
 
     function onSurfaceClick(e) {
-        if (menu && e.target.closest && e.target.closest(MENU_ITEM)) {
+        const chosen = menu && e.target.closest ? e.target.closest(MENU_ITEM) : null;
+        if (chosen && chosen.getAttribute('aria-disabled') !== 'true') {      // an aria-disabled item (with its reason under it) leaves the menu open
             // Let the item's own handler run first, then close.
             setTimeout(() => { if (isOpen) close('select'); }, 0);
         }

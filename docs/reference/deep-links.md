@@ -323,7 +323,7 @@ these from scratch.
 |---|---|
 | `mode` | `dots` (default) or `heatmap` |
 | `cellAxis` | the groups on the other axis: `{type: "obs", key}` or `{type: "cell-group", key: <grouping panel id>}` |
-| `sections` | the blocks of rows, each `{source: <signature or gene table id>, rows: "genes" or "set", title?}`; `set` is **One row** |
+| `sections` | the entries of the list, each `{source: <signature or gene table id>, rows: "genes", "set" or "both", title?}` (`set` is **One row**, `both` is **Split**: the genes then one row, one entry) or `{gene: <gene name>}`, a single gene on a row of its own |
 | `color`, `size`, `height` | each a statistic `{stat, layer?, detect_above?}`; `height` (the 3D bars) absent means **Same as Color** |
 | `scale`, `swap` | **Scale** (`var`, `group`, `z_groups`, `z_pooled`) and **Swap axes**, left out at their defaults |
 | `view`, `camera`, `labels3d` | `"3d"` and the 3D camera and label placement |
