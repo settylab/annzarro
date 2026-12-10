@@ -33,7 +33,7 @@ export const GENE_PALETTES = Object.freeze([['one', SWARM_WORDS.oneColor], ...Ob
 export const genesColoured = (config) => !!config && ((config.boxes === 'gene_cells' && cellsKind(config) === 'groups') || (config.boxes || 'gene_groups') === 'gene_groups');
 
 /** Whether each gene is in a color of its own now: split Gene, over cells, or Gene, over groups with a palette chosen. */
-export const geneColoursOn = (config) => !!config && ((config.boxes === 'gene_cells' && cellsKind(config) === 'groups') || ((config.boxes || 'gene_groups') === 'gene_groups' && !!(config.box && config.box.palette)));
+const geneColoursOn = (config) => !!config && ((config.boxes === 'gene_cells' && cellsKind(config) === 'groups') || ((config.boxes || 'gene_groups') === 'gene_groups' && !!(config.box && config.box.palette)));
 
 /** What the category axis carries: 'genes' or 'groups' (Gene, over cells split by the Groups: the groups; unsplit: the genes). */
 // export-unused-ok: options.js greys the label field of the axis that is not drawn
