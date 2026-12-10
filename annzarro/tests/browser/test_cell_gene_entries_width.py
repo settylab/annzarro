@@ -47,3 +47,15 @@ def test_the_entry_list_never_overflows_sideways_while_the_window_shrinks(page, 
         assert wide == [], (theme, width, wide)
     assert page.evaluate("(s) => document.querySelector(s + ' .az-seg__btn').offsetWidth > 0", TP), "the toggle is still there at the narrowest"
     assert page.locator(f"{TP} .cgene-chip").count() == 3
+
+
+def test_the_one_row_half_truncates_and_keeps_its_full_text_on_hover(page, served):
+    go(page, served, [{"source": S1, "rows": "both"}])
+    page.set_viewport_size({"width": 500, "height": 1000})
+    page.wait_for_function("(s) => { const e = document.querySelector(s); return !!e && e.clientWidth > 0; }", arg=f"{TP} .cgene-entries")
+    half = f"{TP} .cgene-half[data-rows='set'] .cgene-half__text"
+    full = page.evaluate("(s) => document.querySelector(s).textContent", half)
+    assert len(full) > 40, "the rule is a long sentence"
+    assert page.get_attribute(half, "title") == full, "the whole text is the hover"
+    assert page.evaluate("(s) => getComputedStyle(document.querySelector(s)).textOverflow", half) == "ellipsis"
+    assert page.evaluate(OVERFLOW, TP) == []

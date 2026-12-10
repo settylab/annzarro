@@ -285,7 +285,7 @@ export function boxesOf(matrix, rows, groupInfo, boxes, options = {}) {
     for (let r = 0; r < R; r++) {
         const section = rows[r] && rows[r].section;
         const held = values.subarray(r * G, (r + 1) * G);
-        out.push({ label: rows[r] ? rows[r].label : String(r), section: section ? { index: section.index, title: section.title || '' } : null,
+        out.push({ label: rows[r] ? rows[r].label : String(r), section: section ? { index: section.index, title: section.title || '' } : null, oneRow: !!rows[r] && rows[r].kind === 'set',
             row: r, group: null, count: G, record: summarize(held, options), values: held, names });
     }
     return out;

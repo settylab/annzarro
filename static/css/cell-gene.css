@@ -130,6 +130,7 @@
 .cgene-alloff[hidden] { display: none; }
 
 /* a split section: one card, two halves down a rail (the card's own border holds both); the form is a plain word, so it reads as fixed */
+.cgene-halves, .cgene-half { min-width: 0; }
 .cgene-halves { margin: 0 6px 4px 14px; padding-left: 8px; border-left: 1px solid var(--az-border-strong); display: flex; flex-direction: column; gap: 2px; }
 .cgene-half { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; }
 .cgene-half__form { flex: 0 0 4.5rem; font-weight: 600; }
