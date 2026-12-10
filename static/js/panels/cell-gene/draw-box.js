@@ -35,6 +35,7 @@ import { paletteColours } from '../../utils/palettes.js';
 import { asHex } from '../../utils/grouping-colours.js';
 import { capOutliers, densityOf, OUTLIER_CAP } from '../../utils/box-summary.js';
 import { boxLegendParts } from './draw.js';
+import { swarmTraces } from './draw-swarm.js';
 
 const W = VOCABULARY.cellGene.box;
 const W_CSV = W.csv;
@@ -142,9 +143,11 @@ function violinOf(r) {
  */
 // export-unused-ok: slice A3 draws the panel with it
 export function boxFigure(model, theme) {
-    if (model.mode !== 'box' && model.mode !== 'violin') throw new Error(`unknown mode ${model.mode}`);
+    if (model.mode !== 'box' && model.mode !== 'violin' && model.mode !== 'swarm') throw new Error(`unknown mode ${model.mode}`);
     const th = { ...PLOT_PALETTES.light, ...theme };
     const violin = model.mode === 'violin';
+    const swarm = model.mode === 'swarm';
+    let swarmInfo = null;
     const swap = !!model.swap;
     const options = model.box || {};
     const width = Number.isFinite(options.width) ? options.width : DEFAULT_WIDTH;
@@ -157,7 +160,7 @@ export function boxFigure(model, theme) {
     const { pos, extent } = positionsOf(items, Number.isFinite(model.gap) ? model.gap : 1);
     const colours = items.map((item) => item.colour || own);
     const records = items.map((item) => item.record);
-    const capped = !violin && points === 'outliers' ? capOutliers(records, OUTLIER_CAP) : null;
+    const capped = !violin && !swarm && points === 'outliers' ? capOutliers(records, OUTLIER_CAP) : null;
     const hovers = items.map((item, i) => boxHover(item, capped ? capped.points[i].length : 0, { whiskers }));
     const valid = (r) => r && r.n > 0;
     // `along` is the category axis, `across` the value axis: the same arrays go to x and y, or y and x, with Swap
@@ -198,6 +201,10 @@ export function boxFigure(model, theme) {
         data.push({ type: 'scatter', mode: 'markers', name: 'medians', ...put(at.map((i) => pos[i]), at.map((i) => records[i].median)),
             marker: { size: MEDIAN_PX, color: options.inner === false ? 'rgba(0,0,0,0)' : th.bgColor, line: { color: options.inner === false ? 'rgba(0,0,0,0)' : th.textColor, width: 1 } },
             hovertext: at.map((i) => hovers[i]), hoverinfo: 'text', showlegend: false });
+    } else if (swarm) {
+        const made = swarmTraces({ items, pos, width, options, theme: th, swap, pixels: model.pixels, extent, right: model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? PLOT_RIGHT : 1, hovers, own, maxPoints: model.maxSwarmPoints });
+        data.push(...made.data);
+        swarmInfo = made.jittered;
     } else {
         const at = items.map((_, i) => i).filter((i) => valid(records[i]));
         data.push({ type: 'bar', name: 'boxes', orientation: swap ? 'h' : 'v', ...put(at.map((i) => pos[i]), at.map((i) => records[i].q3 - records[i].q1)),
@@ -316,7 +323,7 @@ export function boxFigure(model, theme) {
         layout.annotations.push(parts.title);
     }
     const config = { responsive: true, displaylogo: false, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
-    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [] };
+    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [], ...(swarm ? { swarm: swarmInfo, swarmTotal: items.length, swarmNoValues: items.length > 0 && items.every((item) => !item.values) } : {}) };
 }
 
 /**

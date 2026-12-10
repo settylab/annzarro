@@ -334,13 +334,13 @@ export function createControls({ D, model, on, sections, addGenes }) {
         const distribution = isDistributionMode(m.mode);
         arrangementField.hidden = !distribution;
         if (distribution) {
-            const word = m.mode === 'violin' ? 'violin' : 'box';
+            const word = { violin: 'violin', swarm: 'swarm' }[m.mode] || 'box';
             arrangementLabel.textContent = CG.box.arrangement.label[m.mode];
             arrangementField.title = CG.box.arrangement.title(word);
             arrangement.value = m.boxes || DEFAULT_BOXES;
             for (const o of arrangement.options) {
                 // over cells needs the server's `boxes` shape (slice A6): listed, and disabled until then
-                o.disabled = o.value === 'gene_cells' && !m.boxesOverCells;
+                o.disabled = o.value === 'gene_cells' && (!m.boxesOverCells || m.mode === 'swarm');
                 o.title = o.disabled ? CG.box.arrangement.needsServer : '';
             }
         }

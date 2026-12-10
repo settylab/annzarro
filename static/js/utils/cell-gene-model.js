@@ -66,10 +66,8 @@ export function scalingGrade(scaling, colorStat) {
 export const MODE_INFO = Object.freeze([
     Object.freeze({ value: 'dots', label: 'Dots', channels: Object.freeze(['color', 'size']) }),
     Object.freeze({ value: 'heatmap', label: 'Heatmap', channels: Object.freeze(['color']) }),
-    // Box and Violin summarize a line of the matrix (cellgene-box-legend-083 A.2): they draw the Color measure only, which they
-    // call Value; they are drawn in 2D
-    Object.freeze({ value: 'box', label: 'Box', channels: Object.freeze(['color']), channelLabel: Object.freeze({ color: 'Value' }), distribution: true }),
-    Object.freeze({ value: 'violin', label: 'Violin', channels: Object.freeze(['color']), channelLabel: Object.freeze({ color: 'Value' }), distribution: true })
+    // Box, Violin and Swarm draw a line of the matrix as a distribution (cellgene-box-legend-083 A.2; 0.9.1 swarm): the Color measure only, called Value; 2D
+    ...['box', 'violin', 'swarm'].map((value) => Object.freeze({ value, label: value[0].toUpperCase() + value.slice(1), channels: Object.freeze(['color']), channelLabel: Object.freeze({ color: 'Value' }), distribution: true }))
 ]);
 
 /** Whether a mode draws the distribution of a line of the matrix (Box, Violin, Swarm) and not the matrix itself: its row's `distribution` flag. */

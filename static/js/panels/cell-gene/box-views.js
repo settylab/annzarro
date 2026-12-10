@@ -143,6 +143,8 @@ export function createBoxViews({ config, dom, axisId }) {
         const own = narrowGroups(coloured.groups, map);
         for (const item of items) {
             item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';
+            // a swarm over groups: each point is a group, in the group's colour
+            if (arrangement === 'gene_groups') item.pointColours = model.groups.map((g, j) => own[order.groups[j]] || undefined);
             if (arrangement === 'group_genes' && item.group !== null) item.colour = own[order.groups[item.group]] || undefined;
         }
         // Plot Options' Gene labels and Group labels act on the category axis when it is theirs (A.6), Values ▾ Min and Max on the value axis

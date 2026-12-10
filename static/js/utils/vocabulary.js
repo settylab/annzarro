@@ -117,7 +117,7 @@ const cellGene = Object.freeze({
         cappedNote: (n) => `${fmt(n)} outliers are beyond the whiskers and not drawn: a plot draws at most 20,000, the most extreme of each box first. The boxes and their hover count them all.`,
         /** The control that says what one box holds (A.3): the label follows the mode. */
         arrangement: Object.freeze({
-            label: Object.freeze({ box: 'One box per', violin: 'One violin per' }),
+            label: Object.freeze({ box: 'One box per', violin: 'One violin per', swarm: 'One swarm per' }),
             aria: 'One box per: what each box holds',
             title: (word) => `Gene, over groups: a ${word} holds the gene's value in every group. Gene, over cells: a ${word} holds the gene's value in every cell. Group, over genes: a ${word} holds the group's value for every gene of a section.`,
             needsServer: 'Needs a server that computes boxes over cells.',

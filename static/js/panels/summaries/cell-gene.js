@@ -5,7 +5,7 @@ export function summarizeCellGene(config, ctx) {
     const sections = Array.isArray(config.sections) ? config.sections : [];
     const axis = sourceName(config.cellAxis, ctx);
     const mode = typeof config.mode === 'string' ? config.mode[0].toUpperCase() + config.mode.slice(1) : '';
-    const distribution = config.mode === 'box' || config.mode === 'violin';
+    const distribution = ['box', 'violin', 'swarm'].includes(config.mode);
     const held = { gene_groups: 'one per gene, over groups', gene_cells: 'one per gene, over cells', group_genes: 'one per group' }[config.boxes || 'gene_groups'];
     const short = [distribution ? `${mode} · ${held}` : mode, count(sections.length, 'section'), axis && `by ${axis}`].filter(Boolean).join(' · ');
     const inputs = [];

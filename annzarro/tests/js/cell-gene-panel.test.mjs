@@ -434,7 +434,7 @@ test('⋯ Duplicate: the copy follows the section, titled "<name> (copy)", with 
 test('MODE_INFO drives the modes the configuration accepts, in order, with the stored values unchanged', async () => {
     const { MODE_INFO } = await import('../../../static/js/utils/cell-gene-model.js');
     const { normalizeCellGene } = await import('../../../static/js/panels/cell-gene/sections.js');
-    assert.deepEqual(MODE_INFO.map((m) => [m.value, m.label]), [['dots', 'Dots'], ['heatmap', 'Heatmap'], ['box', 'Box'], ['violin', 'Violin']]);
+    assert.deepEqual(MODE_INFO.map((m) => [m.value, m.label]), [['dots', 'Dots'], ['heatmap', 'Heatmap'], ['box', 'Box'], ['violin', 'Violin'], ['swarm', 'Swarm']]);
     for (const m of MODE_INFO) assert.equal(normalizeCellGene({ mode: m.value }).config.mode, m.value);
     const bad = normalizeCellGene({ mode: 'ridge' });
     assert.equal(bad.config.mode, 'dots');
