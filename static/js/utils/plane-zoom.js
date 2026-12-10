@@ -12,7 +12,8 @@
  *   day the key is the same again, as the Cell Plot does.
  * - Positions on a categorical axis are the same for the same categories, so the same set in the same order is the
  *   only case a range means something; any other is not guessed.
- * - Reset axes and a double click (Plotly sends the fitted ranges or autorange) drop the zoom.
+ * - Reset axes and a double click (Plotly sends the fitted ranges or autorange) drop the zoom, also a zoom that was restored from a link or an
+ *   undo: Plotly is told the fitted view is the one the graph was first drawn with (`homeIsFitted`).
  * - It is not a setting: no undo step, no redraw. The panel keeps the value here, not in its configuration
  *   object, so a zoom is never a change that redraws or that Undo takes back.
  */
@@ -88,6 +89,20 @@ export function createPlaneZoom({ onChange } = {}) {
         Promise.resolve(Plotly.relayout(gd, update)).catch(() => {}).then(() => { applying = false; });
     }
 
+    /** Plotly's record of the ranges the graph was first drawn with (what Reset axes returns to): the fitted ranges, else none. */
+    function homeIsFitted(gd) {
+        const fl = gd && gd._fullLayout;
+        if (!fl || !drawn.key) return;
+        for (const axis of ['x', 'y']) {
+            const a = fl[`${axis}axis`];
+            if (!a) continue;
+            const fitted = drawn.fitted[axis];
+            // _rangeInitial is Plotly 2.20's record; 2.26 and later keep one per end
+            if (fitted) { a._rangeInitial = [fitted[0], fitted[1]]; a._rangeInitial0 = fitted[0]; a._rangeInitial1 = fitted[1]; }
+            else { delete a._rangeInitial; delete a._rangeInitial0; delete a._rangeInitial1; }
+        }
+    }
+
     function onRelayout(e, gd) {
         if (applying || !e || !drawn.key) return;
         if (e['xaxis.autorange'] || e['yaxis.autorange']) {
@@ -155,6 +170,12 @@ export function createPlaneZoom({ onChange } = {}) {
             if (gd.__azPlaneZoomHandler && typeof gd.removeListener === 'function') gd.removeListener('plotly_relayout', gd.__azPlaneZoomHandler);
             gd.__azPlaneZoomHandler = (e) => onRelayout(e, gd);
             gd.on('plotly_relayout', gd.__azPlaneZoomHandler);
+            // Reset axes goes back to what the graph first drew: a restored zoom is drawn as the axis's own range, so Plotly would make that the
+            // "home". The record is the fitted view instead (the range the layout was made with, or none: Plotly then autoranges).
+            if (gd.__azPlaneZoomInitial && typeof gd.removeListener === 'function') gd.removeListener('plotly_afterplot', gd.__azPlaneZoomInitial);
+            gd.__azPlaneZoomInitial = () => homeIsFitted(gd);
+            gd.on('plotly_afterplot', gd.__azPlaneZoomInitial);
+            homeIsFitted(gd);
             // what PanelManager.applyViewport moves a drawn graph with (Back, Forward, a panel set, the header's Refresh)
             gd.__azPlaneZoom = { apply: (raw) => controller.apply(gd, raw) };
         },
