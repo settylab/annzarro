@@ -86,7 +86,6 @@ export function withLevelState(axis, state) {
  * @param {?number} cap
  * @returns {{over: boolean, count: ?number, cap: ?number}}
  */
-// export-unused-ok: the surfaces build the limit of an item with it (the Cell-Gene switch is the next commit)
 export function limitOf(count, cap) {
     const over = Number.isFinite(count) && Number.isFinite(cap) && count > cap;
     return { over, count: Number.isFinite(count) ? count : null, cap: Number.isFinite(cap) ? cap : null };
@@ -132,7 +131,6 @@ export function keptOf(tickable, state, lim = UNDER) {
  * @param {string[]} present - the ids the source has now
  * @returns {{over: boolean, ticked: number, inactive: boolean, tooMany: boolean, reached: boolean}} `reached`: no more can be ticked
  */
-// export-unused-ok: the surfaces read the inactive state with it (the Cell-Gene switch is the next commit)
 export function checkOf(state, lim, present) {
     if (!lim.over) return { over: false, ticked: 0, inactive: false, tooMany: false, reached: false };
     const here = new Set(present);

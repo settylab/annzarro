@@ -28,7 +28,6 @@ export const LEVEL_LIMIT_WORDS = Object.freeze({
  * @param {{fixed: boolean}} state
  * @param {{over: boolean, inactive: boolean}} check - utils/plot-levels.js checkOf
  */
-// export-unused-ok: the surfaces' links read it (the Cell-Gene switch is the next commit)
 export function chooseLinkText(state, check) {
     if (check && check.inactive) return LEVEL_LIMIT_WORDS.linkWarn;
     return state.fixed || (check && check.over) ? LEVEL_LIMIT_WORDS.linkFixed : LEVEL_LIMIT_WORDS.link;
