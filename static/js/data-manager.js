@@ -468,17 +468,22 @@ const DataManager = (function() {
         const datasetPath = _currentDataset;
         if (!datasetPath) throw new Error('No dataset is open');
         const previous = { cells: _cells, subset: _subset, reply: _subsetReply, generation: _datasetGeneration };
+        // Another dataset took over while the cells were read (a part step, then Back): what was read belongs to the dataset that is
+        // gone, and the state now is the new dataset's. Neither the result nor the "before" below may be written over it.
+        const superseded = () => _currentDataset !== datasetPath || _datasetGeneration !== previous.generation;
         try {
             const next = await _resolveSubset(datasetPath, previous.subset, signal);
             const structure = await getDatasetStructure(datasetPath, signal);
             const nShown = next ? next.n : (structure && structure.n_obs);
             const cells = await loadCells(datasetPath, signal, nShown, structure && structure.n_obs, next);
             if (signal && signal.aborted) throw new DOMException('Subset change aborted', 'AbortError');
+            if (superseded()) throw new DOMException('Subset change superseded by another dataset', 'AbortError');
             _subset = next; _cells = cells; _datasetGeneration++;   // ONE swap: no load sees the new subset with the old cells, and loads begun before it are dropped
             // what depends on the number of cells shown asks again (the memory guard's create tiles)
             if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('cellsChanged', { detail: { n: cells ? cells.length : 0 } }));
             return _subset;
         } catch (error) {
+            if (superseded()) throw error;      // the new dataset's state is not ours to restore
             _datasetGeneration++;
             _cells = previous.cells;
             _subset = previous.subset;
@@ -658,7 +663,7 @@ const DataManager = (function() {
             info = await _fetchWithCache(Config.API.SUBSET,
                 { dataset_path: datasetPath, subset: 'auto', client: _clientId }, signal);
         }
-        _subsetReply = info ? { ...info, datasetPath } : null;
+        if (_currentDataset === datasetPath) _subsetReply = info ? { ...info, datasetPath } : null;      // not the reply of a dataset that is gone
         if (info && info.defaults) _subsetDefaults = { ...info.defaults };
         return info && info.subset ? { ...info, datasetPath } : null;
     }
