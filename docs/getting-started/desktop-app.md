@@ -1,5 +1,8 @@
 # Desktop app
 
+Nothing is uploaded: the desktop app opens your data on your own computer and never sends it anywhere. The rest of this page is the
+technical account of how that works.
+
 The desktop app is AnnZarro packaged with Electron: one window, its own server inside, no
 separate Python installation and no login. It is the "Desktop app" arrangement of
 {doc}`../deployment/modes`: one user, data on the same computer, nothing leaves it.
