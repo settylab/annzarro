@@ -23,6 +23,7 @@ import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { tickAll, tickNone, setRest, BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
+import { levelList } from '../../ui/level-list.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, plotLine } from './levels.js';
 import { orderSection, orderPush } from '../../ui/order-section.js';
 import { getSource } from '../../utils/source-registry.js';
@@ -562,53 +563,30 @@ export function createControls({ D, id, model, on }) {
         // only a grouping's list is cut (UX 4.2); a column lists every category as before
         const isGroup = isGroupingAxis(info);
         const shown = isGroup ? visibleLevelRows(rowsOfLevels, levelSearch.get(field) || '') : { rows: rowsOfLevels, total: rowsOfLevels.length, limited: false };
-        let offHeading = false;
-        const list = el('ul', { class: `ccnt-levels__list`, role: 'list', aria: { label: VOCABULARY.plural.level } }, shown.rows.flatMap((r) => {
-            const head = [];
-            // the groups turned off in the grouping come last, under a heading with the way to its list
-            if (r.off && !offHeading) {
-                offHeading = true;
-                head.push(el('li', { class: 'ccnt-levels__off-head', role: 'presentation' },
-                    el('span', { text: O.off.levelsHeading(r.offIn) }),
-                    el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-levels__open', data: { action: 'open-grouping' },
-                        on: { click: () => { const entry = editors.get(field); if (entry) entry.pop.close('button'); on.openGrouping(p.source.key); } } }, O.off.openGrouping)));
-            }
-            const li = el('li', { class: `ccnt-level${r.empty ? ' ccnt-level--empty' : ''}${r.off ? ' ccnt-level--off' : ''}`, data: { id: r.id } });
-            const label = el('span', { class: 'ccnt-level__label', text: r.label });
-            const n = el('span', { class: 'ccnt-level__n', text: r.n === null ? '' : Number(r.n).toLocaleString('en-US') });
-            if (r.tickable) {
-                const box = el('input', { type: 'checkbox', checked: r.ticked, aria: { label: r.label } });
-                box.addEventListener('change', () => set(countTick(p, info, r.id, box.checked), `${box.checked ? 'tick' : 'untick'} ${r.label}`));
-                li.append(el('label', { class: 'ccnt-level__tick' }, box, label), n);
-            } else {
-                li.append(label, n);
-            }
-            return [...head, li];
-        }));
         const restName = `ccnt-rest-${id}-${field}`;
         const rest = (value, text) => el('label', { class: 'ccnt-rest-opt az-pop-check' },
             el('input', { type: 'radio', class: 'ccnt-rest', name: restName, value, checked: (p.rest === 'exclude') === (value === 'exclude'),
                 on: { change: () => set(setRest(p, value), value === 'exclude' ? 'leave unticked levels out' : 'group unticked levels') } }), ` ${text}`);
-        // a long list: a search field and the first 200 rows (UX 4.2); the tick buttons still act on all
-        const long = isGroup && rowsOfLevels.length > LEVEL_ROWS_LONG;
-        const search = long ? el('input', { type: 'search', class: 'form-control form-control-sm ccnt-levels__search', value: levelSearch.get(field) || '',
-            placeholder: O.searchLevels, aria: { label: O.searchLevels },
-            on: { input: (e) => { levelSearch.set(field, e.target.value); const entry = editors.get(field); if (entry) { fillEditor(entry); const again = entry.body && entry.body.querySelector('.ccnt-levels__search'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } } } } }) : null;
-        const more = shown.limited ? el('small', { class: 'ccnt-levels__more az-pop-help', role: 'status', text: O.showing(shown.rows.length, shown.total) }) : null;
         const empties = isGroupingAxis(info) ? emptyTicked(rowsOfLevels) : 0;
-        return [
-            ...(search ? [search] : []),
-            list,
-            ...(more ? [more] : []),
-            el('div', { class: 'ccnt-rest-row az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label: 'Unticked levels' } },
+        // the list itself is the shared one (ui/level-list.js); the "Unticked levels" radio is this plot's own and goes in its slot
+        return levelList({ el, prefix: 'ccnt', label: VOCABULARY.plural.level, shown, rows: rowsOfLevels, searchable: isGroup, long: LEVEL_ROWS_LONG,
+            search: levelSearch.get(field) || '', empties,
+            onSearch: (text) => {
+                levelSearch.set(field, text);
+                const entry = editors.get(field);
+                if (!entry) return;
+                fillEditor(entry);
+                const again = entry.body && entry.body.querySelector('.ccnt-levels__search');
+                if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+            },
+            words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: O.off.levelsHeading, openGrouping: O.off.openGrouping,
+                untickEmpty: O.untickEmpty, untickEmptyTitle: O.untickEmptyTitle },
+            onTick: (r, on) => set(countTick(p, info, r.id, on), `${on ? 'tick' : 'untick'} ${r.label}`),
+            onOpenGrouping: () => { const entry = editors.get(field); if (entry) entry.pop.close('button'); on.openGrouping(p.source.key); },
+            actions: { tickAll: () => set(tickAll(p), 'tick all levels'), tickNone: () => set(tickNone(p), 'tick no level'), untickEmpty: () => set(untickEmpty(p, info), O.untickEmptyStep) },
+            extra: [el('div', { class: 'ccnt-rest-row az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label: 'Unticked levels' } },
                 el('span', { class: 'az-pop-field__label', text: 'Unticked levels' }),
-                el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, rest('other', `Count as '${P.other(name)}'`), rest('exclude', 'Leave out'))),
-            el('div', { class: 'ccnt-levels__actions az-pop-buttons' },
-                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => set(tickAll(p), 'tick all levels') } }, 'Tick all'),
-                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => set(tickNone(p), 'tick no level') } }, 'Tick none'),
-                ...(empties ? [el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-untick-empty', title: O.untickEmptyTitle,
-                    on: { click: () => set(untickEmpty(p, info), O.untickEmptyStep) } }, O.untickEmpty)] : []))
-        ];
+                el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, rest('other', `Count as '${P.other(name)}'`), rest('exclude', 'Leave out')))] });
     }
 
     // ---------------------------------------------------------------- Color by's arrangement
