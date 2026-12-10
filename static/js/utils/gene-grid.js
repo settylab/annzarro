@@ -24,13 +24,14 @@ export { visibleRange, rowAfterKey };
  * @param {string} opts.label - the grid's accessible name
  * @param {number} [opts.rowHeight] - px; every row has it
  * @param {(name: string, checked: boolean) => void} opts.onToggle
+ * @param {(name: string) => void} [opts.onFocus] - the gene's name was pressed: it becomes the focused gene (the plots and tables follow it)
  * @param {(name: string, direction: 'up'|'down') => void} [opts.onDirection] - the direction button was pressed; `direction` is the new one
- * @param {(name: string) => {checked: boolean, missing?: boolean, removed?: boolean, direction?: ('up'|'down')}} opts.stateOf
+ * @param {(name: string) => {checked: boolean, focused?: boolean, missing?: boolean, removed?: boolean, direction?: ('up'|'down')}} opts.stateOf
  *   `direction` is given only when genes can be scored as down and the gene is in the signature: the row then has its button
  * @returns {{element: HTMLElement, setRows: Function, refresh: Function, focusRow: Function,
  *   rowIndexOf: Function, rows: Function, activeName: Function, destroy: Function}}
  */
-export function createGeneGrid({ doc = document, label, rowHeight = 28, onToggle, onDirection = () => {}, stateOf }) {
+export function createGeneGrid({ doc = document, label, rowHeight = 28, onToggle, onFocus = () => {}, onDirection = () => {}, stateOf }) {
     let rows = [];
     const parts = new WeakMap();   // row element -> its box, text, note and direction button
 
@@ -43,8 +44,11 @@ export function createGeneGrid({ doc = document, label, rowHeight = 28, onToggle
         box.type = 'checkbox';
         box.className = 'gsig-tick form-check-input';
         box.addEventListener('change', () => onToggle(rows[Number(row.dataset.index)], box.checked));
-        const text = doc.createElement('span');
+        // a button: the name is how a gene is focused (a click, Enter, Space), and it is one of the row's controls for Left and Right
+        const text = doc.createElement('button');
+        text.type = 'button';
         text.className = 'gsig-name';
+        text.addEventListener('click', () => onFocus(rows[Number(row.dataset.index)]));
         const note = doc.createElement('span');
         note.className = 'gsig-note';
         const dir = doc.createElement('button');
@@ -68,7 +72,11 @@ export function createGeneGrid({ doc = document, label, rowHeight = 28, onToggle
         box.checked = !!st.checked;
         box.setAttribute('aria-label', st.missing ? `${name}, not in this dataset` : name);
         text.textContent = name;
-        text.title = name;
+        text.disabled = !!st.missing;
+        text.classList.toggle('is-focused', !!st.focused);
+        text.setAttribute('aria-pressed', st.focused ? 'true' : 'false');
+        text.setAttribute('aria-label', st.missing ? `${name}, not in this dataset, cannot be focused` : `Focus ${name}`);
+        text.title = st.missing ? `${name} is not in this dataset` : `Focus ${name}: the plots and tables follow it`;
         note.textContent = st.missing ? 'not in this dataset' : '';
         dir.hidden = !st.direction;
         if (st.direction) {
@@ -87,7 +95,7 @@ export function createGeneGrid({ doc = document, label, rowHeight = 28, onToggle
         doc, label, rowHeight, colCount: 1,
         classes: { grid: 'gsig-grid', sizer: 'gsig-grid__sizer', rows: 'gsig-grid__rows' },
         buildRow, fillRow,
-        controlsOf: (row) => { const p = parts.get(row); return p ? [p.box, p.dir] : []; }
+        controlsOf: (row) => { const p = parts.get(row); return p ? [p.box, p.text, p.dir] : []; }
     });
 
     return {
