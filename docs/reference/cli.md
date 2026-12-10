@@ -200,22 +200,40 @@ Build and run the Electron desktop app. Works only from a source checkout with N
 
 ## `annzarro export`
 
-Write a saved view's plots as PNG or SVG files, as each plot's **Export** button would, from a
-headless browser ({doc}`../user-guide/reproducing`). Needs `pip install 'annzarro[export]'` and
-`python -m playwright install chromium`.
+Write the plots of a panel set as PNG, SVG, JPEG or WEBP files, as each plot's **Export** button would, using the
+Chrome, Chromium or Edge already on the computer ({doc}`../user-guide/headless-export`). No driver is installed;
+the `export` extra only fetches a private Chromium for a machine that has none.
+
+```text
+annzarro export DATASET [--panel-set SET] [--panels SEL] [--format FMT[,FMT]] [--out DIR|FILE] [options]
+annzarro export DATASET --from FIGURE [--out FILE]
+annzarro export DATASET [--panel-set SET] --list
+```
 
 | Option | Meaning |
 |---|---|
-| `SOURCE` | A panel set file (`.json`) or a share link. |
-| `--from FIGURE` | Instead of `SOURCE`: an exported PNG or SVG, made again from the recipe it carries. |
-| `--store PATH` | The store to draw from (required). A store with other cells or genes than the view was saved on stops the command. |
-| `--out FILE` | `.png` or `.svg`. Several plots: one file per plot, `<stem>-<panel id>.<ext>`. |
-| `--panel ID` | Only this plot (its tile id, e.g. `cell-plot-1`). Any plot panel works: a Cell Plot, a Cell-Gene Plot or a Cell Count Plot. |
-| `--allow-other-store` | Export even from a store with other cells or genes. |
-| `--timeout S` | Seconds to wait for the plots to be drawn (default 600). |
-| `--verbose` | Show the local server's log and page errors. |
+| `DATASET` | The dataset: a `.zarr` directory or an `.h5ad` file. |
+| `--panel-set SET` | Where the set comes from: a name in the dataset, a `.json` file, an `https://` address, or a share link with `#view=` (decoded locally). `file:PATH` and `dataset:NAME` force one reading. Default: the dataset's default set; an error that lists the sets if it has none. |
+| `--from FIGURE` | Take the set, and its one panel, from the recipe in an exported PNG or SVG. |
+| `--panels SEL` | `open` (default), `all` (also closed plots), or tile ids and titles; `*` and `?` match several. Repeat or separate by commas. |
+| `--format FMT[,FMT]` | `png` (default), `svg`, `jpeg`, `webp`. Several give one file each from one drawing. |
+| `--out DIR\|FILE` | A directory (default `.`): `<panel id>.<ext>`, or `<panel id>_<title>.<ext>`. Or a file name ending in `.png`, `.svg`, `.jpg` or `.webp`; several plots give `<stem>-<panel id>.<ext>`. |
+| `--width PX`, `--height PX`, `--scale N`, `--background transparent\|opaque` | Replace the panels' own Export settings for every selected panel. |
+| `--no-clobber` | Refuse, before drawing, to replace a file. |
+| `--list` | Print the dataset's panel sets, or with `--panel-set` the set's panels (id, type, open or closed, title), and exit. No browser is started. |
+| `--json` | Print one JSON document (browser, panel set, written, skipped, failed) instead of the paths. |
+| `--quiet`, `--verbose` | Only errors on standard error; or also the browser, the server's log and page errors. |
+| `--allow-other-store` | Export even from a dataset with other cells or genes than the set was saved on. |
+| `--yes` | Answer yes when a panel asks whether to load more cells than its guard allows. |
+| `--timeout S` | Seconds to wait for the view to be drawn, and for each panel's export (default 600). |
+| `--browser PATH` | The browser to use. Default: `ANNZARRO_BROWSER`, then what is installed, then Playwright's cache. |
+| `--no-sandbox` | Start the browser without its sandbox (containers, root). Only for data you trust. |
+| `--gpu` | Draw on the GPU instead of SwiftShader: faster, not bit-identical. |
+| `--config FILE` | A site configuration for the run's own server, so a figure matches the deployment it was made for. |
+| `--store DATASET` | The older form, `annzarro export SOURCE --store DATASET --out FILE`: still works, and will be deprecated at 1.0. `--panel ID` is its spelling of `--panels ID`. |
 
-Exit status 0 on success, 2 when the view, store or output cannot be used (the message says why).
+Exit status: 0 every selected panel written; 1 at least one failed (the others are written); 2 the input cannot be
+used; 3 no browser, or it did not start; 4 a deadline passed.
 
 ## `annzarro store check`
 

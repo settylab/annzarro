@@ -387,3 +387,6 @@ folder: it says so in its log, on the admin **Health** page and in `annzarro pat
 by itself. To move them, copy them with `annzarro panel-sets migrate` ({doc}`../reference/cli`),
 which verifies every copy, overwrites nothing and deletes nothing; afterwards the server uses the
 new folder, and you can delete the old `sessions` folder yourself.
+
+A set stored in the dataset can also be exported as image files from the command line, by name or as the default
+set, with `annzarro export DATASET --panel-set NAME` ({doc}`headless-export`).

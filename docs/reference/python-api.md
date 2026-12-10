@@ -96,9 +96,19 @@ the layouts that make AnnZarro slow, with a fix for each ({doc}`../data/chunking
 ## Figures
 
 `annzarro export` writes a figure with the view that drew it inside the file
-({doc}`../user-guide/reproducing`). `read_recipe` reads it back.
+({doc}`../user-guide/reproducing`). `read_recipe` reads it back. `export_panels` is the command as a function
+({doc}`../user-guide/headless-export`): synchronous, no event loop, so it is safe in a notebook.
 
 ```{eval-rst}
 .. autofunction:: annzarro.read_recipe
 .. autoexception:: annzarro.ExportError
+.. autofunction:: annzarro.export.export_panels
+.. autofunction:: annzarro.export.list_panel_sets
+.. autofunction:: annzarro.export.list_panels
+.. autofunction:: annzarro.export.find_browser
+.. autoclass:: annzarro.export.ExportResult
+   :members: ok, as_dict
+.. autoexception:: annzarro.export.InputError
+.. autoexception:: annzarro.export.NoBrowserError
+.. autoexception:: annzarro.export.ExportTimeout
 ```

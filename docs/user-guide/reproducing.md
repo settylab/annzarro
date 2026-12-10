@@ -104,33 +104,27 @@ $ python -c "from annzarro.export import read_recipe; import json, sys; \
 
 ## `annzarro export`
 
-`annzarro export` draws a saved view's plots without a browser window, exactly as each plot's
-**Export** button would: size and scale from the panel's settings, the coverage notice when not
-every point is shown, and the recipe in the file.
+`annzarro export` draws a panel set's plots without a browser window, exactly as each plot's **Export** button
+would, using the Chrome, Chromium or Edge that is already on the computer. Choosing the set, the panels and the
+formats is in {doc}`headless-export`. What matters for reproducing a figure:
 
 ```console
-$ pip install 'annzarro[export]'
-$ python -m playwright install chromium
-
-$ annzarro export my-view.json --store data/bm_aging_annzarro.zarr --out fig.svg
-$ annzarro export 'http://host/?dataset_path=bm_aging_annzarro.zarr#view=z1.…' --store bm_aging_annzarro.zarr --out fig.png
-$ annzarro export --from fig.png --store bm_aging_annzarro.zarr --out again.png
+$ annzarro export data.zarr --panel-set "Figure 2" --format svg --out fig/
+$ annzarro export data.zarr --from fig/cell-plot-1.svg --out again.svg
 ```
 
-- The first argument is a panel set file (from **Export** in the Load Panel Set dialog) or a share
-  link. `--from` takes an exported PNG or SVG instead and makes that figure again.
-- `--store` is the store to draw from. If its cells or genes differ from the store the view was
-  saved on, the command stops; `--allow-other-store` exports anyway.
-- `--out` ends in `.png` or `.svg`. A view with several plots writes one file per plot,
-  `<name>-<panel id>.<ext>`; `--panel cell-plot-1` writes just that one (any plot panel works: a Cell Plot, a Cell-Gene Plot or a Cell Count Plot).
-- If the view was saved with another AnnZarro version, the command says which, and that the
-  exact figure needs that version (`pip install annzarro==<version>`).
+- `--from` takes an exported PNG or SVG and makes that figure again from the recipe it carries, for the one panel
+  it was made for. The recipe names the browser that drew the figure.
+- If the dataset's cells or genes differ from the ones the view was saved on, the command stops;
+  `--allow-other-store` exports anyway.
+- If the view was saved with another AnnZarro version, the command says which, and that the exact figure needs
+  that version (`pip install annzarro==<version>`).
 
-It starts a local server on the store and renders in the headless Chromium that Playwright
-installs, with WebGL drawn in software (SwiftShader), so the graphics card does not enter the
-result. Exported twice from the same panel set and store, each time in a fresh server and browser,
-the SVGs are identical byte for byte and the PNGs pixel for pixel; the test suite checks this on
-every run (`annzarro/tests/integration/test_export_reproducible.py`).
+WebGL is drawn in software (SwiftShader), so the graphics card does not enter the result. Exported twice from the
+same panel set and dataset with the same AnnZarro and browser versions, each time in a fresh server and browser,
+the SVGs are identical byte for byte and the PNGs pixel for pixel; the test suite checks this on every run
+(`annzarro/tests/integration/test_export_reproducible.py`). A different browser version can draw a little
+differently.
 
 ```{note}
 The points of a plot are drawn with WebGL, so in an SVG they are one embedded bitmap, as in any
