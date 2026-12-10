@@ -42,6 +42,7 @@ from ..core.remote import is_remote_path
 
 from .permissions import is_shared
 from annzarro.utils.paths import default_data_dir
+from annzarro.utils.host_words import hw, webonly
 
 logger = logging.getLogger(__name__)
 
@@ -251,10 +252,9 @@ def enforce():
         logger.warning(f"Refused path outside the data directory: {path!r} "
                        f"({request.path}); allowed roots: {', '.join(roots)}")
         return jsonify({
-            "error": (f"'{path}' is outside the data directory this server "
-                      f"shares, so it cannot be opened here. Open a dataset "
-                      f"from the dataset list, or ask an administrator to "
-                      f"add its directory to server.allowed_dirs."),
+            "error": (f"'{path}' is outside {hw('dataFolder')}, "
+                      f"so it cannot be opened here. Open a dataset "
+                      f"from the dataset list{webonly(', or ask an administrator to add its directory to server.allowed_dirs')}."),
             "reason": "outside_data_dir",
             "path": path,
         }), 403

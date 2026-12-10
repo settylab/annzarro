@@ -145,7 +145,7 @@
                                     <button id="btn-load-session" class="btn btn-secondary" title="Load Panel Set"><i class="fas fa-folder-open"></i> <span class="btn-label">Load Panel Set</span></button>
                                     <button id="btn-close-all" class="btn btn-outline-secondary" title="Close all panels"><i class="fas fa-times-circle"></i> <span class="btn-label">Close all</span></button>
                                     <button id="btn-share-link" class="btn btn-outline-secondary" title="Copy a link that reopens this dataset, layout and focus"><i class="fas fa-link"></i> <span class="btn-label btn-share-label">Share Link</span></button>
-                                    <button id="btn-open-link" class="btn btn-outline-secondary" title="Open a link from any AnnZarro server or app, or a panel set's text, here"><i class="fas fa-paste"></i> <span class="btn-label">Open link…</span></button>
+                                    <button id="btn-open-link" class="btn btn-outline-secondary" title="Open a link from {{ hw.anyAnnZarro }}, or a panel set's text, here"><i class="fas fa-paste"></i> <span class="btn-label">Open link…</span></button>
                                 </div>
                                 <!-- Shown only when the clipboard is unavailable (e.g. plain http on a cluster node) -->
                                 <div id="share-link-fallback" class="share-link-fallback input-group input-group-sm mt-1" hidden>
@@ -384,7 +384,7 @@
                             <section class="place-section" id="place-server" data-place="server" aria-labelledby="place-server-title">
                                 <div class="place-header">
                                     <h6 class="place-title" id="place-server-title"><i class="fas fa-server" aria-hidden="true"></i>
-                                        <span class="place-name" data-hw="Here">On this server</span> <span class="place-count"></span></h6>
+                                        <span class="place-name" data-hw="Here">{{ hw.Here }}</span> <span class="place-count"></span></h6>
                                     <span class="place-audience"></span>
                                 </div>
                                 <div class="session-grid" id="session-grid">
@@ -435,7 +435,7 @@
                                 <legend class="form-label small mb-1">Save to</legend>
                                 <div class="form-check save-dest" data-dest="server">
                                     <input class="form-check-input" type="radio" name="save-dest" id="save-dest-server" value="server" checked>
-                                    <label class="form-check-label" for="save-dest-server"><span class="save-dest-label" data-hw="Here">On this server</span>
+                                    <label class="form-check-label" for="save-dest-server"><span class="save-dest-label" data-hw="Here">{{ hw.Here }}</span>
                                         <span class="save-dest-sentence"></span></label>
                                 </div>
                                 <div class="form-check save-dest" data-dest="dataset" hidden>
@@ -453,7 +453,7 @@
                             <div id="session-lock-line" class="small mt-2" hidden></div>
                             <div id="dataset-save-ask" class="dataset-save-ask small mt-2" role="group" hidden></div>
                             <div id="existing-sessions" class="mt-2">
-                                <h6 class="text-muted small" id="server-chips-heading"><span data-hw="Here">On this server</span>:</h6>
+                                <h6 class="text-muted small" id="server-chips-heading"><span data-hw="Here">{{ hw.Here }}</span>:</h6>
                                 <div id="session-suggestions" class="session-suggestions">
                                     <!-- Existing panel sets will be displayed here -->
                                 </div>
@@ -469,7 +469,7 @@
                 <div class="modal-footer" id="session-modal-footer">
                     <div class="modal-footer-left">
                         <button type="button" id="toggle-upload-btn" class="btn btn-outline-secondary">
-                            <i class="fas fa-file-upload me-1"></i> <span data-hw="uploadFile">Upload file</span>
+                            <i class="fas fa-file-upload me-1"></i> <span data-hw="uploadFile">{{ hw.uploadFile }}</span>
                         </button>
                         <button type="button" id="paste-link-btn" class="btn btn-outline-secondary"
                                 title="Paste a link or a panel set's text">

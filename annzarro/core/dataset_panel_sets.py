@@ -38,6 +38,7 @@ import threading
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from . import dataset_info, dataset_schema
+from ..utils.host_words import hw
 
 __all__ = ["GROUP", "SUBTREE", "SETS", "DEFAULT", "VERSION", "CURRENT_VERSION", "SUPPORTED_VIEW_VERSION",
            "MAX_SET_BYTES", "MAX_SETS", "MAX_TOTAL_BYTES", "MAX_KEY_READ", "MAX_KEY_WRITE", "MAX_NAME_CHARS",
@@ -436,11 +437,27 @@ _RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10
 
 #: Why a write is refused, by code (US spelling; the UI shows these sentences). ``policy_off``, ``admins_only``,
 #: ``outside_roots`` (roots are the caller's), ``in_use`` and ``cannot_lock`` (h5ad) belong to the layers around this module.
-REFUSALS = {
-    "policy_off": "Saving into datasets is turned off on this server.",
-    "admins_only": "Only administrators may save into datasets on this server.",
+class _Refusals(dict):
+    """The refusals by code. Four of them name the place the app runs on, which the desktop app calls this computer
+    (utils/host_words.py); they are worked out when read, from the table, so the web sentences are as they always were."""
+
+    _HERE = {
+        "policy_off": lambda: f"Saving into datasets is turned off{hw('offSuffix')}.",
+        "admins_only": lambda: f"Only administrators may save into datasets {hw('onHere')}.",
+        "outside_roots": lambda: f"This dataset is outside {hw('actorPoss')} data directories.",
+        "needs_zarr3": lambda: f"This store is zarr format 3, which {hw('thisActorPoss')} zarr library cannot write.",
+    }
+
+    def __getitem__(self, code):
+        return self._HERE[code]() if code in self._HERE else super().__getitem__(code)
+
+    def get(self, code, default=None):
+        return self[code] if code in self else default
+
+
+REFUSALS = _Refusals({
+    "policy_off": "", "admins_only": "", "outside_roots": "", "needs_zarr3": "",
     "remote": "This dataset is opened from a remote address, which AnnZarro only reads.",
-    "outside_roots": "This dataset is outside the server's data directories.",
     "read_only": "This dataset is read-only for AnnZarro (no write permission on {where}).",
     "in_use": "This file is open in another program; close it to save here.",
     "stale_write_flag": "This file is marked as open for writing, but no program has it open.",
@@ -454,8 +471,7 @@ REFUSALS = {
     "unsupported_store": "AnnZarro saves into zarr directories and .h5ad files only.",
     "gate_busy": "This dataset is busy; try again in a moment.",
     "symlinked": "{where} is a link, and AnnZarro does not write through links.",
-    "needs_zarr3": "This store is zarr format 3, which this server's zarr library cannot write.",
-}
+})
 #: Reasons of a write that is not a refusal of the store: the request itself is wrong.
 _REQUEST_ERRORS = {
     "bad_name": "A panel set needs a name with letters or digits.",

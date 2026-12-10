@@ -101,6 +101,7 @@ from flask import current_app, g, has_request_context, jsonify, request
 
 from ..core.remote import _Prefix, get_remote_policy, is_remote_path, validate_remote_url
 from . import atomic_store, confinement, permissions
+from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
 
@@ -627,7 +628,7 @@ def normalise_grant(config, kind, path):
         raise GrantError("not_found", f"{path} does not exist.")
     real = canonical_spelling(absolute)
     if not any(_inside(real, root) for root in confinement.allowed_roots(config)):
-        raise GrantError("outside_data_roots", f"{path} is outside every data directory of this server.")
+        raise GrantError("outside_data_roots", f"{path} is outside {hw('allDataFolders')}.")
     if kind is None:
         from .routes.dataset_folders import is_store_dir
         is_store = (os.path.isfile(real) and real.endswith(".h5ad")) or \

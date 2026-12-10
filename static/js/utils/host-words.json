@@ -18,7 +18,14 @@
     "neverLeaves": "Files are read in this browser and never uploaded to the server.",
     "remoteHint": ", or a remote store URL",
     "browserOnly": "In this browser only",
-    "sendsTo": "sent to the server"
+    "sendsTo": "sent to the server",
+    "thisActor": "this server",
+    "ThisActor": "This server",
+    "thisActorPoss": "this server's",
+    "allDataFolders": "every data directory of this server",
+    "regexMissing": "This regular expression needs the `regex` package, which is not installed on this server (pip install regex).",
+    "remoteDisabled": "Remote datasets are disabled on this server ({reason}). An administrator can allow them under {where}; the configuration key is server.remote_stores",
+    "anyAnnZarro": "any AnnZarro server or app"
   },
   "desktop": {
     "here": "this computer",
@@ -38,6 +45,13 @@
     "neverLeaves": "Files are read on this computer and are not sent anywhere.",
     "remoteHint": "",
     "browserOnly": "In this app only",
-    "sendsTo": "kept on this computer"
+    "sendsTo": "kept on this computer",
+    "thisActor": "AnnZarro",
+    "ThisActor": "AnnZarro",
+    "thisActorPoss": "AnnZarro's",
+    "allDataFolders": "every data folder of AnnZarro",
+    "regexMissing": "This regular expression needs the `regex` package, which this version of AnnZarro does not include.",
+    "remoteDisabled": "The desktop app opens datasets on this computer only. To open s3://, gs:// or https:// stores, use the Python package of AnnZarro (see its installation guide).",
+    "anyAnnZarro": "any AnnZarro site or app"
   }
 }
