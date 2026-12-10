@@ -1,0 +1,85 @@
+{
+ "annzarro/core/dataset_panel_sets.py": {
+  "reason": "the refusal for a dataset opened from a remote address: the desktop app opens local stores only",
+  "texts": [
+   "This dataset is opened from a remote address, which AnnZarro",
+   "remote"
+  ]
+ },
+ "annzarro/core/remote.py": {
+  "reason": "remote stores are off in the desktop app (remote_stores auto resolves to off), so these messages never reach it; its own refusal is the table's remoteDisabled",
+  "texts": [
+   "Admin > Data sources > Remote datasets",
+   "Could not open remote store",
+   "Remote dataset URL has no host or bucket:",
+   "Remote dataset URL is not under an allowed prefix (remote_al",
+   "Remote dataset URL must not contain '.' or '..' segments:",
+   "Remote dataset URLs must not carry a query string or fragmen",
+   "Remote dataset URLs must not embed credentials; configure re",
+   "Remote datasets",
+   "Remote store",
+   "Remote store answered with a redirect (HTTP",
+   "Remote store did not respond in time:",
+   "Remote store refused access to",
+   "The remote store",
+   "Which s3://, gs://, gcs:// and http(s):// locations the serv",
+   "host",
+   "hosted",
+   "pip install 'annzarro[remote]'",
+   "remote stores allowed for",
+   "remote stores disabled [",
+   "remote_stores: auto (local single-user server)",
+   "s limit for one request (server.remote_request_timeout_s); t",
+   "server",
+   "server is behind a proxy",
+   "server.hosted is true",
+   "server.remote_allowlist",
+   "server.remote_stores"
+  ]
+ },
+ "annzarro/core/zarr_reader.py": {
+  "reason": "an HTTP/remote store only: the desktop app opens local stores",
+  "texts": [
+   "Not a remote URL (expected s3://, gs://, http:// or https://",
+   "The array is sharded and is read by HTTP range requests: if "
+  ]
+ },
+ "annzarro/server/access.py": {
+  "reason": "grants, the remote allowlist and the API's 404 for a typed address: no login in the desktop app, no UI message",
+  "texts": [
+   "A grant is a dir, a store or a remote prefix, not",
+   "Dataset not found. /datasets/<path> is relative to the serve",
+   "That URL is not inside the server's remote allowlist.",
+   "remote"
+  ]
+ },
+ "annzarro/server/confinement.py": {
+  "reason": "a configuration error at start (server.arbitrary_paths), not shown in the app",
+  "texts": [
+   "server.arbitrary_paths must be one of"
+  ]
+ },
+ "annzarro/server/core.py": {
+  "reason": "start-up diagnostics, shared-server messages and the password check (login is off in the desktop app); the API's 404 for a typed address",
+  "texts": [
+   "Dataset not found. /datasets/<path> is relative to the serve",
+   "Serving as a shared server (",
+   "This server cannot check your password on its current Python",
+   "host",
+   "hosted",
+   "server.hosted is set",
+   "server.url_prefix must be a path such as /explore, not"
+  ]
+ },
+ "annzarro/server/dataset_sets_policy.py": {
+  "reason": "policy descriptions (stored, shown on the admin Settings page, which the app has not) and the start warning of a shared server (the app prints none)",
+  "texts": [
+   "This server has no login and is reachable from other compute",
+   "This server has no login, so anyone who can reach",
+   "Whether users may save panel sets inside a dataset (in its u",
+   "host",
+   "server",
+   "server.dataset_panel_sets.write"
+  ]
+ }
+}

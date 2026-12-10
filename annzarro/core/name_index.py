@@ -24,6 +24,7 @@ from collections import OrderedDict
 from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
+from annzarro.utils.host_words import hw, webonly
 
 MAX_LIMIT = 500
 DEFAULT_LIMIT = 50
@@ -163,8 +164,8 @@ def check_regex(pattern: str) -> None:
     """
     if len(pattern) > _max_regex_chars:
         raise RegexRefusedError(
-            "regex_too_long", f"The pattern has {len(pattern)} characters; at most {_max_regex_chars} "
-            "(server.name_search_max_regex_chars).")
+            "regex_too_long", f"The pattern has {len(pattern)} characters; at most {_max_regex_chars}"
+            f"{webonly(' (server.name_search_max_regex_chars)')}.")
     parser = _regex_parser()
     try:
         tree = parser.parse(pattern, re.IGNORECASE)
@@ -218,7 +219,7 @@ def _expired(deadline: Optional[float]) -> bool:
 def _timed_out(scanned: int) -> Dict:
     """The reply fields of a regex scan that ran out of time."""
     return {"partial": True, "scanned": int(scanned), "timed_out": True,
-            "note": (f"The search stopped after {_timeout_s:g} s (server.name_search_timeout_s), having read "
+            "note": (f"The search stopped after {_timeout_s:g} s{webonly(' (server.name_search_timeout_s)')}, having read "
                      f"{int(scanned):,} names; the matches shown are from those. Use a simpler pattern, "
                      "or a plain text search.")}
 
@@ -389,8 +390,7 @@ def compile_regex(pattern: str) -> CompiledRegex:
     check_regex(pattern)
     if _regex is None and not is_simple(pattern):
         raise RegexRefusedError(
-            "regex_unavailable", "This regular expression needs the `regex` package, which is not installed "
-            "on this server (pip install regex).")
+            "regex_unavailable", hw("regexMissing"))
     return CompiledRegex(pattern)
 
 

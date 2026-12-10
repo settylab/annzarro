@@ -50,7 +50,13 @@
     "vendorMissing": "The server did not send the libraries the page needs:",
     "cacheOfIt": "clear the server's cache for it",
     "copyToHere": "Copy to this server: save a copy here, where all users of this site can load it. The set in the dataset stays.",
-    "openLinkTitle": "Open a link from any AnnZarro server or app, or a panel set's text, here"
+    "openLinkTitle": "Open a link from any AnnZarro server or app, or a panel set's text, here",
+    "thisActor": "this server",
+    "ThisActor": "This server",
+    "thisActorPoss": "this server's",
+    "allDataFolders": "every data directory of this server",
+    "regexMissing": "This regular expression needs the `regex` package, which is not installed on this server (pip install regex).",
+    "remoteDisabled": "Remote datasets are disabled on this server ({reason}). An administrator can allow them under {where}; the configuration key is server.remote_stores"
   },
   "desktop": {
     "here": "this computer",
@@ -102,6 +108,12 @@
     "vendorMissing": "AnnZarro did not send the libraries the page needs:",
     "cacheOfIt": "clear AnnZarro's cache for it",
     "copyToHere": "Copy to this computer: save a copy here. The set in the dataset stays.",
-    "openLinkTitle": "Open a link from any AnnZarro site or app, or a panel set's text, here"
+    "openLinkTitle": "Open a link from any AnnZarro site or app, or a panel set's text, here",
+    "thisActor": "AnnZarro",
+    "ThisActor": "AnnZarro",
+    "thisActorPoss": "AnnZarro's",
+    "allDataFolders": "every data folder of AnnZarro",
+    "regexMissing": "This regular expression needs the `regex` package, which this version of AnnZarro does not include.",
+    "remoteDisabled": "The desktop app opens datasets on this computer only. To open s3://, gs:// or https:// stores, use the Python package of AnnZarro (see its installation guide)."
   }
 }
