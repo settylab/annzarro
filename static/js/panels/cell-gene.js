@@ -45,7 +45,7 @@ import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
 import { plotOrd, shownGroupOrder, withLevelState, levelFields, levelState, levelsNote } from '../utils/plot-levels.js';
 import { createChooseLevels, levelsTag } from './cell-gene/levels-ui.js';
-import { createOverLevels, overState } from '../utils/over-levels.js';
+import { createOverLevels, overState, learnRefusal } from '../utils/over-levels.js';
 import { LEVELS_WORDS } from './cell-gene/levels-words.js';
 import { pendingText, barSections, reorder, matrixWaysOf } from './cell-gene/figure-parts.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
@@ -739,7 +739,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             sync();
         }
 
-
         function record() {
             return _dom ? binding.recordsOf(_dom.plot).get(ROLE) || null : null;
         }
@@ -1284,6 +1283,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 _dom.root.dataset.state = _state;
                 return;
             }
+            if (learnRefusal(_over, _config.cellAxis, snap, groupSources().store)) { sync(); paint(); return; }      // refused for levels the page could not count: inactive (I2)
             // the grouping's Expressed above was edited (Methods ▾, decision 34): it is outside the grouping's hash, so the
             // groups stay; the measures that follow it are read again at the new threshold
             if (_plan && (_plan.threshold !== baseThreshold() || _plan.clip !== baseClip())) {
