@@ -230,6 +230,8 @@ except ImportError:         # pragma: no cover - depends on the environment
 
 #: Seconds a regex match may run when the scan has no clock (name_search_timeout_s 0)
 UNCLOCKED_MATCH_S = 10.0
+#: Seconds a slow-path match runs in the calling thread before it is moved to a thread the caller can stop waiting for (CompiledRegex)
+PROBE_MATCH_S = 0.02
 #: Names the fast engine reads between two looks at the clock
 FAST_CLOCK_EVERY = 32
 #: The longest name the fast engine is given
@@ -341,7 +343,32 @@ class CompiledRegex:
         left = UNCLOCKED_MATCH_S if deadline is None else deadline - time.monotonic()
         if left <= 0:
             raise TimeoutError("regex search deadline passed")
-        return self._slow.search(name, timeout=left) is not None
+        # almost every match ends inside the probe, in this thread
+        try:
+            return self._slow.search(name, timeout=min(left, PROBE_MATCH_S)) is not None
+        except TimeoutError:
+            pass
+        # A long match: the regex package looks at its clock too seldom to be one. Measured on ^(a|a)*b against 35 a's: a timeout of 0.5 s
+        # ended after 2.5 to 4 s, 2 s after 12 s, and more on a loaded machine. So the match runs in a thread (it releases the GIL and
+        # stops by its own timeout in the end) and the caller waits by the wall clock: the deadline is a guarantee for the request.
+        left = UNCLOCKED_MATCH_S if deadline is None else deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("regex search deadline passed")
+        box: dict = {}
+
+        def run():
+            try:
+                box["hit"] = self._slow.search(name, timeout=left) is not None
+            except BaseException as exc:      # noqa: BLE001  handed to the caller
+                box["error"] = exc
+        worker = threading.Thread(target=run, daemon=True, name="regex-match")
+        worker.start()
+        worker.join(left)
+        if worker.is_alive():
+            raise TimeoutError("regex search deadline passed")
+        if "error" in box:
+            raise box["error"]
+        return box["hit"]
 
     def scan(self, names, deadline: Optional[float], want: int):
         """Read ``names`` until ``want`` match or the deadline passes.

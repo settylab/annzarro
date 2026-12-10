@@ -294,3 +294,15 @@ def test_the_fast_engine_reads_the_clock_often_enough(monkeypatch):
     hits, status, read = rx.scan(names, 3.0, 10)
     assert status == "timeout"
     assert read <= 4 * name_index.FAST_CLOCK_EVERY, read
+
+
+def test_a_slow_match_ends_at_the_deadline_the_caller_set_not_at_the_regex_packages_idea_of_it(monkeypatch):
+    """The regex package looks at its clock too seldom to be one: ^(a|a)*b on 'a' x35 + 'cb' ended 2.5 to 4 s after a 0.5 s timeout,
+    12 s after a 2 s one, and later on a loaded machine (the picker search's interruption test failed on it). The caller's wait is
+    the wall clock now, so the deadline holds for the request however long the match itself takes to stop."""
+    monkeypatch.setattr(name_index, "check_regex", lambda pattern: None)
+    rx = name_index.compile_regex(r"^(a|a)*b")
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        rx.search("a" * 35 + "cb", time.monotonic() + 1.0)
+    assert time.monotonic() - started < 2.5      # the old path took 5 to 7 s here
