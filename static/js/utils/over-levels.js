@@ -4,24 +4,21 @@
  * column's category names alone (one light read of `rows: [0]`, as the subset dialog's suggestions are), never by a reply. Pure parts here, so Node tests cover them.
  */
 import { limitOf, levelState, checkOf, effectiveOf } from './plot-levels.js';
-import { categoryCount } from './categories.js';
-import { limit } from './limits.js';
 import { canonLabel } from './level-id.js';
 
 /** At most this many names are listed (the subset dialog's own bound for a list to pick from). */
 const LISTED_MAX = 10000;
 
 /**
- * The limit of the Groups row: an obs column over `limit('groups')` categories, known from the dataset structure before any read. A grouping's own
- * count is the grouping's (it refuses itself), so only a column is ever over here.
+ * The limit of the Groups row: an obs column is over only when the SERVER's `too_many_levels` refusal said so (learned: its `count` and `limit`).
+ * The structure's `n_categories` counts the levels a column declares, not those with cells, and the server limits the ones with cells, so it is
+ * not a count to refuse by (a column of 2,001 declared levels of which 1,200 hold cells draws). A grouping is never over here (it refuses itself).
  * @param {?{type: string, key: string}} axis
- * @param {?Object} structure
+ * @param {?{count: number, cap: number}} learned
  */
-function axisLimit(axis, structure, learned = null) {
-    if (!axis || axis.type !== 'obs') return limitOf(null, null);
-    const known = categoryCount(structure, 'obs', axis.key);
-    // a count the structure lacks is learned from the server's refusal (it carries `count` and `limit`)
-    return known === null && learned ? limitOf(learned.count, learned.cap) : limitOf(known, limit('groups'));
+function axisLimit(axis, learned = null) {
+    if (!axis || axis.type !== 'obs' || !learned) return limitOf(null, null);
+    return limitOf(learned.count, learned.cap);
 }
 
 /** The level ids of a list of category names (`c:` and the name), the names as they come. */
@@ -73,13 +70,12 @@ export function createOverLevels({ DataManager, onChange }) {
  * What the limit makes of the Groups row now: its limit, whether it is inactive (over, with none of its levels ticked, or too many), and the
  * levels the column's grouping is asked for (the present ticked ids) when over.
  * @param {?Object} axis - the cell axis
- * @param {?Object} structure
- * @param {{of: (key: string) => Object}} over - createOverLevels' result
+ * @param {{of: Function, learned: Function}} over - createOverLevels' result
  * @param {boolean} [load] - start reading the column's names (the pop-over wants them; a hot path does not)
  * @returns {{lim: Object, check: Object, listing: ?Object, levels: ?string[]}}
  */
-export function overState(axis, structure, over, load = false) {
-    const lim = axisLimit(axis, structure, axis && over ? over.learned(axis.key) : null);
+export function overState(axis, over, load = false) {
+    const lim = axisLimit(axis, axis ? over.learned(axis.key) : null);
     if (!lim.over) return { lim, check: checkOf(levelState(axis), lim, []), listing: null, levels: null };
     const listing = load ? over.of(axis.key) : over.peek(axis.key);
     const present = listing && listing.state === 'ready' ? listing.ids : null;

@@ -100,6 +100,7 @@ const action = (id, label) => ({ id, label });
  * @param {boolean} [input.loopUndo] - the last edit closed the loop: Undo undoes it (operator decision 16)
  * @param {(key: string) => (number|null)} [input.obsmWidth] - an obsm matrix's columns
  * @param {(id: string) => string} [input.tableTitle] - a table's title, for a table whose filter is not known yet
+ * @param {{index: number, fixed: boolean}[]} [input.under] - factors back under the level limit (said once)
  * @param {string} [input.gateTable] - the table a gate waits on
  * @returns {{state: string, text: string, actions: {id: string, label: string}[], noGroup?: number,
  *   card?: {index: number, text: string}}}
@@ -131,7 +132,8 @@ export function describeStatus(input) {
             const reply = snap.values && snap.values.reply;
             if (!reply) return out('ready', '');
             const totals = totalsLine(reply);
-            return out('ready', totals.text, [], { noGroup: totals.noGroup });
+            const under = (input.under || []).map((u) => LEVEL_LIMIT_WORDS.under(nameOf(u.index), u.fixed)).join(' ');      // I4: a factor back under the limit
+            return out('ready', under ? `${under} ${totals.text}`.trim() : totals.text, [], { noGroup: totals.noGroup });
         }
         case 'awaiting':
             return out('awaiting', `Grouping ${compactCount(cells)} cells will take ${durationText(snap.estimate && snap.estimate.seconds)}.`,

@@ -34,6 +34,7 @@ class OpenResult:
     store: Optional[str] = None
     webgl: Dict[str, Any] = field(default_factory=dict)
     waiting: List[Dict[str, Any]] = field(default_factory=list)
+    plots: List[Dict[str, Any]] = field(default_factory=list)
 
 
 def _waiting_text(waiting: List[Dict[str, Any]], fallback: str = "") -> str:
@@ -151,14 +152,15 @@ class Driver:
                    "setTimeout(look, 50); })(); })", HOOK_WAIT_S + 30)
 
     def open_set(self, document: Dict[str, Any], dataset_path: str, *, allow_other_store: bool = False,
-                 yes: bool = False) -> OpenResult:
+                 yes: bool = False, staged: bool = False) -> OpenResult:
         """Apply the panel set document onto the dataset; the page compares the store and may refuse it."""
         answer = self._eval(_js("open", document, {"dataset": dataset_path, "allowOtherStore": allow_other_store,
-                                                   "answerYes": yes, "browser": self.product,
+                                                   "answerYes": yes, "browser": self.product, "staged": staged,
                                                    "timeoutMs": int(self.timeout * 1000)}), self.timeout + 30)
         answer = answer or {}
         result = OpenResult(str(answer.get("status") or "error"), str(answer.get("message") or ""),
-                            answer.get("store"), answer.get("webgl") or {}, answer.get("waiting") or [])
+                            answer.get("store"), answer.get("webgl") or {}, answer.get("waiting") or [],
+                            answer.get("plots") or [])
         if result.status == "timeout":
             raise ExportTimeout(f"The panel set did not finish loading within {self.timeout:.0f} s ("
                                 + _waiting_text(result.waiting, result.message) + ").")
@@ -175,6 +177,21 @@ class Driver:
             raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s ("
                                 + _waiting_text(answer.get("waiting") or []) + ").")
         return answer.get("panels") or {}
+
+    def stage(self, panel_id: str) -> Dict[str, Any]:
+        """Open one plot from the closed list (a staged run): it is then the only plot on the page."""
+        return self._eval(_js("stage", panel_id), 60) or {"status": "error", "message": "no answer"}
+
+    def unstage(self, panel_id: str) -> None:
+        """Close a staged plot, releasing its graph, and wait until the page is quiet again."""
+        answer = self._eval(_js("unstage", panel_id, {"timeoutMs": int(self.timeout * 1000)}), self.timeout + 30) or {}
+        if answer.get("status") == "timeout":
+            raise ExportTimeout(f"The page did not go quiet within {self.timeout:.0f} s after {panel_id} was closed ("
+                                + _waiting_text(answer.get("waiting") or []) + ").")
+
+    def clear_cache(self) -> Dict[str, Any]:
+        """Empty the page's data cache; returns the bytes it held before and after."""
+        return self._eval(_js("clearCache"), 60) or {}
 
     def reopen(self, panel_id: str) -> None:
         answer = self._eval(_js("reopen", panel_id), 60) or {}

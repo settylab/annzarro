@@ -205,6 +205,8 @@ class WrittenFile:
     height: Optional[int] = None
     scale: Optional[float] = None
     coverage: Any = None
+    uses: List[str] = field(default_factory=list)
+    seconds: Optional[float] = None
 
 
 @dataclass
@@ -373,7 +375,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
             ``background`` is ``"transparent"`` or ``"opaque"``.
         overwrite: False refuses (before drawing) when a file exists.
         allow_other_store: Export even if the dataset has other cells or genes than the set was saved on.
-        timeout: Seconds each wait may take (drawing the view; each panel's export).
+        timeout: Seconds each plot may take, from being opened to its files (plots are drawn one at a time).
         browser: Path of a Chrome, Chromium or Edge; default ``ANNZARRO_BROWSER``, then what is installed.
         gpu: Use the machine's GPU instead of SwiftShader: faster for millions of points, not bit-identical.
         sandbox: False passes ``--no-sandbox`` (containers, root); only for a dataset and set you trust.
@@ -439,7 +441,8 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
             if verbose:
                 log(f"Browser: {driver.product} ({program.path}, from {program.source})")
             driver.load(dataset_path)
-            opened = driver.open_set(resolved.document, dataset_path, allow_other_store=allow_other_store, yes=yes)
+            opened = driver.open_set(resolved.document, dataset_path, allow_other_store=allow_other_store, yes=yes,
+                                     staged=True)
             result.browser["webgl"] = opened.webgl.get("renderer", "")
             if opened.status == "other-store":
                 raise InputError(_store_message(opened.message))
@@ -463,45 +466,58 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                 log("Note: the store has the same cells and genes as when the view was saved, but other fields.")
             elif level == "unknown":
                 log("Note: this view records no store fingerprint (saved before v0.4.1); the store is not checked.")
+            page_uses = {p.get("id"): p.get("uses") or [] for p in opened.plots if isinstance(p, dict)}
             by_panel: Dict[str, list] = {}
             for entry in files:
                 by_panel.setdefault(entry[0].id, []).append(entry)
 
-            def figure(index: int, panel: "P.PanelInfo", state: Dict[str, Any]) -> None:
+            def figure(index: int, panel: "P.PanelInfo") -> None:
+                """One plot, alone on the page: open it from the closed list, wait, export, close it again."""
                 label = f'{panel.id}' + (f' "{panel.title}"' if panel.title else "")
-                if state.get("state") != "ready":
-                    why = state.get("message") or state.get("state") or "not drawn"
-                    if state.get("state") == "question" and not yes:
-                        why += " (pass --yes to answer yes)"
+                started = time.time()
+
+                def fail(why: str) -> None:
                     result.failed.append({"panel": panel.id, "reason": str(why)})
                     log(f"[{index}/{len(selected)}] {label} failed: {why}")
-                    return
-                images = driver.export(panel.id, kinds, options.as_page())
-                if images.get("refused") or images.get("error"):
-                    why = str(images.get("refused") or images.get("error"))
-                    result.failed.append({"panel": panel.id, "reason": why})
-                    log(f"[{index}/{len(selected)}] {label} failed: {why}")
-                    return
-                sizes = []
-                for _, fmt, path in by_panel[panel.id]:
-                    data = image_bytes(images[fmt], fmt)
-                    _write_atomic(path, data)
-                    size = image_size(data, fmt)
-                    result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
-                                                      size[0] if size else None, size[1] if size else None,
-                                                      scale, state.get("coverage")))
-                    sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
-                log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
 
-            open_ones = [p for p in selected if p.open]
-            states = driver.settle([p.id for p in open_ones])
+                staged = driver.stage(panel.id)
+                if staged.get("status") != "success":
+                    return fail(staged.get("message") or "the panel could not be opened")
+                try:
+                    state = driver.settle([panel.id]).get(panel.id) or {}
+                    if state.get("state") == "refused":
+                        # refused only if it is too much on its own: what earlier plots left in the cache must not count
+                        driver.unstage(panel.id)
+                        driver.clear_cache()
+                        driver.stage(panel.id)
+                        state = driver.settle([panel.id]).get(panel.id) or {}
+                    if state.get("state") != "ready":
+                        why = state.get("message") or state.get("state") or "not drawn"
+                        if state.get("state") == "question" and not yes:
+                            why += " (pass --yes to answer yes)"
+                        return fail(why)
+                    images = driver.export(panel.id, kinds, options.as_page())
+                    if images.get("refused"):
+                        driver.clear_cache()
+                        images = driver.export(panel.id, kinds, options.as_page())
+                    if images.get("refused") or images.get("error"):
+                        return fail(str(images.get("refused") or images.get("error")))
+                    sizes = []
+                    for _, fmt, path in by_panel[panel.id]:
+                        data = image_bytes(images[fmt], fmt)
+                        _write_atomic(path, data)
+                        size = image_size(data, fmt)
+                        result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
+                                                          size[0] if size else None, size[1] if size else None,
+                                                          scale, state.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
+                                                          round(time.time() - started, 2)))
+                        sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
+                    log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
+                finally:
+                    driver.unstage(panel.id)
+
             for index, panel in enumerate(selected, 1):
-                if panel.open:
-                    figure(index, panel, states.get(panel.id) or {})
-            for index, panel in enumerate(selected, 1):
-                if not panel.open:
-                    driver.reopen(panel.id)
-                    figure(index, panel, driver.settle([panel.id]).get(panel.id) or {})
+                figure(index, panel)
             if verbose:
                 for text in driver.page_errors():
                     log(f"page error: {text}")
@@ -562,7 +578,7 @@ def add_parser(subparsers) -> None:
                         help="Export even if the dataset has other cells or genes than the set was saved on")
     parser.add_argument("--yes", action="store_true",
                         help="Answer yes when a panel asks whether to load more cells than the guard allows")
-    parser.add_argument("--timeout", type=float, default=600, help="Seconds to wait for the plots (default 600)")
+    parser.add_argument("--timeout", type=float, default=600, help="Seconds each plot may take, from being opened to its files (default 600)")
     parser.add_argument("--browser", metavar="PATH",
                         help="The Chrome, Chromium or Edge to use (default: ANNZARRO_BROWSER, then what is installed)")
     parser.add_argument("--gpu", action="store_true", help="Draw on the GPU instead of SwiftShader (faster, not bit-identical)")

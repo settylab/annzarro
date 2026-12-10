@@ -117,12 +117,15 @@ renamed, so an interrupted run leaves no half file.
  "dataset": "data.zarr",
  "panel_set": {"name": "Figure 2", "source": "dataset", "label": "…"},
  "written": [{"panel": "cell-plot-1", "title": "UMAP by cell type", "type": "cell-plot", "format": "png",
-              "path": "figures/cell-plot-1_UMAP-by-cell-type.png", "width": 1400, "height": 1400, "scale": null, "coverage": null}],
+              "path": "figures/cell-plot-1_UMAP-by-cell-type.png", "width": 1400, "height": 1400, "scale": null, "coverage": null,
+              "uses": ["cell-table-1"], "seconds": 4.2}],
  "skipped": [{"panel": "cell-table-1", "reason": "a cell-table has no image export"}],
  "failed": []}
 ```
 
-The browser's name and version are also written into each figure's recipe ({doc}`reproducing`).
+`uses` names the panels of the set that a plot reads (a table whose filter it follows, a grouping, a gene signature), and
+`seconds` is the time the plot took from being opened to its files. `--list` shows the same under each plot. The browser's
+name and version are also written into each figure's recipe ({doc}`reproducing`).
 
 ## Exit status
 
@@ -135,6 +138,19 @@ The browser's name and version are also written into each figure's recipe ({doc}
 | 4 | a deadline passed (`--timeout`, default 600 s); the message names the panel that was still being drawn |
 
 Statuses 2 and 3 are decided before a server or a browser is started, so they leave nothing running.
+
+## One plot at a time
+
+The plots of a set are drawn one after another, never all at once: each is opened from the closed list, drawn, exported and
+closed before the next, so the browser holds one plot (and the data cache) instead of the whole set. Every other panel keeps
+the state the set saved. A table, a Gene Signature, a Cell Grouping or a Gene Set Analysis that was open is opened by the load
+and stays open for the run; one that was saved closed is registered closed, as a normal load does. The command presses nothing.
+
+A plot that follows a closed table behaves as it does in the app: the table's filter is built in the background, and the plot
+draws no cells until it is there. Where the app would ask first ("Build filter"), that plot fails with the app's own sentence
+and the others are written. A plot is refused only if it is too much on its own: the data cache is emptied and the plot tried
+once more before a refusal is accepted. `--timeout` is the time for each plot, from being opened to its files, so a whole run
+may take longer.
 
 ## Panels that ask a question
 
