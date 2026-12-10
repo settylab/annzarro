@@ -687,6 +687,8 @@ def boxes_reservation(plan, n_shown):
             full += (int(cost_limits.get("genes_all_groups_mb")) << 20) * 4     # the pass's sums and its block
         boxes = len(r.rows) * (groups if r.boxes == "group_genes" else 1)
     reply = 8 * boxes * (len(group_boxes.STATS) + r.bins + 2 * r.extremes)
+    if r.points is not None:                           # the sample: a row and a value (4 B each) per point and feature
+        reply += 8 * boxes * min(r.points.max, n_shown)
     full += reply + 8 * 65_536 * 2                     # the select's counts (binning.SELECT_BUCKETS) and the reply
     keep += reply
     return full, min(keep, full)
