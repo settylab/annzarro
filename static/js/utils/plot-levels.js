@@ -151,3 +151,17 @@ export function shownGroupOrder(reply, ord, shown) {
     const own = Array.from(ord.groups).filter(keep);
     return { keys: drawn.map((g) => reply.groups[g].key), differs: drawn.length > 0 && drawn.join() !== own.join() };
 }
+
+/**
+ * What this plot's unticked groups come to: of the groups the grouping has on, how many are drawn and how many left out, with the cells of those.
+ * Null when none is unticked. `none` is true when no group is left to draw.
+ * @param {?Object} ord - `plotOrd`'s result
+ * @returns {?{total: number, drawn: number, left: number, cells: number, none: boolean}}
+ */
+export function levelsNote(ord) {
+    if (!ord || !Array.isArray(ord.all)) return null;
+    const on = ord.all.filter((g) => g.index >= 0 && !g.small && !(g.off && !g.offPlot));
+    const left = on.filter((g) => g.offPlot);
+    if (!left.length) return null;
+    return { total: on.length, drawn: on.length - left.length, left: left.length, cells: left.reduce((n, g) => n + (g.n || 0), 0), none: left.length === on.length };
+}

@@ -9,6 +9,11 @@ export const LEVELS_WORDS = Object.freeze({
     forgetStep: 'forget unticked groups that are gone',
     tickStep: (on, name) => `${on ? 'tick' : 'untick'} ${name}`,
     said: (on, name) => (on ? `${name} drawn.` : `${name} left out of this plot.`),
+    choose: 'Choose levels',
+    none: 'No group is ticked in this plot.',
+    tag: (n) => `${n.drawn} of ${n.total} groups drawn`,
+    note: (n) => `${n.drawn} of ${n.total} groups drawn. ${n.left} ${n.left === 1 ? 'is' : 'are'} unticked in this plot (${Number(n.cells).toLocaleString('en-US')} cells).`,
+    coverage: (n) => `${n.left === 1 ? '1 group is' : `${n.left} groups are`} unticked in this plot`,
     tickAll: 'tick all groups',
     tickNone: 'tick no group'
 });

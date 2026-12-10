@@ -19,7 +19,7 @@ const ACTIONS = Object.freeze(['score-compute', 'score-cancel', 'score-retry', '
     'score-remove', 'score-unfilter', 'fewer-genes', 'group-keep',
     'count-way-picker', 'count-way-mode', 'count-way-bins', 'count-way-bin', 'count-way-levels', 'venn-equal-circles',
     'cgene-way-one-row',
-    'cgene-way-remove']);
+    'cgene-way-remove', 'cgene-choose-levels']);
 
 /** The panel-level actions of the tick "Don't ask again for this panel" (utils/ask-policy.js), which no provider owns. */
 const ASK_ACTIONS = Object.freeze(['ask-tick:confirm', 'ask-tick:try', 'ask-again']);

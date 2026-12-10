@@ -43,9 +43,10 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
-import { plotOrd, shownGroupOrder, withUnticked } from '../utils/plot-levels.js';
-import { createChooseLevels } from './cell-gene/levels-ui.js';
-import { pendingText, barSections, reorder } from './cell-gene/figure-parts.js';
+import { plotOrd, shownGroupOrder, withUnticked, levelsNote } from '../utils/plot-levels.js';
+import { createChooseLevels, levelsTag } from './cell-gene/levels-ui.js';
+import { LEVELS_WORDS } from './cell-gene/levels-words.js';
+import { pendingText, barSections, reorder, matrixWaysOf } from './cell-gene/figure-parts.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
@@ -65,7 +66,7 @@ import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
 import { withoutLegacy, parseThresholdText } from '../utils/options-model.js';
-import { geneReads, scalingGrade, matrixWaysOut, boxWaysOut, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
+import { geneReads, scalingGrade, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesShape } from '../utils/box-cells.js';
 import { groupBoxesRequest, groupCellsRequest } from '../utils/box-groups.js';
 import { cellsKind, splitBy } from './cell-gene/box-config.js';
@@ -183,7 +184,8 @@ actions.register({
         'fewer-genes': { target: (host) => (binding.shownRecord(host) ? panelOfHost(host) : null), run: (panel) => { panel.fewerGenes(); } },
         // the ways out of a matrix over its limit: each one edit of the plot, offered only when it would draw (matrixWaysOut)
         'cgene-way-one-row': { target: (host) => matrixWay(host, 'one_row'), run: (way, host) => { panelOfHost(host).takeMatrixWay(way); } },
-        'cgene-way-remove': { target: (host) => matrixWay(host, 'remove'), run: (way, host) => { panelOfHost(host).takeMatrixWay(way); } }
+        'cgene-way-remove': { target: (host) => matrixWay(host, 'remove'), run: (way, host) => { panelOfHost(host).takeMatrixWay(way); } },
+        'cgene-choose-levels': { target: (host) => panelOfHost(host), run: (panel) => { panel.chooseLevels(); } }
     }
 });
 
@@ -925,7 +927,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const alloffText = el('span', { class: 'cgene-alloff__text' });
             const alloff = el('div', { class: 'cgene-alloff', role: 'status', hidden: true }, alloffText, ' ',
                 el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgene-alloff__open',
-                    on: { click: () => { const g = axisGrouping(); if (g) openGroupingPanel(g.getId()); } } }, VOCABULARY.cellGene.openGrouping));
+                    on: { click: () => { const g = axisGrouping(); if (_shown && _shown.allOff && _shown.allOff.plot) setTimeout(() => _levels.open(), 0); else if (g) openGroupingPanel(g.getId()); } } }, VOCABULARY.cellGene.openGrouping));
             const plot = el('div', { class: 'cgene-plot', role: 'img', aria: { label: _title } });
             plot.__azPanelId = _id;
             plot.__azCellGene = true;
@@ -1244,17 +1246,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          * The ways out of a matrix over `matrix_values` that would draw (cell-gene-model.js matrixWaysOut), each with its
          * section's title for the button. Empty unless the plot is refused for the size of its matrix.
          */
-        function matrixWays() {
-            const t = _gate.tooLarge;
-            if (!t || (t.reason && t.reason !== 'box_values') || !_plan) return [];
-            const sections = _plan.shape.map((s, i) => ({ ...s, oneRow: _plan.entries[i].section.rows === 'set' }));
-            if (t.reason === 'box_values') {
-                return boxWaysOut({ groups: t.groups, sections, arrangement: _config.boxes || DEFAULT_BOXES, scaling: _config.scale || 'none' })
-                    .map((w) => ({ ...w, title: _plan.entries[w.section].title }));
-            }
-            return matrixWaysOut({ groups: t.groups, sections, features: _plan.featureCount })
-                .map((w) => ({ ...w, title: _plan.entries[w.section].title }));
-        }
+        const matrixWays = () => matrixWaysOf(_gate.tooLarge, _plan, _config);
 
         /** A way out of the matrix limit: one undoable step (the section as one row, or removed). */
         function takeMatrixWay(way) {
@@ -1357,7 +1349,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-nosize', noSize ? { text: STATES.tags.noSize, title: noSize, severity: 'warning', pop: { text: noSize } } : null);
             _dom.hint.hidden = !(_shown && _shown.oneCell && _config.mode === 'dots');
             _dom.alloff.hidden = !(_shown && _shown.allOff);
-            if (_shown && _shown.allOff) _dom.alloffText.textContent = VOCABULARY.cellGene.allOff(_shown.allOff.title);
+            if (_shown && _shown.allOff) {
+                const plotOff = !!_shown.allOff.plot;      // every group is unticked in this plot, not turned off in the grouping
+                _dom.alloffText.textContent = plotOff ? LEVELS_WORDS.none : VOCABULARY.cellGene.allOff(_shown.allOff.title);
+                _dom.alloff.querySelector('button').textContent = plotOff ? LEVELS_WORDS.choose : VOCABULARY.cellGene.openGrouping;
+            }
             _dom.area.classList.toggle('cgene-area--empty', _state === 'empty');
             const step = _undo.peek();
             _dom.undoBtn.disabled = !step;
@@ -1488,6 +1484,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 off: vsMap && vsOrd ? { groups: vsOrd.status.offGroups, cells: vsOrd.status.offCells } : null,
                 threshold: effectiveSmall(vsRecipe).threshold, factors: (vsRecipe.partitionings || []).length,
                 title: vsGroup ? vsGroup.getTitle() : ((vsRecipe.partitionings || [])[0] || { source: {} }).source.key || '' });
+            setStatusTag(_dom.plot, 'cgene-levels', levelsTag(levelsNote(vsOrd)));
             setStatusTag(_dom.plot, 'cgene-fewcells', _vsRest.few);
             setStatusTag(_dom.plot, 'cgene-norest', _vsRest.noRest);
             // what a narrow width gave up so the matrix stays readable (draw.js fitMatrix)
@@ -1551,7 +1548,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (token !== _drawToken || !_dom || !window.Plotly) return;
             const { figure, model } = made;
             try {
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf(figure, values.reply.n_shown || 0), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf(figure, values.reply.n_shown || 0, plotOrderOf(axisId(), values.reply)), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 console.error(`Cell-Gene Plot ${_id}: the drawing failed`, error);
@@ -1639,7 +1636,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // here, and everything below (the matrix, its scales, the order, the strips) is of the groups that are on
             const ord = plotOrderOf(axisId(), reply);
             const map = drawnGroups(ord, reply.groups);
-            if (map && map.count === 0) return { allOff: { title: titleOfPanel(axisGrouping() ? axisGrouping().getId() : '') } };
+            if (map && map.count === 0) return { allOff: { title: titleOfPanel(axisGrouping() ? axisGrouping().getId() : ''), plot: !!(levelsNote(ord) && levelsNote(ord).none) } };
             const groups = narrowGroups(reply.groups || [], map);
             const byKey = new Map(asked.features.map((f, i) => [f.key, values.features[i]]));
             const momentsOf = (key) => {
@@ -1806,6 +1803,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             plotFacts,
             fewerGenes,
             matrixWays,
+            chooseLevels: () => { if (_levels) setTimeout(() => _levels.open(), 0); },      // after the click that asked has finished: the pop-over's click-away would take it for a click outside
             takeMatrixWay,
             redraw,
             snapshotChanged,

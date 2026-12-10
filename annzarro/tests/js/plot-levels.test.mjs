@@ -121,3 +121,13 @@ test('cleanUnticked and the normaliser: a list of ids is kept without duplicates
     // a round trip
     assert.deepEqual(normalizeCellGene(ok.config).config, ok.config);
 });
+
+test('levelsNote: what the unticked groups come to, beside the groups the grouping turned off; none when nothing is left to draw', async () => {
+    const { levelsNote } = await import('../../../static/js/utils/plot-levels.js');
+    assert.equal(levelsNote(ORD()), null);
+    assert.equal(levelsNote(plotOrd(ORD(), GROUPS, ['c:nobody'])), null);
+    const some = levelsNote(plotOrd(ORD([2]), GROUPS, ['c:b']));
+    assert.deepEqual(some, { total: 2, drawn: 1, left: 1, cells: 10, none: false }, 'c is off in the grouping: not counted; the empty group d has no cells');
+    const all = levelsNote(plotOrd(ORD(), GROUPS, ['c:a', 'c:b', 'c:c']));
+    assert.deepEqual([all.drawn, all.left, all.cells, all.none], [0, 3, 30, true]);
+});

@@ -3,6 +3,7 @@
  * rows, the rows as the colour bars read them, and a matrix reordered by the order the plot draws.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { matrixWaysOut, boxWaysOut, DEFAULT_BOXES } from '../../utils/cell-gene-model.js';
 
 const STATES = VOCABULARY.cellGene.states;
 
@@ -35,4 +36,20 @@ export function reorder(arr, rows, groups, G) {
         for (let j = 0; j < G; j++) out[k * G + j] = arr[from + groups[j]];
     }
     return out;
+}
+
+/**
+ * The ways out of a matrix over its limit that would draw (cell-gene-model.js matrixWaysOut, boxWaysOut), each with its section's title for the
+ * button. Empty unless the plot is refused for the size of its matrix.
+ * @param {?Object} t - the gate's `tooLarge`
+ * @param {?Object} plan - the panel's plan
+ * @param {Object} config
+ */
+export function matrixWaysOf(t, plan, config) {
+    if (!t || (t.reason && t.reason !== 'box_values') || !plan) return [];
+    const sections = plan.shape.map((s, i) => ({ ...s, oneRow: plan.entries[i].section.rows === 'set' }));
+    const ways = t.reason === 'box_values'
+        ? boxWaysOut({ groups: t.groups, sections, arrangement: config.boxes || DEFAULT_BOXES, scaling: config.scale || 'none' })
+        : matrixWaysOut({ groups: t.groups, sections, features: plan.featureCount });
+    return ways.map((w) => ({ ...w, title: plan.entries[w.section].title }));
 }

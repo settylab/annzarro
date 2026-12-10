@@ -122,3 +122,30 @@ def test_the_choice_survives_a_link_and_a_new_group_is_drawn(page, served):
                          S1: _sig(S1, "Markers", GENES[:3]), GA: _grouping()}, open_ids=(P, S1, GA))
     _drawn(page)
     assert page.evaluate(GROUPS, TP) == n + 1
+
+
+def test_the_levels_tag_says_how_many_groups_are_drawn_and_the_pop_over_opens_from_the_panel(page, served):
+    _open_grouping_plot(page, served)
+    n = page.evaluate(GROUPS, TP)
+    assert page.locator(f"{TP} .ps-tag[data-tag='cgene-levels']").count() == 0, "nothing unticked: no tag"
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    _untick(page, "T cell")
+    tag = page.locator(f"{TP} .ps-tag[data-tag='cgene-levels']")
+    tag.wait_for(timeout=30000)
+    assert tag.inner_text().strip() == f"{n - 1} of {n} groups drawn"
+    assert "1 is unticked in this plot" in tag.get_attribute("title")
+    page.keyboard.press("Escape")
+    page.evaluate("(id) => window.PanelManager.getPanel(id).chooseLevels()", P)
+    page.wait_for_selector(POP)
+
+
+def test_with_every_group_unticked_the_plot_says_so_and_choose_levels_is_the_way_out(page, served):
+    ids = [f"c:{t}" for t in ("B cell", "T cell", "NK cell", "Monocyte", "Dendritic", "Platelet")]
+    _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA, "unticked": ids + ["@small"]}, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:3]), GA: _grouping()}, open_ids=(P, S1, GA))
+    until(page, "(s) => { const a = document.querySelector(s + ' .cgene-alloff'); return !!a && !a.hidden; }", TP, timeout=60)
+    assert page.inner_text(f"{TP} .cgene-alloff__text") == "No group is ticked in this plot."
+    assert page.inner_text(f"{TP} .cgene-alloff__open") == "Choose levels"
+    page.click(f"{TP} .cgene-alloff__open")
+    page.wait_for_selector(POP)

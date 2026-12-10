@@ -25,7 +25,7 @@ const LONG = 200;
  * @param {() => {name: string, reply: ?{groups: Array}, ord: ?Object, names: ?string[], grouping: ?{id: string, title: string, status: ?Object}, column: ?string,
  *   unticked: ?string[]}} o.model - the Groups row now; `reply` null while the groups are not read
  * @param {{set: (unticked: (string[]|undefined), label: string, said?: string) => void, openGrouping: (id: string) => void, makeGrouping: () => void}} o.on
- * @returns {{element: HTMLElement, paint: (shown: boolean) => void, isOpen: () => boolean, destroy: () => void}}
+ * @returns {{element: HTMLElement, paint: (shown: boolean) => void, isOpen: () => boolean, open: () => void, destroy: () => void}}
  */
 export function createChooseLevels({ D, model, on }) {
     const { el } = D;
@@ -121,6 +121,16 @@ export function createChooseLevels({ D, model, on }) {
             if (body) fill();
         },
         isOpen: () => pop.isOpen(),
+        open: () => pop.open(),
         destroy: () => pop.destroy()
     };
+}
+
+/**
+ * The plot's Levels notice (a status tag) for `note` (utils/plot-levels.js levelsNote), or null: "5 of 12 groups drawn. 7 are unticked in this plot
+ * (38,112 cells)." with the way to the pop-over. Separate from the tag of groups the grouping turned off: the two causes are never one count.
+ */
+export function levelsTag(note) {
+    if (!note || note.none) return null;
+    return { text: W.tag(note), title: W.note(note), severity: 'notice', pop: { text: W.note(note), actions: [['cgene-choose-levels', W.choose]] } };
 }
