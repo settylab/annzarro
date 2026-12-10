@@ -976,7 +976,7 @@ export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
     // what undoes it, as the strip offers it ([action, label] pairs, see registerStatusActions)
     const todo = actions && actions.length ? actionButtons(actions, host) : '';
     host.innerHTML =
-        `<div class="coverage-placeholder coverage-placeholder--${severity}" role="status">`
+        `<div class="coverage-placeholder coverage-placeholder--${severity}" data-kind="${escapeHtml((say && say.kind) || severity)}" role="status">`
         + `<div class="coverage-placeholder__headline">${escapeHtml(headline || 'Nothing to show')}</div>`
         + body
         + (todo ? `<div class="coverage-placeholder__do">${todo}</div>` : '')
@@ -1008,7 +1008,7 @@ export function showCancelled(host, unit, kept) {
         const text = 'The load was cancelled, so what is shown may not match the settings. Load reads the data again.';
         setStatusTag(host, 'cancelled', { text: 'Loading cancelled', severity: 'warning', title: text, pop: { text, actions } });
     } else {
-        drawPlaceholder(host, null, unit, { actions, say: { severity: 'notice', headline: 'Loading cancelled',
+        drawPlaceholder(host, null, unit, { actions, say: { severity: 'notice', kind: 'cancelled', headline: 'Loading cancelled',
             lines: ['Load reads the data again.'] } });
     }
 }

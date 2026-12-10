@@ -2010,7 +2010,7 @@ const App = (function() {
         // the refusal stays on screen until the draw replaces it: it says so, and its buttons are gone (one decision for this panel and size)
         const host = document.getElementById(`plot-container-${id}`);
         if (host && host.querySelector('.coverage-placeholder')) {
-            drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
+            drawPlaceholder(host, null, 'cells', { say: { severity: 'notice', kind: 'drawing', headline: `Drawing ${n.toLocaleString('en-US')} points as asked`,
                 lines: ['This may take a while, and the tab may stop responding.'] } });
         }
         if (typeof panel.refreshPlot === 'function') {

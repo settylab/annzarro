@@ -145,24 +145,43 @@ def test_a_closed_panel_is_reopened_with_its_id_and_drawn(page):
     assert closed in page.evaluate("() => window.annzarroPlots()")
 
 
-PLACEHOLDER = """([id, severity, headline]) => {
+PLACEHOLDER = """([id, kind, headline, wrapped]) => {
     let tile = document.querySelector(`.tile[data-tile-id="${id}"]`);
     if (!tile) { tile = document.createElement('div'); tile.className = 'tile'; tile.dataset.tileId = id; document.body.appendChild(tile); }
-    tile.innerHTML = `<div class="js-plotly-plot"><div class="coverage-placeholder coverage-placeholder--${severity}" role="status">`
-        + `<div class="coverage-placeholder__headline">${headline}</div></div></div>`;
+    const card = `<div class="coverage-placeholder coverage-placeholder--warning" data-kind="${wrapped ? '' : kind}">`
+        + `<div class="coverage-placeholder__headline">${headline}</div></div>`;
+    // a source's notice (cell-gene, cell-count) is a card inside .filter-notice, whose data-state is the source's state
+    tile.innerHTML = `<div class="js-plotly-plot">` + (wrapped ? `<div class="filter-notice" data-state="${kind}">${card}</div>` : card) + `</div>`;
 }"""
 
 
 def test_a_panel_that_is_still_computing_is_waited_for_not_reported_as_empty(page):
+    # the notice of cell-gene and cell-count while they compute is a warning-styled card: its kind says it is work, not its colour
     pid = "cell-count-fake"
-    page.evaluate(PLACEHOLDER, [pid, "notice", "Counting 200 cells…"])
+    page.evaluate(PLACEHOLDER, [pid, "computing", "Counting 200 cells…", True])
     late = page.evaluate(SETTLED, [[pid], {"timeoutMs": 1500}])
     assert late["ok"] is False
     assert any(w["panel"] == pid and "Counting 200 cells" in w["why"] for w in late["waiting"]), late
-    # the same placeholder turning into one that stays is final, with its words
-    page.evaluate(PLACEHOLDER, [pid, "warning", "Nothing to show"])
+    for kind in ("queued", "estimating", "idle"):
+        page.evaluate(PLACEHOLDER, [pid, kind, "Waiting for the server.", True])
+        assert page.evaluate(SETTLED, [[pid], {"timeoutMs": 500}])["ok"] is False, kind
+
+
+@pytest.mark.parametrize("kind,wrapped,state", [
+    ("cancelled", False, "cancelled"),          # Loading cancelled: nothing will draw it
+    ("cancelled", True, "cancelled"),
+    ("failed", True, "error"),
+    ("error", False, "error"),
+    ("refused", True, "refused"),
+    ("ask", True, "question"),
+    ("nolayer", True, "nodata"),
+    ("somethingnew", False, "nodata"),          # an unknown kind that stays is final, not a wait for the deadline
+])
+def test_a_notice_that_stays_is_final_at_once_by_its_kind(page, kind, wrapped, state):
+    pid = "cell-count-fake"
+    page.evaluate(PLACEHOLDER, [pid, kind, "Words of the panel", wrapped])
     done = page.evaluate(SETTLED, [[pid], {"timeoutMs": 30000}])
-    assert done["ok"] is True and done["panels"][pid] == {"state": "nodata", "message": "Nothing to show"}
+    assert done["ok"] is True and done["panels"][pid] == {"state": state, "message": "Words of the panel"}, done
 
 
 def _gene_and_count_doc():
