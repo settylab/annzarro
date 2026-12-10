@@ -51,6 +51,15 @@ export function needsLevels(recipe, known) {
     return null;
 }
 
+/**
+ * Whether the upstream grouping `up` is about to learn from the server's refusal of one of its obs columns for its levels (`snap`: the refusal it has now,
+ * not yet the gate): a dependant waits for that instead of showing the refusal for a moment.
+ */
+export function waitsToLearn(snap, up, recipeOf) {
+    if (!up || !up.shape || snap.state !== 'refused' || snap.reason !== 'too_many_levels' || snap.message === 'needs levels') return false;
+    return up.shape.sources(recipeOf(up)).some((src) => !!src && src.type === 'obs');
+}
+
 /** The gate of a grouping that waits for levels: a refusal the status and the notices read as "needs levels", never as a failure. */
 export function needsGate(need) {
     return { state: 'refused', reason: 'too_many_levels', partitioning: need.index, name: need.name, count: need.count, limit: need.cap, ticked: need.ticked, tooMany: need.tooMany, message: 'needs levels' };

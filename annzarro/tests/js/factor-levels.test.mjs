@@ -357,3 +357,16 @@ test('a factor the next dataset is over again is not said to be under, and a fix
     lim.clear();
     assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: true }]);
 });
+
+test('waitsToLearn: a dependant says nothing of an obs column refused for its levels until the upstream grouping has learned it', async () => {
+    const { waitsToLearn } = await import('../../../static/js/utils/factor-limit.js');
+    const up = (...types) => ({ shape: { sources: () => types.map((type) => ({ type })) } });
+    const recipeOf = () => ({});
+    const refused = { state: 'refused', reason: 'too_many_levels' };
+    assert.equal(waitsToLearn(refused, up('obs'), recipeOf), true);
+    assert.equal(waitsToLearn({ ...refused, message: 'needs levels' }, up('obs'), recipeOf), false, 'the gate itself is the sentence');
+    assert.equal(waitsToLearn(refused, up('table'), recipeOf), false, 'a factor that is not a column never learns, so the refusal is said');
+    assert.equal(waitsToLearn({ state: 'refused', reason: 'too_many_groups' }, up('obs'), recipeOf), false);
+    assert.equal(waitsToLearn({ state: 'computing', reason: 'too_many_levels' }, up('obs'), recipeOf), false);
+    assert.equal(waitsToLearn(refused, null, recipeOf), false);
+});
