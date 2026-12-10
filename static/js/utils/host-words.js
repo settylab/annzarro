@@ -34,7 +34,7 @@ export const hw = wordsFor(isDesktop());
 export const HOST_WORDS = TABLE;
 
 /**
- * Put the page's words into the static markup the server sends: an element with `data-hw="key"` gets `hw[key]` as its text, so a heading
+ * Put the page's words into the static markup the server sends: an element with `data-hw="key"` gets `hw[key]` as its text (`data-hw-title` its title), so a heading
  * that is in index.html before any script runs reads right as soon as this runs.
  * @param {ParentNode} [root]
  */
@@ -42,5 +42,9 @@ export function applyHostWords(root = document) {
     for (const node of root.querySelectorAll('[data-hw]')) {
         const text = hw[node.getAttribute('data-hw')];
         if (typeof text === 'string') node.textContent = text;
+    }
+    for (const node of root.querySelectorAll('[data-hw-title]')) {
+        const text = hw[node.getAttribute('data-hw-title')];
+        if (typeof text === 'string') node.setAttribute('title', text);
     }
 }

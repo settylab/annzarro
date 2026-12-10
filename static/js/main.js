@@ -669,7 +669,7 @@ const App = (function() {
         const parsed = parseLinkText(text);
         if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
         if (parsed.kind === 'panel-set') {
-            return { ok: true, panelSet: true, line: 'A panel set.', where: 'It opens in the Load Panel Set dialog, as an uploaded file does.' };
+            return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load Panel Set dialog, as ${hw.uploadedFile} does.` };
         }
         let view = null;
         if (parsed.payload) {
@@ -1335,7 +1335,7 @@ const App = (function() {
             ? `The store at ${missing} differs from the one this view was saved on. Its settings are kept.`
             : unavailable
                 ? `This view's dataset, ${missing}, is not available to you, or no longer exists. Its settings are kept.`
-                : `This view's dataset, ${missing}, is not on this server. Its settings are kept.`;
+                : `This view's dataset, ${missing}, is not ${hw.onHere}. Its settings are kept.`;
         if (layout) {
             PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
             await PanelManager.restoreLayout(layout, {
@@ -1344,12 +1344,12 @@ const App = (function() {
         }
         if (located.differs) return;
         const why = located.refused
-            ? `${located.refused.path} is outside the data directory this server shares, so it cannot be opened here.`
+            ? `${located.refused.path} is outside ${hw.dataFolder}, so it cannot be opened here.`
             : located.failed
                 ? `${located.failed.path} could not be read: ${located.failed.error}`
                 : unavailable
                     ? `${missing} is not available to you, or no longer exists.`
-                    : `${missing} is not on this server, and no store in its data directory matches it.`;
+                    : `${missing} is not ${hw.onHere}, and no store in its data directory matches it.`;
         // a file a killed program left marked "open for writing": the same notice and action as an open that fails (desktop app)
         if (located.failed && located.failed.reason === 'stale_write_flag') {
             const flagged = await _writeFlag.noticeFor({ data: { reason: 'stale_write_flag', error: located.failed.error } }, located.failed.path);
@@ -1491,7 +1491,7 @@ const App = (function() {
                     ? 'is where the view was saved'
                     : 'has the same name (this view records no fingerprint to check it by)';
             title = 'Opened on another path';
-            parts.push(`${located.repointed.from} is not on this server. Opened ${located.repointed.to}, which ${how}.`);
+            parts.push(`${located.repointed.from} is not ${hw.onHere}. Opened ${located.repointed.to}, which ${how}.`);
         }
         if (said && !said.strong) {
             title = title || said.title;
@@ -2293,13 +2293,13 @@ const App = (function() {
             const handle = { checked: false };
             const choice = await _askNotification('Close all panels?',
                 'Every open panel closes and is listed under Duplicate or Reopen Panel.\n\n' +
-                'Not affected: panel sets saved on the server, and your login.',
+                `Not affected: panel sets saved ${hw.onTheServer}, and your login.`,
                 [{ key: 'close', label: 'Close all', primary: true }, { key: 'cancel', label: 'Cancel' }],
                 { type: 'info', handle, checkbox: { id: 'close-all-clear-storage',
                     label: 'Also clear everything this site stored in this browser and reload as a first visit',
                     note: 'A fresh start for this browser only: it forgets the remembered layout and settings, ' +
                         'then reloads. Nothing is deleted. Saved panel sets (yours and other users\'), ' +
-                        'datasets and files on the server are not touched. Safe to use for a full refresh.' } });
+                        `datasets and files ${hw.onTheServer} are not touched. Safe to use for a full refresh.` } });
             if (choice !== 'close') return;
 
             if (handle.checked) {

@@ -12,6 +12,7 @@
  * links only http, https and mailto; no raw HTML, no images). A link of the attribution is only
  * made when its address is http(s) or mailto, whatever the server said.
  */
+import { hw } from './host-words.js';
 import { copyText } from './clipboard.js';
 import { renderSafeMarkdown, MAX_CHARS } from './safe-markdown.js';
 import { mountStructureSearch } from './structure-search.js';
@@ -141,7 +142,7 @@ export function createInfoLoader({ url, fetchImpl = (...args) => fetch(...args),
         const response = await fetchImpl(`${url}?path=${encodeURIComponent(path)}&parts=${parts.join(',')}`);
         const body = await response.json().catch(() => ({}));
         if (!response.ok) {
-            const error = new Error(body.error || `The server answered ${response.status}`);
+            const error = new Error(body.error || `${hw.Actor} answered ${response.status}`);
             error.status = response.status;
             throw error;
         }

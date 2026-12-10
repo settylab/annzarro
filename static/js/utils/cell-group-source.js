@@ -28,6 +28,7 @@
  * the two modules are on an import cycle (this one imports utils/group-host.js, which imports factors.js). A function
  * declaration is defined before either module runs, so the type is readable whichever the page loads first.
  */
+import { hw } from './host-words.js';
 import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
 import { describeSource, paintProgress, sentenceOf, coverageKindOf, sizeRefusalText } from './source-notices.js';
@@ -296,7 +297,7 @@ const VOCAB = Object.freeze({
     found: 'cells', act: { to: 'group', ing: W.grouping },
     tags: { computing: `${capital(W.grouping)}…`, cycle: `Circular ${PL.grouping}` },
     cycleKind: W.grouping,
-    off: 'Cell Grouping is turned off on this server.',
+    off: `Cell Grouping is turned off${hw.offSuffix}.`,
     upstreamTitle: (snap) => {
         const panel = snap.table ? PanelManager.getPanel(snap.table) : null;
         return panel && typeof panel.getTitle === 'function' ? panel.getTitle() : null;

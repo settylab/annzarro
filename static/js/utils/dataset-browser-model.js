@@ -10,6 +10,7 @@
  * Pure functions, so they run under `node --test`.
  */
 
+import { hw } from './host-words.js';
 import { compileQuery, searchParts, splitByRanges } from './dataset-picker.js';
 
 // ---- what a row says ---------------------------------------------------------------------
@@ -535,7 +536,7 @@ export function indexLine(index) {
     const searched = Number.isFinite(index.searched) ? index.searched : null;
     const total = Number.isFinite(index.total) && index.total > 0 ? index.total : null;
     if (index.capped) {
-        return searched !== null ? `Descriptions of ${countLabel(searched)} datasets searched; the server's limit leaves out the rest` : 'Descriptions of some datasets are not searched; the server\'s limit leaves them out';
+        return searched !== null ? `Descriptions of ${countLabel(searched)} datasets searched; ${hw.searchLimit} leaves out the rest` : `Descriptions of some datasets are not searched; ${hw.searchLimit} leaves them out`;
     }
     if (searched !== null && total !== null) return `Descriptions of ${countLabel(Math.min(searched, total))} of ${countLabel(total)} datasets searched so far`;
     return 'Descriptions of some datasets are not searched yet';

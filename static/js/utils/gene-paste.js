@@ -10,6 +10,7 @@
  *
  * Detection order (design 9.2): GMT, GRP, table, list. `readAs` overrides the guess.
  */
+import { hw } from './host-words.js';
 import { arrayMax } from './array-stats.js';
 import { detectIdType, stripVersion } from '../panels/gene-set-utilities/links.js';
 import { ID_COLUMN_PREFERENCE } from '../panels/gene-set-utilities/state.js';
@@ -23,9 +24,9 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const FORMATS = Object.freeze(['list', 'table', 'gmt', 'grp']);
 
 export const MESSAGES = Object.freeze({
-    tooBig: 'That file is larger than 10 MB. Paste or upload a shorter list.',
+    tooBig: `That file is larger than 10 MB. Paste or ${hw.pickFile} a shorter list.`,
     excel: 'Excel files cannot be read here. Save the sheet as CSV first.',
-    compressed: 'Compressed files cannot be read here. Unpack it and upload the text file.',
+    compressed: `Compressed files cannot be read here. Unpack it and ${hw.pickFile} the text file.`,
     binary: 'That does not look like a text file. Use a plain list, CSV, TSV, GMT or GRP file.'
 });
 

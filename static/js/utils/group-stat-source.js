@@ -17,6 +17,7 @@
  * The notices are the sources' (utils/source-notices.js) in a grouping's words, with two of their own: a group that has
  * changed (Keep, Choose another) and one that is gone (Choose another).
  */
+import { hw } from './host-words.js';
 import { drawPlaceholder } from './panel-surface.js';
 import { announcePanelsChanged } from './panels-changed.js';
 import { Coverage, GAP } from './coverage.js';
@@ -328,7 +329,7 @@ const VOCAB = Object.freeze({
     thing: W.grouping, source: W.grouping, result: 'group statistic', Computing: 'Computing', progressUnit: 'values',
     found: 'cells', act: { to: 'group', ing: W.grouping },
     tags: { computing: 'Group statistic…', refused: 'Group statistic refused', failed: 'Group statistic failed' },
-    off: 'Cell Grouping is turned off on this server.',
+    off: `Cell Grouping is turned off${hw.offSuffix}.`,
     states: {
         unset(snap, f) {
             return f.out('unset', 'notice', 'No group', 'No group is chosen.', '', [f.choose]);

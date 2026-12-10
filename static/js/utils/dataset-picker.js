@@ -8,6 +8,7 @@
  * format?, modified?, is_link?, error?, match?}.
  */
 
+import { hw } from './host-words.js';
 /** Recently opened datasets the browser lists (the page keeps more). */
 export const RECENT_LIMIT = 50;
 
@@ -75,19 +76,19 @@ export function pathFieldWording(me) {
     if (m.restricted) {
         // a restricted user opens what they were given: the server answers anything else as not found
         return {
-            label: url ? 'Open a dataset shared with you, or a remote store URL' : 'Open a dataset shared with you',
+            label: `Open a dataset shared with you${url ? hw.remoteHint : ''}`,
             placeholder: url ? 'name of a shared dataset or https://\u2026' : 'name of a shared dataset'
         };
     }
     if (!m.may_open_any_path) {
         return {
-            label: url ? 'Open a path in the data directory, or a remote store URL' : 'Open a path in the data directory',
+            label: `Open a path in the data directory${url ? hw.remoteHint : ''}`,
             placeholder: url ? 'projects/liver/sample.zarr or https://\u2026' : 'projects/liver/sample.zarr'
         };
     }
     const admin = !!(m.auth_enabled && m.is_admin);
     return {
-        label: (admin ? 'Open any path on this server' : 'Open any path') + (url ? ', or a remote store URL' : '') + (admin ? ' (admin)' : ''),
+        label: (admin ? `Open any path ${hw.onHere}` : 'Open any path') + (url ? hw.remoteHint : '') + (admin ? ' (admin)' : ''),
         placeholder: url ? 'name in the data directory, a full path, or https://\u2026' : 'name in the data directory, or a full path'
     };
 }

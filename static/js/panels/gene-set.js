@@ -17,6 +17,7 @@
  * snapshot, keys, staleness; runner.js: requests, retries, pacing; links.js:
  * the links), which Node tests cover.
  */
+import { hw } from '../utils/host-words.js';
 import { copyText } from '../utils/clipboard.js';
 import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
@@ -372,7 +373,7 @@ const GeneSetPanel = (function() {
             if (!_dom.speciesErr.dataset.error) {
                 _dom.speciesErr.className = `gs-hint${unconfirmed ? ' gs-hint--warn' : ''}`;
                 _dom.speciesErr.textContent = unconfirmed
-                    ? 'The dataset does not say its species, and its ids have no Ensembl prefix: this is the server\'s default. Check it.'
+                    ? `The dataset does not say its species, and its ids have no Ensembl prefix: ${hw.serverDefault}. Check it.`
                     : '';
             }
         }
@@ -1260,7 +1261,7 @@ const GeneSetPanel = (function() {
             } else if (!_snapshot || !anyResult()) {
                 const where = hostsSummary();
                 text = policy() === 'off'
-                    ? `External services are turned off on this server. ${fmt(n)} genes from "${_source.title}"${tag}; the Links work.`
+                    ? `External services are turned off${hw.offSuffix}. ${fmt(n)} genes from "${_source.title}"${tag}; the Links work.`
                     : offline() ? `This browser is offline: nothing can be sent; the Links work. ${fmt(n)} genes from "${_source.title}".${tag}`
                         : `Not run yet. Run sends ${fmt(n)} gene ids${where ? ` to ${where}` : ''}.${tag}`;
                 if (_settings.autoUpdate && policy() !== 'off') text += ' Auto-update starts with the first Run.';
@@ -1283,7 +1284,7 @@ const GeneSetPanel = (function() {
                 if (_snapshot.missingIds) text += ` ${fmt(_snapshot.missingIds)} genes have no ${_snapshot.idColumn} and were not sent.`;
                 if (_snapshot.duplicates) text += ` ${fmt(_snapshot.duplicates)} repeated ids were sent once.`;
                 if (_notice) text = `${_notice} ${text}`;
-                if (policy() === 'off') text = `External services are turned off on this server; the Links work. ${text}`;
+                if (policy() === 'off') text = `External services are turned off${hw.offSuffix}; the Links work. ${text}`;
                 else if (offline()) text = `This browser is offline: the Links work; results fetch when it is back online. ${text}`;
             }
             if (_source.status === 'closed' && g === null) {
@@ -1492,7 +1493,7 @@ const GeneSetPanel = (function() {
             if (policy() === 'off') {
                 revokeSection(sid);
                 D.clear(host);
-                placeholder(host, a, GAP.UNAVAILABLE, 'disabled', 'External services are turned off on this server; the Links section still works.');
+                placeholder(host, a, GAP.UNAVAILABLE, 'disabled', `External services are turned off${hw.offSuffix}; the Links section still works.`);
                 return;
             }
             if (!showResult && offline()) {

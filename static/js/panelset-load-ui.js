@@ -4,6 +4,7 @@
  * The Load dialog's cards, an uploaded file's card and the welcome list's
  * items all draw them here, so they look and behave the same.
  */
+import { hw } from './utils/host-words.js';
 import { loadChoices, describeStatus, describeStyle, MODE_ICONS, slotsFor } from './utils/panelset-load.js';
 import { currentCardTexts } from './utils/place-facts.js';
 import { VOCABULARY } from './utils/vocabulary.js';
@@ -298,7 +299,7 @@ export function helpContent() {
         <span class="session-dataset-badge" data-state="style">Style only</span> is a set with no panels and no
         dataset: its single <b>Apply style</b> button makes the style the session default.</p>
         <p><span class="session-dataset-badge" data-state="missing">not found here</span> means the set's dataset
-        is not on this server: Load then uses the open dataset, and <i class="fas ${MODE_ICONS.choose}"></i>
+        is not ${hw.onHere}: Load then uses the open dataset, and <i class="fas ${MODE_ICONS.choose}"></i>
         <b>Choose dataset</b> picks another.</p>`;
     return wrap;
 }

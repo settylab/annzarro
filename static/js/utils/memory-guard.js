@@ -27,6 +27,7 @@
  * run maxima of the benchmark, not from a fit of that action; the
  * measurement plan replaces them (see the docs, Browser memory).
  */
+import { hw } from './host-words.js';
 import { getSource } from './source-registry.js';
 import { abortOf } from './load-scope.js';
 
@@ -1102,7 +1103,7 @@ export function loadFailureText(points, others = 0) {
     const open = others > 0 ? ` with ${others} other plot${others === 1 ? '' : 's'} open` : '';
     return {
         headline: `Could not load the ${count} points for this plot`,
-        lines: [`The browser probably ran out of memory${open}, or lost the connection to the server.`,
+        lines: [`The browser probably ran out of memory${open}, ${hw.lostConnection}`,
             'Close other plots, or plot a subset of cells, then try again.']
     };
 }

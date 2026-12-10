@@ -8,6 +8,7 @@
  * arrives, nothing is known of the job's place.
  */
 
+import { hw } from './host-words.js';
 /** Typed array constructors by the dtype names the server writes (numpy's). */
 const DTYPES = {
     uint8: Uint8Array, int8: Int8Array, uint16: Uint16Array, int16: Int16Array,
@@ -35,7 +36,7 @@ function streamError(message, fields = {}) {
 function listedBlocks(header) {
     return (header.blocks || []).map(b => {
         const Type = DTYPES[b.dtype];
-        if (!Type) throw streamError(`The server sent a block of an unknown type (${b.dtype}).`, { reason: 'bad_frame' });
+        if (!Type) throw streamError(`${hw.Actor} sent a block of an unknown type (${b.dtype}).`, { reason: 'bad_frame' });
         return { name: b.name, dtype: b.dtype, bytes: Number(b.length) * Type.BYTES_PER_ELEMENT };
     });
 }
@@ -65,7 +66,7 @@ export async function readFrameStream(response, { onFrame = () => {}, blocksOf =
         try {
             return JSON.parse(new TextDecoder().decode(bytes));
         } catch {
-            throw streamError('The server sent a frame that is not JSON.', { reason: 'bad_frame' });
+            throw streamError(`${hw.Actor} sent a frame that is not JSON.`, { reason: 'bad_frame' });
         }
     };
     const next = () => {

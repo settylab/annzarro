@@ -5,6 +5,7 @@
  * The routes exist on the desktop app's own server only, and every use here is behind `desktop`. Two places use it: the notice of a
  * file that would not open (main.js) and the Save dialog's lock line (save-in-dataset.js). Nothing here runs on its own.
  */
+import { hw } from './utils/host-words.js';
 import { isDesktop } from './utils/host-words.js';
 import { csrfFetch } from './utils/csrf.js';
 import { readJson } from './utils/load-scope.js';
@@ -38,7 +39,7 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
             const body = await readJson(response, { fallback: null });
             return response.ok ? { ok: true, body } : { ok: false, reason: (body && body.reason) || 'error', message: (body && body.message) || (body && body.error) || '', body };
         } catch (error) {
-            return { ok: false, reason: 'network', message: 'The server could not be reached.', body: null, error };
+            return { ok: false, reason: 'network', message: hw.unreachable, body: null, error };
         }
     }
 

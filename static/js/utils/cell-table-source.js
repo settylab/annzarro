@@ -10,6 +10,7 @@
  * The plot draws again when the table's rows change (panels/cell-plot.js `tableFiltered`). A table's rows change nothing in the
  * request a plot makes, so nothing is asked of the server.
  */
+import { hw } from './host-words.js';
 import { Coverage, GAP } from './coverage.js';
 import { describeSource, sentenceOf } from './source-notices.js';
 import { actions } from './source-actions.js';
@@ -39,7 +40,7 @@ registerPanelSourceType(TYPE);
 /** What a plot's notice calls a table. */
 const VOCAB = Object.freeze({
     thing: 'cell table', source: 'cell table', result: 'table colour', Computing: 'Reading', found: 'rows', act: { to: 'color by', ing: 'coloring by' },
-    off: 'Cell Table is turned off on this server.',
+    off: `Cell Table is turned off${hw.offSuffix}.`,
     states: {
         notcells(snap, f) { return f.out('notcells', 'notice', 'Not a cell source', 'A cell table is a cell source; not available in a Gene Plot.', '', []); },
         unset(snap, f) { return f.out('unset', 'notice', 'No cell table', 'No cell table is chosen.', '', [f.choose]); },

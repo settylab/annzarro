@@ -1,3 +1,4 @@
+import { hw } from '../../utils/host-words.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { escapeHtml } from '../../utils/escape-html.js';
@@ -1407,7 +1408,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
               // Stale advice on a real failure is worse than none: it sends the
               // reader to the wrong question.
               errorDetails += '<li>Check if the connectivity matrix exists in this dataset</li>';
-              errorDetails += '<li>Check the server log for a read error on this key</li>';
+              errorDetails += `<li>${hw.checkLogFor} a read error on this key</li>`;
             } else if (type === 'obs' || type === 'var') {
               errorDetails += '<li>Check if the column name exists in the obs/var table</li>';
             }

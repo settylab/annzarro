@@ -6,6 +6,7 @@
  * Pure: a snapshot (utils/group-sources.js `watch(...).read()`) and the recipe in, the words and the actions out, so
  * Node tests hold every state. panels/cell-grouping.js draws it.
  */
+import { hw } from '../../utils/host-words.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { compactCount } from '../../utils/coverage.js';
@@ -112,7 +113,7 @@ export function describeStatus(input) {
         return out('missing', `Nothing computed until ${listText(missing.map(nameOf))} ${missing.length === 1 ? 'is' : 'are'} replaced or removed.`);
     }
     if (!snap) return out('estimating', `Grouping ${compactCount(cells)} cells…`);
-    if (snap.state === 'off') return out('off', 'Cell Grouping is turned off on this server.');
+    if (snap.state === 'off') return out('off', `Cell Grouping is turned off${hw.offSuffix}.`);
     if (snap.state === 'cycle') return cycleStatus(input);
 
     const held = snap.held && (snap.state === 'ready' || snap.state === 'updating') ? snap.held : null;
@@ -138,7 +139,7 @@ export function describeStatus(input) {
                 [action('compute', 'Compute'), action('cancel', 'Not now')]);
         case 'refused': return refusedStatus(input);
         case 'failed':
-            return out('failed', `Groups could not be computed: ${stripStop(snap.message || snap.reason || 'the server did not answer')}.`,
+            return out('failed', `Groups could not be computed: ${stripStop(snap.message || snap.reason || `${hw.actor} did not answer`)}.`,
                 [action('retry', 'Retry')]);
         case 'cancelled': return out('cancelled', `${VOCABULARY.plural.group[0].toUpperCase()}${VOCABULARY.plural.group.slice(1)} not computed: cancelled.`,
             [action('retry', 'Compute')]);

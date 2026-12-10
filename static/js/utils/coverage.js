@@ -43,6 +43,7 @@
  * "nobody said", so there is no silent residue. Anything a future contributor
  * fails to classify lands there and is displayed as such.
  */
+import { hw } from './host-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
 import { KIND_LABEL } from './coverage-kinds.js';
 
@@ -123,7 +124,7 @@ const REASON_HEADLINE = Object.freeze({
     [GAP.OUTSIDE]: 'Some cells are not in the subset',
     [GAP.UNAVAILABLE]: 'Some data is not available for this dataset',
     [GAP.UNFOCUSED]: 'Nothing is focused yet',
-    [GAP.CAPPED]: 'The request hit a server limit',
+    [GAP.CAPPED]: `The request hit ${hw.limitOf}`,
     [GAP.SAMPLED]: 'Some cells are not drawn',
     [GAP.UNREPORTED]: 'Coverage not reported'
 });
@@ -136,7 +137,7 @@ const GAP_LABEL = Object.freeze({
     [GAP.OUTSIDE]: 'not loaded',
     [GAP.UNAVAILABLE]: 'not in this dataset',
     [GAP.UNFOCUSED]: 'needs a focused selection',
-    [GAP.CAPPED]: 'server limit reached',
+    [GAP.CAPPED]: hw.limitReached,
     [GAP.SAMPLED]: 'a sample is drawn',
     [GAP.UNREPORTED]: 'not reported'
 });
@@ -589,7 +590,7 @@ export function classifyValues({ values, expected = null, unit = 'values', sourc
             return Coverage.missing(
                 GAP.FAILED,
                 'the column is listed by this dataset but returned no values; '
-                + 'the server could not read it',
+                + hw.couldNotReadIt,
                 opts
             );
         }
@@ -736,7 +737,7 @@ export function unreadableCell(cell, opts = {}) {
         const { source = '', unit = 'values', total = null, role = ROLE.RESTRICTS } = opts;
         return Coverage.missing(
             GAP.UNAVAILABLE,
-            `the cell "${cell.name}" is not among the cells shown, and this server cannot `
+            `the cell "${cell.name}" is not among the cells shown, and ${hw.cannotReadCell} `
             + 'read a cell outside the subset',
             { source, unit, total, role }
         );
@@ -790,7 +791,7 @@ export function classifyMatrixColumn({ values, expected = null, unit = 'values',
         return Coverage.missing(
             GAP.FAILED,
             `"${key || source}" is listed by this dataset but returned no values; `
-            + 'the server could not read it',
+            + hw.couldNotReadIt,
             { source, unit, total: expected, role }
         );
     }

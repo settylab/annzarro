@@ -1,3 +1,4 @@
+import { hw } from './host-words.js';
 import { setStatusTag, setScoreNotice, setStatusProgress } from './panel-surface.js';
 import { VOCABULARY } from './vocabulary.js';
 import { limit, limitDefault } from './limits.js';
@@ -115,7 +116,7 @@ function noTryWhy(snap) {
     if (!t || t.allowed) return '';
     const limit = limitText(t.max_s);
     if (t.why === 'too_long') return limit ? `That is more than ten times the ${limit} a run may be given here.` : '';
-    if (t.why === 'off') return 'This server does not run jobs over the limit.';
+    if (t.why === 'off') return hw.noJobs;
     return '';
 }
 
@@ -333,7 +334,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
         case 'stopped': {
             const limit = limitText(snap.limitS || (snap.estimate && snap.estimate.try && snap.estimate.try.max_s));
             return out('stopped', 'warning', tagOf('stopped', `${Result} stopped`),
-                `${t} was stopped${limit ? ` after ${limit}` : ''}, the server's limit for a tried run.`, 'Use fewer genes or groups, or a subset.',
+                `${t} was stopped${limit ? ` after ${limit}` : ''}, ${hw.limitForRun}.`, 'Use fewer genes or groups, or a subset.',
                 [['score-compute', 'Try again'], open, choose]);
         }
         case 'cancelled':

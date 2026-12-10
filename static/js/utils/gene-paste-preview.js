@@ -10,6 +10,7 @@
  *   const paste = mountGenePaste(container, {geneNames, currentGenes, onAdd, onCancel});
  *   paste.focus();  paste.destroy();
  */
+import { hw } from './host-words.js';
 import { copyText } from './clipboard.js';
 import {
     MAX_FILE_BYTES, MESSAGES, readInput, parseGeneInput, matchGenes, countKnown, idKindOf
@@ -65,7 +66,7 @@ export function mountGenePaste(container, o) {
     }
 
     // -- shell -------------------------------------------------------------
-    const root = el('div', { class: 'gene-paste', role: 'group', 'aria-label': 'Paste or upload genes', 'data-testid': 'gene-paste' });
+    const root = el('div', { class: 'gene-paste', role: 'group', 'aria-label': hw.pasteOrUploadGenes, 'data-testid': 'gene-paste' });
     const inputStage = el('div', { class: 'gp-input' });
     const previewStage = el('div', { class: 'gp-preview', hidden: true });
     root.append(inputStage, previewStage);
@@ -85,9 +86,9 @@ export function mountGenePaste(container, o) {
     const chooseBtn = el('button', { type: 'button', class: 'btn btn-outline-secondary btn-sm', text: 'Choose file', 'data-testid': 'gp-choose', onclick: () => fileInput.click() });
     const cancelBtn = o.onCancel ? el('button', { type: 'button', class: 'btn btn-link btn-sm gp-cancel', text: 'Cancel', 'data-testid': 'gp-cancel', onclick: () => o.onCancel() }) : null;
     inputStage.append(
-        el('div', { class: 'gp-head' }, [el('strong', { text: 'Paste or upload genes' }), cancelBtn]),
+        el('div', { class: 'gp-head' }, [el('strong', { text: hw.pasteOrUploadGenes }), cancelBtn]),
         textarea,
-        el('div', { class: 'gp-hint', text: 'Any separator: new line, comma, semicolon, tab, space or a mix. Files are read in this browser and never uploaded to the server.' }),
+        el('div', { class: 'gp-hint', text: 'Any separator: new line, comma, semicolon, tab, space or a mix. ' + hw.neverLeaves }),
         el('div', { class: 'gp-filerow' }, [chooseBtn, el('span', { class: 'gp-drop', text: 'or drop one here' }), fileInput, previewBtn]),
         el('div', { class: 'gp-hint', text: 'CSV, TSV, TXT, GMT, GRP' }),
         errorBox
