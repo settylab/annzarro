@@ -44,6 +44,7 @@
  * fails to classify lands there and is displayed as such.
  */
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
+import { KIND_LABEL } from './coverage-kinds.js';
 
 export const GAP = Object.freeze({
     /** The column/key exists and legitimately carries no values. */
@@ -75,6 +76,8 @@ export const GAP = Object.freeze({
      * at all, so no filter counts them; `withOutside` adds them to the total.
      */
     OUTSIDE: 'outside',
+    /** A plot draws a seeded random sample of the cells (a swarm of more cells than fit); its summaries use every cell. */
+    SAMPLED: 'sampled',
     /** Nobody described this surface's coverage. A defect, rendered as one. */
     UNREPORTED: 'unreported'
 });
@@ -121,6 +124,7 @@ const REASON_HEADLINE = Object.freeze({
     [GAP.UNAVAILABLE]: 'Some data is not available for this dataset',
     [GAP.UNFOCUSED]: 'Nothing is focused yet',
     [GAP.CAPPED]: 'The request hit a server limit',
+    [GAP.SAMPLED]: 'Some cells are not drawn',
     [GAP.UNREPORTED]: 'Coverage not reported'
 });
 
@@ -133,28 +137,8 @@ const GAP_LABEL = Object.freeze({
     [GAP.UNAVAILABLE]: 'not in this dataset',
     [GAP.UNFOCUSED]: 'needs a focused selection',
     [GAP.CAPPED]: 'server limit reached',
+    [GAP.SAMPLED]: 'a sample is drawn',
     [GAP.UNREPORTED]: 'not reported'
-});
-
-/** A label that says more than its reason's, for a gap of this kind. */
-const KIND_LABEL = Object.freeze({
-    // a read or draw the browser had no memory for (isOutOfMemory)
-    memory: 'the browser ran out of memory',
-    mode: 'not available in large-plot mode',
-    // the gene set panel's external services: ids a service does not know,
-    // a request that failed, a request not made (species, limit, turned off)
-    unmapped: 'not found by the service',
-    request: 'request failed',
-    unsupported: 'not covered by the service',
-    'over-limit': "over the service's limit",
-    disabled: 'external services are turned off',
-    declined: 'not sent: declined for this service',
-    // a derived source (a gene score, a grouping) whose value is not there: still on its way, or stopped (refused,
-    // failed, cancelled, deleted, asks first); its notice says which. One the dataset truly lacks keeps UNAVAILABLE's.
-    pending: 'not ready yet',
-    stopped: 'not available',
-    // a gene signature's banner: the dataset's genes that are not ticked ("5 of 3,000 genes selected")
-    unselected: 'not selected'
 });
 
 /**
@@ -168,6 +152,7 @@ const SEVERITY_RANK = Object.freeze({
     [GAP.FILTERED]: 1,
     [GAP.OUTSIDE]: 1,
     [GAP.UNFOCUSED]: 1,
+    [GAP.SAMPLED]: 1,
     [GAP.EMPTY]: 2,
     [GAP.UNAVAILABLE]: 2,
     [GAP.CAPPED]: 3,
@@ -180,6 +165,7 @@ const SEVERITY_CLASS = Object.freeze({
     [GAP.FILTERED]: 'notice',
     [GAP.OUTSIDE]: 'notice',
     [GAP.UNFOCUSED]: 'notice',
+    [GAP.SAMPLED]: 'notice',
     [GAP.EMPTY]: 'warning',
     [GAP.UNAVAILABLE]: 'warning',
     [GAP.CAPPED]: 'warning',
