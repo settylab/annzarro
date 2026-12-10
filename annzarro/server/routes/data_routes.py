@@ -21,6 +21,7 @@ from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
 from ...core import process_file
 from ...core import get_reader
 from ...core import name_index
+from ...core import name_repeats
 from ...core import read_guard
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
@@ -1675,23 +1676,22 @@ def register_data_routes(app, api_version):
     @access.gate("dataset")
     def names_duplicates():
         """
-        Whether the cell names shown repeat (an AnnData obs index may hold the same name twice). Lookups by name take the
-        FIRST cell of a name, so the browser says so when they do. Computed once per dataset state and kept.
+        Whether the dataset's cell names repeat (an AnnData obs index may hold the same name twice). Lookups by name take the FIRST
+        cell of a name, so the browser says so when they do. Counted once for the whole obs index (not per subset), under the read
+        budget, and kept on disk per dataset state (core/name_repeats.py).
 
-        Query parameters: dataset_path, subset (the cells shown, as for /data/names).
+        Query parameters: dataset_path.
 
         Returns:
-            {"known": bool, "repeats": int or null, "n": int or null}; known false for a dataset with too many names to check.
+            {"known": bool, "repeats": int or null, "n": int or null, "limit": int}; known false above `limit` cells.
         """
         dataset_path_str = request.args.get("dataset_path")
         if not dataset_path_str:
             return jsonify({"error": "dataset_path parameter is required"}), 400
         try:
             reader = _reader_for(dataset_path_str)
-            subset = reader.subset if isinstance(reader, cell_subset.SubsetView) else None
-            key = subset.spec.key() if subset is not None else None
-            load_names = _name_loader(reader, dataset_path_str, "cells", subset)
-            return jsonify(name_index.duplicate_names(dataset_path_str, key, load_names))
+            whole = reader.base if isinstance(reader, cell_subset.SubsetView) else reader
+            return jsonify(name_repeats.repeats(dataset_path_str, _name_loader(whole, dataset_path_str, "cells", None)))
         except Exception as exc:
             return _reader_error_response(exc, dataset_path_str)
 

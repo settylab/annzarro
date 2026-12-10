@@ -34,16 +34,24 @@ export function warnDuplicateNames(datasetPath, names, notify) {
     return _tell(datasetPath, duplicateCount(names), Array.isArray(names) ? names.length : 0, notify);
 }
 
+const _asked = new Set();
+
 /**
  * Await `names` (a cell-name read) and hand them on unchanged, saying once per dataset if names repeat. Plain arrays are scanned
- * here; names the page does not hold as an array (packed, or left on the server) are asked of the server, which counts them once
- * per dataset (`probe`: a function that asks), in the background: the load does not wait for it.
+ * here (the cells shown). Names the page does not hold as an array (packed, or left on the server) are asked of the server ONCE PER
+ * DATASET, whatever the answer and however many parts are stepped through (`probe`: a function that asks; the server counts the
+ * whole obs index once and keeps it), in the background: the load does not wait for it. A dataset too large to check says so.
  */
 export async function noteDuplicates(datasetPath, names, notify, probe = null) {
     const read = await names;
     if (Array.isArray(read)) warnDuplicateNames(datasetPath, read, notify);
-    else if (probe && !_told.has(datasetPath)) {
-        Promise.resolve().then(probe).then((body) => { if (body && body.known) _tell(datasetPath, body.repeats, body.n || 0, notify); }).catch(() => {});
+    else if (probe && !_asked.has(datasetPath)) {
+        _asked.add(datasetPath);
+        Promise.resolve().then(probe).then((body) => {
+            if (!body) return;
+            if (body.known) _tell(datasetPath, body.repeats, body.n || 0, notify);
+            else notify('Duplicate cell names: not checked', `Cell names are not checked for repeats above ${(body.limit || 0).toLocaleString('en-US')} cells (this dataset has ${(body.n || 0).toLocaleString('en-US')}). If names repeat, lookups by name find the first cell of a name only.`, 'info');
+        }).catch(() => {});
     }
     return read;
 }

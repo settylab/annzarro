@@ -1393,7 +1393,7 @@ const DataManager = (function() {
             // many cells are shown to name (large-plot mode shows none), and
             // for a huge dataset whatever the subset: a part of it is named
             // when something asks for a name, not at every part step
-            const probe = () => _fetchWithCache(`${Config.API.NAMES}/duplicates`, { dataset_path: datasetPath, subset: next === undefined ? (_subset && _subset.key) || undefined : (next && next.key) || undefined });   // the server counts repeats of names the page does not hold
+            const probe = () => _fetchWithCache(`${Config.API.NAMES}/duplicates`, { dataset_path: datasetPath });   // the server counts repeats of the whole obs index once; the page asks once per dataset
             const stay = namesStayOnServer(expected, total);
             if (stay !== 'none') {
                 return noteDuplicates(datasetPath, _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' }), notify, probe);
