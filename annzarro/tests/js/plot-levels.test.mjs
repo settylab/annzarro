@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { keptOf, diffOf, change, swapTo, staleOf, forgetStale, levelState, effectiveOf, withLevelState, levelFields, plotOrd, levelInfo, groupId } from '../../../static/js/utils/plot-levels.js';
+import { keptOf, diffOf, change, swapTo, staleOf, forgetStale, levelState, effectiveOf, limitOf, checkOf, withLevelState, levelFields, plotOrd, levelInfo, groupId } from '../../../static/js/utils/plot-levels.js';
 import { countLevelRows, countTick, untickEmpty } from '../../../static/js/panels/cell-count/levels.js';
 import { normalizeCellGene } from '../../../static/js/panels/cell-gene/sections.js';
 import { offIndexes } from '../../../static/js/utils/group-shown-codes.js';
@@ -240,4 +240,81 @@ test('levelsNote: what the unticked groups come to, beside the groups the groupi
     assert.deepEqual(some, { total: 2, drawn: 1, left: 1, cells: 10, none: false }, 'c is off in the grouping: not counted; the empty group d has no cells');
     const all = levelsNote(plotOrd(ORD(), GROUPS, U('c:a', 'c:b', 'c:c')));
     assert.deepEqual([all.drawn, all.left, all.cells, all.none], [0, 3, 30, true]);
+});
+
+// ---- Amendment 3d: over the level limit
+const OVER = limitOf(5212, 500);
+const LOW = limitOf(46, 8);
+
+test('limitOf: over only when both numbers are known and the count is above the cap', () => {
+    assert.deepEqual(limitOf(5212, 500), { over: true, count: 5212, cap: 500 });
+    assert.equal(limitOf(500, 500).over, false);
+    assert.equal(limitOf(null, 500).over, false, 'an unknown count is under the limit until the server says otherwise');
+    assert.equal(limitOf(46, undefined).over, false);
+});
+
+test('over the limit only ticked applies; effectiveOf sends levels with the present ticked ids; unticked and fixed are inert', () => {
+    const axis = { unticked: ['a', 'b'], ticked: ['c:x', 'gone'], fixed: false };
+    const st = levelState(axis);
+    assert.deepEqual(keptOf(['c:x', 'c:y', 'a'], st, OVER), ['c:x'], 'a level in neither set is not ticked over the limit, in any mode');
+    assert.deepEqual(keptOf(['c:x', 'c:y', 'a'], { ...st, fixed: true }, OVER), ['c:x']);
+    assert.deepEqual(effectiveOf(axis, OVER, ['c:x', 'c:y']), { levels: ['c:x'] });
+    assert.deepEqual(effectiveOf(axis, OVER), { levels: ['c:x', 'gone'] }, 'without the present ids the whole set');
+    assert.deepEqual(effectiveOf(axis), { unticked: ['a', 'b'] }, 'under the limit the stored mode returns');
+});
+
+test('inactive: over the limit with none of the present levels ticked, or more ticked than the cap; never under the limit', () => {
+    const present = ['c:x', 'c:y', 'c:z'];
+    assert.equal(checkOf(S({ ticked: ['gone'] }), OVER, present).inactive, true, 'a ticked id the data lacks does not count');
+    assert.equal(checkOf(S(), OVER, present).inactive, true);
+    const some = checkOf(S({ ticked: ['c:x'] }), OVER, present);
+    assert.deepEqual([some.inactive, some.tooMany, some.ticked, some.reached], [false, false, 1, false]);
+    const many = checkOf(S({ ticked: present }), limitOf(46, 2), present);
+    assert.deepEqual([many.inactive, many.tooMany, many.reached], [true, true, true]);
+    assert.equal(checkOf(S({ ticked: present }), limitOf(46, 3), present).reached, true, 'at the cap no more can be ticked');
+    assert.equal(checkOf(S(), limitOf(10, 500), present).inactive, false);
+});
+
+test('no action over the limit writes fixed or fills unticked; a tick stops at the cap; Tick none takes ids out and writes none', () => {
+    const tickable = Array.from({ length: 20 }, (_, i) => `c:${i}`);
+    let st = S({ unticked: ['c:keep'] });
+    st = change(st, tickable, { on: ['c:1', 'c:2'] }, LOW);
+    assert.deepEqual(st, S({ unticked: ['c:keep'], ticked: ['c:1', 'c:2'] }));
+    assert.equal(st.fixed, false, 'a tick over the limit does not set fixed (I1)');
+    const full = change(st, tickable, { on: tickable.slice(3, 15) }, LOW);
+    assert.equal(full.ticked.length, 8, 'at most the cap');
+    assert.deepEqual(full.unticked, ['c:keep']);
+    const none = change(full, tickable, { off: tickable }, LOW);
+    assert.deepEqual(none, S({ unticked: ['c:keep'] }), 'Tick none: nothing ticked, no thousands of unticked ids written');
+    assert.deepEqual(change(S(), tickable, { off: tickable }), S({ unticked: tickable }), 'under the limit Tick none records them (H4)');
+});
+
+test('a swap over the limit is refused and records nothing; the same state under the limit swaps as before', () => {
+    const st = S({ unticked: ['c:a'] });
+    assert.equal(swapTo(st, ['c:a', 'c:b'], true, OVER), st);
+    assert.deepEqual(swapTo(st, ['c:a', 'c:b'], true).ticked, ['c:b']);
+});
+
+test('crossing the limit in each direction leaves the three keys byte for byte; under again the stored mode applies with both sets', () => {
+    const axis = { unticked: ['c:a'], ticked: ['c:b'], fixed: true };
+    const before = JSON.stringify(axis);
+    const tickable = ['c:a', 'c:b', 'c:c'];
+    assert.deepEqual(keptOf(tickable, levelState(axis), OVER), ['c:b']);
+    assert.equal(JSON.stringify(axis), before, 'reading over the limit writes nothing');
+    assert.deepEqual(keptOf(tickable, levelState(axis)), ['c:b'], 'under again: fixed list, c is never seen so unticked');
+    const def = { unticked: ['c:a'], ticked: ['c:b'] };
+    assert.deepEqual(keptOf(tickable, levelState(def), OVER), ['c:b']);
+    assert.deepEqual(keptOf(tickable, levelState(def)), ['c:b', 'c:c'], 'default again: c, never chosen over the limit, is ticked (I4)');
+});
+
+test('plotOrd over the limit draws only the ticked groups', () => {
+    const out = plotOrd(ORD(), GROUPS, { unticked: ['c:a'], ticked: ['c:b'] }, OVER);
+    assert.deepEqual(offIndexes(out).sort(), [0, 2]);
+    assert.notEqual(plotOrd(ORD(), GROUPS, { unticked: ['c:a'], ticked: ['c:b'] }), out);
+});
+
+test('Forget one absent level, or all: it leaves whichever set holds it', () => {
+    const st = S({ ticked: ['c:a', 'c:old'], unticked: ['c:gone'] });
+    assert.deepEqual(forgetStale(st, ['c:a'], [], ['c:old']), S({ ticked: ['c:a'], unticked: ['c:gone'] }));
+    assert.deepEqual(forgetStale(st, ['c:a']), S({ ticked: ['c:a'] }));
 });
