@@ -23,7 +23,7 @@ const DESCRIPTIONS = {
     SPLIT_VERTICAL: 'Split the panel under the pointer top and bottom',
     TOGGLE_CONTROLS: 'Toggle controls of the panel under the pointer',
     COPY_HOVER: "Copy the hovered point's label, with its plot's view; over a plot with no point hovered, the view alone. Paste it with Ctrl+V to focus the cell",
-    COPY_PLOT: 'Copy the plot under the pointer (or the focused plot) as a PNG with its Export settings; selected text is copied as usual',
+    COPY_PLOT: 'Copy the plot under the pointer (or the focused plot) as a PNG at its size on screen, with Export's Scale and Transparent background; selected text is copied as usual',
     SHOW_HELP: 'Show this help',
     CLOSE_MODAL: 'Close dialogs, pop-ups and menus; cancel a move'
 };

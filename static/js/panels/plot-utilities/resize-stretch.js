@@ -96,3 +96,8 @@ export function unstretch(gd) {
     gd.style.overflow = _overflow.get(gd);
     _overflow.delete(gd);
 }
+
+/** Whether a stretch is on screen: the picture is scaled to a size the graph has not been laid out at yet. */
+export function isStretched(gd) {
+    return _overflow.has(gd);
+}
