@@ -116,7 +116,7 @@ CASES = [_cell_plot(False), _cell_plot(True), _panel("cell-count", "bar+color", 
 IDS = [c.name for c in CASES]
 POP = "[data-popover='plot-options']"
 USE = f"{POP} .az-pop-use-screen-size"
-COPY = f"{POP} .az-pop-copy-btn >> text=/^Copy$/"
+COPY = f"{POP} .az-pop-copy-btn >> text=/^Copy at size on screen$/"
 COPY_AT = f"{POP} .az-pop-copy-btn >> text=/^Copy at export size$/"
 
 

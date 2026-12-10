@@ -259,10 +259,10 @@ figure stays sharp in print. Switch it off for files of exactly the pixels set. 
 and keeps the size set either way.
 **Use the size on screen** (under **Height**) sets **Width** and **Height** to the size the whole plot has on screen now, in CSS pixels, once: it is one step to undo, the
 numbers stay when the plot is resized later, and a resize still in progress is waited for. It works in 3D too.
-**Copy** puts the plot on the clipboard as a PNG image at its size on screen, with the **2x resolution** and **Transparent background** of Export, so the paste looks like the
+**Copy at size on screen** puts the plot on the clipboard as a PNG image at its size on screen, with the **2x resolution** and **Transparent background** of Export, so the paste looks like the
 screen. **Copy at export size** does the same at **Width** and **Height**, as the PNG button would give. **2x resolution** only adds pixels: the figure is laid out at the
 size, and its text, points, lines and legend keep their size relative to the image at 1x, 2x and 3x.
-The key **Ctrl+C** (**Cmd+C** on a Mac) is **Copy** for the plot under the mouse pointer, or failing that the plot that holds the keyboard focus; text you have
+The key **Ctrl+C** (**Cmd+C** on a Mac) is **Copy at size on screen** for the plot under the mouse pointer, or failing that the plot that holds the keyboard focus; text you have
 selected, a text box, an open dialog or a menu keep the key, so Copy works as usual there.
 
 ## Apply to other plots
