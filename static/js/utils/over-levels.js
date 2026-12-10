@@ -17,9 +17,11 @@ const LISTED_MAX = 10000;
  * @param {?{type: string, key: string}} axis
  * @param {?Object} structure
  */
-function axisLimit(axis, structure) {
+function axisLimit(axis, structure, learned = null) {
     if (!axis || axis.type !== 'obs') return limitOf(null, null);
-    return limitOf(categoryCount(structure, 'obs', axis.key), limit('groups'));
+    const known = categoryCount(structure, 'obs', axis.key);
+    // a count the structure lacks is learned from the server's refusal (it carries `count` and `limit`)
+    return known === null && learned ? limitOf(learned.count, learned.cap) : limitOf(known, limit('groups'));
 }
 
 /** The level ids of a list of category names (`c:` and the name), the names as they come. */
@@ -35,6 +37,7 @@ function listedLevels(names) {
  */
 export function createOverLevels({ DataManager, onChange }) {
     const held = new Map();
+    const learned = new Map();
     return {
         /** The listing of `key`: `{state: 'loading'|'ready'|'failed', ids, names}`; the read starts at the first ask. */
         of(key) {
@@ -48,10 +51,21 @@ export function createOverLevels({ DataManager, onChange }) {
             }
             return entry;
         },
+        /**
+         * The server refused `key` for its number of levels with a count the page did not have (I2): kept, so the row is inactive from now on.
+         * @returns {boolean} whether this is news
+         */
+        learn(key, count, cap) {
+            const was = learned.get(key);
+            if (was && was.count === count && was.cap === cap) return false;
+            learned.set(key, { count, cap });
+            return true;
+        },
+        learned: (key) => learned.get(key) || null,
         /** The listing of `key` if it was asked for, else null; starts nothing. */
         peek(key) { return held.get(key) || null; },
         /** Forget everything read (the dataset changed). */
-        clear() { held.clear(); }
+        clear() { held.clear(); learned.clear(); }
     };
 }
 
@@ -65,9 +79,25 @@ export function createOverLevels({ DataManager, onChange }) {
  * @returns {{lim: Object, check: Object, listing: ?Object, levels: ?string[]}}
  */
 export function overState(axis, structure, over, load = false) {
-    const lim = axisLimit(axis, structure);
+    const lim = axisLimit(axis, structure, axis && over ? over.learned(axis.key) : null);
     if (!lim.over) return { lim, check: checkOf(levelState(axis), lim, []), listing: null, levels: null };
     const listing = load ? over.of(axis.key) : over.peek(axis.key);
     const present = listing && listing.state === 'ready' ? listing.ids : null;
     return { lim, check: checkOf(levelState(axis), lim, present || levelState(axis).ticked), listing, levels: effectiveOf(axis, lim, present).levels };
+}
+
+/**
+ * A snapshot of an obs column's group source that is a `too_many_levels` refusal: learn its count and limit (I2) so the row becomes inactive.
+ * @param {{learn: Function}} over - createOverLevels' result
+ * @param {?Object} axis - the cell axis
+ * @param {Object} snap - the source's snapshot
+ * @param {{snapshot: (key: string) => {header: ?Object}}} store - the group store, which holds the refusal's figures
+ * @returns {boolean} true when this is news
+ */
+export function learnRefusal(over, axis, snap, store) {
+    if (!axis || axis.type !== 'obs' || !snap || snap.state !== 'refused') return false;
+    const header = snap.key ? store.snapshot(snap.key).header : null;
+    const refused = (header && header.refused) || snap.refused;
+    if (!refused || refused.reason !== 'too_many_levels' || !Number.isFinite(refused.count) || !Number.isFinite(refused.limit)) return false;
+    return over.learn(axis.key, refused.count, refused.limit);
 }

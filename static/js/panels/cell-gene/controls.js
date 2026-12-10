@@ -76,7 +76,7 @@ export function axisSourceId(panelId, axis, prefix) {
 const _axisRecipes = new Map();
 /**
  * An obs column as a grouping of one factor with no panel (CXG-2): the same object while the column is the same, so
- * the group sources normalise it once. Over the level limit (Amendment 3d) the factor holds the `levels` asked for, the ticked ones.
+ * the group sources normalise it once. Over the level limit (Amendment 3d) the factor holds the `levels` asked for, the ticked ones, and the cells of the others are left out (no group of the rest, so the cap holds for the ticked levels alone).
  * @param {?Object} axis
  * @param {?string[]} [levels] - the kept levels, over the limit only
  */
@@ -84,7 +84,7 @@ export function axisRecipe(axis, levels = null) {
     const key = axis && axis.type === 'obs' ? axis.key : '';
     const id = levels ? `${key}\u0000${JSON.stringify(levels)}` : key;
     if (!_axisRecipes.has(id)) {
-        _axisRecipes.set(id, normalizeGrouping(key ? { partitionings: [{ source: { type: 'obs', key }, ...(levels ? { levels } : {}) }] } : {}).recipe);
+        _axisRecipes.set(id, normalizeGrouping(key ? { partitionings: [{ source: { type: 'obs', key }, ...(levels ? { levels, rest: 'exclude' } : {}) }] } : {}).recipe);
     }
     return _axisRecipes.get(id);
 }
