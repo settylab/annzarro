@@ -290,13 +290,14 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
     shown_rows_all = np.arange(n_obs, dtype=np.int64) if rows is None else rows
 
     point_rows = point_shown = point_values = None
+    each = None if request.points is None else gp.per_box(request.points, nf * k_on)
     offsets = np.zeros(len(grouping.groups) + 1, dtype=np.int64)
     if request.points is not None:
         rows_parts, shown_parts = [], []
         counts = np.zeros(len(grouping.groups), dtype=np.int64)
         for i, g in enumerate(on):
             cells = shown_order[shown_bounds[i]:shown_bounds[i + 1]]
-            pos, srows = gp.sample(cells.size, request.points, "\x1f".join(grouping.groups[g]["key"]),
+            pos, srows = gp.sample(cells.size, each, "\x1f".join(grouping.groups[g]["key"]),
                                    shown_rows_all[cells])
             rows_parts.append(srows)
             shown_parts.append(cells[pos])

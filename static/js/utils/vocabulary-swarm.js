@@ -13,9 +13,16 @@ export const SWARM_WORDS = Object.freeze({
         if (j.fit) parts.push(`Too crowded for a swarm: jittered. ${fmt(j.fit)} of ${fmt(total)} swarms do not fit side by side at this point size. Make the plot wider or the points smaller.`);
         return parts.join(' ');
     },
+    allCells: 'All cells (no groups)',
+    chooseGroups: 'Choose Groups first.',
+    crowdedTag: { genes: 'Many genes per group', groups: 'Many groups per gene' },
+    crowded: (kind, n) => (kind === 'genes'
+        ? `${n} genes share each group's slot. Split them into sections, show a section as one row, or use Group, over cells.`
+        : `${n} groups share each gene's slot. Turn groups off in the grouping, or use Gene, over cells.`),
     noValuesTag: 'Swarm not drawn',
     noValues: 'The values are not loaded; Box and Violin are drawn from summaries.',
     heading: 'Swarms',
+    geneLegend: 'Gene legend',
     layout: 'Layout',
     layoutChoice: Object.freeze({ auto: 'Auto', jitter: 'Jitter' }),
     pointSize: 'Point size',

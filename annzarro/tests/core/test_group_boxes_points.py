@@ -129,3 +129,15 @@ def test_more_points_than_box_points_is_refused_with_its_numbers():
         with pytest.raises(cg.GroupError) as err:
             gb.parse_request(body(two, points={"max": 501}))
     assert err.value.reason == "box_points" and err.value.extra == {"count": 1002, "limit": 1000}
+
+
+def test_a_budget_is_shared_by_the_boxes_and_counted_against_the_limit(stores):
+    path = stores["csc", "zarr"]
+    res = run(path, feats(), points={"max": 1000, "seed": 0, "budget": 120})
+    assert res.point_rows.size == 120 // len(GENES) * 1 and res.point_offsets.tolist() == [0, 20]
+    assert run(path, feats(), points={"max": 10, "budget": 10_000}).point_rows.size == 10
+    with cost_limits.override(box_points=1000):
+        gb.parse_request(body(feats(), points={"max": 10_000, "budget": 1000}))
+        with pytest.raises(cg.GroupError) as err:
+            gb.parse_request(body(feats(), points={"max": 10_000, "budget": 2000}))
+    assert err.value.reason == "box_points"

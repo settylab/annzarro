@@ -24,7 +24,7 @@ from . import cell_groups as cg
 from . import cost_limits
 from . import gene_score as gs
 
-POINTS_FIELDS = ("max", "seed")
+POINTS_FIELDS = ("max", "seed", "budget")
 SEED_MAX = 2 ** 31 - 1
 
 
@@ -32,6 +32,7 @@ SEED_MAX = 2 ** 31 - 1
 class Points:
     max: int
     seed: int = 0
+    budget: Optional[int] = None      # all the points of the request: each box gets at most budget // boxes of them
 
 
 def parse(raw: Any) -> Optional[Points]:
@@ -42,16 +43,27 @@ def parse(raw: Any) -> Optional[Points]:
         raise cg.GroupError(400, "bad_request", "points is an object: {max, seed}.")
     cg._unknown(raw, POINTS_FIELDS, "points")
     out = []
-    for name, lo, hi, default in (("max", 1, 2 ** 31 - 1, None), ("seed", 0, SEED_MAX, 0)):
+    for name, lo, hi, default in (("max", 1, 2 ** 31 - 1, None), ("seed", 0, SEED_MAX, 0), ("budget", 1, 2 ** 31 - 1, None)):
         v = raw.get(name, default)
+        if name == "budget" and v is None:
+            out.append(None)
+            continue
         if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
             raise cg.GroupError(400, "bad_request", f"points.{name} is a whole number from {lo} to {hi}.")
         out.append(int(v))
     return Points(*out)
 
 
+def per_box(points: Points, boxes: int) -> Points:
+    """The points as the boxes share them: with a ``budget`` each box gets ``min(max, budget // boxes)`` (at least 1)."""
+    if points.budget is None:
+        return points
+    return Points(max=min(points.max, max(1, points.budget // max(int(boxes), 1))), seed=points.seed)
+
+
 def check_limit(points: Points, boxes: int) -> Optional[Dict[str, Any]]:
     """None, or the refusal when ``points.max`` times the boxes passes ``limits.box_points``."""
+    points = per_box(points, boxes)
     held, limit = points.max * int(boxes), int(cost_limits.get("box_points"))
     if held <= limit:
         return None

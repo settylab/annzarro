@@ -6,6 +6,7 @@ import { setStatusTag } from '../../utils/panel-surface.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
 import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
+import { CROWDED_PER_SLOT, NARROW_PER_SLOT } from './cell-boxes.js';
 
 /**
  * @param {HTMLElement} plot
@@ -15,6 +16,9 @@ import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
 export function setBoxTags(plot, figure) {
     const cap = figure.outliersNotDrawn > 0 ? VOCABULARY.cellGene.box.cappedNote(figure.outliersNotDrawn) : '';
     setStatusTag(plot, 'cgene-capped', cap ? { text: VOCABULARY.cellGene.box.cappedTag, title: cap, severity: 'notice', pop: { text: cap } } : null);
+    // boxes of single cells side by side in one tick: more than a dozen cannot be told apart, above two dozen they are about 3 px wide
+    const crowd = figure.perSlot > CROWDED_PER_SLOT ? SWARM_WORDS.crowded(figure.slotKind, figure.perSlot) : '';
+    setStatusTag(plot, 'cgene-crowded', crowd ? { text: SWARM_WORDS.crowdedTag[figure.slotKind], title: crowd, severity: figure.perSlot > NARROW_PER_SLOT ? 'warning' : 'notice', pop: { text: crowd } } : null);
     const j = figure.swarm && figure.swarm.swarms > 0 ? figure.swarm : null;
     const note = j ? SWARM_WORDS.jitteredNote(j, figure.swarmTotal, BEESWARM_MAX_POINTS) : '';
     setStatusTag(plot, 'cgene-notswarm', figure.swarmNoValues ? { text: SWARM_WORDS.noValuesTag, title: SWARM_WORDS.noValues, severity: 'notice', pop: { text: SWARM_WORDS.noValues } } : null);

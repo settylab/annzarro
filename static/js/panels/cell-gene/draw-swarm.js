@@ -3,7 +3,7 @@
  * `medians` line trace and an invisible marker at each median that carries the swarm's hover. Pure, no DOM. The sideways offsets
  * come from utils/swarm-layout.js: a beeswarm where the swarm fits its slot, density-shaped jitter where it does not, per swarm.
  *
- * `swarmTraces({items, pos, width, options, theme, swap, pixels, extent, right, hovers, own})` returns
+ * `swarmTraces({items, pos, widths, options, theme, swap, pixels, extent, right, hovers, own})` returns
  * `{data, jittered: {count, fit, swarms}}`: how many swarms were drawn as jitter by Auto, and why.
  * An item holds `values` (and `names`: what each value is, a group or a gene), optionally `pointColours` (one per value) or `colour`.
  */
@@ -35,7 +35,7 @@ const WHY = Object.freeze({ count: 'jittered: too many cells', fit: 'jittered: d
  * @param {object} p
  * @returns {{data: object[], jittered: {count: number, fit: number, swarms: number}, swarmOf: Array<{beeswarm: boolean, reason: string|null}>}}
  */
-export function swarmTraces({ items, pos, width, options, theme, swap, pixels, extent, right, hovers, own, maxPoints }) {
+export function swarmTraces({ items, pos, widths, options, theme, swap, pixels, extent, right, hovers, own, maxPoints }) {
     const size = Number.isFinite(options.pointSize) ? options.pointSize : DEFAULT_SIZE;
     const opacity = Number.isFinite(options.pointOpacity) ? options.pointOpacity : DEFAULT_OPACITY;
     const layout = options.swarm === 'jitter' ? 'jitter' : 'auto';
@@ -63,7 +63,7 @@ export function swarmTraces({ items, pos, width, options, theme, swap, pixels, e
         if (!values || !values.length) { swarmOf.push({ beeswarm: false, reason: null }); return; }
         const r = item.record;
         const density = r && r.n > 0 && r.min < r.max && r.hist ? densityOf(r.hist, r.min, r.max, r.n, r.sd, 64) : null;
-        const laid = swarmOffsets(values, { dValue, dSlot, halfWidth: width / 2, layout, density, ...(maxPoints ? { maxPoints } : {}) });
+        const laid = swarmOffsets(values, { dValue, dSlot, halfWidth: widths[i] / 2, layout, density, ...(maxPoints ? { maxPoints } : {}) });
         swarmOf.push({ beeswarm: laid.beeswarm, reason: laid.reason });
         if (laid.reason) { jittered[laid.reason]++; jittered.swarms++; }
         const base = item.colour || own;
@@ -72,7 +72,8 @@ export function swarmTraces({ items, pos, width, options, theme, swap, pixels, e
             along.push(pos[i] + laid.offsets[k]);
             across.push(values[k]);
             colours.push(withOpacity(item.pointColours && item.pointColours[k] ? item.pointColours[k] : base, opacity));
-            const what = item.names && item.names[k] !== undefined ? esc(String(item.names[k])) : '';
+            const named = item.pointName ? item.pointName(k) : item.names && item.names[k];
+            const what = named !== undefined && named !== null ? esc(String(named)) : '';
             texts.push(`${what ? `${what}<br>` : ''}${esc(item.label)} · ${fmt(values[k])}`);
         }
     });
@@ -85,11 +86,12 @@ export function swarmTraces({ items, pos, width, options, theme, swap, pixels, e
     if (options.median !== false && at.length) {
         const a = [];
         const c = [];
-        for (const i of at) { a.push(pos[i] - width / 2, pos[i] + width / 2, null); c.push(items[i].record.median, items[i].record.median, null); }
+        for (const i of at) { a.push(pos[i] - widths[i] / 2, pos[i] + widths[i] / 2, null); c.push(items[i].record.median, items[i].record.median, null); }
         data.push({ type: 'scatter', mode: 'lines', name: 'medians', ...put(a, c), line: { color: theme.textColor, width: 2 }, hoverinfo: 'skip', showlegend: false });
     }
     data.push({ type: 'scatter', mode: 'markers', name: 'median hover', ...put(at.map((i) => pos[i]), at.map((i) => items[i].record.median)),
         marker: { size: MEDIAN_HOVER_PX, color: 'rgba(0,0,0,0)', line: { width: 0 } },
-        hovertext: at.map((i) => (swarmOf[i] && swarmOf[i].reason ? `${hovers[i]}<br>${WHY[swarmOf[i].reason]}` : hovers[i])), hoverinfo: 'text', showlegend: false });
+        hovertext: at.map((i) => [hovers[i], items[i].drawn > 0 && items[i].drawn < items[i].count ? `${fmt(items[i].drawn)} of ${fmt(items[i].count)} cells drawn` : '',
+            swarmOf[i] && swarmOf[i].reason ? WHY[swarmOf[i].reason] : ''].filter(Boolean).join('<br>')), hoverinfo: 'text', showlegend: false });
     return { data, jittered, swarmOf };
 }

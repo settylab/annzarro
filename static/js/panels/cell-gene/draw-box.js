@@ -91,19 +91,37 @@ export function boxPositions(items, gap) {
     return positionsOf(items, gap);
 }
 
+/** The share of its slot the boxes of a cluster take together: each of `m` boxes in a tick takes `1/m` of it (design 2.4). */
+const DODGE_SLOT = 0.8;
+
+/**
+ * Where each item sits on the category axis. One position each, `gap` more before the first of every section after the first; or, when items
+ * carry a `cluster` (single cells: the boxes of one tick, side by side), one tick per cluster and each item of it `dodge: {k, m}` beside the
+ * others: `share[i]` is its width as a share of the one box a tick holds, `ticks` the places and labels of the axis.
+ */
 function positionsOf(items, gap) {
     const pos = [];
+    const share = [];
+    const ticks = { at: [], label: [] };
     let at = 0;
+    let lastCluster;
     items.forEach((item, i) => {
-        if (i > 0 && gap > 0) {
+        const clustered = item.cluster !== undefined;
+        const fresh = !clustered || i === 0 || item.cluster !== lastCluster;
+        if (i > 0 && gap > 0 && fresh) {
             const before = items[i - 1].section;
             const here = item.section;
             if ((before ? before.index : null) !== (here ? here.index : null)) at += gap;
         }
-        pos.push(at);
+        if (clustered && !fresh) at -= 1;
+        const m = clustered && item.dodge ? item.dodge.m : 1;
+        pos.push(m > 1 ? at + ((item.dodge.k + 0.5) / m - 0.5) * DODGE_SLOT : at);
+        share.push(1 / m);
+        if (fresh) { ticks.at.push(at); ticks.label.push(clustered && item.clusterLabel !== undefined ? item.clusterLabel : item.label); }
+        lastCluster = item.cluster;
         at += 1;
     });
-    return { pos, extent: at };
+    return { pos, extent: at, share, ticks };
 }
 
 /** The sections' runs on the axis: title, first and last position. A figure with one untitled section has none. */
@@ -157,7 +175,9 @@ export function boxFigure(model, theme) {
     // All values needs the values; a box of single cells holds only its record, so the outliers it kept are drawn instead (design A.6)
     const points = options.points === 'none' || (options.points === 'all' && items.every((item) => item.values)) ? options.points : 'outliers';
     const own = options.color || paletteColours('default', 1)[0];
-    const { pos, extent } = positionsOf(items, Number.isFinite(model.gap) ? model.gap : 1);
+    const { pos, extent, share, ticks } = positionsOf(items, Number.isFinite(model.gap) ? model.gap : 1);
+    const wd = share.map((x) => width * x);
+    const even = share.every((x) => x === 1);        // no boxes side by side: one width for all, as a figure always had
     const colours = items.map((item) => item.colour || own);
     const records = items.map((item) => item.record);
     const capped = !violin && !swarm && points === 'outliers' ? capOutliers(records, OUTLIER_CAP) : null;
@@ -168,7 +188,6 @@ export function boxFigure(model, theme) {
     const data = [];
 
     if (violin) {
-        const half = width / 2;
         const byColour = new Map();
         items.forEach((item, i) => {
             const v = violinOf(item.record);
@@ -176,14 +195,14 @@ export function boxFigure(model, theme) {
             if (!byColour.has(colours[i])) byColour.set(colours[i], { along: [], across: [] });
             const out = byColour.get(colours[i]);
             if (v.line) {
-                out.along.push(pos[i] - half, pos[i] + half, pos[i] - half, null);
+                out.along.push(pos[i] - wd[i] / 2, pos[i] + wd[i] / 2, pos[i] - wd[i] / 2, null);
                 out.across.push(v.value, v.value, v.value, null);
                 return;
             }
             const n = v.x.length;
-            for (let k = 0; k < n; k++) { out.along.push(pos[i] - v.half[k] * width); out.across.push(v.x[k]); }
-            for (let k = n - 1; k >= 0; k--) { out.along.push(pos[i] + v.half[k] * width); out.across.push(v.x[k]); }
-            out.along.push(pos[i] - v.half[0] * width, null);
+            for (let k = 0; k < n; k++) { out.along.push(pos[i] - v.half[k] * wd[i]); out.across.push(v.x[k]); }
+            for (let k = n - 1; k >= 0; k--) { out.along.push(pos[i] + v.half[k] * wd[i]); out.across.push(v.x[k]); }
+            out.along.push(pos[i] - v.half[0] * wd[i], null);
             out.across.push(v.x[0], null);
         });
         for (const [colour, o] of byColour) {
@@ -193,7 +212,7 @@ export function boxFigure(model, theme) {
         if (options.inner !== false) {
             const ok = items.map((_, i) => valid(records[i]));
             data.push({ type: 'bar', name: 'inner box', orientation: swap ? 'h' : 'v', ...put(pos.filter((_, i) => ok[i]), records.filter((_, i) => ok[i]).map((r) => r.q3 - r.q1)),
-                base: records.filter((_, i) => ok[i]).map((r) => r.q1), width: width * INNER_SHARE, marker: { color: th.textColor, opacity: 1 }, hoverinfo: 'skip', showlegend: false });
+                base: records.filter((_, i) => ok[i]).map((r) => r.q1), width: even ? width * INNER_SHARE : wd.filter((_, i) => ok[i]).map((w) => w * INNER_SHARE), marker: { color: th.textColor, opacity: 1 }, hoverinfo: 'skip', showlegend: false });
         } else {
             data.push({ type: 'bar', name: 'inner box', orientation: swap ? 'h' : 'v', x: [], y: [], hoverinfo: 'skip', showlegend: false });
         }
@@ -202,27 +221,27 @@ export function boxFigure(model, theme) {
             marker: { size: MEDIAN_PX, color: options.inner === false ? 'rgba(0,0,0,0)' : th.bgColor, line: { color: options.inner === false ? 'rgba(0,0,0,0)' : th.textColor, width: 1 } },
             hovertext: at.map((i) => hovers[i]), hoverinfo: 'text', showlegend: false });
     } else if (swarm) {
-        const made = swarmTraces({ items, pos, width, options, theme: th, swap, pixels: model.pixels, extent, right: model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? PLOT_RIGHT : 1, hovers, own, maxPoints: model.maxSwarmPoints });
+        const made = swarmTraces({ items, pos, widths: wd, options, theme: th, swap, pixels: model.pixels, extent, right: model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? PLOT_RIGHT : 1, hovers, own, maxPoints: model.maxSwarmPoints });
         data.push(...made.data);
         swarmInfo = made.jittered;
     } else {
         const at = items.map((_, i) => i).filter((i) => valid(records[i]));
         data.push({ type: 'bar', name: 'boxes', orientation: swap ? 'h' : 'v', ...put(at.map((i) => pos[i]), at.map((i) => records[i].q3 - records[i].q1)),
-            base: at.map((i) => records[i].q1), width, marker: { color: at.map((i) => colours[i]), opacity, line: { color: th.axisColor, width: 1 } },
+            base: at.map((i) => records[i].q1), width: even ? width : at.map((i) => wd[i]), marker: { color: at.map((i) => colours[i]), opacity, line: { color: th.axisColor, width: 1 } },
             hovertext: at.map((i) => hovers[i]), hoverinfo: 'text', showlegend: false });
         // whiskers, caps and medians: one segment list, nulls between
         const along = [];
         const across = [];
         const seg = (a1, v1, a2, v2) => { along.push(a1, a2, null); across.push(v1, v2, null); };
-        const cap = width / 4;
         for (const i of at) {
             const r = records[i];
             const p = pos[i];
+            const cap = wd[i] / 4;
             if (whiskers === 'tukey' || r.lower < r.q1) seg(p, r.lower, p, r.q1);
             if (whiskers === 'tukey' || r.upper > r.q3) seg(p, r.q3, p, r.upper);
             seg(p - cap, r.lower, p + cap, r.lower);
             seg(p - cap, r.upper, p + cap, r.upper);
-            seg(p - width / 2, r.median, p + width / 2, r.median);
+            seg(p - wd[i] / 2, r.median, p + wd[i] / 2, r.median);
         }
         data.push({ type: 'scatter', mode: 'lines', name: 'whiskers', ...put(along, across), line: { color: th.textColor, width: 1.5 }, hoverinfo: 'skip', showlegend: false });
         // the points: the outliers the records kept (capped), or every value, or none
@@ -243,7 +262,7 @@ export function boxFigure(model, theme) {
                 if (!values) return;
                 for (let k = 0; k < values.length; k++) {
                     if (!Number.isFinite(values[k])) continue;
-                    pAlong.push(pos[i] + jitterOf(k) * width * JITTER_SHARE);
+                    pAlong.push(pos[i] + jitterOf(k) * wd[i] * JITTER_SHARE);
                     pAcross.push(values[k]);
                     texts.push(esc(`${item.names && item.names[k] !== undefined ? item.names[k] : item.label} · ${fmt(values[k])}`));
                 }
@@ -262,7 +281,7 @@ export function boxFigure(model, theme) {
         }
         if (model.printMedians === true && drawn.length) {
             // beside the box (Swap off: to its right; on: above it), clear of the median's own line
-            const side = pos.map((p) => p + (swap ? -1 : 1) * width / 2);
+            const side = pos.map((p, i) => p + (swap ? -1 : 1) * wd[i] / 2);
             data.push({ type: 'scatter', mode: 'text', name: 'median labels', ...put(drawn.map((i) => side[i]), drawn.map((i) => records[i].median)),
                 text: drawn.map((i) => fmt(records[i].median)), textposition: swap ? 'top center' : 'middle right',
                 textfont: { color: th.textColor, size: 11 }, hoverinfo: 'skip', showlegend: false, cliponaxis: false });
@@ -273,7 +292,7 @@ export function boxFigure(model, theme) {
     const legend = model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? model.groupLegend : null;
     const right = legend ? PLOT_RIGHT : 1;
     const category = {
-        tickvals: pos, ticktext: items.map((item) => esc(item.label)), range: [-0.5, extent - 0.5], zeroline: false, showgrid: false,
+        tickvals: ticks.at, ticktext: ticks.label.map((l) => esc(l)), range: [-0.5, extent - 0.5], zeroline: false, showgrid: false,
         automargin: true, linecolor: th.axisColor, tickcolor: th.axisColor, fixedrange: false, showticklabels: model.labels !== false
     };
     const value = {

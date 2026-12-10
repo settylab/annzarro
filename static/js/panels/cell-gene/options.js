@@ -41,7 +41,7 @@ import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
-import { SWARM_FIELDS, SWARM_WORDS } from './options-swarm.js';
+import { SWARM_FIELDS, SWARM_WORDS, ticksOf, ownColours, legendOn } from './options-swarm.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapSays, reverseText } from '../../ui/map-preview.js';
@@ -259,7 +259,7 @@ const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'boxMean', section: 'panel:box', type: 'check', path: 'box.mean', label: WB.mean, dflt: false, when: boxMode },
     { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
     { id: 'valueTitle', section: 'axes', type: 'text', path: 'titles.value', label: WB.valueTitle, dflt: '', copy: false, when: boxMode },
-    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: false, when: boxMode },
+    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': (c) => c.boxes === 'group_cells' }, when: boxMode },
     { id: 'gap', section: 'panel:sections', type: 'number', path: 'gap', label: `${WO.gap} (${WO.gapUnit})`, dflt: DEFAULT_GAP, min: 0, max: GAP_MAX, step: GAP_STEP, help: WO.gapHelp },
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
@@ -317,13 +317,12 @@ registerDisabled('cell-gene', (field, c, env) => {
         const why = WB.why;
         const arrangement = c.boxes || 'gene_groups';
         if (NOT_IN_BOX.has(field.id)) return why.notDrawn;
-        // each box holds the other axis's things, so that axis is not drawn (the category axis is the genes' or the groups')
-        if (field.id === 'geneLabels' && arrangement === 'group_genes') return why.axis.genes;
-        if (field.id === 'groupLabels' && arrangement !== 'group_genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
-        if (field.id === 'boxColor' && arrangement === 'group_genes') return why.eachColor;
+        if (field.id === 'geneLabels' && ticksOf(c) === 'groups') return why.axis.genes;
+        if (field.id === 'groupLabels' && ticksOf(c) === 'genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
+        if (field.id === 'boxColor' && ownColours(c)) return why.eachColor;
         if (field.id === 'boxPoints' && c.mode === 'violin') return why.violinPoints;
-                if (field.id === 'groupLegend' && arrangement !== 'group_genes') return why.oneColor;
-        if (BOX_LEGEND_LAYOUT.has(field.id) && !(arrangement === 'group_genes' && c.legend && c.legend.groups === true)) return why.groupLegendOff;
+        if (field.id === 'groupLegend' && arrangement !== 'group_genes' && arrangement !== 'group_cells') return why.oneColor;
+        if (BOX_LEGEND_LAYOUT.has(field.id) && !legendOn(c)) return why.groupLegendOff;
     }
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     // in dots the footprint's area is Size
@@ -888,7 +887,7 @@ function mount(slot, ctx) {
         // sorting by size is the order of groups that are not clustered
         sortGroups.hidden = cl.groups !== 'off';
         // Gene, over cells: a box holds single cells, so there are no groups to cluster; the settings are kept and apply again with another entry
-        const overCells = (isDistributionMode(c.mode) && c.boxes === 'gene_cells') || !!(ctx.facts && ctx.facts().serverBoxes);
+        const overCells = (isDistributionMode(c.mode) && (c.boxes === 'gene_cells' || c.boxes === 'group_cells')) || !!(ctx.facts && ctx.facts().serverBoxes);
         for (const input of clusterBody.querySelectorAll('input, select')) {
             input.disabled = overCells;
             if (overCells) { input.title = WCells.cluster; input.dataset.cells = '1'; } else if (input.dataset.cells) { input.removeAttribute('title'); delete input.dataset.cells; }

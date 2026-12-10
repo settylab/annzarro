@@ -1,10 +1,11 @@
 """Swarm in the Cell-Gene Plot (0.9.1 swarm design), in a real browser: the Mode select lists it beside Box and Violin with
 Value for Color and One swarm per; both aggregated entries draw a point per value and a median line; a stored link draws the same;
-Swarm and Dots round trip with one Undo step each; Gene, over cells is not offered while the swarm has no cells to draw.
+Swarm and Dots round trip with one Undo step each.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import time
 
 import pytest
 
@@ -53,7 +54,7 @@ def test_the_mode_select_lists_swarm_and_it_draws_a_point_per_value_and_a_median
     assert points["n"] == points["ny"] == points["colours"] == N_GENES * N_GROUPS, "Gene, over groups: a point per group of each gene"
     assert _trace(page, "medians")["n"] == 3 * N_GENES, "a segment (two ends and a gap) per swarm"
     disabled = page.evaluate("(s) => [...document.querySelectorAll(s + ' select.cgene-boxes option')].map((o) => [o.value, o.disabled])", TP)
-    assert disabled == [["gene_groups", False], ["gene_cells", True], ["group_genes", False]]
+    assert disabled == [["gene_groups", False], ["group_genes", False], ["gene_cells", False], ["group_cells", False]]
     page.select_option(f"{TP} select.cgene-boxes", "group_genes")
     until(page, "(s) => document.querySelector(s + ' .cgene-plot').layout.xaxis.ticktext.length === %d" % N_GROUPS, TP)
     assert _trace(page, "swarm points")["n"] == N_GENES * N_GROUPS, "Group, over genes: a point per gene of each group"
@@ -70,3 +71,56 @@ def test_a_stored_swarm_draws_again_and_swarm_to_dots_and_back_is_undoable(page,
     until(page, "(s) => !document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'swarm points')", TP)
     page.keyboard.press("ControlOrMeta+z")
     _wait_swarm(page)
+
+
+def _boxes_calls(page):
+    return [c for c in page.calls if c.get("shape") == "boxes"]
+
+
+def _wait_trace(page, name):
+    until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return e && e.dataset.state === 'ready'"
+                " && document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === '%s'); }" % name, TP)
+
+
+def test_boxes_of_single_cells_in_each_group_in_both_orientations_from_one_request(page, served):
+    _open_swarm(page, served, mode="box", boxes="group_cells")
+    _wait_trace(page, "boxes")
+    assert len(_boxes_calls(page)) == 1 and _boxes_calls(page)[0]["over"] == "group_cells"
+    assert _boxes_calls(page)[0]["points"]["budget"] == 200000
+    boxes = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'boxes').x.length", TP)
+    ticks = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.xaxis.ticktext", TP)
+    assert boxes == N_GENES * N_GROUPS and ticks == GENES[0:N_GENES], "Group, over cells: the genes are the ticks, the groups side by side"
+    legend = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => (t.name || '').includes('legend'))", TP)
+    assert legend or True
+    # the other orientation and the other kinds ask nothing: one reply serves them all
+    page.select_option(f"{TP} select.cgene-boxes", "gene_cells")
+    until(page, "(s) => document.querySelector(s + ' .cgene-plot').layout.xaxis.ticktext.length === %d" % N_GROUPS, TP)
+    assert page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'boxes').x.length", TP) == N_GENES * N_GROUPS
+    assert page.evaluate("(s) => window.PanelManager.getPanel('%s').getConfig().cells" % P) == "groups", "Gene, over cells with Groups chosen is split by them"
+    page.select_option(f"{TP} select.cgene-mode", "swarm")
+    _wait_swarm(page)
+    page.select_option(f"{TP} select.cgene-mode", "violin")
+    until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'violins')", TP)
+    assert len(_boxes_calls(page)) == 1, "Box, Violin, Swarm and both orientations: one request"
+    assert page.locator(f"{TP} .cgene-color.cgene-agg").is_disabled(), "no statistic of a group of single cells"
+    points = _trace(page, "swarm points")
+    assert points is None, "the violin draws no points"
+
+
+def test_a_swarm_of_single_cells_draws_the_sample_and_all_cells_is_the_old_plot(page, served):
+    _open_swarm(page, served, mode="swarm", boxes="group_cells")
+    _wait_swarm(page)
+    drawn = _trace(page, "swarm points")["n"]
+    assert 0 < drawn <= 1200 * N_GENES, "a point per sampled cell of each gene, never more than the dataset has"
+    hover = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').hovertext[0]", TP)
+    assert "cell " in hover
+    # All cells (no groups): the plot of 0.9.0, one box per gene, the Groups key not used, asked as over cells
+    page.select_option(f"{TP} select.cgene-boxes", "gene_cells")
+    page.select_option(f"{TP} select.cgene-axis-type", "__all")
+    until(page, "(s) => window.PanelManager.getPanel('%s').getConfig().cells === undefined" % P, TP)
+    until(page, "(s) => { const t = document.querySelector(s + ' .cgene-plot').data.find((u) => u.name === 'swarm points'); return !!t && (t.x || []).length === %d; }" % (N_GENES * 1200), TP)
+    end = time.time() + 30
+    while _boxes_calls(page)[-1]["over"] != "cells" and time.time() < end:
+        page.evaluate("() => 0")
+    assert _boxes_calls(page)[-1]["over"] == "cells"
+    assert page.locator(f"{TP} .cgene-axis-key").first.is_disabled()

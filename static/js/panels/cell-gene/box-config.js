@@ -3,6 +3,7 @@
  * only what is off its default. Moved out of sections.js, which has no lines to spare.
  */
 import { isColourString } from '../../utils/uns-palette.js';
+import { BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode } from '../../utils/cell-gene-model.js';
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
@@ -44,4 +45,42 @@ export function cleanBox(raw, problems) {
     flag('mean', true);
     flag('median', false);
     return Object.keys(out).length ? out : null;
+}
+
+/**
+ * `boxes` (what a box holds: absent is the default) and `cells` (`'groups'`: Gene, over cells split by the Groups; absent is every cell in one box
+ * per gene, as a 0.9.0 link draws it), cleaned in `config` in place; both are kept while the mode is Dots or Heatmap.
+ */
+export function cleanArrangement(src, config, problems) {
+    if (!BOX_ARRANGEMENTS.some((a) => a.value === src.boxes) || src.boxes === DEFAULT_BOXES) {
+        if ('boxes' in src && src.boxes !== undefined && src.boxes !== DEFAULT_BOXES) problems.push(`boxes ${JSON.stringify(src.boxes)} is not known, ${DEFAULT_BOXES} used`);
+        delete config.boxes;
+    }
+    if (src.cells !== 'groups') {
+        if ('cells' in src && src.cells !== undefined && src.cells !== 'all') problems.push(`cells ${JSON.stringify(src.cells)} is not groups, all cells used`);
+        delete config.cells;
+    }
+}
+
+/**
+ * What a Box, Violin or Swarm of single cells is: `'all'` (Gene, over cells, one box per gene over every cell shown, no groups), `'groups'`
+ * (Gene, over cells split by the Groups, or Group, over cells: one box per gene in each group), or null (the boxes are over groups or genes).
+ * @param {Object} config
+ * @returns {'all'|'groups'|null}
+ */
+export function cellsKind(config) {
+    if (!config || !isDistributionMode(config.mode)) return null;
+    if (config.boxes === 'group_cells') return 'groups';
+    return config.boxes === 'gene_cells' ? (config.cells === 'groups' ? 'groups' : 'all') : null;
+}
+
+/**
+ * `config` with Gene, over cells split by the Groups (`cells: 'groups'`) or not: `split` undefined is "split when Groups is chosen", the default of a
+ * plot made now; a split needs Groups, and only Gene, over cells has one.
+ */
+export function splitBy(config, split) {
+    const out = { ...config };
+    if (config.boxes === 'gene_cells' && config.cellAxis && (split === undefined || split)) out.cells = 'groups';
+    else delete out.cells;
+    return out;
 }

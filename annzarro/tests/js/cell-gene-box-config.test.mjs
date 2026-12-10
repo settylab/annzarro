@@ -15,7 +15,7 @@ const { summarizeCellGene } = await import('../../../static/js/panels/summaries/
 const norm = (raw) => normalizeCellGene({ version: 1, ...raw });
 
 test('Box and Violin are registry rows that draw Color only and call it Value', () => {
-    for (const mode of ['box', 'violin']) {
+    for (const mode of ['box', 'violin', 'swarm']) {
         assert.equal(M.modeShowsChannel(mode, 'color'), true);
         assert.equal(M.modeShowsChannel(mode, 'size'), false, 'no Size row');
         assert.equal(M.channelLabelOf(mode, 'color', 'Color'), 'Value');
@@ -23,7 +23,7 @@ test('Box and Violin are registry rows that draw Color only and call it Value', 
     }
     assert.equal(M.channelLabelOf('dots', 'color', 'Color'), 'Color');
     assert.equal(M.isDistributionMode('heatmap'), false);
-    assert.deepEqual(M.BOX_ARRANGEMENTS.map((a) => a.value), ['gene_groups', 'gene_cells', 'group_genes']);
+    assert.deepEqual(M.BOX_ARRANGEMENTS.map((a) => a.value), ['gene_groups', 'group_genes', 'gene_cells', 'group_cells']);
     assert.equal(M.DEFAULT_BOXES, 'gene_groups');
 });
 
