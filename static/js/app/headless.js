@@ -8,6 +8,8 @@
  *   settled(ids, {timeoutMs})              wait until the figures of `ids` are final (utils/headless-ready.js)
  *   status(ids)                            what `settled` would say right now, without waiting
  *   reopen(id)                             open a closed panel again, as the closed list's button does
+ *   stage(id), unstage(id)                 with open(.., {staged}): open one plot from the closed list; close it again and wait until
+ *                                          the page is quiet. `clearCache()` empties the data cache before a refusal is accepted
  *   exportPanel(id, {formats, width, height, scale, transparent})   the panel's images, as its Export button makes them
  *   plots(), plotState()                   the open plots' tile ids, and a signature of what is drawn (the older hooks)
  *
@@ -27,6 +29,8 @@ import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/he
 import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
+import { stagePlan } from '../utils/stage-plan.js';
+import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
@@ -100,6 +104,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     let fonts = false;
     let answerYes = false;
     let observing = false;
+    let stagedPlots = [];       // the plots of a staged run: {id, type, open, uses}
 
     /** Press "Load all" on a growth question when the caller said yes; tell the waiters about any question. */
     function onQuestion() {
@@ -152,7 +157,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     /** The tile ids a plan opens, in layout order. */
     const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
 
-    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0 } = {}) {
+    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false } = {}) {
         _browser = String(browser || '');
         answerYes = !!yes;
         fonts = false;
@@ -160,8 +165,12 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         seeEverything(true);       // every panel of the set computes, inside the window or not
         // the page's own start-up (the dataset in the address opens its default panels) ends first: it would supersede this set
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
-        const plan = Array.isArray(doc) ? null : panelSetToView(doc);
-        if (!plan) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
+        const whole = Array.isArray(doc) ? null : panelSetToView(doc);
+        if (!whole) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
+        // staged: every plot waits on the closed list, to be opened one at a time; the other panels are as the set saved them
+        const sp = staged ? stagePlan(whole) : null;
+        stagedPlots = sp ? sp.plots : [];
+        const plan = sp ? sp.plan : whole;
         const store = dataset ? await otherStore(plan, dataset) : null;
         if (store && !allowOtherStore) return { status: 'other-store', message: store, webgl: webglInfo() };
         const applied = Promise.resolve(applyPanelSet(plan, doc, { onDataset: dataset })).then((result) => ({ ...result, store }));
@@ -181,7 +190,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const result = await Promise.race([applied, asked, ...(late ? [late] : [])]);
         if (timer !== null) clearTimeout(timer);
         notifySettle();
-        return { ...result, webgl: webglInfo() };
+        return { ...result, ...(sp ? { plots: stagedPlots } : {}), webgl: webglInfo() };
     }
 
     async function settled(ids, { timeoutMs = 0 } = {}) {
@@ -208,6 +217,28 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const panel = PanelManager.reopenClosedPanel(id);
         notifySettle();
         return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
+    }
+
+    /** Open one plot of a staged run from the closed list. It is the only plot on the page; nothing waits for its draw here. */
+    function stage(id) {
+        const panel = PanelManager.reopenClosedPanel(id);
+        notifySettle();
+        return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
+    }
+
+    /** Close a staged plot, which releases its graph, and wait until nothing it started is still loading. */
+    async function unstage(id, { timeoutMs = 60000 } = {}) {
+        PanelManager.closePanel(id);
+        notifySettle();
+        const quiet = await settled([], { timeoutMs });
+        return { status: quiet.ok ? 'success' : 'timeout', waiting: quiet.waiting || [] };
+    }
+
+    /** Empty the data cache (what earlier plots left); a plot refused only because of it is tried again. */
+    function clearCache() {
+        const before = CacheManager.bytes();
+        CacheManager.clear();
+        return { before, after: CacheManager.bytes() };
     }
 
     async function exportPanel(id, { formats = ['png'], width, height, scale, transparent } = {}) {
@@ -251,5 +282,5 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return JSON.stringify({ loading: !!isLoadingDataset(), noData: !!noDataView(), pending, plots: all });
     }
 
-    return { open, settled, status, reopen, exportPanel, plots, plotState };
+    return { open, settled, status, reopen, stage, unstage, clearCache, exportPanel, plots, plotState };
 }

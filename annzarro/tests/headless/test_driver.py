@@ -41,7 +41,7 @@ def test_open_sends_the_document_the_dataset_the_switches_and_the_browser_and_re
     document, options = sent_args(d)
     assert document == {"name": "S", "view": {}}
     assert options == {"dataset": "/data/s.zarr", "allowOtherStore": True, "answerYes": True,
-                       "browser": "Chrome/131.0.1.2", "timeoutMs": 10000}
+                       "browser": "Chrome/131.0.1.2", "staged": False, "timeoutMs": 10000}
     assert d.page.sent[0][0].startswith("window.annzarroHeadless.open(")
     assert d.page.sent[0][1] == 40, "the call outlasts the page's own deadline, so the page speaks first"
 
@@ -104,3 +104,25 @@ def test_page_errors_are_passed_on():
 def test_image_bytes_decode_a_data_url_and_encode_svg_text():
     assert D.image_bytes("data:image/png;base64,AAEC", "png") == b"\x00\x01\x02"
     assert D.image_bytes("<svg/>", "svg") == b"<svg/>"
+
+
+def test_open_staged_is_sent_and_the_plots_come_back():
+    d = make([{"status": "success", "webgl": {"ok": True}, "plots": [{"id": "cell-plot-1", "open": True, "uses": ["cell-table-1"]}]}])
+    result = d.open_set({}, "/d", staged=True)
+    assert sent_args(d)[1]["staged"] is True and result.plots[0]["uses"] == ["cell-table-1"]
+
+
+def test_stage_unstage_and_clear_cache_send_their_calls():
+    d = make([{"status": "success"}, {"status": "success", "waiting": []}, {"before": 5, "after": 0}])
+    assert d.stage("cell-plot-1") == {"status": "success"}
+    d.unstage("cell-plot-1")
+    assert d.clear_cache() == {"before": 5, "after": 0}
+    assert [e[0].split("(")[0] for e in d.page.sent] == ["window.annzarroHeadless.stage", "window.annzarroHeadless.unstage",
+                                                          "window.annzarroHeadless.clearCache"]
+    assert sent_args(d, 1) == ["cell-plot-1", {"timeoutMs": 10000}]
+
+
+def test_a_page_that_does_not_go_quiet_after_a_close_is_a_timeout_that_says_why():
+    d = make([{"status": "timeout", "waiting": [{"panel": None, "why": "1 load in flight"}]}])
+    with pytest.raises(ExportTimeout, match="after cell-plot-1 was closed .the page: 1 load in flight"):
+        d.unstage("cell-plot-1")
