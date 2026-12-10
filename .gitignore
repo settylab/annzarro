@@ -188,7 +188,10 @@ annzarro/desktop/electron/dist/
 
 # Docs sources live under docs/; only top-level data dirs are local data.
 !docs/data/
-!docs/_static/screens/data/
-docs/_static/screens/.server-*.log
+# The docs screenshots and figures live in settylab/annzarro-docs-assets, pinned by docs/assets.lock
+# (python scripts/docs_assets.py puts them here); never commit them in this repository.
+docs/_static/screens/
+docs/_static/figures/
+docs/_static/.docs-assets-sha
 !docs/_tools/data/
 .gate/

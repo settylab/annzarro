@@ -1,0 +1,5 @@
+# The docs screenshots and figures live in their own repository (clone size). This file pins the commit the docs build uses:
+# `python scripts/docs_assets.py` fetches it into docs/_static/screens and docs/_static/figures (Read the Docs runs it before every build).
+# To update a screenshot: commit it in the assets repository, push, then put the new full SHA here.
+repo https://github.com/settylab/annzarro-docs-assets.git
+sha f64374b586fab2e89ed92a2464b7684c5b9bbd20
