@@ -107,6 +107,7 @@
   "__azClickHandler",
   "__azDouble",
   "__azDrawnDataset",
+  "__azExportBounds",
   "__azExportMarkers",
   "__azExportScaleBar",
   "__azFlatSeen",

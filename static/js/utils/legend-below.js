@@ -51,6 +51,9 @@ function axisTextDepth(gd, size) {
 
 let _setting = new WeakSet();
 
+/** The one relayout of the legend's place. */
+const putLegendY = (gd, want) => Promise.resolve(Plotly.relayout(gd, { 'legend.y': want }));
+
 /** Passes after one relayout until the legend stops moving (each pass moves the axes, which moves the fraction). */
 const MAX_PASSES = 10;
 
@@ -72,10 +75,29 @@ export function syncBelowLegend(gd, pass = 0, depth = null) {
     // automargin and an Equal aspect range, where the path of edits had brought it, not where a fresh draw puts it
     if (want === null || Math.abs(want - gd.layout.legend.y) < 1e-6) return;
     _setting.add(gd);
-    Promise.resolve(Plotly.relayout(gd, { 'legend.y': want })).catch(() => {}).finally(() => {
+    putLegendY(gd, want).catch(() => {}).finally(() => {
         _setting.delete(gd);
         if (pass + 1 < MAX_PASSES) syncBelowLegend(gd, pass + 1, measured);
     });
+}
+
+/**
+ * The same placing, awaited, for a graph nobody watches (an export's copy, which starts where a first draw starts): to the fixed point
+ * of `legend.y`, at most MAX_PASSES relayouts, the depth of the axis text measured once. Resolves whether the legend moved.
+ * @param {HTMLElement} gd
+ * @returns {Promise<boolean>}
+ */
+export async function settleBelowLegend(gd) {
+    if (!gd || !gd._fullLayout || !gd._fullLayout._size || !isBelowLegend(gd.layout) || typeof Plotly === 'undefined') return false;
+    const depth = axisTextDepth(gd, gd._fullLayout._size);
+    let moved = false;
+    for (let pass = 0; pass < MAX_PASSES; pass++) {
+        const want = belowLegendY(depth + GAP, gd._fullLayout._size.h);
+        if (want === null || Math.abs(want - gd.layout.legend.y) < 1e-6) break;
+        await putLegendY(gd, want);
+        moved = true;
+    }
+    return moved;
 }
 
 /** Per graph, its redraw listener (Plotly.purge drops listeners, so each draw sets it afresh). */
