@@ -143,6 +143,7 @@ def _level_bound(part):
         return bins + 3                                     # the bins, the zero bin, the two outsides or no value
     if part.spec.levels is not None:
         return len(part.spec.levels) + 2                    # the levels, the rest and no value
+    # ``unticked`` keeps every level it does not name: its count is the source's, which the recipe alone does not tell
     return cell_groups.grouping_limits()["levels"] + 2
 
 
