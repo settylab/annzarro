@@ -208,29 +208,16 @@ def test_real_store_walk(browser, tmp_path_factory, seed):
     first = embeddings[0]
     config = {"id": CP, "title": "Cell Plot 1", "x": field(first[0], 0), "y": field(first[0], 1), "z": None,
               "color": OBS(numeric[0])}
-    # serve the store where it is (read only): the server's data directory is its parent
-    import annzarro
-    import subprocess
-    import sys
-    import time
-    import urllib.request
-    port = 8995 + (seed % 5)
-    data_dir = os.path.dirname(os.path.realpath(store))
-    home = tmp_path_factory.mktemp("home")
-    (home / "c.yaml").write_text("ui:\n  confirm_links: false\n")
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
-               PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(annzarro.__file__))))
-    exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
-    proc = subprocess.Popen([exe, "start", "--config", str(home / "c.yaml"), "--host", "127.0.0.1", "--port", str(port), "--data-dir", data_dir,
-                             "--no-browser", "--auth-disabled"], env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    # serve the store where it is (read only): the server of the other browser tests, its store a link to the real one
+    from annzarro.tests.browser import test_focus_outside_subset as _focus
+    from annzarro.tests.browser.test_names_dataset_scope import _serve
+    original = _focus._make_store
+    _focus._make_store = lambda path: os.symlink(os.path.realpath(store), str(path)) or str(path)
     try:
-        root = f"http://127.0.0.1:{port}"
-        for i in range(240):
-            try:
-                urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-                break
-            except OSError:
-                time.sleep(0.5)
+        proc, root, served_store = _serve(tmp_path_factory, "ui:\n  confirm_links: false\n")
+    finally:
+        _focus._make_store = original
+    try:
         vocabulary = (
             [lambda r: (lambda c: (f"colour {c}", drift._axis(CP, "color", OBS(c))))(r.choice(numeric))] * 4
             + ([lambda r: (lambda c: (f"colour {c}", drift._axis(CP, "color", OBS(c))))(r.choice(categorical))] * 2 if categorical else [])
@@ -246,7 +233,7 @@ def test_real_store_walk(browser, tmp_path_factory, seed):
             + [lambda r: ("3D (toolbar)", _menu_control(CP, "z-axis-toggle", "toggle"))])
         encoded = drift._encode(drift._view({CP: config}, [CP]))
         import urllib.parse
-        link = f"{root}/?dataset_path={urllib.parse.quote(os.path.realpath(store), safe='/')}#view={encoded}"
+        link = f"{root}/?dataset_path={urllib.parse.quote(served_store, safe='/')}#view={encoded}"
         ctx, page = drift._new_page(browser)
         page.goto(link)
         try:
@@ -261,10 +248,10 @@ def test_real_store_walk(browser, tmp_path_factory, seed):
 
             def close(self):
                 ctx.close()
-        by_path = {os.path.realpath(store): truth}
+        by_path = {os.path.realpath(served_store): truth, os.path.realpath(store): truth}
         found, _ = check_all(page, by_path)
         assert not found, f"the first draw is wrong: {found}"
-        life_walk(H(), random.Random(SEED_BASE + 1500 + seed), STEPS, f"real store, seed {seed}", (store, store), by_path,
+        life_walk(H(), random.Random(SEED_BASE + 1500 + seed), STEPS, f"real store, seed {seed}", (served_store, served_store), by_path,
                   vocabulary)
     finally:
         proc.terminate()
