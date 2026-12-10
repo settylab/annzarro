@@ -209,12 +209,9 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
 
   // the settings have the defaults the plot stores, and the modebar camera exports at the size and scale set in Export
   initializeAestheticsSettings(settings);
-  if (plotContainer) {
-    plotContainer.__exportOptions = () => exportOptions(settings);
-    // an export is the first draw of the saved view at its own size (export-layout.js), not the tile as it is
-    plotContainer.__azExportFigure = () => exportFigure(plotContainer, settings);
-    plotContainer.__azExportRanges = (copy) => exportRanges(copy, settings);
-  }
+  // an export is the first draw of the saved view at its own size (export-layout.js), not the tile as it is
+  if (plotContainer) Object.assign(plotContainer, { __exportOptions: () => exportOptions(settings),
+    __azExportFigure: () => exportFigure(plotContainer, settings), __azExportRanges: (copy) => exportRanges(copy, settings) });
 
   // Return cleanup function
   return function cleanup() {

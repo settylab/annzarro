@@ -28,7 +28,7 @@ import { viewportFitsAxes, orientRange, isFlipped, autorangeValue, drawKeys } fr
  * @param {number} h - the y axis' length in px
  * @returns {{x: number[], y: number[]}}
  */
-export function equalAspectRanges(xrange, yrange, w, h) {
+export function equalAspectRanges(xrange, yrange, w, h) { // export-unused-ok: the formula Plotly's constraint is held to (Node and browser tests)
     const [x0, x1] = xrange, [y0, y1] = yrange;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     const u = Math.max(Math.abs(x1 - x0) / w, Math.abs(y1 - y0) / h);          // data units per px
@@ -52,7 +52,7 @@ function savedRanges(settings) {
  * @param {Object} settings - the panel's settings
  * @returns {Object}
  */
-export function exportLayout(layout, settings) {
+export function exportLayout(layout, settings) { // export-unused-ok: exportFigure uses it; the Node tests hold its rules
     const out = copyLayout(layout);
     // W1
     if (!(settings && settings.z)) {

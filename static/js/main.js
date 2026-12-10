@@ -4,6 +4,7 @@
 import { fontsReady } from './utils/fonts.js';
 import { notifySettle } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser } from './app/headless.js';
+import { recipeView } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
@@ -2173,20 +2174,7 @@ const App = (function() {
             view.store = { ...view.store };
             delete view.store.abs;
         }
-        // The recipe holds the saved view. The automatic point size and opacity are what a figure is drawn with, not what the tile resolved
-        // for its window: the exported panel carries the values of this export (W3), the others stay "automatic" (no resolved number)
-        const configs = view.layout && view.layout.panelConfigs;
-        const shown = (gd && gd.__azExportStyle) || null;
-        const mine = tile ? tile.dataset.tileId : null;
-        for (const [id, cfg] of Object.entries(configs || {})) {
-            if (!cfg || typeof cfg !== 'object') continue;
-            const own = id === mine ? shown : null;
-            if (cfg.autoPointSize) { if (own && own.pointSize !== undefined) cfg.pointSize = own.pointSize; else delete cfg.pointSize; }
-            if (cfg.autoPointOpacity) { if (own && own.pointOpacity !== undefined) cfg.pointOpacity = own.pointOpacity; else delete cfg.pointOpacity; }
-        }
-        // and not the window it was made in: the panes' pixel sizes are the window's (their percentages are the view)
-        const unsized = (nodes) => { for (const node of nodes || []) { if (node && typeof node === 'object') { delete node.width; delete node.height; unsized(node.children); } } };
-        if (view.layout) unsized(view.layout.hierarchy);
+        recipeView(view, tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);       // the saved view, the same from every window (utils/recipe-view.js)
         const store = view.store || null;
         const panelSet = { name: 'figure', dataset: store ? store.path : DataManager.getCurrentDataset(), view };
         return {
