@@ -1,3 +1,4 @@
+import { hw } from '../../utils/host-words.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { escapeHtml } from '../../utils/escape-html.js';
@@ -51,7 +52,6 @@ import {
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
   triedFor, grantOf, grantTry, loadGranted, threeDAskAbove, settleTried, noteDrawn
 } from '../../utils/memory-guard-ui.js';
-
 const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 /** What each loading overlay says: the step the panel is on (a status line per panel). */
@@ -988,7 +988,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const own = { ...settings };
       const area = plotArea(copy, own, plotContainer);    // the copy has no extents of its own: the graph's
       applyAutoPointStyle(own, autoPointCount(copy, settings, keepsOwnMarker, plotContainer), pointStyleBase(), area);
-      await restyleMarkers(copy, own);
+      plotContainer.__azExportStyle = { pointSize: own.pointSize, pointOpacity: own.pointOpacity }; await restyleMarkers(copy, own);     // the recipe carries what this figure holds
     };
     showPointStyle(id, settings);
     showColorSortControl(id, settings);
@@ -1407,7 +1407,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
               // Stale advice on a real failure is worse than none: it sends the
               // reader to the wrong question.
               errorDetails += '<li>Check if the connectivity matrix exists in this dataset</li>';
-              errorDetails += '<li>Check the server log for a read error on this key</li>';
+              errorDetails += `<li>${hw.checkLogFor} a read error on this key</li>`;
             } else if (type === 'obs' || type === 'var') {
               errorDetails += '<li>Check if the column name exists in the obs/var table</li>';
             }
@@ -2857,7 +2857,7 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   if (settings) {
     // Apply margin settings if defined
     if (settings.margins) {
-      layout.margin = settings.margins;
+      layout.margin = { ...settings.margins };      // a copy: Plotly writes the legend columns' margin into the layout's, and that is not the saved view
     }
 
     // Apply background color settings

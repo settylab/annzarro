@@ -5,6 +5,7 @@ import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js'
 import { hasLegendEntries } from '../../utils/legend-entries.js';
 import { applyLegendOptions, legendOrientation, legendTitleText, legendTitleFontSize, legendTitleKeys } from '../../utils/legend-options.js';
 import { restyleMarkers, restyleFocus } from './plot-update.js';
+import { exportFigure, exportRanges } from './export-layout.js';
 import { FOCUS_DEFAULTS } from '../../utils/focus-style.js';
 import {
   plotColour, isFollowing, modebarColours, THEMED_COLOURS
@@ -165,7 +166,9 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     presetTitle: (p) => PRESET_TITLES[p](hasSessionStyle(kind)),
     // the image is made of the settings as they are (exportOptions), at the size and scale set in Export
     exportImage: (format, _style, how) => exportPlot(plotContainer, format, settings, how),
-    copyImage: () => copyPlotToClipboard(plotContainer, settings),
+    // Copy is made at the size on screen, Copy at export size at Width x Height: the size comes as `over` (export-size.js)
+    copyImage: (over) => copyPlotToClipboard(plotContainer, over ? { ...settings, exportWidth: over.exportWidth, exportHeight: over.exportHeight } : settings),
+    plot: () => plotContainer,
     exportGuard: () => exportGuard(plotContainer, settings),
     // Apply to the other plots of the kind and the session default are this panel's own (session-style.js keeps what is a look)
     others: { count: () => otherPlots(id).length, run: () => applyLookToOthers(id, settings) },
@@ -208,7 +211,8 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
 
   // the settings have the defaults the plot stores, and the modebar camera exports at the size and scale set in Export
   initializeAestheticsSettings(settings);
-  if (plotContainer) plotContainer.__exportOptions = () => exportOptions(settings);
+  if (plotContainer) Object.assign(plotContainer, { __exportOptions: () => exportOptions(settings),   // an export is the first draw of the saved view at its own size (export-layout.js), not the tile as it is
+    __azExportFigure: () => exportFigure(plotContainer, settings), __azExportRanges: (copy) => exportRanges(copy, settings) });
 
   // Return cleanup function
   return function cleanup() {
@@ -710,7 +714,6 @@ function updateLineWidths(plotContainer, settings) {
     }
 }
 
-
 /**
  * Update plot background color
  * @param {HTMLElement} plotContainer - Plot container element
@@ -905,7 +908,7 @@ function updateMargins(plotContainer, settings) {
     if (!plotContainer) return;
     
     const update = {
-        'margin': settings.margins
+        'margin': { ...settings.margins }
     };
     
     Plotly.relayout(plotContainer, update);
@@ -1247,7 +1250,8 @@ registerCameraExport(async (gd, opts) => {
  */
 export async function copyPlotToClipboard(plotContainer, settings) {
     if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
-    // Copy honours Export's size, Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); it is a PNG, which has alpha
+    // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); its size is the one in `settings`: the panel's options
+    // pass the size on screen for Copy (Ctrl/Cmd+C; operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
     const opts = exportOptions(settings);
     const panelId = getPanelId(plotContainer);
     const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
@@ -1306,7 +1310,7 @@ export function applyAllAestheticSettings(plotContainer, settings) {
     // First, update the basic layout (without legend/colorbar details)
     const update = {
         // Basic layout
-        'margin': settings.margins,
+        'margin': { ...settings.margins },
         'paper_bgcolor': bgColor,
         'plot_bgcolor': bgColor,
         'hovermode': settings.showHoverInfo ? 'closest' : false,

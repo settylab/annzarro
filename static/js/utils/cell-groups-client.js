@@ -14,6 +14,7 @@
  *
  * `fetchImpl` is injected so Node tests drive it with a fake server.
  */
+import { hw } from './host-words.js';
 import { csrfFetch } from './csrf.js';
 import { readFrameStream } from './frame-stream-client.js';
 import { errorOf } from './gene-score-client.js';
@@ -25,7 +26,7 @@ const ITEM_BYTES = { uint8: 1, int8: 1, uint16: 2, int16: 2, uint32: 4, int32: 4
 function blocksOf(header) {
     return (header.blocks || []).map((b) => {
         const size = ITEM_BYTES[b.dtype];
-        if (!size) throw Object.assign(new Error(`The server sent a block of an unknown type (${b.dtype}).`), { reason: 'bad_frame' });
+        if (!size) throw Object.assign(new Error(`${hw.Actor} sent a block of an unknown type (${b.dtype}).`), { reason: 'bad_frame' });
         const n = Array.isArray(b.shape) ? b.shape.reduce((p, k) => p * Number(k), 1) : Number(b.length);
         return { name: b.name, dtype: b.dtype, bytes: n * size };
     });

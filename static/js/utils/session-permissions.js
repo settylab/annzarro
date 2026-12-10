@@ -10,6 +10,7 @@
  *
  * Pure functions, no DOM, so they run under `node --test`.
  */
+import { hw } from './host-words.js';
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
 import { VOCABULARY } from './vocabulary.js';
@@ -56,7 +57,7 @@ export async function errorFromResponse(response) {
         body = null;
     }
     const message = (body && (body.error || body.message))
-        || `Server answered ${response.status} ${response.statusText || ''}`.trim();
+        || `${hw.serverAnswered} ${response.status} ${response.statusText || ''}`.trim();
     return {
         status: 'error',
         message,
@@ -126,7 +127,7 @@ export async function signOut(fetchImpl = globalThis.fetch, navigate = (u) => { 
  * @returns {string}
  */
 export function failureLine(result, what) {
-    const message = (result && result.message) || 'The server gave no reason.';
+    const message = (result && result.message) || `${hw.Actor} gave no reason.`;
     if (result && result.httpStatus === 403) return `Not allowed: ${message}`;
     return `${what} failed: ${message}`;
 }
@@ -151,8 +152,8 @@ export function refreshPlan(me) {
     return {
         resetServerCache,
         title: resetServerCache
-            ? "Reload this dataset from the disk, and clear the server's cache for it"
-            : "Reload this dataset from the disk: the server drops what it remembered of it (only an admin can clear the server's shared cache)"
+            ? `Reload this dataset from the disk, and ${hw.cacheOfIt}`
+            : `Reload this dataset from the disk: ${hw.actor} drops what it remembered of it${hw.adminCacheNote}`
     };
 }
 

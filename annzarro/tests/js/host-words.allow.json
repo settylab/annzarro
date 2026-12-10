@@ -1,0 +1,63 @@
+{
+  "_comment": "Strings of static/js that say server, host, upload or remote and are allowed: they cannot appear in the desktop app (login off, no admin, no remote stores) or are not words (a CSS class, a field of a doc line). The list only shrinks (host-words-scan.test.mjs). Everything under admin/ is allowed by path.",
+  "paths": [
+    "admin/"
+  ],
+  "strings": [
+    {
+      "file": "account.js",
+      "includes": "Could not reach the server",
+      "why": "the account menu needs a login, which is off in the desktop app"
+    },
+    {
+      "file": "main.js",
+      "includes": "upload-card-note",
+      "why": "a CSS class name, not text"
+    },
+    {
+      "file": "panels/gene-set-utilities/registry.js",
+      "includes": "provider {name, host, home}",
+      "why": "a doc line about an external service's address, not shown"
+    },
+    {
+      "file": "panels/plot-utilities/panel-ui-make.js",
+      "includes": "az-map-picker-host",
+      "why": "a CSS class name inside markup, not text"
+    },
+    {
+      "file": "utils/dataset-browser-model.js",
+      "includes": "Remote",
+      "why": "the Remote place is listed only with me.remote_stores, which is off in the desktop app"
+    },
+    {
+      "file": "utils/dataset-browser.js",
+      "includes": "Remote",
+      "why": "the Remote place heading, listed only with me.remote_stores (off in the desktop app)"
+    },
+    {
+      "file": "utils/dataset-browser.js",
+      "includes": "No remote stores opened yet",
+      "why": "the Remote place's empty state, off in the desktop app"
+    },
+    {
+      "file": "utils/dataset-browser.js",
+      "includes": "this server opens only",
+      "why": "the Remote place's empty state, off in the desktop app"
+    },
+    {
+      "file": "utils/memory-guard.js",
+      "includes": "on another computer than the server",
+      "why": "names the limit for a browser on another computer: a site's setting, not the desktop app's"
+    },
+    {
+      "file": "utils/session-permissions.js",
+      "includes": "reachable from the network with login disabled",
+      "why": "the network warning of a site without login; the desktop app is never reachable from the network"
+    },
+    {
+      "file": "utils/session-permissions.js",
+      "includes": "an admin: you can change any panel set",
+      "why": "the admin's account tooltip; there is no login in the desktop app"
+    }
+  ]
+}

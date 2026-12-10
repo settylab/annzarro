@@ -444,7 +444,7 @@ defaults and sections:
 | Legend | **Space** (the legend column's share of the width; empty lets the figure decide), **Columns** and **Entries, at most** (20) of the strip legends; **Color bar**, **Size legend**, **Strip legend**; **Smallest legend dot (px)** (4 by default: the size legend starts at the value whose dot first reaches this width, so its first entry is clearly visible; the dots in the plot keep their sizes); **Size legend dots**, **Size legend spacing** and **Size legend orientation** ({ref}`the size legend's dots <cell-gene-size-legend-dots>`); **Color bar title**, **Size legend title** |
 | Totals | **Cells per group** (a bar along the group axis); **Color strips**: **Factors** (the default), **Group** or **None** |
 | Margins | Room added on each side, in px, to the room the labels take |
-| Export | **PNG**, **SVG** (not in 3D), **JPEG**, **WEBP**, **Copy** (the image to the clipboard); **Width** and **Height** (empty: the size on screen), **2x resolution**; **Download CSV** |
+| Export | **PNG**, **SVG** (not in 3D), **JPEG**, **WEBP**, **Copy** (the image to the clipboard, at its size on screen), **Copy at export size**; **Width** and **Height** (empty: the size on screen), **Use the size on screen**, **2x resolution**; **Download CSV** |
 | Apply | **Apply to other Cell-Gene plots**; **Make this the session default**, **Back to built-in** |
 
 Presets, Text, Legend, Export and the plot's own sections start open; the others unfold with a click, and each keeps its state

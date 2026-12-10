@@ -11,6 +11,7 @@
  *
  * `fetchImpl` is injected so Node tests drive the parser with a fake stream.
  */
+import { hw } from './host-words.js';
 import { csrfFetch } from './csrf.js';
 import { readFrameStream } from './frame-stream-client.js';
 import { serverRecipe } from './gene-signature.js';
@@ -33,7 +34,7 @@ export async function errorOf(response) {
     } catch {
         body = null;
     }
-    const message = (body && (body.error || body.message)) || `The server answered ${response.status}.`;
+    const message = (body && (body.error || body.message)) || `${hw.Actor} answered ${response.status}.`;
     return scoreError(message, {
         status: response.status,
         reason: (body && body.reason) || (body && body.error_type) || `http_${response.status}`,

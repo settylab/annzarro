@@ -37,6 +37,7 @@
  * It touches no DOM until init(): a closed plot restored from a link or a panel set is constructed and never
  * initialised, and computes nothing (PER-5).
  */
+import { hw } from '../utils/host-words.js';
 import { makeEmptyGrouping, announceMade, settleMade } from '../utils/new-grouping.js';
 import { legacyFont } from '../utils/fonts.js';
 import { PanelManager } from '../panel-manager.js';
@@ -105,7 +106,6 @@ import { createBoxViews } from './cell-gene/box-views.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
-
 const TYPE = 'cell-gene';
 const GROUPING_TYPE = 'cell-grouping';
 const DEFAULT_TITLE = 'Cell-Gene Plot 1';
@@ -134,7 +134,7 @@ const NOTICE_WORDS = Object.freeze({
     thing: W.grouping, source: W.grouping, result: 'plot', Computing: 'Computing',
     progressUnit: 'values', found: 'cells', act: { to: 'group', ing: W.grouping },
     tags: { computing: 'Computing…' }, cycleKind: W.grouping,
-    off: 'Cell Grouping is turned off on this server.'
+    off: `Cell Grouping is turned off${hw.offSuffix}.`
 });
 
 // ================================================================================================ the page's records

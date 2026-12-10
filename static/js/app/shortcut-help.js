@@ -6,6 +6,7 @@
  * whether they accept the text C copies, read from the same matcher a paste uses (utils/paste-focus.js).
  * A key added without an entry here fails annzarro/tests/js/shortcut-help.test.mjs.
  */
+import { hw } from '../utils/host-words.js';
 import { DEFAULT_RULES, matchRules, compileRules } from '../utils/paste-focus.js';
 import { hoverLines } from '../utils/hover-copy.js';
 
@@ -23,7 +24,7 @@ const DESCRIPTIONS = {
     SPLIT_VERTICAL: 'Split the panel under the pointer top and bottom',
     TOGGLE_CONTROLS: 'Toggle controls of the panel under the pointer',
     COPY_HOVER: "Copy the hovered point's label, with its plot's view; over a plot with no point hovered, the view alone. Paste it with Ctrl+V to focus the cell",
-    COPY_PLOT: 'Copy the plot under the pointer (or the focused plot) as a PNG with its Export settings; selected text is copied as usual',
+    COPY_PLOT: 'Copy the plot under the pointer (or the focused plot) as a PNG at its size on screen, with the Scale and Transparent background of Export; selected text is copied as usual',
     SHOW_HELP: 'Show this help',
     CLOSE_MODAL: 'Close dialogs, pop-ups and menus; cancel a move'
 };
@@ -116,10 +117,10 @@ const ALSO = 'A copied view or a dataset link is applied or opened too.';
  */
 // export-unused-ok: pure model, held by the Node tests
 export function pasteLines(settings, { cell = 'AAACCTGAGCTAGAAT-1', max = 2 } = {}) {
-    if (!settings.enabled) return [{ text: 'Setting the focus from the clipboard is switched off on this server.' }, { text: ALSO }];
+    if (!settings.enabled) return [{ text: `Setting the focus from the clipboard is switched off${hw.offSuffix}.` }, { text: ALSO }];
     const live = compileRules(settings.rules).map((r) => settings.rules[r.index]);
     const shown = live.slice(0, max).map(describeRule);
-    const rules = live.length ? shown.map((r) => r[0]).join('; or ') + (live.length > max ? `, and ${live.length - max} more` : '') : 'nothing (this server has no working rule)';
+    const rules = live.length ? shown.map((r) => r[0]).join('; or ') + (live.length > max ? `, and ${live.length - max} more` : '') : `nothing (${hw.hasNoRule})`;
     const compat = live.length > 0 && !!matchRules(copiedText(cell), settings.rules);
     const standard = settings.rules.length === 1 && settings.rules[0].pattern === STANDARD;
     const source = standard ? 'The standard rule.' : 'Set by the administrator.';

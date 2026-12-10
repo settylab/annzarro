@@ -76,7 +76,8 @@ def test_the_cell_plots_registered_copy_writes_inside_the_call_with_the_image_st
     assert r["promised"], "its image was still to come when the write was issued"
     assert r["same"] and r["writes"] == 1, "a second call while one runs starts no second copy"
     assert r["ok"] is True and r["type"] == "image/png"
-    assert (r["w"], r["h"]) == (600, 400), "the image is Export's size at scale 1"
+    shown = page.evaluate("(id) => { const L = document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`)._fullLayout; return [Math.round(L.width), Math.round(L.height)]; }", A)
+    assert [r["w"], r["h"]] == shown, "the image is the size on screen at scale 1 (operator, 2026-12-10)"
     assert page.evaluate("(id) => document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`).__exportOptions().width", A) == 600
 
 
@@ -131,6 +132,7 @@ def test_the_key_issues_the_clipboard_write_inside_the_keydown_with_the_image_st
             got = page.evaluate(SIZE)
             assert got["count"] == 1 and got["types"] == ["image/png"]
             assert got["inKeydown"], "the write was issued inside the key's own task, as Safari requires"
-            assert (got["w"], got["h"]) == (600, 400)
+            shown = page.evaluate("(id) => { const L = document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`)._fullLayout; return [Math.round(L.width), Math.round(L.height)]; }", A)
+            assert [got["w"], got["h"]] == shown, "the size on screen at scale 1"
         finally:
             browser.close()

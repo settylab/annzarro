@@ -6,7 +6,8 @@
  * After the `newPlot` of the copy at `width` x `height`, each step awaited, none read from the window:
  *   1. the legends: columns to their fixed point (legend-options.js), then a legend below the plot to its fixed point (legend-below.js);
  *      both again when the second moved the first, at most 3 rounds;
- *   2. the fit bounds for the axis lengths the copy has now (axis-fit.js, `gd.__azExportBounds`), at most 3 passes;
+ *   2. the saved view's ranges again when the legends moved the axes (`gd.__azExportRanges`, W1), then the fit bounds for the axis lengths
+ *      the copy has now (axis-fit.js, `gd.__azExportBounds`, at most 3 passes), and the ranges again if they moved the axes;
  *   3. the scale bar for the copy's x range (`gd.__azExportScaleBar`);
  *   4. the automatic point size and opacity for the copy's plot area and ranges (`gd.__azExportMarkers`).
  * The legend goes first because it changes the plot area; the bounds follow because they depend on the axis lengths; the markers go last
@@ -20,6 +21,11 @@ import { settleBelowLegend } from './legend-below.js';
 /** Rounds of columns then below-legend: the second can move the first (the legend's height moves the axes). */
 const LEGEND_ROUNDS = 3;
 
+const lengths = (graph) => {
+    const fl = graph && graph._fullLayout;
+    return fl && fl.xaxis && fl.yaxis ? [fl.xaxis._length, fl.yaxis._length] : [0, 0];
+};
+
 async function step(source, hook, graph, what) {
     if (!source || typeof source[hook] !== 'function') return;
     try { await source[hook](graph); } catch (err) { console.warn(`Export ${what} not updated:`, err && err.message); }
@@ -31,11 +37,21 @@ async function step(source, hook, graph, what) {
  * @param {HTMLElement} source - the live graph: it holds the panel's hooks and the extents of its points
  */
 export async function settleExportFigure(graph, source) {
+    // the saved view's ranges again when a step moved the axes by a pixel or more: the saved rectangle is the input each time
+    let seen = lengths(graph);
+    const ranges = async () => {
+        const now = lengths(graph);
+        if (Math.abs(now[0] - seen[0]) < 1 && Math.abs(now[1] - seen[1]) < 1) return;
+        await step(source, '__azExportRanges', graph, 'ranges');
+        seen = lengths(graph);
+    };
     for (let round = 0; round < LEGEND_ROUNDS; round++) {
         await syncLegendColumns(graph);
         if (!await settleBelowLegend(graph)) break;      // the columns again only when the legend below moved
     }
+    await ranges();
     await step(source, '__azExportBounds', graph, 'bounds');
+    await ranges();
     await step(source, '__azExportScaleBar', graph, 'scale bar');
     await step(source, '__azExportMarkers', graph, 'point size and opacity');
 }

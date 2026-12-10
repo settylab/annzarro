@@ -10,6 +10,7 @@
  * something is missing, says what and what to do, and does not start.
  */
 
+import { hw } from './host-words.js';
 /** The libraries main.js cannot start without, and how each shows it loaded. */
 export const REQUIRED = [
     ['jQuery', (g) => typeof g.$ === 'function'],
@@ -35,7 +36,7 @@ export function vendorProblem(g = globalThis) {
     const which = files.length ? ` (${files.join(', ')})` : '';
     return {
         title: 'AnnZarro did not start',
-        message: `The server did not send the libraries the page needs: ${missing.join(', ')}${which}. ` +
+        message: `${hw.vendorMissing} ${missing.join(', ')}${which}. ` +
             'Reload the page. If that does not help, this installation of AnnZarro is missing files in ' +
             'its static/vendor folder: whoever runs it can reinstall AnnZarro or, in a source checkout, ' +
             'run python scripts/vendor_assets.py.',

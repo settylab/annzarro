@@ -11,18 +11,21 @@
  * (login) and `restricted`, and `site.storage.persistent_convenience` (persistent).
  */
 
+import { wordsFor, hw } from './host-words.js';
+
 /**
  * @param {{desktop?: boolean, login?: boolean, restricted?: boolean, persistent?: boolean, datasetLabel?: string}} [facts]
  * @returns {Object} the texts; see the keys below
  */
 // export-unused-ok: consumed by the Load and Save dialogs and the cards (P2 to P4)
 export function placeTexts({ desktop = false, login = false, restricted = false, persistent = true, datasetLabel = '' } = {}) {
-    const here = desktop ? 'this computer' : 'this server';
+    const w = wordsFor(desktop);
+    const here = w.here;
     const who = desktop ? 'only you'
         : login ? (restricted ? 'all users of this site who can open its dataset' : 'all users of this site')
             : 'anyone who can open this site';
     const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-    const serverHeading = desktop ? 'On this computer' : 'On this server';
+    const serverHeading = w.Here;
     return {
         desktop, login, restricted, persistent, datasetLabel,
         /** "this server" / "this computer" */
@@ -39,14 +42,14 @@ export function placeTexts({ desktop = false, login = false, restricted = false,
             key: 'server', icon: desktop ? 'fa-desktop' : 'fa-server',
             heading: serverHeading, audience: cap(who),
             tooltip: desktop ? 'Kept on this computer. Only you see these.'
-                : `Kept on this server: ${who} can load these.`
+                : `${w.keptOn} ${who} can load these.`
         },
         browser: {
             key: 'browser', icon: 'fa-window-maximize',
-            heading: persistent ? 'In this browser only' : 'In this tab only',
+            heading: persistent ? w.browserOnly : 'In this tab only',
             audience: persistent ? 'Not shared; kept by this browser on this computer' : 'Not shared; gone when this tab closes',
-            tooltip: persistent ? 'Kept by this browser on this computer. Never sent to the server.'
-                : 'Kept by this tab. Never sent to the server, and gone when the tab closes.'
+            tooltip: persistent ? `Kept by this browser on this computer. ${w.neverSent}`
+                : `Kept by this tab. ${w.neverSentTab}`
         },
         file: {
             key: 'file', icon: 'fa-file-arrow-up',
@@ -110,7 +113,7 @@ export function saveDestinations(texts, datasetName = '') {
         : {
             sentence: texts.login ? 'All users of this site can load it. Only you or an admin can change it.'
                 : 'Anyone who can open this site can load, change or delete it.',
-            primary: 'Save on this server'
+            primary: `Save on ${wordsFor(false).here}`
         };
     return [
         { key: 'server', label: texts.server.heading, ...server },
@@ -139,7 +142,7 @@ export function chipsHeading(texts, destination) {
 // export-unused-ok: consumed by the Load and Save dialogs and the cards (P2 to P4)
 export function datasetRowReason(reason, message = '') {
     if (!reason || reason === 'in_use') return null;           // selectable: the lock line and the disabled button say the rest
-    if (reason === 'policy_off') return 'Saving into datasets is turned off on this server.';
+    if (reason === 'policy_off') return `Saving into datasets is turned off${hw.offSuffix}.`;
     if (reason === 'style_only') return 'A style alone is not tied to a dataset.';
     return message || 'This dataset cannot be saved into.';
 }
@@ -162,7 +165,7 @@ export function savedNoticeFor(destination, name, texts, datasetName = '') {
     if (destination === 'dataset') return `Saved "${name}" in ${datasetName || 'the dataset'}. Everyone who opens the dataset sees it.`;
     if (destination === 'file') return `Downloaded "${name}". It is a personal copy.`;
     return texts.desktop ? `Saved "${name}" on this computer. Only you see it.`
-        : `Saved "${name}" on this server. ${texts.login ? 'All users of this site can load it.' : 'Anyone who can open this site can load it.'}`;
+        : `Saved "${name}" on ${wordsFor(false).here}. ${texts.login ? 'All users of this site can load it.' : 'Anyone who can open this site can load it.'}`;
 }
 
 // ---- cards ---------------------------------------------------------------------------------------------------------------
@@ -175,17 +178,17 @@ export function cardTexts(texts) {
         copyLabel: `Copy to ${texts.here}`,
         copyTooltip: texts.desktop
             ? 'Copy to this computer: save a copy here. The set in the dataset stays.'
-            : `Copy to this server: save a copy here, where ${texts.who} can load it. The set in the dataset stays.`,
+            : `Copy to ${wordsFor(false).here}: save a copy here, where ${texts.who} can load it. The set in the dataset stays.`,
         downloadTooltip: 'Download: a personal copy as a file.',
-        deleteServer: texts.desktop ? 'Delete from this computer.' : `Delete from this server, for ${texts.who}.`,
+        deleteServer: texts.desktop ? 'Delete from this computer.' : `Delete from ${wordsFor(false).here}, for ${texts.who}.`,
         deleteDataset: 'Delete from the dataset file, for everyone who opens it.',
         forget: 'Forget: remove it from this browser.',
         saveUpload: texts.desktop ? 'Save on this computer: keep it here.'
-            : `Save on this server: keep it here, where ${texts.who} can load it.`,
+            : `Save on ${wordsFor(false).here}: keep it here, where ${texts.who} can load it.`,
         /** the line on an uploaded or pasted card */
         notStored: texts.desktop
             ? 'Not stored yet. Load opens it; Save on this computer keeps it.'
-            : `Not stored yet. Load opens it; Save on this server keeps it for ${texts.who}.`,
+            : `Not stored yet. Load opens it; Save on ${wordsFor(false).here} keeps it for ${texts.who}.`,
         upper
     };
 }

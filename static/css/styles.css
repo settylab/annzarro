@@ -1671,7 +1671,11 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-row:hover { background: var(--az-surface-3); }
 .gsig-cell { display: flex; align-items: center; gap: 8px; padding: 0 10px; width: 100%; min-width: 0; }
 .gsig-tick { margin: 0; flex: 0 0 auto; }
-.gsig-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gsig-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; padding: 0 2px; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 3px; }
+.gsig-name:hover:not(:disabled) { text-decoration: underline; background: var(--az-hover, rgba(0, 0, 0, 0.06)); }
+.gsig-name:focus-visible { outline: 2px solid var(--az-link); outline-offset: 1px; }
+.gsig-name:disabled { cursor: default; }
+.gsig-name.is-focused { font-weight: 600; }
 .gsig-note { color: var(--az-warn-text); font-size: 0.75rem; white-space: nowrap; }
 .gsig-dir {
     margin-left: auto; flex: 0 0 auto; min-width: 4.75rem; padding: 0 8px; font-size: 0.75rem; line-height: 1.5;

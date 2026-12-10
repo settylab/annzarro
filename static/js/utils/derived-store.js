@@ -39,9 +39,9 @@
  * Within a store, jobs with a dependant on screen go first; a job none of
  * whose dependants is visible waits.
  */
+import { hw } from './host-words.js';
 import { VOCABULARY } from './vocabulary.js';
 import { askPolicy } from './ask-policy.js';
-
 /** Bytes of values kept in the browser (design 6.2). */
 export const DEFAULT_BUDGET = 1024 ** 3;
 
@@ -382,7 +382,7 @@ export function createDerivedStore({
     }
 
     function errorText(error) {
-        return (error && error.message) || 'the server did not answer';
+        return (error && error.message) || `${hw.actor} did not answer`;
     }
 
     async function run(job) {

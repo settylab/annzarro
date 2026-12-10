@@ -17,6 +17,7 @@
  * stubs of panels/cell-grouping.js, cell-gene.js and cell-count.js) stands the
  * same way: a link that names one keeps its settings until the type ships.
  */
+import { hw } from './host-words.js';
 import panelTypes from '../panels/panel-types.json' with { type: 'json' };
 
 const LABELS = {
@@ -50,7 +51,7 @@ export function createPlaceholderPanel(container, type, config, opts = {}) {
         if (opts.disabled) {
             box.dataset.disabledByPolicy = 'true';
             head.textContent = 'Disabled by the administrator';
-            text.textContent = `${labelOf(type)} is turned off on this server. Its settings are kept and come back if it is turned on again.`;
+            text.textContent = `${labelOf(type)} is turned off${hw.offSuffix}. Its settings are kept and come back if it is turned on again.`;
         } else if (opts.unreleased) {
             box.dataset.unreleased = 'true';
             head.textContent = labelOf(type);

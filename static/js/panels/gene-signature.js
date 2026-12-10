@@ -127,7 +127,7 @@ const GeneSignaturePanel = (function() {
             buildDom();
             listen(document, 'click', onDocumentClick);
             listen(document, 'change', onSomeSelectChanged);
-            listen(document, 'focusedGeneChanged', () => { closeMenus(); paintFocused(); });
+            listen(document, 'focusedGeneChanged', () => { closeMenus(); paintFocused(); if (_grid) _grid.refresh(); });
             listen(window, 'resize', placeMenu);
             listen(window, 'scroll', () => { if (_openMenu) closeMenus(); }, true);
             const loaded = DataManager.isDatasetLoaded();
@@ -516,7 +516,7 @@ const GeneSignaturePanel = (function() {
             const side = sideOf(name);
             const checked = side !== null;
             return {
-                checked,
+                checked, focused: name === DataManager.getFocusedGene(),
                 direction: _recipe.directions && checked ? side : undefined,
                 missing: _nameSet.size > 0 && !_nameSet.has(name),
                 removed: _view === 'selected' && !checked
@@ -610,7 +610,7 @@ const GeneSignaturePanel = (function() {
             _grid = createGeneGrid({
                 doc: document, label: 'Genes', stateOf,
                 onToggle: (name, checked) => toggleGene(name, checked),
-                onDirection: (name, direction) => setDirection([name], direction)
+                onFocus: (name) => DataManager.setFocusedGene(name), onDirection: (name, direction) => setDirection([name], direction)
             });
             // the banner under the list ("5 of 3,000 genes selected") is the strip a plot has under it: it follows the grid
             if (!_grid.element.id) _grid.element.id = sid('grid');

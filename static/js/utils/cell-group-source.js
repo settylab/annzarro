@@ -28,6 +28,7 @@
  * the two modules are on an import cycle (this one imports utils/group-host.js, which imports factors.js). A function
  * declaration is defined before either module runs, so the type is readable whichever the page loads first.
  */
+import { hw } from './host-words.js';
 import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
 import { describeSource, paintProgress, sentenceOf, coverageKindOf, sizeRefusalText } from './source-notices.js';
@@ -48,7 +49,6 @@ import { hiddenCells, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
 import { makeEmptyGrouping } from './new-grouping.js';
 import { NEW_GROUPING, GROUP_PREFIX, TABLE_TYPE, groupValue, groupingContent, parseEntry, firstFor, enter as enterEntry, pick as pickEntry } from './grouping-entry.js';
-
 const W = VOCABULARY.word;
 const PL = VOCABULARY.plural;
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -296,7 +296,7 @@ const VOCAB = Object.freeze({
     found: 'cells', act: { to: 'group', ing: W.grouping },
     tags: { computing: `${capital(W.grouping)}…`, cycle: `Circular ${PL.grouping}` },
     cycleKind: W.grouping,
-    off: 'Cell Grouping is turned off on this server.',
+    off: `Cell Grouping is turned off${hw.offSuffix}.`,
     upstreamTitle: (snap) => {
         const panel = snap.table ? PanelManager.getPanel(snap.table) : null;
         return panel && typeof panel.getTitle === 'function' ? panel.getTitle() : null;

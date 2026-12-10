@@ -9,6 +9,7 @@
  * the text of a label is not assembled anywhere else.
  */
 
+import { hw } from './host-words.js';
 const word = Object.freeze({
     factor: 'factor',
     level: 'level',
@@ -120,7 +121,7 @@ const cellGene = Object.freeze({
             label: Object.freeze({ box: 'One box per', violin: 'One violin per', swarm: 'One swarm per' }),
             aria: 'One box per: what each box holds',
             title: (word) => `Gene, over groups: a ${word} holds the gene's value in every group. Gene, over cells: a ${word} holds the gene's value in every cell. Group, over genes: a ${word} holds the group's value for every gene of a section.`,
-            needsServer: 'Needs a server that computes boxes over cells.',
+            needsServer: hw.needsComputes,
             entries: Object.freeze({ gene_groups: 'Gene, over groups', gene_cells: 'Gene, over cells', group_genes: 'Group, over genes', group_cells: 'Group, over cells' })
         }),
         value: 'Value',
@@ -132,7 +133,7 @@ const cellGene = Object.freeze({
             scaleGroup: 'Each box holds single cells, so there are no groups.',
             cluster: 'Clustering needs the values per group.',
             /** The Value row when the server makes the boxes (above the matrix limit): a change there is a new request. */
-            serverValue: 'Above the matrix limit the server computes the boxes, so a change here reads again.'
+            serverValue: hw.computesBoxes
         }),
         cellsScaled: Object.freeze({ none: '', group: '', var: 'scaled 0 to 1 per gene', z_groups: 'z-score per gene', z_pooled: 'z-score per gene' }),
         notIn3d: 'Box and Violin are drawn in 2D.',
@@ -397,7 +398,7 @@ const cellGene = Object.freeze({
         billion: 'billion',
         grouping: (cells) => `Grouping ${cells} cells…`,
         reading: (genes, done, total) => `Reading ${genes}${total > 0 ? `: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}` : ''}`,
-        waiting: 'Waiting for the server.',
+        waiting: hw.waiting,
         waitingFor: (title) => `Waiting for ${title} to finish.`,
         held: (edits, duration) => `Showing the previous plot. ${edits === 1 ? '1 change' : `${edits.toLocaleString('en-US')} changes`} not applied.` +
             `${duration ? ` ${duration.charAt(0).toUpperCase()}${duration.slice(1)}.` : ''}`,
@@ -414,7 +415,7 @@ const cellGene = Object.freeze({
         boxValues: (count, limit) => `Each group's box would hold ${count} values in all; the limit is ${limit}.`,
         oneCell: `One cell per group: ${word.fractionOfCells} is 0 or 1.`,
         failed: (reason) => `Could not be computed: ${reason}.`,
-        noAnswer: 'the server stopped responding',
+        noAnswer: hw.stoppedResponding,
         matrix: (groups, rows) => `${groups} × ${rows}`,
         noValue: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'cell of the matrix has' : 'cells of the matrix have'} ${word.noValue}`,
         buttons: Object.freeze({
@@ -637,7 +638,7 @@ const countPlot = Object.freeze({
     /** What a notice of the route's states calls a count (utils/source-notices.js `describeSource`). */
     notice: Object.freeze({
         thing: 'count', source: 'count', result: 'count', Computing: 'Counting', found: 'cells',
-        act: Object.freeze({ to: 'count', ing: 'counting' }), computing: 'Counting…', off: 'Cell Count Plot is turned off on this server.'
+        act: Object.freeze({ to: 'count', ing: 'counting' }), computing: 'Counting…', off: `Cell Count Plot is turned off${hw.offSuffix}.`
     }),
     /** Choose levels when an input's levels, asked for alone, cannot be listed. */
     levelsList: Object.freeze({
@@ -790,8 +791,8 @@ const progress = Object.freeze({
     /** An off-screen plot asks for nothing: the page computes it when it is on screen. */
     offScreen: 'Computes when this plot is on screen.',
     offScreenTag: 'Not on screen',
-    ahead: (n) => `Waiting for the server: ${n.toLocaleString('en-US')} ${n === 1 ? 'computation' : 'computations'} ahead.`,
-    sharing: (n) => `Sharing the server with ${n.toLocaleString('en-US')} other ${n === 1 ? 'computation' : 'computations'}.`,
+    ahead: (n) => `${hw.waitingAhead} ${n.toLocaleString('en-US')} ${n === 1 ? 'computation' : 'computations'} ahead.`,
+    sharing: (n) => `${hw.sharing} ${n.toLocaleString('en-US')} other ${n === 1 ? 'computation' : 'computations'}.`,
     left: (duration, sharing) => `${duration} left${sharing ? ' while sharing' : ''}`,
     keepWorking: `${capital(plural.grouping)} and counts keep working.`,
     /** Under a refusal by cost: the limit of the confirm tier, from the estimate's `max_s` (SHR-32). */
@@ -844,7 +845,7 @@ const reasons = Object.freeze({
     set_length_mismatch: Object.freeze({ retry: true,
         text: `A ${word.set} no longer matched the ${word.cellsShown}; they changed while it was sent. Try again.` }),
     read_busy: Object.freeze({ retry: true,
-        text: 'The server was busy with other computations and could not start this one in time. Try again in a moment.' }),
+        text: hw.busy }),
     store_changing: Object.freeze({ retry: true,
         text: 'The dataset is being written to. Try again when writing has stopped.' })
 });
@@ -1490,7 +1491,6 @@ const orderInList = Object.freeze({
         drop: 'drop saved order', manual: 'use the manual order', putBack: 'put moved groups back'
     })
 });
-
 
 /**
  * A factor's order and the switch to a grouping of its own (UX 3, 6.2): the Order field of the factor editor, the card's

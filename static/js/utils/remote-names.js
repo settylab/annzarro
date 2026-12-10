@@ -31,6 +31,7 @@
  * carry names.
  */
 
+import { hw } from './host-words.js';
 /** A token is this character followed by the position: no real name starts with it. */
 const TOKEN_MARK = '⁣';
 
@@ -180,7 +181,7 @@ export class RemoteNames {
         if (!this._fullLoading) {
             this._fullLoading = Promise.resolve(this._fetchAll()).then(names => {
                 if (!names || names.length !== this.length) {
-                    throw new Error(`The server named ${names ? names.length : 0} cells, expected ${this.length}`);
+                    throw new Error(`${hw.Actor} named ${names ? names.length : 0} cells, expected ${this.length}`);
                 }
                 this._full = names;
                 return names;
