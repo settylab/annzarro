@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 from typing import Callable, Dict
 
 import numpy as np
@@ -59,11 +60,11 @@ def _signature(dataset_path: str) -> str:
     return json.dumps(name_index._signature(dataset_path), default=str)
 
 
-def repeats(dataset_path: str, load_names: Callable) -> Dict:
-    """``{"known": bool, "repeats": int or None, "n": int or None, "limit": MAX_NAMES}``, from the disk cache when the dataset
-    is as it was, else counted now (under the read budget) and kept."""
-    sig = _signature(dataset_path)
-    path = _file(dataset_path)
+_locks: Dict[str, threading.Lock] = {}
+_locks_lock = threading.Lock()
+
+
+def _kept(path: str, sig: str):
     try:
         with open(path, encoding="utf-8") as fh:
             kept = json.load(fh)
@@ -71,19 +72,41 @@ def repeats(dataset_path: str, load_names: Callable) -> Dict:
             return kept["result"]
     except (OSError, ValueError, KeyError):
         pass
-    source = load_names()
-    n = source.n if isinstance(source, NameChunks) else len(source)
-    if n is not None and n > MAX_NAMES:
-        result = {"known": False, "repeats": None, "n": int(n), "limit": MAX_NAMES}
-    else:
-        with read_guard.admit(16 * int(n or 0) + (1 << 20)):
-            result = {"known": True, "repeats": count_repeats(source), "n": None if n is None else int(n), "limit": MAX_NAMES}
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = f"{path}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump({"signature": sig, "result": result}, fh)
-        os.replace(tmp, path)
-    except OSError:
-        pass          # not kept: counted again next time
-    return result
+    return None
+
+
+def repeats(dataset_path: str, load_names: Callable, n_hint=None) -> Dict:
+    """``{"known": bool, "repeats": int or None, "n": int or None, "limit": MAX_NAMES}``, from the disk cache when the dataset
+    is as it was, else counted now and kept. One count per dataset at a time (a second tab waits for the first and reads its answer),
+    admitted to the read budget BEFORE the names are read: ``n_hint`` is how many cells there are, when the caller knows (a source
+    that arrives as a plain list is otherwise sized only once it is in memory)."""
+    sig = _signature(dataset_path)
+    path = _file(dataset_path)
+    found = _kept(path, sig)
+    if found is not None:
+        return found
+    with _locks_lock:
+        lock = _locks.setdefault(path, threading.Lock())
+    with lock:
+        found = _kept(path, sig)            # the count another request made while this one waited
+        if found is not None:
+            return found
+        if n_hint is not None and n_hint > MAX_NAMES:
+            result = {"known": False, "repeats": None, "n": int(n_hint), "limit": MAX_NAMES}
+        else:
+            with read_guard.admit(16 * int(n_hint or 0) + (1 << 20)):
+                source = load_names()
+                n = source.n if isinstance(source, NameChunks) else len(source)
+                if n is not None and n > MAX_NAMES:
+                    result = {"known": False, "repeats": None, "n": int(n), "limit": MAX_NAMES}
+                else:
+                    result = {"known": True, "repeats": count_repeats(source), "n": None if n is None else int(n), "limit": MAX_NAMES}
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = f"{path}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"signature": sig, "result": result}, fh)
+            os.replace(tmp, path)
+        except OSError:
+            pass          # not kept: counted again next time
+        return result
