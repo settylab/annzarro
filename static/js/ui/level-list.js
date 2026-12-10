@@ -106,13 +106,15 @@ function pinnedLine(el, p, mode) {
  */
 function absentBlock(el, p, mode) {
     const w = mode.absentWords || { heading: 'Not in this dataset', ticked: 'ticked, not in this dataset', unticked: 'unticked, not in this dataset' };
-    return el('div', { class: p('levels__absent'), role: 'group', aria: { label: w.heading } },
-        el('strong', { class: p('levels__absent-head'), text: w.heading }),
-        el('ul', { class: p('levels__absent-list'), role: 'list' }, mode.absent.map((r) => el('li', { class: p('levels__absent-row'), data: { id: r.id } },
-            el('input', { type: 'checkbox', disabled: true, checked: r.ticked, aria: { label: r.label || r.id } }),
-            el('span', { class: p('levels__absent-label'), text: ` ${r.label || r.id}: ${r.ticked ? w.ticked : w.unticked}` }),
-            el('button', { type: 'button', class: `btn btn-sm btn-link ${p('levels__forget')}`, aria: { label: `Forget ${r.label || r.id}` }, on: { click: () => mode.onForget(r.id) } }, '\u00d7')))),
-        el('button', { type: 'button', class: `btn btn-sm btn-link ${p('levels__forget-all')}`, on: { click: () => mode.onForgetAll() } }, 'Forget all'));
+    const head = el('strong', { class: p('levels__absent-head'), text: `${w.heading} (${mode.absent.length})` });
+    const rows = el('ul', { class: p('levels__absent-list'), role: 'list' }, mode.absent.map((r) => el('li', { class: p('levels__absent-row'), data: { id: r.id } },
+        el('input', { type: 'checkbox', disabled: true, checked: r.ticked, aria: { label: r.label || r.id } }),
+        el('span', { class: p('levels__absent-label'), text: ` ${r.label || r.id}: ${r.ticked ? w.ticked : w.unticked}` }),
+        el('button', { type: 'button', class: `btn btn-sm btn-link ${p('levels__forget')}`, aria: { label: `Forget ${r.label || r.id}` }, on: { click: () => mode.onForget(r.id) } }, '\u00d7'))));
+    // Forget all only from two rows; above ten rows the block is a collapsed details (Amendment 3, F4)
+    const all = mode.absent.length >= 2 ? [el('button', { type: 'button', class: `btn btn-sm btn-link ${p('levels__forget-all')}`, on: { click: () => mode.onForgetAll() } }, 'Forget all')] : [];
+    if (mode.absent.length > 10) return el('details', { class: p('levels__absent'), aria: { label: w.heading } }, el('summary', {}, head), rows, ...all);
+    return el('div', { class: p('levels__absent'), role: 'group', aria: { label: w.heading } }, head, rows, ...all);
 }
 
 /** New levels [Start ticked | Start unticked]: a radio group of two (one tab stop, the arrows move and select), with a help line for the one selected. */

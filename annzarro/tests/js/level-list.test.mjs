@@ -178,3 +178,17 @@ test('the Not in this dataset block lists absent levels of both sets with their 
     assert.deepEqual(calls, [['forget', 'c:gone'], ['all']]);
     assert.equal(make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: [] } }).root.all((n) => n.className === 'ccnt-levels__absent').length, 0);
 });
+
+test('the absent block counts its rows, offers Forget all only from two rows, and is a collapsed details above ten rows (Amendment 3, F4)', () => {
+    const abs = (n) => Array.from({ length: n }, (_, i) => ({ id: `x${i}`, label: `X${i}`, ticked: false }));
+    const draw = (n) => make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: abs(n), onForget: () => {}, onForgetAll: () => {} } }).root;
+    const one = draw(1);
+    assert.equal(one.all((n) => n.className === 'ccnt-levels__absent-head')[0].text, 'Not in this dataset (1)');
+    assert.equal(one.all((n) => n.className.includes('forget-all')).length, 0, 'one row: no Forget all');
+    assert.equal(draw(2).all((n) => n.className.includes('forget-all')).length, 1);
+    assert.deepEqual(draw(1).all((n) => n.className.includes('levels__forget') && !n.className.includes('forget-all')).map((n) => n.props.aria.label), ['Forget X0'], 'Forget <name>');
+    assert.equal(draw(10).all((n) => n.tag === 'details').length, 0);
+    const many = draw(11);
+    assert.equal(many.all((n) => n.tag === 'details').length, 1, 'above ten rows the block is collapsed');
+    assert.equal(many.all((n) => n.className === 'ccnt-levels__absent-row').length, 11, 'every row is still there');
+});
