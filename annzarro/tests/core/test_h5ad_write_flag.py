@@ -361,3 +361,43 @@ def test_the_command_refuses_a_file_a_live_program_has_open(tmp_path, capsys):
     finally:
         proc.kill()
         proc.wait()
+
+
+# ---- a real anndata opens the file after the mark is cleared ------------------------------------------------------
+
+@posix_only
+def test_anndata_opens_a_real_h5ad_after_its_write_mark_is_cleared(tmp_path):
+    """The file make_file() builds is hand-made. Here the file is one anndata wrote (then rewritten with a version 3 superblock, which is
+    what carries the mark): after a killed writer and `clear_write_flag`, anndata itself must read it, X, obs, var and uns intact."""
+    import anndata          # pinned in constraints/test-toolchain.txt and the test extra: a missing anndata fails here, it does not skip
+    import numpy as np
+    import pandas as pd
+    original = anndata.AnnData(np.arange(12, dtype="float32").reshape(4, 3),
+                               obs=pd.DataFrame({"cell_type": pd.Categorical(["a", "b", "a", "b"]), "score": [0.5, 1.5, 2.5, 3.5]},
+                                                index=[f"c{i}" for i in range(4)]),
+                               var=pd.DataFrame(index=[f"g{i}" for i in range(3)]))
+    original.uns["note"] = "hello"
+    original.uns["annzarro"] = {"title": "T"}
+    plain = str(tmp_path / "plain.h5ad")
+    original.write_h5ad(plain)
+    path = str(tmp_path / "latest.h5ad")
+    with h5py.File(plain, "r") as src, h5py.File(path, "w", libver="latest") as dst:      # the same elements, in a file that has the mark
+        for key, value in src.attrs.items():
+            dst.attrs[key] = value
+        for name in src:
+            src.copy(src[name], dst, name=name)
+    assert wf.read_superblock(path)["marked"] is False and wf.read_superblock(path)["flag_at"]
+    proc = writer(path)                                   # opens for writing, changes X[0, 0], is killed
+    proc.send_signal(signal.SIGKILL)
+    proc.wait()
+    assert wf.write_flag_set(path), "the killed writer left the mark"
+    with pytest.raises(OSError):
+        anndata.read_h5ad(path)                           # anndata refuses it too, as the issue reports
+    out = wf.clear_write_flag(path, state_dir=str(tmp_path / "state"))
+    assert out["status"] == "cleared"
+    after = anndata.read_h5ad(path)                       # and opens now
+    assert after.shape == original.shape
+    assert after.obs.equals(original.obs) and after.var.equals(original.var)
+    assert str(after.uns["note"]) == "hello" and after.uns["annzarro"]["title"] == "T"
+    x = np.asarray(after.X)
+    assert x[0, 0] in (0.0, 5.0) and np.array_equal(x.reshape(-1)[1:], np.asarray(original.X).reshape(-1)[1:])
