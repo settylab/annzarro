@@ -198,7 +198,8 @@ def test_another_subset_or_another_recipe_misses(client, layout, resolves):
     run(client, layout, base)
     for body in (grouping([{"source": CELL_TYPE}], subset=SUBSET),
                  grouping([{"source": CELL_TYPE}], small={"threshold": 10, "mode": "collect"}),
-                 grouping([{"source": CELL_TYPE, "levels": ["c:" + gstore.CELL_TYPES[0][0]]}])):
+                 grouping([{"source": CELL_TYPE, "levels": ["c:" + gstore.CELL_TYPES[0][0]]}]),
+                 grouping([{"source": CELL_TYPE, "unticked": ["c:" + gstore.CELL_TYPES[0][0]]}])):
         frames, _ = run(client, layout, body)
         assert frames[0]["codes"] == "miss", body
     assert run(client, layout, base)[0][0]["codes"] == "hit"
@@ -513,3 +514,10 @@ def test_a_hit_closed_while_queued_unpins_its_codes(client, layout):
         held.leave()
     route.CODES.clear()
     assert len(route.CODES) == 0
+
+
+def test_unticked_is_in_the_codes_key_whatever_order_it_names(client, layout, resolves):
+    a = ["c:" + gstore.CELL_TYPES[0][0], "c:" + gstore.CELL_TYPES[1][0]]
+    assert run(client, layout, grouping([{"source": CELL_TYPE, "unticked": a}]))[0][0]["codes"] == "miss"
+    assert run(client, layout, grouping([{"source": CELL_TYPE, "unticked": a[::-1]}]))[0][0]["codes"] == "hit"
+    assert run(client, layout, grouping([{"source": CELL_TYPE, "unticked": a[:1]}]))[0][0]["codes"] == "miss"

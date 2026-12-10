@@ -236,6 +236,15 @@ def _declared(reader, dataset_path: str, part: cg.PartPlan, limit: Optional[int]
         return bins + (1 if b.zero_bin else 0)
     if part.kind == "bool":
         return 2
+    if part.kind == "category" and part.spec.unticked is not None:
+        # every category not named is kept: within the limit it is the stored count (an upper bound, as below); past it, the
+        # count is known only when even the least it can be (the unticked ids all exist) is over the limit, else the read tells
+        n = _n_categories(reader, dataset_path, part.spec.source["key"])
+        cap = limit if limit is not None else cg.grouping_limits()["levels"]
+        if n is None or n <= cap:
+            return n
+        kept = n - len(part.spec.unticked)
+        return kept if kept > cap else None
     if part.kind == "category":
         # stored categories bound the levels only up to the limit; past it, the categories that hold a cell shown
         # count (SHR-6, SHR-7), which only the read tells (cell_groups._Levels)

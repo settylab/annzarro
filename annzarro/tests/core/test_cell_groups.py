@@ -400,6 +400,86 @@ def test_a_grouping_as_a_factor_has_g_levels(store, data):
     assert res.groups == [{"key": [want_ids[1]], "n": sub["groups"][1]["n"]}]
 
 
+# --- unticked: the complement of levels (0.9.1) -----------------------------------------------------------------------
+
+CT = {"type": "obs", "key": "cell_type"}
+ALL_TYPES = ["c:" + n for n, _ in gs.CELL_TYPES]
+
+
+def _same_groups(a, b):
+    assert [lv["id"] for lv in a.partitionings[0]["levels"]] == [lv["id"] for lv in b.partitionings[0]["levels"]]
+    assert [lv["n"] for lv in a.partitionings[0]["levels"]] == [lv["n"] for lv in b.partitionings[0]["levels"]]
+    assert a.groups == b.groups and a.n_grouped == b.n_grouped
+
+
+@pytest.mark.parametrize("rest", ["other", "exclude"])
+@pytest.mark.parametrize("left_out", [["c:T cell"], ["c:B cell", "c:Platelet"], ALL_TYPES[:-1]])
+def test_unticked_is_the_kept_list_of_the_other_levels_in_the_sources_order(store, rest, left_out):
+    kept = [c for c in ALL_TYPES if c not in left_out]
+    want = run(store, [{"source": CT, "levels": kept, "rest": rest}])
+    got = run(store, [{"source": CT, "unticked": left_out, "rest": rest}])
+    _same_groups(got, want)
+    assert [lv["id"] for lv in got.partitionings[0]["levels"]][:len(kept)] == kept
+
+
+def test_unticked_names_no_order_and_an_unknown_id_leaves_nothing_out(store):
+    a = run(store, [{"source": CT, "unticked": ["c:T cell", "c:B cell"]}])
+    b = run(store, [{"source": CT, "unticked": ["c:B cell", "c:T cell"]}])
+    _same_groups(a, b)
+    plain = run(store, [{"source": CT}])
+    stale = run(store, [{"source": CT, "unticked": ["c:Gone"]}])
+    _same_groups(stale, plain)
+    assert "@other" not in [lv["id"] for lv in stale.partitionings[0]["levels"]]
+    mixed = run(store, [{"source": CT, "unticked": ["c:Gone", "c:T cell"]}])
+    _same_groups(mixed, run(store, [{"source": CT, "unticked": ["c:T cell"]}]))
+
+
+def test_an_empty_unticked_is_none_and_a_level_new_to_the_source_is_kept(store):
+    _same_groups(run(store, [{"source": CT, "unticked": []}]), run(store, [{"source": CT}]))
+    # the source has Platelet; a request that left out only B cell keeps the others, Platelet among them
+    res = run(store, [{"source": CT, "unticked": ["c:B cell"]}])
+    ids = [lv["id"] for lv in res.partitionings[0]["levels"]]
+    assert "c:Platelet" in ids and "c:B cell" not in ids and ids[-1] == "@other"
+    assert [g["n"] for g in res.groups if g["key"] == ["@other"]] == [500]
+
+
+def test_unticked_of_a_grouping_source_and_of_a_number_or_set_is_judged_like_levels(store):
+    inner = {"partitionings": [{"source": CT}, {"source": {"type": "obs", "key": "condition"}}], "small": {"threshold": 40, "mode": "collect"}}
+    sub_ids = [lv["id"] for lv in run(store, [{"source": {"type": "cell-group", "recipe": inner}}]).partitionings[0]["levels"]]
+    kept = sub_ids[1:]
+    want = run(store, [{"source": {"type": "cell-group", "recipe": inner}, "levels": kept, "rest": "exclude"}])
+    got = run(store, [{"source": {"type": "cell-group", "recipe": inner}, "unticked": sub_ids[:1], "rest": "exclude"}])
+    _same_groups(got, want)
+    with pytest.raises(cg.GroupError) as e:
+        run(store, [{"source": {"type": "obs", "key": "pseudotime"}, "unticked": ["c:x"]}])
+    assert e.value.reason == "levels_not_categorical"
+
+
+def test_levels_and_unticked_together_are_refused_even_when_one_is_empty():
+    for both in ({"levels": ["c:a"], "unticked": ["c:b"]}, {"levels": [], "unticked": ["c:b"]}, {"levels": ["c:a"], "unticked": []}):
+        with pytest.raises(cg.GroupError) as e:
+            cg.parse_request(body([{"source": {"type": "obs", "key": "a"}, **both}]))
+        assert e.value.status == 400 and e.value.reason == "bad_levels" and "not both" in str(e.value)
+    for bad in (["B cell"], "c:a", ["c:a", "c:a"]):
+        with pytest.raises(cg.GroupError):
+            cg.parse_request(body([{"source": {"type": "obs", "key": "a"}, "unticked": bad}]))
+    with pytest.raises(cg.GroupError):
+        cg.parse_request(body([{"source": {"type": "obs", "key": "a"}, "unticked": ["c:b"], "member": {"op": ">", "value": 1}}]))
+
+
+def test_unticked_is_part_of_the_request_identity_and_levels_are_untouched(store):
+    def identity(part):
+        req = cg.parse_request(body([part]))
+        top = cg._plan_grouping(get_reader(store), store, req.grouping, req, gs.N_OBS, False)
+        return top.parts[0].describe(req)
+    plain, one, two = identity({"source": CT}), identity({"source": CT, "unticked": ["c:B cell"]}), identity({"source": CT, "unticked": ["c:T cell", "c:B cell"]})
+    assert plain != one != two and one["unticked"] == ["c:B cell"] and two["unticked"] == ["c:B cell", "c:T cell"]
+    assert identity({"source": CT, "unticked": ["c:B cell", "c:T cell"]}) == two        # the order named is not identity
+    assert "levels" not in one and "unticked" not in plain
+    old = identity({"source": CT, "levels": ["c:B cell"]})
+    assert old["levels"] == ["c:B cell"] and "unticked" not in old
+
+
 def test_a_cell_in_no_group_upstream_has_no_value(store, data):
     inner = {"partitionings": [{"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell"], "rest": "exclude"}]}
     res = run(store, [{"source": {"type": "cell-group", "recipe": inner}}])

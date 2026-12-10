@@ -23,8 +23,11 @@ adds 1 B a cell. Slab and span temporaries stay near 128 MB. At 100M cells and a
 0.8 GB of column, 0.1 GB of slots and 0.3 GB of temporaries, about 1.4 GB. What a source reads with
 (``core/cell_sources.py``) comes on top.
 
-The wire (what ``parse_request`` takes), per partitioning ``{source, binning?, levels?, rest?, member?}``:
+The wire (what ``parse_request`` takes), per partitioning ``{source, binning?, levels?, unticked?, rest?, member?}``:
 
+* ``levels`` is the kept list, in the order given; ``unticked`` is its complement: every level of the source not named
+  is kept, in the source's order, so a level new to the source is kept. Both on one partitioning are refused
+  (``bad_levels``); an empty ``unticked`` is the same as none. ``rest`` applies to the levels not kept either way.
 * ``source`` is the setting a cell plot uses: ``obs`` (``key``; the obs index member's own name gives the cell
   names), ``obsm`` / ``layer`` / ``obsp`` (``key``, ``column``), ``table`` (``ref`` into ``sets``),
   ``gene-score`` (``column`` the method, ``layer`` the input, and ``recipe``, the score route's recipe) and
@@ -78,7 +81,7 @@ RESOLVE_SECONDS_PER_MCELL = 0.012
 SHAPES = ("grouping", "grid", "genes", "boxes")
 _BODY_FIELDS = ("shape", "partitionings", "sets", "small", "subset", "features", "measures", "want",
                 "estimate_only", "confirm")
-_PART_FIELDS = ("source", "binning", "levels", "rest", "member")
+_PART_FIELDS = ("source", "binning", "levels", "unticked", "rest", "member")
 _SOURCE_FIELDS = {
     "obs": ("type", "key"),
     "obsm": ("type", "key", "column"),
@@ -187,6 +190,7 @@ class Partitioning:
     source: Dict[str, Any]
     binning: Optional[Dict[str, Any]] = None       # raw; parsed in plan(), when the source's kind is known
     levels: Optional[Tuple[str, ...]] = None
+    unticked: Optional[Tuple[str, ...]] = None      # the levels left out; the complement of ``levels`` (never both)
     rest: str = "other"
     member: Optional[Dict[str, Any]] = None
     nested: Optional["Grouping"] = None             # a cell-group source's grouping
@@ -330,14 +334,19 @@ def _parse_partitioning(raw: Any, depth: int) -> Partitioning:
     if b is not None and not isinstance(b, dict):
         raise _bad("binning must be an object.")
     levels = _parse_ids(raw["levels"], "levels") if raw.get("levels") is not None else None
+    unticked = _parse_ids(raw["unticked"], "unticked") if raw.get("unticked") is not None else None
+    if levels is not None and unticked is not None:
+        raise _bad("A partitioning takes levels (the ones kept) or unticked (the ones left out), not both.", "bad_levels")
+    if unticked is not None and not unticked:
+        unticked = None
     member = None
     if raw.get("member") is not None:
-        if b is not None or levels is not None or "rest" in raw:
-            raise _bad("A member partitioning has no binning, levels or rest: it is in or out.")
+        if b is not None or levels is not None or unticked is not None or "rest" in raw:
+            raise _bad("A member partitioning has no binning, levels, unticked or rest: it is in or out.")
         if source["type"] == "table":
             raise _bad("A table is in or out already; it takes no member.")
         member = _parse_member(raw["member"])
-    return Partitioning(source=source, binning=b, levels=levels, rest=rest, member=member, nested=nested)
+    return Partitioning(source=source, binning=b, levels=levels, unticked=unticked, rest=rest, member=member, nested=nested)
 
 
 def _parse_grouping(parts: Any, small: Any, depth: int) -> Grouping:
@@ -458,6 +467,8 @@ class PartPlan:
             out["binning"] = self.binning.to_dict()
         if self.spec.levels is not None:
             out["levels"] = list(self.spec.levels)
+        if self.spec.unticked is not None:
+            out["unticked"] = sorted(self.spec.unticked)        # a set: the order of the ids does not change the cells
         if self.spec.rest != "other":
             out["rest"] = self.spec.rest
         if self.spec.member is not None:
@@ -604,9 +615,9 @@ def _check_part(part: PartPlan, allow_exclude: bool = False, max_bins: int = bn.
         if part.binning.outside == "exclude" and part.binning.method != "categories" and not allow_exclude:
             raise _bad("A grouping clamps values outside the range (outside: 'clamp'), so every cell has a level.",
                        "outside_exclude")
-    if p.levels is not None and not part.categorical:
+    if (p.levels is not None or p.unticked is not None) and not part.categorical:
         raise _bad("Levels can be kept only for a categorical source.", "levels_not_categorical")
-    if kind == "set" and p.levels is not None:
+    if kind == "set" and (p.levels is not None or p.unticked is not None):
         raise _bad("A table has the levels in and out.")
 
 
@@ -948,6 +959,7 @@ class _Levels:
             self.absent = [cid for cid in sorted(want) if cid not in have]
             self.categories = ids
             return lut
+        left_out = set(part.spec.unticked or ()) & set(ids)       # an id the source lacks leaves nothing out
         if part.spec.levels is not None:
             kept = list(part.spec.levels)
             have = {cid: i for i, cid in enumerate(ids)}
@@ -958,6 +970,17 @@ class _Levels:
             for k, cid in enumerate(kept):
                 if cid in have:
                     lut[have[cid]] = k
+            lut[-1] = NONE16 if exclude else len(kept) + 1
+        elif left_out:
+            # ``unticked``: every level of the source not named is kept, in the source's order (a level new to it too)
+            kept = [cid for cid in ids if cid not in left_out]
+            self.slots = kept + ([] if exclude else ["@other", "@na"])
+            lut[:-1] = NONE16 if exclude else len(kept)
+            k = 0
+            for i, cid in enumerate(ids):
+                if cid not in left_out:
+                    lut[i] = k
+                    k += 1
             lut[-1] = NONE16 if exclude else len(kept) + 1
         else:
             self.slots = list(ids) + ([] if exclude else ["@na"])
@@ -1096,7 +1119,8 @@ class _Levels:
             ids = [canonical_label(v) for v in first.categories]
             levels = grouping_limits()["levels"]
             limit = levels if self.level_limit is None else min(self.level_limit, levels)
-            if len(ids) > limit and self.part.member is None and self.part.spec.levels is None:
+            if len(ids) > limit and self.part.member is None and self.part.spec.levels is None \
+                    and self.part.spec.unticked is None:
                 self._from_occupied(ids, rest(), limit)
             else:
                 self._from_codes(ids, ((s.start, s.values) for s in rest()))

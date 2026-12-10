@@ -367,6 +367,16 @@ def test_a_refused_csr_request_names_the_way_out(client, layout, monkeypatch):
     assert resp.status_code == 413 and "CSC" in resp.get_json()["error"]
 
 
+def test_a_grid_axis_with_unticked_is_checked_against_the_limit_and_both_keys_are_a_400(client, layout):
+    many = {"source": {"type": "obs", "key": "many"}, "unticked": ["c:m0000"]}
+    resp = post(client, layout, {"shape": "grid", "mode": "categorical", "partitionings": [many]})
+    out = resp.get_json()
+    assert resp.status_code == 422 and out["reason"] == "too_many_levels" and out["limit"] == 200 and out["count"] > 200
+    both = {"source": {"type": "obs", "key": "many"}, "unticked": ["c:m0000"], "levels": ["c:m0001"]}
+    resp = post(client, layout, {"shape": "grouping", "partitionings": [both]})
+    assert resp.status_code == 400 and resp.get_json()["reason"] == "bad_levels"
+
+
 def test_a_grid_over_its_limit_is_a_422_with_the_count_and_the_limit(client, layout):
     many = {"source": {"type": "obs", "key": "many"}, "levels": [f"c:m{i:04d}" for i in range(2001)]}
     resp = post(client, layout, {"shape": "grid", "mode": "categorical", "partitionings": [many]})
