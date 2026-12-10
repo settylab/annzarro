@@ -61,9 +61,10 @@ export function boxesOverGroups(grouping, boxes) {
 /**
  * The most single cells the plot asks for in all its swarms (design 3.4), measured: scripts/bench_swarm_budget.py (headless Chromium, software GL, 2026-12-09)
  * builds and first-draws 50,000 points in 203 ms, 100,000 in 312 ms, 200,000 in 474 ms and 400,000 in 848 ms; the largest within 300 ms, rounded down to
- * 50,000. The server's `box_points` limit (200,000) stays above it.
+ * 50,000. The operator chose 100,000 (312 ms there): the measurement is in software GL, which is pessimistic against a real GPU.
+ * The server's `box_points` limit (200,000) stays above it.
  */
-export const SWARM_POINTS = 50000;
+export const SWARM_POINTS = 100000;
 
 /**
  * The request's own fields of the boxes of single cells in each group (`over: "group_cells"`): the plan's features (one per gene on the Value

@@ -86,7 +86,7 @@ def test_boxes_of_single_cells_in_each_group_in_both_orientations_from_one_reque
     _open_swarm(page, served, mode="box", boxes="group_cells")
     _wait_trace(page, "boxes")
     assert len(_boxes_calls(page)) == 1 and _boxes_calls(page)[0]["over"] == "group_cells"
-    assert _boxes_calls(page)[0]["points"]["budget"] == 50000
+    assert _boxes_calls(page)[0]["points"]["budget"] == 100000
     boxes = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'boxes').x.length", TP)
     ticks = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.xaxis.ticktext", TP)
     assert boxes == N_GENES * N_GROUPS and ticks == GENES[0:N_GENES], "Group, over cells: the genes are the ticks, the groups side by side"
