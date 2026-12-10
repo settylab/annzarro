@@ -38,6 +38,15 @@ def _other_store(path):
     return gstore.make_store(path, "csc", "zarr", data=gstore.GroupingData(obs, data.x, data.logged, data.counts, data.obsm, data.obsp))
 
 
+def _declared_store(path):
+    """The fixture with 2,100 more declared cell types that no cell has: more declared levels than the server's limit, as many with cells as before."""
+    import pandas as pd
+    data = gstore.make_data()
+    obs = data.obs.copy()
+    obs["cell_type"] = pd.Categorical(obs["cell_type"], categories=list(obs["cell_type"].cat.categories) + [f"unused{i}" for i in range(2100)])
+    return gstore.make_store(path, "csc", "zarr", data=gstore.GroupingData(obs, data.x, data.logged, data.counts, data.obsm, data.obsp))
+
+
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
     original = _focus._make_store
@@ -47,20 +56,21 @@ def served(tmp_path_factory):
     finally:
         _focus._make_store = original
     other = _other_store(Path(store).parent / "other.zarr")
-    yield root, store, other
+    declared = _declared_store(Path(store).parent / "declared.zarr")
+    yield root, store, other, declared
     proc.terminate()
     proc.wait(10)
 
 
 def _on(page, served, store, axis_extra):
-    root, first, other = served
+    root = served[0]
     _open(page, (root, store), {P: _plot(cellAxis={"type": "obs", "key": "cell_type", **axis_extra}, sections=[{"source": S1, "rows": "genes"}]),
                                 S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, S1))
     _drawn(page)
 
 
 def test_switching_to_a_store_with_another_category_set_greys_the_absent_level_ticks_the_new_one_and_switching_back_restores_the_state(page, served):
-    root, first, other = served
+    root, first, other, _ = served
     _on(page, served, first, {})
     all_groups = page.evaluate(GROUPS, TP)
     _on(page, served, first, {"unticked": ["c:Dendritic"]})
@@ -93,3 +103,11 @@ def test_switching_to_a_store_with_another_category_set_greys_the_absent_level_t
     assert absent.count() == 1 and "Plasma" in absent.inner_text() and "unticked, not in this grouping" in absent.inner_text()
     dendritic = page.locator(f"{POP} .cgene-level__tick", has_text="Dendritic").locator("input")
     assert not dendritic.is_checked()
+
+
+def test_a_column_that_declares_more_levels_than_the_limit_but_has_cells_in_fewer_draws_normally(page, served):
+    """The structure's n_categories counts declared levels; the server limits the ones with cells, so the row is not inactive for the declaration."""
+    _on(page, served, served[3], {})
+    assert page.evaluate(GROUPS, TP) >= 3
+    assert page.locator(f"{TP} .cgene-inactive").evaluate("e => e.hidden")
+    assert page.inner_text(LINK) == "Choose levels ▾"

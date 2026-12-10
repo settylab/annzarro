@@ -260,7 +260,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _sections = null;
         let _addGenes = null;
         let _levels = null;
-        const _over = createOverLevels({ DataManager, onChange: () => { if (_dom) paint(); } }), limitState = (load = false) => overState(_config.cellAxis, structureRead(), _over, load);      // an over-limit column's names, read alone
+        const _over = createOverLevels({ DataManager, onChange: () => { if (_dom) paint(); } }), limitState = (load = false) => overState(_config.cellAxis, _over, load);      // an over-limit column's names, read alone
         let _checklist = null;
         const _parts = [];
         const _listeners = [];
