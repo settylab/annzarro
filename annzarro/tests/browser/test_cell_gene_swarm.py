@@ -86,7 +86,7 @@ def test_boxes_of_single_cells_in_each_group_in_both_orientations_from_one_reque
     _open_swarm(page, served, mode="box", boxes="group_cells")
     _wait_trace(page, "boxes")
     assert len(_boxes_calls(page)) == 1 and _boxes_calls(page)[0]["over"] == "group_cells"
-    assert _boxes_calls(page)[0]["points"]["budget"] == 200000
+    assert _boxes_calls(page)[0]["points"]["budget"] == 100000
     boxes = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'boxes').x.length", TP)
     ticks = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.xaxis.ticktext", TP)
     assert boxes == N_GENES * N_GROUPS and ticks == GENES[0:N_GENES], "Group, over cells: the genes are the ticks, the groups side by side"
@@ -102,7 +102,7 @@ def test_boxes_of_single_cells_in_each_group_in_both_orientations_from_one_reque
     page.select_option(f"{TP} select.cgene-mode", "violin")
     until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'violins')", TP)
     assert len(_boxes_calls(page)) == 1, "Box, Violin, Swarm and both orientations: one request"
-    assert page.locator(f"{TP} .cgene-color.cgene-agg").is_disabled(), "no statistic of a group of single cells"
+    assert not page.locator(f"{TP} .cgene-color.cgene-agg").is_visible(), "no statistic of a group of single cells: the control is hidden"
     points = _trace(page, "swarm points")
     assert points is None, "the violin draws no points"
 
@@ -124,3 +124,27 @@ def test_a_swarm_of_single_cells_draws_the_sample_and_all_cells_is_the_old_plot(
         page.evaluate("() => 0")
     assert _boxes_calls(page)[-1]["over"] == "cells"
     assert page.locator(f"{TP} .cgene-axis-key").first.is_disabled()
+
+
+def _marker_colours(page):
+    return page.evaluate("(s) => [...new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color)]", TP)
+
+
+def test_genes_over_groups_are_one_color_until_a_palette_is_chosen_and_then_have_a_legend(page, served):
+    _open_swarm(page, served, mode="swarm")
+    _wait_swarm(page)
+    assert len(_marker_colours(page)) == 1, "one color by default, as Box and Violin"
+    assert not page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => /Genes/.test(a.text || ''))", TP)
+    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setConfig({ ...p.getConfig(), box: { palette: 'tol-bright' } }); }", P)
+    until(page, "(s) => new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color).size === %d" % N_GENES, TP)
+    assert page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => /Genes/.test(a.text || ''))", TP), "a legend says which gene is which"
+
+
+def test_group_over_genes_draws_the_groups_legend_by_default_and_a_link_that_stored_it_off_keeps_it_off(page, served):
+    for mode in ("swarm", "violin"):
+        _open_swarm(page, served, mode=mode, boxes="group_genes")
+        until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return e && e.dataset.state === 'ready' && document.querySelector(s + ' .cgene-plot').data.length > 1; }", TP)
+        until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)
+    _open_swarm(page, served, mode="swarm", boxes="group_genes", legend={"groups": False})
+    _wait_swarm(page)
+    assert not page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)

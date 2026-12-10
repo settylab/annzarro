@@ -68,8 +68,10 @@ test('the controls a box cannot act on say why: not drawn, one color, each box h
     // the legend column's layout acts only when the Group legend is drawn
     for (const id of ['legendSpace', 'legendColumns', 'legendMax']) {
         assert.equal(why(id, { mode: 'box' }), 'The Group legend is off.', id);
-        assert.equal(why(id, { mode: 'box', boxes: 'group_genes' }), 'The Group legend is off.', id);
+        // Group, over genes draws the legend unless the link stored it off
+        assert.equal(why(id, { mode: 'box', boxes: 'group_genes' }), '', id);
         assert.equal(why(id, { mode: 'box', boxes: 'group_genes', legend: { groups: true } }), '', id);
+        assert.equal(why(id, { mode: 'box', boxes: 'group_genes', legend: { groups: false } }), 'The Group legend is off.', id);
     }
 });
 

@@ -26,6 +26,7 @@ export const SWARM_WORDS = Object.freeze({
     geneColors: 'Gene colors',
     undoGeneColors: (id) => `gene colors ${id}`,
     paletteDefault: 'Default',
+    oneColor: 'One color',
     geneLegend: 'Gene legend',
     layout: 'Layout',
     layoutChoice: Object.freeze({ auto: 'Auto', jitter: 'Jitter' }),

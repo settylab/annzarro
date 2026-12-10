@@ -167,7 +167,7 @@ function styleOf(config) {
         sectionTitles: c.sectionTitles !== false,
         labels: { genes: labels.genes !== false, groups: labels.groups !== false },
         titles: { plot: text(titles.plot), color: text(titles.color), size: text(titles.size), value: text(titles.value) },
-        legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups === true },
+        legend: { colorBar: legend.colorBar !== false, sizeLegend: legend.sizeLegend !== false, strips: legend.strips !== false, groups: legend.groups !== false },
         // the size legend's dots (design cellgene-box-legend-083 B.2): a count 2 to 10 (null: automatic), the spacing, the orientation
         sizeDots: {
             // held to 2 to 10 and rounded, as the Plot Options box reads it (options-schema.js clean); not a number: automatic
@@ -259,7 +259,7 @@ const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'boxMean', section: 'panel:box', type: 'check', path: 'box.mean', label: WB.mean, dflt: false, when: boxMode },
     { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
     { id: 'valueTitle', section: 'axes', type: 'text', path: 'titles.value', label: WB.valueTitle, dflt: '', copy: false, when: boxMode },
-    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': (c) => c.boxes === 'group_cells' }, when: boxMode },
+    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': (c) => c.boxes === 'group_cells' || c.boxes === 'group_genes' }, when: boxMode },
     { id: 'gap', section: 'panel:sections', type: 'number', path: 'gap', label: `${WO.gap} (${WO.gapUnit})`, dflt: DEFAULT_GAP, min: 0, max: GAP_MAX, step: GAP_STEP, help: WO.gapHelp },
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
@@ -741,7 +741,7 @@ function mount(slot, ctx) {
     controls.valueRef = ref.box;
     const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
-    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === 'default' ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
+    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === (config().boxes === 'gene_cells' ? 'default' : 'one') ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
     const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck, geneColors);
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
@@ -944,7 +944,7 @@ function mount(slot, ctx) {
         colorRange.reset.setAttribute('aria-label', VOCABULARY.range.resetHelp(resetWhat));
         resetColor.textContent = distributionNow ? WV.reset : WO.resetColor;
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
-        logCheck.hidden = !distributionNow; geneColors.hidden = !genesColoured(c); controls.geneColors.value = (c.box && c.box.palette) || 'default';
+        logCheck.hidden = !distributionNow; geneColors.hidden = !genesColoured(c); controls.geneColors.value = (c.box && c.box.palette) || (c.boxes === 'gene_cells' ? 'default' : 'one'); for (const o of controls.geneColors.options) o.hidden = o.value === 'one' && c.boxes === 'gene_cells';
         distributionOnly.hidden = !distributionNow;
         controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;

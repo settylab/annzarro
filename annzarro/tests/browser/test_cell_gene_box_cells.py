@@ -98,11 +98,13 @@ def test_groups_and_the_statistic_are_disabled_with_their_titles_and_come_back(p
     assert page.locator(f"{TP} .cgene-axis-key").first.is_disabled()
     assert page.eval_on_selector(f"{TP} .cgene-axis-type", "(e) => e.options[e.selectedIndex].textContent") == "All cells (no groups)"
     assert page.locator(f"{TP} .cgene-field--groups").get_attribute("title") == "Not used: each box holds single cells."
+    # single cells have no statistic: the control is not drawn at all, and the reason is in the tooltip of One box per
     stat = page.locator(f"{TP} .cgene-color.cgene-agg")
-    assert stat.is_disabled()
-    assert page.locator(f"{TP} .cgene-field--color").get_attribute("title") == "Each box holds single cells, so there is no statistic of a group."
+    assert not stat.is_visible()
+    assert "no statistic of a group" in page.locator(f"{TP} .cgene-field--boxes").get_attribute("title")
     page.select_option(f"{TP} .cgene-boxes", "gene_groups")
-    until(page, "(s) => !document.querySelector(s + ' .cgene-color.cgene-agg').disabled", TP, timeout=30)
+    until(page, "(s) => !document.querySelector(s + ' .cgene-color.cgene-agg').hidden", TP, timeout=30)
+    assert stat.is_visible()
     assert not page.locator(f"{TP} .cgene-axis-key").first.is_disabled()
 
 

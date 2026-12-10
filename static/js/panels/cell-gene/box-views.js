@@ -8,7 +8,7 @@ import { PLOT_PALETTES, GAP_COLOUR } from '../../utils/plot-theme.js';
 import { currentTheme } from '../../utils/theme.js';
 import { boxesOf } from '../../utils/box-summary.js';
 import { planBoxFeatures, boxesRecipe, readBoxes, readPoints, scaleBox } from '../../utils/box-cells.js';
-import { cellBoxItems } from './cell-boxes.js';
+import { cellBoxItems, geneColours } from './cell-boxes.js';
 import { narrowGroups } from '../../utils/drawn-groups.js';
 import { groupSources } from '../../utils/group-host.js';
 import { DataManager } from '../../data-manager.js';
@@ -180,8 +180,6 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
         const own = narrowGroups(coloured.groups, map);
         for (const item of items) {
             item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';
-            // a swarm over groups: each point is a group, in the group's colour
-            if (arrangement === 'gene_groups') item.pointColours = model.groups.map((g, j) => own[order.groups[j]] || undefined);
             if (arrangement === 'group_genes' && item.group !== null) item.colour = own[order.groups[item.group]] || undefined;
         }
         // Plot Options' Gene labels and Group labels act on the category axis when it is theirs (A.6), Values ▾ Min and Max on the value axis
@@ -198,6 +196,12 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
             const axis = config().cellAxis;
             view.groupLegend = { title: axis ? (axis.label || axis.key) : '',
                 entries: model.groups.map((g, j) => ({ label: g.label, colour: own[order.groups[j]] || GAP_COLOUR })) };
+        }
+        // Gene, over groups: one color for every gene unless Values ▾ ▸ Gene colors chooses a palette; then each gene has its color and the Gene legend says which
+        if (arrangement === 'gene_groups' && look.palette) {
+            const colours = geneColours(rows, look.palette);
+            for (const item of items) item.colour = colours.get(item.label);
+            if ((config().legend || {}).genes !== false) view.groupLegend = { title: 'Genes', entries: [...colours].map(([label, colour]) => ({ label, colour })) };
         }
         // what a click finds under it (clicks.js): the item at each position
         view.positions = boxPositions(items, extras.gap).pos;
