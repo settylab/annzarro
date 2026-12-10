@@ -103,7 +103,7 @@ export function drawnSceneExtents(gd) {
  */
 function flatWidth(extents) {
   const spans = extents.filter(e => e && !isFlat(e, FLAT_3D)).map(e => e.hi - e.lo);
-  const widest = spans.length ? Math.max(...spans) : 0;
+  const widest = spans.reduce((m, v) => Math.max(m, v), 0);
   return widest > 0 ? widest : 2 * flatMargin(extents.find(e => e) || { lo: 0, hi: 0 });
 }
 
@@ -146,7 +146,7 @@ export function sceneAspectKeys(equal, extents, prefix = '') {
   if (!extents.some(e => isFlat(e, FLAT_3D))) return { [`${prefix}aspectmode`]: 'data' };
   const w = flatWidth(extents);
   const widths = extents.map(e => (!e ? 1 : isFlat(e, FLAT_3D) ? w : e.category ? Math.max(1, e.hi - e.lo) : e.hi - e.lo));
-  const top = Math.max(...widths);
+  const top = widths.reduce((m, v) => Math.max(m, v), 0);
   const [x, y, z] = widths.map(v => v / top);
   return { [`${prefix}aspectmode`]: 'manual', [`${prefix}aspectratio`]: { x, y, z } };
 }

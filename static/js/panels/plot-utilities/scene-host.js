@@ -33,7 +33,7 @@ export function blankSceneAxes(fl) {
     const scene = fl && fl.scene;
     if (!scene) return [];
     const ratio = scene.aspectratio ? ['x', 'y', 'z'].map((a) => Number(scene.aspectratio[a])) : null;
-    const widest = ratio ? Math.max(...ratio.filter(Number.isFinite)) : 0;
+    const widest = ratio ? ratio.filter(Number.isFinite).reduce((m, v) => Math.max(m, v), 0) : 0;
     return ['x', 'y', 'z'].filter((a, i) => {
         // the box: an axis of it a thousandth of the widest or not a number (Plotly's 'data' aspect of a flat axis) is a sliver, nothing is drawn
         if (ratio && (!Number.isFinite(ratio[i]) || !(ratio[i] > 1e-3 * widest))) return true;
