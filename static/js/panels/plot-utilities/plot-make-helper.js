@@ -940,19 +940,15 @@ export function rangesForSize(zoom, fl) {
  * rather than fitting the data. Dropped after every draw, so it fits.
  * @param {HTMLElement} gd
  */
+const INITIAL_RANGES = new WeakMap();      // the graph's afterplot listener that drops Plotly's record of the first ranges
 function forgetInitialRanges(gd) {
-  if (gd.__azForgetsInitialRanges) return;
-  gd.__azForgetsInitialRanges = true;
-  gd.on('plotly_afterplot', () => {
-    const fl = gd._fullLayout;
-    // _rangeInitial is Plotly 2.20's record; 2.26 and later keep one per end
-    for (const axis of ['xaxis', 'yaxis']) {
-      if (!fl || !fl[axis]) continue;
-      delete fl[axis]._rangeInitial;
-      delete fl[axis]._rangeInitial0;
-      delete fl[axis]._rangeInitial1;
-    }
-  });
+  // _rangeInitial is Plotly 2.20's record; 2.26 and later keep one per end
+  const forget = () => { for (const axis of ['xaxis', 'yaxis']) { const a = gd._fullLayout && gd._fullLayout[axis]; if (a) { delete a._rangeInitial; delete a._rangeInitial0; delete a._rangeInitial1; } } };
+  // a graph drawn from nothing again (large-plot mode purges it) has lost its listeners: the one held is put back each time, not skipped
+  if (INITIAL_RANGES.has(gd) && typeof gd.removeListener === 'function') gd.removeListener('plotly_afterplot', INITIAL_RANGES.get(gd));
+  INITIAL_RANGES.set(gd, forget);
+  gd.on('plotly_afterplot', forget);
+  forget();
 }
 
 /**
