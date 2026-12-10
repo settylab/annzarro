@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "annzarro"
-version = "0.9.0"
+version = "0.9.1"
 description = "Read-only browser viewer for AnnData (zarr, h5ad) built around cell-by-cell and gene-by-gene matrices (except, if enabled, storing panel sets in a dataset)"
 readme = "README.md"
 requires-python = ">=3.11"  # 3.10 reached its end of life in October 2026
