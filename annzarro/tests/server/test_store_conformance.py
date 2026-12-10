@@ -219,6 +219,15 @@ def _names_status(client, c):
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
 
 
+@probe("names_duplicates", "names_duplicates")
+def _names_duplicates(client, c):
+    """Whether the cell names repeat: counted over the whole obs index of every layout, and the corpus's names are unique."""
+    r = _get(client, "/api/v1/data/names/duplicates", dataset_path=c.path)
+    assert r.status_code == 200, r.get_data(as_text=True)[:300]
+    body = r.get_json()
+    assert body["known"] is True and body["repeats"] == 0 and body["n"] == sc.N_OBS, body
+
+
 @probe("matrix_kind", "matrix_kind_route")
 def _matrix_kind(client, c):
     r = _get(client, "/api/v1/data/matrix_kind", dataset_path=c.path)
