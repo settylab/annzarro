@@ -109,7 +109,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // in gd.layout yet (scene-camera.js)
         syncSceneCamera(gd);
         // the first draw of the panel's saved view (gd.__azExportFigure), else the live graph's data and layout as they are
-        const figure = typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure() : { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
+        const figure = typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure({ width, height }) : { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
         const data = figure.data;
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
         const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };

@@ -792,7 +792,7 @@ function mount(slot, ctx) {
             'panel:box': { get title() { return config().mode === 'violin' ? WB.heading.violin : config().mode === 'swarm' ? SWARM_WORDS.heading : WB.heading.box; }, when: boxMode },
             'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
-        exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),
+        exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, exportFigure: ctx.exportFigure, csv: downloadCsv, canExport: () => !!ctx.drawn(),
         exportOff: ctx.exportOff, facts: ctx.facts,
         classes: { export: 'cgene-export', exportBtn: 'cgene-export-btn', csv: 'cgene-csv-btn' }
     });
