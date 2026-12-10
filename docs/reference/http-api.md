@@ -746,6 +746,16 @@ z-scored gene with no spread) or `no_score`, like a box with no finite value, ha
 estimate is the moments' reads plus the box passes (`box_values` values, `box_seconds`), with the same tiers and
 Try anyway as a grouping.
 
+**Single cells beside the boxes.** `"points": {"max": 500, "seed": 0}` (optional, `over: "cells"`) adds a sample of
+single cells for the Cell-Gene Swarm: `min(max, cells shown)` cells drawn once for every feature (so every gene shows
+the same cells), in a fixed random order that the `seed` determines, never sorted. The result holds `points: {drawn,
+n_shown}` and three more blocks: `point_offsets` (uint32, `[groups + 1]`, here `[0, drawn]`), `point_rows` (uint32, the
+dataset row of each sampled cell) and `point_values` (float32, `[features, drawn]`: each feature's value in those cells,
+a z-scored gene's z-score, a sparse gene's unstored cell 0, NaN where a cell or a whole feature has no value). The
+records are over every cell, never the sample. `max` times the boxes above `limits.box_points`
+({ref}`resource limits <cost-box-points>`, 200,000) is refused with `400 box_points`; a request with no `points`
+gets the reply above, unchanged.
+
 **Boxes over groups.** With `over: "groups"` the shape gives the Cell-Gene Plot's "Gene, over groups" and "Group, over
 genes" boxes when the plot's matrix is too large for the browser: the same records the browser makes from the matrix
 Dots holds, made from each group's moments on the server.
