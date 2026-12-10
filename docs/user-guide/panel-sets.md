@@ -331,7 +331,7 @@ A panel set can live inside the dataset itself, under `uns/annzarro/panel_sets`,
 data: whoever opens the dataset gets the sets you saved with it, and the one you mark as the dataset's
 **default** is offered when the dataset opens. It is the one thing AnnZarro writes into a dataset
 (AnnZarro is read-only otherwise), so it is **on in the desktop app and off on every server until it is
-configured** ([`dataset.panel_sets.write`](../deployment/admin.md#policy-dataset-panel-sets-write)). Where it is off, the **In this dataset** choice in Save is greyed out with the
+configured** ({ref}`dataset.panel_sets.write <policy-dataset-panel-sets-write>`). Where it is off, the **In this dataset** choice in Save is greyed out with the
 reason and everything else works as before.
 
 - **Save.** In the Save Panel Set dialog, choose **In this dataset** under **Save to**; the button reads **Save in

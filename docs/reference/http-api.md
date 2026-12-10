@@ -953,7 +953,7 @@ were exercised in that order: `200`, `200`, `200`, then `404` for the deleted se
 
 The sets saved inside a dataset ({ref}`in-dataset-panel-sets`). The dataset is named by `dataset_path` in the
 query, as for the data routes, and the dataset access rules apply. Writes need `dataset.panel_sets.write`
-([admin page](../deployment/admin.md#policy-dataset-panel-sets-write)); a refusal is `403` with `reason`
+({ref}`admin page <policy-dataset-panel-sets-write>`); a refusal is `403` with `reason`
 `policy_off` or `admins_only`, and a dataset a user may not reach answers like one that does not exist.
 Replies are `Cache-Control: no-store`; an error is `{error, reason}`.
 

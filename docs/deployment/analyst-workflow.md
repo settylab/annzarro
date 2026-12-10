@@ -8,7 +8,7 @@ everyone who views the dataset sees the new field, without a copy, an upload or 
 This page walks through one round. It needs:
 
 - **Write access to the store, through your own account.** AnnZarro is read-only (except, if enabled, storing panel sets in a dataset; off on a server until
-  you configure it, [`dataset.panel_sets.write`](admin.md#policy-dataset-panel-sets-write)), and
+  you configure it, {ref}`dataset.panel_sets.write <policy-dataset-panel-sets-write>`), and
   its service account should only read the store ({ref}`lab-server-data-dir`). You write
   with your login on the server, in the store the data directory links to.
 - **An AnnZarro admin account** (`annzarro user add --username alice --admin`,
