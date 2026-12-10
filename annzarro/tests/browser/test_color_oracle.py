@@ -234,3 +234,42 @@ RISKY_CONFIG = {
 def test_cell_plot_audit_reproductions(browser, served, name):
     extra, steps = RISKY_CONFIG[name]
     _steps(_cell_plot(browser, served, **extra), steps, name)
+
+
+@pytest.mark.parametrize("seed", range(SEEDS))
+def test_cell_plot_3d_matches_the_dataset(browser, served, seed):
+    """The same walks with a z axis: scatter3d traces carry z beside x, y and colour."""
+    h = _cell_plot(browser, served, z=WIDE(4), **_hover(seed))
+    found, _, _ = mismatches(h.page)
+    assert not found, f"the first 3D draw is wrong: {found}"
+    run_walk(h, random.Random(SEED_BASE + 800 + seed), STEPS, f"cell plot 3D, seed {seed}", _FOCUS)
+
+
+@pytest.mark.parametrize("seed", range(SEEDS))
+def test_large_plot_matches_the_dataset(browser, served_large, seed):
+    """Large-plot mode (above 10 points here): typed buffers, no names; positions and groups are checked through the cells' x/y."""
+    h = _cell_plot(browser, served_large)
+    found, _, read = mismatches(h.page)
+    assert read["large"], "the plot is drawn in large-plot mode"
+    assert not found, f"the first large draw is wrong: {found}"
+    run_walk(h, random.Random(SEED_BASE + 900 + seed), STEPS, f"large cell plot, seed {seed}", _FOCUS)
+
+
+def test_the_large_oracle_sees_a_wrong_group_and_a_foreign_position():
+    import numpy as np
+    umap = oracle.DATA.obsm["X_umap"].astype(np.float32)
+    ct = oracle.DATA.obs["cell_type"].astype(str).to_numpy()
+    config = {"x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"},
+              "color": {"type": "obs", "key": "cell_type", "column": ""}}
+
+    def trace(i, name, rows, dx=0.0):
+        return {"i": i, "name": name, "cd": None, "x": [float(umap[r, 0]) + dx for r in rows], "y": [float(umap[r, 1]) for r in rows],
+                "z": None, "color": None, "visible": True}
+    b = [i for i in range(1200) if ct[i] == "B cell"][:20]
+    t = [i for i in range(1200) if ct[i] == "T cell"][:20]
+    good = {"traces": [trace(0, "B cell", b), trace(1, "T cell", t)], "regl": None, "large": True}
+    assert oracle.check(good, config, None) == []
+    swapped = {"traces": [trace(0, "B cell", t), trace(1, "T cell", b)], "regl": None, "large": True}
+    assert oracle.check(swapped, config, None), "points drawn in another category's trace"
+    shifted = {"traces": [trace(0, "B cell", b, dx=0.5)], "regl": None, "large": True}
+    assert oracle.check(shifted, config, None), "positions that are no cell's"

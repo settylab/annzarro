@@ -15,6 +15,42 @@ from annzarro.tests.core import grouping_store as gstore
 
 DATA = gstore.make_data()
 
+
+class Truth:
+    """What the dataset holds: obs (a DataFrame), obsm (arrays), layer(name) (cells x genes, optional), var_names, and row_of(name),
+    the row of a cell by its name."""
+
+    def __init__(self, obs, obsm, layer=None, var_names=(), row_of=None):
+        self.obs, self.obsm, self.layer, self.var_names, self.row_of = obs, obsm, layer, list(var_names), row_of
+
+
+def fixture_truth(data=None):
+    data = data or DATA
+    return Truth(data.obs, data.obsm, data.layer, data.var_names, lambda name: int(name[4:]))
+
+
+FIXTURE = fixture_truth()
+
+
+def store_truth(path):
+    """The truth of a real zarr store, read once with zarr itself (never through the app): obs columns, obsm, cell names."""
+    import pandas as pd
+    import zarr
+    root = zarr.open_group(path, mode="r")
+    names = [str(v) for v in root["obs"][root["obs"].attrs.get("_index", "_index")][:]]
+    cols = {}
+    for key in root["obs"].attrs.get("column-order", []):
+        node = root["obs"][key]
+        if hasattr(node, "keys") and "codes" in set(node.keys()):
+            codes = node["codes"][:]
+            cats = [str(c) for c in node["categories"][:]]
+            cols[key] = pd.Categorical.from_codes(codes, categories=cats)
+        elif hasattr(node, "shape"):
+            cols[key] = node[:]
+    obsm = {k: root["obsm"][k][:] for k in root["obsm"] if hasattr(root["obsm"][k], "shape")}
+    rows = {n: i for i, n in enumerate(names)}
+    return Truth(pd.DataFrame(cols, index=names), obsm, None, [], rows.__getitem__)
+
 READ = """(sel) => {
   const tile = document.querySelector(sel);
   const gd = tile && tile.querySelector('.js-plotly-plot');
@@ -37,25 +73,26 @@ CONFIG = """([id]) => { const p = window.PanelManager.getPanel(id); const c = JS
 
 
 def cell_index(name):
-    return int(name[4:])
+    return int(name[4:])        # the fixture's names; a Truth has its own row_of
 
 
-def field_values(field, gene):
+def field_values(field, gene, truth=None):
     """One axis field resolved from the fixture: ('num', float array) | ('cat', str array) | None (not checkable)."""
+    truth = truth or FIXTURE
     if not field or field.get("type") in (None, "none"):
         return None
     t, key, col = field.get("type"), field.get("key"), field.get("column") or ""
     if t == "obs":
-        s = DATA.obs[key]
+        s = truth.obs[key]
         if str(s.dtype) == "category":
             return "cat", np.array([str(v) if v == v else None for v in s.astype(object)], dtype=object)
         if s.dtype == bool:
             return "num", s.to_numpy().astype(float)
         return "num", s.to_numpy().astype(float)
     if t == "obsm":
-        return "num", DATA.obsm[key][:, int(col)].astype(float)
-    if t == "layer" and gene in DATA.var_names:
-        return "num", DATA.layer(key)[:, DATA.var_names.index(gene)].astype(float)
+        return "num", truth.obsm[key][:, int(col)].astype(float)
+    if t == "layer" and truth.layer is not None and gene in truth.var_names:
+        return "num", truth.layer(key)[:, truth.var_names.index(gene)].astype(float)
     return None
 
 
@@ -67,12 +104,53 @@ def _close(a, b, tol=1e-4):
     return abs(a - b) <= tol * max(1.0, abs(a), abs(b))
 
 
-def check(read, config, gene, subset=None):
+def check_large(read, config, gene, truth=None):
+    """Large-plot mode draws typed buffers with no per-point names: a point is found by its (x, y) as float32 (unique in the
+    fixture), and the group it was drawn in must be the group of its cell (categorical colour), or the colour steps must be
+    ordered in the values (numeric colour: the traces' value ranges do not overlap)."""
+    fx, fy = field_values(config.get("x"), gene, truth), field_values(config.get("y"), gene, truth)
+    fc = field_values(config.get("color"), gene, truth)
+    if not fx or not fy or fx[0] != "num" or fy[0] != "num":
+        return []
+    xs, ys = fx[1].astype(np.float32), fy[1].astype(np.float32)
+    where = {(float(a), float(b)): i for i, (a, b) in enumerate(zip(xs, ys))}
+    out, ranges = [], []
+    for tr in read["traces"]:
+        if tr["x"] is None or tr["name"] == "Focused Cell" or len(tr["x"]) < 2:
+            continue
+        rows = [where.get((float(a), float(b))) for a, b in zip(tr["x"], tr["y"])]
+        lost = sum(1 for r in rows if r is None)
+        if lost:
+            out.append(f"large trace {tr['i']} {tr['name']!r}: {lost}/{len(rows)} points are at no cell's x/y (positions of other cells or stale)")
+            continue
+        if fc is None:
+            continue
+        kind, expect = fc
+        if kind == "cat":
+            bad = [r for r in rows if expect[r] is not None and expect[r] != tr["name"]]
+            if bad and tr["name"] in set(v for v in expect if v is not None):
+                out.append(f"large trace {tr['i']} {tr['name']!r}: {len(bad)}/{len(rows)} points belong to other categories")
+        else:
+            v = [float(expect[r]) for r in rows if expect[r] == expect[r]]
+            if v:
+                ranges.append((min(v), max(v), tr["i"]))
+    ranges.sort()
+    for (lo1, hi1, i1), (lo2, hi2, i2) in zip(ranges, ranges[1:]):
+        if lo2 < hi1 - 1e-6 and (config.get("color") or {}).get("log") is not True:
+            out.append(f"large colour steps overlap in value: trace {i1} [{lo1:.4g}, {hi1:.4g}] and trace {i2} [{lo2:.4g}, {hi2:.4g}]")
+            break
+    return out
+
+
+def check(read, config, gene, subset=None, truth=None):
     """The mismatches between the figure and the dataset: a list of short strings."""
     out = []
     if read is None:
         return ["no figure"]
-    fields = {a: field_values(config.get(a), gene) for a in ("x", "y", "z", "color")}
+    if read.get("large"):
+        return check_large(read, config, gene, truth)
+    truth = truth or FIXTURE
+    fields = {a: field_values(config.get(a), gene, truth) for a in ("x", "y", "z", "color")}
     if config.get("color") and config["color"].get("type") not in (None, "none") and fields["color"] is None:
         fields["color"] = None
     seen = 0
@@ -80,7 +158,7 @@ def check(read, config, gene, subset=None):
         cd = tr["cd"]
         if not cd:
             continue
-        idx = [cell_index(n) for n in cd]
+        idx = [truth.row_of(n) for n in cd]
         seen += len(idx)
         lengths = {k: len(tr[k]) for k in ("x", "y", "z", "color") if isinstance(tr.get(k), list)}
         off = {k: n for k, n in lengths.items() if n != len(cd)}
@@ -91,10 +169,10 @@ def check(read, config, gene, subset=None):
             f, vals = fields[ax], tr[ax]
             if f is None or vals is None:
                 continue
-            kind, truth = f
+            kind, expect = f
             if kind != "num":
                 continue
-            bad = [(n, v, truth[j]) for n, v, j in zip(cd, vals, idx) if not _close(v, float(truth[j]))]
+            bad = [(n, v, expect[j]) for n, v, j in zip(cd, vals, idx) if not _close(v, float(expect[j]))]
             if bad:
                 out.append(f"{ax} wrong for {len(bad)}/{len(idx)} points of trace {tr['i']} {tr['name']!r}, e.g. {bad[:3]}")
         f = fields["color"]
@@ -102,9 +180,9 @@ def check(read, config, gene, subset=None):
             out.append(f"no colour is drawn but trace {tr['i']} has per-point colour values (the colour became numbers with no scale)")
         if f is None:
             continue
-        kind, truth = f
+        kind, expect = f
         if kind == "num" and tr["color"] is not None:
-            tv = [float(truth[j]) for j in idx]
+            tv = [float(expect[j]) for j in idx]
             if (config.get("color") or {}).get("log"):
                 # log10(max(v, floor)): the colours follow the data's order (NaN where the scale has no value, e.g. an all-zero gene)
                 if not _monotone_ok(tr["color"], tv):
@@ -118,7 +196,7 @@ def check(read, config, gene, subset=None):
             name = tr["name"]
             if name in ("Not in table", "In table"):
                 continue
-            bad = [(n, truth[j]) for n, j in zip(cd, idx) if (truth[j] if truth[j] is not None else "NA") != name and truth[j] is not None]
+            bad = [(n, expect[j]) for n, j in zip(cd, idx) if (expect[j] if expect[j] is not None else "NA") != name and expect[j] is not None]
             if bad and tr["color"] is None:
                 out.append(f"category wrong for {len(bad)}/{len(idx)} points of trace {tr['i']} {name!r}, e.g. {bad[:3]}")
     # the regl scene's positions equal the trace's x and y (a stale GPU buffer)
