@@ -14,6 +14,7 @@
  * onto any store the user picks.
  */
 
+import { hw } from './host-words.js';
 export const MODES = ['full', 'current', 'add', 'choose'];
 
 /** The icons (Font Awesome) each mode wears, here so the help popover shows the same. */
@@ -71,19 +72,19 @@ export function describeStatus(status) {
     }
     if (status.found) {
         const moved = status.repointed && status.foundPath
-            ? ` ${named} is not on this server by that name; ${status.foundPath} has the same ` +
+            ? ` ${named} is not ${hw.onHere} by that name; ${status.foundPath} has the same ` +
               'cells and genes, and Load opens it.'
             : '';
         return { state: 'ok', text: '✓ available here',
-            title: `The set's dataset, ${named}, is on this server.${moved}` };
+            title: `The set's dataset, ${named}, is ${hw.onHere}.${moved}` };
     }
     let why;
     if (status.refused) {
-        why = `${named} is outside the data directory this server shares, so it cannot be opened here.`;
+        why = `${named} is outside ${hw.dataFolder}, so it cannot be opened here.`;
     } else if (status.failed) {
         why = `${named} could not be read: ${status.failed.error || 'unknown error'}.`;
     } else {
-        why = `${named} is not on this server, and no store in its data directory has the same cells and genes.`;
+        why = `${named} is not ${hw.onHere}, and no store in its data directory has the same cells and genes.`;
     }
     return { state: 'missing', text: 'not found here',
         title: `${why} Load uses the open dataset instead, or choose another.` };
@@ -141,7 +142,7 @@ export function loadChoices(status = {}) {
     } else {
         primary = { mode: 'choose', label: 'Choose dataset\u2026',
             title: 'Choose dataset: no dataset is open and the set\'s own is not here. ' +
-                   'Pick one on this server and the set loads onto it.' };
+                   `Pick one ${hw.onHere} and the set loads onto it.` };
     }
 
     const actions = [
@@ -156,7 +157,7 @@ export function loadChoices(status = {}) {
                  `${total === null ? 'panels' : plural(total, 'panel')} to the closed list.` },
         { mode: 'choose', icon: MODE_ICONS.choose, label: 'Choose dataset\u2026',
           visible: missing && primary.mode !== 'choose', enabled: true,
-          title: 'Choose dataset: pick any dataset on this server and load the set onto it, ' +
+          title: `Choose dataset: pick any dataset ${hw.onHere} and load the set onto it, ` +
                  'opening its panels.' }
     ];
     return { primary, actions };
@@ -179,8 +180,8 @@ function datasetChoices({ open, total, copy = null }) {
               title: 'Add panels closed: keep the dataset and the open panels; add the set\'s ' +
                      `${total === null ? 'panels' : plural(total, 'panel')} to the closed list.` },
             { mode: 'copy', icon: MODE_ICONS.copy, visible: true, enabled: true,
-              label: copy ? copy.label : 'Copy to this server',
-              title: copy ? copy.title : 'Copy to this server: save a copy here, where all users of this site can load it. The set in the dataset stays.' },
+              label: copy ? copy.label : `Copy to ${hw.here}`,
+              title: copy ? copy.title : hw.copyToHere },
             hidden('choose', 'Choose dataset\u2026')
         ]
     };
@@ -225,7 +226,7 @@ export function slotsFor(kind, texts) {
         ? { slot: 2, action: 'copy', icon: MODE_ICONS.copy, label: texts.copyLabel, tooltip: texts.copyTooltip }
         : { slot: 2, action: 'current', icon: MODE_ICONS.current, label: 'Load on the current dataset', tooltip: '' };
     const slot4 = kind === 'upload'
-        ? { slot: 4, action: 'save', icon: MODE_ICONS.save, label: 'Save on this server', tooltip: texts.saveUpload }
+        ? { slot: 4, action: 'save', icon: MODE_ICONS.save, label: `Save on ${hw.here}`, tooltip: texts.saveUpload }
         : { slot: 4, action: 'download', icon: MODE_ICONS.download, label: 'Download', tooltip: texts.downloadTooltip };
     let slot5 = empty(5);
     if (kind === 'server') slot5 = { slot: 5, action: 'delete', icon: MODE_ICONS.delete, label: 'Delete', tooltip: texts.deleteServer };

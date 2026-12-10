@@ -71,6 +71,7 @@ import { formatLabel } from './utils/dataset-browser-model.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
+import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
 import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
@@ -353,7 +354,7 @@ const App = (function() {
                 // shared server that can be a billion-cell one. A tab that had a dataset open names it
                 // in its address, so its reload does not come here. The desktop app reopens the dataset
                 // opened last (if the server says it may still be read), as a document app does.
-                const desktop = document.documentElement.hasAttribute('data-desktop');
+                const desktop = isDesktop();
                 const first = firstDatasetChoice(desktop ? await _recentLookup() : [], datasets);
                 if (first) await DatasetState.open(first, { source: 'default' });
             } else if (hasAutosave) {
@@ -668,7 +669,7 @@ const App = (function() {
         const parsed = parseLinkText(text);
         if (parsed.kind === 'invalid') return { ok: false, message: parsed.message };
         if (parsed.kind === 'panel-set') {
-            return { ok: true, panelSet: true, line: 'A panel set.', where: 'It opens in the Load Panel Set dialog, as an uploaded file does.' };
+            return { ok: true, panelSet: true, line: 'A panel set.', where: `It opens in the Load Panel Set dialog, as ${hw.uploadedFile} does.` };
         }
         let view = null;
         if (parsed.payload) {
@@ -698,8 +699,7 @@ const App = (function() {
         const located = await _locateForCard({ datasetPath: target, view });
         const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const name = title || (view && view.store && view.store.name) || storeName(target);
-        const desktop = document.documentElement.hasAttribute('data-desktop');
-        const here = desktop ? 'this computer' : 'this server';
+        const here = hw.here;
         // the one-line summary: the card says all of it; the notice of a link pasted outside a field has no card and says this
         const closed = linkPanels(view).filter(p => p.config._closed).length;
         const line = [name, `${tiles} open, ${closed} closed`, view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
@@ -742,7 +742,7 @@ const App = (function() {
         if (applied && applied.status === 'cancelled') return;
         PanelManager.updateSourcePanelSelection();
         PanelManager.ensureWelcomeFallback();
-        const where = document.documentElement.hasAttribute('data-desktop') ? 'on this computer' : 'on this server';
+        const where = hw.onHere;
         const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
         const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
         if (choice.notice) _showNotification(choice.notice.title, `${choice.notice.message}${extra}`, 'info');
@@ -854,7 +854,7 @@ const App = (function() {
     let _openLinkDialog = null;
     /** The dialog's "Ask before opening a link from the address bar": this browser's tick, where an address bar exists (not the desktop app). @private */
     const _linkConfirmSettings = {
-        get available() { return !document.documentElement.hasAttribute('data-desktop'); },
+        get available() { return !isDesktop(); },
         get: () => !linkConfirmTicked(window.localStorage),
         set: (ask) => setLinkConfirm(window.localStorage, ask)
     };
@@ -1335,7 +1335,7 @@ const App = (function() {
             ? `The store at ${missing} differs from the one this view was saved on. Its settings are kept.`
             : unavailable
                 ? `This view's dataset, ${missing}, is not available to you, or no longer exists. Its settings are kept.`
-                : `This view's dataset, ${missing}, is not on this server. Its settings are kept.`;
+                : `This view's dataset, ${missing}, is not ${hw.onHere}. Its settings are kept.`;
         if (layout) {
             PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
             await PanelManager.restoreLayout(layout, {
@@ -1344,12 +1344,12 @@ const App = (function() {
         }
         if (located.differs) return;
         const why = located.refused
-            ? `${located.refused.path} is outside the data directory this server shares, so it cannot be opened here.`
+            ? `${located.refused.path} is outside ${hw.dataFolder}, so it cannot be opened here.`
             : located.failed
                 ? `${located.failed.path} could not be read: ${located.failed.error}`
                 : unavailable
                     ? `${missing} is not available to you, or no longer exists.`
-                    : `${missing} is not on this server, and no store in its data directory matches it.`;
+                    : `${missing} is not ${hw.onHere}, and no store in its data directory matches it.`;
         // a file a killed program left marked "open for writing": the same notice and action as an open that fails (desktop app)
         if (located.failed && located.failed.reason === 'stale_write_flag') {
             const flagged = await _writeFlag.noticeFor({ data: { reason: 'stale_write_flag', error: located.failed.error } }, located.failed.path);
@@ -1491,7 +1491,7 @@ const App = (function() {
                     ? 'is where the view was saved'
                     : 'has the same name (this view records no fingerprint to check it by)';
             title = 'Opened on another path';
-            parts.push(`${located.repointed.from} is not on this server. Opened ${located.repointed.to}, which ${how}.`);
+            parts.push(`${located.repointed.from} is not ${hw.onHere}. Opened ${located.repointed.to}, which ${how}.`);
         }
         if (said && !said.strong) {
             title = title || said.title;
@@ -2293,13 +2293,13 @@ const App = (function() {
             const handle = { checked: false };
             const choice = await _askNotification('Close all panels?',
                 'Every open panel closes and is listed under Duplicate or Reopen Panel.\n\n' +
-                'Not affected: panel sets saved on the server, and your login.',
+                `Not affected: panel sets saved ${hw.onTheServer}, and your login.`,
                 [{ key: 'close', label: 'Close all', primary: true }, { key: 'cancel', label: 'Cancel' }],
                 { type: 'info', handle, checkbox: { id: 'close-all-clear-storage',
                     label: 'Also clear everything this site stored in this browser and reload as a first visit',
                     note: 'A fresh start for this browser only: it forgets the remembered layout and settings, ' +
                         'then reloads. Nothing is deleted. Saved panel sets (yours and other users\'), ' +
-                        'datasets and files on the server are not touched. Safe to use for a full refresh.' } });
+                        `datasets and files ${hw.onTheServer} are not touched. Safe to use for a full refresh.` } });
             if (choice !== 'close') return;
 
             if (handle.checked) {
@@ -2759,7 +2759,7 @@ const App = (function() {
             get nativeKinds() {
                 return window.api && window.api.platform === 'darwin' ? [undefined] : ['h5ad', 'zarr'];
             },
-            isDesktop: document.documentElement.hasAttribute('data-desktop'),
+            isDesktop: isDesktop(),
             get localMode() { return Config.SERVER_CONFIG.local_mode === true || Config.SERVER_CONFIG.single_user === true; },
             copy: async (text) => { if (!await copyText(text)) throw new Error('copy not allowed'); },
             shortcut: { open: _isMac() ? '\u2318O' : 'Ctrl+O', path: '/' }
@@ -3713,7 +3713,7 @@ const App = (function() {
         const me = await _authMe();
         const current = DataManager.getCurrentDataset();
         setPlaceFacts({
-            desktop: document.documentElement.hasAttribute('data-desktop') || !!(Config.SERVER_CONFIG && Config.SERVER_CONFIG.electron_mode),
+            desktop: isDesktop() || !!(Config.SERVER_CONFIG && Config.SERVER_CONFIG.electron_mode),
             login: !!(me && me.auth_enabled), restricted: !!(me && me.restricted),
             persistent: persistentConvenience(Config.SERVER_CONFIG),
             username: me && me.auth_enabled ? me.username || '' : '',
@@ -4662,7 +4662,7 @@ const App = (function() {
     
     /** The F1 help (app/shortcut-help.js); built when first asked for, so it reads the paste rules in force then. @private */
     const _shortcutHelp = createShortcutHelp({
-        config: Config, desktop: () => document.documentElement.hasAttribute('data-desktop'),
+        config: Config, desktop: () => isDesktop(),
         pasteSettings: () => pasteSettings((key, fallback) => Policy.get(key, fallback)),
         cellName: () => DataManager.cellNameAt(0),
         onPolicyChange: (cb) => Policy.onChange(cb)
@@ -4939,7 +4939,7 @@ const App = (function() {
             }
             
             // Refresh the dataset (the desktop app only: in a browser Ctrl+R reloads the page)
-            if (document.documentElement.hasAttribute('data-desktop') && matchesShortcut(e, shortcuts.REFRESH_DATASETS)) {
+            if (isDesktop() && matchesShortcut(e, shortcuts.REFRESH_DATASETS)) {
                 e.preventDefault();
                 const refreshDatasetBtn = document.getElementById('refresh-dataset');
                 if (refreshDatasetBtn) {
@@ -5063,6 +5063,7 @@ const App = (function() {
 
 // Initialize the application when DOM is ready and all scripts are loaded
 document.addEventListener('DOMContentLoaded', async () => {
+    applyHostWords();       // the static headings of index.html read right for this host (utils/host-words.js)
     // The plots measure their text when they are drawn: the bundled font (static/css/fonts.css) is loaded first, so a plot drawn at
     // once and one drawn from a link a moment later have the same layout (a local file of 45 KB; one that fails to load is the fallback's)
     await fontsReady();

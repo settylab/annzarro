@@ -15,6 +15,7 @@
  * The desktop app (<html data-desktop>) also shows its privacy statement.
  */
 import { Config } from '../config.js';
+import { isDesktop } from './host-words.js';
 import { appVersion } from './store-identity.js';
 
 /**
@@ -71,7 +72,7 @@ export function initAboutDialog(doc = document) {
         site.textContent = text.site ? `This is ${text.site}, a site running AnnZarro.` : '';
         // The desktop app says what it sends where
         const privacy = doc.getElementById('about-desktop-privacy');
-        if (privacy) privacy.hidden = !doc.documentElement.hasAttribute('data-desktop');
+        if (privacy) privacy.hidden = !isDesktop(doc);
         return text.version;
     };
     // Fill it now and once the server's config has arrived, not only on

@@ -18,6 +18,7 @@
  * The statistics, the aggregation button and the grading are the group statistic's (utils/group-stat-model.js). The structure
  * of the provider follows utils/group-stat-source.js.
  */
+import { hw } from './host-words.js';
 import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
 import { describeSource, paintProgress, sentenceOf, coverageKindOf } from './source-notices.js';
@@ -122,7 +123,7 @@ const VOCAB = Object.freeze({
     thing: 'cell table', source: 'cell table', result: 'table statistic', Computing: 'Computing', progressUnit: 'values',
     found: 'cells', act: { to: 'read', ing: 'reading' },
     tags: { computing: 'Table statistic…', refused: 'Table statistic refused', failed: 'Table statistic failed' },
-    off: 'Cell Table is turned off on this server.',
+    off: `Cell Table is turned off${hw.offSuffix}.`,
     states: {
         unset(snap, f) {
             return f.out('unset', 'notice', 'No table', 'No cell table is chosen.', '', [f.choose]);

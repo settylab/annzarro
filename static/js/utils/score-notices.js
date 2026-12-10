@@ -1,3 +1,4 @@
+import { hw } from './host-words.js';
 import { methodShort as methodLabel } from './signature-options.js';
 import { describeSource } from './source-notices.js';
 import { VOCABULARY as WORDS } from './vocabulary.js';
@@ -16,8 +17,8 @@ const TAGS = { cycle: 'Circular tables' };
 const SCORING = { found: 'genes', act: { to: 'score', ing: 'scoring' }, waitingNote: WORDS.progress.keepWorking };
 
 const VOCABULARY = {
-    signature: { thing: 'signature', source: 'source', result: 'score', Computing: 'Computing', progressUnit: 'genes', tags: TAGS, cycleKind: 'table', off: 'Gene signatures are turned off on this server.', ...SCORING },
-    table: { thing: 'table', source: 'source', result: 'score', Computing: 'Computing', progressUnit: 'genes', tags: TAGS, cycleKind: 'table', off: 'Gene tables are turned off on this server.', ...SCORING }
+    signature: { thing: 'signature', source: 'source', result: 'score', Computing: 'Computing', progressUnit: 'genes', tags: TAGS, cycleKind: 'table', off: `Gene signatures are turned off${hw.offSuffix}.`, ...SCORING },
+    table: { thing: 'table', source: 'source', result: 'score', Computing: 'Computing', progressUnit: 'genes', tags: TAGS, cycleKind: 'table', off: `Gene tables are turned off${hw.offSuffix}.`, ...SCORING }
 };
 
 /** The states only a gene score has: layers, down genes, no genes. Each returns undefined to leave the state generic. */

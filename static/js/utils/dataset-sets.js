@@ -11,6 +11,7 @@
  * Nothing is cached: every call asks the server, and a save, delete or default change is followed by a new listing
  * (the callers do that), so a set that was overwritten is never served from a held copy.
  */
+import { hw } from './host-words.js';
 import { appUrl } from './app-url.js';
 import { csrfFetch } from './csrf.js';
 import { panelSetToView } from './deeplink.js';
@@ -45,7 +46,7 @@ async function answer(response) {
     return {
         ok: false, status: response.status, body,
         reason: (body && body.reason) || 'error',
-        message: (body && (body.error || body.message)) || `The server answered ${response.status}.`,
+        message: (body && (body.error || body.message)) || `${hw.Actor} answered ${response.status}.`,
         confirm: (body && body.confirm) || null
     };
 }
@@ -86,7 +87,7 @@ export function createDatasetSetsClient({ fetchImpl = globalThis.fetch, writeFet
 
 function failure(error) {
     if (isAbort(error)) return { ok: false, status: 0, reason: 'aborted', message: '', confirm: null, body: null };
-    return { ok: false, status: 0, reason: 'network', message: 'The server could not be reached.', confirm: null, body: null };
+    return { ok: false, status: 0, reason: 'network', message: hw.unreachable, confirm: null, body: null };
 }
 
 /**
@@ -181,7 +182,7 @@ export async function copyDatasetSet(set, name, { datasetPath, sessionManager, p
         sessionManager.invalidatePanelSets();
         if (response.ok) return { status: 'success', message: `Copied "${name}"` };
         const said = await readJson(response, { fallback: null });
-        return { status: 'error', message: (said && said.error) || `The server answered ${response.status}.` };
+        return { status: 'error', message: (said && said.error) || `${hw.Actor} answered ${response.status}.` };
     } catch (error) {
         return { status: 'error', message: error.message };
     }

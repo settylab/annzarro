@@ -4,6 +4,7 @@
  * which, and how long one stays.
  */
 
+import { hw } from './host-words.js';
 /** Least to most severe. */
 export const SEVERITY = Object.freeze({ success: 0, info: 1, warning: 2, error: 3 });
 
@@ -95,7 +96,7 @@ export function focusOutsideSubsetNotice(cell) {
     return {
         title: 'Focused cell not in the subset',
         message: `${cell} is not among the cells shown, so it is not focused. `
-            + 'This server cannot read a cell outside the subset.'
+            + hw.cannotReadSubset
     };
 }
 

@@ -17,6 +17,7 @@
  * (Open is then a try: enabled, not primary, not focused) and the cells it would show. Only what the card does not say (where the dataset is) stays as text. Everything the page says is written with `textContent`.
  */
 
+import { hw } from './host-words.js';
 const fmt = (n) => Number(n).toLocaleString('en-US');
 
 /** @param {{preview: Function, open: Function, loadPanelSet: Function, settings?: Object}} deps */
@@ -47,7 +48,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
                   <label class="form-label small" for="open-link-field">Paste a link, or a panel set's text</label>
                   <textarea id="open-link-field" class="form-control form-control-sm" rows="3" spellcheck="false" autocomplete="off"
                     placeholder="https://…/?dataset_path=…#view=…"></textarea>
-                  <div class="form-text">A link from any AnnZarro server or app. Only its dataset and view are used; it opens here.</div>
+                  <div class="form-text">${hw.linkFrom} Only its dataset and view are used; it opens here.</div>
                 </div>
                 <div id="open-link-preview" class="open-link-preview small mt-2" role="status" aria-live="polite"></div>
                 <div id="open-link-card" class="open-link-card session-card" hidden></div>

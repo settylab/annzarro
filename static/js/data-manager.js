@@ -2,6 +2,7 @@
  * Data Manager module for AnnZarro
  * Handles loading and processing data from the backend API
  */
+import { hw } from './utils/host-words.js';
 import { Config } from './config.js';
 import { subsetParam } from './utils/subset.js';
 import { columnsParam } from './utils/column-param.js';
@@ -15,7 +16,6 @@ import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSO
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
 import { RemoteNames } from './utils/remote-names.js';
 import { prewarmWhenCurrent } from './utils/prewarm-delay.js';
-
 // A /cells body above this size is read as a stream into PackedNames
 // (ArrayBuffers) instead of one JSON string and an array of JS strings: about
 // 12M cells with 19-character names. Above about 24M such cells the JSON text
@@ -382,7 +382,7 @@ const DataManager = (function() {
             for (let poll = 0; ; poll++) {
                 const response = await csrfFetch(`${Config.API.DATA_REFRESH}?${new URLSearchParams(params)}`,
                     { method: 'POST' });
-                if (!response.ok) throw new Error(`Server responded with status: ${response.status}`);
+                if (!response.ok) throw new Error(`${hw.respondedWith} ${response.status}`);
                 const result = await response.json();
                 if (result.status !== 'scheduled' || poll >= maxPolls) return result;
                 if (poll === 0 && result.message && onScheduled) onScheduled(result);
@@ -429,7 +429,7 @@ const DataManager = (function() {
                 return { status: 'forbidden', reason: 'admin_only' };
             }
             if (!response.ok) {
-                throw new Error(`Server responded with status: ${response.status}`);
+                throw new Error(`${hw.respondedWith} ${response.status}`);
             }
             
             const data = await response.json();
@@ -1165,7 +1165,7 @@ const DataManager = (function() {
         if (params.dataset_rows === undefined || !data || !Array.isArray(data.data)) return;
         const n = rowsOf(data.data);
         if (n !== 1) {
-            throw new Error(`The server answered ${n} rows for one cell outside the subset; `
+            throw new Error(`${hw.Actor} answered ${n} rows for one cell outside the subset; `
                 + 'it does not read cells by dataset row');
         }
     }
@@ -1336,7 +1336,7 @@ const DataManager = (function() {
     }
 
     function _truncated(got, expected) {
-        const err = new Error(`The cell names reply holds ${got} names, not the ${expected} the server said (it was cut short)`);
+        const err = new Error(`The cell names reply holds ${got} names, not the ${expected} ${hw.actor} said (it was cut short)`);
         err.truncated = true;
         return err;
     }
@@ -1891,7 +1891,7 @@ const DataManager = (function() {
         const body = await _fetchWithCache(`${Config.API.OBSP}/${obspKey}`, params, signal);
         if (!body || body.format !== 'sparse' || !Array.isArray(body.columns) || !Array.isArray(body.data)
             || body.columns.length !== body.data.length) {
-            throw new Error(`The server did not send obsp.${obspKey} as a sparse row: update it, or turn on a subset`);
+            throw new Error(`${hw.Actor} did not send obsp.${obspKey} as a sparse row: update it, or turn on a subset`);
         }
         return body;
     }

@@ -9,6 +9,7 @@
  * It takes the panel's api as `ctx.panel` and imports nothing from the panel, so the two can load in
  * either order.
  */
+import { hw } from '../utils/host-words.js';
 import { mountGenePaste } from '../utils/gene-paste-preview.js';
 
 const ID = 'paste-upload';
@@ -54,7 +55,7 @@ function openPaste(panel) {
 export function pasteSource({ panel }) {
     return [{
         id: ID,
-        label: 'Paste or upload',
+        label: hw.pasteOrUpload,
         shortLabel: 'Paste',
         inline: true,
         run: () => { openPaste(panel); },
