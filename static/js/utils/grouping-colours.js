@@ -249,3 +249,16 @@ export function tableLevelColour(config, table, a, i, grey) {
     const colour = found.map.get(axis.levels[i]);
     return colour ? asHex(colour) : grey;
 }
+
+/** The reply indexes of the groups drawn, ascending, out of `count` groups: a legend lists the groups drawn only (a group that is off, unticked or empty is not). */
+export function drawnIndexes(count, groupOrder) {
+    const drawn = new Set(groupOrder);
+    return Array.from({ length: count }, (_, g) => g).filter((g) => drawn.has(g));
+}
+
+/** The ids of a strip's `levels` (factor `i` of the grouping) that some drawn group has, in the levels' order and so with the colours they have. */
+export function levelsDrawn(reply, groupOrder, i, levels) {
+    const present = new Set();
+    for (const g of groupOrder) { const key = reply.groups[g] && reply.groups[g].key; if (key && key[i] !== undefined) present.add(key[i]); }
+    return levels.filter((id) => present.has(id));
+}
