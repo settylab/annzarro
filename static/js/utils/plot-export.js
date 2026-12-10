@@ -59,7 +59,7 @@ export function copyObjects(value) {
 }
 
 /** A layout copy safe to draw elsewhere: objects new, small arrays (annotations, ranges) copied too. */
-function copyLayout(layout) {
+export function copyLayout(layout) {
     const out = copyObjects(layout || {});
     for (const [k, v] of Object.entries(out)) {
         if (Array.isArray(v)) out[k] = v.map(copyObjects);
@@ -108,9 +108,11 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // a 3D plot: the camera on screen, which Plotly may not have recorded
         // in gd.layout yet (scene-camera.js)
         syncSceneCamera(gd);
-        const data = (gd.data || []).map(copyObjects);
+        // the first draw of the panel's saved view (gd.__azExportFigure), else the live graph's data and layout as they are
+        const figure = typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure() : { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
+        const data = figure.data;
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
-        const layout = { ...(clear ? transparentLayout(copyLayout(gd.layout)) : opaquePaper(copyLayout(gd.layout), themeBackground())), width, height };
+        const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
         await P.newPlot(clone, data, layout, config);
         await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style

@@ -24,7 +24,7 @@ import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-u
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
-import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, syncBounds, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
+import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, syncBounds, viewportFitsAxes, orientRange, isFlipped, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { isDrawn, axisLengths, fitExtents, noteExtent, noteFocusPoint, extentsOf } from './axis-fit.js';
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
@@ -1333,7 +1333,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
 
 
 /**
- * After a highlight trace is added, put back only the VIEW (zoom, camera)
+ * After a highlight trace is added, put back only the VIEW (zoom, camera: the SAVED rectangle, not the tile's Equal-aspect widening of it)
  * and the axis titles. Re-sending the whole layout snapshot taken before the
  * add undid any layout change made meanwhile, e.g. the legend moved off the
  * colour bar.
@@ -1344,7 +1344,7 @@ function restoreView(plotContainer, currentLayout, settings, xTitle, yTitle) {
   for (const axis of ['xaxis', 'yaxis']) {
     const ax = currentLayout[axis];
     if (!ax) continue;
-    if (Array.isArray(ax.range)) restore[`${axis}.range`] = ax.range;
+    if (Array.isArray(ax.range)) restore[`${axis}.range`] = !settings.z && viewportFitsAxes(settings) && settings.viewport2D[axis === 'xaxis' ? 'xrange' : 'yrange'] ? orientRange(settings.viewport2D[axis === 'xaxis' ? 'xrange' : 'yrange'], isFlipped(settings, axis[0])) : ax.range;
     if (ax.autorange !== undefined) restore[`${axis}.autorange`] = ax.autorange;
     if (ax.title) restore[`${axis}.title.text`] = settings.showAxisTitles ? (axis === 'xaxis' ? xTitle : yTitle) : "";
   }
