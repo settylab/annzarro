@@ -71,7 +71,7 @@ def test_the_fourth_place_appears_with_the_file_and_has_no_buttons_of_its_own(se
         page.locator("#place-file #upload-card .load-actions").wait_for(timeout=30000)
         assert page.locator("#place-file .place-name").text_content() == "From a file or a link"
         assert page.locator("#place-file #toggle-upload-btn, #place-file #paste-link-btn").count() == 0
-        assert page.locator("#place-server .session-card").first.is_visible()
+        page.locator("#place-server .session-card").first.wait_for(state="visible", timeout=30000)     # the lists stay
     finally:
         page.ctx.close()
 
