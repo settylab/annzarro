@@ -102,13 +102,13 @@ the layouts that make AnnZarro slow, with a fix for each ({doc}`../data/chunking
 ```{eval-rst}
 .. autofunction:: annzarro.read_recipe
 .. autoexception:: annzarro.ExportError
-.. autofunction:: annzarro.export.export_panels
-.. autofunction:: annzarro.export.list_panel_sets
-.. autofunction:: annzarro.export.list_panels
-.. autofunction:: annzarro.export.find_browser
-.. autoclass:: annzarro.export.ExportResult
-   :members: ok, as_dict
-.. autoexception:: annzarro.export.InputError
-.. autoexception:: annzarro.export.NoBrowserError
-.. autoexception:: annzarro.export.ExportTimeout
+.. autofunction:: annzarro.export_panels
+.. autofunction:: annzarro.list_panel_sets
+.. autofunction:: annzarro.list_panels
+.. autofunction:: annzarro.find_browser
+.. autoclass:: annzarro.ExportResult
+   :members: as_dict
+.. autoexception:: annzarro.InputError
+.. autoexception:: annzarro.NoBrowserError
+.. autoexception:: annzarro.ExportTimeout
 ```

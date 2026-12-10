@@ -220,9 +220,11 @@ class ExportResult:
 
     @property
     def ok(self) -> bool:
+        """True when no selected panel failed."""
         return not self.failed
 
     def as_dict(self) -> Dict[str, Any]:
+        """The result as plain data: what ``--json`` prints."""
         from annzarro import __version__
         return {"annzarro": __version__, "browser": self.browser, "dataset": self.dataset, "panel_set": self.panel_set,
                 "written": [dict(vars(w)) for w in self.written], "skipped": self.skipped, "failed": self.failed}
@@ -232,6 +234,12 @@ class ExportResult:
 
 def find_browser(browser: Optional[str] = None) -> Optional["browsers.BrowserInfo"]:
     """The browser an export would use (see :mod:`annzarro.headless.browsers`), or None; nothing is launched.
+
+    Args:
+        browser: ``--browser PATH``; default is ``ANNZARRO_BROWSER``, then what is installed.
+
+    Returns:
+        BrowserInfo: ``path``, ``source`` and ``name``; or None when no browser is found.
 
     Raises:
         NoBrowserError: ``browser`` or ``ANNZARRO_BROWSER`` names something that cannot be run.
@@ -243,7 +251,17 @@ def find_browser(browser: Optional[str] = None) -> Optional["browsers.BrowserInf
 
 
 def list_panel_sets(dataset: Union[str, os.PathLike]) -> List[Dict[str, Any]]:
-    """The panel sets stored in ``dataset``: ``key``, ``name``, ``default``, ``open``, ``total`` (and ``problem``)."""
+    """The panel sets stored in ``dataset``, without a browser.
+
+    Args:
+        dataset: A ``.zarr`` directory or ``.h5ad`` file.
+
+    Returns:
+        list: One dict per set: ``key``, ``name``, ``default``, ``open``, ``total`` (and ``problem``, ``message``).
+
+    Raises:
+        InputError: ``dataset`` is not a dataset AnnZarro can read.
+    """
     from annzarro.headless.sources import list_panel_sets as _list
     return _list(os.fspath(dataset))
 
