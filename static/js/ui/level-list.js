@@ -28,9 +28,11 @@
  * @param {HTMLElement[]} [o.extra]
  * @param {{fixed: boolean, unticked: number, onMode: (fixed: boolean) => void}} [o.mode] - the choice's mode (Amendment 3b/3c): `fixed` is Start unticked,
  *   `unticked` the present levels not ticked; given, the list ends with the New levels control and a fixed list pins its line above the list
+ * @param {{rows: Object[], onForget: (row: Object) => void, onForgetAll: (rows: Object[]) => void}} [o.absent] - the remembered levels the dataset lacks
+ *   (`levelAbsentBlock`): given and not empty, the block "Not in this dataset" follows the list
  * @returns {HTMLElement[]} the search field, the list, the "showing n of m" line, the extra rows and the buttons, in that order
  */
-export function levelList({ el, prefix, label, shown, rows, searchable, long, search, onSearch, empties, words, onTick, onOpenGrouping, actions, extra = [], mode = null }) {
+export function levelList({ el, prefix, label, shown, rows, searchable, long, search, onSearch, empties, words, onTick, onOpenGrouping, actions, extra = [], mode = null, absent = null }) {
     const p = (name) => `${prefix}-${name}`;
     let offHeading = false;
     const list = el('ul', { class: p('levels__list'), role: 'list', aria: { label } }, shown.rows.flatMap((r) => {
@@ -64,6 +66,7 @@ export function levelList({ el, prefix, label, shown, rows, searchable, long, se
         ...(mode && mode.fixed ? [pinnedLine(el, p, mode)] : []),
         list,
         ...(more ? [more] : []),
+        ...(absent && absent.rows.length ? [levelAbsentBlock({ el, prefix, ...absent })] : []),
         ...extra,
         el('div', { class: `${p('levels__actions')} az-pop-buttons` },
             el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => actions.tickAll() } }, 'Tick all'),
@@ -110,4 +113,56 @@ function modeControl(el, p, mode) {
     group.append(...buttons);
     return el('div', { class: p('levels__new') }, el('span', { class: p('levels__new-label'), text: MODE_WORDS.label }), group,
         el('small', { class: `${p('levels__mode-help')} az-pop-help`, text: mode.fixed ? MODE_WORDS.helpUnticked : MODE_WORDS.helpTicked }));
+}
+
+/** The pinned line of a fixed list ("Fixed list: new levels start unticked"), for a surface that draws its own list (the factor editor). */
+export function levelPinnedLine({ el, prefix, mode }) {
+    return pinnedLine(el, (name) => `${prefix}-${name}`, mode);
+}
+
+/** The New levels control, for a surface that draws its own list. */
+export function levelModeControl({ el, prefix, mode }) {
+    return modeControl(el, (name) => `${prefix}-${name}`, mode);
+}
+
+/** The words of the block of remembered levels the dataset lacks, the same on every surface. */
+// export-unused-ok: the Node test (level-list.test.mjs) reads the wording
+export const ABSENT_WORDS = Object.freeze({
+    heading: (n) => `Not in this dataset (${n})`,
+    forgetAll: 'Forget all',
+    forgetAllTitle: 'Remove them all from this list, with their names and colors. If one returns it starts as any new level.',
+    disabledTitle: 'Not in this dataset. It keeps its tick if it returns.',
+    state: (ticked) => (ticked ? 'ticked, not in this dataset' : 'unticked, not in this dataset'),
+    forget: (name) => `Forget ${name}`,
+    forgetTitle: "Remove it from this list, with its name and color. If it returns it starts as any new level.",
+    collapseAbove: 10
+});
+
+/**
+ * "Not in this dataset (n)": the levels the list remembers that the data lacks (Amendment 3, F4 and H6), after the list. Rows are greyed, show the
+ * stored name (with "was:" the default), the state they keep as a disabled box and in words, and no count; the x button of each is Forget <name>,
+ * and Forget all in the heading (from 2 rows) does the same for every row. Above 10 rows the block is a collapsed details.
+ * @param {{el: Function, prefix: string, rows: Array<{id: string, label: string, was: (string|null), ticked: boolean}>,
+ *   onForget: (row: Object) => void, onForgetAll: (rows: Object[]) => void}} o
+ */
+export function levelAbsentBlock({ el, prefix, rows, onForget, onForgetAll }) {
+    const p = (name) => `${prefix}-${name}`;
+    const W = ABSENT_WORDS;
+    const items = rows.map((r) => {
+        const box = el('input', { type: 'checkbox', checked: r.ticked, disabled: true, aria: { label: r.label, disabled: 'true' }, title: W.disabledTitle });
+        return el('li', { class: `${p('level')} ${p('level--absent')}`, data: { id: r.id, absent: 'true' } },
+            el('label', { class: p('level__tick') }, box, el('span', { class: p('level__label'), text: r.label, title: r.was ? `Was: ${r.was}` : undefined })),
+            el('span', { class: p('level__state'), text: W.state(r.ticked) }),
+            el('button', { type: 'button', class: `btn btn-sm btn-link ${p('level__forget')}`, title: W.forgetTitle, aria: { label: W.forget(r.label) },
+                data: { action: 'forget', id: r.id }, on: { click: () => onForget(r) } }, '\u00d7'));
+    });
+    const head = el('div', { class: p('levels__absent-head') },
+        el('span', { class: p('levels__absent-title'), text: W.heading(rows.length) }),
+        ...(rows.length >= 2 ? [el('button', { type: 'button', class: `btn btn-sm btn-link ${p('levels__forget-all')}`, title: W.forgetAllTitle,
+            data: { action: 'forget-all' }, on: { click: () => onForgetAll(rows) } }, W.forgetAll)] : []));
+    const list = el('ul', { class: p('levels__absent-list'), role: 'list', aria: { label: W.heading(rows.length) } }, items);
+    if (rows.length > W.collapseAbove) {
+        return el('details', { class: p('levels__absent'), data: { section: 'absent' } }, el('summary', {}, head), list);
+    }
+    return el('div', { class: p('levels__absent'), data: { section: 'absent' } }, head, list);
 }
