@@ -13,7 +13,22 @@
  */
 
 /** The states a panel ends in. 'ready' draws; the others come with the text the panel shows. */
-export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'nodata']); // export-unused-ok: the vocabulary annzarro/export.py reads
+export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'cancelled', 'nodata']); // export-unused-ok: the vocabulary annzarro/export.py reads
+
+/** What a notice's kind (a source's state, or a placeholder's kind) means: work that is queued or under way, which is waited for. */
+const WORKING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'held', 'drawing']);
+const ENDS = Object.freeze({ failed: 'error', error: 'error', ask: 'question', refused: 'refused', stopped: 'refused', warning: 'refused', cancelled: 'cancelled' });
+
+/**
+ * What a panel's notice (the placeholder where its graph would be) comes to, by its kind and never by its words.
+ * @param {string} kind - the source's state (`computing`, `refused`, `cancelled`...) or the placeholder's kind (`error`, `warning`...)
+ * @returns {null|string} null while the work goes on (wait for it); else the panel's final state: 'error', 'question', 'refused',
+ *   'cancelled', or 'nodata' for a state that stays and is not one of those (no layer, no genes, off...)
+ */
+export function noticeEnd(kind) {
+    if (WORKING.includes(kind)) return null;
+    return ENDS[kind] || 'nodata';
+}
 
 /**
  * Whether the figures of the panels in `facts.panels` are final.

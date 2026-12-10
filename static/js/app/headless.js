@@ -23,7 +23,7 @@ import { probeStore } from '../utils/store-identity.js';
 import { exportOptions } from '../panels/plot-utilities/plot-options.js';
 import { exportImageData } from '../utils/plot-export.js';
 import { panelImage } from '../utils/panel-image.js';
-import { settled as settleFigures, settledVerdict } from '../utils/headless-ready.js';
+import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
 import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
@@ -56,20 +56,20 @@ function questions() {
 const sentence = (q) => [q.title, q.message].filter(Boolean).join(': ');
 
 /**
- * A panel that shows a placeholder instead of a graph. A placeholder that stays says why (a refusal with Try anyway, an error, a
- * warning): `{state, message}`. A notice placeholder is work in progress ("Counting 200 cells…", "Computes when this plot is on
- * screen."): `{pending: message}`, and the panel is waited for.
+ * A panel that shows a placeholder instead of a graph: `{state, message}` when it stays (utils/headless-ready.js noticeEnd, by the
+ * notice's kind: a source's state on the placeholder or its notice card, else the placeholder's own `data-kind`), or `{pending}` while
+ * work that will draw it is queued or under way ("Counting 200 cells…").
  */
 function placeholderOf(tile) {
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return null;
-    const lines = [...el.querySelectorAll('li')].map(text).filter(Boolean);
+    const card = el.closest('.filter-notice');
+    const kind = el.dataset.scoreState || (card && card.dataset.state) || el.dataset.kind || '';
+    const lines = [...el.querySelectorAll('li, .filter-notice__text')].map(text).filter(Boolean);
     const message = [text(el.querySelector('.coverage-placeholder__headline')), ...lines].filter(Boolean).join(' ');
-    const asks = !!el.querySelector('[data-ps-action="try-anyway"]');
-    if (asks) return { state: 'refused', message };
-    if (el.classList.contains('coverage-placeholder--error')) return { state: 'error', message };
-    if (el.classList.contains('coverage-placeholder--warning')) return { state: 'nodata', message };
-    return { pending: message };
+    if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };
+    const state = noticeEnd(kind);
+    return state === null ? { pending: message } : { state, message };
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */

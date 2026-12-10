@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { settledVerdict, settled } = await import('../../../static/js/utils/headless-ready.js');
+const { settledVerdict, settled, noticeEnd } = await import('../../../static/js/utils/headless-ready.js');
 const { onSettleChange, notifySettle } = await import('../../../static/js/utils/settle-bus.js');
 const { beginLoad, endLoad, loadsInFlight } = await import('../../../static/js/utils/load-scope.js');
 const { debounced, restyleDone } = await import('../../../static/js/utils/view-point-style.js');
@@ -179,4 +179,18 @@ test('settled() rejects with what it was waiting for when its deadline passes', 
     timeUp();
     await assert.rejects(run, (e) => e.late === true && e.waiting.some((w) => w.panel === 'a') && e.waiting.some((w) => /load/.test(w.why)));
     assert.equal(h.listeners(), 0);
+});
+
+test('a notice is work to wait for or an end, by its kind', () => {
+    for (const kind of ['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'held', 'drawing']) {
+        assert.equal(noticeEnd(kind), null, kind);
+    }
+    assert.equal(noticeEnd('cancelled'), 'cancelled');
+    assert.equal(noticeEnd('failed'), 'error');
+    assert.equal(noticeEnd('error'), 'error');
+    assert.equal(noticeEnd('ask'), 'question');
+    assert.equal(noticeEnd('refused'), 'refused');
+    assert.equal(noticeEnd('stopped'), 'refused');
+    assert.equal(noticeEnd('nolayer'), 'nodata');
+    assert.equal(noticeEnd(''), 'nodata');
 });
