@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -217,13 +218,30 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def _private_dir(path: Path) -> Path:
+    """Create ``path`` (and parents) so that only this user can enter it; refuse one that is not ours."""
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "posix":
+        info = os.lstat(path)
+        if path.is_symlink() or info.st_uid != os.getuid():
+            raise ExportError(f"{path} is not a directory of yours; remove it or set ANNZARRO_HOME elsewhere.")
+        if info.st_mode & 0o077:
+            os.chmod(path, 0o700)
+    return path
+
+
 def _serving_dir(store: Path) -> Path:
     """A data directory holding only a link to the store, at a path that is
-    the same on every run for this store (the recipe records the path)."""
+    the same on every run for this store (the recipe records the path).
+
+    It lives under the user's own cache directory (``<state dir>/cache/export``, mode 0700), not in the shared
+    temporary directory, where another user could have made the directory first.
+    """
+    from annzarro.utils import paths
+
     real = store.resolve()
     key = hashlib.sha1(str(real).encode("utf-8")).hexdigest()[:12]
-    base = Path(tempfile.gettempdir()) / "annzarro-export" / key
-    base.mkdir(parents=True, exist_ok=True)
+    base = _private_dir(paths.cache_dir() / "export" / key)
     link = base / store.name
     if link.is_symlink() and Path(os.readlink(link)) != real:
         link.unlink()
@@ -237,44 +255,78 @@ def _serving_dir(store: Path) -> Path:
 
 
 class LocalServer:
-    """``annzarro start`` on a free port, in its own state directory."""
+    """``annzarro start`` on a free port, in its own state directory.
+
+    The server answers only requests that carry this run's ``token`` (``X-AnnZarro-Token``, see
+    ``server/request_token.py``), so no other process on the machine can read the store through the port. Its
+    answers carry an instance id, and only an answer with this run's id counts as "up": a port taken between
+    choosing it and binding it is noticed, and another is tried.
+    """
+
+    START_TRIES = 3
 
     def __init__(self, data_dir: Path, verbose: bool = False):
         self.data_dir = data_dir
+        self.verbose = verbose
         self.home = Path(tempfile.mkdtemp(prefix="annzarro-export-home-"))
+        self.token = secrets.token_urlsafe(32)
+        self.instance = secrets.token_hex(16)
+        self.port = 0
+        self.root = ""
+        self.proc: Optional[subprocess.Popen] = None
+
+    def _spawn(self) -> None:
         self.port = _free_port()
         self.root = f"http://127.0.0.1:{self.port}"
-        env = dict(os.environ, ANNZARRO_HOME=str(self.home), ANNZARRO_HEADLESS="1")
-        out = None if verbose else subprocess.DEVNULL
+        env = dict(os.environ, ANNZARRO_HOME=str(self.home), ANNZARRO_HEADLESS="1",
+                   ANNZARRO_REQUIRE_TOKEN=self.token, ANNZARRO_INSTANCE_ID=self.instance)
+        out = None if self.verbose else subprocess.DEVNULL
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(self.port),
-             "--data-dir", str(data_dir), "--no-browser", "--auth-disabled"],
+             "--data-dir", str(self.data_dir), "--no-browser", "--auth-disabled"],
             env=env, stdout=out, stderr=subprocess.STDOUT if out is not None else None)
+
+    def _ours(self) -> bool:
+        """Does the port answer as this run's server?"""
+        request = urllib.request.Request(self.root + "/api/v1/config", headers={"X-AnnZarro-Token": self.token})
+        try:
+            with urllib.request.urlopen(request, timeout=1) as response:
+                return response.headers.get("X-AnnZarro-Instance") == self.instance
+        except OSError:
+            return False
 
     def __enter__(self):
         deadline = time.time() + 60
-        while time.time() < deadline:
-            if self.proc.poll() is not None:
-                raise ExportError("The local AnnZarro server did not start (rerun with --verbose to see why).")
-            try:
-                urllib.request.urlopen(self.root + "/api/v1/config", timeout=1)
-                return self
-            except OSError:
+        for _ in range(self.START_TRIES):
+            self._spawn()
+            while time.time() < deadline:
+                if self.proc.poll() is not None:
+                    break              # it did not start, perhaps because the port was taken: try another
+                if self._ours():
+                    return self
                 time.sleep(0.25)
+            else:
+                self.close()
+                raise ExportError("The local AnnZarro server did not answer within 60 s.")
+            self._stop()
         self.close()
-        raise ExportError("The local AnnZarro server did not answer within 60 s.")
+        raise ExportError("The local AnnZarro server did not start (rerun with --verbose to see why).")
 
     def get(self, path: str, timeout: float = 30):
-        with urllib.request.urlopen(self.root + path, timeout=timeout) as r:
+        request = urllib.request.Request(self.root + path, headers={"X-AnnZarro-Token": self.token})
+        with urllib.request.urlopen(request, timeout=timeout) as r:
             return json.loads(r.read())
 
-    def close(self):
-        if self.proc.poll() is None:
+    def _stop(self):
+        if self.proc is not None and self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(15)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+
+    def close(self):
+        self._stop()
         shutil.rmtree(self.home, ignore_errors=True)
 
     def __exit__(self, *exc):
@@ -378,6 +430,8 @@ def run_export(source: Optional[str], store: str, out: str, panel: Optional[str]
                 context = browser.new_context(viewport=VIEWPORT, device_scale_factor=1)
                 # the export opens its own link: no question first (static/js/utils/link-confirm.js)
                 context.add_init_script("try { localStorage.setItem('annzarro.linkConfirm', 'off'); } catch (e) {}")
+                # the run's server answers only requests with its token (server/request_token.py)
+                context.set_extra_http_headers({"X-AnnZarro-Token": server.token})
                 page = context.new_page()
                 errors: List[str] = []
                 page.on("pageerror", lambda e: errors.append(str(e)))

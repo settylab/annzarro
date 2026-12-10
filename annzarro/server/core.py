@@ -431,7 +431,10 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)
-    # first of the hooks: a data request whose client has gone is not started (client_gone.py)
+    # the server of one `annzarro export` run answers only the run's own browser (request_token.py); first of all
+    from annzarro.server import request_token
+    request_token.install(app)
+    # a data request whose client has gone is not started (client_gone.py)
     from annzarro.server import client_gone
     client_gone.install(app)
     app.before_request(confinement.resolve_relative_dataset_paths)
