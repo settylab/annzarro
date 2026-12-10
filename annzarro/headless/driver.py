@@ -33,6 +33,12 @@ class OpenResult:
     message: str = ""
     store: Optional[str] = None
     webgl: Dict[str, Any] = field(default_factory=dict)
+    waiting: List[Dict[str, Any]] = field(default_factory=list)
+
+
+def _waiting_text(waiting: List[Dict[str, Any]], fallback: str = "") -> str:
+    """``cell-plot-1: not drawn yet; the page: 2 loads in flight`` from the page's list of what it waits for."""
+    return "; ".join(f'{w.get("panel") or "the page"}: {w.get("why")}' for w in waiting) or fallback or "nothing was reported"
 
 
 def _js(call: str, *args: Any) -> str:
@@ -51,8 +57,10 @@ class Driver:
     """
 
     def __init__(self, browser: "browsers.BrowserInfo", root: str, token: str, *, timeout: float = 600,
-                 deadline: Optional[float] = None, gpu: bool = False, sandbox: bool = True, log=None):
+                 deadline: Optional[float] = None, gpu: bool = False, sandbox: bool = True, log=None,
+                 init_script: Optional[str] = None):
         self.info, self.root, self.token = browser, root, token
+        self.init_script = init_script          # run before the page's own scripts (tests hold a load or an allocator)
         self.timeout, self.deadline = timeout, deadline
         self.gpu, self.sandbox = gpu, sandbox
         self.log = log or (lambda text: None)
@@ -89,6 +97,8 @@ class Driver:
         self.page = self.browser.new_page()
         self.page.call("Network.enable")
         self.page.call("Network.setExtraHTTPHeaders", {"headers": {"X-AnnZarro-Token": self.token}})
+        if self.init_script:
+            self.page.call("Page.addScriptToEvaluateOnNewDocument", {"source": self.init_script})
         self.page.call("Emulation.setDeviceMetricsOverride", {"width": VIEWPORT["width"], "height": VIEWPORT["height"],
                                                               "deviceScaleFactor": 1, "mobile": False})
         return self
@@ -144,10 +154,15 @@ class Driver:
                  yes: bool = False) -> OpenResult:
         """Apply the panel set document onto the dataset; the page compares the store and may refuse it."""
         answer = self._eval(_js("open", document, {"dataset": dataset_path, "allowOtherStore": allow_other_store,
-                                                   "answerYes": yes, "browser": self.product}), self.timeout + 30)
+                                                   "answerYes": yes, "browser": self.product,
+                                                   "timeoutMs": int(self.timeout * 1000)}), self.timeout + 30)
         answer = answer or {}
-        return OpenResult(str(answer.get("status") or "error"), str(answer.get("message") or ""),
-                          answer.get("store"), answer.get("webgl") or {})
+        result = OpenResult(str(answer.get("status") or "error"), str(answer.get("message") or ""),
+                            answer.get("store"), answer.get("webgl") or {}, answer.get("waiting") or [])
+        if result.status == "timeout":
+            raise ExportTimeout(f"The panel set did not finish loading within {self.timeout:.0f} s ("
+                                + _waiting_text(result.waiting, result.message) + ").")
+        return result
 
     def settle(self, ids: List[str]) -> Dict[str, Dict[str, Any]]:
         """``{id: {state, message, coverage?}}`` once the figures of ``ids`` are final.
@@ -157,9 +172,8 @@ class Driver:
         """
         answer = self._eval(_js("settled", ids, {"timeoutMs": int(self.timeout * 1000)}), self.timeout + 30) or {}
         if not answer.get("ok"):
-            waiting = answer.get("waiting") or []
-            what = "; ".join(f'{w.get("panel") or "the page"}: {w.get("why")}' for w in waiting) or "nothing was reported"
-            raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s ({what}).")
+            raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s ("
+                                + _waiting_text(answer.get("waiting") or []) + ").")
         return answer.get("panels") or {}
 
     def reopen(self, panel_id: str) -> None:
