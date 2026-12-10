@@ -163,3 +163,31 @@ def test_a_panel_that_is_still_computing_is_waited_for_not_reported_as_empty(pag
     page.evaluate(PLACEHOLDER, [pid, "warning", "Nothing to show"])
     done = page.evaluate(SETTLED, [[pid], {"timeoutMs": 30000}])
     assert done["ok"] is True and done["panels"][pid] == {"state": "nodata", "message": "Nothing to show"}
+
+
+def _gene_and_count_doc():
+    from annzarro.tests.integration.test_export_gene_count import CELL_COUNT, CELL_GENE, PANEL_SET, SIGNATURE
+    doc = json.loads(json.dumps(PANEL_SET))
+    doc["dataset"] = STORE
+    return doc, [CELL_GENE["id"], CELL_COUNT["id"]], SIGNATURE
+
+
+def test_cell_gene_and_cell_count_plots_are_waited_for_until_drawn_and_export(page):
+    doc, ids, _ = _gene_and_count_doc()
+    assert page.evaluate(OPEN, [doc, {"dataset": STORE}])["status"] == "success"
+    done = page.evaluate(SETTLED, [[*ids], {"timeoutMs": 90000}])
+    assert done["ok"] is True, done
+    assert {p: v["state"] for p, v in done["panels"].items()} == {i: "ready" for i in ids}, done
+    for pid in ids:
+        got = page.evaluate("(id) => window.annzarroHeadless.exportPanel(id, {formats: ['png']})", pid)
+        assert got["png"].startswith("data:image/png;base64,") and len(got["png"]) > 20000, pid
+
+
+def test_open_has_its_own_deadline_and_names_what_was_still_waiting(page):
+    held = []
+    page.route("**/api/v1/data/**obsm**", lambda route: held.append(route))     # never answered
+    got = page.evaluate(OPEN, [_doc(), {"dataset": STORE, "timeoutMs": 3000}])
+    assert got["status"] == "timeout", got
+    assert {w["panel"] for w in got["waiting"] if w["panel"]} == {A, B}, got
+    assert any("load" in w["why"] for w in got["waiting"])
+    assert got["webgl"]["ok"] is True

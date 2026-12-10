@@ -2,8 +2,9 @@
  * The page side of a headless export (`annzarro export`, annzarro/export.py): one entry point instead of a link to navigate to.
  * The Python side opens `/?dataset_path=<store>` in a browser it drives, waits for `window.annzarroHeadless`, and calls:
  *
- *   open(doc, {dataset, allowOtherStore, answerYes, browser})   apply the panel set document `doc` onto `dataset`, as the Load dialog's
- *                                          Upload file path does (no question about the store: the caller chose it)
+ *   open(doc, {dataset, allowOtherStore, answerYes, browser, timeoutMs})   apply the panel set document `doc` onto `dataset`, as the Load dialog's
+ *                                          Upload file path does (no question about the store: the caller chose it); `timeoutMs` ends a load that never answers:
+ *                                          {status: 'timeout', waiting: [{panel, why}]}
  *   settled(ids, {timeoutMs})              wait until the figures of `ids` are final (utils/headless-ready.js)
  *   status(ids)                            what `settled` would say right now, without waiting
  *   reopen(id)                             open a closed panel again, as the closed list's button does
@@ -16,7 +17,7 @@
  * The figures a run makes carry the browser that drew them in their recipe (`browser`), as `open` was told it.
  */
 import { PanelManager } from '../panel-manager.js';
-import { panelSetToView } from '../utils/deeplink.js';
+import { panelSetToView, collectTileIds } from '../utils/deeplink.js';
 import { savedStoreOf, compareStores, describeComparison } from '../utils/view-store.js';
 import { probeStore } from '../utils/store-identity.js';
 import { exportOptions } from '../panels/plot-utilities/plot-options.js';
@@ -26,6 +27,7 @@ import { settled as settleFigures, settledVerdict } from '../utils/headless-read
 import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
+import { seeEverything } from '../utils/host-binding.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
 /** A frame that is never painted (a hidden page) must not hold a run: the longest a frame is waited for, in ms. */
@@ -147,11 +149,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return said && said.strong ? said.message : null;
     }
 
-    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '' } = {}) {
+    /** The tile ids a plan opens, in layout order. */
+    const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
+
+    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0 } = {}) {
         _browser = String(browser || '');
         answerYes = !!yes;
         fonts = false;
         observeQuestions();
+        seeEverything(true);       // every panel of the set computes, inside the window or not
         // the page's own start-up (the dataset in the address opens its default panels) ends first: it would supersede this set
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const plan = Array.isArray(doc) ? null : panelSetToView(doc);
@@ -167,7 +173,13 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             });
             applied.then(stop, stop);
         });
-        const result = await Promise.race([applied, asked]);
+        // its own deadline: a load that never answers must not leave the caller with a dead page and no panel's name
+        let timer = null;
+        const late = timeoutMs > 0 ? new Promise((resolve) => {
+            timer = setTimeout(() => resolve({ status: 'timeout', message: 'The panel set was not applied in time.', waiting: status(planIds(plan)).waiting, store }), timeoutMs);
+        }) : null;
+        const result = await Promise.race([applied, asked, ...(late ? [late] : [])]);
+        if (timer !== null) clearTimeout(timer);
         notifySettle();
         return { ...result, webgl: webglInfo() };
     }
