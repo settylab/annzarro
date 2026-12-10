@@ -67,11 +67,51 @@ def _close(a, b, tol=1e-4):
     return abs(a - b) <= tol * max(1.0, abs(a), abs(b))
 
 
+def check_large(read, config, gene):
+    """Large-plot mode draws typed buffers with no per-point names: a point is found by its (x, y) as float32 (unique in the
+    fixture), and the group it was drawn in must be the group of its cell (categorical colour), or the colour steps must be
+    ordered in the values (numeric colour: the traces' value ranges do not overlap)."""
+    fx, fy = field_values(config.get("x"), gene), field_values(config.get("y"), gene)
+    fc = field_values(config.get("color"), gene)
+    if not fx or not fy or fx[0] != "num" or fy[0] != "num":
+        return []
+    xs, ys = fx[1].astype(np.float32), fy[1].astype(np.float32)
+    where = {(float(a), float(b)): i for i, (a, b) in enumerate(zip(xs, ys))}
+    out, ranges = [], []
+    for tr in read["traces"]:
+        if tr["x"] is None or tr["name"] == "Focused Cell" or len(tr["x"]) < 2:
+            continue
+        rows = [where.get((float(a), float(b))) for a, b in zip(tr["x"], tr["y"])]
+        lost = sum(1 for r in rows if r is None)
+        if lost:
+            out.append(f"large trace {tr['i']} {tr['name']!r}: {lost}/{len(rows)} points are at no cell's x/y (positions of other cells or stale)")
+            continue
+        if fc is None:
+            continue
+        kind, truth = fc
+        if kind == "cat":
+            bad = [r for r in rows if truth[r] is not None and truth[r] != tr["name"]]
+            if bad and tr["name"] in set(v for v in truth if v is not None):
+                out.append(f"large trace {tr['i']} {tr['name']!r}: {len(bad)}/{len(rows)} points belong to other categories")
+        else:
+            v = [float(truth[r]) for r in rows if truth[r] == truth[r]]
+            if v:
+                ranges.append((min(v), max(v), tr["i"]))
+    ranges.sort()
+    for (lo1, hi1, i1), (lo2, hi2, i2) in zip(ranges, ranges[1:]):
+        if lo2 < hi1 - 1e-6 and (config.get("color") or {}).get("log") is not True:
+            out.append(f"large colour steps overlap in value: trace {i1} [{lo1:.4g}, {hi1:.4g}] and trace {i2} [{lo2:.4g}, {hi2:.4g}]")
+            break
+    return out
+
+
 def check(read, config, gene, subset=None):
     """The mismatches between the figure and the dataset: a list of short strings."""
     out = []
     if read is None:
         return ["no figure"]
+    if read.get("large"):
+        return check_large(read, config, gene)
     fields = {a: field_values(config.get(a), gene) for a in ("x", "y", "z", "color")}
     if config.get("color") and config["color"].get("type") not in (None, "none") and fields["color"] is None:
         fields["color"] = None
