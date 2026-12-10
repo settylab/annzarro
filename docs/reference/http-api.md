@@ -807,6 +807,27 @@ when its estimate is lower and its block fits `limits.genes_all_groups_mb`, in o
 (`route: "one_pass"`); the two give the same records within 1e-12. The estimate is the grouping's plus the route's
 reads, with `route`.
 
+**Boxes of the cells of each group.** With `over: "group_cells"` the shape gives the Cell-Gene Plot's "Group, over
+cells" boxes and the split "Gene, over cells": one record per feature in each group that is on, over the group's
+own cells shown (the records above, group by group), and optionally the sample of `points` of each group.
+
+```json
+{"shape": "boxes", "over": "group_cells", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}],
+ "sets": {}, "subset": "<spec>", "groups_off": [["c:Platelet"]],
+ "features": [{"id": "f0", "kind": "gene", "name": "CD3E", "layer": "X"}],
+ "bins": 256, "extremes": 20, "whisker": 1.5, "points": {"max": 500, "seed": 0}}
+```
+
+The grouping's fields are those of `over: "groups"`. The result is the grouping's (`groups`, `small`, `groups_off`:
+reply indexes of the groups turned off), `features` with their status, `boxes`: `[{row, group}]` naming each record
+(`row` the feature's index, `group` the reply index; feature by feature, the groups that are on), the blocks
+`box_stats` `[boxes, 14]`, `box_hist` and `box_extremes` and, with `points`, `point_offsets` (uint32, `[groups + 1]`;
+a group that is off holds none), `point_rows` and `point_values` (`[features, total]`), the sample of each group drawn
+once for every feature, whole when the group holds at most `max` cells. One reply serves both orientations of the
+plot. A request over `limits.box_count` boxes (features x groups on, {ref}`resource limits <cost-box-count>`) or
+`limits.box_points` points is answered with `refused: {reason: "box_count" | "box_points", count, limit, message}` and
+no block, once the grouping is known and before any gene is read.
+
 (http-matrix-kind)=
 ### What an input looks like
 
