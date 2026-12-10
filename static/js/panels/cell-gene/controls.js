@@ -25,7 +25,6 @@ import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { createPopover } from '../../ui/popover.js';
-import { createEntityCard } from '../../ui/entity-card.js';
 import { MEASURE_SYMBOLS } from '../../utils/aggregation-symbols.js';
 import { GROUP_AXIS, SAME_AS_COLOR, needsThreshold } from './sections.js';
 
@@ -390,96 +389,4 @@ export function createAddGenes({ D, sources, on }) {
         } });
 
     return { element, open: () => pop.open(), destroy: () => pop.destroy() };
-}
-
-const SECTION_OPS = Object.freeze([
-    { op: 'duplicate', label: 'Duplicate' },
-    { op: 'remove', label: 'Remove' },
-    { op: 'open', label: 'Open source' },
-    { op: 'up', label: 'Move up' },
-    { op: 'down', label: 'Move down' }
-]);
-
-/**
- * The section list of UX 3.2: one row per section with its title (edited in place), its source when the title is its
- * own, its gene count, Genes / One row, for a one-row section its one gene-step button, and ⋯. Reordered by ⋯, by Alt+Up
- * and Alt+Down on the focused row, and by drag (UX 7). A one-row section has no setting: its tooltip says the rule each
- * channel shows it by.
- * @param {Object} opts
- * @param {Object} opts.D
- * @param {() => {sections: Object[]}} opts.model - each section: {title, source (shown when it differs), line, note, rows,
- *   step: {step, pressed, name, label, reading, entries}|null}: the one-row section's gene step, whether it is off the
- *   default, the button's accessible name and tooltip, and the menu's entries (symbol, name, heading, reason)
- * @param {Object} opts.on - rows(i, rows), title(i, text), op(i, op), move(from, to), genes(i, step)
- */
-export function createSectionList({ D, model, on }) {
-    const { el } = D;
-    const list = el('ul', { class: 'cgene-sections az-cards', role: 'list', aria: { label: 'Gene sections' } });
-    let drawnKey = null;
-    let renaming = null;          // {index, draft}: the title being renamed, kept across the list's redraws
-    const cards = [];             // the entity cards on the page now: their menus are destroyed when the list is drawn again
-
-    function rowsSelect(i, rows) {
-        const select = el('select', { class: 'form-select form-select-sm cgene-section__rows az-card__select', aria: { label: 'Show as' },
-            on: { change: () => on.rows(i, select.value) } },
-            el('option', { value: 'genes', text: 'Genes' }), el('option', { value: 'set', text: 'One row' }));
-        select.value = rows;
-        return select;
-    }
-
-    /** A section is an entity card (ui/entity-card.js), as a Cell Grouping's factor is: Genes / One row is its one control. */
-    function row(s, i, n) {
-        const made = createEntityCard({ el, index: i, kind: s.rows, className: 'cgene-section', dragType: 'text/x-cgene-section',
-            title: s.title, summary: s.summary, preview: s.preview, note: s.note,
-            headLabel: `Open ${s.title}`, headTitle: s.rule || undefined,
-            controls: [rowsSelect(i, s.rows)],
-            rename: { label: 'Section title', onSave: (text) => on.title(i, text),
-                active: renaming && renaming.index === i ? renaming.draft : null,
-                onDraft: (text) => { renaming = text === null ? null : { index: i, draft: text }; } },
-            onOpen: () => on.op(i, 'open'), onMove: (from, to) => on.move(from, to),
-            menu: { label: `More for ${s.title}`, onOp: (op) => on.op(i, op),
-                items: SECTION_OPS.map(({ op, label }) => ({ op, label, disabled: (op === 'up' && i === 0) || (op === 'down' && i === n - 1) })) } });
-        if (s.way) {
-            // the note's way out: one undoable edit (Genes / One row), shown only when the section would then draw
-            const note = made.element.querySelector('.az-card__note');
-            if (note) note.append(' ', el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-section__way', data: { rows: s.way.rows },
-                on: { click: () => on.rows(i, s.way.rows) } }, s.way.label));
-        }
-        cards.push(made);
-        return made.element;
-    }
-
-    /** Draw the list again, keeping the focus on the same control of the same section. */
-    function repaint() {
-        const m = model();
-        const active = document.activeElement;
-        const at = active && list.contains(active) ? active.closest('.cgene-section') : null;
-        const cls = at ? ['az-card__head', 'az-card__more', 'cgene-section__rows'].find((c) => active.classList.contains(c)) : null;
-        const focus = at ? { index: at.dataset.index, cls } : null;
-        for (const old of cards.splice(0)) old.destroy();
-        D.clear(list);
-        m.sections.forEach((s, i) => list.appendChild(row(s, i, m.sections.length)));
-        if (!focus || !focus.cls) return;
-        const target = list.querySelector(`.cgene-section[data-index="${focus.index}"] .${focus.cls}`);
-        if (target) target.focus();
-    }
-
-    /** Paint when what the list shows changed (never per frame). */
-    function paint() {
-        const key = JSON.stringify(model(), (k, v) => (typeof v === 'function' ? undefined : v));
-        if (key === drawnKey) return;
-        repaint();
-        drawnKey = key;
-    }
-
-    /** The ⋯ menus are pop-overs: they close themselves on a click elsewhere and on Escape. */
-    function closeMenus() {}
-
-    /** Focus a section's head (after a move, Alt+Up keeps it under the cursor). */
-    function focus(i) {
-        const head = list.querySelector(`.cgene-section[data-index="${i}"] .az-card__head`);
-        if (head) head.focus();
-    }
-
-    return { element: list, paint, closeMenus, focus, destroy() { for (const old of cards.splice(0)) old.destroy(); } };
 }

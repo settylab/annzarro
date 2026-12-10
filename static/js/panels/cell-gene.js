@@ -85,14 +85,14 @@ import { Coverage } from '../utils/coverage.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import {
-    normalizeCellGene, cellGeneReferences, addSection, duplicateSection, removeSection, moveSection, setSectionRows,
-    setSectionTitle, rowReading, sectionTitle, sectionGenes, sectionLine, tooManyGenesText,
+    normalizeCellGene, cellGeneReferences, removeSection, setSectionRows,
+    setSectionTitle, sectionTitle, sectionGenes, tooManyGenesText,
     planFeatures, buildMatrix, heightOf, withGroupingThreshold, SAME_AS_COLOR, GROUP_AXIS
 } from './cell-gene/sections.js';
 import {
-    measureModel, pickLayer, axisChoices, axisSourceId, axisRecipe, createControls, createAddGenes,
-    createSectionList
+    measureModel, pickLayer, axisChoices, axisSourceId, axisRecipe, createControls, createAddGenes
 } from './cell-gene/controls.js';
+import { createSectionList, sectionsModelOf, entryOps } from './cell-gene/entry-list.js';
 import {
     gateMatrix, describePlot, ownJobAhead, plotState, matrixTag, oneCellPerGroup, createChecklist, vsRestNotes
 } from './cell-gene/states.js';
@@ -122,7 +122,6 @@ const W = VOCABULARY.word;
 const STATES = VOCABULARY.cellGene.states;
 const W3 = VOCABULARY.cellGene.view3d;
 /** What a section's source is, in its card's summary. */
-const KIND_WORD = Object.freeze({ signature: 'signature', table: 'gene table' });
 const CGV = VOCABULARY.cellGene;
 
 /** What a notice calls things (utils/source-notices.js): the plot waits on its groups. */
@@ -859,7 +858,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         // ---------------------------------------------------------------- edits
 
-        const sectionName = (i) => sectionTitle(_config.sections[i], titleOfPanel);
+        const ops = entryOps({ config: () => _config, commit, titleOf: titleOfPanel, openSource: (id) => openSignature(id, _id), focus: (i) => _sections.focus(i) });
+        const sectionName = ops.name;
 
         function setAxis(axis) {
             // a fresh plot's Color and Size follow the layers' kinds (decision 24), in the same step
@@ -890,29 +890,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             announceMade(_id, () => undo());
         }
 
-        function addGenesFrom(id) {
-            commit(addSection(_config, id), `add genes of ${titleOfPanel(id)}`);
-        }
+        const addGenesFrom = ops.addFrom;
 
         function newSignature() {
             const panel = PanelManager.createPanelNextTo('gene-signature', _id);
             if (panel) addGenesFrom(panel.getId());
-        }
-
-        function sectionOp(i, op) {
-            const name = sectionName(i);
-            const n = _config.sections.length;
-            if (op === 'duplicate') commit(duplicateSection(_config, i, name), `duplicate ${name}`);
-            else if (op === 'remove') commit(removeSection(_config, i), `remove ${name}`, { said: `Removed ${name}.` });
-            else if (op === 'open') openSignature(_config.sections[i].source, _id);
-            else if (op === 'up' && i > 0) move(i, i - 1);
-            else if (op === 'down' && i < n - 1) move(i, i + 1);
-        }
-
-        function move(from, to) {
-            const name = sectionName(from);
-            commit(moveSection(_config, from, to), `move ${name}`, { said: `${name} moved to position ${to + 1} of ${_config.sections.length}` });
-            _sections.focus(to);
         }
 
         // ---------------------------------------------------------------- DOM
@@ -922,10 +904,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const root = el('div', { class: 'cgene-panel', data: { panelId: _id, state: 'empty' } });
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _addGenes = createAddGenes({ D, sources: addSources, on: { add: addGenesFrom, newSignature } });
-            _sections = createSectionList({ D, model: sectionsModel, on: {
+            _sections = createSectionList({ D, model: () => sectionsModelOf({ config: _config, resolveSource, oneRowFits, baseThreshold, sizeDrawn }), on: {
                 rows: (i, rows) => commit(setSectionRows(_config, i, rows), `${sectionName(i)} as ${rows === 'set' ? 'one row' : 'genes'}`),
                 title: (i, text) => commit(setSectionTitle(_config, i, text), `rename ${sectionName(i)}`),
-                op: sectionOp, move
+                op: ops.op, move: ops.move
             } });
             _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, on: {
                 axis: setAxis, newGrouping,
@@ -1217,26 +1199,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 view3d: _config.view === '3d',
                 scale: _config.scale || 'none',
                 swap: !!_config.swap
-            };
-        }
-
-        /** The sections' rows: title, source, count and, for a one-row section, the rule in force as its tooltip. */
-        function sectionsModel() {
-            return {
-                sections: _config.sections.map((section) => {
-                    const r = resolveSource(section.source);
-                    const title = sectionTitle(section, () => r.title);
-                    return {
-                        title, rows: section.rows,
-                        // `signature · 8 genes`, or `signature Source · 8 genes` when the title is the user's own; the first genes after it
-                        summary: r.kind ? `${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''} · ${sectionLine(r)}` : r.empty,
-                        preview: r.genes && r.genes.length ? `${r.genes.slice(0, 6).join(', ')}${r.genes.length > 6 ? ', \u2026' : ''}` : '',
-                        note: r.kind && r.empty ? r.empty : null,
-                        // a section over the genes a section draws, whose channels need no gene one by one: one row is a way out
-                        way: r.over && section.rows !== 'set' && oneRowFits(r) ? { rows: 'set', label: 'Show as one row' } : null,
-                        rule: section.rows === 'set' ? rowReading({ color: withGroupingThreshold(_config, baseThreshold()).color, size: _config.mode === 'dots' && sizeDrawn() ? withGroupingThreshold(_config, baseThreshold()).size : null }, r.down || 0) : null
-                    };
-                })
             };
         }
 
