@@ -61,7 +61,7 @@ export function createSectionList({ D, model, on }) {
     function halves(s, i) {
         const H = ENTRY_WORDS.split;
         const half = (form, text) => el('div', { class: 'cgene-half', data: { rows: form } },
-            el('span', { class: 'cgene-half__form', text: form === 'genes' ? H.genes : H.set }), el('span', { class: 'cgene-half__text', text }),
+            el('span', { class: 'cgene-half__form', text: form === 'genes' ? H.genes : H.set }), el('span', { class: 'cgene-half__text', text, title: text || undefined }),
             el('button', { type: 'button', class: 'btn btn-sm btn-link az-card__x cgene-half__x', aria: { label: H.removeName(form, s.title) }, title: H.removeName(form, s.title),
                 on: { click: () => on.half(i, form) } }, '\u00d7'));
         return el('div', { role: 'group', class: 'cgene-halves', aria: { label: H.group(s.title) } }, half('genes', s.preview), half('set', s.rule || ''));

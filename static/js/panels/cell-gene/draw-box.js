@@ -69,7 +69,7 @@ function rgba(css, opacity) {
 // export-unused-ok: the Node test (cell-gene-box-draw.test.mjs) holds it
 export function boxHover(item, drawn, options = {}) {
     const r = item.record;
-    const head = esc(item.section && item.section.title ? `${item.label} · ${item.section.title}` : item.label);
+    const head = esc(item.section && item.section.title && !item.oneRow ? `${item.label} · ${item.section.title}` : item.label);
     if (!r || r.n === 0) return `${head}<br>${W.noValue}`;
     const unit = W.unit[item.unit || 'groups'];
     const holds = W.holds(r.n, item.count === undefined ? r.n + r.nNoValue : item.count, unit);
@@ -131,7 +131,7 @@ function runsOf(items, pos) {
         const key = item.section ? item.section.index : null;
         const last = runs[runs.length - 1];
         if (last && last.key === key) last.to = pos[i];
-        else runs.push({ key, title: item.section ? item.section.title || '' : '', from: pos[i], to: pos[i] });
+        else runs.push({ key, title: item.section && !item.oneRow ? item.section.title || '' : '', from: pos[i], to: pos[i] });      // a one-row section's box is labelled with its name already
     });
     return runs.filter((run) => run.title);         // an untitled block (single genes) has no title above it
 }

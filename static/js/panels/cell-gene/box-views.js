@@ -145,7 +145,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
                     unit: 'genes', colour: colours[b.group] || undefined });
             } else {
                 const row = plan.rows[b.row];
-                items.push({ label: row.label, section, row: rows.length, group: null, count: b.count, record: records[i], unit: 'groups' });
+                items.push({ label: row.label, section, row: rows.length, group: null, count: b.count, record: records[i], unit: 'groups', oneRow: row.kind === 'set' });
                 rows.push({ kind: row.kind, label: row.label, section });
             }
         });
@@ -173,7 +173,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
         const arrangement = config().boxes === 'group_genes' ? 'group_genes' : 'gene_groups';
         const look = config().box || {};
         const matrix = { values: model.color.values, rows: rows.length, groups: model.groups.length };
-        const items = boxesOf(matrix, rows.map((r) => ({ label: r.label, section: r.section })), model.groups, arrangement,
+        const items = boxesOf(matrix, rows.map((r) => ({ label: r.label, section: r.section, kind: r.kind })), model.groups, arrangement,
             // every value is kept as an extreme (a box holds at most one value per group or row, within the matrix limit), so the plot-wide
             // outlier cap, not the box, decides what is drawn
             { whisker: look.whiskers === 'range' ? 'range' : 1.5, extremes: Math.max(rows.length, model.groups.length, 20) });
