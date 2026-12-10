@@ -1,5 +1,5 @@
 /**
- * The entries of a Cell-Gene Plot's list (UX 3.2): the pure operations on `config.sections` (add, duplicate, remove, move, show as
+ * The entries of a Cell-Gene Plot's list (UX 3.2): the pure operations on `config.sections` (add, remove, move, show as
  * Genes / One row, rename), moved out of sections.js so that file has room. No DOM, and no import of sections.js (it re-exports these).
  */
 
@@ -44,23 +44,6 @@ const withSections = (config, sections) => ({ ...config, sections });
 /** Add genes: a section of `source` shown as its genes (UX 3.2). */
 export function addSection(config, source) {
     return withSections(config, [...config.sections, { source, rows: 'genes' }]);
-}
-
-/**
- * ⋯ Duplicate: an independent copy after it, titled "<name> (copy)" when the section's name is given, so the two are
- * told apart in the list, on the brackets and on a one-row section's label (operator, 2026-11-23: identical, the copy
- * looked like it was not drawn).
- * @param {Object} config
- * @param {number} i
- * @param {string} [name] - the section's title as shown
- */
-export function duplicateSection(config, i, name) {
-    if (!config.sections[i]) return config;
-    const list = [...config.sections];
-    const copy = JSON.parse(JSON.stringify(list[i]));
-    if (name) copy.title = `${name} (copy)`;
-    list.splice(i + 1, 0, copy);
-    return withSections(config, list);
 }
 
 /** ⋯ Remove. */

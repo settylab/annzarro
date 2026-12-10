@@ -6,14 +6,13 @@ import { createEntityCard } from '../../ui/entity-card.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { planEntries, isGeneEntry, resolveGeneEntry, addGene, canAddGene, singleGenesOf, chipsToSection } from './entries.js';
 import { ENTRY_WORDS } from './entry-words.js';
-import { sectionTitle, sectionLine, rowReading, withGroupingThreshold, addSection, duplicateSection, removeSection, moveSection, setSectionRows } from './sections.js';
+import { sectionTitle, sectionLine, rowReading, withGroupingThreshold, addSection, removeSection, moveSection, setSectionRows } from './sections.js';
 
 const SECTION_OPS = Object.freeze([
-    { op: 'duplicate', label: 'Duplicate' },
-    { op: 'remove', label: 'Remove' },
     { op: 'open', label: 'Open source' },
     { op: 'up', label: 'Move up' },
-    { op: 'down', label: 'Move down' }
+    { op: 'down', label: 'Move down' },
+    { op: 'remove', label: 'Remove' }          // last, where a destructive entry belongs
 ]);
 
 /**
@@ -81,7 +80,7 @@ export function createSectionList({ D, model, on }) {
         const remove = el('button', { type: 'button', class: 'btn btn-sm btn-link az-card__x cgene-chip__x', aria: { label: C.remove(s.gene) }, title: C.remove(s.gene),
             on: { click: () => on.op(i, 'remove') } }, '\u00d7');
         const made = createEntityCard({ el, index: i, kind: 'gene', className: 'cgene-chip', dragType: 'text/x-cgene-section', title: s.gene, missing: s.missing,
-            headLabel: C.focus(s.gene), headTitle: s.missing ? C.missing(s.gene) : C.tip(s.gene), controls: [remove], horizontalKeys: true,
+            description: ENTRY_WORDS.describe.chip(i, n), headLabel: C.focus(s.gene), headTitle: s.missing ? C.missing(s.gene) : C.tip(s.gene), controls: [remove], horizontalKeys: true,
             onOpen: () => on.op(i, 'open'), onMove: (from, to) => on.move(from, to),
             menu: { label: C.more(s.gene), onOp: (op) => on.op(i, op),
                 items: [{ op: 'up', label: 'Move up', disabled: i === 0 }, { op: 'down', label: 'Move down', disabled: i === n - 1 }, { op: 'remove', label: 'Remove' }] } });
@@ -94,7 +93,7 @@ export function createSectionList({ D, model, on }) {
         if (s.gene !== undefined) return chip(s, i, n);
         const made = createEntityCard({ el, index: i, kind: s.rows, className: 'cgene-section', dragType: 'text/x-cgene-section',
             title: s.title, summary: s.summary, preview: s.preview, note: s.note,
-            headLabel: `Open ${s.title}`, headTitle: s.rule || undefined,
+            headLabel: `Open ${s.title}`, headTitle: s.rule || undefined, description: ENTRY_WORDS.describe.section(i, n, s.summary || s.title, s.rows === 'both'),
             controls: s.rows === 'both' ? [] : [rowsToggle(i, s.rows, s.title, s.rule), splitButton(i, s.title)],
             rename: { label: 'Section title', onSave: (text) => on.title(i, text),
                 active: renaming && renaming.index === i ? renaming.draft : null,
@@ -259,8 +258,7 @@ export function entryOps({ config, commit, titleOf, openSource, focus, focusGene
         op(i, op) {
             const label = name(i);
             const n = config().sections.length;
-            if (op === 'duplicate') commit(duplicateSection(config(), i, label), `duplicate ${label}`);
-            else if (op === 'remove') {
+            if (op === 'remove') {
                 commit(removeSection(config(), i), `remove ${label}`, { said: `Removed ${label}.` });
                 // the focus goes to the entry now at that position, else the one before, else Add genes ▾
                 if (n > 1) focus(Math.min(i, n - 2)); else focusAdd();

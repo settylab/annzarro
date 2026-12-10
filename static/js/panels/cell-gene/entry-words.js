@@ -39,6 +39,10 @@ export const ENTRY_WORDS = Object.freeze({
         defaultName: (title) => `Genes of ${title}`,
         said: (name, n) => `Made signature ${name} from ${n} genes. Its genes are listed by name.`
     }),
+    describe: Object.freeze({
+        section: (i, n, summary, both) => `Position ${i + 1} of ${n}. ${summary}. ${both ? 'Split: shown as its genes and as one row. ' : ''}Alt+Up and Alt+Down move it.`,
+        chip: (i, n) => `Position ${i + 1} of ${n}. A single gene. Alt+Up, Alt+Down, Alt+Left and Alt+Right move it.`
+    }),
     chip: Object.freeze({
         focus: (gene) => `Focus ${gene}`,
         tip: (gene) => `${gene}, a single gene. Click to focus it.`,

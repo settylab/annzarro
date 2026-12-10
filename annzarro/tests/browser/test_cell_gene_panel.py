@@ -263,16 +263,15 @@ def test_a_sections_genes_are_requested_once_and_one_gene_adds_one_feature(page,
     assert sorted(f["name"] for f in feats if f["kind"] == "gene") == GENES[0:4]
     assert [f["column"] for f in feats if f["kind"] == "score"] == ["fraction_of_genes"]
     assert len(page.calls) == 1
-    # a duplicate section asks for nothing
-    page.click(f"{TP} .cgene-section >> nth=0 >> .az-card__more")
-    page.click("[data-popover='card-menu'] .az-card__op[data-op='duplicate']")
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections.length === 3", P)
-    _settle(page, "a duplicate section reads genes that are held; no request should follow")
+    # a split section (its genes and one more one-row) asks for nothing
+    page.click(f"{TP} .cgene-section >> nth=0 >> .cgene-section__split")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[0].rows === 'both'", P)
+    _settle(page, "a split section reads genes that are held; no request should follow")
     assert len(page.calls) == 1
     # one gene more in the signature: one request, for that gene alone
     page.evaluate("(id) => window.PanelManager.getPanel(id).addGenes(['GENE020'])", S1)
     until(page, "(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'"
-                " && window.PanelManager.getPanel('cell-gene-P')._debugState().rows === 11", TP, timeout=60)
+                " && window.PanelManager.getPanel('cell-gene-P')._debugState().rows === 7", TP, timeout=60)
     assert len(page.calls) == 2
     # the gene alone, and the one-row section's any-gene score, whose set changed
     assert [f["name"] for f in page.calls[1]["features"] if f["kind"] == "gene"] == ["GENE020"]
@@ -313,7 +312,7 @@ def test_the_section_list_edits_are_undoable_steps(page, served):
     # Move down from the ⋯ menu, announced; Alt+Up on the focused section moves it back
     sec.nth(0).locator(".az-card__more").click()
     labels = page.locator("[data-popover='card-menu'] .az-card__op")
-    assert [labels.nth(i).inner_text() for i in range(labels.count())] == ["Rename", "Duplicate", "Remove", "Open source", "Move up", "Move down"]
+    assert [labels.nth(i).inner_text() for i in range(labels.count())] == ["Rename", "Open source", "Move up", "Move down", "Remove"]
     page.locator("[data-popover='card-menu'] .az-card__op[data-op='down']").click()
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[1].title === 'B cells'", P)
     assert "moved to position 2 of 2" in page.locator(f"{TP} .cgene-message").inner_text()

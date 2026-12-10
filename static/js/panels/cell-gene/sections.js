@@ -298,7 +298,7 @@ export function cellGeneReferences(config) {
 
 // ================================================================================================ the section list (entries.js)
 
-export { addSection, duplicateSection, removeSection, moveSection, setSectionRows, setSectionTitle } from './entries.js';
+export { addSection, removeSection, moveSection, setSectionRows, setSectionTitle } from './entries.js';
 
 /**
  * A section's genes: the source's up genes, then its down genes, each once, in the source's order (CXG-7); genes the

@@ -24,7 +24,8 @@ A Cell-Gene Plot. The control row: **Groups** (1), **Mode** (2), **Color** (3), 
 2. **Groups**: choose **obs** and a categorical column, such as `cell_type`, or **grouping** and one of your groupings. The list is the same as a Cell Plot's, a closed grouping marked "(closed)", and ends with
    **New grouping…**, which opens an empty Cell Grouping beside the plot and says so once, with **Undo**.
 3. **Add genes ▾**: choose a gene signature or a gene table (they are listed under their own headings, then **New
-   signature…**). It becomes a section showing its genes.
+   signature…**). It becomes a section showing its genes. The menu starts with the gene in **Focused Gene** as a single
+   gene ({ref}`cell-gene-single-genes`).
 4. Add more sections the same way. The plot draws once the groups and the genes are known.
 
 The plot asks the server once for the groups and every gene together. Adding a gene to a signature asks for that gene
@@ -143,12 +144,16 @@ pop-over is open at a time.
 
 Each section is a card of one line, the same card as a factor of the Cell Grouping: its position, its title, a summary
 (the source's kind and its gene count, "signature · 9 genes"; the source's name too when the title is your own), the
-first few genes, **Genes** or **One row**, and **⋯**. In a narrow plot the genes give way first, then the summary; the title
-is the last to be cut. Click the card to open its source. **⋯** offers **Rename**, **Duplicate**, **Remove**, **Open
-source**, **Move up** and **Move down**, and opens over the plot like the other menus. **Duplicate** adds an independent
-copy after the section, titled "<name> (copy)": it is drawn as a section of its own, and changing it leaves the original as it
-was. Drag a section by its card, or move the focused card with **Alt+Up** and **Alt+Down**. Every change is one step of
-the panel's undo.
+first few genes, a two-button toggle **Genes** | **One row**, **Split** and **⋯**. In a narrow plot the genes give way first,
+then the summary; the title is the last to be cut, and the toggle keeps both words. Click the card to open its source.
+**⋯** offers **Rename**, **Open source**, **Move up**, **Move down** and **Remove**, and opens over the plot like the other
+menus. Drag a section by its card, or move the focused card with **Alt+Up** and **Alt+Down**. Every change is one step of
+the panel's undo. The toggle is one tab stop: the arrow keys move to the other button and select it.
+
+**Split** shows a section both ways at once, its genes and one row for the whole list, as one linked entry: one card with a
+**Genes** half and a **One row** half, one title, one position, drawn as a Genes section followed by a One-row section of the
+same source. The halves have no toggle. **×** on a half removes it, and the section is a normal one again, in the form of the
+half that is left, with its toggle and **Split** back (one **Undo** restores the split). There is no separate join button.
 
 - The **title** is renamed from **⋯ ▸ Rename**, in place: **Enter** or **✓** saves, **Escape** or **✕** cancels, and an
   empty name goes back to the source's title (the default). In the plot the title is a bracket over the section's rows.
@@ -157,6 +162,26 @@ the panel's undo.
 - Genes the dataset does not have are left out and counted on the row: "48 genes · 3 not in this dataset". A section
   with no gene the dataset has says so in the plot.
 - A section shows up to 2,000 genes: "DE genes has 5,120 genes; a section shows up to 2,000. Filter the table."
+
+(cell-gene-single-genes)=
+### Single genes
+
+**Add genes ▾** starts with the gene that is in **Focused Gene** ("CD3E (focused gene)"). A click adds it as the last entry: a
+row of its own under its gene name, with no section title and no bracket. Change the focus (the header's Focused Gene box, a
+click on a gene in any plot or table, or the header's back and forward arrows) and add again for more. In the list a single
+gene is a small chip, `CD3E ×`, several to a line; click its name to focus the gene, **×** removes it, and **⋯** moves it. Chips have
+no toggle, **Split** or **Rename**.
+
+- Adjacent single genes form one block of the plot, with no gap inside it and one against a neighbouring section. **Cluster
+  genes ▸ Within sections** clusters a block's genes together.
+- The same gene cannot be a single gene twice (the menu item says "Already a row of its own (position 4)."), but a gene that
+  is also inside a section is drawn in both places and read once. A plot takes up to 100 single genes by adding; put a longer
+  list in a signature.
+- A gene the dataset does not have keeps its chip, marked, and has no row.
+- **Make a signature from these N genes**, under the list, turns the single genes into one signature (a Gene Signature panel
+  beside the plot, which lists its genes by name) and one section at the first chip's place: type its name (the default is
+  "Genes of" and the plot's title), and **Undo** brings the chips back.
+- A link that holds single genes opens in 0.9.0 and earlier without them, and a split section opens there as its genes only.
 
 **One row** stands for the whole list, treated as one gene. A one-row section has no setting of its own: each of
 **Color** and **Size** shows it by a fixed rule for the statistic it uses, on the plot's layer and threshold, so its row
