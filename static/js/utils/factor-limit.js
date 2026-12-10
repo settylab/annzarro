@@ -62,15 +62,33 @@ export function needsGate(need) {
  */
 export function createOverKnowledge() {
     const told = new Map();
+    let was = new Set();          // the columns that were over in the dataset before this one (clear)
+    let said = null;              // the under-again line of the recipe it was first shown for: {recipe, items}
     let memo = null;
     const known = (p) => told.get(p.source.key) || null;
     return {
         known,
-        clear: () => told.clear(),
+        clear() { was = new Set([...was, ...told.keys()]); told.clear(); },
+        /**
+         * I4, over to under: the factors that were over and are not now, said once the grouping is ready, for as long as the recipe is the one it was said for.
+         * @returns {{index: number, fixed: boolean}[]}
+         */
+        underAgain(recipe, ready) {
+            if (said && said.recipe !== recipe) said = null;
+            if (!said && ready && was.size) {
+                const items = [];
+                recipe.partitionings.forEach((p, index) => { if (isColumn(p) && was.has(p.source.key) && !told.has(p.source.key)) items.push({ index, fixed: levelState(p).fixed }); });
+                was = new Set();
+                said = items.length ? { recipe, items } : null;
+            }
+            return said ? said.items : [];
+        },
         learn(refused, recipe) {
             const p = refused && refused.reason === 'too_many_levels' && Number.isInteger(refused.partitioning) ? recipe.partitionings[refused.partitioning] : null;
             if (!p || told.has(p.source.key)) return false;
             told.set(p.source.key, { count: refused.count, cap: refused.limit });
+            was.delete(p.source.key);
+            said = null;
             return true;
         },
         /** `computeRecipe` of `recipe`, the same object while neither the recipe nor what is known changes. */

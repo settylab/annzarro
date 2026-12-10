@@ -201,3 +201,18 @@ def test_a_factor_over_the_limit_makes_the_grouping_wait_and_a_ticked_subset_wak
     assert body["levels"] == [ID("B cell"), ID("T cell")] and "unticked" not in body and body.get("rest") == "exclude", body
     _ready(page)
     assert _group_title(page) == "Groups 2", "the two ticked levels; the rest is left out over the limit, so no other group can take the count past the cap"
+
+
+def test_an_over_limit_factor_card_shows_a_warning_link_that_opens_its_list_and_reads_fixed_list_once_ticked(page, served_low_limit):
+    _open(page, served_low_limit, {GA: _grouping(partitionings=[CELL_TYPE])})
+    until(page, "() => { const e = document.querySelector('.cgrp-status'); return !!e && e.dataset.state === 'refused'; }", None)
+    link = page.locator(f"{A} .az-card__over")
+    assert link.count() == 1
+    assert link.inner_text() == "⚠ Choose levels ▾", "a factor that needs levels is marked on its card"
+    assert page.locator(f"{A} .az-card__note").inner_text().strip(), "the card's own sentence stays beside the link"
+    link.click()
+    page.wait_for_selector(f"{LEVELS} .cgrp-level", timeout=15000)
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('B cell')}'] input[type=checkbox]")
+    until(page, "() => (window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].ticked || []).length === 1")
+    _ready(page)
+    assert page.locator(f"{A} .az-card__over").inner_text() == "Choose levels (fixed list) ▾", "ticked: no warning, and the list is a fixed one"
