@@ -315,7 +315,8 @@ def test_a_session_opening_with_three_dependants_resolves_the_grouping_once(clie
         threads.append(threading.Thread(target=_stream, args=(client, layout, body, out, i)))
         threads[-1].start()
     try:
-        waited(waits, 3)                                              # all three dependants wait on the panel's claim
+        waited(waits)                                                 # a dependant waits on the panel's claim (the others queue behind it
+                                                                      # for their lane and then hit: the cache counts the waits of begin())
     finally:
         gate.set()                                                    # a failed wait must not leave the claim held for the next tests
     for t in threads:
