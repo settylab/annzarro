@@ -468,14 +468,12 @@ const DataManager = (function() {
         if (!datasetPath) throw new Error('No dataset is open');
         const previous = { cells: _cells, subset: _subset, reply: _subsetReply, generation: _datasetGeneration };
         try {
-            _datasetGeneration++;
-            // the cell routes read the subset from _subset
-            _subset = await _resolveSubset(datasetPath, previous.subset, signal);
+            const next = await _resolveSubset(datasetPath, previous.subset, signal);
             const structure = await getDatasetStructure(datasetPath, signal);
-            const nShown = _subset ? _subset.n : (structure && structure.n_obs);
-            const cells = await loadCells(datasetPath, signal, nShown, structure && structure.n_obs);
+            const nShown = next ? next.n : (structure && structure.n_obs);
+            const cells = await loadCells(datasetPath, signal, nShown, structure && structure.n_obs, next);
             if (signal && signal.aborted) throw new DOMException('Subset change aborted', 'AbortError');
-            _cells = cells;
+            _subset = next; _cells = cells; _datasetGeneration++;   // ONE swap: no load sees the new subset with the old cells, and loads begun before it are dropped
             // what depends on the number of cells shown asks again (the memory guard's create tiles)
             if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('cellsChanged', { detail: { n: cells ? cells.length : 0 } }));
             return _subset;
@@ -1324,13 +1322,13 @@ const DataManager = (function() {
      * the cut copy the browser kept (it would be revalidated with a 304),
      * then it is an error.
      */
-    async function _downloadCellNames(datasetPath, signal, reload = false) {
+    async function _downloadCellNames(datasetPath, signal, reload = false, next = undefined) {
         try {
-            return await _readCellNames(datasetPath, signal, reload);
+            return await _readCellNames(datasetPath, signal, reload, next);
         } catch (error) {
             if (!reload && error && error.truncated) {
                 console.warn('Cell names: the reply was cut short; reading it again');
-                return _downloadCellNames(datasetPath, signal, true);
+                return _downloadCellNames(datasetPath, signal, true, next);
             }
             throw error;
         }
@@ -1342,8 +1340,9 @@ const DataManager = (function() {
         return err;
     }
 
-    async function _readCellNames(datasetPath, signal, reload) {
-        const params = _withSubset(Config.API.CELLS, { dataset_path: datasetPath });
+    async function _readCellNames(datasetPath, signal, reload, next) {
+        // `next`: the subset a part step is swapping to (null: every cell), named explicitly so the read needs no _subset set early
+        const params = next === undefined ? _withSubset(Config.API.CELLS, { dataset_path: datasetPath }) : { dataset_path: datasetPath, ...(next ? { subset: next.key } : {}) };
         const fullUrl = `${Config.API.CELLS}?${new URLSearchParams(params).toString()}`;
         // 503 read_busy (the server is sending as many full name lists as it
         // may) is waited out once, like the other reads
@@ -1383,7 +1382,7 @@ const DataManager = (function() {
         return cells;
     }
 
-    async function loadCells(datasetPath, signal = null, expected = null, total = null) {
+    async function loadCells(datasetPath, signal = null, expected = null, total = null, next = undefined) {
         try {
             // Check for abort before making request
             if (signal && signal.aborted) {
@@ -1398,7 +1397,7 @@ const DataManager = (function() {
             if (stay !== 'none') {
                 return _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' });
             }
-            return await _downloadCellNames(datasetPath, signal);
+            return await _downloadCellNames(datasetPath, signal, false, next);
         } catch (error) {
             // Only log non-abort errors
             if (!error || error.name !== 'AbortError') {

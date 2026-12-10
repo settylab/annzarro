@@ -208,3 +208,25 @@ test('a pair of obsm columns read for one part is filed under that part, not und
     assert.ok(calls.some(c => c.path.includes('/data/obsm/') && c.q.subset === subsetKey),
         'the new part reads its own coordinates: the old part\'s were not filed under its key');
 });
+
+test('the generation moves again when a part step has swapped both the subset and the cells, so a load that began between them is dropped (colour audit, suspect 6)', async () => {
+    CacheManager.clear();
+    let midSwap = null;
+    globalThis.fetch = async (url) => {
+        const u = new URL(url, 'http://localhost');
+        const q = Object.fromEntries(u.searchParams);
+        if (u.pathname.endsWith('/data/dataset_structure')) return json({ n_obs: 4 });
+        if (u.pathname.endsWith('/data/subset')) return json({ subset: { n: 2, seed: 0 }, key: KEY, n: 2, n_total: 4, n_eligible: 4, defaults: { threshold: 3, size: 2, seed: 0 } });
+        if (u.pathname.endsWith('/data/cells')) { midSwap = DataManager.getDatasetGeneration(); return json({ cells: ['c1', 'c3'] }); }
+        if (u.pathname.endsWith('/data/genes')) return json({ genes: ['g0', 'g1'] });
+        return json({ data: [] });
+    };
+    DataManager.setSubsetRequest('auto');
+    await DataManager.setCurrentDataset(BIG, true);
+    const opened = midSwap;
+    midSwap = undefined;
+    await DataManager.reloadSubset();
+    assert.notEqual(midSwap, undefined, 'the cells were read during the swap');
+    assert.ok(opened !== undefined);
+    assert.ok(DataManager.getDatasetGeneration() > midSwap, 'a load that started while the cells were being read carries a generation that is no longer current');
+});
