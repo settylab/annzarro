@@ -987,7 +987,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     plotContainer.__azExportMarkers = async (copy) => {
       const own = { ...settings };
       const area = plotArea(copy, own, plotContainer);    // the copy has no extents of its own: the graph's
-      applyAutoPointStyle(own, autoPointCount(plotContainer, settings, keepsOwnMarker), pointStyleBase(), area);
+      applyAutoPointStyle(own, autoPointCount(copy, settings, keepsOwnMarker, plotContainer), pointStyleBase(), area);
       await restyleMarkers(copy, own);
     };
     showPointStyle(id, settings);

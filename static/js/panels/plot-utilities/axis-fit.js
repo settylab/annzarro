@@ -255,6 +255,25 @@ export function noteExtent(gd, extents) {
   if (extents) EXTENTS.set(gd, extents); else EXTENTS.delete(gd);
 }
 
+/**
+ * The bounds of an export's copy, for the axis lengths IT has (a plot area under 220 px makes the margin depend on them, so the keys in the
+ * layout it was copied from are the tile's, not the export's): the keys of `fitKeys` that the copy does not hold yet, drawn, at most 3
+ * passes since a margin that moves with the bounds may move the lengths.
+ * @param {HTMLElement} copy - the drawn copy
+ * @param {HTMLElement} source - the live graph, which holds the points' extents
+ * @param {(gd: HTMLElement, keys: Object) => Promise} draw - the page's one relayout of the fit (plot-make-helper.js drawKeys)
+ */
+export async function exportBounds(copy, source, draw) {
+  const extents = extentsOf(source);
+  const fl = copy && copy._fullLayout;
+  if (!extents || !fl || !fl.xaxis || !fl.yaxis || fl.scene) return;
+  for (let pass = 0; pass < 3; pass++) {
+    const keys = undrawn(copy, fitKeys(extents, axisLengths(copy)));
+    if (!Object.keys(keys).length) return;
+    await draw(copy, keys);
+  }
+}
+
 // the position of a focused cell the plot does not show (its ring), when it matters to the fit
 const FOCUS = new WeakMap();
 

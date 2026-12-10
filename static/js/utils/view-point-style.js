@@ -65,11 +65,12 @@ export function pointsInView(gd, skip = () => false) {
 /**
  * The count automatic values follow: in a zoomed or panned 2D view the
  * points in it, else every point drawn (`gd._drawnCount`: the subset's points less
- * those the plot's filters hide; `gd._pointCount` before that is known).
+ * those the plot's filters hide; `gd._pointCount` before that is known). `gd` is the graph whose ranges are read: an export's copy,
+ * counted in ITS ranges; `source` is the live graph that holds the counts (the copy has none of its own).
  */
-export function autoPointCount(gd, settings, skip) {
+export function autoPointCount(gd, settings, skip, source = gd) {
   const inView = settings && settings.viewport2D && !settings.z ? pointsInView(gd, skip) : null;
-  return inView === null ? (gd._drawnCount ?? gd._pointCount) : inView;
+  return inView === null ? (source._drawnCount ?? source._pointCount) : inView;
 }
 
 // the part of the plot rectangle the points covered when each graph was last measured (plotArea), for the resize that is about to change it
