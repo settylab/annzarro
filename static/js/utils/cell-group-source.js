@@ -49,7 +49,6 @@ import { hiddenCells, offIndexes } from './group-shown-codes.js';
 import { createGroupTable } from '../panels/cell-grouping/table-column.js';
 import { makeEmptyGrouping } from './new-grouping.js';
 import { NEW_GROUPING, GROUP_PREFIX, TABLE_TYPE, groupValue, groupingContent, parseEntry, firstFor, enter as enterEntry, pick as pickEntry } from './grouping-entry.js';
-
 const W = VOCABULARY.word;
 const PL = VOCABULARY.plural;
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);

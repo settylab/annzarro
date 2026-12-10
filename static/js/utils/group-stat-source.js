@@ -40,7 +40,6 @@ import * as M from './group-stat-model.js';
 import { effectiveSmall } from './cell-grouping.js';
 import { STATISTIC_INFO } from './group-statistics.js';
 import { STAT_SYMBOLS } from './aggregation-symbols.js';
-
 const W = VOCABULARY.word;
 const PL = VOCABULARY.plural;
 

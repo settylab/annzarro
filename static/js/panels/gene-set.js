@@ -47,7 +47,6 @@ import {
 import {
     speciesOf, speciesLabel, searchSpecies, remoteSpeciesSearch, learnSpecies, speciesFromIds, speciesFromText, UNS_SPECIES_KEYS
 } from './gene-set-utilities/species.js';
-
 registerAll();
 
 /** Selection changes closer together than this make one auto-update. */

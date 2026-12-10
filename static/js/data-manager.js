@@ -16,7 +16,6 @@ import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSO
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
 import { RemoteNames } from './utils/remote-names.js';
 import { prewarmWhenCurrent } from './utils/prewarm-delay.js';
-
 // A /cells body above this size is read as a stream into PackedNames
 // (ArrayBuffers) instead of one JSON string and an array of JS strings: about
 // 12M cells with 19-character names. Above about 24M such cells the JSON text

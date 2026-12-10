@@ -42,7 +42,6 @@
 import { hw } from './host-words.js';
 import { VOCABULARY } from './vocabulary.js';
 import { askPolicy } from './ask-policy.js';
-
 /** Bytes of values kept in the browser (design 6.2). */
 export const DEFAULT_BUDGET = 1024 ** 3;
 

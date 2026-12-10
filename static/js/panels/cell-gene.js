@@ -106,7 +106,6 @@ import { createBoxViews } from './cell-gene/box-views.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
-
 const TYPE = 'cell-gene';
 const GROUPING_TYPE = 'cell-grouping';
 const DEFAULT_TITLE = 'Cell-Gene Plot 1';

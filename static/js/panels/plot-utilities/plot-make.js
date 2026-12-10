@@ -52,7 +52,6 @@ import {
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
   triedFor, grantOf, grantTry, loadGranted, threeDAskAbove, settleTried, noteDrawn
 } from '../../utils/memory-guard-ui.js';
-
 const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 /** What each loading overlay says: the step the panel is on (a status line per panel). */

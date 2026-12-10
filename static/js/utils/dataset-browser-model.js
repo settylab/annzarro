@@ -12,7 +12,6 @@
 
 import { hw } from './host-words.js';
 import { compileQuery, searchParts, splitByRanges } from './dataset-picker.js';
-
 // ---- what a row says ---------------------------------------------------------------------
 
 /** A format as the table shows it: "zarr v2", "zarr v3", "zarr v3 sharded", "h5ad". */

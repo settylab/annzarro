@@ -30,7 +30,6 @@
 import { hw } from './host-words.js';
 import { getSource } from './source-registry.js';
 import { abortOf } from './load-scope.js';
-
 /** GB here are 10^9 bytes, as in the benchmark notes and Chrome's jsHeapSizeLimit (4,395,630,592 = 4.40 GB). */
 export const GB = 1e9;
 export const MB = 1e6;

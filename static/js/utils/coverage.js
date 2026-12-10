@@ -46,7 +46,6 @@
 import { hw } from './host-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
 import { KIND_LABEL } from './coverage-kinds.js';
-
 export const GAP = Object.freeze({
     /** The column/key exists and legitimately carries no values. */
     EMPTY: 'empty',

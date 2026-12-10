@@ -1492,7 +1492,6 @@ const orderInList = Object.freeze({
     })
 });
 
-
 /**
  * A factor's order and the switch to a grouping of its own (UX 3, 6.2): the Order field of the factor editor, the card's
  * summary words, the one-factor and leftover-rule notes, Edit names and order…, Open grouping. US spelling.

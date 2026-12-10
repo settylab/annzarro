@@ -17,7 +17,6 @@ import { copyText } from './clipboard.js';
 import { renderSafeMarkdown, MAX_CHARS } from './safe-markdown.js';
 import { mountStructureSearch } from './structure-search.js';
 import { duplicateCheckLine } from './duplicate-names.js';
-
 export const PARTS = ['about', 'readme', 'structure'];
 
 const DOCS_URL = 'https://annzarro.readthedocs.io/en/latest/deployment/dataset-attribution.html';

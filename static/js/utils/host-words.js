@@ -14,7 +14,8 @@ import TABLE from './host-words.json' with { type: 'json' };
  * @returns {boolean}
  */
 export function isDesktop(doc = typeof document === 'undefined' ? undefined : document) {
-    return !!doc && !!doc.documentElement && doc.documentElement.hasAttribute('data-desktop');
+    const root = doc && doc.documentElement;
+    return !!root && typeof root.hasAttribute === 'function' && root.hasAttribute('data-desktop');
 }
 
 /**

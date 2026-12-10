@@ -16,7 +16,7 @@ import { storeName } from './utils/view-store.js';
 import { createDatasetSetsClient, describeSave, savedNotice, lockLine } from './utils/dataset-sets.js';
 import { datasetRowReason } from './utils/set-places.js';
 import { announceDatasetSetsChanged } from './dataset-sets-section.js';
-import { isDesktop } from './write-flag-ui.js';
+import { isDesktop } from './utils/host-words.js';
 
 const el = (id) => document.getElementById(id);
 
