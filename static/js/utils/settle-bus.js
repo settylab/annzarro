@@ -16,7 +16,7 @@ const _listeners = new Set();
  * @param {() => void} fn
  * @returns {() => void} stops it
  */
-export function onSettleChange(fn) { // export-unused-ok: consumed by app/headless.js
+export function onSettleChange(fn) {
     _listeners.add(fn);
     return () => { _listeners.delete(fn); };
 }

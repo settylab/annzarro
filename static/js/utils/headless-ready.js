@@ -13,7 +13,7 @@
  */
 
 /** The states a panel ends in. 'ready' draws; the others come with the text the panel shows. */
-export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'nodata']); // export-unused-ok: consumed by app/headless.js
+export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'nodata']); // export-unused-ok: the vocabulary annzarro/export.py reads
 
 /**
  * Whether the figures of the panels in `facts.panels` are final.
@@ -30,7 +30,7 @@ export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'questio
  * @returns {{settled: boolean, waiting: Array<{panel: (string|null), why: string}>,
  *    panels: Object<string, {state: string, message: string, coverage?: *}>}}
  */
-export function settledVerdict(facts) { // export-unused-ok: consumed by app/headless.js
+export function settledVerdict(facts) {
     const f = facts || {};
     const panels = {};
     const waiting = [];
@@ -60,24 +60,26 @@ export function settledVerdict(facts) { // export-unused-ok: consumed by app/hea
 /**
  * Resolves with the verdict's panels when the figures of `ids` are final: `settledVerdict` holds, and holds again after
  * two animation frames. Waits for the page's own change events, never for a time; the caller's deadline ends a wait that
- * never comes (`signal` aborts it, and the rejection carries the last verdict's `waiting` list).
+ * never comes (`deadline` resolves when time is up, and the rejection carries the last verdict's `waiting` list).
  * @param {string[]} ids
  * @param {Object} deps
  * @param {(ids: string[]) => Object} deps.facts   reads the facts now
  * @param {(fn: () => void) => (() => void)} deps.subscribe   onSettleChange
  * @param {() => Promise<void>} deps.frame   resolves at the next animation frame
- * @param {AbortSignal} [deps.signal]
+ * @param {Promise<void>} [deps.deadline]   resolves when the caller's time is up
  * @returns {Promise<Object<string, {state: string, message: string}>>}
  */
-export async function settled(ids, { facts, subscribe, frame, signal = null }) { // export-unused-ok: consumed by app/headless.js
+export async function settled(ids, { facts, subscribe, frame, deadline = null }) {
     let version = 0;
     let wake = null;
     const unsubscribe = subscribe(() => { version += 1; if (wake) { const w = wake; wake = null; w(); } });
     let last = null;
+    let late = false;
+    if (deadline) deadline.then(() => { late = true; if (wake) { const w = wake; wake = null; w(); } });
     const check = () => { last = settledVerdict(facts(ids)); return last; };
     try {
         for (;;) {
-            if (signal && signal.aborted) throw _aborted(last);
+            if (late) throw _late(last);
             const first = check();
             if (first.settled) {
                 await frame();
@@ -85,19 +87,16 @@ export async function settled(ids, { facts, subscribe, frame, signal = null }) {
                 if (check().settled) return last.panels;
                 continue;
             }
-            await new Promise((resolve, reject) => {
-                wake = resolve;
-                if (signal) signal.addEventListener('abort', () => { wake = null; reject(_aborted(last)); }, { once: true });
-            });
+            await new Promise((resolve) => { wake = resolve; });
         }
     } finally {
         unsubscribe();
     }
 }
 
-function _aborted(verdict) {
+function _late(verdict) {
     const error = new Error('The figures were not final in time');
-    error.name = 'AbortError';
+    error.late = true;
     error.waiting = verdict ? verdict.waiting : [];
     return error;
 }

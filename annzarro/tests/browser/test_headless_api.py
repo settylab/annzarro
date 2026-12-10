@@ -1,0 +1,145 @@
+"""The page side of a headless export (static/js/app/headless.js): `window.annzarroHeadless`.
+
+open() applies a panel set document onto a dataset, settled() says when the figures are final (no sleep, no quiet
+window), exportPanel() makes the images as the Export button does, the recipe carries the browser the run was told it
+draws in, and a question the page asks comes back to the caller instead of blocking the run.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+import os
+import urllib.parse
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.export import svg_recipe_text  # noqa: E402
+from annzarro.tests.browser.test_dark_theme import browser, server  # noqa: E402,F401  (fixtures)
+from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
+from annzarro.tests.browser.test_plot_options import A, B, _cfgs  # noqa: E402
+
+
+def _doc():
+    tiles = [{"type": "tile", "id": i, "controlsVisible": True} for i in (A, B)]
+    layout = {"v": 1, "hierarchy": [{"type": "split", "direction": "horizontal",
+                                      "panes": [{"percentage": 50}, {"percentage": 50}], "children": tiles}],
+              "controlState": {i: True for i in (A, B)}, "panelConfigs": _cfgs()}
+    return {"name": "headless", "dataset": STORE, "view": {"v": 1, "subset": None, "layout": layout}}
+
+
+@pytest.fixture
+def page(browser, server):
+    context = browser.new_context(viewport={"width": 1500, "height": 1000})
+    page = context.new_page()
+    page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}")
+    page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
+    try:
+        yield page
+    finally:
+        context.close()
+
+
+OPEN = "([doc, opts]) => window.annzarroHeadless.open(doc, opts)"
+SETTLED = "([ids, opts]) => window.annzarroHeadless.settled(ids, opts)"
+
+
+def test_open_settled_and_export_make_the_buttons_images(page):
+    opened = page.evaluate(OPEN, [_doc(), {"dataset": STORE, "browser": "Chrome/999.1.2"}])
+    assert opened["status"] == "success", opened
+    assert "webgl" in opened
+    done = page.evaluate(SETTLED, [[A, B], {"timeoutMs": 90000}])
+    assert done["ok"] is True, done
+    assert {p: v["state"] for p, v in done["panels"].items()} == {A: "ready", B: "ready"}
+    # final means final: the same answer straight away, with nothing waiting
+    again = page.evaluate("(ids) => window.annzarroHeadless.status(ids)", [A, B])
+    assert again["waiting"] == [] and set(again["panels"]) == {A, B}
+
+    images = page.evaluate("(id) => window.annzarroHeadless.exportPanel(id, {formats: ['png', 'svg']})", A)
+    assert images["png"].startswith("data:image/png;base64,")
+    assert images["svg"].lstrip().startswith("<svg") or "<svg" in images["svg"][:400]
+    # the page hook is the same call: the same figure
+    assert page.evaluate("(id) => window.annzarroExport(id, 'svg')", A) == images["svg"]
+    # the recipe names the browser the run drew in
+    recipe = json.loads(svg_recipe_text(images["svg"]))
+    assert recipe["browser"] == "Chrome/999.1.2"
+    assert recipe["export"]["scale"] == 1, "an SVG is vector: scale 1, as the button makes it"
+
+    # overrides replace the panel's own size
+    small = page.evaluate("(id) => window.annzarroHeadless.exportPanel(id, {formats: ['svg'], width: 640, height: 480})", A)
+    assert json.loads(svg_recipe_text(small["svg"]))["export"]["width"] == 640
+
+
+def test_a_figure_made_outside_a_run_names_no_browser(page):
+    page.evaluate(OPEN, [_doc(), {"dataset": STORE}])
+    page.evaluate(SETTLED, [[A], {"timeoutMs": 90000}])
+    svg = page.evaluate("(id) => window.annzarroExport(id, 'svg')", A)
+    assert "browser" not in json.loads(svg_recipe_text(svg))
+
+
+def test_a_set_that_is_not_a_panel_set_is_an_answer_not_a_hang(page):
+    got = page.evaluate(OPEN, [["not", "a", "set"], {"dataset": STORE}])
+    assert got["status"] == "error"
+
+
+def test_exporting_a_panel_without_a_plot_says_so(page):
+    got = page.evaluate("() => window.annzarroHeadless.exportPanel('cell-plot-nowhere', {})")
+    assert "no plot" in got["error"]
+    got = page.evaluate("() => window.annzarroHeadless.reopen('cell-plot-nowhere')")
+    assert got["status"] == "error"
+
+
+ASK = """() => {
+    const el = document.createElement('div');
+    el.className = 'notification-ask';
+    el.innerHTML = '<div class="notification-title">Load all 5,000,000 cells?</div><div class="notification-message">That is 50 times what is shown.</div>'
+        + '<div class="notification-actions"><button data-action="all">Load all</button><button data-action="stay">Stay</button></div>';
+    el.querySelector('[data-action="all"]').addEventListener('click', () => { window.__answered = 'all'; el.remove(); });
+    document.body.appendChild(el);
+}"""
+
+
+def test_a_question_comes_back_with_the_apps_words_and_is_never_answered_for_the_user(page):
+    got = page.evaluate("""async ([doc, ask]) => {
+        const call = window.annzarroHeadless.open(doc, {dataset: doc.dataset});
+        (0, eval)(ask)();
+        return await call;
+    }""", [_doc(), ASK])
+    assert got["status"] == "question", got
+    assert "Load all 5,000,000 cells?" in got["message"] and "50 times" in got["message"]
+    assert [a["key"] for a in got["questions"][0]["actions"]] == ["all", "stay"]
+    assert page.evaluate("() => window.__answered || null") is None
+
+
+def test_answer_yes_presses_load_all_and_nothing_else(page):
+    got = page.evaluate("""async ([doc, ask]) => {
+        const call = window.annzarroHeadless.open(doc, {dataset: doc.dataset, answerYes: true});
+        (0, eval)(ask)();
+        return await call;
+    }""", [_doc(), ASK])
+    assert got["status"] == "success", got
+    assert page.evaluate("() => window.__answered") == "all"
+
+
+def test_a_panel_that_waits_for_a_question_is_final_with_the_question_as_its_state(page):
+    page.evaluate("(ask) => (0, eval)(ask)()", ASK)
+    got = page.evaluate(SETTLED, [["cell-plot-never"], {"timeoutMs": 30000}])
+    assert got["ok"] is True
+    assert got["panels"]["cell-plot-never"]["state"] == "question"
+    assert "Load all 5,000,000 cells?" in got["panels"]["cell-plot-never"]["message"]
+
+
+def test_a_closed_panel_is_reopened_with_its_id_and_drawn(page):
+    doc = _doc()
+    closed = "cell-plot-C"
+    doc["view"]["layout"]["panelConfigs"][closed] = {**_cfgs()[B], "id": closed}
+    assert page.evaluate(OPEN, [doc, {"dataset": STORE}])["status"] == "success"
+    assert page.evaluate(SETTLED, [[A, B], {"timeoutMs": 90000}])["ok"] is True
+    assert closed not in page.evaluate("() => window.annzarroPlots()")
+    assert page.evaluate("(id) => window.annzarroHeadless.reopen(id)", closed)["status"] == "success"
+    done = page.evaluate(SETTLED, [[closed], {"timeoutMs": 90000}])
+    assert done["ok"] is True and done["panels"][closed]["state"] == "ready", done
+    assert closed in page.evaluate("() => window.annzarroPlots()")

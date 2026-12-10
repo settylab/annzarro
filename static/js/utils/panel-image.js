@@ -24,7 +24,7 @@ export const EXPORT_ADVICE = 'Export it as shown instead, close a plot, or show 
  * @param {{width?: number, height?: number, scale?: number, transparent?: boolean}|null} [overrides] - what the caller chose instead
  * @returns {{width: number, height: number, scale: number, transparent?: boolean}}
  */
-export function imageOptions(options, format, overrides = null) { // export-unused-ok: consumed by app/headless.js
+export function imageOptions(options, format, overrides = null) { // export-unused-ok: panelImage uses it; the Node test pins the size rules through it
     const o = { ...options };
     for (const key of ['width', 'height', 'scale']) {
         if (overrides && Number.isFinite(overrides[key]) && overrides[key] > 0) o[key] = overrides[key];

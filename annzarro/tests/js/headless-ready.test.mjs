@@ -165,12 +165,12 @@ test('settled() looks again when a restyle starts during the two frames', async 
     assert.equal((await run).a.state, 'ready');
 });
 
-test('settled() rejects with what it was waiting for when its signal aborts', async () => {
+test('settled() rejects with what it was waiting for when its deadline passes', async () => {
     const h = harness(base({ loads: 1, panels: { a: { drawn: false, pending: false, terminal: null } } }));
-    const controller = new AbortController();
-    h.deps.signal = controller.signal;
+    let timeUp;
+    h.deps.deadline = new Promise((resolve) => { timeUp = resolve; });
     const run = settled(['a'], h.deps);
-    controller.abort();
-    await assert.rejects(run, (e) => e.name === 'AbortError' && e.waiting.some((w) => w.panel === 'a') && e.waiting.some((w) => /load/.test(w.why)));
+    timeUp();
+    await assert.rejects(run, (e) => e.late === true && e.waiting.some((w) => w.panel === 'a') && e.waiting.some((w) => /load/.test(w.why)));
     assert.equal(h.listeners(), 0);
 });
