@@ -189,3 +189,19 @@ test('declined: nothing starts; an unregistered host is ignored', async () => {
     unregisterPlot(host);
     await requestUpdate(host, ['x']);
 });
+
+test('a colour that lands under a running full load is drawn when that load ends (suspect 4 of the colour audit)', async () => {
+    const { host, log, pending } = fake();
+    const full = beginLoad(host, 'plot');                 // the full load has stamped data.generation but is still registered
+    const done = requestUpdate(host, ['color']);          // needsFull() is false: a partial starts
+    pending.color.resolve('new colours');
+    await done;
+    await turn();
+    assert.deepEqual(log.writes, [['color', 'new colours']], 'the colour is in data');
+    assert.equal(log.draws.length, 0, 'the full load is still running: it owns the draw');
+    endLoad(host, full);                                  // the hook the plot registers draws it
+    await turn();
+    assert.deepEqual(log.draws, [{ colors: true, layout: true }], 'the landed colour is drawn once the full load has ended');
+    await turn();
+    assert.equal(log.draws.length, 1, 'nothing is drawn twice');
+});

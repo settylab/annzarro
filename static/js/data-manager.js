@@ -1699,18 +1699,18 @@ const DataManager = (function() {
             const also = subsetKey ? { subset: subsetKey } : {};
             const query = (params) => `${url}?${new URLSearchParams(_withSubset(url, { ...params, format: BINARY_FORMAT, ...also })).toString()}`;
             const single = (c) => query({ dataset_path: path, column_name: c });
-            if (wanted.every(c => CacheManager.get(single(c)) !== undefined)) return false;
-            const pairParams = { dataset_path: path, cols: wanted.join(',') };
+            const pairParams = { dataset_path: path, cols: wanted.join(',') }, urls = wanted.map(single), pairUrl = query(pairParams);   // keys fixed NOW: a part step changes the subset during the await
+            if (urls.every(u => CacheManager.get(u) !== undefined)) return false;
             const body = await _fetchWithCache(url, { ...pairParams, format: BINARY_FORMAT, ...also }, signal);
             // the block is not kept: its columns are (8 bytes per cell twice otherwise)
-            CacheManager.remove(query(pairParams));
+            CacheManager.remove(pairUrl);
             if (!body || !body[BINARY_RESULT] || !Array.isArray(body.shape) || body.shape.length !== 2
                 || body.shape[1] !== wanted.length) return false;
             const [rows, width] = body.shape;
             wanted.forEach((c, k) => {
                 const values = new body.values.constructor(rows);
                 for (let r = 0; r < rows; r++) values[r] = body.values[r * width + k];
-                CacheManager.set(single(c), { [BINARY_RESULT]: true, values, shape: [rows],
+                CacheManager.set(urls[k], { [BINARY_RESULT]: true, values, shape: [rows],
                     dtype: body.dtype, encoding: 'dense' }, ttl);
             });
             return true;

@@ -1003,6 +1003,14 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
             : loadAxisData(settings[role], plotType, plotContainer, { signal, axis: role })),
         write: (role, loaded) => {
+            // a series of another length than the cells drawn is not this plot's (another subset, a stale reply): never filed, so a
+            // per-point array can not come out shorter or longer than its neighbours; the full load decides again
+            const cells = data[data.entities];
+            const another = (v) => Array.isArray(cells) && v && v.length !== undefined && v.length !== cells.length;
+            if (loaded && another(loaded.values)) {
+                console.warn(`The ${role} series has ${loaded.values.length} values for ${cells.length} cells; loading the plot again`);
+                return null;
+            }
             if (role !== 'color') {
                 if (!loaded || !loaded.values) return null;
                 data[role] = loaded;
