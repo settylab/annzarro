@@ -28,7 +28,7 @@ const ALLOW = {
   "main.js :: footerButtons": "constant markup",
   "app/shortcut-help.js :: SHELL": "constant markup, no values",
   "panelset-load-ui.js :: hw.onHere": "a constant of the host table (utils/host-words.json), no value of the data",
-  "utils/open-link.js :: hw.linkFrom": "a constant of the host table (utils/host-words.json), no value of the data",
+  "utils/open-link.js :: hw.anyAnnZarro": "a constant of the host table (utils/host-words.json), no value of the data",
   "panelset-load-ui.js :: icon": "a Font Awesome class from this file's constants",
   "panelset-load-ui.js :: MODE_ICONS.current": "a constant",
   "panelset-load-ui.js :: MODE_ICONS.add": "a constant",

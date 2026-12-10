@@ -423,6 +423,28 @@ def test_window_frame_is_wired_into_the_app():
             assert "-webkit-app-region: drag" in f.read(), page
 
 
+def test_the_start_and_error_screens_do_not_say_server():
+    """What a user reads while the app starts or fails (design-091-desktop-words.md): no "server", "host", "upload" or "remote". The
+    technical details stay: the Troubleshooting item that names the log's `server:` lines, the details block, and the log lines."""
+    banned = re.compile(r"\b(servers?|upload\w*|host(ed|s)?|remote)\b", re.I)
+    for page in ("loading.html", "error.html"):
+        with open(os.path.join(ELECTRON, page), encoding="utf-8") as f:
+            html = f.read()
+        html = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.S)
+        html = re.sub(r"<li>(?:(?!</li>).)*?\"server:\"(?:(?!</li>).)*?</li>", " ", html, flags=re.S)   # the log's technical lines
+        text = re.sub(r"<[^>]+>", " ", html)
+        assert not banned.search(text), (page, banned.search(text).group(0))
+    with open(os.path.join(ELECTRON, "error.html"), encoding="utf-8") as f:
+        script = "\n".join(re.findall(r"<script>(.*?)</script>", f.read(), flags=re.S))
+    for line in script.splitlines():
+        if "alert(" in line:
+            assert not banned.search(line), line
+    with open(os.path.join(ELECTRON, "main.js"), encoding="utf-8") as f:
+        for number, line in enumerate(f, 1):
+            if re.search(r"new Error\(|showErrorScreen\(|\btext (=|\+=)", line) and "log." not in line:
+                assert not banned.search(line), f"main.js:{number}: {line.strip()}"
+
+
 def test_dataset_types_are_declared_and_wired_into_the_app():
     """.h5ad is a document type with a file association on every platform;
     .zarr is a folder type on macOS (an imported UTI that conforms to

@@ -19,6 +19,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from annzarro.server.policy.registry import Key, declare, policy_guide
 from annzarro.server.policy.types import Bool, Enum
+from annzarro.utils.host_words import is_desktop  # noqa: F401  (the one reader of the desktop flag; re-exported)
 
 WRITE_KEY = "dataset.panel_sets.write"
 OFFER_KEY = "dataset.panel_sets.offer_default"
@@ -29,15 +30,13 @@ MODES = ("all", "admins", "off")
 #: The Flask endpoints that change a dataset; the key gates them (``requires``).
 WRITE_ENDPOINTS = ("dataset_panel_sets_save", "dataset_panel_sets_delete", "dataset_panel_sets_default")
 
-MESSAGES = {
-    "policy_off": "Saving into datasets is turned off on this server.",
-    "admins_only": "Only administrators may save into datasets on this server.",
-}
+def message(code: str) -> str:
+    """The sentence of a refusal by this key (the core's, in the words of the web or of the desktop app)."""
+    from annzarro.core.dataset_panel_sets import REFUSALS
+    return REFUSALS[code]
 
 
-def is_desktop() -> bool:
-    """Whether this server is the desktop app's own (the one place saving is on by default)."""
-    return os.environ.get("ANNZARRO_ELECTRON_MODE") == "1"
+# is_desktop: whether this server is the desktop app's own (the one place saving is on by default); one reader for the words too
 
 
 def _default_write(_config) -> str:
@@ -98,9 +97,9 @@ def refusal(mode: str, is_admin: bool, logged_in: bool) -> Optional[Tuple[str, s
 
     ``admins`` names nobody where login is off; it is refused at start, and here it counts as ``off``."""
     if mode == "off":
-        return "policy_off", MESSAGES["policy_off"]
+        return "policy_off", message("policy_off")
     if mode == "admins" and not (logged_in and is_admin):
-        return "admins_only", MESSAGES["admins_only"]
+        return "admins_only", message("admins_only")
     return None
 
 
