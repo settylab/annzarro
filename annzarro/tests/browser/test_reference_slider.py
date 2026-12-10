@@ -58,3 +58,73 @@ def test_the_box_steps_a_notch_from_where_the_hollow_thumb_stands_and_never_by_o
     page.keyboard.press("ArrowDown")
     until(page, "([id, v]) => window.PanelManager.getPanel(id).getConfig().valueRef < v", [P, one], timeout=20)
     assert abs(one - _stored(page, "valueRef")) < 1.0, "one notch of the axis, not a step of 1"
+
+
+# ------------------------------------------------------------------ the tick box (0.9.1 amendment 2026-12-10)
+
+TICK = f"{VALUES} [data-option='valueRefOn']"
+SHAPES = "(p) => (p.layout.shapes || []).length"
+
+
+def _keys(page):
+    return page.evaluate("(id) => { const c = window.PanelManager.getPanel(id).getConfig(); return { ref: c.valueRef, off: c.valueRefOff }; }", P)
+
+
+def test_unticking_hides_the_line_and_keeps_its_value_through_a_link_and_removing_the_value_forgets_it(page, served):
+    _open_box(page, served, valueRef=0.5)
+    _open_values(page)
+    assert page.is_checked(TICK) and float(page.input_value(REF)) == 0.5
+    _redrawn(page, "(p) => (p.layout.shapes || []).length === 1")
+    steps = _undo(page)
+    page.uncheck(TICK)
+    _redrawn(page, "(p) => !(p.layout.shapes || []).length")
+    assert _keys(page) == {"ref": 0.5, "off": True}, "off, the value kept"
+    assert _undo(page) == steps + 1, "one undo step"
+    assert float(page.input_value(REF)) == 0.5 and page.get_attribute(THUMB, "aria-valuetext") == "Off, at 0.5"
+    # a link that carries it opens off, with the value in the box; ticking brings the line back at that value
+    _open_box(page, served, valueRef=0.5, valueRefOff=True)
+    _open_values(page)
+    assert not page.is_checked(TICK) and float(page.input_value(REF)) == 0.5
+    _redrawn(page, "(p) => !(p.layout.shapes || []).length")
+    page.check(TICK)
+    _redrawn(page, "(p) => (p.layout.shapes || []).length === 1")
+    assert _keys(page) == {"ref": 0.5, "off": None}
+    # dragging or typing while it is off sets the value and ticks the box in the same step
+    page.uncheck(TICK)
+    steps = _undo(page)
+    page.fill(REF, "0.25")
+    page.press(REF, "Enter")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().valueRef === 0.25", P, timeout=20)
+    assert page.is_checked(TICK) and _keys(page) == {"ref": 0.25, "off": None} and _undo(page) == steps + 1
+    # emptying the box removes the value: off with no value, forgotten by a link; the next tick starts from the resting place
+    page.fill(REF, "")
+    page.press(REF, "Enter")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().valueRef === undefined", P, timeout=20)
+    assert not page.is_checked(TICK) and _keys(page) == {"ref": None, "off": None}
+    _open_box(page, served)
+    _open_values(page)
+    assert not page.is_checked(TICK) and page.input_value(REF) == ""
+    page.check(TICK)
+    until(page, "(id) => Number.isFinite(window.PanelManager.getPanel(id).getConfig().valueRef)", P, timeout=20)
+    assert _stored(page, "valueRef") != 0.25
+
+
+def test_the_tick_box_and_its_slider_work_in_a_swarm_of_single_cells_and_the_row_fits_a_narrow_pop_over(page, served):
+    from annzarro.tests.browser.test_cell_gene_swarm_log import _open_swarm
+    _open_swarm(page, served, genes=4, boxes="gene_cells", cells="groups")
+    _open_values(page)
+    assert page.is_visible(TICK) and not page.is_checked(TICK)
+    page.check(TICK)
+    _redrawn(page, "(p) => (p.layout.shapes || []).length === 1")
+    assert page.is_checked(TICK)
+    page.uncheck(TICK)
+    _redrawn(page, "(p) => !(p.layout.shapes || []).length")
+    assert _keys(page)["off"] is True
+    # the slider sits on its own line below the title, and the pop-over scrolls neither way
+    box = page.evaluate("""(v) => { const t = document.querySelector(v + " [data-option='valueRefOn']").getBoundingClientRect();
+        const s = document.querySelector(v + " .cgene-refline .az-rs").getBoundingClientRect(); const pop = document.querySelector(v);
+        return { titleBottom: t.bottom, sliderTop: s.top, over: pop.scrollWidth - pop.clientWidth }; }""", VALUES)
+    assert box["sliderTop"] >= box["titleBottom"] - 1 and box["over"] <= 1, box
+    page.set_viewport_size({"width": 360, "height": 800})
+    narrow = page.evaluate("(v) => { const pop = document.querySelector(v); return pop.scrollWidth - pop.clientWidth; }", VALUES)
+    assert narrow <= 1, "no sideways scroll"
