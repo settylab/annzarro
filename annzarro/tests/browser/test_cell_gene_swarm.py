@@ -102,7 +102,7 @@ def test_boxes_of_single_cells_in_each_group_in_both_orientations_from_one_reque
     page.select_option(f"{TP} select.cgene-mode", "violin")
     until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'violins')", TP)
     assert len(_boxes_calls(page)) == 1, "Box, Violin, Swarm and both orientations: one request"
-    assert page.locator(f"{TP} .cgene-color.cgene-agg").is_disabled(), "no statistic of a group of single cells"
+    assert not page.locator(f"{TP} .cgene-color.cgene-agg").is_visible(), "no statistic of a group of single cells: the control is hidden"
     points = _trace(page, "swarm points")
     assert points is None, "the violin draws no points"
 
@@ -124,3 +124,17 @@ def test_a_swarm_of_single_cells_draws_the_sample_and_all_cells_is_the_old_plot(
         page.evaluate("() => 0")
     assert _boxes_calls(page)[-1]["over"] == "cells"
     assert page.locator(f"{TP} .cgene-axis-key").first.is_disabled()
+
+
+def _marker_colours(page):
+    return page.evaluate("(s) => [...new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color)]", TP)
+
+
+def test_genes_over_groups_are_one_color_until_a_palette_is_chosen_and_then_have_a_legend(page, served):
+    _open_swarm(page, served, mode="swarm")
+    _wait_swarm(page)
+    assert len(_marker_colours(page)) == 1, "one color by default, as Box and Violin"
+    assert not page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => /Genes/.test(a.text || ''))", TP)
+    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setConfig({ ...p.getConfig(), box: { palette: 'tol-bright' } }); }", P)
+    until(page, "(s) => new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color).size === %d" % N_GENES, TP)
+    assert page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => /Genes/.test(a.text || ''))", TP), "a legend says which gene is which"

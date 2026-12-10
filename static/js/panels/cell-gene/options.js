@@ -741,7 +741,7 @@ function mount(slot, ctx) {
     controls.valueRef = ref.box;
     const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
-    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === 'default' ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
+    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === (config().boxes === 'gene_cells' ? 'default' : 'one') ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
     const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck, geneColors);
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
@@ -944,7 +944,7 @@ function mount(slot, ctx) {
         colorRange.reset.setAttribute('aria-label', VOCABULARY.range.resetHelp(resetWhat));
         resetColor.textContent = distributionNow ? WV.reset : WO.resetColor;
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
-        logCheck.hidden = !distributionNow; geneColors.hidden = !genesColoured(c); controls.geneColors.value = (c.box && c.box.palette) || 'default';
+        logCheck.hidden = !distributionNow; geneColors.hidden = !genesColoured(c); controls.geneColors.value = (c.box && c.box.palette) || (c.boxes === 'gene_cells' ? 'default' : 'one'); for (const o of controls.geneColors.options) o.hidden = o.value === 'one' && c.boxes === 'gene_cells';
         distributionOnly.hidden = !distributionNow;
         controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;

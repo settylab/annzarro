@@ -344,7 +344,7 @@ export function createControls({ D, model, on, sections, addGenes }) {
         if (distribution) {
             const word = { violin: 'violin', swarm: 'swarm' }[m.mode] || 'box';
             arrangementLabel.textContent = CG.box.arrangement.label[m.mode];
-            arrangementField.title = CG.box.arrangement.title(word);
+            arrangementField.title = CG.box.arrangement.title(word) + (cellsKind(m) ? ` ${CG.box.cells.stat}` : '');
             arrangement.value = m.boxes || DEFAULT_BOXES;
             for (const o of arrangement.options) {
                 // over cells needs the server's `boxes` shape (slice A6); one group per cell needs Groups chosen first
@@ -363,9 +363,9 @@ export function createControls({ D, model, on, sections, addGenes }) {
         paintScale(m.color.stat, m.scale, over);
         // Gene, over cells: the groups and the group statistic are not used (kept, and back with another entry), said where they are
         axisKey.disabled = kind === 'all' && !typeShown;
-        color.button.disabled = over;
+        color.button.hidden = over;        // single cells have no statistic: the control is not drawn at all (its reason is in One box per's tooltip)
         groupsField.title = kind === 'all' ? CG.box.cells.groups : '';
-        color.element.title = over ? CG.box.cells.stat : m.serverBoxes ? CG.box.cells.serverValue : '';      // the two z-scores are disabled under a z-score mean Color, with the reason
+        color.element.title = !over && m.serverBoxes ? CG.box.cells.serverValue : '';      // the two z-scores are disabled under a z-score mean Color, with the reason
         swap.setAttribute('aria-pressed', m.swap ? 'true' : 'false');
         swap.classList.toggle('active', !!m.swap);
     }
