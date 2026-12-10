@@ -79,7 +79,7 @@ function targetOfPoint(point, model) {
  * fill in, as a group's tick label is. A one-row section's box, a gap or off the axis is no target.
  * @returns {{gene: string}|{group: number, label: string}|null}
  */
-function boxTarget(model, at) {
+function boxTarget(model, at, tick = false) {
     const view = model.boxView;
     if (!view || !Number.isFinite(at)) return null;
     let found = -1;
@@ -87,7 +87,9 @@ function boxTarget(model, at) {
     view.positions.forEach((p, i) => { const d = Math.abs(p - at); if (d < best) { best = d; found = i; } });
     if (found < 0) return null;
     const item = view.items[found];
-    if (view.arrangement === 'group_genes') return item.group === null ? null : { group: item.group, label: item.label };
+    // single cells: a box is a gene in a group; its tick is the group (Gene, over cells) or the gene (Group, over cells), a click on the box the other way round
+    const byGroup = view.arrangement === 'group_genes' || (view.arrangement === 'gene_cells' && item.group !== null && tick) || (view.arrangement === 'group_cells' && !tick);
+    if (byGroup) return item.group === null ? null : { group: item.group, label: item.groupName || item.label };
     const row = item.row === null ? null : model.rows[item.row];
     return row && row.kind === 'gene' ? { gene: row.label } : null;
 }
@@ -105,7 +107,7 @@ function targetOfTick(dim, value, model, grouping) {
     if (model.boxView) {
         // the category axis is the only one with labels; a group's label offers Open grouping when the groups are a grouping's
         if (dim !== (model.swap ? MAIN_Y : MAIN_X)) return null;
-        const t = boxTarget(model, value);
+        const t = boxTarget(model, value, true);
         if (!t || t.gene !== undefined) return t;
         return grouping ? { ...t, grouping } : null;
     }

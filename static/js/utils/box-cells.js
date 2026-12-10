@@ -12,6 +12,7 @@
 import { stableStringify } from './url-history.js';
 import { scaleRecord, BINS, EXTREMES } from './box-summary.js';
 import { groupNeed } from './group-store.js';
+import { SWARM_POINTS } from './box-groups.js';
 
 /** The stats' order in the reply's `box_stats` block, as box-summary.js names them. */
 const STATS = Object.freeze(['n', 'nNoValue', 'nZero', 'min', 'lower', 'q1', 'median', 'q3', 'upper', 'max', 'mean', 'sd', 'nBelow', 'nAbove']);
@@ -54,7 +55,9 @@ export function planBoxFeatures({ sections, layer }) {
 // export-unused-ok: the shape of this file asks with it; the Node test holds it
 export function boxesRequest(plan) {
     return { shape: 'boxes', over: 'cells', bins: BINS, extremes: EXTREMES, whisker: WHISKER,
-        features: plan.features.map((f, i) => ({ id: `f${i}`, ...f.wire })) };
+        features: plan.features.map((f, i) => ({ id: `f${i}`, ...f.wire })),
+        // the cells beside the records, for a Swarm: always asked, so Box, Violin and Swarm never cost a request (design 3.4)
+        points: { max: SWARM_POINTS, budget: SWARM_POINTS, seed: 0 } };
 }
 
 function replyError(message) {
@@ -70,7 +73,9 @@ function replyError(message) {
 export function readBoxes(header, blocks) {
     if (!header || header.shape !== 'boxes') throw replyError('it is not a boxes reply');
     // over cells a box is a feature; over groups a box is one of the reply's `boxes` (a row, or a group of a section), whatever the features
+    const statusOf = (b) => ({ status: (header.features && header.features[b.row] && header.features[b.row].status) || 'ok' });
     const features = header.over === 'groups' ? (Array.isArray(header.boxes) ? header.boxes.map(() => ({ status: 'ok' })) : [])
+        : header.over === 'group_cells' ? (Array.isArray(header.boxes) ? header.boxes.map(statusOf) : [])
         : Array.isArray(header.features) ? header.features : [];
     const F = features.length;
     const { box_stats: stats, box_hist: hist, box_extremes: extremes } = blocks || {};
@@ -98,6 +103,19 @@ export function readBoxes(header, blocks) {
         }
         return record;
     });
+}
+
+/**
+ * The single cells a boxes reply carries (`points` of the request): each group's sample in its fixed random order, and each feature's value in
+ * those cells (`values[feature * total + j]`, NaN where a cell has no value). Null when the request asked for none. Over cells there is one group.
+ * @returns {{offsets: Uint32Array, rows: Uint32Array, values: Float32Array, total: number}|null}
+ */
+export function readPoints(header, blocks) {
+    const { point_offsets: offsets, point_rows: rows, point_values: values } = blocks || {};
+    if (!offsets || !rows || !values) return null;
+    const features = Array.isArray(header.features) ? header.features.length : 0;
+    if (values.length !== features * rows.length || offsets[offsets.length - 1] !== rows.length) throw replyError('its points do not fit its features');
+    return { offsets, rows, values, total: rows.length };
 }
 
 /**

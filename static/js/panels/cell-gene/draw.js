@@ -41,7 +41,7 @@
  * (a heatmap draws up to 400,000, CXG-17). Hover text is built per cell from strings made once per row and group.
  */
 import { DEFAULT_FONT } from '../../utils/fonts.js';
-import { formatFraction } from '../../utils/cell-gene-model.js';
+import { formatFraction, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { PLOT_PALETTES, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
@@ -1215,7 +1215,7 @@ function figure3d(model, th) {
  */
 // export-unused-ok: X3a draws the panel with it
 export function buildFigure(given, theme) {
-    if (given.mode === 'box' || given.mode === 'violin') return boxFigure(given, { ...PLOT_PALETTES.light, ...theme });
+    if (isDistributionMode(given.mode)) return boxFigure(given, { ...PLOT_PALETTES.light, ...theme });
     if (given.mode !== 'dots' && given.mode !== 'heatmap') throw new Error(`unknown mode ${given.mode}`);
     const dots = given.mode === 'dots';
     if (dots && !given.size) throw new Error('dots need a size or a No size sentence');

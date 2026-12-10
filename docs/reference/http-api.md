@@ -746,6 +746,16 @@ z-scored gene with no spread) or `no_score`, like a box with no finite value, ha
 estimate is the moments' reads plus the box passes (`box_values` values, `box_seconds`), with the same tiers and
 Try anyway as a grouping.
 
+**Single cells beside the boxes.** `"points": {"max": 500, "seed": 0}` (optional, `over: "cells"`) adds a sample of
+single cells for the Cell-Gene Swarm: `min(max, cells shown)` cells drawn once for every feature (so every gene shows
+the same cells), in a fixed random order that the `seed` determines, never sorted. The result holds `points: {drawn,
+n_shown}` and three more blocks: `point_offsets` (uint32, `[groups + 1]`, here `[0, drawn]`), `point_rows` (uint32, the
+dataset row of each sampled cell) and `point_values` (float32, `[features, drawn]`: each feature's value in those cells,
+a z-scored gene's z-score, a sparse gene's unstored cell 0, NaN where a cell or a whole feature has no value). The
+records are over every cell, never the sample. An optional `budget` is the most points the whole request may hold: each box then gets at most `budget` divided by the boxes. `max` (after the budget) times the boxes above `limits.box_points`
+({ref}`resource limits <cost-box-points>`, 200,000) is refused with `400 box_points`; a request with no `points`
+gets the reply above, unchanged.
+
 **Boxes over groups.** With `over: "groups"` the shape gives the Cell-Gene Plot's "Gene, over groups" and "Group, over
 genes" boxes when the plot's matrix is too large for the browser: the same records the browser makes from the matrix
 Dots holds, made from each group's moments on the server.
@@ -796,6 +806,27 @@ read. The genes are read one at a time by the moments' own reads (`route: "genes
 when its estimate is lower and its block fits `limits.genes_all_groups_mb`, in one pass over the matrix
 (`route: "one_pass"`); the two give the same records within 1e-12. The estimate is the grouping's plus the route's
 reads, with `route`.
+
+**Boxes of the cells of each group.** With `over: "group_cells"` the shape gives the Cell-Gene Plot's "Group, over
+cells" boxes and the split "Gene, over cells": one record per feature in each group that is on, over the group's
+own cells shown (the records above, group by group), and optionally the sample of `points` of each group.
+
+```json
+{"shape": "boxes", "over": "group_cells", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}],
+ "sets": {}, "subset": "<spec>", "groups_off": [["c:Platelet"]],
+ "features": [{"id": "f0", "kind": "gene", "name": "CD3E", "layer": "X"}],
+ "bins": 256, "extremes": 20, "whisker": 1.5, "points": {"max": 500, "seed": 0}}
+```
+
+The grouping's fields are those of `over: "groups"`. The result is the grouping's (`groups`, `small`, `groups_off`:
+reply indexes of the groups turned off), `features` with their status, `boxes`: `[{row, group}]` naming each record
+(`row` the feature's index, `group` the reply index; feature by feature, the groups that are on), the blocks
+`box_stats` `[boxes, 14]`, `box_hist` and `box_extremes` and, with `points`, `point_offsets` (uint32, `[groups + 1]`;
+a group that is off holds none), `point_rows` and `point_values` (`[features, total]`), the sample of each group drawn
+once for every feature, whole when the group holds at most `max` cells. One reply serves both orientations of the
+plot. A request over `limits.box_count` boxes (features x groups on, {ref}`resource limits <cost-box-count>`) or
+`limits.box_points` points is answered with `refused: {reason: "box_count" | "box_points", count, limit, message}` and
+no block, once the grouping is known and before any gene is read.
 
 (http-matrix-kind)=
 ### What an input looks like

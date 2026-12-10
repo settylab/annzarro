@@ -531,6 +531,8 @@ limits:
   matrix_values: 400000
   genes_all_groups_mb: 64
   box_values: 16000000
+  box_count: 2000
+  box_points: 200000
   genes_per_section: 2000
   groups: 2000
   partitionings: 8

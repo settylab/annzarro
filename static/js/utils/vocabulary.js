@@ -117,11 +117,11 @@ const cellGene = Object.freeze({
         cappedNote: (n) => `${fmt(n)} outliers are beyond the whiskers and not drawn: a plot draws at most 20,000, the most extreme of each box first. The boxes and their hover count them all.`,
         /** The control that says what one box holds (A.3): the label follows the mode. */
         arrangement: Object.freeze({
-            label: Object.freeze({ box: 'One box per', violin: 'One violin per' }),
+            label: Object.freeze({ box: 'One box per', violin: 'One violin per', swarm: 'One swarm per' }),
             aria: 'One box per: what each box holds',
             title: (word) => `Gene, over groups: a ${word} holds the gene's value in every group. Gene, over cells: a ${word} holds the gene's value in every cell. Group, over genes: a ${word} holds the group's value for every gene of a section.`,
             needsServer: 'Needs a server that computes boxes over cells.',
-            entries: Object.freeze({ gene_groups: 'Gene, over groups', gene_cells: 'Gene, over cells', group_genes: 'Group, over genes' })
+            entries: Object.freeze({ gene_groups: 'Gene, over groups', gene_cells: 'Gene, over cells', group_genes: 'Group, over genes', group_cells: 'Group, over cells' })
         }),
         value: 'Value',
         /** What the value axis says of a Scale, over single cells (the two z entries are one). */
@@ -171,8 +171,8 @@ const cellGene = Object.freeze({
             header: ['section', 'box', 'values', 'no value', 'min', 'lower whisker', 'q1', 'median', 'q3', 'upper whisker', 'max', 'mean', 'sd', 'outliers']
         }),
         undo: Object.freeze({
-            dots: 'show as dots', heatmap: 'show as a heatmap', box: 'show as boxes', violin: 'show as violins',
-            gene_groups: 'one box per gene, over groups', gene_cells: 'one box per gene, over cells', group_genes: 'one box per group'
+            dots: 'show as dots', heatmap: 'show as a heatmap', box: 'show as boxes', violin: 'show as violins', swarm: 'show as swarms',
+            gene_groups: 'one box per gene, over groups', gene_cells: 'one box per gene, over cells', group_genes: 'one box per group', group_cells: 'one box per group, over cells'
         })
     }),
     /** The Scale select's options. */

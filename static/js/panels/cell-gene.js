@@ -63,21 +63,20 @@ import {
 } from '../utils/group-statistics.js';
 import { withoutLegacy, parseThresholdText } from '../utils/options-model.js';
 import { geneReads, scalingGrade, matrixWaysOut, boxWaysOut, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
-import { boxesOf } from '../utils/box-summary.js';
-import { planBoxFeatures, boxesRecipe, boxesShape, readBoxes, scaleBox } from '../utils/box-cells.js';
-import { groupBoxesRequest } from '../utils/box-groups.js';
+import { boxesShape } from '../utils/box-cells.js';
+import { groupBoxesRequest, groupCellsRequest } from '../utils/box-groups.js';
+import { cellsKind, splitBy } from './cell-gene/box-config.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
-import { boxPositions, lowestOf } from './cell-gene/draw-box.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isAbort } from '../utils/load-scope.js';
 import { isSmallKey } from '../utils/grouping-order.js';
-import { buildFigure, colourBars, colourLines } from './cell-gene/draw.js';
+import { buildFigure, colourBars } from './cell-gene/draw.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { view3dOptions } from './plot-utilities/option-groups.js';
 import { createPlaneZoom, planeKey } from '../utils/plane-zoom.js';
 import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
 import { createPlotToolbar } from '../ui/plot-toolbar.js';
-import { PLOT_PALETTES, GAP_COLOUR } from '../utils/plot-theme.js';
+import { PLOT_PALETTES } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from './plot-utilities/plot-style.js';
 import { drawPlot, fitToContainer } from '../utils/panel-surface.js';
@@ -98,6 +97,8 @@ import {
 } from './cell-gene/states.js';
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
+import { createBoxViews } from './cell-gene/box-views.js';
+import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
 
@@ -573,23 +574,14 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         // ---------------------------------------------------------------- the request
 
         /** Box or Violin with one box per gene over every cell shown (design A.3): no grouping is read, the server's `boxes` shape is. */
-        function overCells() { return isDistributionMode(_config.mode) && _config.boxes === 'gene_cells'; }
+        function overCells() { return cellsKind(_config) === 'all'; }
+        /** Box, Violin or Swarm with a box per gene in each group, from the groups' single cells (Group, over cells, or Gene, over cells split by the Groups). */
+        const perGroup = () => cellsKind(_config) === 'groups';
 
         /** The plot's own source id when it is over cells (utils/group-host.js 'axis:<id>', read through `axisSource()`), else the cell axis's. */
         function axisId() { return overCells() ? `${AXIS_PREFIX}${_id}` : axisSourceId(_id, _config.cellAxis, AXIS_PREFIX); }
 
-        let _boxPlan = null;
-        /** What a plot over cells asks the server for: the plan's sections, one feature per gene on the Value layer. Made once per plan. */
-        function boxPlan() {
-            const plan = currentPlan();
-            if (!_boxPlan || _boxPlan.of !== plan) {
-                const made = planBoxFeatures({ sections: plan.entries, layer: (_config.color && _config.color.layer) || 'X' });
-                // the same recipe object while the request is the same: the sources memoize by it, and an edit that asks nothing new is none
-                const recipe = _boxPlan && _boxPlan.plan.key === made.key ? _boxPlan.recipe : boxesRecipe(made);
-                _boxPlan = { of: plan, plan: made, recipe };
-            }
-            return _boxPlan;
-        }
+        const views = createBoxViews({ config: () => _config, dom: () => _dom, axisId, plan: () => currentPlan() });
 
         /** What this plot asks of the group sources now, made once per configuration and source edit. */
         function currentPlan() {
@@ -611,11 +603,15 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** The request of a Box or Violin the server makes (utils/box-groups.js): the plan's features and rows for Color, the arrangement and Scale. */
-        function groupBoxesOf(plan, id) {
+        /** The keys of the groups turned off, as the grouping's reply gives them (left out of every box the server makes). */
+        function offKeysOf(id) {
             const known = knownGroups(id);
-            const off = known && known.reply ? offIndexes(groupSources().sources.orderOf(id, known.reply)).map((i) => known.reply.groups[i].key) : [];
+            return known && known.reply ? offIndexes(groupSources().sources.orderOf(id, known.reply)).map((i) => known.reply.groups[i].key) : [];
+        }
+
+        function groupBoxesOf(plan, id) {
             return groupBoxesRequest({ plan, color: _config.color, threshold: plan.threshold, clip: plan.clip, boxes: _config.boxes || DEFAULT_BOXES,
-                scaling: _config.scale || 'none', off });
+                scaling: _config.scale || 'none', off: offKeysOf(id) });
         }
 
         /** A Box or Violin with a box per group: its sections hold as many genes as they have. */
@@ -626,7 +622,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _offSaid = null;
 
         /** Box or Violin over the groups, made by the server (above the matrix limit) and not from a matrix of ours. */
-        const serverTier = () => isDistributionMode(_config.mode) && _config.boxes !== 'gene_cells' && _gate.ask === 'all' && _gate.tier === 'server';
+        const serverTier = () => isDistributionMode(_config.mode) && !cellsKind(_config) && _gate.ask === 'all' && _gate.tier === 'server';
 
         /** Whether a section over `genes_per_section` can be shown as one row: the channels read it as a score, not gene by gene. */
         function oneRowFits(r) {
@@ -654,28 +650,26 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 return;
             }
             axisRecipeChanged();
-            if (overCells()) {
-                // single cells: the boxes of the genes, asked in one request; the matrix limit does not apply (a count of cells is no limit)
-                const boxes = boxPlan();
+            // single cells (all of them, or each group's): the boxes of the genes, asked in one request whatever the Scale and the mode; the matrix limit
+            // does not apply (a count of cells is no limit; the count of boxes is, on the server)
+            let plan = null;
+            let option;
+            let optionKey;
+            if (overCells() || perGroup()) {
+                const request = perGroup() ? groupCellsRequest({ plan: views.boxPlan().plan, off: offKeysOf(id) }) : null;
                 _gate = { ask: 'all', tooLarge: null, planKey: null, axis: id, groupsOf: null };
-                const key = `boxes\u0001${boxes.plan.key}`;
-                const rec = binding.recordFor(host, ROLE, { axisId: id, option: {}, optionKey: key });
-                rec.plan = null;
-                if (rec.optionKey !== key) {
-                    rec.optionKey = key;
-                    rec.handle.setOption({});
-                }
-                binding.schedulePaint(host);
-                return;
+                option = request ? { boxes: request } : {};
+                optionKey = request ? `\u0007${request.key}` : `boxes\u0001${views.boxPlan().plan.key}`;
+            } else {
+                plan = currentPlan();
+                const gate = gateFor(plan, id);
+                // above the limit, or while the groups that decide it are not known, the groups alone (CXG-17)
+                // above the matrix limit a Box or Violin is made by the server: the plot's rows go in the request, not its features' moments
+                const server = gate.ask === 'all' && gate.tier === 'server';
+                const boxes = server ? groupBoxesOf(plan, id) : null;
+                option = server ? { boxes } : gate.ask === 'all' ? plan.option : { features: [], statistics: plan.option.statistics };
+                optionKey = server ? `\u0006${boxes.key}` : gate.ask === 'all' ? plan.optionKey : `\u0004${JSON.stringify(plan.option.statistics)}`;
             }
-            const plan = currentPlan();
-            const gate = gateFor(plan, id);
-            // above the limit, or while the groups that decide it are not known, the groups alone (CXG-17)
-            // above the matrix limit a Box or Violin is made by the server: the plot's rows go in the request, not its features' moments
-            const server = gate.ask === 'all' && gate.tier === 'server';
-            const boxes = server ? groupBoxesOf(plan, id) : null;
-            const option = server ? { boxes } : gate.ask === 'all' ? plan.option : { features: [], statistics: plan.option.statistics };
-            const optionKey = server ? `\u0006${boxes.key}` : gate.ask === 'all' ? plan.optionKey : `\u0004${JSON.stringify(plan.option.statistics)}`;
             const rec = binding.recordFor(host, ROLE, { axisId: id, option, optionKey });
             // the plan first: a value ready at once (every feature held) is read with the plan that asked for it
             rec.plan = plan;
@@ -822,7 +816,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          */
         function axisRecipeChanged() {
             const axis = _config.cellAxis;
-            const recipe = overCells() ? boxPlan().recipe : axis && axis.type === 'obs' ? axisRecipe(axis) : null;
+            const recipe = overCells() ? views.boxPlan().recipe : axis && axis.type === 'obs' ? axisRecipe(axis) : null;
             if (!recipe || recipe === _axisRecipeSaid) return;
             const had = _axisRecipeSaid;
             _axisRecipeSaid = recipe;
@@ -863,7 +857,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // a fresh plot's Color and Size follow the layers' kinds (decision 24), in the same step
             // a grouping is kept with the title it had, so a deleted one is still named (as a Cell Plot's cell-group setting keeps `label`)
             if (axis.type !== 'obs' && panelOf(axis.key)) axis = { ...axis, label: titleOfPanel(axis.key) };
-            commit(withFreshMeasures({ ..._config, cellAxis: axis }), `groups ${axis.type === 'obs' ? axis.key : titleOfPanel(axis.key)}`);
+            // Gene, over cells with Groups chosen is split by them (design 2.2)
+            commit(withFreshMeasures({ ..._config, cellAxis: axis, ...(isDistributionMode(_config.mode) && _config.boxes === 'gene_cells' ? { cells: 'groups' } : {}) }), `groups ${axis.type === 'obs' ? axis.key : titleOfPanel(axis.key)}`);
         }
 
         /**
@@ -910,7 +905,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, on: {
                 axis: setAxis, newGrouping,
                 mode: (mode) => commit({ ..._config, mode }, VOCABULARY.cellGene.box.undo[mode] || 'change the mode'),
-                boxes: (boxes) => commit({ ..._config, boxes }, VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
+                boxes: (boxes) => commit(splitBy({ ..._config, boxes }), VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
+                cells: (all) => commit(splitBy({ ..._config }, !all), all ? 'no groups' : 'split by groups'),
                 stat: setStat, layer: setLayer, above: setThreshold,
                 scale: (value) => commit({ ..._config, scale: value }, 'scale'),
                 swap: (on) => commit({ ..._config, swap: on }, 'swap axes')
@@ -1185,6 +1181,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 choices: axisChoices({ structure: structureRead(), self: _id, groupings: all, loops: wouldLoop }),
                 mode: _config.mode,
                 boxes: _config.boxes || DEFAULT_BOXES,
+                cells: _config.cells,
                 // Gene, over cells needs the server's `boxes` shape (slice A6)
                 boxesOverCells: true,
                 // above the matrix limit the server makes the boxes: the Value row says a change reads again
@@ -1382,6 +1379,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const snap = rec ? rec.handle.read() : null;
             if (snap && snap.state === 'ready' && snap.values && !_planOf.has(snap.values)) _planOf.set(snap.values, rec.plan || currentPlan());
             if (overCells()) { await redrawCells(token, rec, snap); return; }
+            if (perGroup()) { await redrawCells(token, rec, snap, 'groups'); return; }
             // above the matrix limit the server makes a Box or Violin's boxes over the groups (A7b)
             if (serverTier()) { await redrawCells(token, rec, snap, 'server'); return; }
             // the values of a plot over cells or of the server's boxes are not moments: while another entry computes, the drawing stays as it is
@@ -1484,8 +1482,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-norest', _vsRest.noRest);
             // what a narrow width gave up so the matrix stays readable (draw.js fitMatrix)
             // Box and Violin: outliers beyond the 20,000 a plot draws are counted, not drawn (design A.4)
-            const cap = figure.outliersNotDrawn > 0 ? VOCABULARY.cellGene.box.cappedNote(figure.outliersNotDrawn) : '';
-            setStatusTag(_dom.plot, 'cgene-capped', cap ? { text: VOCABULARY.cellGene.box.cappedTag, title: cap, severity: 'notice', pop: { text: cap } } : null);
+            setBoxTags(_dom.plot, figure);
             const gaveUp = (figure.hidden || []).map((part) => VOCABULARY.cellGene.narrow[part]).join(' ');
             setStatusTag(_dom.plot, 'cgene-narrow', gaveUp ? { text: VOCABULARY.cellGene.narrow.tag, title: gaveUp } : null);
             // 3D: what it leaves out; over the cap, why the plot is in 2D (UX 6b)
@@ -1517,7 +1514,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          */
         async function redrawCells(token, rec, snap, kind = 'cells') {
             const values = snap && snap.values;
-            const mine = values && values.reply && values.boxes && (kind === 'server' ? values.reply.over === 'groups' : values.reply.over !== 'groups');
+            const mine = values && values.reply && values.boxes && (kind === 'server' ? values.reply.over === 'groups' : kind === 'groups' ? values.reply.over === 'group_cells' : values.reply.over === undefined || values.reply.over === 'cells');
             if (!rec || !snap || !mine) {
                 // groups' values (an entry just left) are not boxes: the drawing stays as it is until the boxes come
                 if (!rec || !snap || !snap.values) clearPlot();
@@ -1525,17 +1522,18 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 return;
             }
             const server = kind === 'server';
-            if (!server && snap.state === 'ready' && !_boxPlanOf.has(values)) _boxPlanOf.set(values, boxPlan().plan);
-            const plan = server ? (_planOf.get(values) || currentPlan()) : (_boxPlanOf.get(values) || boxPlan().plan);
+            const byGroup = kind === 'groups';
+            if (!server && snap.state === 'ready' && !_boxPlanOf.has(values)) _boxPlanOf.set(values, views.boxPlan().plan);
+            const plan = server ? (_planOf.get(values) || currentPlan()) : (_boxPlanOf.get(values) || views.boxPlan().plan);
             const key = snap.shownKey || snap.key;
             if (snap.state !== 'ready' && _shown) { paint(); return; }
             // the groups' colours and order are inputs of the server's boxes (a colour or a move in the grouping draws them again, asking nothing)
             const inputs = [values, plan, _config, _kinds, currentTheme(),
-                ...(server ? [groupSources().sources.coloursOf(axisId(), values.reply).groups, groupSources().sources.orderOf(axisId(), values.reply)] : [])];
+                ...(server || byGroup ? [groupSources().sources.coloursOf(axisId(), values.reply).groups, groupSources().sources.orderOf(axisId(), values.reply), groupSources().sources.namesOf(axisId(), values.reply)] : [])];
             if (_shown && _shown.inputs.length === inputs.length && _shown.inputs.every((x, i) => x === inputs[i])) { paint(); return; }
             let made;
             try {
-                made = server ? serverBoxesFigure(values, plan) : cellsFigure(values, plan);
+                made = server ? views.serverBoxesFigure(values, plan) : byGroup ? views.groupCellsFigure(values, plan) : views.cellsFigure(values, plan);
             } catch (error) {
                 console.error(`Cell-Gene Plot ${_id}:`, error);
                 return;
@@ -1543,7 +1541,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (token !== _drawToken || !_dom || !window.Plotly) return;
             const { figure, model } = made;
             try {
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, Coverage.complete(values.reply.n_shown || 0, 'cells'), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf(figure, values.reply.n_shown || 0), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 console.error(`Cell-Gene Plot ${_id}: the drawing failed`, error);
@@ -1563,8 +1561,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             }
             setStatusTag(_dom.plot, 'cgene-matrix', null);
             setStatusTag(_dom.plot, 'cgene-narrow', null);
-            const cap = figure.outliersNotDrawn > 0 ? VOCABULARY.cellGene.box.cappedNote(figure.outliersNotDrawn) : '';
-            setStatusTag(_dom.plot, 'cgene-capped', cap ? { text: VOCABULARY.cellGene.box.cappedTag, title: cap, severity: 'notice', pop: { text: cap } } : null);
+            setBoxTags(_dom.plot, figure);
             _scene.statusTag(false, '');
             _shown = { key, inputs, order: null, model, rows: model.rows.length, groups: 0, oneCell: false, colours: null };
             rec.drawnKey = key;
@@ -1576,109 +1573,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             }
             binding.paint(_dom.plot);
             paint();
-        }
-
-        /**
-         * The figure of boxes made outside the matrix (single cells, or the server's boxes over the groups) and the model Plot Options, clicks
-         * and the CSV read.
-         * @param {Object[]} items - draw-box.js items; `row` indexes `rows`
-         * @param {Object[]} rows - `{kind, label, section}` of the rows a click can find
-         * @param {{arrangement: string, valueTitle: string, labels: boolean, groupLegend?: Object}} what
-         */
-        function boxesFigure(items, rows, { arrangement, valueTitle, labels, groupLegend }) {
-            const look = _config.box || {};
-            const style = figureExtras(_config);
-            let lo = Infinity;
-            let hi = -Infinity;
-            for (const item of items) if (item.record.n > 0) { lo = Math.min(lo, item.record.min); hi = Math.max(hi, item.record.max); }
-            const range = barSettings(_config);
-            const view = { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: style.gap,
-                labels, sectionTitles: style.annotations.brackets.titles !== false,
-                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(_config.valueRef) ? _config.valueRef : undefined, printMedians: _config.printMedians === true,
-                valueTitle: _config.titles && typeof _config.titles.value === 'string' && _config.titles.value.trim() ? _config.titles.value.trim() : valueTitle,
-                plotTitle: style.plotTitle, pixels: { width: _dom.plot.clientWidth || 900, height: _dom.plot.clientHeight || 600 },
-                legendLayout: cellGeneLegend(resolveStyle(_config, TYPE)) };
-            if (groupLegend) view.groupLegend = groupLegend;
-            view.positions = boxPositions(items, style.gap).pos;
-            const th = resolveStyle(_config, TYPE);
-            const figure = applyPlotStyle(buildFigure(view, styleTheme(th, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), th, TYPE);
-            figure.zoomKey = `box:${planeKey(!!_config.swap, items.map((i) => i.label), items.map((i) => [i.label, i.section ? i.section.index : 0, 0]))}`;
-            // `valueRange` of the view is the axis's own Min and Max; the model's is the range drawn
-            const model = { ...view, rows, groups: [], boxView: { arrangement, positions: view.positions, items },
-                color: { values: Float64Array.from(Number.isFinite(lo) ? [lo, hi] : []) }, valueRange: Number.isFinite(lo) ? [lo, hi] : null, valueLowest: Number.isFinite(lo) ? lo : null };
-            return { figure, model };
-        }
-
-        /** The figure of a plot over cells. */
-        function cellsFigure(values, plan) {
-            const records = readBoxes(values.reply, values.boxes);
-            const indexOf = new Map(plan.features.map((f, i) => [f.key, i]));
-            const scaling = _config.scale || 'none';
-            const shown = Number(values.reply.n_shown) || 0;
-            const items = [];
-            const rows = [];
-            for (const row of plan.rows) {
-                if (row.kind === 'empty') continue;
-                const record = scaleBox(records[indexOf.get(row.key)], scaling);
-                const section = { index: row.section, title: row.title };
-                items.push({ label: row.label, section, row: rows.length, group: null, count: shown, record, unit: 'cells' });
-                rows.push({ kind: row.kind, label: row.label, section });
-            }
-            const layer = (_config.color && _config.color.layer) || 'X';
-            const scaled = VOCABULARY.cellGene.box.cellsScaled[scaling];
-            const labels = figureExtras(_config).annotations.labels || {};
-            return boxesFigure(items, rows, { arrangement: 'gene_cells', labels: labels.genes !== false,
-                valueTitle: [`${VOCABULARY.cellGene.box.valueTitle} \u00b7 ${layer}`, ...(scaled ? [scaled] : [])].join(' \u00b7 ') });
-        }
-
-        /**
-         * The figure of the boxes the server made over the groups (above the matrix limit): the reply's boxes in the order of the rows
-         * and, within a section, of the groups as the grouping orders them. Scale was applied there.
-         */
-        function serverBoxesFigure(values, plan) {
-            const { reply } = values;
-            const records = readBoxes(reply, values.boxes);
-            const sources = groupSources().sources;
-            const ord = sources.orderOf(axisId(), reply);
-            const names = sources.namesOf(axisId(), reply);
-            const colours = sources.coloursOf(axisId(), reply).groups;
-            const byGroup = 'group' in (reply.boxes[0] || {});
-            const arrangement = byGroup ? 'group_genes' : 'gene_groups';
-            // a group is drawn where the grouping puts it; the sizes of the groups sort them when Plot Options says so
-            const rank = new Map((ord && ord.groups ? Array.from(ord.groups) : reply.groups.map((_, g) => g)).map((g, k) => [g, k]));
-            if (_config.sortGroups === true) {
-                const bySize = reply.groups.map((g, k) => k).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b);
-                bySize.forEach((g, k) => rank.set(g, k));
-            }
-            const off = new Set(reply.groups_off || []);
-            const titleOf = (section) => (plan.entries[section] ? plan.entries[section].title : '');
-            const items = [];
-            const rows = [];
-            reply.boxes.forEach((b, i) => {
-                const section = { index: b.section, title: titleOf(b.section) };
-                if (byGroup) {
-                    items.push({ label: names[b.group] || '', section, row: null, group: b.group, count: b.count, record: records[i],
-                        unit: 'genes', colour: colours[b.group] || undefined });
-                } else {
-                    const row = plan.rows[b.row];
-                    items.push({ label: row.label, section, row: rows.length, group: null, count: b.count, record: records[i], unit: 'groups' });
-                    rows.push({ kind: row.kind, label: row.label, section });
-                }
-            });
-            if (byGroup) {
-                // the boxes of a section are in the grouping's order; sections stay in the order the rows name them
-                const order = [...new Set(items.map((it) => it.section.index))];
-                items.sort((a, b) => order.indexOf(a.section.index) - order.indexOf(b.section.index) || rank.get(a.group) - rank.get(b.group));
-            }
-            const settings = { stat: _config.color.stat, layer: _config.color.layer, detectAbove: plan.threshold, scaling: _config.scale || 'none', ...barSettings(_config) };
-            const labels = figureExtras(_config).annotations.labels || {};
-            const legend = figureExtras(_config).legend;
-            const groupLegend = byGroup && legend && legend.groups === true
-                ? { title: _config.cellAxis ? (_config.cellAxis.label || _config.cellAxis.key) : '',
-                    entries: Array.from(rank.keys()).filter((g) => !off.has(g)).sort((a, b) => rank.get(a) - rank.get(b)).map((g) => ({ label: names[g] || '', colour: colours[g] || GAP_COLOUR })) }
-                : null;
-            return boxesFigure(items, rows, { arrangement, labels: byGroup ? labels.groups !== false : labels.genes !== false,
-                valueTitle: colourLines(settings).join(' \u00b7 '), groupLegend });
         }
 
         /** Whether the plot's size differs from `px` (the size a figure was built for) by more than a pixel. */
@@ -1696,7 +1590,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function clearPlot() {
             if (_shown && _dom && window.Plotly) window.Plotly.purge(_dom.plot);
-            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-capped', null); _scene.clearTag(); }
+            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-capped', null); setStatusTag(_dom.plot, 'cgene-jittered', null); setStatusTag(_dom.plot, 'cgene-notswarm', null); setStatusTag(_dom.plot, 'cgene-crowded', null); _scene.clearTag(); }
             // the strip counts what the plot DRAWS: with the drawing gone it says no count (its tags speak), not the old drawing's cells
             if (_shown && _dom) clearCoverageNotice(_dom.plot);
             _shown = null;
@@ -1808,7 +1702,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             }
             // Box and Violin (A3): the boxes of the matrix just built, in the order its rows and groups are drawn in; the drawing is
             // draw-box.js's, which has no color bar, size legend, strips, totals or dendrograms (first version)
-            const drawn = isDistributionMode(_config.mode) ? boxModelOf(model, rows, bars, extras, coloured, map, order) : model;
+            const drawn = isDistributionMode(_config.mode) ? views.boxModelOf(model, rows, bars, extras, coloured, map, order) : model;
             // what clicks and the CSV read of a box drawing: its arrangement, the position of each box and the boxes
             if (drawn !== model) model.boxView = { arrangement: drawn.boxes, positions: drawn.positions, items: drawn.items };
             if (drawn !== model) model.valueLowest = drawn.valueLowest;
@@ -1826,44 +1720,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 for (let i = r * G, end = i + G; i < end; i++) if (Number.isNaN(matrix.color.values[i])) missing++;
             }
             return { figure: { ...figure, rows: rows.length, groups: model.groups.length, missing }, order, model, colours, drawn: groups };
-        }
-
-        /**
-         * The model of a Box or Violin figure (draw-box.js): one box per row, or per group and section, from the matrix as it is
-         * drawn (scaled and in the order of the rows and groups on screen). `Group, over genes` colours each box by its group.
-         */
-        function boxModelOf(model, rows, bars, extras, coloured, map, order) {
-            const arrangement = _config.boxes === 'group_genes' ? 'group_genes' : 'gene_groups';
-            const look = _config.box || {};
-            const matrix = { values: model.color.values, rows: rows.length, groups: model.groups.length };
-            const items = boxesOf(matrix, rows.map((r) => ({ label: r.label, section: r.section })), model.groups, arrangement,
-                // every value is kept as an extreme (a box holds at most one value per group or row, within the matrix limit), so the plot-wide
-                // outlier cap, not the box, decides what is drawn
-                { whisker: look.whiskers === 'range' ? 'range' : 1.5, extremes: Math.max(rows.length, model.groups.length, 20) });
-            const own = narrowGroups(coloured.groups, map);
-            for (const item of items) {
-                item.unit = arrangement === 'group_genes' ? 'genes' : 'groups';
-                if (arrangement === 'group_genes' && item.group !== null) item.colour = own[order.groups[item.group]] || undefined;
-            }
-            // Plot Options' Gene labels and Group labels act on the category axis when it is theirs (A.6), Values ▾ Min and Max on the value axis
-            const labels = extras.annotations.labels || {};
-            const range = barSettings(_config);
-            const view = { mode: _config.mode, boxes: arrangement, swap: !!_config.swap, items, box: look, gap: extras.gap,
-                labels: arrangement === 'group_genes' ? labels.groups !== false : labels.genes !== false,
-                sectionTitles: extras.annotations.brackets.titles !== false,
-                valueRange: { min: range.min, max: range.max }, valueScale: _config.mode === 'box' && _config.valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(_config.valueRef) ? _config.valueRef : undefined, printMedians: _config.printMedians === true,
-                valueTitle: _config.titles && typeof _config.titles.value === 'string' && _config.titles.value.trim() ? _config.titles.value.trim() : (bars.length ? bars[0].lines.join(' · ') : ''),
-                plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
-            // Group legend (Group, over genes only): the groups in the order drawn, in their colours, by the strip legend's drawer
-            if (arrangement === 'group_genes' && extras.legend && extras.legend.groups === true) {
-                const axis = _config.cellAxis;
-                view.groupLegend = { title: axis ? (axis.label || axis.key) : '',
-                    entries: model.groups.map((g, j) => ({ label: g.label, colour: own[order.groups[j]] || GAP_COLOUR })) };
-            }
-            // what a click finds under it (clicks.js): the item at each position
-            view.positions = boxPositions(items, extras.gap).pos;
-            view.valueLowest = lowestOf(items);
-            return view;
         }
 
         /** "Reading 12 genes": what the placeholder rows of a plan say (CXG-18), from the genes of their sections. */
@@ -1962,7 +1818,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setConfig: updateConfig,
             transaction,
             /** The page's group sources read an obs cell axis through this (utils/group-host.js, 'axis:<id>'). */
-            axisSource: () => (overCells() ? { title: _title, kind: 'plot', recipe: () => boxPlan().recipe, shape: BOXES_SHAPE }
+            axisSource: () => (overCells() ? { title: _title, kind: 'plot', recipe: () => views.boxPlan().recipe, shape: BOXES_SHAPE }
                 : _config.cellAxis && _config.cellAxis.type === 'obs'
                     ? { title: _config.cellAxis.key, kind: 'grouping', recipe: () => axisRecipe(_config.cellAxis), shape: GROUPING } : null),
             axisId,

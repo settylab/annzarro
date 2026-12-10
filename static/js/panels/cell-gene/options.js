@@ -41,6 +41,7 @@ import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
+import { SWARM_FIELDS, SWARM_WORDS, GENE_PALETTES, genesColoured, ticksOf, ownColours, legendOn } from './options-swarm.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapSays, reverseText } from '../../ui/map-preview.js';
@@ -214,7 +215,7 @@ function scalingNotes(config) {
 // ================================================================================================ Plot Options' fields
 
 const dotsMode = (config) => !config || config.mode === 'dots';
-const boxMode = (config) => !!config && isDistributionMode(config.mode);
+const boxMode = (config) => !!config && isDistributionMode(config.mode), shapeMode = (config) => boxMode(config) && config.mode !== 'swarm';
 const violinMode = (config) => !!config && config.mode === 'violin';
 const WB = VOCABULARY.cellGene.box.options;
 const WV = WB.values;
@@ -227,7 +228,7 @@ const DEFAULT_BOX_COLOR = paletteColours('default', 1)[0];
  * they always had: the dots' outline, the sections' gap and titles, the gene and group labels (in Axes), the legends'
  * switches and titles (in Legend), the totals (Annotations). The plot title is the common Text section's (`titles.plot`).
  */
-const PLOT_OPTION_FIELDS = Object.freeze([
+const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'outlineColor', section: 'panel:dots', type: 'color', path: 'outline.color', label: WO.outlineColor, dflt: DEFAULT_OUTLINE.color, when: dotsMode },
     { id: 'outlineWidth', section: 'panel:dots', type: 'number', path: 'outline.width', label: WO.outlineWidth, dflt: DEFAULT_OUTLINE.width,
         min: 0, max: OUTLINE_MAX, step: 0.25, when: dotsMode },
@@ -245,20 +246,20 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'dotSmallest', section: 'panel:dots', type: 'range', path: 'dotSmallest', label: WO.smallestDotPx, dflt: DOT_PX.smallest,
         min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode },
     // Box and Violin (design A.6): the Boxes section, and Value axis title and Group legend in Axes and Legend
-    { id: 'boxWhiskers', section: 'panel:box', type: 'select', path: 'box.whiskers', label: WB.whiskers, dflt: 'tukey', when: boxMode,
+    { id: 'boxWhiskers', section: 'panel:box', type: 'select', path: 'box.whiskers', label: WB.whiskers, dflt: 'tukey', when: shapeMode,
         choices: ['tukey', 'range'].map((v) => [v, WB.whiskersChoice[v]]) },
-    { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: boxMode,
+    { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: shapeMode,
         choices: ['outliers', 'all', 'none'].map((v) => [v, WB.pointsChoice[v]]),
         // single cells are not loaded: the outliers the box kept are all there is to draw
         choiceOff: (config, env) => (config && config.boxes === 'gene_cells' ? { all: WB.why.allValuesCells }
             : env && env.serverBoxes ? { all: WB.why.valuesNotLoaded } : {}) },
     { id: 'boxWidth', section: 'panel:box', type: 'range', path: 'box.width', label: WB.width, dflt: 0.7, min: 0.1, max: 1, step: 0.05, when: boxMode },
-    { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: boxMode },
+    { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: shapeMode },
     { id: 'boxColor', section: 'panel:box', type: 'color', path: 'box.color', label: WB.color, dflt: DEFAULT_BOX_COLOR, when: boxMode },
     { id: 'boxMean', section: 'panel:box', type: 'check', path: 'box.mean', label: WB.mean, dflt: false, when: boxMode },
     { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
     { id: 'valueTitle', section: 'axes', type: 'text', path: 'titles.value', label: WB.valueTitle, dflt: '', copy: false, when: boxMode },
-    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: false, when: boxMode },
+    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': (c) => c.boxes === 'group_cells' }, when: boxMode },
     { id: 'gap', section: 'panel:sections', type: 'number', path: 'gap', label: `${WO.gap} (${WO.gapUnit})`, dflt: DEFAULT_GAP, min: 0, max: GAP_MAX, step: GAP_STEP, help: WO.gapHelp },
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
@@ -316,13 +317,12 @@ registerDisabled('cell-gene', (field, c, env) => {
         const why = WB.why;
         const arrangement = c.boxes || 'gene_groups';
         if (NOT_IN_BOX.has(field.id)) return why.notDrawn;
-        // each box holds the other axis's things, so that axis is not drawn (the category axis is the genes' or the groups')
-        if (field.id === 'geneLabels' && arrangement === 'group_genes') return why.axis.genes;
-        if (field.id === 'groupLabels' && arrangement !== 'group_genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
-        if (field.id === 'boxColor' && arrangement === 'group_genes') return why.eachColor;
+        if (field.id === 'geneLabels' && ticksOf(c) === 'groups') return why.axis.genes;
+        if (field.id === 'groupLabels' && ticksOf(c) === 'genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
+        if (field.id === 'boxColor' && ownColours(c)) return why.eachColor;
         if (field.id === 'boxPoints' && c.mode === 'violin') return why.violinPoints;
-                if (field.id === 'groupLegend' && arrangement !== 'group_genes') return why.oneColor;
-        if (BOX_LEGEND_LAYOUT.has(field.id) && !(arrangement === 'group_genes' && c.legend && c.legend.groups === true)) return why.groupLegendOff;
+        if (field.id === 'groupLegend' && arrangement !== 'group_genes' && arrangement !== 'group_cells') return why.oneColor;
+        if (BOX_LEGEND_LAYOUT.has(field.id) && !legendOn(c)) return why.groupLegendOff;
     }
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     // in dots the footprint's area is Size
@@ -741,7 +741,8 @@ function mount(slot, ctx) {
     controls.valueRef = ref.box;
     const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
-    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck);
+    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === 'default' ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
+    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck, geneColors);
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
     const mapButtonId = `cgene-colour-map-button-${ctx.panelId}`;
@@ -788,8 +789,7 @@ function mount(slot, ctx) {
         anchor: optionsBtn, kind: 'cell-gene', panelId: id, config,
         commit: ctx.commit || ((next, label) => ctx.set(next, label)), transaction: ctx.transaction, replace: ctx.replace || ((next) => ctx.set(next, '')),
         sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode },
-            // Boxes in Box, Violins in Violin: the title is read each time the pop-over is built
-            'panel:box': { get title() { return config().mode === 'violin' ? WB.heading.violin : WB.heading.box; }, when: boxMode },
+            'panel:box': { get title() { return config().mode === 'violin' ? WB.heading.violin : config().mode === 'swarm' ? SWARM_WORDS.heading : WB.heading.box; }, when: boxMode },
             'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
         exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),
@@ -800,7 +800,7 @@ function mount(slot, ctx) {
     function downloadCsv() {
         const drawn = ctx.drawn();
         if (!drawn) return;
-        const text = drawn.model.boxView ? boxCsv(drawn.model.boxView.items) : longCsv(tableOf(drawn.model));
+        const text = drawn.model.boxView ? boxCsv(drawn.model.boxView.items, drawn.model.mode === 'swarm') : longCsv(tableOf(drawn.model));
         const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
         const a = el('a', { href: url, download: fileName(ctx.title()) });
         document.body.appendChild(a);
@@ -888,7 +888,7 @@ function mount(slot, ctx) {
         // sorting by size is the order of groups that are not clustered
         sortGroups.hidden = cl.groups !== 'off';
         // Gene, over cells: a box holds single cells, so there are no groups to cluster; the settings are kept and apply again with another entry
-        const overCells = (isDistributionMode(c.mode) && c.boxes === 'gene_cells') || !!(ctx.facts && ctx.facts().serverBoxes);
+        const overCells = (isDistributionMode(c.mode) && (c.boxes === 'gene_cells' || c.boxes === 'group_cells')) || !!(ctx.facts && ctx.facts().serverBoxes);
         for (const input of clusterBody.querySelectorAll('input, select')) {
             input.disabled = overCells;
             if (overCells) { input.title = WCells.cluster; input.dataset.cells = '1'; } else if (input.dataset.cells) { input.removeAttribute('title'); delete input.dataset.cells; }
@@ -944,7 +944,7 @@ function mount(slot, ctx) {
         colorRange.reset.setAttribute('aria-label', VOCABULARY.range.resetHelp(resetWhat));
         resetColor.textContent = distributionNow ? WV.reset : WO.resetColor;
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
-        logCheck.hidden = !distributionNow;
+        logCheck.hidden = !distributionNow; geneColors.hidden = !genesColoured(c); controls.geneColors.value = (c.box && c.box.palette) || 'default';
         distributionOnly.hidden = !distributionNow;
         controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;

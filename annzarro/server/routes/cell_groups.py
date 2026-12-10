@@ -63,7 +63,7 @@ from flask import jsonify, request
 
 from .. import access
 from ...core import cell_grid, cell_groups, gene_moments, gene_score, get_reader, read_guard, remote
-from ...core import cost_limits, group_boxes, group_boxes_groups, group_cache, group_features
+from ...core import cost_limits, group_boxes, group_boxes_groups, group_boxes_points, group_cache, group_features
 from ...core import subset as cell_subset
 from . import compute_stream, data_routes
 
@@ -686,7 +686,16 @@ def boxes_reservation(plan, n_shown):
         if plan.route == "one_pass":
             full += (int(cost_limits.get("genes_all_groups_mb")) << 20) * 4     # the pass's sums and its block
         boxes = len(r.rows) * (groups if r.boxes == "group_genes" else 1)
+    elif r.over == "group_cells":
+        # the grouping's resolve, the codes' lookups (a group and an order for each cell shown, 8 B each, a few
+        # times over), one gene's entries sorted by group, and a box per row and group
+        groups = cell_groups.grouping_limits()["groups"]
+        full += _resolve_bytes(plan.groups.top.parts, n_shown, plan.n_cells) + 4 * 8 * plan.n_cells
+        boxes = min(len(r.features) * groups, int(cost_limits.get("box_count")))
     reply = 8 * boxes * (len(group_boxes.STATS) + r.bins + 2 * r.extremes)
+    points = getattr(r, "points", None)            # (the boxes over groups take none)
+    if points is not None:                             # the sample: a row and a value (4 B each) per point and feature
+        reply += 8 * min(boxes * min(group_boxes_points.per_box(points, boxes).max, n_shown), int(cost_limits.get("box_points")))
     full += reply + 8 * 65_536 * 2                     # the select's counts (binning.SELECT_BUCKETS) and the reply
     keep += reply
     return full, min(keep, full)

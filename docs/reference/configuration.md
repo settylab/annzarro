@@ -315,6 +315,8 @@ and fails `annzarro config validate`. What each limit protects, its refusal and 
 | `matrix_values` | 400,000 | 1 to 4,000,000 | Most values one Cell-Gene matrix or grouping request may hold: groups x genes and measures on the server, groups x drawn rows in the browser. |
 | `genes_all_groups_mb` | 64 | 1 to 640 | Most memory one request for the moments of every gene over every group of a grouping may hold (groups x genes x 40 bytes per threshold); a larger one is refused with all_groups_too_large and the group is asked for alone. |
 | `box_values` | 16,000,000 | 1 to 64,000,000 | Most statistic values (8 bytes each) one Cell-Gene box request over groups holds at once: groups x rows under Group, over genes, or under the group scaling; a larger one is refused with box_values. |
+| `box_count` | 2,000 | 1 to 20,000 | Most boxes (rows x groups that are on) one Cell-Gene box request of single cells per group makes; a larger one is refused with box_count. |
+| `box_points` | 200,000 | 1 to 2,000,000 | Most single cells one Cell-Gene box request sends for its swarms: points per box x boxes; a larger one is refused with box_points. |
 | `genes_per_section` | 2,000 | 1 to 20,000 | Most genes one section of a Cell-Gene Plot draws. |
 | `groups` | 2,000 | 2 to 20,000 | Most levels one partitioning may make and most groups one grouping may have; a larger one is refused with too_many_groups or too_many_levels. |
 | `partitionings` | 8 | 1 to 64 | Most partitionings one grouping combines. Never above request_partitionings. |

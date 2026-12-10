@@ -10,6 +10,8 @@
   "limits.matrix_values": 400000,
   "limits.genes_all_groups_mb": 64,
   "limits.box_values": 16000000,
+  "limits.box_count": 2000,
+  "limits.box_points": 200000,
   "limits.genes_per_section": 2000,
   "limits.groups": 2000,
   "limits.partitionings": 8,
