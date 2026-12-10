@@ -3,10 +3,22 @@
  * does not draw (A.4) and the swarms Auto drew as jitter (0.9.1 swarm design 1.3).
  */
 import { setStatusTag } from '../../utils/panel-surface.js';
+import { Coverage, GAP } from '../../utils/coverage.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
 import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
 import { CROWDED_PER_SLOT, NARROW_PER_SLOT } from './cell-boxes.js';
+
+/**
+ * What the plot shows of the cells (utils/coverage.js): all of them, or a sample a swarm draws (a filtered-out gap whose detail is the Sampled notice, with the counts).
+ * @param {{sampled?: {drawn: number, held: number, most: number}|null}} figure
+ * @param {number} shown - the cells shown
+ */
+// export-unused-ok: the panel (panels/cell-gene.js) is its one caller
+export function coverageOf(figure, shown) {
+    const s = figure.sampled;
+    return s ? Coverage.partial(s.drawn, s.held, GAP.FILTERED, SWARM_WORDS.sampled(s), { unit: 'cells' }) : Coverage.complete(shown, 'cells');
+}
 
 /**
  * @param {HTMLElement} plot

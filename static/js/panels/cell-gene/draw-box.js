@@ -144,6 +144,18 @@ export function lowestOf(items) {
     return Number.isFinite(lo) ? lo : null;
 }
 
+/**
+ * The cells a swarm draws of the cells it holds, counted over the boxes of one feature (every feature shows the same cells):
+ * `{drawn, held, most}`, or null when every swarm is drawn whole.
+ */
+function sampledOf(items) {
+    const first = items.reduce((lowest, item) => (item.feature !== undefined && item.feature < lowest ? item.feature : lowest), Infinity);
+    const mine = items.filter((item) => item.values && (item.feature === undefined || item.feature === first));
+    const drawn = mine.reduce((sum, item) => sum + item.values.length, 0);
+    const held = mine.reduce((sum, item) => sum + (Number(item.count) || 0), 0);
+    return held > drawn ? { drawn, held, most: mine.reduce((most, item) => Math.max(most, item.values.length), 0) } : null;
+}
+
 /** The finished violin of a record, or null: the outline as `[x offset, value]` pairs around the center, the greatest half width 0.5. */
 function violinOf(r) {
     if (!r || r.n === 0) return null;
@@ -342,27 +354,30 @@ export function boxFigure(model, theme) {
         layout.annotations.push(parts.title);
     }
     const config = { responsive: true, displaylogo: false, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
-    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [], ...(swarm ? { swarm: swarmInfo, swarmTotal: items.length, swarmNoValues: items.length > 0 && items.every((item) => !item.values) } : {}) };
+    return { data, layout, config, outliersNotDrawn: capped ? capped.notDrawn : 0, hidden: [], ...(swarm ? { swarm: swarmInfo, swarmTotal: items.length, swarmNoValues: items.length > 0 && items.every((item) => !item.values), sampled: sampledOf(items) } : {}) };
 }
 
 /**
  * The CSV of the boxes drawn (Plot Options ▸ Export ▸ Download CSV): one line per box, `section, box, values, no value, min, lower whisker,
  * q1, median, q3, upper whisker, max, mean, sd, outliers`, in the order on screen. An empty box has its counts and no numbers.
  * @param {{label: string, section?: {title?: string}|null, record: Object}[]} items
+ * @param {boolean} [withPoints] - a Swarm: the number of cells each swarm draws, as a last column
  * @returns {string}
  */
 // export-unused-ok: Plot Options' Download CSV calls it (panels/cell-gene/options.js) and the Node test holds it
-export function boxCsv(items) {
+export function boxCsv(items, withPoints = false) {
     const cell = (v) => {
         if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
         const text = String(v === undefined || v === null ? '' : v);
         return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     };
-    const lines = [W_CSV.header.join(',')];
+    // columns appended after the others when the boxes are of single cells in groups (`group`) or carry a sample (`points drawn`): the first fourteen keep their place
+    const withGroup = items.some((item) => item.groupName !== undefined);
+    const lines = [[...W_CSV.header, ...(withGroup ? ['group'] : []), ...(withPoints ? ['points drawn'] : [])].join(',')];
     for (const item of items) {
         const r = item.record;
         lines.push([item.section && item.section.title ? item.section.title : '', item.label, r.n, r.nNoValue, r.min, r.lower, r.q1, r.median, r.q3, r.upper,
-            r.max, r.mean, r.sd, r.nBelow + r.nAbove].map(cell).join(','));
+            r.max, r.mean, r.sd, r.nBelow + r.nAbove, ...(withGroup ? [item.groupName] : []), ...(withPoints ? [item.values ? item.values.length : ''] : [])].map(cell).join(','));
     }
     return `${lines.join('\n')}\n`;
 }

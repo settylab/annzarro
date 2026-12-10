@@ -19,9 +19,13 @@ export const SWARM_WORDS = Object.freeze({
     crowded: (kind, n) => (kind === 'genes'
         ? `${n} genes share each group's slot. Split them into sections, show a section as one row, or use Group, over cells.`
         : `${n} groups share each gene's slot. Turn groups off in the grouping, or use Gene, over cells.`),
+    sampled: (s) => `This plot draws ${fmt(s.drawn)} of ${fmt(s.held)} cells: at most ${fmt(s.most)} per swarm, picked at random with a fixed seed. Smaller groups are drawn whole. Median lines, boxes and violins use every cell.`,
     noValuesTag: 'Swarm not drawn',
     noValues: 'The values are not loaded; Box and Violin are drawn from summaries.',
     heading: 'Swarms',
+    geneColors: 'Gene colors',
+    undoGeneColors: (id) => `gene colors ${id}`,
+    paletteDefault: 'Default',
     geneLegend: 'Gene legend',
     layout: 'Layout',
     layoutChoice: Object.freeze({ auto: 'Auto', jitter: 'Jitter' }),

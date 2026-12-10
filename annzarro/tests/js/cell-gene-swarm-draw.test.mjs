@@ -117,3 +117,20 @@ test('boxes of a cluster sit side by side in one tick, a tick per cluster, a gap
     const plain = boxFigure(model({ mode: 'box', items: items(3, 6) })).data.find((t) => t.name === 'boxes');
     assert.equal(plain.width, 0.7, 'boxes with no cluster keep one width');
 });
+
+test('a swarm that draws a sample says so with the counts of one feature, and the CSV gains its columns after the others', async () => {
+    const { boxCsv } = await import('../../../static/js/panels/cell-gene/draw-box.js');
+    const { coverageOf } = await import('../../../static/js/panels/cell-gene/box-tags.js');
+    const big = (feature, drawn, held) => ({ ...swarmItem(0, drawn), feature, count: held, groupName: 'G' });
+    const fig = boxFigure(model({ items: [big(0, 5, 50), big(0, 3, 3), big(1, 5, 50)] }));
+    assert.deepEqual(fig.sampled, { drawn: 8, held: 53, most: 5 });
+    const coverage = coverageOf(fig, 53);
+    assert.equal(coverage.shown, 8);
+    assert.equal(coverage.total, 53);
+    assert.match(coverage.gaps[0].detail, /draws 8 of 53 cells: at most 5 per swarm/);
+    assert.equal(coverageOf(boxFigure(model()), 4).gaps.length, 0, 'drawn whole: complete');
+    const lines = boxCsv([big(0, 5, 50)], true).trim().split('\n');
+    assert.ok(lines[0].endsWith(',outliers,group,points drawn'));
+    assert.ok(lines[1].endsWith(',G,5'));
+    assert.ok(boxCsv(items(1, 3)).split('\n')[0].endsWith(',outliers'), 'no new columns without them');
+});

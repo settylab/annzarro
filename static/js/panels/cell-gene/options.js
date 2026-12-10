@@ -41,7 +41,7 @@ import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
-import { SWARM_FIELDS, SWARM_WORDS, ticksOf, ownColours, legendOn } from './options-swarm.js';
+import { SWARM_FIELDS, SWARM_WORDS, GENE_PALETTES, genesColoured, ticksOf, ownColours, legendOn } from './options-swarm.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapSays, reverseText } from '../../ui/map-preview.js';
@@ -741,7 +741,8 @@ function mount(slot, ctx) {
     controls.valueRef = ref.box;
     const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
-    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck);
+    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === 'default' ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
+    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck, geneColors);
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
     const mapButtonId = `cgene-colour-map-button-${ctx.panelId}`;
@@ -799,7 +800,7 @@ function mount(slot, ctx) {
     function downloadCsv() {
         const drawn = ctx.drawn();
         if (!drawn) return;
-        const text = drawn.model.boxView ? boxCsv(drawn.model.boxView.items) : longCsv(tableOf(drawn.model));
+        const text = drawn.model.boxView ? boxCsv(drawn.model.boxView.items, drawn.model.mode === 'swarm') : longCsv(tableOf(drawn.model));
         const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
         const a = el('a', { href: url, download: fileName(ctx.title()) });
         document.body.appendChild(a);
@@ -943,7 +944,7 @@ function mount(slot, ctx) {
         colorRange.reset.setAttribute('aria-label', VOCABULARY.range.resetHelp(resetWhat));
         resetColor.textContent = distributionNow ? WV.reset : WO.resetColor;
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
-        logCheck.hidden = !distributionNow;
+        logCheck.hidden = !distributionNow; geneColors.hidden = !genesColoured(c); controls.geneColors.value = (c.box && c.box.palette) || 'default';
         distributionOnly.hidden = !distributionNow;
         controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;

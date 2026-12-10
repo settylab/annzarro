@@ -98,7 +98,7 @@ import {
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
-import { setBoxTags } from './cell-gene/box-tags.js';
+import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
 
@@ -1541,7 +1541,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (token !== _drawToken || !_dom || !window.Plotly) return;
             const { figure, model } = made;
             try {
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, Coverage.complete(values.reply.n_shown || 0, 'cells'), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf(figure, values.reply.n_shown || 0), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 console.error(`Cell-Gene Plot ${_id}: the drawing failed`, error);

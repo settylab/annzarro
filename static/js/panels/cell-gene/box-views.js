@@ -11,6 +11,7 @@ import { planBoxFeatures, boxesRecipe, readBoxes, readPoints, scaleBox } from '.
 import { cellBoxItems } from './cell-boxes.js';
 import { narrowGroups } from '../../utils/drawn-groups.js';
 import { groupSources } from '../../utils/group-host.js';
+import { DataManager } from '../../data-manager.js';
 import { planeKey } from '../../utils/plane-zoom.js';
 import { resolveStyle } from '../plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from '../plot-utilities/plot-style.js';
@@ -19,6 +20,16 @@ import { boxPositions, lowestOf } from './draw-box.js';
 import { figureExtras, barSettings } from './options.js';
 
 const TYPE = 'cell-gene';
+
+/**
+ * A cell's name by its dataset row for a hover: the name when the names are in the browser, else "cell 48,211", never a wait (design 2.6).
+ * @param {number} row
+ */
+function cellNameOf(row) {
+    const cells = DataManager.cellNamesOnDemand() ? null : DataManager.getCellsForPanel();
+    const name = cells ? cells[row] : null;
+    return typeof name === 'string' && name !== '' ? name : `cell ${Number(row).toLocaleString('en-US')}`;
+}
 
 /**
  * @param {{config: function(): Object, dom: function(): {plot: HTMLElement}, axisId: function(): string, plan: function(): Object}} host - the panel's
@@ -92,9 +103,9 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
                 const was = records[f];
                 held = scaling === 'none' || scaling === 'group' || !(record.n > 0) || !(was.n > 0) ? Float64Array.from(raw)
                     : Float64Array.from(raw, (v) => (record.max === record.min ? 0 : record.min + (v - was.min) * ((record.max - record.min) / (was.max - was.min || 1))));
-                at = (k) => `cell ${points.rows[k]}`;
+                at = (k) => cellNameOf(points.rows[k]);
             }
-            items.push({ label: row.label, section, row: rows.length, group: null, count: shown, record, unit: 'cells', values: held, drawn: held ? held.length : 0, pointName: at });
+            items.push({ feature: f, label: row.label, section, row: rows.length, group: null, count: shown, record, unit: 'cells', values: held, drawn: held ? held.length : 0, pointName: at });
             rows.push({ kind: row.kind, label: row.label, section });
         }
         const layer = (config().color && config().color.layer) || 'X';
@@ -208,7 +219,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
         if (config().sortGroups === true) reply.groups.map((g, k) => k).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b).forEach((g, k) => rank.set(g, k));
         const arrangement = config().boxes === 'group_cells' ? 'group_cells' : 'gene_cells';
         const made = cellBoxItems({ reply, records: readBoxes(reply, values.boxes), points: readPoints(reply, values.boxes), plan, arrangement,
-            scaling: config().scale || 'none', groups: { names: sources.namesOf(axisId(), reply), colours, rank }, palette: (config().box || {}).palette });
+            scaling: config().scale || 'none', groups: { names: sources.namesOf(axisId(), reply), colours, rank }, palette: (config().box || {}).palette, cellName: cellNameOf });
         const layer = (config().color && config().color.layer) || 'X';
         const scaled = VOCABULARY.cellGene.box.cellsScaled[config().scale || 'none'];
         const extras = figureExtras(config());

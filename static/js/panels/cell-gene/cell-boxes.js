@@ -118,7 +118,7 @@ export function cellBoxItems({ reply, records, points, plan, arrangement, scalin
             const cells = points.rows.subarray(lo, hi);
             names = { length: cells.length, at: (k) => (cellName ? cellName(cells[k]) : `cell ${cells[k]}`) };
         }
-        return { section: section(row), row: null, group: g, groupName: groups.names[g] || '', count: reply.groups[g].n, record, unit, values, drawn: values ? values.length : 0,
+        return { feature: f, section: section(row), row: null, group: g, groupName: groups.names[g] || '', count: reply.groups[g].n, record, unit, values, drawn: values ? values.length : 0,
             pointName: names && names.at, ...extra };
     };
     const perSlot = arrangement === 'gene_cells' ? [...new Set(rowList.map((r) => r.section))].reduce((most, s) => Math.max(most, rowList.filter((r) => r.section === s).length), 0)

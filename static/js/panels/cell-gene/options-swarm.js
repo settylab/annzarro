@@ -5,6 +5,7 @@
  */
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
 import { cellsKind } from './box-config.js';
+import { PALETTES } from '../../utils/palettes.js';
 
 const swarmMode = (config) => !!config && config.mode === 'swarm';
 
@@ -21,6 +22,14 @@ export const SWARM_FIELDS = Object.freeze([
 
 // export-unused-ok: the Plot Options sections' title reads it (options.js)
 export { SWARM_WORDS };
+
+/** The palettes the genes of Gene, over cells may take their colors from (the app's categorical ones; the default first). */
+// export-unused-ok: options.js lists them in Values ▾ ▸ Gene colors
+export const GENE_PALETTES = Object.freeze(Object.keys(PALETTES).map((id) => [id, id === 'default' ? SWARM_WORDS.paletteDefault : id]));
+
+/** Whether the genes have colors of their own: Gene, over cells split by the Groups. */
+// export-unused-ok: options.js shows Gene colors only then
+export const genesColoured = (config) => !!config && config.boxes === 'gene_cells' && cellsKind(config) === 'groups';
 
 /** What the category axis carries: 'genes' or 'groups' (Gene, over cells split by the Groups: the groups; unsplit: the genes). */
 // export-unused-ok: options.js greys the label field of the axis that is not drawn
