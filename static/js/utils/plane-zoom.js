@@ -19,6 +19,9 @@
  */
 import { roundedRange } from './view-rounding.js';
 
+/** The graph's afterplot listener that keeps Plotly's record of the first ranges at the fitted ones. */
+const HOME = new WeakMap();
+
 const isRange = (r) => Array.isArray(r) && r.length === 2 && r.every((v) => typeof v === 'number' && Number.isFinite(v));
 
 /** A stored zoom as it is kept: `{axes, xrange?, yrange?}` or null. */
@@ -172,9 +175,9 @@ export function createPlaneZoom({ onChange } = {}) {
             gd.on('plotly_relayout', gd.__azPlaneZoomHandler);
             // Reset axes goes back to what the graph first drew: a restored zoom is drawn as the axis's own range, so Plotly would make that the
             // "home". The record is the fitted view instead (the range the layout was made with, or none: Plotly then autoranges).
-            if (gd.__azPlaneZoomInitial && typeof gd.removeListener === 'function') gd.removeListener('plotly_afterplot', gd.__azPlaneZoomInitial);
-            gd.__azPlaneZoomInitial = () => homeIsFitted(gd);
-            gd.on('plotly_afterplot', gd.__azPlaneZoomInitial);
+            if (HOME.has(gd) && typeof gd.removeListener === 'function') gd.removeListener('plotly_afterplot', HOME.get(gd));
+            HOME.set(gd, () => homeIsFitted(gd));
+            gd.on('plotly_afterplot', HOME.get(gd));
             homeIsFitted(gd);
             // what PanelManager.applyViewport moves a drawn graph with (Back, Forward, a panel set, the header's Refresh)
             gd.__azPlaneZoom = { apply: (raw) => controller.apply(gd, raw) };
