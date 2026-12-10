@@ -4,7 +4,8 @@ A panel set whose first plot never set Transparent background (on by default): `
 (``export.transparent``); the second plot has it set off, is opaque and its recipe has no such key; and ``--from`` the transparent figure
 makes a transparent figure again. Run as a user runs it: a fresh server process and a fresh headless Chromium.
 
-Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
+Needs a Chrome, Chromium or Edge (ANNZARRO_BROWSER, installed, or Playwright's cache); skipped otherwise,
+unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing browser is an error.
 """
 import copy
 import json
@@ -15,10 +16,9 @@ import sys
 
 import pytest
 
-if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
-    import playwright.sync_api  # noqa: F401,E402  (required: fail, do not skip)
-else:
-    pytest.importorskip("playwright.sync_api")
+from annzarro.tests.headless.need_browser import require_browser
+
+require_browser()
 
 from annzarro.export import read_recipe
 from annzarro.tests.integration.test_export_reproducible import FIXTURE, PANEL_SET, REPO, _export, _files  # noqa: F401
