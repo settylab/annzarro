@@ -536,7 +536,7 @@ function clusterNotes(drawn) {
 const fileName = (title) => `${String(title || 'cell-gene').replace(/[^\w.-]+/g, '_') || 'cell-gene'}.csv`;
 
 /** The fields Values ▾'s Reset clears: the map, its direction and range, and the dots' sizes. */
-const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits', 'valueScale', 'valueRef', 'printMedians']);
+const COLOR_FIELDS = Object.freeze(['colorScale', 'reverse', 'limits', 'center', 'printValues', 'dotMin', 'dotMax', 'heightLimits', 'valueScale', 'valueRef', 'valueRefOff', 'printMedians']);
 
 /**
  * Mount the menus: three buttons in `slot`, each opening a pop-over (ui/popover.js) that is filled with the same
@@ -739,7 +739,7 @@ function mount(slot, ctx) {
     // a reference line at a value, and the medians as text (Box and Violin)
     const ref = mountReferenceLine({ el, ctx, rangeSlider, patchOf });
     controls.valueRef = ref.box;
-    const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: WV.refLineHelp });
+    const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: SWARM_WORDS.refHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
     const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === (config().boxes === 'gene_cells' ? 'default' : 'one') ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
     const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck, geneColors);
@@ -951,7 +951,7 @@ function mount(slot, ctx) {
         if (distributionNow) {
             const lowest = shownModel && Number.isFinite(shownModel.valueLowest) ? shownModel.valueLowest : null;
             const why = c.mode === 'violin' ? WV.logNotViolin : (lowest !== null && !(lowest > 0) ? WV.logNeedsPositive(lowest) : '');
-            ref.paint({ value: Number.isFinite(c.valueRef) ? c.valueRef : null, drawn: drawnColourRange(shownModel), log: c.valueScale === 'log' && !why, lowest });
+            ref.paint({ value: Number.isFinite(c.valueRef) ? c.valueRef : null, off: c.valueRefOff === true, drawn: drawnColourRange(shownModel), log: c.valueScale === 'log' && !why, lowest });
             // a stored log scale that cannot be drawn stays stored (it returns when the data allows) and is shown as off
             controls.valueLog.checked = c.valueScale === 'log' && !why;
             controls.valueLog.disabled = !!why;

@@ -12,6 +12,8 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createRangeBoxes } from '../../ui/range-boxes.js';
 import { logScale, zeroMagnet } from '../../utils/slider-scales.js';
 import { linearTrack } from '../plot-utilities/slider-gesture.js';
+import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
+import { refTickPatch } from './box-config.js';
 
 const RS = VOCABULARY.rangeSlider;
 const WV = VOCABULARY.cellGene.box.options.values;
@@ -62,40 +64,66 @@ export function mountCenterSlider({ rangeSlider, colorRange, patchOf, scaleOf })
 }
 
 /**
- * The reference line of Box and Violin (`valueRef`): a slider over the value axis as drawn, and its step box. The track is LINEAR on a
- * linear axis (a reference is a position on the axis, not a percentile: 0, 1, a threshold), with the notch nearest 0 reading exactly 0, and
- * log on a log axis, which never reaches 0. With no line the thumb is hollow ("No line") at 0 when the axis contains 0, else mid-track;
- * the first drag, key or arrow press draws the line from there. A stored line at or below 0 on a log axis stays stored, is not drawn, and
- * leaves the thumb hollow at the low end.
- * @returns {{element: HTMLElement, box: HTMLInputElement, slider: Object, boxes: Object, paint: Function}}
+ * The reference line of Box, Violin and Swarm (`valueRef`, with `valueRefOff: true` beside it while the line is switched off): a tick box
+ * beside the title, and below it a slider over the value axis as drawn, its step box and ↺ (design 0.9.1, amendment 2026-12-10).
+ * - Checked means a line is drawn. Unticking hides it and keeps the value (the thumb is hollow, the box keeps its number); ticking draws it
+ *   at the kept value, or at the resting place (0 when the axis contains 0, else mid-axis) when there is none.
+ * - Dragging the thumb or typing a number sets the value and ticks the box in the same step. Emptying the box, ↺ and a double-click on the
+ *   thumb REMOVE the value: both keys are gone, and the next tick starts from the resting place.
+ * The track is LINEAR on a linear axis (a reference is a position on the axis, not a percentile: 0, 1, a threshold), with the notch nearest
+ * 0 reading exactly 0, and log on a log axis, which never reaches 0. A stored line at or below 0 on a log axis stays stored and ticked, is
+ * not drawn, and leaves the thumb hollow at the low end.
+ * @returns {{element: HTMLElement, box: HTMLInputElement, slider: Object, boxes: Object, check: HTMLInputElement, paint: Function}}
  */
 export function mountReferenceLine({ el, ctx, rangeSlider, patchOf }) {
     let resting = null;
     let scale = null;
+    const GONE = { valueRef: undefined, valueRefOff: undefined };
     const boxes = createRangeBoxes({ el, what: WV.what, group: 'valueRef', ends: [{ label: WV.refLine, option: 'valueRef', hint: false, side: 'low' }],
         stepScale: () => scale, stepFrom: () => resting,
-        onCommit: (k, v) => ctx.set({ valueRef: v === null ? undefined : v }, v === null ? WV.undoRefOff : WV.undoRef),
-        onReset: () => ctx.set({ valueRef: undefined }, WV.undoRefOff) });
+        onCommit: (k, v) => ctx.set(v === null ? GONE : { valueRef: v, valueRefOff: undefined }, v === null ? WV.undoRefOff : WV.undoRef),
+        onReset: () => ctx.set(GONE, WV.undoRefOff) });
     const slider = rangeSlider({ thumbs: [{ key: 'ref', label: RS.referenceLine, side: 'low' }], boxes, emptyText: RS.noLine,
-        label: () => WV.undoRef, next: (key, value, cfg) => patchOf(cfg, { valueRef: value === null ? undefined : value }) });
+        label: () => WV.undoRef, next: (key, value, cfg) => patchOf(cfg, value === null ? GONE : { valueRef: value, valueRefOff: undefined }) });
     boxes.element.insertBefore(slider.element, boxes.element.firstChild);
+    // the title is the tick box's: the box inside keeps its accessible name but not a second visible label
+    boxes.element.querySelector('.az-range__label').hidden = true;
+    boxes.element.classList.add('az-range--inline');
+    const check = el('input', { type: 'checkbox', class: 'form-check-input', data: { option: 'valueRefOn' }, aria: { label: WV.refLine },
+        on: { change: () => {
+            const step = refTickPatch(check.checked, held, resting);
+            if (step) ctx.set(step.patch, step.label === 'on' ? SWARM_WORDS.refOn : SWARM_WORDS.refOff);
+            else check.checked = !check.checked;
+        } } });
+    const status = el('span', { class: 'visually-hidden', role: 'status' });
+    const title = el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'cgene-opt az-pop-check' }, check, el('span', { text: ` ${WV.refLine}` })), status);
+    const element = el('div', { class: 'cgene-refline' }, title, boxes.element);
+    let held = null;
     return {
-        element: boxes.element, box: boxes.fields[0], slider, boxes,
+        element, box: boxes.fields[0], slider, boxes, check,
         /**
          * @param {Object} s
          * @param {?number} s.value - the stored line
+         * @param {boolean} s.off - the line is switched off (`valueRefOff`), its value kept
          * @param {?number[]} s.drawn - [lowest, highest] the value axis is drawn over
          * @param {boolean} s.log - the axis is log (and drawable)
          * @param {?number} s.lowest - the lowest value of the data (above 0 on a log axis)
          */
-        paint({ value, drawn, log, lowest }) {
+        paint({ value, off = false, drawn, log, lowest }) {
+            held = Number.isFinite(value) ? value : null;
             boxes.set({ limits: [value] });
             const lo = log && Number.isFinite(lowest) && lowest > 0 ? lowest : drawn ? drawn[0] : null;
             const hi = drawn ? drawn[1] : null;
             scale = Number.isFinite(lo) && Number.isFinite(hi) && hi > lo ? (log && lo > 0 ? logScale(lo, hi) : zeroMagnet(linearTrack(lo, hi))) : null;
-            const drawable = Number.isFinite(value) && !(log && value <= 0);
-            resting = drawable ? value : scale ? (scale.min <= 0 && scale.max >= 0 ? 0 : scale.fromPos(0.5)) : null;
+            const drawable = Number.isFinite(value) && !off && !(log && value <= 0);
+            const rest = scale ? (scale.min <= 0 && scale.max >= 0 ? 0 : scale.fromPos(0.5)) : null;
+            resting = Number.isFinite(value) && !(log && value <= 0) ? value : rest;
             slider.set({ scales: scale ? [scale] : [], values: [drawable ? value : null], auto: [resting] });
+            // unticked with a kept value the thumb says so; with none it says "No line"
+            const thumb = slider.element.querySelector('input[data-thumb="ref"]');
+            if (thumb && held !== null && off) thumb.setAttribute('aria-valuetext', SWARM_WORDS.refOffAt(value));
+            check.checked = held !== null && !off;
+            status.textContent = check.checked ? SWARM_WORDS.refAt(value) : SWARM_WORDS.refIsOff;
         }
     };
 }
