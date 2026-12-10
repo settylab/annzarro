@@ -177,6 +177,8 @@ def test_the_save_dialogs_lock_line_offers_the_action_only_to_the_desktop_app_an
             _open(page, root, data / "marked.h5ad")
             wait_for_open(page)
             page.wait_for_selector(".panel-type-option[data-type='cell-plot']", timeout=30000)
+            page.locator(".tile-selector .panel-type-option[data-type='cell-plot']").first.click()      # a view with a panel: a style alone cannot go in a dataset
+            page.wait_for_selector(".tile-container .js-plotly-plot", timeout=30000)
             page.click("#btn-save-session")
             # the lock is asked, and its line shown, when "In this dataset" is chosen under Save to (design-091-panel-set-places.md section 4)
             page.wait_for_function("() => { const r = document.getElementById('save-dest-dataset'); return !!r && !r.closest('.save-dest').hidden && !r.disabled; }", timeout=30000)
