@@ -71,15 +71,33 @@ class FakeDriver:
         states = FakeDriver.script.get("states", {})
         if "timeout" in FakeDriver.script:
             raise ExportTimeout(FakeDriver.script["timeout"])
-        return {i: states.get(i, {"state": "ready", "message": ""}) for i in ids}
+        out = {}
+        for i in ids:
+            state = states.get(i, {"state": "ready", "message": ""})
+            if isinstance(state, list):             # one answer per attempt, the last one repeats
+                state = state.pop(0) if len(state) > 1 else state[0]
+            out[i] = state
+        return out
 
-    def reopen(self, panel_id):
-        FakeDriver.calls.append(("reopen", panel_id))
+    def stage(self, panel_id):
+        FakeDriver.calls.append(("stage", panel_id))
+        return FakeDriver.script.get("stage", {}).get(panel_id, {"status": "success"})
+
+    def unstage(self, panel_id):
+        FakeDriver.calls.append(("unstage", panel_id))
+
+    def clear_cache(self):
+        FakeDriver.calls.append(("clear_cache",))
+        return {"before": 10, "after": 0}
 
     def export(self, panel_id, formats, overrides):
         FakeDriver.calls.append(("export", panel_id, list(formats), dict(overrides)))
-        if panel_id in FakeDriver.script.get("refuse", {}):
-            return {"refused": FakeDriver.script["refuse"][panel_id]}
+        refuse = FakeDriver.script.get("refuse", {}).get(panel_id)
+        if refuse:
+            if isinstance(refuse, list):
+                refuse = refuse.pop(0) if len(refuse) > 1 else refuse[0]
+            if refuse:
+                return {"refused": refuse}
         out = {}
         for fmt in formats:
             out[fmt] = data_url(png(60, 40)) if fmt == "png" else ('<svg width="60" height="40"></svg>' if fmt == "svg"
@@ -154,22 +172,77 @@ def test_the_stores_fingerprint_is_complete_before_the_page_opens(world):
     assert any("/api/v1/data/fingerprint" in p for p in FakeServer.asked)
 
 
-def test_the_steps_run_in_order_and_open_panels_settle_together_before_any_export(world):
+def test_the_plots_are_drawn_one_at_a_time_each_staged_exported_and_unstaged_before_the_next(world):
     tmp, store = world
     export.export_panels(store, panel_set(), out=tmp)
-    assert names(FakeDriver.calls) == ["init", "enter", "load", "open", "settle", "export", "export", "exit"]
-    assert ("settle", ["cell-plot-1", "gene-plot-1"]) in FakeDriver.calls
+    assert names(FakeDriver.calls) == ["init", "enter", "load", "open", "stage", "settle", "export", "unstage",
+                                       "stage", "settle", "export", "unstage", "exit"]
+    assert ("open", {"allow_other_store": False, "yes": False, "staged": True}) in FakeDriver.calls
+    assert [c[1] for c in FakeDriver.calls if c[0] == "settle"] == [["cell-plot-1"], ["gene-plot-1"]], "never two at once"
 
 
-def test_closed_panels_are_reopened_after_the_open_ones_are_exported(world):
+def test_open_and_closed_plots_go_through_the_same_loop_in_order(world):
     tmp, store = world
     doc = panel_set(open_ids=("cell-plot-1",), closed=("gene-plot-1", "cell-count-1"))
     result = export.export_panels(store, doc, panels="all", out=tmp)
-    steps = [(c[0], c[1]) for c in FakeDriver.calls if c[0] in ("export", "reopen", "settle")]
-    assert steps == [("settle", ["cell-plot-1"]), ("export", "cell-plot-1"), ("reopen", "gene-plot-1"),
-                     ("settle", ["gene-plot-1"]), ("export", "gene-plot-1"), ("reopen", "cell-count-1"),
-                     ("settle", ["cell-count-1"]), ("export", "cell-count-1")]
+    steps = [(c[0], c[1]) for c in FakeDriver.calls if c[0] in ("stage", "export", "unstage")]
+    assert steps == [("stage", "cell-plot-1"), ("export", "cell-plot-1"), ("unstage", "cell-plot-1"),
+                     ("stage", "gene-plot-1"), ("export", "gene-plot-1"), ("unstage", "gene-plot-1"),
+                     ("stage", "cell-count-1"), ("export", "cell-count-1"), ("unstage", "cell-count-1")]
     assert [w.panel for w in result.written] == ["cell-plot-1", "gene-plot-1", "cell-count-1"]
+
+
+def test_a_failed_panel_is_unstaged_too_and_the_run_goes_on(world):
+    tmp, store = world
+    FakeDriver.script["states"] = {"cell-plot-1": {"state": "error", "message": "boom"}}
+    result = export.export_panels(store, panel_set(), out=tmp)
+    assert [f["panel"] for f in result.failed] == ["cell-plot-1"] and [w.panel for w in result.written] == ["gene-plot-1"]
+    assert [c[1] for c in FakeDriver.calls if c[0] == "unstage"] == ["cell-plot-1", "gene-plot-1"]
+
+
+def test_a_plot_that_cannot_be_staged_fails_alone(world):
+    tmp, store = world
+    FakeDriver.script["stage"] = {"cell-plot-1": {"status": "error", "message": "Panel cell-plot-1 is not a closed panel."}}
+    result = export.export_panels(store, panel_set(), out=tmp)
+    assert result.failed == [{"panel": "cell-plot-1", "reason": "Panel cell-plot-1 is not a closed panel."}]
+    assert [w.panel for w in result.written] == ["gene-plot-1"]
+
+
+def test_a_refused_draw_is_tried_once_more_with_the_cache_emptied_and_then_reported(world):
+    tmp, store = world
+    FakeDriver.script["states"] = {"cell-plot-1": [{"state": "refused", "message": "This browser cannot hold 200 points."},
+                                                   {"state": "ready", "message": ""}]}
+    result = export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
+    assert result.ok and names(FakeDriver.calls)[4:] == ["stage", "settle", "unstage", "clear_cache", "stage", "settle",
+                                                         "export", "unstage", "exit"]
+    FakeDriver.calls.clear()
+    FakeDriver.script["states"] = {"cell-plot-1": {"state": "refused", "message": "too much on its own"}}
+    result = export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
+    assert result.failed == [{"panel": "cell-plot-1", "reason": "too much on its own"}]
+    assert names(FakeDriver.calls).count("clear_cache") == 1, "one retry, not more"
+
+
+def test_a_refused_export_is_tried_once_more_with_the_cache_emptied(world):
+    tmp, store = world
+    FakeDriver.script["refuse"] = {"cell-plot-1": ["next to what was cached", None]}
+    result = export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
+    assert result.ok and [c[0] for c in FakeDriver.calls].count("export") == 2
+    assert names(FakeDriver.calls).count("clear_cache") == 1
+    FakeDriver.calls.clear()
+    FakeDriver.script["refuse"] = {"cell-plot-1": "too much on its own"}
+    result = export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
+    assert result.failed == [{"panel": "cell-plot-1", "reason": "too much on its own"}]
+    assert [c[0] for c in FakeDriver.calls].count("export") == 2
+
+
+def test_each_file_reports_what_the_plot_uses_and_its_seconds(world):
+    tmp, store = world
+    FakeDriver.script["open"] = driver_module.OpenResult("success", webgl={"ok": True}, plots=[
+        {"id": "cell-plot-1", "uses": ["cell-table-1"]}, {"id": "gene-plot-1", "uses": []}])
+    result = export.export_panels(store, panel_set(), out=tmp)
+    assert [w.uses for w in result.written] == [["cell-table-1"], []]
+    assert all(isinstance(w.seconds, float) for w in result.written)
+    assert "uses" in result.as_dict()["written"][0] and "seconds" in result.as_dict()["written"][0]
 
 
 def test_formats_overrides_and_the_browser_flags_reach_the_driver(world):
@@ -224,7 +297,7 @@ def test_a_file_names_extension_sets_the_format_that_is_drawn(world):
 def test_yes_and_allow_other_store_are_passed_to_the_page(world):
     tmp, store = world
     export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), yes=True, allow_other_store=True, out=tmp)
-    assert ("open", {"allow_other_store": True, "yes": True}) in FakeDriver.calls
+    assert ("open", {"allow_other_store": True, "yes": True, "staged": True}) in FakeDriver.calls
 
 
 def test_a_panel_in_a_state_that_will_not_draw_fails_with_the_apps_words_and_the_others_are_written(world):
