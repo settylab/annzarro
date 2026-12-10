@@ -6,7 +6,7 @@
  */
 import { hasScene } from './export-background.js';
 
-export const STAGED = Object.freeze({ cell2d: true, gene2d: true, large2d: false, scene3d: false, largeScene3d: false, cellGene: false, cellCount: false });
+export const STAGED = Object.freeze({ cell2d: true, gene2d: true, large2d: false, scene3d: false, largeScene3d: false, cellGene: false, cellCount: false }); // export-unused-ok: the Node test reads the table as it stands
 const CLASS_NAME = { cell2d: 'Cell plots', gene2d: 'Gene plots', large2d: 'large 2D plots', scene3d: '3D plots', largeScene3d: 'large 3D plots',
     cellGene: 'Cell-Gene plots', cellCount: 'Cell Count plots' };
 

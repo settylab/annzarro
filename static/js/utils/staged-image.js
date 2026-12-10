@@ -15,6 +15,9 @@ import { opaquePaper, transparentLayout, hasScene } from './export-background.js
 /** The staged graph cannot be read as it is; `message` says why. */
 export class StageGuard extends Error {}
 
+// The two Plotly.relayout calls of this module (the export's background, and the legends redrawn under the static context) are the
+// plotly_mutation ceiling of 2 in annzarro/tests/static/frontend_ratchets.json: the staged plot's export size and background are set on
+// the graph itself, and no exported relayout helper exists to route them through.
 const BG_KEYS = ['paper_bgcolor', 'plot_bgcolor'];
 const LEGEND = /^legend\d*$/;
 
