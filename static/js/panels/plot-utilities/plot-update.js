@@ -8,6 +8,9 @@ import {
   loadAxisData, 
   createFilterMask, 
   applyFilterMask, 
+  maskDrops,
+  misalignedReport,
+  maskSignature,
   updateTableEntities,
   panelLoadCoverage,
   withSubsetCoverage,
@@ -210,6 +213,13 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // First create the mask and get statistics - always run this to count NaNs
         const { indexMask, filterStats } = createFilterMask(data, settings);
 
+        // The arrays of a point trace are paired by POSITION, so they are written under one mask or not at all. This trace's were
+        // written under `plotContainer.__azMask`; when the mask now differs (an axis with a missing value, Hide outliers whose
+        // bounds a Log or Center reset, a colour with no NaN left) a lone write of one array (colour alone, one axis alone) would
+        // leave the others on the old points: the incremental filter restyle below writes ALL of them from the one mask.
+        const maskSig = maskSignature(indexMask);
+        if (!isCategorical && plotContainer.data.length === 1 && plotContainer.__azMask !== maskSig) updateOptions.filter = true;
+
         // Hiding or showing points changes the number drawn: automatic size
         // and opacity follow it (the styling step below restyles the markers)
         if (followDrawnPoints(plotContainer, settings, filterStats.shown)) {
@@ -266,13 +276,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         const combinedMask = indexMask.map((keep, i) => keep && data.tableFilterMask[i]);
                         const filteredData = applyFilterMask(data, combinedMask);
                         
-                        const update = {
-                            x: [filteredData.x.values],
-                            y: [filteredData.y.values],
-                            'marker.color': [filteredData.color],
-                            text: [DataManager.cellLabels(filteredData[entityType])],
-                            customdata: [filteredData.customdata]
-                        };
+                        const update = wholeUpdate(filteredData, entityType);
                         
                         if (shouldBe3D && filteredData.z) {
                             update.z = [filteredData.z.values];
@@ -289,13 +293,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                             const combinedMask = indexMask.map((keep, i) => keep && data.tableFilterMask[i]);
                             const filteredData = applyFilterMask(data, combinedMask);
                             
-                            const update = {
-                                x: [filteredData.x.values],
-                                y: [filteredData.y.values],
-                                'marker.color': [filteredData.color],
-                                text: [DataManager.cellLabels(filteredData[entityType])],
-                                customdata: [filteredData.customdata]
-                            };
+                            const update = wholeUpdate(filteredData, entityType);
                             
                             if (shouldBe3D && filteredData.z) {
                                 update.z = [filteredData.z.values];
@@ -307,13 +305,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                             // If no suitable trace found, fall back to standard approach
                             const filteredData = applyFilterMask(data, indexMask);
                             
-                            const update = {
-                                x: [filteredData.x.values],
-                                y: [filteredData.y.values],
-                                'marker.color': [filteredData.color],
-                                text: [DataManager.cellLabels(filteredData[entityType])],
-                                customdata: [filteredData.customdata]
-                            };
+                            const update = wholeUpdate(filteredData, entityType);
                             
                             if (shouldBe3D && filteredData.z) {
                                 update.z = [filteredData.z.values];
@@ -326,13 +318,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     // Standard approach without table filtering
                     const filteredData = applyFilterMask(data, indexMask);
                     
-                    const update = {
-                        x: [filteredData.x.values],
-                        y: [filteredData.y.values],
-                        'marker.color': [filteredData.color],
-                        text: [DataManager.cellLabels(filteredData[entityType])],
-                        customdata: [filteredData.customdata]
-                    };
+                    const update = wholeUpdate(filteredData, entityType);
                     
                     if (shouldBe3D && filteredData.z) {
                         update.z = [filteredData.z.values];
@@ -423,33 +409,34 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // To no colour (or one colour): drawn again. The trace below is a number colour's, and it drew the
                 // constant as numbers with a colour bar where a fresh draw has one plain colour (render drift)
                 if (!isNumerical) refreshPlot();
-                // Create a new single trace using the data object
+                // Create a new single trace using the data object, cut by the mask as a fresh draw cuts it (the hidden points are not drawn)
+                const shown = maskDrops(indexMask) ? applyFilterMask(data, indexMask) : data;
                 const newTrace = {
                     type: settings.z ? 'scatter3d' : 'scattergl',
                     mode: 'markers',
                     name: POINTS,
-                    x: data.x.values,
-                    y: data.y.values,
-                    text: DataManager.cellLabels(data[entityType]),
-                    customdata: data[entityType],
+                    x: shown.x.values,
+                    y: shown.y.values,
+                    text: DataManager.cellLabels(shown[entityType]),
+                    customdata: shown[entityType],
                     hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` +
                         (settings.z ? `<br>z: %{z}` : '') +
                         `<br>c: %{marker.color}<extra></extra>`,
                     marker: {
                         size: settings.pointSize,
                         opacity: settings.pointOpacity,
-                        color: data.color,
+                        color: shown.color,
                         colorscale: plotlyColorscale(settings.colorScale),
                         reversescale: settings.colorReversed,
-                        cmin: settings.colorMin !== null ? settings.colorMin : arrayMin(data.color.filter(v => !isNaN(v))),
-                        cmax: settings.colorMax !== null ? settings.colorMax : arrayMax(data.color.filter(v => !isNaN(v))),
+                        cmin: settings.colorMin !== null ? settings.colorMin : arrayMin(shown.color.filter(v => !isNaN(v))),
+                        cmax: settings.colorMax !== null ? settings.colorMax : arrayMax(shown.color.filter(v => !isNaN(v))),
                         colorbar: colourBar(settings, colourTitle(settings.color)),
                         showscale: true
                     },
                     showlegend: false
                 };
                 
-                if (settings.z) newTrace.z = data.z.values;
+                if (settings.z) newTrace.z = shown.z.values;
                 
                 // First remove all traces
                 while (plotContainer.data.length > 0) {
@@ -488,7 +475,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // Process categories to create traces for each category, from
                 // the same masked points as the full render: with Hide NaN on,
                 // the points it counted as hidden must not be drawn under NA.
-                const shownData = (settings.hideNaN || settings.hideOutliers || filterStats.offHidden > 0)
+                const shownData = maskDrops(indexMask)
                     ? applyFilterMask(data, indexMask) : data;
                 const categoricalTraces = processCategories(settings, shownData, catValues, customColors);
                 
@@ -858,6 +845,22 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             }
         }
 
+        // Fail closed: whatever the edits above did, the per-point arrays of a trace must have one length before anything is sorted
+        // or drawn. A bug if not: said loudly (the tests fail on it), repaired by writing ALL arrays from the one mask, and a full
+        // redraw only when that does not make the trace whole.
+        let outOfStep = misalignedReport(plotContainer);
+        if (outOfStep) {
+            console.error(`Cell Plot arrays out of step (${plotContainer.id || 'plot'}): ${outOfStep}`);
+            if (!isCategorical && plotContainer.data.length === 1 && data[entityType]) {
+                const whole = applyFilterMask(data, indexMask);
+                const update = wholeUpdate(whole, entityType);
+                if (shouldBe3D && whole.z) update.z = [whole.z.values];
+                Plotly.restyle(plotContainer, update, [0]);
+                outOfStep = misalignedReport(plotContainer);
+            }
+            if (outOfStep) refreshPlot();
+        }
+
         // hover labels for whatever traces the update left
         await applyHoverInfo(plotContainer, data, settings);
         await applyLogColorbar(plotContainer, data, settings);
@@ -926,6 +929,9 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             }
         }
 
+        // the mask this trace's arrays are written under now (a table-grouped or per-category figure has none to keep)
+        plotContainer.__azMask = (!isCategorical && plotContainer.data.length === 1) ? maskSig : undefined;
+
         applyAllAestheticSettings(plotContainer, settings);
         // the log colour bar's ticks once more, after the aesthetics: they give the colour bar again without them,
         // which left a score recoloured under Log with linear tick labels (a fresh draw labels it last, too)
@@ -941,6 +947,18 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         }
         refreshPlot();
     }
+}
+
+/** Every per-point array of a trace cut by one mask, as one restyle (the colour only when there is one). */
+function wholeUpdate(filteredData, entityType) {
+    const update = {
+        x: [filteredData.x.values],
+        y: [filteredData.y.values],
+        text: [DataManager.cellLabels(filteredData[entityType])],
+        customdata: [filteredData.customdata]
+    };
+    if (filteredData.color) update['marker.color'] = [filteredData.color];
+    return update;
 }
 
 /** Thrown inside updatePlotElements' batch when only a full redraw can show the update. */
