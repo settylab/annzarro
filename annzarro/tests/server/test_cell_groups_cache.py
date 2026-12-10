@@ -69,12 +69,23 @@ def resolves(monkeypatch):
     return seen
 
 
-def claimed(before, timeout=5.0):
-    """Wait until a request has claimed a grouping since the cache's miss count was ``before``."""
+def claimed(before, timeout=60.0):
+    """Wait until a request has claimed a grouping since the cache's miss count was ``before``. The deadline only ends a hang: a loaded
+    machine (an L1 run is 800 s and more) starts a request thread late, and what is waited on is the condition, not a time."""
     deadline = time.monotonic() + timeout
     while route.CODES.stats["misses"] <= before and time.monotonic() < deadline:
         time.sleep(0.01)
     assert route.CODES.stats["misses"] > before
+
+
+def waited(before, n=1, timeout=60.0):
+    """Wait until ``n`` requests have started to wait on another's claim since the cache's wait count was ``before``. Not a pause:
+    a fixed sleep let the assertion run before a late thread had waited, which left the test's gate shut and its threads and ledger
+    reservation alive for the tests after it (the three that failed together under load)."""
+    deadline = time.monotonic() + timeout
+    while route.CODES.stats["waits"] < before + n and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert route.CODES.stats["waits"] >= before + n
 
 
 def stages(frames):
@@ -299,11 +310,15 @@ def test_a_session_opening_with_three_dependants_resolves_the_grouping_once(clie
     misses = route.CODES.stats["misses"]
     threads[0].start()
     claimed(misses)
+    waits = route.CODES.stats["waits"]
     for i, body in enumerate(dependants, start=1):
         threads.append(threading.Thread(target=_stream, args=(client, layout, body, out, i)))
         threads[-1].start()
-    time.sleep(0.2)
-    gate.set()
+    try:
+        waited(waits)                                                 # a dependant waits on the panel's claim (the others queue behind it
+                                                                      # for their lane and then hit: the cache counts the waits of begin())
+    finally:
+        gate.set()                                                    # a failed wait must not leave the claim held for the next tests
     for t in threads:
         t.join(20)
     assert all(not t.is_alive() for t in threads)
@@ -336,11 +351,12 @@ def test_a_waiter_resolves_on_its_own_when_the_resolve_it_waited_for_fails(clien
     waits = route.CODES.stats["waits"]
     second = threading.Thread(target=_stream, args=(client, layout, body, out, 1))
     second.start()
-    time.sleep(0.2)
-    assert route.CODES.stats["waits"] > waits
-    gate.set()
-    first.join(10)
-    second.join(10)
+    try:
+        waited(waits)                                                 # the second request waits on the first one's claim
+    finally:
+        gate.set()
+    first.join(30)
+    second.join(30)
     assert out[0][1][-1]["type"] == "error" and out[1][1][-1]["type"] == "result"
     assert out[1][1][0]["codes"] == "miss" and len(route.CODES) == 1
 
@@ -368,12 +384,15 @@ def test_a_heavy_request_waiting_on_a_heavy_resolve_gives_it_the_lane(client, la
     misses = route.CODES.stats["misses"]
     a.start()
     claimed(misses)
+    waits = route.CODES.stats["waits"]
     b = threading.Thread(target=_stream, args=(client, layout, body, out, 1, "csr.zarr"))
     b.start()
-    time.sleep(0.5)                                                    # b runs, waits, and gives way to a again
-    gate.set()
-    a.join(15)
-    b.join(15)
+    try:
+        waited(waits)                                                  # b runs and waits; it must give way to a again
+    finally:
+        gate.set()
+    a.join(60)
+    b.join(60)
     assert not a.is_alive() and not b.is_alive()
     assert out[0][1][0]["lane"] == "heavy" and out[0][1][-1]["type"] == "result"
     starts = [f for f in out[1][1] if f["type"] == "start"]
@@ -403,13 +422,12 @@ def test_a_second_dependant_waits_for_the_first_ones_claim_and_hits(client, layo
     waits = route.CODES.stats["waits"]
     b = threading.Thread(target=_stream, args=(client, layout, second, out, 1))
     b.start()
-    deadline = time.monotonic() + 5
-    while route.CODES.stats["waits"] == waits and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert route.CODES.stats["waits"] > waits                        # it waits for the first one's claim
-    gate.set()
-    a.join(20)
-    b.join(20)
+    try:
+        waited(waits)                                                # it waits for the first one's claim
+    finally:
+        gate.set()
+    a.join(30)
+    b.join(30)
     assert [o[1][0]["codes"] for o in out] == ["miss", "hit"] and len(resolves) == 1
     assert [o[1][-1]["features"] for o in out] == [[{"id": "f0", "status": "ok"}]] * 2
 
