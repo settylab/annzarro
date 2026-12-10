@@ -1341,8 +1341,7 @@ const DataManager = (function() {
         return err;
     }
 
-    async function _readCellNames(datasetPath, signal, reload, next) {
-        // `next`: the subset a part step is swapping to (null: every cell), named explicitly so the read needs no _subset set early
+    async function _readCellNames(datasetPath, signal, reload, next /* the subset a part step swaps to (null: all cells), named so _subset need not be set early */) {
         const params = next === undefined ? _withSubset(Config.API.CELLS, { dataset_path: datasetPath }) : { dataset_path: datasetPath, ...(next ? { subset: next.key } : {}) };
         const fullUrl = `${Config.API.CELLS}?${new URLSearchParams(params).toString()}`;
         // 503 read_busy (the server is sending as many full name lists as it
@@ -1394,11 +1393,12 @@ const DataManager = (function() {
             // many cells are shown to name (large-plot mode shows none), and
             // for a huge dataset whatever the subset: a part of it is named
             // when something asks for a name, not at every part step
+            const probe = () => _fetchWithCache(`${Config.API.NAMES}/duplicates`, { dataset_path: datasetPath, subset: next === undefined ? (_subset && _subset.key) || undefined : (next && next.key) || undefined });   // the server counts repeats of names the page does not hold
             const stay = namesStayOnServer(expected, total);
             if (stay !== 'none') {
-                return _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' });
+                return noteDuplicates(datasetPath, _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' }), notify, probe);
             }
-            return await noteDuplicates(datasetPath, _downloadCellNames(datasetPath, signal, false, next), notify);
+            return await noteDuplicates(datasetPath, _downloadCellNames(datasetPath, signal, false, next), notify, probe);
         } catch (error) {
             // Only log non-abort errors
             if (!error || error.name !== 'AbortError') {

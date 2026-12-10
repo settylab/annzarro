@@ -31,3 +31,25 @@ test('noteDuplicates hands the names on unchanged and says so for repeats', asyn
     assert.equal(await noteDuplicates('/d/dup2.zarr', Promise.resolve(names), (...a) => told.push(a)), names);
     assert.equal(told.length, 1);
 });
+
+test('names the page does not hold as an array are asked of the server, once per dataset, without waiting', async () => {
+    const told = [];
+    let asked = 0;
+    const probe = async () => { asked++; return { known: true, repeats: 4, n: 10 }; };
+    const packed = { length: 10, at: () => 'x' };
+    assert.equal(await noteDuplicates('/d/packed.zarr', packed, (...a) => told.push(a), probe), packed);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(asked, 1);
+    assert.equal(told.length, 1);
+    assert.match(told[0][1], /4 of 10 cell names repeat/);
+    await noteDuplicates('/d/packed.zarr', packed, (...a) => told.push(a), probe);
+    assert.equal(asked, 1, 'not asked again once told');
+});
+
+test('a server that does not know (too many names) or fails says nothing', async () => {
+    const told = [];
+    await noteDuplicates('/d/huge.zarr', { length: 99 }, (...a) => told.push(a), async () => ({ known: false, repeats: null, n: 99 }));
+    await noteDuplicates('/d/broken.zarr', { length: 99 }, (...a) => told.push(a), async () => { throw new Error('down'); });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(told.length, 0);
+});

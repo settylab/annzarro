@@ -1671,6 +1671,30 @@ def register_data_routes(app, api_version):
                                   else reader, dataset_path_str, entity, searched)
         return jsonify({"state": name_index.index_state(dataset_path_str, index_key, load_names)})
 
+    @app.route(f"/api/{api_version}/data/names/duplicates", methods=["GET"])
+    @access.gate("dataset")
+    def names_duplicates():
+        """
+        Whether the cell names shown repeat (an AnnData obs index may hold the same name twice). Lookups by name take the
+        FIRST cell of a name, so the browser says so when they do. Computed once per dataset state and kept.
+
+        Query parameters: dataset_path, subset (the cells shown, as for /data/names).
+
+        Returns:
+            {"known": bool, "repeats": int or null, "n": int or null}; known false for a dataset with too many names to check.
+        """
+        dataset_path_str = request.args.get("dataset_path")
+        if not dataset_path_str:
+            return jsonify({"error": "dataset_path parameter is required"}), 400
+        try:
+            reader = _reader_for(dataset_path_str)
+            subset = reader.subset if isinstance(reader, cell_subset.SubsetView) else None
+            key = subset.spec.key() if subset is not None else None
+            load_names = _name_loader(reader, dataset_path_str, "cells", subset)
+            return jsonify(name_index.duplicate_names(dataset_path_str, key, load_names))
+        except Exception as exc:
+            return _reader_error_response(exc, dataset_path_str)
+
     @app.route(f"/api/{api_version}/data/names", methods=["GET"])
     @access.gate("dataset")
     def search_names():
