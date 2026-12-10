@@ -1,0 +1,158 @@
+"""A Cell Grouping factor's levels in the one level-state model (design-091-cgene-levels.md, Amendments 3 to 3c).
+
+1.  Unticking a category remembers it as `unticked` (never a kept list), and the grouping's request carries the effective list: `unticked`
+    in the default mode. New levels start ticked.
+2.  New levels > Start unticked keeps the picture (the same groups), stores `fixed` and the ticked set, sends `levels`, and is one undo step;
+    swapping back and Undo return what was.
+3.  A level the data lacks and the factor remembers is listed under "Not in this dataset (n)", greyed, makes no group; Forget removes it
+    (and Undo brings it back); a pre-0.9.1 link with `levels` opens as a fixed list, with Start unticked selected, and is not rewritten.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.test_cell_grouping_panel import (  # noqa: E402,F401
+    A, CELL_TYPE, GA, LEVELS, _cards, _grouping, _open, _ready, _recipe, _state, served)
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+
+EDIT = f"{A} .az-card[data-index='0'] .az-card__edit"
+TYPES = ["B cell", "T cell", "NK cell", "Monocyte", "Dendritic", "Platelet"]
+ID = lambda name: f"c:{name}"                       # noqa: E731
+
+
+# every groups request the page makes, its body as sent (window.__groupBodies)
+RECORD = """(() => { window.__groupBodies = []; const f = window.fetch;
+  window.fetch = function (url, init) { try { if (String(url).includes('/data/cell_groups') && init && typeof init.body === 'string') window.__groupBodies.push(JSON.parse(init.body)); } catch (e) { /* not json */ }
+    return f.apply(this, arguments); }; })();"""
+
+
+@pytest.fixture
+def page(served):
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1500, "height": 1100})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.add_init_script(RECORD)
+            yield page
+            assert not errors, errors
+        finally:
+            browser.close()
+
+
+def _factor(page):
+    return _recipe(page)["partitionings"][0]
+
+
+def _open_editor(page):
+    page.click(EDIT)
+    page.wait_for_selector(LEVELS, timeout=10000)
+
+
+def _first_factor_sent(page, test):
+    """Wait for a groups request whose first factor satisfies the JS predicate `test` (a function of the factor's body); return that factor's body."""
+    until(page, f"() => window.__groupBodies.some((b) => !b.estimate_only && b.partitionings && ({test})(b.partitionings[0]))", None)
+    return page.evaluate(f"() => [...window.__groupBodies].reverse().find((b) => !b.estimate_only && b.partitionings && ({test})(b.partitionings[0])).partitionings[0]")
+
+
+def _group_title(page):
+    return page.inner_text(f"{A} .cgg__title")
+
+
+def test_unticking_is_remembered_as_unticked_and_the_request_sends_that_list(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
+    _ready(page)
+    _open_editor(page)
+    page.uncheck(f"{LEVELS} .cgrp-level[data-id='{ID('T cell')}'] input[type=checkbox]")
+    until(page, "() => !!window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].unticked")
+    factor = _factor(page)
+    assert factor["unticked"] == [ID("T cell")] and "levels" not in factor and "fixed" not in factor
+    body = _first_factor_sent(page, "(p) => !!p.unticked")
+    assert body.get("unticked") == [ID("T cell")] and "levels" not in body, body
+    # a re-ticked level is remembered as ticked, out of the unticked set; nothing is sent for it (all ticked again)
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('T cell')}'] input[type=checkbox]")
+    until(page, "() => !window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].unticked")
+    assert _factor(page)["ticked"] == [ID("T cell")]
+    last = _first_factor_sent(page, "(p) => !p.unticked && !p.levels")
+    assert "ticked" not in last and "fixed" not in last, last
+
+
+def test_new_levels_start_unticked_keeps_the_picture_and_is_one_undo_step(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[{**CELL_TYPE, "unticked": [ID("T cell")]}])})
+    _ready(page)
+    before = _cards(page)[0]["preview"]
+    _open_editor(page)
+    undo = _state(page)["undo"]
+    page.click(f"{LEVELS} .cgrp-levels__mode [data-fixed='true']")
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].fixed === true")
+    factor = _factor(page)
+    assert factor["fixed"] is True
+    assert set(factor["ticked"]) == {ID(t) for t in TYPES} - {ID("T cell")}, "the present levels that were ticked are recorded"
+    assert factor["unticked"] == [ID("T cell")], "the unticked set stays"
+    assert _state(page)["undo"] == undo + 1, "one swap, one undo step"
+    assert _first_factor_sent(page, "(p) => !!p.levels")["levels"] == factor["ticked"], "the wire carries the ticked set as levels"
+    assert _cards(page)[0]["summary"].endswith("fixed list")
+    assert _cards(page)[0]["preview"] == before, "the same groups: the picture did not change"
+    assert page.get_attribute(f"{LEVELS} .cgrp-levels__mode [data-fixed='true']", "aria-checked") == "true"
+    assert page.locator(f"{LEVELS} .cgrp-levels__pinned").count() == 1, "a fixed list pins its line"
+    # back: the picture is the same and the default is back; Undo returns the fixed list
+    page.click(f"{LEVELS} .cgrp-levels__mode [data-fixed='false']")
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].fixed === undefined")
+    _ready(page)
+    assert _cards(page)[0]["preview"] == before
+    page.click(f"{A} .cgrp-undo")
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].fixed === true")
+
+
+def test_levels_the_data_lacks_are_listed_greyed_make_no_group_and_can_be_forgotten(page, served):
+    ghosts = {"unticked": [ID("Plasma cell"), ID("pDC")], "ticked": [ID("Doublet")],
+              "labels": {ID("pDC"): "plasmacytoid DC"}, "colors": {"overrides": {ID("Plasma cell"): "#112233"}}}
+    _open(page, served, {GA: _grouping(partitionings=[{**CELL_TYPE, **ghosts}])})
+    _ready(page)
+    summary = _cards(page)[0]["summary"]
+    assert "2 unticked not in this dataset" in summary and "1 ticked not in this dataset" in summary, summary
+    groups_before = _group_title(page)
+    _open_editor(page)
+    assert page.inner_text(f"{LEVELS} .cgrp-levels__absent-title") == "Not in this dataset (3)"
+    rows = page.locator(f"{LEVELS} .cgrp-level--absent")
+    assert rows.count() == 3
+    assert page.locator(f"{LEVELS} .cgrp-level--absent input[type=checkbox]").evaluate_all("els => els.map(e => [e.checked, e.disabled])") == [[False, True], [False, True], [True, True]]
+    assert "plasmacytoid DC" in page.inner_text(f"{LEVELS} .cgrp-level--absent[data-id='{ID('pDC')}']")
+    assert _group_title(page) == groups_before, "an absent level makes no group, not even an empty one"
+    undo = _state(page)["undo"]
+    page.click(f"{LEVELS} .cgrp-level--absent[data-id='{ID('Plasma cell')}'] [data-action='forget']")
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].unticked.length === 1")
+    factor = _factor(page)
+    assert factor["unticked"] == [ID("pDC")] and ID("Plasma cell") not in factor.get("colors", {}).get("overrides", {}), "Forget drops the tick and the color"
+    assert factor["labels"] == {ID("pDC"): "plasmacytoid DC"}, "and only that level's"
+    assert _state(page)["undo"] == undo + 1
+    page.click(f"{A} .cgrp-undo")
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].unticked.length === 2")
+    assert _factor(page)["colors"]["overrides"][ID("Plasma cell")] == "#112233", "Undo brings the color back with the tick"
+    _open_editor(page) if page.locator(LEVELS).count() == 0 else None
+    page.click(f"{LEVELS} [data-action='forget-all']")
+    until(page, "() => { const p = window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0]; return !p.unticked && !p.ticked && !p.labels; }")
+
+
+def test_a_link_from_before_0_9_1_with_levels_opens_as_a_fixed_list_and_is_not_rewritten(page, served):
+    kept = [ID("T cell"), ID("B cell")]
+    _open(page, served, {GA: _grouping(partitionings=[{**CELL_TYPE, "levels": kept}])})
+    _ready(page)
+    assert _factor(page)["levels"] == kept and "fixed" not in _factor(page) and "ticked" not in _factor(page), "read as it was stored"
+    assert _cards(page)[0]["summary"].endswith("fixed list")
+    _open_editor(page)
+    assert page.get_attribute(f"{LEVELS} .cgrp-levels__mode [data-fixed='true']", "aria-checked") == "true", "Start unticked is selected"
+    # the first change writes the three keys and removes `levels`
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('NK cell')}'] input[type=checkbox]")
+    until(page, "() => !window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].levels")
+    factor = _factor(page)
+    assert factor["fixed"] is True and factor["ticked"] == kept + [ID("NK cell")], "a re-ticked level goes last in a fixed list"

@@ -112,7 +112,7 @@ def _unmoved(page, before, what):
 
 def _tick_t_cell(page):
     page.uncheck(f"{POP} {TICK_T}")
-    until(page, "() => window.PanelManager.getPanel('cell-grouping-A')._debugState().recipe.partitionings[0].levels", None)
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A')._debugState().recipe.partitionings[0].unticked", None)
 
 
 def test_editing_a_factor_moves_nothing_in_three_tiles(page, served):
@@ -170,7 +170,7 @@ def test_keyboard_path_edit_tick_escape_focus_back(page, served):
     assert page.evaluate("(p) => document.querySelector(p).contains(document.activeElement)", POP), "focus moves into the pop-over"
     page.focus(f"{POP} {TICK_T}")
     page.keyboard.press("Space")
-    until(page, "() => window.PanelManager.getPanel('cell-grouping-A')._debugState().recipe.partitionings[0].levels", None)
+    until(page, "() => window.PanelManager.getPanel('cell-grouping-A')._debugState().recipe.partitionings[0].unticked", None)
     assert _state(page)["undo"] == undo + 1
     assert page.locator(f"{POP} {TICK_T}").is_checked() is False, "the pop-over shows the edit"
     page.keyboard.press("Escape")
