@@ -113,18 +113,18 @@ def _cell_home(page, root, **extra):
     s = kv._settle(page, lambda s: s["part"] == "1")
     fitted = (s["x"], s["y"])
     kv._zoom(page, s)
-    page.wait_for_timeout(800)
+    until(page, "() => !!window.PanelManager.getPanel('cell-plot-K').getConfig().viewport2D")
     conf = page.evaluate("() => window.PanelManager.getPanel('cell-plot-K').getConfig()")
     assert conf.get("viewport2D"), "no zoom saved"
     page.goto("about:blank")
     page.goto(_cell_link(root, **{**extra, "viewport2D": conf["viewport2D"]}))
     s = kv._settle(page, lambda s: s["part"] == "1")
-    assert (s["x"], s["y"]) != fitted, "the link did not restore a zoom"
+    restored = (s["x"], s["y"])
+    assert restored != fitted, "the link did not restore a zoom"
     page.hover(kv.TILE + ".js-plotly-plot")
     page.click(kv.TILE + ".modebar-btn[data-title='Reset axes']")
     until(page, "() => !window.PanelManager.getPanel('cell-plot-K').getConfig().viewport2D")
-    page.wait_for_timeout(500)
-    s = page.evaluate(kv.STATE)
+    s = kv._settle(page, lambda s: (s["x"], s["y"]) != restored)
     return fitted, (s["x"], s["y"])
 
 
@@ -168,11 +168,11 @@ def test_cell_plot_3d_home_is_the_default_camera(server):
             page.goto("about:blank")
             page.goto(_cell_link(root, z=True, viewport3D=conf["viewport3D"]))
             s = kv._settle(page, lambda s: s["part"] == "1" and s["eye"] is not None)
-            assert s["eye"] != default, "the link did not restore a camera"
+            restored_eye = s["eye"]
+            assert restored_eye != default, "the link did not restore a camera"
             page.hover(kv.TILE + ".js-plotly-plot")
             page.click(kv.TILE + ".modebar-btn[data-attr='resetCameraDefault3d'], " + kv.TILE + ".modebar-btn[data-title*='Reset camera']")
-            page.wait_for_timeout(1000)
-            s = page.evaluate(kv.STATE)
+            s = kv._settle(page, lambda s: s["eye"] != restored_eye)
             assert s["eye"] == pytest.approx(default, abs=1e-3), f"large={large}: the camera is at {s['eye']}, not the default {default}"
         finally:
             browser.close()

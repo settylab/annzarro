@@ -941,16 +941,8 @@ export function rangesForSize(zoom, fl) {
  * @param {HTMLElement} gd
  */
 function forgetInitialRanges(gd) {
-  const forget = () => {
-    const fl = gd._fullLayout;
-    // _rangeInitial is Plotly 2.20's record; 2.26 and later keep one per end
-    for (const axis of ['xaxis', 'yaxis']) {
-      if (!fl || !fl[axis]) continue;
-      delete fl[axis]._rangeInitial;
-      delete fl[axis]._rangeInitial0;
-      delete fl[axis]._rangeInitial1;
-    }
-  };
+  // _rangeInitial is Plotly 2.20's record; 2.26 and later keep one per end
+  const forget = () => { for (const axis of ['xaxis', 'yaxis']) { const a = gd._fullLayout && gd._fullLayout[axis]; if (a) { delete a._rangeInitial; delete a._rangeInitial0; delete a._rangeInitial1; } } };
   // a graph drawn from nothing again (large-plot mode purges it) has lost its listeners: the one held is put back each time, not skipped
   if (gd.__azInitialRangesHandler && typeof gd.removeListener === 'function') gd.removeListener('plotly_afterplot', gd.__azInitialRangesHandler);
   gd.__azInitialRangesHandler = forget;
