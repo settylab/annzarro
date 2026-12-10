@@ -13,7 +13,7 @@ import pytest
 
 from annzarro.tests.browser import color_oracle as oracle
 from annzarro.tests.browser.test_render_drift import (  # noqa: F401  (fixtures and the walk's pieces)
-    CELL_PLOT_VOCABULARY, CP, OBS, UMAP, WIDE, TILE, _axis, _cell_plot, _click, _focus_gene, _menu_control, _subset,
+    CELL_PLOT_VOCABULARY, CP, SCORE, OBS, UMAP, WIDE, TILE, _axis, _cell_plot, _click, _focus_gene, _menu_control, _subset,
     _table_search, GENES as GENES_FOCUS, browser, served, served_large)
 
 SEEDS = int(os.environ.get("ANNZARRO_ORACLE_SEEDS", "3"))
@@ -178,6 +178,14 @@ def test_cell_plot_risky_data_sequence(browser, served, name):
 # f18's audit (audit-color-misassignment.md): a missing value on an axis (pseudotime has 20 NaN) makes the mask drop cells the full draw kept
 _NAN_AXES = {"x": OBS("pseudotime"), "y": OBS("score"), "color": OBS("depth")}
 _SCALE = lambda v: ("colour map " + v, _menu_control(CP, "color-scale", "select", v))   # noqa: E731
+def _together(*acts):
+    """Several edits one after another with no wait for the plot between them."""
+    def act(page):
+        for a in acts:
+            a(page)
+    return act
+
+
 RISKY_CONFIG = {
     "r1-axis-nan-then-reverse": (_NAN_AXES, [("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
     "r1-axis-nan-then-scale": (_NAN_AXES, [_SCALE("Reds"), ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
@@ -201,6 +209,15 @@ RISKY_CONFIG = {
     "review-hover-column-then-mask-change": ({"hoverInfo": [{"type": "obs", "key": "cell_type"}], "color": OBS("pseudotime"), "x": UMAP(0), "y": UMAP(1)},
                                              [("hide NaN", _menu_control(CP, "hide-nan", "toggle")), ("hide NaN", _menu_control(CP, "hide-nan", "toggle")),
                                               ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
+    # R6: a gene score is a Float32Array; Hide outliers did nothing for it until Log made it a plain array
+    "r6-gene-score-outliers-lock-then-log": ({"color": SCORE("mean")}, [("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
+                                                                     ("colour max 0.5", _menu_control(CP, "color-max", "fill", "0.5")),
+                                                                     ("lock range", _menu_control(CP, "lock-range", "toggle")),
+                                                                     ("log colour", _menu_control(CP, "log-color", "toggle")),
+                                                                     ("reverse colour map", _menu_control(CP, "reverse-colormap", "toggle"))]),
+    # R7: the 3D toggle and a colour change in one task (a full load and a partial together)
+    "r7-3d-and-colour-in-one-task": ({"color": OBS("score")}, [("3D toggle and colour obs depth together", _together(_menu_control(CP, "z-axis-toggle", "toggle"), _axis(CP, "color", OBS("depth")))),
+                                                              ("3D toggle and colour obs pseudotime together", _together(_menu_control(CP, "z-axis-toggle", "toggle"), _axis(CP, "color", OBS("pseudotime"))))]),
     "r5-outliers-clear-max-then-scale": ({"color": OBS("depth")}, [("colour max 1", _menu_control(CP, "color-max", "fill", "1")),
                                                                   ("hide outliers", _menu_control(CP, "hide-outliers", "toggle")),
                                                                   ("colour max cleared", _menu_control(CP, "color-max", "fill", "")), _SCALE("Reds"),
