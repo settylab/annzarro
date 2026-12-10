@@ -49,7 +49,7 @@ def test_the_matrix_is_drawn_from_a_grouping_and_a_signature(user, grouping_serv
     page.select_option(f"{p} .cgene-axis-type", "cell-group")
     page.select_option(f"{p} .cgene-axis-key", gid)
     page.click(f"{p} .cgene-add")
-    page.locator("[data-popover='add-genes'] [role='menuitem']").first.click()
+    page.locator("[data-popover='add-genes'] [role='menuitem']:not(.cgene-add-focused)").first.click()      # the first signature (the focused gene's item leads the menu)
     # The page computes a plot that is on screen and waits for one that is not (a job none of whose plots is visible
     # waits). The new tile sits under the Gene Signature tile, whose rows load while this runs, so where its plot ends up
     # on the page depends on timing: a user looking at the panel they just made scrolls to its plot, so does this.

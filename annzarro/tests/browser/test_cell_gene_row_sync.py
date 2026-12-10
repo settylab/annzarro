@@ -38,7 +38,7 @@ def _hovers(page):
 
 def test_one_row_section_has_no_aggregation_control(page, served):
     _one_row(page, served)
-    assert page.locator(f"{CR.section(TP, 0)} button").count() == 2, "the card's head and ⋯ only"
+    assert page.locator(f"{CR.section(TP, 0)} button:not([role=radio]):not(.cgene-section__split)").count() == 2, "the card's head and ⋯ only (beside Genes / One row and Split)"
     assert page.locator(f"{TP} [data-which], {TP} .cgene-section__step, {TP} .cgene-section__values-btn").count() == 0
     CR.show_as(page, TP, 0, "genes")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[0].rows === 'genes'", P)

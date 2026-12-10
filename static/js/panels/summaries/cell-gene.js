@@ -7,10 +7,12 @@ export function summarizeCellGene(config, ctx) {
     const mode = typeof config.mode === 'string' ? config.mode[0].toUpperCase() + config.mode.slice(1) : '';
     const distribution = config.mode === 'box' || config.mode === 'violin';
     const held = { gene_groups: 'one per gene, over groups', gene_cells: 'one per gene, over cells', group_genes: 'one per group' }[config.boxes || 'gene_groups'];
-    const short = [distribution ? `${mode} · ${held}` : mode, count(sections.length, 'section'), axis && `by ${axis}`].filter(Boolean).join(' · ');
+    const singles = sections.filter((s) => isObject(s) && typeof s.gene === 'string' && !s.source).length;      // single genes: a row of their own, no source
+    const short = [distribution ? `${mode} · ${held}` : mode, count(sections.length - singles, 'section'), singles ? count(singles, 'gene') : '', axis && `by ${axis}`].filter(Boolean).join(' · ');
     const inputs = [];
     if (axis) inputs.push({ label: 'Groups', value: axis });
     sections.forEach((s, i) => {
+        if (isObject(s) && typeof s.gene === 'string' && !s.source) { inputs.push({ label: `Gene ${i + 1}`, value: s.gene }); return; }
         const source = isObject(s) ? (ctx.titleOf(s.source && s.source.key ? s.source.key : s.source) || sourceName(s.source, ctx)) : '';
         inputs.push({ label: `Section ${i + 1}`, value: source ? `${source}${s.rows ? ` (${s.rows})` : ''}` : 'not readable' });
     });

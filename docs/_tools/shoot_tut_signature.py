@@ -201,7 +201,7 @@ def add_from(page, sig_tile, table_title, side=None):
 
 
 def one_row(page, plot_tile, index):
-    page.locator(f"{plot_tile} select[class*='cgene-section']").nth(index).select_option("One row")
+    page.locator(f"{plot_tile} .cgene-section__rows [data-rows='set']").nth(index).click()
     page.wait_for_timeout(1500)
 
 
@@ -285,7 +285,7 @@ def expect(log, what, got, want):
 
 
 def sections_ready(page, tile_, n):
-    until(page, "([t, n]) => document.querySelectorAll(t + \" select[class*='cgene-section']\").length >= n", f"{n} sections", [tile_, n], timeout=30)
+    until(page, "([t, n]) => document.querySelectorAll(t + \" .cgene-section__rows\").length >= n", f"{n} sections", [tile_, n], timeout=30)
 
 
 def csv_values(df, prefix):

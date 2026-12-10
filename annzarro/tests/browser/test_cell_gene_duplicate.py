@@ -87,7 +87,7 @@ def test_a_change_that_needs_nothing_fetched_still_redraws(page, served):
     _drawn(page)
     assert _figure(page)["columns"] == 2
     n = len(page.calls)
-    page.locator(f"{TP} .cgene-section").nth(1).locator("select.cgene-section__rows").select_option("genes")
+    page.locator(f"{TP} .cgene-section").nth(1).locator(".cgene-section__rows [data-rows='genes']").click()
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[1].rows === 'genes'", P)
     until(page, f"(s) => {{ const f = ({FIGURE})(s); return f.state === 'ready' && f.columns === 5; }}", TP, timeout=30)
     assert len(page.calls) == n, "nothing was fetched: every feature was held"

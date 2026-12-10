@@ -27,6 +27,7 @@ import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { createPopover } from '../../ui/popover.js';
 import { MEASURE_SYMBOLS } from '../../utils/aggregation-symbols.js';
 import { GROUP_AXIS, SAME_AS_COLOR, needsThreshold } from './sections.js';
+import { ENTRY_WORDS } from './entry-words.js';
 
 const CG = VOCABULARY.cellGene;
 
@@ -366,11 +367,12 @@ export function createControls({ D, model, on, sections, addGenes }) {
 // ================================================================================================ the section list
 
 /**
- * Add genes ▾ (UX 3.2): the signatures and gene tables under their headings, then New signature….
+ * Add genes ▾ (UX 3.2): the focused gene as a single gene first, then the signatures and gene tables under their headings, then New signature….
  * @param {{D: Object, sources: () => Array<{heading: string, items: Array<{id: string, title: string}>}>,
- *   on: {add: (id: string) => void, newSignature: () => void}}} opts
+ *   focused: () => ?string, canAdd: (gene: ?string) => {ok: boolean, reason?: string},
+ *   on: {add: (id: string) => void, addGene: (gene: string) => void, newSignature: () => void}}} opts
  */
-export function createAddGenes({ D, sources, on }) {
+export function createAddGenes({ D, sources, focused, canAdd, on }) {
     const { el } = D;
     const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgene-add' }, 'Add genes ▾');
     const element = el('div', { class: 'cgene-add-wrap' }, button);
@@ -379,6 +381,16 @@ export function createAddGenes({ D, sources, on }) {
     const pop = createPopover({ anchor: button, name: 'add-genes', title: 'Add genes', menu: true,
         render: (body) => {
             const item = (text, run) => el('button', { type: 'button', role: 'menuitem', class: 'cgene-add-item', on: { click: () => run() } }, text);
+            // the gene in Focused Gene, as a row of its own: its label names it, a state that cannot be taken says why under the label
+            const gene = focused();
+            const verdict = canAdd(gene);
+            const label = gene ? ENTRY_WORDS.add.label(gene) : ENTRY_WORDS.add.noGene;
+            body.appendChild(el('div', { role: 'group', class: 'cgene-add-group', aria: { label: ENTRY_WORDS.add.heading } },
+                el('div', { class: 'az-menu-title', aria: { hidden: 'true' }, text: ENTRY_WORDS.add.heading }),
+                el('button', { type: 'button', role: 'menuitem', class: 'cgene-add-item cgene-add-focused', aria: { disabled: verdict.ok ? 'false' : 'true',
+                    label: verdict.ok ? ENTRY_WORDS.add.name(gene) : `${label}. ${verdict.reason}` },
+                on: { click: () => { if (verdict.ok) on.addGene(gene); } } },
+                el('span', { text: label }), verdict.ok ? null : el('small', { class: 'cgene-add-why', text: verdict.reason }))));
             for (const group of sources()) {
                 if (!group.items.length) continue;
                 body.appendChild(el('div', { role: 'group', class: 'cgene-add-group', aria: { label: group.heading } },

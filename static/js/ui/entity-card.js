@@ -35,10 +35,11 @@ import { inlineRename } from './inline-rename.js';
  *   far) opens the editor again, so a redraw never takes it away
  * @param {() => void} [o.onOpen]
  * @param {(from: number, to: number) => void} [o.onMove]
+ * @param {boolean} [o.horizontalKeys] - Alt+Left and Alt+Right move it too (a chip in a wrapping row)
  * @returns {{element: HTMLLIElement, head: HTMLElement, more: HTMLButtonElement, destroy: () => void}}
  */
 export function createEntityCard({ el, index, title, summary = '', preview = '', note = '', missing = false, kind, className = '', dragType,
-    headLabel, headTitle = '', controls = [], menu, rename = null, onOpen = null, onMove = null }) {
+    headLabel, headTitle = '', controls = [], menu, rename = null, onOpen = null, onMove = null, horizontalKeys = false }) {
     let destroyed = false;
     let openTimer = null;
     // a click opens the source; a double click renames, so the open waits for the second click of a double (the system's interval)
@@ -50,9 +51,10 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
                 openTimer = setTimeout(() => { if (!destroyed) onOpen(); }, 250);
             },
             keydown: (e) => {
-                if (!onMove || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+                const back = e.key === 'ArrowUp' || (horizontalKeys && e.key === 'ArrowLeft');
+                if (!onMove || !e.altKey || !(back || e.key === 'ArrowDown' || (horizontalKeys && e.key === 'ArrowRight'))) return;
                 e.preventDefault();
-                onMove(index, index + (e.key === 'ArrowUp' ? -1 : 1));
+                onMove(index, index + (back ? -1 : 1));
             } } },
     el('span', { class: 'az-card__grip', aria: { hidden: 'true' }, text: '≡' }),
     el('span', { class: 'az-card__pos', text: String(index + 1) }),

@@ -34,6 +34,7 @@ import { MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode } from '
 import { stableStringify } from '../../utils/url-history.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { limit } from '../../utils/limits.js';
+import { cleanEntry } from './entries.js';
 import { methodShort } from '../../utils/signature-options.js';
 import { definitionOf } from '../../utils/definitions.js';
 
@@ -47,7 +48,6 @@ export const SAME_AS_COLOR = '__same_as_color__';
 
 
 const MODES = Object.freeze(MODE_INFO.map((m) => m.value));
-const ROWS = Object.freeze(['genes', 'set']);
 const DEFAULT_LAYER = 'X';
 const DEFAULT_COLOR = Object.freeze({ stat: 'mean', layer: DEFAULT_LAYER });
 const DEFAULT_SIZE = Object.freeze({ stat: 'fraction_of_cells', layer: DEFAULT_LAYER });
@@ -108,27 +108,6 @@ function cleanCamera(raw) {
     return out;
 }
 
-
-/**
- * One section of a link, cleaned. A one-row section has no setting (aggregation-unify-080.md 11.1): the `genes`, `color` and
- * `size` of an earlier build are not read and are dropped, silently.
- */
-function cleanSection(raw, i, problems) {
-    if (!isObject(raw) || !isText(raw.source)) {
-        problems.push(`section ${i + 1}: no source, left out`);
-        return null;
-    }
-    const out = { ...raw };
-    if (!ROWS.includes(raw.rows)) {
-        if ('rows' in raw) problems.push(`section ${i + 1}: rows ${JSON.stringify(raw.rows)} is not genes or set, genes used`);
-        out.rows = 'genes';
-    }
-    if ('title' in raw && !isText(raw.title)) delete out.title;
-    delete out.color;
-    delete out.size;
-    delete out.genes;
-    return out;
-}
 
 /**
  * The look of a box (A.6), only what is off its default: `whiskers` 'range', `points` 'all' or 'none', `width` 0.1 to 1, `opacity` 0 to 1,
@@ -200,7 +179,7 @@ export function normalizeCellGene(raw) {
     const notices = [];
     config.sections = [];
     sections.forEach((s, i) => {
-        const out = cleanSection(s, i, problems);
+        const out = cleanEntry(s, i, problems);
         if (out) config.sections.push(out);
     });
     if ('height' in src) {
@@ -475,10 +454,13 @@ export function planFeatures({ sections, color, size, height = null, threshold =
     };
 
     const rows = [];
+    let runStart = null;      // the first entry of the run of single genes that is under way: a run is one untitled block of the plot
     sections.forEach((entry, index) => {
         const { section, genes } = entry;
+        if (!entry.single) runStart = null;
+        else if (runStart === null) runStart = index;
         if (!genes.length) {
-            rows.push({ kind: 'empty', section: index, label: entry.empty || entry.title });
+            if (!entry.single) rows.push({ kind: 'empty', section: index, label: entry.empty || entry.title });      // a gene the dataset lacks has no row
             return;
         }
         if (section.rows === 'set') {
@@ -494,7 +476,8 @@ export function planFeatures({ sections, color, size, height = null, threshold =
         const z = stat(size, genes);
         const h = stat(height, genes);
         genes.forEach((g, k) => {
-            const row = { kind: 'gene', section: index, label: g, color: c[k], size: z ? z[k] : null };
+            const row = { kind: 'gene', section: entry.single ? runStart : index, label: g, color: c[k], size: z ? z[k] : null };
+            if (entry.single) row.entry = index;          // its own entry: the counts of "Remove CD3E" read this, the blocks read `section`
             if (h) row.height = h[k];
             rows.push(row);
         });
