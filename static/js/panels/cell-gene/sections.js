@@ -34,7 +34,7 @@ import { MODE_INFO, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { stableStringify } from '../../utils/url-history.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { limit } from '../../utils/limits.js';
-import { cleanEntry } from './entries.js';
+import { cleanEntry, axisWithUnticked } from './entries.js';
 import { methodShort } from '../../utils/signature-options.js';
 import { definitionOf } from '../../utils/definitions.js';
 
@@ -138,7 +138,7 @@ export function normalizeCellGene(raw) {
     }
     const axis = src.cellAxis;
     if (isObject(axis) && (axis.type === 'obs' || axis.type === GROUP_AXIS) && isText(axis.key)) {
-        config.cellAxis = { ...axis };
+        config.cellAxis = axisWithUnticked(axis, problems);
     } else {
         if ('cellAxis' in src && axis !== undefined) problems.push('cellAxis: not an obs column or a grouping, left out');
         delete config.cellAxis;
