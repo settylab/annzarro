@@ -60,13 +60,13 @@ test('equal aspect anchors y to x in 2D, and takes the data\'s proportions in a 
     assert.equal(createLayout({ ...axes, z: null }).yaxis.scaleanchor, undefined);
     assert.deepEqual(aspectUpdate({ equalAspect: true, z: null }), { 'yaxis.scaleanchor': 'x', 'yaxis.scaleratio': 1 });
     assert.deepEqual(aspectUpdate({ equalAspect: false, z: null }), { 'yaxis.scaleanchor': null, 'yaxis.scaleratio': null });
-    // 3D: no 2D anchor, the scene's aspect mode instead ('auto' says Plotly's default again)
+    // 3D: no 2D anchor, the scene's aspect mode instead (off: a cube, each axis fills it)
     const z = { type: 'obsm', key: 'spatial', column: 2 };
     assert.deepEqual(aspectUpdate({ equalAspect: true, z }), { 'scene.aspectmode': 'data' });
-    assert.deepEqual(aspectUpdate({ equalAspect: false, z }), { 'scene.aspectmode': 'auto' });
+    assert.deepEqual(aspectUpdate({ equalAspect: false, z }), { 'scene.aspectmode': 'cube' });
     assert.equal(createLayout({ ...axes, z, equalAspect: true }).scene.aspectmode, 'data');
     assert.equal(createLayout({ ...axes, z, equalAspect: true }).yaxis, undefined, 'a scene has no 2D axes');
-    // off, the layout is what it was: no aspect mode of ours
-    assert.equal('aspectmode' in createLayout({ ...axes, z }).scene, false);
-    assert.equal('aspectmode' in createLayout({ ...axes, z, equalAspect: false }).scene, false);
+    // off, a cube, whatever the ranges
+    assert.equal(createLayout({ ...axes, z }).scene.aspectmode, 'cube');
+    assert.equal(createLayout({ ...axes, z, equalAspect: false }).scene.aspectmode, 'cube');
 });

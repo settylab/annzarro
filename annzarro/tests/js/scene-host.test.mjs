@@ -109,6 +109,12 @@ test('blankSceneAxes names the axes with no range the GL scene can draw', () => 
     // the range Plotly gave a near-constant column: 3e-15 wide around -0.0108
     assert.deepEqual(blankSceneAxes(fl([[-0.010766389836438456, -0.010766389836435125], 'DM 0'], [[0, 1], 'Y'], [[0, 1], 'Z'])), ['DM 0']);
     assert.deepEqual(blankSceneAxes(fl([[NaN, 1], 'X'], [[2, 2], 'Y'], [[0, 1], 'Z'])), ['X', 'Y']);
+    // a box that Plotly's 'data' aspect collapsed (x 2e-9 of y): the axes' ranges are fine, the scene draws nothing
+    const sliver = fl([[0, 1], 'X'], [[0, 1], 'Y'], [[0, 1], 'Z']);
+    sliver.scene.aspectratio = { x: 2e-9, y: 19859, z: 25050 };
+    assert.deepEqual(blankSceneAxes(sliver), ['X']);
+    sliver.scene.aspectratio = { x: 0.5, y: 1, z: NaN };
+    assert.deepEqual(blankSceneAxes(sliver), ['Z']);
     assert.deepEqual(blankSceneAxes({}), []);
     assert.deepEqual(blankSceneAxes(null), []);
 });

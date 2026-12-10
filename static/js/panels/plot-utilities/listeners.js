@@ -822,7 +822,7 @@ export function setupColorControls(
         }
         // refit both axes for the new constraint (unless hiding pins them); a 3D scene has no 2D axes to refit
         const refit = (settings.z || settings.hideNaN || settings.hideOutliers) ? {} : { 'xaxis.autorange': autorangeValue(settings, 'x'), 'yaxis.autorange': autorangeValue(settings, 'y') };
-        Promise.resolve().then(() => Plotly.relayout(plotContainer, { ...aspectUpdate(settings), ...refit }))
+        Promise.resolve().then(() => Plotly.relayout(plotContainer, { ...aspectUpdate(settings, plotContainer), ...refit }))
             .catch(err => console.warn('Aspect not changed:', err && err.message));
     });
 

@@ -76,19 +76,88 @@ function flatMargin(extent) {
 }
 
 /**
- * What a flat scene axis is given: a range [c - m, c + m] around its value (all the points on a plane in the middle of it, as a constant 2D axis
- * shows) and no autorange, which Plotly cannot fit there (its range collapses in the GL scene and nothing is drawn). Null for an axis with a
- * spread or a category axis: Plotly's autorange fits it. A flipped axis runs the range backwards.
- * @param {?Object} series - {values, type}
- * @param {boolean} flipped
- * @param {string} [prefix] - before each key: '' for a layout's axis, 'scene.xaxis.' for a relayout
- * @returns {?Object}
+ * The extents of a 3D plot's three axes ([x, y, z], each as fitExtent gives it), from the series it was given.
+ * @param {?Object} data - holds the loaded series x, y, z
  */
-export function sceneFlatKeys(series, flipped, prefix = '') {
-  const extent = fitExtent(series);
-  if (!isFlat(extent, FLAT_3D)) return null;
-  const c = (extent.lo + extent.hi) / 2, m = flatMargin(extent);
-  return { [`${prefix}range`]: flipped ? [c + m, c - m] : [c - m, c + m], [`${prefix}autorange`]: false };
+export function sceneExtents(data) {
+  return ['x', 'y', 'z'].map(a => fitExtent(data && data[a]));
+}
+
+/** The same from a drawn graph's scatter3d traces, for a change that has no series at hand (Equal aspect toggled). Null for an axis with no number. */
+export function drawnSceneExtents(gd) {
+  const out = [null, null, null];
+  for (const t of (gd && gd.data) || []) {
+    if (!t || t.type !== 'scatter3d') continue;
+    ['x', 'y', 'z'].forEach((a, i) => {
+      const e = fitExtent({ type: 'numerical', values: t[a] });
+      if (e) out[i] = out[i] ? { lo: Math.min(out[i].lo, e.lo), hi: Math.max(out[i].hi, e.hi), category: false } : e;
+    });
+  }
+  return out;
+}
+
+/**
+ * The width a flat scene axis is drawn at: the largest span of the others, so its points lie on a plane in the middle of a box as wide as
+ * the data is (a cube, if the others are as wide as each other). With no other spread, 10% of its value (or 1 around zero).
+ * @param {Array<?Object>} extents - sceneExtents
+ */
+function flatWidth(extents) {
+  const spans = extents.filter(e => e && !isFlat(e, FLAT_3D)).map(e => e.hi - e.lo);
+  const widest = spans.reduce((m, v) => Math.max(m, v), 0);
+  return widest > 0 ? widest : 2 * flatMargin(extents.find(e => e) || { lo: 0, hi: 0 });
+}
+
+/**
+ * The scene axes that are flat, as the keys that give each its range [c - w/2, c + w/2] and no autorange, which Plotly cannot fit there
+ * (its range collapses in the GL scene and nothing is drawn); a flipped axis runs backwards. A changed axis that is not flat is fitted again.
+ * @param {Array<?Object>} extents - sceneExtents
+ * @param {boolean[]} flipped - per axis
+ * @param {string} prefix - before each key: '' for the layout's scene, 'scene.' for a relayout
+ * @param {number[]} [changed] - indexes of the axes whose field changed: the others are touched only when flat. All, when omitted.
+ * @param {boolean} [layout] - the keys of a layout (autorange not given for an axis that is fitted)
+ */
+export function sceneFlatKeys(extents, flipped, prefix = '', changed = [0, 1, 2], layout = false) {
+  const out = {};
+  const w = flatWidth(extents);
+  ['x', 'y', 'z'].forEach((a, i) => {
+    const e = extents[i], key = `${prefix}${a}axis.`;
+    if (isFlat(e, FLAT_3D)) {
+      const c = (e.lo + e.hi) / 2;
+      out[`${key}range`] = flipped[i] ? [c + w / 2, c - w / 2] : [c - w / 2, c + w / 2];
+      out[`${key}autorange`] = false;
+    } else if (!layout && changed.includes(i)) {
+      out[`${key}autorange`] = flipped[i] ? 'reversed' : true;
+    }
+  });
+  return out;
+}
+
+/**
+ * The scene's aspect. Equal aspect off: a cube, each axis filling it whatever its range (Plotly's own 'auto' is data-proportional unless the
+ * ranges differ by more than 4 to 1). On: the data's own proportions ('data'), which Plotly takes from the DATA bounds, not the axis ranges, so
+ * a flat axis (extent ~0) would collapse the box to a sliver and nothing would draw: with a flat axis the ratio is given ('manual'), the flat
+ * axis as wide as the widest of the others (flatWidth).
+ * @param {boolean} equal
+ * @param {Array<?Object>} extents - sceneExtents
+ * @param {string} prefix - '' or 'scene.'
+ */
+export function sceneAspectKeys(equal, extents, prefix = '') {
+  if (!equal) return { [`${prefix}aspectmode`]: 'cube' };
+  if (!extents.some(e => isFlat(e, FLAT_3D))) return { [`${prefix}aspectmode`]: 'data' };
+  const w = flatWidth(extents);
+  const widths = extents.map(e => (!e ? 1 : isFlat(e, FLAT_3D) ? w : e.category ? Math.max(1, e.hi - e.lo) : e.hi - e.lo));
+  const top = widths.reduce((m, v) => Math.max(m, v), 0);
+  const [x, y, z] = widths.map(v => v / top);
+  return { [`${prefix}aspectmode`]: 'manual', [`${prefix}aspectratio`]: { x, y, z } };
+}
+
+/** sceneFlatKeys and sceneAspectKeys into a layout's `scene` (nested), for the plot being made. */
+export function applySceneFlat(scene, data, flipped, equal) {
+  const ext = sceneExtents(data);
+  for (const [k, v] of Object.entries({ ...sceneFlatKeys(ext, flipped, '', [], true), ...sceneAspectKeys(equal, ext) })) {
+    const [a, leaf] = k.split('.');
+    if (leaf) (scene[a] = scene[a] || {})[leaf] = v; else scene[a] = v;
+  }
 }
 
 /** The extents of a 2D plot's axes: {x, y}, each as fitExtent gives it. Kept for the graph (noteExtent), so no later call scans the points again. */
