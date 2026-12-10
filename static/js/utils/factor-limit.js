@@ -26,7 +26,8 @@ export function computeRecipe(recipe, known) {
         const lim = factorLimit(p, known);
         if (!lim.over) return p;
         changed = true;
-        const kept = { ...p, levels: effectiveOf(p, lim).levels };
+        // `rest: 'exclude'`: a kept list of N levels plus the rest group is N + 1 groups, over a cap of N (the server would refuse it); the unticked levels of an over-limit column are left out
+        const kept = { ...p, levels: effectiveOf(p, lim).levels, rest: 'exclude' };
         for (const key of ['ticked', 'unticked', 'fixed']) delete kept[key];
         return kept;
     });

@@ -122,7 +122,7 @@ def test_levels_the_data_lacks_are_listed_greyed_make_no_group_and_can_be_forgot
     assert "2 unticked not in this dataset" in summary and "1 ticked not in this dataset" in summary, summary
     groups_before = _group_title(page)
     _open_editor(page)
-    assert page.inner_text(f"{LEVELS} .cgrp-levels__absent-head") == "Not in this dataset"
+    assert page.inner_text(f"{LEVELS} .cgrp-levels__absent-head") == "Not in this dataset (3)"
     rows = page.locator(f"{LEVELS} .cgrp-levels__absent-row")
     assert rows.count() == 3
     assert page.locator(f"{LEVELS} .cgrp-levels__absent-row input[type=checkbox]").evaluate_all("els => els.map(e => [e.checked, e.disabled])") == [[False, True], [False, True], [True, True]]
@@ -198,6 +198,6 @@ def test_a_factor_over_the_limit_makes_the_grouping_wait_and_a_ticked_subset_wak
     factor = _factor(page)
     assert factor["ticked"] == [ID("B cell"), ID("T cell")] and "fixed" not in factor, "a tick over the limit writes ticked and never fixed"
     body = _first_factor_sent(page, "(p) => !!p.levels && p.levels.length === 2")
-    assert body["levels"] == [ID("B cell"), ID("T cell")] and "unticked" not in body, body
+    assert body["levels"] == [ID("B cell"), ID("T cell")] and "unticked" not in body and body.get("rest") == "exclude", body
     _ready(page)
-    assert _group_title(page) == "Groups 3", "the two ticked levels and the rest as one other group"
+    assert _group_title(page) == "Groups 2", "the two ticked levels; the rest is left out over the limit, so no other group can take the count past the cap"

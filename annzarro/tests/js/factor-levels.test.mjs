@@ -288,6 +288,11 @@ test('over the limit only ticked applies: the recipe a request is made from carr
     assert.deepEqual(sent.partitionings[0].levels, ids('T', 'NK'), 'levels = the ticked set');
     for (const key of ['ticked', 'unticked', 'fixed']) assert.equal(sent.partitionings[0][key], undefined, `${key} does not go to the server`);
     assert.deepEqual(stored.partitionings[0].unticked, ids('B'), 'the stored recipe still has all three (crossing the limit writes nothing)');
+    assert.equal(sent.partitionings[0].rest, 'exclude', 'no rest group: N ticked levels plus an other group would be N + 1 groups, over a cap of N');
+    const full = recipeOf({ partitionings: [{ ...base, ticked: Array.from({ length: 2000 }, (_, i) => c(`x${i}`)) }] });
+    const body = serverRequest(computeRecipe(full, OVER), {}, { codes: false }).partitionings[0];
+    assert.equal(body.levels.length, 2000);
+    assert.equal(body.rest, 'exclude', 'a request for a kept list at the cap leaves the rest out, so it cannot exceed the cap');
     assert.equal(computeRecipe(stored, UNDER), stored, 'under the limit it is the same object: the stored mode applies again (I4)');
 });
 
