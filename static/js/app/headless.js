@@ -24,12 +24,14 @@ import { savedStoreOf, compareStores, describeComparison } from '../utils/view-s
 import { probeStore } from '../utils/store-identity.js';
 import { exportOptions } from '../panels/plot-utilities/plot-options.js';
 import { exportImageData } from '../utils/plot-export.js';
-import { panelImage } from '../utils/panel-image.js';
+import { stagedImage, StageGuard } from '../utils/staged-image.js';
+import { pathFor, classOfPlot } from '../utils/export-path.js';
+import { panelImage, imageOptions } from '../utils/panel-image.js';
 import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
 import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
-import { stagePlan } from '../utils/stage-plan.js';
+import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
 import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
 
@@ -228,9 +230,31 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
     }
 
-    /** Open one plot of a staged run from the closed list. It is the only plot on the page; nothing waits for its draw here. */
-    function stage(id) {
+    /**
+     * The size a staged plot is exported at: its own Export settings (as the Export button reads them) with the caller's overrides.
+     * Read from the closed panel's saved configuration, so the driver can size its window before the plot is opened.
+     */
+    function sizeOf(id, { width, height, scale, transparent } = {}) {
+        const panel = PanelManager.getPanel(id);
+        if (!panel) return { error: `Panel ${id} is not in this set` };
+        const o = imageOptions(exportOptions((panel.getConfig && panel.getConfig()) || {}), 'png', { width, height, scale, transparent });
+        return { width: o.width, height: o.height, scale: o.scale };
+    }
+
+    /**
+     * Open one plot of a staged run from the closed list. It is the only plot on the page. With a size, the element it draws into is
+     * exactly that many CSS pixels, so its first draw is already at the export's size (styles.css `body.az-stage`).
+     */
+    function stage(id, { width = 0, height = 0 } = {}) {
+        if (width > 0 && height > 0) {
+            document.body.classList.add('az-stage');
+            document.body.style.setProperty('--az-stage-w', `${width}px`);
+            document.body.style.setProperty('--az-stage-h', `${height}px`);
+        }
         const panel = PanelManager.reopenClosedPanel(id);
+        // a plot the set gave no title: the closed list named it ("Cell Plot 1"), the layout would have left its own default
+        const plot = stagedPlots.find((p) => p.id === id);
+        if (panel && plot && !plot.titled && OPEN_TITLES[plot.type] && panel.setTitle) panel.setTitle(OPEN_TITLES[plot.type]);
         notifySettle();
         return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
     }
@@ -238,6 +262,12 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     /** Close a staged plot, which releases its graph, and wait until nothing it started is still loading. */
     async function unstage(id, { timeoutMs = 60000 } = {}) {
         PanelManager.closePanel(id);
+        // back on the closed list as the set applied it: what the plot's own draw resolved (automatic size, the axes' history) is not kept
+        const plot = stagedPlots.find((p) => p.id === id);
+        if (plot) PanelManager.restoreClosedPanels([{ id, type: plot.type, config: JSON.parse(JSON.stringify(plot.config)) }]);
+        document.body.classList.remove('az-stage');
+        document.body.style.removeProperty('--az-stage-w');
+        document.body.style.removeProperty('--az-stage-h');
         notifySettle();
         const quiet = await settled([], { timeoutMs });
         return { status: quiet.ok ? 'success' : 'timeout', waiting: quiet.waiting || [] };
@@ -258,16 +288,35 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
         const options = exportOptions(settings);
         if (own && own.transparent) options.transparent = true;
+        const overrides = { width, height, scale, transparent };
+        const way = pathFor(classOfPlot(panel && panel.getType && panel.getType(), gd), window.__azExportPath || '');
         const out = {};
+        let drawn = way.drawn;
+        let why = way.why || '';
         // one drawing at a time: the memory of one off-screen plot
         for (const format of formats) {
             if (!FORMATS.includes(format)) return { error: `Unknown format ${format}` };
-            const made = await panelImage(gd, format, { options, overrides: { width, height, scale, transparent }, panel: id,
+            if (drawn === 'once') {
+                // the same memory check as the Export button's: the staged plot holds its pixels already, but the check is the one rule
+                // for "does this image fit", and a plot is refused only if it is too much on its own (the cache is emptied first)
+                try {
+                    const made = await panelImage(gd, format, { options, overrides, panel: id,
+                        make: (opts) => exportImageData(gd, 'full', { format, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: () => settled([id], { timeoutMs: 120000 }) }) }) });
+                    if (made.refused) return { refused: made.refused.text };
+                    out[format] = made.value;
+                    continue;
+                } catch (error) {
+                    if (!(error instanceof StageGuard)) throw error;
+                    drawn = 'twice';
+                    why = error.message;
+                }
+            }
+            const made = await panelImage(gd, format, { options, overrides, panel: id,
                 make: (opts) => exportImageData(gd, 'full', { format, ...opts }) });
             if (made.refused) return { refused: made.refused.text };
             out[format] = made.value;
         }
-        return out;
+        return { ...out, drawn, ...(why ? { why } : {}) };
     }
 
     function plots() {
@@ -291,5 +340,5 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return JSON.stringify({ loading: !!isLoadingDataset(), noData: !!noDataView(), pending, plots: all });
     }
 
-    return { open, settled, status, reopen, stage, unstage, clearCache, exportPanel, plots, plotState };
+    return { open, settled, status, reopen, sizeOf, stage, unstage, clearCache, exportPanel, plots, plotState };
 }

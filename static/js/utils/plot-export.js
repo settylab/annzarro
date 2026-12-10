@@ -31,6 +31,7 @@ import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { shiftLegendTitles } from './legend-options.js';
 import { settleExportFigure } from './export-figure.js';
+import { withScratchSvg } from './scratch-svg.js';
 import { opaquePaper, transparentLayout, stripBackgroundRects, hasScene, TRANSPARENT_3D } from './export-background.js';
 import { currentTheme } from './theme.js';
 import { PLOT_PALETTES } from './plot-theme.js';
@@ -71,7 +72,7 @@ export function copyLayout(layout) {
 }
 
 /** The plot theme's background colour, the paper of an export whose own is transparent. */
-function themeBackground() {
+export function themeBackground() {
     return PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'].bgColor;
 }
 
@@ -134,12 +135,13 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
  * @param {{format: string, scale: number}} opts
  * @returns {Promise<{svg: string, width: number, height: number}>}
  */
-export async function finishFigure(graph, { format = 'png', scale = 1 } = {}) {
+export async function finishFigure(graph, { format = 'png', scale = 1, keep = false } = {}) {
     const S = _plotly().Snapshot;
     await S.getRedrawFunc(graph)();
     await new Promise(resolve => setTimeout(resolve, S.getDelay(graph._fullLayout)));
     shiftLegendTitles(graph);
-    let svg = S.toSVG(graph, format, scale);
+    // `keep`: the graph is a live one that goes on (the headless export's staged graph): Plotly's toSVG runs on copies of its layers
+    let svg = keep ? withScratchSvg(graph, () => S.toSVG(graph, format, scale)) : S.toSVG(graph, format, scale);
     let height = graph._fullLayout.height;
     // a legend taller than the plot is whole in the image, which grows to hold it
     const grown = wholeLegend(svg, graph._fullLayout);
@@ -489,12 +491,13 @@ export function uidTokens(gd) {
  * (opts.width/height/scale) or 'shown'. The coverage gap is in the image.
  * @returns {Promise<string>} SVG text or a data URL
  */
-export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false } = {}) {
+export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, draw = null } = {}) {
     // ignored where it cannot be made (JPEG has no alpha; a 3D plot while TRANSPARENT_3D is off): the image is opaque and says nothing of it
     const clear = transparentApplies(gd, format, transparent);
     let image = await exportWithCoverage(gd, () => how === 'shown'
         ? snapshotImage(gd, { format, transparent: clear })
-        : fullImage(gd, { format, width, height, scale, transparent: clear }));
+        : draw ? draw({ format, width, height, scale, transparent: clear })       // `draw`: the headless export's staged graph, not a copy
+            : fullImage(gd, { format, width, height, scale, transparent: clear }));
     let recipe = null;
     try {
         recipe = _recipeProvider ? _recipeProvider(gd, { how, format, width, height, scale, transparent: clear }) : null;
