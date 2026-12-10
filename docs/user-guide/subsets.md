@@ -157,7 +157,8 @@ values that are missing, and **Filter not kept** says that no cell passes what r
 dataset opens without the filter. A balance column that the dataset lacks, or that has too many
 categories, is left out the same way and sampling is uniform. Nothing is lost on the way: what
 you chose stays in this tab, so going back to the first dataset brings the whole filter back.
-Browser Back, share links and panel sets apply the subset they recorded, and never carry a filter or ask a question. If the check
+Browser Back, share links and panel sets apply the subset they recorded, and never carry a filter or ask a question. The filter of a
+share link or panel set you open is then the one the next switch carries, as if you had applied it by hand. If the check
 cannot be made (the server is busy reading other datasets, say), the dataset opens on the size
 alone and a **Filter not checked** notice says so.
 
