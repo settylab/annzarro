@@ -66,7 +66,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
         const range = barSettings(config());
         const view = { mode: config().mode, boxes: arrangement, swap: !!config().swap, items, box: look, gap: style.gap,
             labels, sectionTitles: style.annotations.brackets.titles !== false,
-            valueRange: { min: range.min, max: range.max }, valueScale: config().mode === 'box' && config().valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(config().valueRef) ? config().valueRef : undefined, printMedians: config().printMedians === true,
+            valueRange: { min: range.min, max: range.max }, valueScale: (config().mode === 'box' || config().mode === 'swarm') && config().valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(config().valueRef) ? config().valueRef : undefined, printMedians: config().printMedians === true,
             valueTitle: config().titles && typeof config().titles.value === 'string' && config().titles.value.trim() ? config().titles.value.trim() : valueTitle,
             plotTitle: style.plotTitle, pixels: { width: dom().plot.clientWidth || 900, height: dom().plot.clientHeight || 600 },
             legendLayout: cellGeneLegend(resolveStyle(config(), TYPE)) };
@@ -188,7 +188,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
         const view = { mode: config().mode, boxes: arrangement, swap: !!config().swap, items, box: look, gap: extras.gap,
             labels: arrangement === 'group_genes' ? labels.groups !== false : labels.genes !== false,
             sectionTitles: extras.annotations.brackets.titles !== false,
-            valueRange: { min: range.min, max: range.max }, valueScale: config().mode === 'box' && config().valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(config().valueRef) ? config().valueRef : undefined, printMedians: config().printMedians === true,
+            valueRange: { min: range.min, max: range.max }, valueScale: (config().mode === 'box' || config().mode === 'swarm') && config().valueScale === 'log' ? 'log' : undefined, refLine: Number.isFinite(config().valueRef) ? config().valueRef : undefined, printMedians: config().printMedians === true,
             valueTitle: config().titles && typeof config().titles.value === 'string' && config().titles.value.trim() ? config().titles.value.trim() : (bars.length ? bars[0].lines.join(' · ') : ''),
             plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
         // Group legend (Group, over genes only): the groups in the order drawn, in their colours, by the strip legend's drawer

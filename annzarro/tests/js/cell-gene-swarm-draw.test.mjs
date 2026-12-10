@@ -136,3 +136,24 @@ test('a swarm that draws a sample says so with the counts of one feature, and th
     assert.ok(lines[1].endsWith(',G,5'));
     assert.ok(boxCsv(items(1, 3)).split('\n')[0].endsWith(',outliers'), 'no new columns without them');
 });
+
+test('on a log axis the points are laid out in log space, and the figure says the axis is log (a Box or a Swarm, never a Violin)', () => {
+    // 1 and 2 are a third of a decade apart on a log axis 1 to 1000 (clear of each other) but touch on a linear one
+    const values = Float64Array.from([1, 2, 1000, 1000, 1000]);
+    const item = { label: 'G', section: { index: 0, title: '' }, record: summarize(values), count: 5, unit: 'groups', values };
+    const base = { mode: 'swarm', boxes: 'gene_groups', items: [item], pixels: { width: 900, height: 600 }, box: { pointSize: 10 } };
+    const linear = boxFigure({ ...base });
+    const log = boxFigure({ ...base, valueScale: 'log' });
+    assert.notEqual(linear.layout.yaxis.type, 'log');
+    assert.equal(log.layout.yaxis.type, 'log');
+    const offsets = (fig) => fig.data.find((t) => t.name === 'swarm points').x.map((x) => x - 0);
+    const [a1, a2] = offsets(log);
+    assert.equal(a1, a2, 'at 1 and 2 nothing crowds the swarm on the log axis');
+    const [b1, b2] = offsets(linear);
+    assert.notEqual(b1, b2, 'on the linear axis 1 and 2 are the same place and are moved apart');
+    assert.deepEqual(log.data.find((t) => t.name === 'swarm points').y, [1, 2, 1000, 1000, 1000], 'the values themselves are drawn: Plotly makes the axis');
+    // the jitter fallback shapes its spread by the density in log values
+    const jittered = boxFigure({ ...base, valueScale: 'log', box: { swarm: 'jitter' } });
+    assert.ok(jittered.data.find((t) => t.name === 'swarm points').x.every(Number.isFinite));
+    assert.notEqual(boxFigure({ ...base, mode: 'violin', valueScale: 'log' }).layout.yaxis.type, 'log');
+});
