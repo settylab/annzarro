@@ -45,6 +45,7 @@ import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
 import { plotOrd, shownGroupOrder, withLevelState, levelFields, levelState, levelsNote } from '../utils/plot-levels.js';
 import { createChooseLevels, levelsTag } from './cell-gene/levels-ui.js';
+import { createOverLevels, overState } from './cell-gene/over-levels.js';
 import { LEVELS_WORDS } from './cell-gene/levels-words.js';
 import { pendingText, barSections, reorder, matrixWaysOf } from './cell-gene/figure-parts.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
@@ -259,6 +260,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _sections = null;
         let _addGenes = null;
         let _levels = null;
+        const _over = createOverLevels({ DataManager, onChange: () => { if (_dom) paint(); } }), limitState = (load = false) => overState(_config.cellAxis, structureRead(), _over, load);      // an over-limit column's names, read alone
         let _checklist = null;
         const _parts = [];
         const _listeners = [];
@@ -457,7 +459,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** The grouping of the cell axis, when it is one, or null (an obs column, or none). */
         /** The grouping's order with this plot's unticked groups (Choose levels) off too: what every drawing and request reads (utils/plot-levels.js). */
-        const plotOrderOf = (id, reply) => plotOrd(groupSources().sources.orderOf(id, reply), reply && reply.groups, _config.cellAxis);
+        const plotOrderOf = (id, reply) => plotOrd(groupSources().sources.orderOf(id, reply), reply && reply.groups, _config.cellAxis, limitState().lim);
         /** The grouping's display order of a reply's groups (the reply's index at each position), or null for a column. */
         function groupOrderOf(reply) {
             const ord = groupSources().sources.orderOf(axisId(), reply);
@@ -576,7 +578,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         const perGroup = () => cellsKind(_config) === 'groups';
 
         /** The plot's own source id when it is over cells (utils/group-host.js 'axis:<id>', read through `axisSource()`), else the cell axis's. */
-        function axisId() { return overCells() ? `${AXIS_PREFIX}${_id}` : axisSourceId(_id, _config.cellAxis, AXIS_PREFIX); }
+        function axisId() { return overCells() ? `${AXIS_PREFIX}${_id}` : limitState().check.inactive ? null : axisSourceId(_id, _config.cellAxis, AXIS_PREFIX); }
 
         const views = createBoxViews({ config: () => _config, dom: () => _dom, axisId, plan: () => currentPlan() });
 
@@ -703,7 +705,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          * consumer's, such as the grouping panel's), with the groups they are of; null while no ready reply has them.
          */
         function knownGroups(id) {
-            for (const h of groupSources().sources.handlesOf(id)) {
+            for (const h of id ? groupSources().sources.handlesOf(id) : []) {
                 const snap = h.read();
                 const reply = snap.state === 'ready' && snap.values ? snap.values.reply : null;
                 if (reply && Array.isArray(reply.groups)) {
@@ -724,7 +726,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const st = groupSources().sources.status(id);
             if (!_applied || _applied.id !== id || (!st.held && !st.checking)) {
                 const g = axisGrouping();
-                _applied = { id, recipe: g ? g.getRecipe() : axisRecipe(_config.cellAxis) };
+                _applied = { id, recipe: g ? g.getRecipe() : axisRecipe(_config.cellAxis, limitState().levels) };
             }
             return { recipe: _applied.recipe, subset: DataManager.getSubsetParam() || '' };
         }
@@ -813,7 +815,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          */
         function axisRecipeChanged() {
             const axis = _config.cellAxis;
-            const recipe = overCells() ? views.boxPlan().recipe : axis && axis.type === 'obs' ? axisRecipe(axis) : null;
+            const recipe = overCells() ? views.boxPlan().recipe : axis && axis.type === 'obs' ? axisRecipe(axis, limitState().levels) : null;
             if (!recipe || recipe === _axisRecipeSaid) return;
             const had = _axisRecipeSaid;
             _axisRecipeSaid = recipe;
@@ -932,7 +934,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             plot.__azPanelId = _id;
             plot.__azCellGene = true;
             plot.__azChooser = null;
-            const area = el('div', { class: 'cgene-area' }, plot, el('div', { class: 'cgene-empty' }, checklist));
+            const area = el('div', { class: 'cgene-area' }, plot, el('div', { class: 'cgene-empty' }, checklist, _levels.notice));
             // Cluster ▾, Values ▾ and Plot Options are pop-overs (cell-gene/options.js), out of the panel's flow
             // the shared plot toolbar (ui/plot-toolbar.js): [3D] [Swap axes] [Cluster ▾] [Values ▾] ... [Undo] [Plot Options], as in every plot
             _toolbar = createPlotToolbar({ className: 'cgene-toolbar', undo: undoBtn });
@@ -1181,7 +1183,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const sources = groupSources().sources;
             return { name: g ? titleOfPanel(g.getId()) : (axis ? axis.key : ''), reply, ord: reply ? sources.orderOf(axisId(), reply) : null, names: reply ? sources.namesOf(axisId(), reply) : null,
                 grouping: g ? { id: g.getId(), title: titleOfPanel(g.getId()), status: reply ? (sources.orderOf(axisId(), reply) || {}).status || null : null } : null,
-                column: axis && axis.type === 'obs' ? axis.key : null, axis };
+                column: axis && axis.type === 'obs' ? axis.key : null, axis, ...(() => { const o = limitState(true); return { lim: o.lim, listing: o.listing }; })() };
         }
 
         function controlsModel() {
@@ -1214,7 +1216,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** The plot's state in one word (data-state), for the styles and the tests (states.js plotState). */
         function stateOf() {
             if (!DataManager.isDatasetLoaded()) return 'nodata';
-            if ((!_config.cellAxis && !overCells()) || !_config.sections.length) return 'empty';
+            if ((!_config.cellAxis && !overCells()) || !_config.sections.length || !axisId()) return 'empty';
             const rec = record();
             if (!rec) return 'empty';
             const snap = rec.handle.read();
@@ -1744,7 +1746,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 if (!(updateData && updateData.refresh)) _zoom.load(null);
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
-                resetStructure();
+                resetStructure(); _over.clear();
                 _resolved.clear();
                 _kindsOf = null;
                 groupSources().sources.contextChanged();
@@ -1796,7 +1798,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             /** The page's group sources read an obs cell axis through this (utils/group-host.js, 'axis:<id>'). */
             axisSource: () => (overCells() ? { title: _title, kind: 'plot', recipe: () => views.boxPlan().recipe, shape: BOXES_SHAPE }
                 : _config.cellAxis && _config.cellAxis.type === 'obs'
-                    ? { title: _config.cellAxis.key, kind: 'grouping', recipe: () => axisRecipe(_config.cellAxis), shape: GROUPING } : null),
+                    ? { title: _config.cellAxis.key, kind: 'grouping', recipe: () => axisRecipe(_config.cellAxis, limitState().levels), shape: GROUPING } : null),
             axisId,
             /** The cell axis's snapshot as this plot reads it, or null: another plot names this one as the job ahead. */
             axisSnapshot: () => { const rec = record(); return rec ? rec.handle.read() : null; },
