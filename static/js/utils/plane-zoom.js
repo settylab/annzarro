@@ -170,15 +170,15 @@ export function createPlaneZoom({ onChange } = {}) {
         /** Listen to the zoom of a graph drawn (again) with `forLayout`. Safe to call after every draw. */
         attach(gd) {
             if (!gd || typeof gd.on !== 'function') return;
-            if (gd.__azPlaneZoomHandler && typeof gd.removeListener === 'function') gd.removeListener('plotly_relayout', gd.__azPlaneZoomHandler);
-            gd.__azPlaneZoomHandler = (e) => onRelayout(e, gd);
-            gd.on('plotly_relayout', gd.__azPlaneZoomHandler);
             // Reset axes goes back to what the graph first drew: a restored zoom is drawn as the axis's own range, so Plotly would make that the
             // "home". The record is the fitted view instead (the range the layout was made with, or none: Plotly then autoranges).
             if (HOME.has(gd) && typeof gd.removeListener === 'function') gd.removeListener('plotly_afterplot', HOME.get(gd));
             HOME.set(gd, () => homeIsFitted(gd));
             gd.on('plotly_afterplot', HOME.get(gd));
             homeIsFitted(gd);
+            if (gd.__azPlaneZoomHandler && typeof gd.removeListener === 'function') gd.removeListener('plotly_relayout', gd.__azPlaneZoomHandler);
+            gd.__azPlaneZoomHandler = (e) => onRelayout(e, gd);
+            gd.on('plotly_relayout', gd.__azPlaneZoomHandler);
             // what PanelManager.applyViewport moves a drawn graph with (Back, Forward, a panel set, the header's Refresh)
             gd.__azPlaneZoom = { apply: (raw) => controller.apply(gd, raw) };
         },
