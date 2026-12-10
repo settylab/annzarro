@@ -2,6 +2,7 @@
  * Main Application Module for AnnZarro
  */
 import { fontsReady } from './utils/fonts.js';
+import { notifySettle } from './utils/settle-bus.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
@@ -3111,6 +3112,7 @@ const App = (function() {
             if (mine && _currentLoadingAbortController === mine) {
                 _isLoadingDataset = false;
                 _currentLoadingAbortController = null;
+                notifySettle();
             }
             if (finish) finish();
         };

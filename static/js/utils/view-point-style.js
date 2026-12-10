@@ -15,6 +15,7 @@
 import { applyAutoPointStyle, pointStyleBase } from './point-style.js';
 import { followBlendFallback } from './blend-fallback.js';
 import { coveredArea3D } from './covered-area-3d.js';
+import { notifySettle } from './settle-bus.js';
 import { coveredShare, coveredArea, extentsOf, fittedShare, predictedEqualShare } from './covered-area.js';
 
 /** Points read per count at most. */
@@ -149,6 +150,12 @@ export function startFollowing(gd, settings, followView) {
   followView();
 }
 
+/** An automatic size or opacity restyle of `gd` has ended (gd.__azRestyling counts those running): a waiting export looks again. */
+export function restyleDone(gd) {
+  gd.__azRestyling -= 1;
+  notifySettle();
+}
+
 /**
  * A trailing debounce: `run` once, `delay` ms after the last call.
  * @param {Function} run
@@ -159,11 +166,11 @@ export function debounced(run, delay = VIEW_STYLE_DELAY) {
   let timer = null;
   const call = () => {
     if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; run(); }, delay);
+    timer = setTimeout(() => { timer = null; try { run(); } finally { notifySettle(); } }, delay);
   };
-  call.cancel = () => { if (timer !== null) clearTimeout(timer); timer = null; };
+  call.cancel = () => { const was = timer !== null; if (was) clearTimeout(timer); timer = null; if (was) notifySettle(); };
   call.pending = () => timer !== null;      // a call is waiting out its delay (the export waits for none)
   // run the waiting call now, without the rest of its delay (a resize wants the style of the area it was fitted to at once)
-  call.flush = () => { if (timer === null) return; clearTimeout(timer); timer = null; run(); };
+  call.flush = () => { if (timer === null) return; clearTimeout(timer); timer = null; try { run(); } finally { notifySettle(); } };
   return call;
 }

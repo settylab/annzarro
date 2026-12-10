@@ -1,0 +1,103 @@
+/**
+ * When is a figure final? The answer a headless export (app/headless.js) waits for, without a sleep or a quiet window.
+ *
+ * `settledVerdict(facts)` is the decision, a pure function of facts the page reads. `settled(ids, deps)` waits for it: it
+ * looks again at every `notifySettle()` (utils/settle-bus.js), never on a timer, and confirms once after two animation frames
+ * because a draw can start a restyle that was not pending a frame ago.
+ *
+ * A panel is final when it has drawn and no automatic size or opacity is pending, or when it is in a state that will not draw
+ * and says why: a load error, a refusal by the memory guard, a question waiting for an answer, no data. The command never
+ * answers the page's questions for the user; it reports them.
+ *
+ * This module is a leaf: it imports nothing.
+ */
+
+/** The states a panel ends in. 'ready' draws; the others come with the text the panel shows. */
+export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'nodata']); // export-unused-ok: consumed by app/headless.js
+
+/**
+ * Whether the figures of the panels in `facts.panels` are final.
+ * @param {Object} facts
+ * @param {boolean} facts.opened         the open() promise has resolved
+ * @param {boolean} facts.loadingDataset the dataset is still loading
+ * @param {boolean} facts.noData         the page shows its no-data view: nothing will draw
+ * @param {number}  facts.loads          loads in flight on the page (utils/load-scope.js loadsInFlight)
+ * @param {number}  [facts.asking]       how many of those loads are parked on a question to the user
+ * @param {boolean} facts.fonts          the page's fonts are in
+ * @param {Object<string, {drawn: boolean, pending: boolean, terminal: ({state: string, message?: string}|null)}>} facts.panels
+ *    `drawn`: the graph has a layout; `pending`: an automatic size or opacity is waiting or being applied;
+ *    `terminal`: a state that will not draw, or null
+ * @returns {{settled: boolean, waiting: Array<{panel: (string|null), why: string}>,
+ *    panels: Object<string, {state: string, message: string, coverage?: *}>}}
+ */
+export function settledVerdict(facts) { // export-unused-ok: consumed by app/headless.js
+    const f = facts || {};
+    const panels = {};
+    const waiting = [];
+    const ids = Object.keys(f.panels || {});
+    if (f.noData) {
+        for (const id of ids) panels[id] = { state: 'nodata', message: 'The dataset could not be opened.' };
+        return { settled: true, waiting, panels };
+    }
+    if (!f.opened) waiting.push({ panel: null, why: 'the panel set is still being applied' });
+    if (f.loadingDataset) waiting.push({ panel: null, why: 'the dataset is loading' });
+    const busy = Math.max(0, (Number(f.loads) || 0) - (Number(f.asking) || 0));
+    if (busy > 0) waiting.push({ panel: null, why: `${busy} load${busy === 1 ? '' : 's'} in flight` });
+    if (!f.fonts) waiting.push({ panel: null, why: 'the fonts are loading' });
+    for (const id of ids) {
+        const p = f.panels[id] || {};
+        if (p.terminal) {
+            panels[id] = { state: p.terminal.state, message: p.terminal.message || '' };
+            continue;
+        }
+        if (!p.drawn) { waiting.push({ panel: id, why: 'not drawn yet' }); continue; }
+        if (p.pending) { waiting.push({ panel: id, why: 'its automatic size or opacity is pending' }); continue; }
+        panels[id] = { state: 'ready', message: '' };
+    }
+    return { settled: waiting.length === 0, waiting, panels };
+}
+
+/**
+ * Resolves with the verdict's panels when the figures of `ids` are final: `settledVerdict` holds, and holds again after
+ * two animation frames. Waits for the page's own change events, never for a time; the caller's deadline ends a wait that
+ * never comes (`signal` aborts it, and the rejection carries the last verdict's `waiting` list).
+ * @param {string[]} ids
+ * @param {Object} deps
+ * @param {(ids: string[]) => Object} deps.facts   reads the facts now
+ * @param {(fn: () => void) => (() => void)} deps.subscribe   onSettleChange
+ * @param {() => Promise<void>} deps.frame   resolves at the next animation frame
+ * @param {AbortSignal} [deps.signal]
+ * @returns {Promise<Object<string, {state: string, message: string}>>}
+ */
+export async function settled(ids, { facts, subscribe, frame, signal = null }) { // export-unused-ok: consumed by app/headless.js
+    let version = 0;
+    let wake = null;
+    const unsubscribe = subscribe(() => { version += 1; if (wake) { const w = wake; wake = null; w(); } });
+    let last = null;
+    const check = () => { last = settledVerdict(facts(ids)); return last; };
+    try {
+        for (;;) {
+            if (signal && signal.aborted) throw _aborted(last);
+            const first = check();
+            if (first.settled) {
+                await frame();
+                await frame();
+                if (check().settled) return last.panels;
+                continue;
+            }
+            await new Promise((resolve, reject) => {
+                wake = resolve;
+                if (signal) signal.addEventListener('abort', () => { wake = null; reject(_aborted(last)); }, { once: true });
+            });
+        }
+    } finally {
+        unsubscribe();
+    }
+}
+
+function _aborted(verdict) {
+    const error = new Error('The figures were not final in time');
+    error.name = 'AbortError';
+    error.waiting = verdict ? verdict.waiting : [];
+    return error;
+}
