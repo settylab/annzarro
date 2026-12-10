@@ -15,6 +15,7 @@ objects; offsets map back to row indices with a binary search.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sys
@@ -231,6 +232,16 @@ except ImportError:         # pragma: no cover - depends on the environment
 
 #: Seconds a regex match may run when the scan has no clock (name_search_timeout_s 0)
 UNCLOCKED_MATCH_S = 10.0
+#: Seconds a slow-path match runs in the calling thread before it is moved to a thread the caller can stop waiting for (CompiledRegex)
+PROBE_MATCH_S = 0.02
+#: The most matches that may run in a thread of their own at once, process-wide (CompiledRegex). The regex package stops a runaway match
+#: 4 to 6 times late and the request does not wait for it, so without a bound one visitor's back-to-back pathological searches would pile up
+#: threads at full CPU (they release the GIL: real parallel work). A match that finds the bound reached ends at once as timed out.
+MAX_MATCH_THREADS = max(2, (os.cpu_count() or 8) // 4)
+_match_slots = threading.BoundedSemaphore(MAX_MATCH_THREADS)
+_BUSY_LOG_EVERY_S = 60.0
+_busy_logged = [0.0]
+_log = logging.getLogger(__name__)
 #: Names the fast engine reads between two looks at the clock
 FAST_CLOCK_EVERY = 32
 #: The longest name the fast engine is given
@@ -342,7 +353,47 @@ class CompiledRegex:
         left = UNCLOCKED_MATCH_S if deadline is None else deadline - time.monotonic()
         if left <= 0:
             raise TimeoutError("regex search deadline passed")
-        return self._slow.search(name, timeout=left) is not None
+        # almost every match ends inside the probe, in this thread
+        try:
+            return self._slow.search(name, timeout=min(left, PROBE_MATCH_S)) is not None
+        except TimeoutError:
+            pass
+        # A long match: the regex package looks at its clock too seldom to be one. Measured on ^(a|a)*b against 35 a's: a timeout of 0.5 s
+        # ended after 2.5 to 4 s, 2 s after 12 s, and more on a loaded machine. So the match runs in a thread (it releases the GIL and
+        # stops by its own timeout in the end) and the caller waits by the wall clock: the deadline is a guarantee for the request.
+        left = UNCLOCKED_MATCH_S if deadline is None else deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("regex search deadline passed")
+        if not _match_slots.acquire(blocking=False):
+            # every slot is a match that outlives its request: no new one starts, the search is answered as out of time
+            now = time.monotonic()
+            if now - _busy_logged[0] >= _BUSY_LOG_EVERY_S:
+                _busy_logged[0] = now
+                _log.warning("regex name search: %d long matches are still running; a new long match is answered as timed out "
+                             "(logged once a minute)", MAX_MATCH_THREADS)
+            raise TimeoutError("regex search busy: long matches are still running")
+        box: dict = {}
+
+        def run():
+            try:
+                # the remaining budget and no more: the package stops when it looks at its clock, which is late enough
+                box["hit"] = self._slow.search(name, timeout=left) is not None
+            except BaseException as exc:      # noqa: BLE001  handed to the caller
+                box["error"] = exc
+            finally:
+                _match_slots.release()        # when the match really ends, not when its request stopped waiting
+        worker = threading.Thread(target=run, daemon=True, name="regex-match")
+        try:
+            worker.start()
+        except BaseException:
+            _match_slots.release()
+            raise
+        worker.join(left)
+        if worker.is_alive():
+            raise TimeoutError("regex search deadline passed")
+        if "error" in box:
+            raise box["error"]
+        return box["hit"]
 
     def scan(self, names, deadline: Optional[float], want: int):
         """Read ``names`` until ``want`` match or the deadline passes.
