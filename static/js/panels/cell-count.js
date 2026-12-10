@@ -62,7 +62,7 @@ import { GROUPING } from '../utils/group-sources.js';
 import { registerReferences } from '../utils/panel-references.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import { createHostBinding, isVisible, PENDING } from '../utils/host-binding.js';
-import { actions } from '../utils/source-actions.js';
+import { actions, chooseLevelsAction } from '../utils/source-actions.js';
 import { isPlanState, describePlan, wayOut, wayAction, gridNotice, levelsNote } from './cell-count/states.js';
 import { saveOffered, savePlan, openSaveDialog } from './cell-count/save-grouping.js';
 import { setupAxisSelector, typeChoices } from './plot-utilities/panel-ui-update.js';
@@ -226,7 +226,7 @@ actions.register({
         'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.id); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; },
             run: (id, host) => { openPanel(id, host.__azPanelId); } },
-        'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } },
+        'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },

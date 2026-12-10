@@ -57,7 +57,7 @@ import { AXIS_PREFIX, groupSources, panelOf, typeOf, isOpen, titleOfPanel, hasGe
 import { registerReferences, wouldLoop, dependsOn } from '../utils/panel-references.js';
 import { createHostBinding, isVisible } from '../utils/host-binding.js';
 import { GROUPING } from '../utils/group-sources.js';
-import { actions } from '../utils/source-actions.js';
+import { actions, chooseLevelsAction } from '../utils/source-actions.js';
 import { sourceList, openSignature, onSourceStatus } from '../utils/score-source.js';
 import { createSourceAdapter, KIND_HEADING } from '../utils/score-source-panels.js';
 import { TableResolver, findCycle } from '../utils/table-resolver.js';
@@ -180,7 +180,7 @@ actions.register({
         'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.axisId); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec && typeOf(panelOf(rec.axisId)) === GROUPING_TYPE ? rec : null; },
             run: (rec, host) => { openPanel(rec.axisId, host.__azPanelId); } },
-        'score-choose': { target: (host) => (host.__azChooser ? host.__azChooser : null), run: (select) => { select.focus(); } },
+        'score-choose': { target: (host) => (host.__azChooser ? host.__azChooser : null), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
         // Asks first (UX 3.5): Fewer genes opens the section list
         'fewer-genes': { target: (host) => (binding.shownRecord(host) ? panelOfHost(host) : null), run: (panel) => { panel.fewerGenes(); } },
         // the ways out of a matrix over its limit: each one edit of the plot, offered only when it would draw (matrixWaysOut)
