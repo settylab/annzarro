@@ -622,7 +622,7 @@ export function mountPlotOptions(ctx) {
     if (!ctx.noFollow) _mounted.add(me);
     // the modebar camera (plot-aesthetics-menu.js registerCameraExport) exports at Export's size and scale too
     const gd = ctx.plot ? ctx.plot() : null;
-    if (gd) gd.__exportOptions = () => exportOptions(exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {}));
+    if (gd) { gd.__exportOptions = () => exportOptions(exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {})); if (ctx.exportFigure) gd.__azExportFigure = ctx.exportFigure; }     // an export is the figure drawn for its own size
     // a plot on Default takes the session default when it is made (after the panel's own set-up)
     setTimeout(() => { if (_mounted.has(me)) me.follow(); }, 0);
 
