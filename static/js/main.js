@@ -3,6 +3,7 @@
  */
 import { fontsReady } from './utils/fonts.js';
 import { notifySettle } from './utils/settle-bus.js';
+import { panelImage } from './utils/panel-image.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
@@ -2224,7 +2225,12 @@ const App = (function() {
             const panel = PanelManager.getPanel(id);
             const settings = (panel && panel.getConfig && panel.getConfig()) || {};
             const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
-            return exportImageData(gd, 'full', { format, ...exportOptions(settings), transparent: settings.exportTransparent !== false || !!(own && own.transparent) });
+            const options = exportOptions(settings);
+            if (own && own.transparent) options.transparent = true;
+            // the button's own rule (utils/panel-image.js): its memory check and the SVG scale; a refusal is the app's sentence
+            const made = await panelImage(gd, format, { options, panel: id, make: (opts) => exportImageData(gd, 'full', { format, ...opts }) });
+            if (made.refused) throw new Error(made.refused.text);
+            return made.value;
         };
     }
 
