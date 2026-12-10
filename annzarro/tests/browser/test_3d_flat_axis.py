@@ -164,3 +164,34 @@ def test_equal_aspect_off_is_a_cube_even_when_the_ranges_differ(page, server, fl
     _open(page, server, flat_store[1], [2, 2, 3], True, equal=equal)      # spans about 6 and 600 (x and y are the same column)
     until(page, SCENE, timeout=60)
     assert until(page, ASPECT, timeout=30) == ["cube", 1, 1, 1]
+
+
+SCALE = "() => { const s = %s._fullLayout.scene._scene; return s && s.dataScale ? Array.from(s.dataScale) : null; }" % GD
+# the first trace that has points, and what it holds on each axis
+TRACE = """() => { const gd = %s; const t = gd.data.find(t => t.type === 'scatter3d' && t.x && t.x.length > 1);
+    return { x: Array.from(t.x).slice(0, 200), annotations: (gd._fullLayout.scene.annotations || []).length }; }""" % GD
+
+
+@pytest.mark.parametrize("flat", [0, 1], ids=["exactly-constant", "constant-but-for-noise"])
+@pytest.mark.parametrize("axis", [0, 1, 2], ids=["on-x", "on-y", "on-z"])
+def test_a_flat_axis_is_scaled_like_the_others_so_the_labels_do_not_spin(page, server, flat_store, flat, axis):
+    """gl3d scales an axis by 1 / its data span and orients every title and tick label from the projected unit vector of the scaled axes: the
+    noisy column (span 3e-15) was scaled by 3e14 against about 1 for the others and the labels of its axis and its neighbours spun from frame to
+    frame, from any camera (operator, 2026-12-09)."""
+    columns = [2, 3, 3]
+    columns[axis] = flat
+    _open(page, server, flat_store[1], columns, True)
+    until(page, SCENE, timeout=60)
+    scale = until(page, SCALE, timeout=30)
+    others = [s for i, s in enumerate(scale) if i != axis]
+    assert 1e-6 < scale[axis] / min(others) < 1e6 and 1e-6 < scale[axis] / max(others) < 1e6, scale
+
+
+def test_the_points_of_a_noisy_flat_axis_keep_their_values(page, server, flat_store):
+    """Only the scale is fixed (annotations in the bounds): hover, copies and exports read the trace's own values."""
+    _open(page, server, flat_store[1], [1, 2, 3], True)
+    until(page, SCENE, timeout=60)
+    got = page.evaluate(TRACE)
+    assert got["annotations"] == 2, "the two invisible anchors"
+    assert len(set(got["x"])) > 1, "the noise is still in the values"
+    assert all(abs(v - LEVEL) < 1e-12 for v in got["x"])

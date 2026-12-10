@@ -11,7 +11,7 @@ import { categoricalColours } from '../../utils/categorical-colours.js';
 import { proxyMarkerSize } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
-import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, applySceneFlat, pendingBounds, loneRangeKeys } from './axis-fit.js';
+import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys } from './axis-fit.js';
 export { axisKind };
 import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
 
@@ -258,7 +258,7 @@ export function axisChangeRelayout(settings, data, axes, revision, lengths) {
     if (!settings.z) update[`${prefix}.autorange`] = autorangeValue(settings, axis);
   }
   // a scene: the flat axes are given their range and the aspect follows (axis-fit.js)
-  if (settings.z && refit.length) Object.assign(update, sceneFlatKeys(sceneExtents(data), ['x', 'y', 'z'].map(a => isSceneFlipped(settings, a)), 'scene.', refit.map(a => 'xyz'.indexOf(a))), sceneAspectKeys(!!settings.equalAspect, sceneExtents(data), 'scene.'));
+  if (settings.z && refit.length) Object.assign(update, sceneFlatKeys(sceneExtents(data), ['x', 'y', 'z'].map(a => isSceneFlipped(settings, a)), 'scene.', refit.map(a => 'xyz'.indexOf(a))), sceneAspectKeys(!!settings.equalAspect, sceneExtents(data), 'scene.'), { 'scene.annotations': sceneAnchors(sceneExtents(data)) });
   if (!settings.z && refit.length) Object.assign(update, fitKeys(fitExtents(data), lengths)); // the new field's bounds (2D only)
   return update;
 }
