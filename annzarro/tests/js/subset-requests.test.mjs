@@ -172,3 +172,61 @@ test('a superseded part is dropped quietly: no console error, no notice, nothing
     assert.deepEqual(asked, [1, 2, 1]);   // the last part came from the cache
     assert.equal(DataManager.getSubset().subset.part, 2);
 });
+
+test('a pair of obsm columns read for one part is filed under that part, not under the part stepped to meanwhile (colour audit, suspect 5)', async () => {
+    CacheManager.clear();
+    const calls = [];
+    const gate = {}; gate.promise = new Promise((resolve) => { gate.open = resolve; });
+    let subsetKey = KEY;
+    globalThis.fetch = async (url) => {
+        const u = new URL(url, 'http://localhost');
+        const q = Object.fromEntries(u.searchParams);
+        calls.push({ path: u.pathname, q });
+        if (u.pathname.endsWith('/data/dataset_structure')) return json({ n_obs: 4 });
+        if (u.pathname.endsWith('/data/subset')) {
+            return json({ subset: { n: 2, seed: 0 }, key: subsetKey, n: 2, n_total: 4, n_eligible: 4, defaults: { threshold: 3, size: 2, seed: 0 } });
+        }
+        if (u.pathname.endsWith('/data/cells')) return json({ cells: ['c1', 'c3'] });
+        if (u.pathname.endsWith('/data/genes')) return json({ genes: ['g0', 'g1'] });
+        if (u.pathname.includes('/data/obsm/') && q.cols) {
+            await gate.promise;                       // the pair is still on its way when the part changes
+            const body = new Float32Array([10, 11, 20, 21]);
+            return new Response(body.buffer, { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'X-Annzarro-Shape': '2,2', 'X-Annzarro-Dtype': 'float32', 'X-Annzarro-Encoding': 'dense' } });
+        }
+        return json({ data: [1, 2] });
+    };
+    DataManager.setSubsetRequest('auto');
+    await DataManager.setCurrentDataset(BIG, true);
+    const pair = DataManager.prefetchObsmColumns({ datasetPath: BIG, obsmKey: 'X_umap', columns: [0, 1] });
+    await new Promise((r) => setTimeout(r, 5));
+    subsetKey = '{"n":2,"seed":1}';                   // the next part
+    await DataManager.reloadSubset();
+    gate.open();
+    await pair;
+    calls.length = 0;
+    await DataManager.loadObsm({ obsmKey: 'X_umap', columnName: '0' });
+    assert.ok(calls.some(c => c.path.includes('/data/obsm/') && c.q.subset === subsetKey),
+        'the new part reads its own coordinates: the old part\'s were not filed under its key');
+});
+
+test('the generation moves again when a part step has swapped both the subset and the cells, so a load that began between them is dropped (colour audit, suspect 6)', async () => {
+    CacheManager.clear();
+    let midSwap = null;
+    globalThis.fetch = async (url) => {
+        const u = new URL(url, 'http://localhost');
+        const q = Object.fromEntries(u.searchParams);
+        if (u.pathname.endsWith('/data/dataset_structure')) return json({ n_obs: 4 });
+        if (u.pathname.endsWith('/data/subset')) return json({ subset: { n: 2, seed: 0 }, key: KEY, n: 2, n_total: 4, n_eligible: 4, defaults: { threshold: 3, size: 2, seed: 0 } });
+        if (u.pathname.endsWith('/data/cells')) { midSwap = DataManager.getDatasetGeneration(); return json({ cells: ['c1', 'c3'] }); }
+        if (u.pathname.endsWith('/data/genes')) return json({ genes: ['g0', 'g1'] });
+        return json({ data: [] });
+    };
+    DataManager.setSubsetRequest('auto');
+    await DataManager.setCurrentDataset(BIG, true);
+    const opened = midSwap;
+    midSwap = undefined;
+    await DataManager.reloadSubset();
+    assert.notEqual(midSwap, undefined, 'the cells were read during the swap');
+    assert.ok(opened !== undefined);
+    assert.ok(DataManager.getDatasetGeneration() > midSwap, 'a load that started while the cells were being read carries a generation that is no longer current');
+});

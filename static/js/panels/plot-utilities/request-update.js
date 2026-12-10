@@ -14,7 +14,7 @@
  * This module is a leaf (it imports load-scope only), so Node tests drive it with fakes.
  */
 import {
-    beginLoad, endLoad, hasLoads, pendingPartial, commitOrStop, nextTask, isAbort, wasCancelled
+    beginLoad, endLoad, onFullLoadEnd, hasLoads, pendingPartial, commitOrStop, nextTask, isAbort, wasCancelled
 } from '../../utils/load-scope.js';
 
 /** The load-scope kind of each role. */
@@ -45,6 +45,7 @@ const _plots = new WeakMap();    // host -> { plot, landed }
  */
 export function registerPlot(host, plot) {
     _plots.set(host, { plot, landed: {} });
+    onFullLoadEnd(host, () => flushLanded(host));
 }
 
 /** Forget the plot (the panel closes). Does not abort: cancelLoads(host) does that. */
@@ -105,6 +106,22 @@ async function _one(host, rec, role, signal) {
     }
     if (then) return then();
     return _flush(host, rec);
+}
+
+/**
+ * A full load of the plot has ended: draw what partial updates landed while it ran. A partial that lands under a running full load
+ * is not drawn by its own flush (the full load "draws everything"), but the full load may have read `data` before the partial
+ * wrote it, and then nothing would draw the new column: `data` and the figure would disagree until the next edit.
+ */
+function flushLanded(host) {
+    const rec = _plots.get(host);
+    return rec ? _flush(host, rec) : undefined;
+}
+
+/** A full load has read the series afresh: what partial updates had landed before is in its draw, so nothing is owed for it. */
+export function landedAreDrawn(host) {
+    const rec = _plots.get(host);
+    if (rec) rec.landed = {};
 }
 
 /** The one place that draws a partial update. */

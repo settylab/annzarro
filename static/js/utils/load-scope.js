@@ -214,13 +214,19 @@ export function beginLoad(host, kind = 'plot', external = null) {
     return controller.signal;
 }
 
+const _fullEnded = new WeakMap();    // host -> what to do when a full load of it has ended
+/** Run `fn` each time a full load of `host` ends without being aborted (the plot draws partial updates that landed under it). */
+export function onFullLoadEnd(host, fn) { _fullEnded.set(host, fn); }
+
 /** The load `signal` belongs to has ended: forget it unless a newer one replaced it. */
 export function endLoad(host, signal) {
     const loads = _loads.get(host);
     if (!loads) return;
+    let fullEnded = false;
     for (const [k, controller] of [...loads]) {
-        if (controller.signal === signal) { loads.delete(k); _live.delete(controller); }
+        if (controller.signal === signal) { loads.delete(k); _live.delete(controller); fullEnded = FULL.has(k) && !signal.aborted; }
     }
+    if (fullEnded && _fullEnded.has(host)) queueMicrotask(_fullEnded.get(host));
     if (!loads.size) _loads.delete(host);
     _changed(host);
 }

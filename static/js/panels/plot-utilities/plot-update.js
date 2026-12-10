@@ -48,6 +48,7 @@ import { Config } from '../../config.js';
 import { focusMarker, focusRestyle, focusSize, focusParams } from '../../utils/focus-style.js';
 
 import { isList } from '../../utils/take-at.js';
+import { maskDrops, maskSignature, noteMask, drawnMask, misalignedReport, countMismatch } from './point-arrays.js';
 const FOCUS_RING = 'focused-ring';   // trace.meta of the ring of a cell outside the subset: a no-fill dot is hollow too
 
 
@@ -210,6 +211,15 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // First create the mask and get statistics - always run this to count NaNs
         const { indexMask, filterStats } = createFilterMask(data, settings);
 
+        // The arrays of a point trace are paired by POSITION, so they are written under one mask or not at all. This trace's were
+        // written under the figure's recorded mask (point-arrays.js); when the mask now differs (an axis with a missing value, Hide outliers whose
+        // bounds a Log or Center reset, a colour with no NaN left) a lone write of one array (colour alone, one axis alone) would
+        // leave the others on the old points: the incremental filter restyle below writes ALL of them from the one mask.
+        const maskSig = maskSignature(indexMask);
+        const wrongCount = !isCategorical && plotContainer.data.length === 1 ? countMismatch(plotContainer, drawnMask(plotContainer), data[entityType].length) : '';
+        if (wrongCount) { console.error(`Cell Plot arrays out of step (${plotContainer.id || 'plot'}): ${wrongCount}`); refreshPlot(); }
+        if (!isCategorical && plotContainer.data.length === 1 && drawnMask(plotContainer) !== maskSig) updateOptions.filter = true;
+
         // Hiding or showing points changes the number drawn: automatic size
         // and opacity follow it (the styling step below restyles the markers)
         if (followDrawnPoints(plotContainer, settings, filterStats.shown)) {
@@ -266,20 +276,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         const combinedMask = indexMask.map((keep, i) => keep && data.tableFilterMask[i]);
                         const filteredData = applyFilterMask(data, combinedMask);
                         
-                        const update = {
-                            x: [filteredData.x.values],
-                            y: [filteredData.y.values],
-                            'marker.color': [filteredData.color],
-                            text: [DataManager.cellLabels(filteredData[entityType])],
-                            customdata: [filteredData.customdata]
-                        };
-                        
-                        if (shouldBe3D && filteredData.z) {
-                            update.z = [filteredData.z.values];
-                        }
-                        
-                        // Only update the "In table" trace
-                        Plotly.restyle(plotContainer, update, [tableTraceIndex]);
+                        restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, tableTraceIndex);
                     } else {
                         // If no "In table" trace found, try to find any trace that's not "Not in table"
                         const alternativeTraceIndex = plotContainer.data.findIndex(trace => trace && trace.name !== "Not in table");
@@ -289,56 +286,19 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                             const combinedMask = indexMask.map((keep, i) => keep && data.tableFilterMask[i]);
                             const filteredData = applyFilterMask(data, combinedMask);
                             
-                            const update = {
-                                x: [filteredData.x.values],
-                                y: [filteredData.y.values],
-                                'marker.color': [filteredData.color],
-                                text: [DataManager.cellLabels(filteredData[entityType])],
-                                customdata: [filteredData.customdata]
-                            };
-                            
-                            if (shouldBe3D && filteredData.z) {
-                                update.z = [filteredData.z.values];
-                            }
-                            
-                            // Update the alternative trace
-                            Plotly.restyle(plotContainer, update, [alternativeTraceIndex]);
+                            restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, alternativeTraceIndex);
                         } else {
                             // If no suitable trace found, fall back to standard approach
                             const filteredData = applyFilterMask(data, indexMask);
                             
-                            const update = {
-                                x: [filteredData.x.values],
-                                y: [filteredData.y.values],
-                                'marker.color': [filteredData.color],
-                                text: [DataManager.cellLabels(filteredData[entityType])],
-                                customdata: [filteredData.customdata]
-                            };
-                            
-                            if (shouldBe3D && filteredData.z) {
-                                update.z = [filteredData.z.values];
-                            }
-                            
-                            Plotly.restyle(plotContainer, update, [0]);
+                            restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, 0);
                         }
                     }
                 } else {
                     // Standard approach without table filtering
                     const filteredData = applyFilterMask(data, indexMask);
                     
-                    const update = {
-                        x: [filteredData.x.values],
-                        y: [filteredData.y.values],
-                        'marker.color': [filteredData.color],
-                        text: [DataManager.cellLabels(filteredData[entityType])],
-                        customdata: [filteredData.customdata]
-                    };
-                    
-                    if (shouldBe3D && filteredData.z) {
-                        update.z = [filteredData.z.values];
-                    }
-                    
-                    Plotly.restyle(plotContainer, update, [0]);
+                    restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, 0);
                 }
             }
         }
@@ -423,33 +383,34 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 // To no colour (or one colour): drawn again. The trace below is a number colour's, and it drew the
                 // constant as numbers with a colour bar where a fresh draw has one plain colour (render drift)
                 if (!isNumerical) refreshPlot();
-                // Create a new single trace using the data object
+                // Create a new single trace using the data object, cut by the mask as a fresh draw cuts it (the hidden points are not drawn)
+                const shown = maskDrops(indexMask) ? applyFilterMask(data, indexMask) : data;
                 const newTrace = {
                     type: settings.z ? 'scatter3d' : 'scattergl',
                     mode: 'markers',
                     name: POINTS,
-                    x: data.x.values,
-                    y: data.y.values,
-                    text: DataManager.cellLabels(data[entityType]),
-                    customdata: data[entityType],
+                    x: shown.x.values,
+                    y: shown.y.values,
+                    text: DataManager.cellLabels(shown[entityType]),
+                    customdata: shown[entityType],
                     hovertemplate: `%{text}<br>x: %{x}<br>y: %{y}` +
                         (settings.z ? `<br>z: %{z}` : '') +
                         `<br>c: %{marker.color}<extra></extra>`,
                     marker: {
                         size: settings.pointSize,
                         opacity: settings.pointOpacity,
-                        color: data.color,
+                        color: shown.color,
                         colorscale: plotlyColorscale(settings.colorScale),
                         reversescale: settings.colorReversed,
-                        cmin: settings.colorMin !== null ? settings.colorMin : arrayMin(data.color.filter(v => !isNaN(v))),
-                        cmax: settings.colorMax !== null ? settings.colorMax : arrayMax(data.color.filter(v => !isNaN(v))),
+                        cmin: settings.colorMin !== null ? settings.colorMin : arrayMin(shown.color.filter(v => !isNaN(v))),
+                        cmax: settings.colorMax !== null ? settings.colorMax : arrayMax(shown.color.filter(v => !isNaN(v))),
                         colorbar: colourBar(settings, colourTitle(settings.color)),
                         showscale: true
                     },
                     showlegend: false
                 };
                 
-                if (settings.z) newTrace.z = data.z.values;
+                if (settings.z) newTrace.z = shown.z.values;
                 
                 // First remove all traces
                 while (plotContainer.data.length > 0) {
@@ -485,10 +446,12 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     }
                 }
                 
+                if (!isPlotDataCurrent(data) || (!data.colorColours && maskSignature(createFilterMask(data, settings).indexMask) !== maskSig)) refreshPlot();
+
                 // Process categories to create traces for each category, from
                 // the same masked points as the full render: with Hide NaN on,
                 // the points it counted as hidden must not be drawn under NA.
-                const shownData = (settings.hideNaN || settings.hideOutliers || filterStats.offHidden > 0)
+                const shownData = maskDrops(indexMask)
                     ? applyFilterMask(data, indexMask) : data;
                 const categoricalTraces = processCategories(settings, shownData, catValues, customColors);
                 
@@ -858,6 +821,19 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             }
         }
 
+        // Fail closed: whatever the edits above did, the per-point arrays of a trace must have one length before anything is sorted
+        // or drawn. A bug if not: said loudly (the tests fail on it), repaired by writing ALL arrays from the one mask, and a full
+        // redraw only when that does not make the trace whole.
+        let outOfStep = misalignedReport(plotContainer) || (!isCategorical && plotContainer.data.length === 1 ? countMismatch(plotContainer, maskSig, data[entityType].length) : '');
+        if (outOfStep) {
+            console.error(`Cell Plot arrays out of step (${plotContainer.id || 'plot'}): ${outOfStep}`);
+            if (!isCategorical && plotContainer.data.length === 1 && data[entityType]) {
+                restyleWhole(plotContainer, applyFilterMask(data, indexMask), entityType, shouldBe3D, 0);
+                outOfStep = misalignedReport(plotContainer);
+            }
+            if (outOfStep) refreshPlot();
+        }
+
         // hover labels for whatever traces the update left
         await applyHoverInfo(plotContainer, data, settings);
         await applyLogColorbar(plotContainer, data, settings);
@@ -926,6 +902,9 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
             }
         }
 
+        // the mask this trace's arrays are written under now (a table-grouped or per-category figure has none to keep)
+        noteMask(plotContainer, (!isCategorical && plotContainer.data.length === 1) ? maskSig : undefined);
+
         applyAllAestheticSettings(plotContainer, settings);
         // the log colour bar's ticks once more, after the aesthetics: they give the colour bar again without them,
         // which left a score recoloured under Log with linear tick labels (a fresh draw labels it last, too)
@@ -941,6 +920,20 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         }
         refreshPlot();
     }
+}
+
+function restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, traceIndex) {
+    const update = {
+        x: [filteredData.x.values],
+        y: [filteredData.y.values],
+        text: [DataManager.cellLabels(filteredData[entityType])],
+        customdata: [filteredData.customdata]
+    };
+    // colour only when numeric (a constant colour has no per-point array); a hover column's labels go: applyHoverInfo writes them again
+    if (filteredData.colorType === 'numerical' && filteredData.color) update['marker.color'] = [filteredData.color];
+    if (Array.isArray((plotContainer.data[traceIndex] || {}).hovertext)) update.hovertext = [null];
+    if (shouldBe3D && filteredData.z) update.z = [filteredData.z.values];
+    return Plotly.restyle(plotContainer, update, [traceIndex]);
 }
 
 /** Thrown inside updatePlotElements' batch when only a full redraw can show the update. */
@@ -1015,6 +1008,13 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
             : loadAxisData(settings[role], plotType, plotContainer, { signal, axis: role })),
         write: (role, loaded) => {
+            // never filed: a series of another length than the cells, or under another subset or generation than the plot's data (the full load decides again)
+            if (!isPlotDataCurrent(data) || (data.entities === 'cells' && (data.subsetKey ?? null) !== DataManager.getSubsetParam())) return null;
+            const cells = data[data.entities];
+            if (loaded && Array.isArray(cells) && loaded.values && loaded.values.length !== undefined && loaded.values.length !== cells.length) {
+                console.warn(`The ${role} series has ${loaded.values.length} values for ${cells.length} cells; loading the plot again`);
+                return null;
+            }
             if (role !== 'color') {
                 if (!loaded || !loaded.values) return null;
                 data[role] = loaded;

@@ -14,6 +14,7 @@
  "annzarro/tests/browser/test_button_corners.py": 9.8,
  "annzarro/tests/browser/test_close_all.py": 39.2,
  "annzarro/tests/browser/test_closed_table_filter.py": 20.5,
+ "annzarro/tests/browser/test_color_oracle.py": 110.0,
  "annzarro/tests/browser/test_colour_controls.py": 84.6,
  "annzarro/tests/browser/test_compat_corpus.py": 24.7,
  "annzarro/tests/browser/test_console_keeps_no_data.py": 11.0,

@@ -43,7 +43,9 @@ import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity 
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
-import { takeAt } from '../../utils/take-at.js';
+import { takeAt, isList } from '../../utils/take-at.js';
+import { landedAreDrawn } from './request-update.js';
+import { SORTED_ATTRS, pointAttr as _get, maskDrops, maskSignature, noteMask, misalignedArrays } from './point-arrays.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
@@ -1302,7 +1304,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     commitOrStop(signal, () => {
       data.coverage = panelLoadCoverage(data, settings, unit);
       data.generation = generation;
-      data.subsetKey = subsetKey;
+      data.subsetKey = subsetKey; landedAreDrawn(plotContainer);       // partial updates that landed before this read are in the draw it makes
     });
 
     // Validate that x and y axes have data.
@@ -1911,15 +1913,12 @@ export async function applyHoverInfo(plotContainer, data, settings) {
  * calls unsortTraces first and sortTracesByColor last; the permutation lives
  * on the trace (_azOrder) only in between.
  */
-const SORTED_ATTRS = ['x', 'y', 'z', 'text', 'customdata', 'hovertext', 'marker.color'];
-
-function _get(trace, attr) {
-  return attr === 'marker.color' ? (trace.marker && trace.marker.color) : trace[attr];
-}
 
 function _permuted(trace, order) {
   const n = order.length;
   const update = {};
+  const bad = misalignedArrays(trace);
+  if (bad.length) throw new Error(`Cell Plot arrays out of step: ${bad.map(b => `${b.attr} ${b.length} of ${b.expected}`).join(', ')}`);
   for (const attr of SORTED_ATTRS) {
     const arr = _get(trace, attr);
     // x and y of a table-filtered trace are typed (takeAt): permute them too, keeping their kind, or the colour would move alone
@@ -2027,6 +2026,7 @@ export async function sortTracesByColor(gd, settings) {
       await Plotly.restyle(gd, _permuted(t, order), [i]);
       gd.data[i]._azOrder = order;
     } catch (err) {
+      if (/arrays out of step/.test(err && err.message)) { console.error(err.message, `(${gd.id || 'plot'}, colour sort)`); throw err; }
       console.warn('Colour sort skipped:', err && err.message);
     }
   }
@@ -2040,12 +2040,13 @@ export async function unsortTraces(gd) {
     const order = t._azOrder;
     const inverse = new Array(order.length);
     order.forEach((orig, pos) => { inverse[orig] = pos; });
-    delete t._azOrder;
     try {
       await Plotly.restyle(gd, _permuted(t, inverse), [i]);
     } catch (err) {
-      console.warn('Colour unsort skipped:', err && err.message);
+      console.error(`Colour unsort failed (${gd.id || 'plot'}): ${err && err.message}`);
+      throw err;       // the order is kept (the points are not back in data order) and the update falls back to a redraw
     }
+    delete gd.data[i]._azOrder;       // forgotten only once the points are back in data order
   }
 }
 
@@ -2183,7 +2184,7 @@ export function createFilterMask(data, settings) {
   let colorValidMask = null;
   let colorRangeMask = null;
 
-  if (data.colorType === 'numerical' && Array.isArray(data.color)) {
+  if (data.colorType === 'numerical' && isList(data.color)) {
     // If table filtering is active, we only apply outlier filtering to table entities
     const applyToAll = !hasTableFilter || !tableEntities;
     
@@ -2191,7 +2192,7 @@ export function createFilterMask(data, settings) {
     if (settings.hideNaN) {
       if (applyToAll) {
         // Apply to all data points
-        colorValidMask = data.color.map(v => v != null && !isNaN(v));
+        colorValidMask = Array.from(data.color, v => v != null && !isNaN(v));
       } else {
         // Apply only to table entities
         colorValidMask = Array(totalPts).fill(true);
@@ -2215,13 +2216,13 @@ export function createFilterMask(data, settings) {
 
     // b) "in-range" mask for outliers
     if (settings.hideOutliers) {
-      const numericVals = data.color.filter(v => !isNaN(v));
+      const numericVals = Array.from(data.color).filter(v => !isNaN(v));
       const cmin = settings.colorMin ?? arrayMin(numericVals);
       const cmax = settings.colorMax ?? arrayMax(numericVals);
 
       if (applyToAll) {
         // Apply to all data points
-        colorRangeMask = data.color.map(v =>
+        colorRangeMask = Array.from(data.color, v =>
           v == null        // always keep null
           || isNaN(v)      // always keep NaN
           || (v >= cmin && v <= cmax)
@@ -2249,9 +2250,9 @@ export function createFilterMask(data, settings) {
   // Categorical colour: Hide NaN hides points with no category. It used to
   // act on numerical colours only, so on a categorical colour it did nothing.
   // Without Hide NaN those points are drawn under NA (processCategories).
-  if (data.colorType === 'categorical' && Array.isArray(data.color) && settings.hideNaN) {
+  if (data.colorType === 'categorical' && isList(data.color) && settings.hideNaN) {
     const applyToAll = !hasTableFilter || !tableEntities;
-    colorValidMask = data.color.map((v, i) =>
+    colorValidMask = Array.from(data.color, (v, i) =>
       !isMissingCategory(v) || (!applyToAll && !tableEntities.has(data[data.entities][i])));
     // What the mask removes, as for numerical colours (settylab/annzarro#37).
     filterStats.colorNaN = colorValidMask.filter(keep => !keep).length;
@@ -2583,7 +2584,7 @@ export function applyFilterMask(data, indexMask) {
   }
 
   // the colour stays a plain array: several readers of a trace's marker.color test Array.isArray (the colour bar, the hover, the aesthetics menu)
-  filteredData.color = pick(data.color);
+  if (data.color) filteredData.color = pick(data.color);
   filteredData[entityType] = pick(entities);
   
   // Generate proper customdata with entity names
@@ -3062,12 +3063,9 @@ export async function createPlot(container, plotContainer, settings, data, id, i
     unit
   ), unit);
   
-  // Apply the filter mask only if explicit filtering is enabled
-  let filteredData = data;
-  // (the cells of a group turned off in a grouping the plot uses are dropped the same way: filterStats.offHidden)
-  if (settings.hideNaN || settings.hideOutliers || data.tableFilterUnresolved || filterStats.offHidden > 0) {
-    filteredData = applyFilterMask(data, indexMask);
-  }
+  // cut by the mask whenever it drops a point (one rule with the incremental update, point-arrays.js); the mask is noted once drawn, below
+  const filteredData = (maskDrops(indexMask) || data.tableFilterUnresolved) ? applyFilterMask(data, indexMask) : data;
+  noteMask(plotContainer, undefined);
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied
   plotContainer.__drawnUnresolved = !!data.tableFilterUnresolved;
   
@@ -3545,6 +3543,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
       attachClickHandler(plotContainer, [baseTrace], filteredData, settings);
     }
   }
+  noteMask(plotContainer, maskSignature(indexMask));
   if (settings[highlightKey]) {
     highlightFocusedEntity(plotContainer, filteredData, settings);
   }
