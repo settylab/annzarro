@@ -20,6 +20,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.test_axis_title_restore import _start  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import DATA_DIR, _serve, until  # noqa: E402
 
 PID = "cell-plot-A"
@@ -195,3 +196,24 @@ def test_the_points_of_a_noisy_flat_axis_keep_their_values(page, server, flat_st
     assert got["annotations"] == 2, "the two invisible anchors"
     assert len(set(got["x"])) > 1, "the noise is still in the values"
     assert all(abs(v - LEVEL) < 1e-12 for v in got["x"])
+
+
+@pytest.fixture(scope="module")
+def large_server(tmp_path_factory, flat_store):
+    """The same store served with large_plot_points 100: its 200 cells are a large plot."""
+    proc, root = _start(tmp_path_factory.mktemp("home"), 100, data_dir=str(flat_store[0]))
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.mark.parametrize("flat", [0, 1], ids=["exactly-constant", "constant-but-for-noise"])
+def test_a_large_3d_plot_with_a_flat_axis_is_scaled_like_the_others_too(page, large_server, flat_store, flat):
+    """The large path builds its layout before any series is drawn; it must get the same flat-axis scale and anchors."""
+    _open(page, large_server, flat_store[1], [flat, 2, 3], True)
+    until(page, f"() => {{ const g = {GD}; return !!(g && g.__isLarge && g._fullLayout && g._fullLayout.scene && g._fullLayout.scene._scene && g._fullLayout.scene.xaxis.range); }}", timeout=60)
+    scale = until(page, SCALE, timeout=30)
+    assert 1e-6 < scale[0] / scale[1] < 1e6 and 1e-6 < scale[0] / scale[2] < 1e6, scale
+    lo, hi = page.evaluate(f"() => {GD}._fullLayout.scene.xaxis.range")
+    assert abs((hi - lo) - 1) < 1e-9, "the flat axis is one data unit wide"
+    assert until(page, INK, timeout=30) > 500
