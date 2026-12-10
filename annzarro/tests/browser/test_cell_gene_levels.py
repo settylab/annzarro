@@ -149,3 +149,54 @@ def test_with_every_group_unticked_the_plot_says_so_and_choose_levels_is_the_way
     assert page.inner_text(f"{TP} .cgene-alloff__open") == "Choose levels"
     page.click(f"{TP} .cgene-alloff__open")
     page.wait_for_selector(POP)
+
+
+# ---- the figures and the requests (commit 6)
+from annzarro.tests.browser.test_cell_gene_box_beyond_limit import (  # noqa: E402,F401 (the fixtures)
+    BOXES, GENE_SET, _hovers, served_small_matrix)
+
+
+def test_an_unticked_group_is_in_no_box_and_the_servers_tier_is_asked_without_it(page, served_small_matrix):
+    config = _plot(cellAxis={"type": "cell-group", "key": GA, "unticked": ["c:NK cell"]}, sections=[{"source": S1, "rows": "genes"}], mode="box", boxes="group_genes")
+    _open(page, served_small_matrix, {P: config, S1: _sig(S1, "Markers", GENE_SET), GA: _grouping()}, open_ids=(P, S1, GA))
+    until(page, BOXES, TP, timeout=60)
+    assert len(_hovers(page)) == 5, "five groups are ticked"
+    sent = [c for c in page.calls if c.get("shape") == "boxes"]
+    assert len(sent) == 1 and sent[0]["groups_off"] == [["c:NK cell"]], sent
+
+
+def test_a_swarm_over_groups_has_a_point_for_each_ticked_group_only(page, served):
+    for unticked, want in ((None, 6), (["c:NK cell", "c:T cell"], 4)):
+        axis = {"type": "obs", "key": "cell_type", **({"unticked": unticked} if unticked else {})}
+        _open(page, served, {P: _plot(cellAxis=axis, sections=[{"source": S1, "rows": "genes"}], mode="swarm"), S1: _sig(S1, "Markers", GENES[:4])}, open_ids=(P, S1))
+        _drawn(page)
+        until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'swarm points')", TP, timeout=60)
+        points = page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').x.length", TP)
+        assert points == 4 * want, (unticked, points)
+
+
+def test_a_column_on_the_groups_row_has_the_link_and_a_way_to_make_a_grouping_that_keeps_the_choice(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type", "unticked": ["c:T cell"]}, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, S1))
+    _drawn(page)
+    n = page.evaluate(GROUPS, TP)
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    assert page.inner_text(f"{POP} .az-popover-title") == "Levels of cell_type"
+    assert page.locator(f"{POP} .cgene-level__tick input").evaluate_all("els => els.filter(e => !e.checked).length") == 1
+    page.click(f"{POP} .cgene-make-grouping")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.type === 'cell-group'", P, timeout=30)
+    assert _config(page)["cellAxis"]["unticked"] == ["c:T cell"], "the same ids: the choice carries over"
+    _drawn(page)
+    assert page.evaluate(GROUPS, TP) == n
+
+
+def test_changing_groups_drops_the_choice(page, served):
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type", "unticked": ["c:T cell"]}, sections=[{"source": S1, "rows": "genes"}]),
+                         S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, S1))
+    _drawn(page)
+    keys = page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgene-axis-key option')].map((o) => o.value).filter(Boolean)", TP)
+    other = next(k for k in keys if k != "cell_type")
+    page.select_option(f"{TP} .cgene-axis-key", other)
+    until(page, f"(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.key === '{other}'", P, timeout=30)
+    assert "unticked" not in _config(page)["cellAxis"]
