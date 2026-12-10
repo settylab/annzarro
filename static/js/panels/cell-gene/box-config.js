@@ -52,6 +52,8 @@ export function cleanBox(raw, problems) {
  * per gene, as a 0.9.0 link draws it), cleaned in `config` in place; both are kept while the mode is Dots or Heatmap.
  */
 export function cleanArrangement(src, config, problems) {
+    // the reference line's off flag is written only as `true` and only beside a value (design 0.9.1 amendment 2026-12-10); anything else is dropped, silently
+    if (config.valueRefOff !== true || !Number.isFinite(config.valueRef)) delete config.valueRefOff;
     if (!BOX_ARRANGEMENTS.some((a) => a.value === src.boxes) || src.boxes === DEFAULT_BOXES) {
         if ('boxes' in src && src.boxes !== undefined && src.boxes !== DEFAULT_BOXES) problems.push(`boxes ${JSON.stringify(src.boxes)} is not known, ${DEFAULT_BOXES} used`);
         delete config.boxes;
@@ -83,4 +85,25 @@ export function splitBy(config, split) {
     if (config.boxes === 'gene_cells' && config.cellAxis && (split === undefined || split)) out.cells = 'groups';
     else delete out.cells;
     return out;
+}
+
+/**
+ * The reference line the figure draws: the stored value unless it is switched off (`valueRefOff: true`), else undefined.
+ * @param {Object} config
+ * @returns {number|undefined}
+ */
+export const refLineOf = (config) => (Number.isFinite(config.valueRef) && config.valueRefOff !== true ? config.valueRef : undefined);
+
+/**
+ * What the reference line's tick box patches (design 0.9.1 amendment 2026-12-10): unticking keeps the value and writes the flag; ticking removes
+ * the flag, or sets the resting value when no value is kept. Null when there is nothing to do (ticking with no value and no resting place).
+ * @param {boolean} on - the box as the user left it
+ * @param {?number} held - the stored value
+ * @param {?number} resting - where a new line starts: 0 when the axis contains 0, else mid-axis
+ * @returns {{patch: Object, label: 'on'|'off'}|null}
+ */
+export function refTickPatch(on, held, resting) {
+    if (!on) return Number.isFinite(held) ? { patch: { valueRefOff: true }, label: 'off' } : null;
+    if (Number.isFinite(held)) return { patch: { valueRefOff: undefined }, label: 'on' };
+    return Number.isFinite(resting) ? { patch: { valueRef: resting, valueRefOff: undefined }, label: 'on' } : null;
 }

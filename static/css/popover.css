@@ -65,6 +65,10 @@
 /* a box with a slider has the notch buttons beside it (ui/notch-stepper.js) */
 .az-pop-field__control .az-notch-box, .az-range .az-notch-box { width: 6.5rem; flex: 0 0 auto; }
 .az-range__field--auto::placeholder { color: var(--az-muted); opacity: 1; font-style: italic; }
+/* the reference line: the tick box is its title, the slider, its box and ↺ share the line below and wrap when it is narrow */
+.az-range--inline { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.az-range--inline > .az-rs { flex: 1 1 8rem; min-width: 6rem; }
+.az-range--inline > .az-range__box { flex: 0 0 auto; }
 .az-range__reset { align-self: flex-end; padding: 0; border: 0; background: none; color: var(--az-link); font-size: 0.75rem; }
 .az-range__reset:hover:not(:disabled) { text-decoration: underline; }
 .az-range__reset:disabled { color: var(--az-muted); opacity: 0.6; }

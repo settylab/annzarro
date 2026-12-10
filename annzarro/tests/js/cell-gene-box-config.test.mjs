@@ -94,3 +94,34 @@ test('box.mean is kept when true, and left out when false (the default) or not a
     assert.equal(v.printMedians, true);
     assert.deepEqual(norm(v).config.valueRef, 0);
 });
+
+// ---- the reference line's on/off (design 0.9.1 amendment 2026-12-10, A3)
+
+test('valueRefOff is kept only as true and only beside a value; a link with a value alone is on', async () => {
+    const { normalizeCellGene } = await import('../../../static/js/panels/cell-gene/sections.js');
+    const { refLineOf } = await import('../../../static/js/panels/cell-gene/box-config.js');
+    const norm = (raw) => normalizeCellGene({ version: 1, mode: 'box', ...raw }).config;
+    assert.deepEqual([norm({ valueRef: 0.5 }).valueRef, 'valueRefOff' in norm({ valueRef: 0.5 })], [0.5, false], 'every link from before has a line, on');
+    assert.equal(refLineOf(norm({ valueRef: 0.5 })), 0.5);
+    const off = norm({ valueRef: 0.5, valueRefOff: true });
+    assert.deepEqual([off.valueRef, off.valueRefOff], [0.5, true], 'off, value kept');
+    assert.equal(refLineOf(off), undefined, 'the figure draws no line');
+    assert.equal('valueRefOff' in norm({}), false, 'neither: off, no value');
+    assert.equal('valueRefOff' in norm({ valueRefOff: true }), false, 'a flag with no value is dropped');
+    assert.equal('valueRefOff' in norm({ valueRef: 'x', valueRefOff: true }), false);
+    for (const bad of [false, 1, 'true', null]) {
+        const c = norm({ valueRef: 0.5, valueRefOff: bad });
+        assert.equal('valueRefOff' in c, false, `${JSON.stringify(bad)} is dropped, the line is on`);
+        assert.equal(refLineOf(c), 0.5);
+    }
+});
+
+test('the tick box patches: unticking keeps the value, ticking removes the flag or starts at the resting place', async () => {
+    const { refTickPatch } = await import('../../../static/js/panels/cell-gene/box-config.js');
+    assert.deepEqual(refTickPatch(false, 0.5, 0), { patch: { valueRefOff: true }, label: 'off' });
+    assert.deepEqual(refTickPatch(true, 0.5, 0), { patch: { valueRefOff: undefined }, label: 'on' }, 'the kept value comes back');
+    assert.deepEqual(refTickPatch(true, null, 0), { patch: { valueRef: 0, valueRefOff: undefined }, label: 'on' }, 'no value: the resting place, 0 when the axis has it');
+    assert.deepEqual(refTickPatch(true, null, 12.5), { patch: { valueRef: 12.5, valueRefOff: undefined }, label: 'on' }, 'else mid-axis');
+    assert.equal(refTickPatch(true, null, null), null, 'nothing to draw it on');
+    assert.equal(refTickPatch(false, null, 0), null, 'nothing to turn off');
+});

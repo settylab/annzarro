@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **A tick box for the Cell-Gene Plot's reference line.** In Box, Violin and Swarm (the single-cell entries included), **Values ▾ ▸ Reference line** has a check box beside its title: unticking hides the line and keeps its value, ticking draws it again there, and dragging the slider or typing a number ticks the box. Emptying the box, ↺ or a double-click on the thumb removes the value. An older version opening a link that has the line switched off draws it, because it does not know the tick box.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
