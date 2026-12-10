@@ -46,6 +46,7 @@ class FakeDriver:
 
     calls = []
     script = {}
+    export_extra = {}
 
     def __init__(self, program, root, token, **kwargs):
         self.kwargs = kwargs
@@ -79,7 +80,13 @@ class FakeDriver:
             out[i] = state
         return out
 
-    def stage(self, panel_id):
+    def size_of(self, panel_id, overrides=None):
+        return FakeDriver.script.get("size", {}).get(panel_id, {"width": 900, "height": 600, "scale": 1})
+
+    def set_window(self, width, height):
+        FakeDriver.calls.append(("window", width, height))
+
+    def stage(self, panel_id, size=None):
         FakeDriver.calls.append(("stage", panel_id))
         return FakeDriver.script.get("stage", {}).get(panel_id, {"status": "success"})
 
@@ -102,6 +109,7 @@ class FakeDriver:
         for fmt in formats:
             out[fmt] = data_url(png(60, 40)) if fmt == "png" else ('<svg width="60" height="40"></svg>' if fmt == "svg"
                                                                    else data_url(b"x"))
+        out.update(FakeDriver.export_extra)
         return out
 
     def page_errors(self):
@@ -175,7 +183,7 @@ def test_the_stores_fingerprint_is_complete_before_the_page_opens(world):
 def test_the_plots_are_drawn_one_at_a_time_each_staged_exported_and_unstaged_before_the_next(world):
     tmp, store = world
     export.export_panels(store, panel_set(), out=tmp)
-    assert names(FakeDriver.calls) == ["init", "enter", "load", "open", "stage", "settle", "export", "unstage",
+    assert [n for n in names(FakeDriver.calls) if n != "window"] == ["init", "enter", "load", "open", "stage", "settle", "export", "unstage",
                                        "stage", "settle", "export", "unstage", "exit"]
     assert ("open", {"allow_other_store": False, "yes": False, "staged": True}) in FakeDriver.calls
     assert [c[1] for c in FakeDriver.calls if c[0] == "settle"] == [["cell-plot-1"], ["gene-plot-1"]], "never two at once"
@@ -213,7 +221,7 @@ def test_a_refused_draw_is_tried_once_more_with_the_cache_emptied_and_then_repor
     FakeDriver.script["states"] = {"cell-plot-1": [{"state": "refused", "message": "This browser cannot hold 200 points."},
                                                    {"state": "ready", "message": ""}]}
     result = export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
-    assert result.ok and names(FakeDriver.calls)[4:] == ["stage", "settle", "unstage", "clear_cache", "stage", "settle",
+    assert result.ok and [n for n in names(FakeDriver.calls) if n != "window"][4:] == ["stage", "settle", "unstage", "clear_cache", "stage", "settle",
                                                          "export", "unstage", "exit"]
     FakeDriver.calls.clear()
     FakeDriver.script["states"] = {"cell-plot-1": {"state": "refused", "message": "too much on its own"}}
@@ -233,6 +241,30 @@ def test_a_refused_export_is_tried_once_more_with_the_cache_emptied(world):
     result = export.export_panels(store, panel_set(open_ids=("cell-plot-1",)), out=tmp)
     assert result.failed == [{"panel": "cell-plot-1", "reason": "too much on its own"}]
     assert [c[0] for c in FakeDriver.calls].count("export") == 2
+
+
+def test_the_window_is_sized_for_each_plot_before_it_is_staged(world):
+    tmp, store = world
+    FakeDriver.script["size"] = {"cell-plot-1": {"width": 3000, "height": 2000, "scale": 1}}
+    export.export_panels(store, panel_set(open_ids=("cell-plot-1", "gene-plot-1")), out=tmp)
+    steps = [c for c in FakeDriver.calls if c[0] in ("window", "stage")]
+    assert steps == [("window", 3000, 2000), ("stage", "cell-plot-1"), ("window", 900, 600), ("stage", "gene-plot-1")]
+
+
+def test_a_plot_drawn_twice_is_named_with_its_reason_and_counted(world):
+    tmp, store = world
+    logged = []
+    FakeDriver.export_extra = {"drawn": "twice", "why": "3D plots are not yet exported from a single drawing"}
+    result = export.export_panels(store, panel_set(), out=tmp, log=logged.append)
+    assert [(w.drawn, w.why) for w in result.written] == [("twice", "3D plots are not yet exported from a single drawing")] * 2
+    assert "cell-plot-1: drawn twice (3D plots are not yet exported from a single drawing)" in logged
+    assert "2 plots written, 2 drawn twice" in logged
+    assert result.as_dict()["written"][0]["drawn"] == "twice"
+    FakeDriver.export_extra = {"drawn": "once"}
+    logged.clear()
+    export.export_panels(store, panel_set(), out=tmp, log=logged.append)
+    assert not any("drawn twice" in line for line in logged)
+    FakeDriver.export_extra = {}
 
 
 def test_each_file_reports_what_the_plot_uses_and_its_seconds(world):

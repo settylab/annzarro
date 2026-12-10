@@ -207,6 +207,8 @@ class WrittenFile:
     coverage: Any = None
     uses: List[str] = field(default_factory=list)
     seconds: Optional[float] = None
+    drawn: Optional[str] = None
+    why: Optional[str] = None
 
 
 @dataclass
@@ -480,7 +482,10 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                     result.failed.append({"panel": panel.id, "reason": str(why)})
                     log(f"[{index}/{len(selected)}] {label} failed: {why}")
 
-                staged = driver.stage(panel.id)
+                size = driver.size_of(panel.id, options.as_page())
+                if size.get("width"):
+                    driver.set_window(size["width"], size["height"])
+                staged = driver.stage(panel.id, size)
                 if staged.get("status") != "success":
                     return fail(staged.get("message") or "the panel could not be opened")
                 try:
@@ -510,14 +515,20 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                         result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
                                                           size[0] if size else None, size[1] if size else None,
                                                           scale, state.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
-                                                          round(time.time() - started, 2)))
+                                                          round(time.time() - started, 2), images.get("drawn"), images.get("why")))
                         sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
                     log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
+                    if images.get("drawn") == "twice":
+                        log(f"{panel.id}: drawn twice ({images.get('why') or 'no reason given'})")
                 finally:
                     driver.unstage(panel.id)
 
             for index, panel in enumerate(selected, 1):
                 figure(index, panel)
+            twice = len({w.panel for w in result.written if w.drawn == "twice"})
+            if twice:
+                done = len({w.panel for w in result.written})
+                log(f"{done} plot{'s' if done != 1 else ''} written, {twice} drawn twice")
             if verbose:
                 for text in driver.page_errors():
                     log(f"page error: {text}")

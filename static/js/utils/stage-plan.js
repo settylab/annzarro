@@ -17,6 +17,13 @@ import { referencesWithin } from './panel-references.js';
 export const PLOT_TYPES = Object.freeze(['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']); // export-unused-ok: the Node test pins the four plot types
 
 /**
+ * The title a plot with none saved has when it is opened with the layout: its panel's own default. Registering a closed panel names it
+ * differently ("Cell Plot 1", the closed list's unique name), and the title is in the recipe, so a staged plot is given the one the open
+ * path gives it (a test compares the two for the plot types).
+ */
+export const OPEN_TITLES = Object.freeze({ 'cell-plot': 'Cell Plot', 'gene-plot': 'Gene Plot', 'cell-gene': 'Cell-Gene Plot 1', 'cell-count': 'Cell Count Plot 1' }); // export-unused-ok: app/headless.js stage reads it
+
+/**
  * `hierarchy` without the tiles in `drop`: an emptied split goes, a split left with one child is that child, the sizes of the
  * rest are scaled to fill the split again.
  * @param {Array<Object>} nodes
@@ -46,7 +53,7 @@ export function pruneHierarchy(nodes, drop) { // export-unused-ok: the Node test
 /**
  * @param {{datasetPath: string|null, view: Object, closedPanels: Array, legacy: boolean}} plan - from panelSetToView
  * @param {{plotTypes?: string[]}} [options]
- * @returns {{plan: Object, plots: Array<{id: string, type: string, open: boolean, uses: string[]}>}}
+ * @returns {{plan: Object, plots: Array<{id: string, type: string, open: boolean, uses: string[], titled: boolean, config: Object}>}}
  *   `plan` is the set with its open plots moved to the closed list (the input is not changed); `plots` lists the plots
  *   in layout order, open ones first and then the closed ones in the order the set lists them; `uses` names the panels
  *   of the set (tables, groupings, signatures) that a plot reads.
@@ -71,7 +78,8 @@ export function stagePlan(plan, { plotTypes = PLOT_TYPES } = {}) {
     const { uses } = referencesWithin([...panels.values()]);
 
     const plots = [...plotsOpen.map((id) => [id, true]), ...plotsClosed.map((id) => [id, false])].map(([id, isOpen]) => ({
-        id, type: panels.get(id).type, open: isOpen, uses: uses.get(id) || []
+        id, type: panels.get(id).type, open: isOpen, uses: uses.get(id) || [], titled: typeof panels.get(id).config.title === 'string' && panels.get(id).config.title !== '',
+        config: { ...panels.get(id).config, id }
     }));
 
     const dropped = new Set(plotsOpen);

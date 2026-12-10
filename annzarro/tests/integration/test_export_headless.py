@@ -16,6 +16,7 @@ Needs a browser; skipped without one unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,23 @@ def make_set(name="two-plots", extra_open=(), closed=(), configs=None):
                                                              "panes": [{"percentage": 100 // len(tiles)}] * len(tiles),
                                                              "children": tiles}],
                                               "panelConfigs": panel_configs}}}
+
+
+def split_recipe(data, fmt):
+    """The file without its recipe, and the recipe as parsed JSON."""
+    if fmt == "svg":
+        text = data.decode("utf-8")
+        match = re.search(r'<metadata id="annzarro-recipe"><annzarro:recipe[^>]*>(.*?)</annzarro:recipe></metadata>', text, re.S)
+        return text.replace(match.group(0), ""), json.loads(export.svg_recipe_text(text))
+    at, body, recipe = 8, data[:8], None
+    while at < len(data):
+        n = int.from_bytes(data[at:at + 4], "big")
+        if data[at + 4:at + 8] == b"tEXt":
+            recipe = json.loads(data[at + 8:at + 8 + n].split(b"\0", 1)[1])
+        else:
+            body += data[at:at + 12 + n]
+        at += 12 + n
+    return body, recipe
 
 
 def cli(args, cwd, env_extra=None):
@@ -119,22 +137,45 @@ def test_each_file_is_exactly_what_the_pages_own_export_hook_returns(work, first
         opened = driver.open_set(make_set(), dataset_path)
         assert opened.status == "success", opened
         driver.settle(["cell-plot-1", "cell-plot-2"])
+        hook_images = {}
+        for pid in ("cell-plot-1", "cell-plot-2"):
+            for fmt in ("png", "svg"):
+                hook_images[(pid, fmt)] = driver.page.evaluate(f"window.annzarroExport({json.dumps(pid)}, {json.dumps(fmt)})", timeout=120)
+    # the set as a staged run applies it: every plot is a closed panel, with the settings the set gave it as the page holds them
+    with export.LocalServer(data_dir) as server, Driver(program, server.root, server.token, timeout=120) as staged:
+        staged.load(dataset_path)
+        assert staged.open_set(make_set(), dataset_path, staged=True).status == "success"
+        applied = {pid: staged.page.evaluate(f"window.PanelManager.getPanel({json.dumps(pid)}).getConfig()") for pid in ("cell-plot-1", "cell-plot-2")}
         for pid, stem in (("cell-plot-1", "cell-plot-1_By-cell-type"), ("cell-plot-2", "cell-plot-2")):
             for fmt in ("png", "svg"):
-                hook = driver.page.evaluate(f"window.annzarroExport({json.dumps(pid)}, {json.dumps(fmt)})", timeout=120)
-                assert image_bytes(hook, fmt) == (out / f"{stem}.{fmt}").read_bytes(), f"{pid} {fmt} differs from the hook"
+                hook = hook_images[(pid, fmt)]
+                made = (out / f"{stem}.{fmt}").read_bytes()
+                # the figure is the same bytes, the recipe apart. In a staged run one plot is on the page, so the recipe records the
+                # exported panel as the page resolved it (as the hook records it) and every other panel as the set saved it
+                body_made, recipe_made = split_recipe(made, fmt)
+                body_hook, recipe_hook = split_recipe(image_bytes(hook, fmt), fmt)
+                assert body_made == body_hook, f"{pid} {fmt} differs from the hook"
+                configs_made = recipe_made["panel_set"]["view"]["layout"]["panelConfigs"]
+                configs_hook = recipe_hook["panel_set"]["view"]["layout"]["panelConfigs"]
+                assert configs_made[pid] == configs_hook[pid], f"{pid} {fmt}: the exported panel's entry differs from the hook's"
+                saved = make_set()["view"]["layout"]["panelConfigs"]
+                for other in saved:
+                    if other != pid:
+                        assert configs_made[other] == applied[other], f"{pid} {fmt}: the entry of {other} is not its settings as the set applied them"
+                        assert {k: configs_made[other][k] for k in saved[other]} == saved[other], f"{other}: a saved setting was changed"
+                assert {k: v for k, v in recipe_made.items() if k != "panel_set"} == {k: v for k, v in recipe_hook.items() if k != "panel_set"}
 
 
-def test_a_set_saved_in_the_dataset_is_found_by_name_and_as_the_default(work, tmp_path):
-    base, _ = work
-    store = tmp_path / "bm.zarr"
-    shutil.copytree(FIXTURE, store)
-    ps.save_set(str(store), "Figure 2", make_set("Figure 2"), default=True)
-    named = cli([str(store), "--panel-set", "figure 2", "--out", str(tmp_path / "a")], tmp_path)
+@pytest.mark.parametrize("kind", ["v2", "v3", "h5ad"])
+def test_a_set_saved_in_the_dataset_is_found_by_name_and_as_the_default(kind, tmp_path):
+    from annzarro.tests.core.panel_sets_store import store_copy
+    store = store_copy(kind, tmp_path, "bm")
+    ps.save_set(store, "Figure 2", make_set("Figure 2"), default=True)
+    named = cli([store, "--panel-set", "figure 2", "--out", str(tmp_path / "a")], tmp_path)
     assert named.returncode == 0, named.stderr
     assert sorted(p.name for p in (tmp_path / "a").iterdir()) == ["cell-plot-1_By-cell-type.png", "cell-plot-2.png"]
     assert 'Panel set "Figure 2" from the dataset' in named.stderr
-    default = cli([str(store), "--out", str(tmp_path / "b")], tmp_path)
+    default = cli([store, "--out", str(tmp_path / "b")], tmp_path)         # no --panel-set: the dataset's default set
     assert default.returncode == 0, default.stderr
     assert "the default of the dataset" in default.stderr
     assert (tmp_path / "b" / "cell-plot-2.png").read_bytes() == (tmp_path / "a" / "cell-plot-2.png").read_bytes()

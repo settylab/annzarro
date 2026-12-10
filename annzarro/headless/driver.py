@@ -98,8 +98,12 @@ class Driver:
         self.page = self.browser.new_page()
         self.page.call("Network.enable")
         self.page.call("Network.setExtraHTTPHeaders", {"headers": {"X-AnnZarro-Token": self.token}})
-        if self.init_script:
-            self.page.call("Page.addScriptToEvaluateOnNewDocument", {"source": self.init_script})
+        script = self.init_script or ""
+        forced = os.environ.get("ANNZARRO_EXPORT_PATH", "")       # not documented: the tests switch the paths with it
+        if forced in ("staged", "full"):
+            script += f"window.__azExportPath = {json.dumps(forced)};"
+        if script:
+            self.page.call("Page.addScriptToEvaluateOnNewDocument", {"source": script})
         self.page.call("Emulation.setDeviceMetricsOverride", {"width": VIEWPORT["width"], "height": VIEWPORT["height"],
                                                               "deviceScaleFactor": 1, "mobile": False})
         return self
@@ -178,9 +182,23 @@ class Driver:
                                 + _waiting_text(answer.get("waiting") or []) + ").")
         return answer.get("panels") or {}
 
-    def stage(self, panel_id: str) -> Dict[str, Any]:
-        """Open one plot from the closed list (a staged run): it is then the only plot on the page."""
-        return self._eval(_js("stage", panel_id), 60) or {"status": "error", "message": "no answer"}
+    def size_of(self, panel_id: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """``{width, height, scale}`` the plot is exported at: its own Export settings, with the overrides."""
+        return self._eval(_js("sizeOf", panel_id, overrides or {}), 60) or {}
+
+    def set_window(self, width: int, height: int) -> None:
+        """The window is as large as the plot being staged needs, never smaller than the base one: a plot is then fully inside it."""
+        assert self.page is not None
+        self.page.call("Emulation.setDeviceMetricsOverride", {"width": max(VIEWPORT["width"], int(width) + 100),
+                                                              "height": max(VIEWPORT["height"], int(height) + 300),
+                                                              "deviceScaleFactor": 1, "mobile": False})
+
+    def stage(self, panel_id: str, size: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Open one plot from the closed list (a staged run): it is then the only plot on the page.
+
+        With ``size`` (``width`` and ``height`` in CSS pixels) its first draw is at that size."""
+        args = {"width": size.get("width"), "height": size.get("height")} if size and size.get("width") else {}
+        return self._eval(_js("stage", panel_id, args), 60) or {"status": "error", "message": "no answer"}
 
     def unstage(self, panel_id: str) -> None:
         """Close a staged plot, releasing its graph, and wait until the page is quiet again."""
