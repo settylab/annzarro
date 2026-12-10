@@ -1,0 +1,71 @@
+/**
+ * The levels list of a "Choose levels" pop-over (category-order UX 4.2), as the Count Plot's X input has it, lifted out of that panel's
+ * closure so the Cell-Gene Plot's Groups row can show the same list: a tick list with each level's cells, a search above LONG rows, the
+ * groups that are off in their grouping listed apart under a heading with the way to that grouping, then Tick all, Tick none and
+ * Untick empty groups. The panel owns what a tick does and which rows there are (utils-level rules of the Count Plot's levels.js); this owns the markup.
+ *
+ * `prefix` names the classes (`ccnt` gives `ccnt-levels__list`, `ccnt-level`, `ccnt-level--off`, ...), so a panel keeps its own class names
+ * and its tests and styles stay as they were. `extra` is a slot of rows between the list and the buttons (the Count Plot's "Unticked
+ * levels" radio).
+ */
+
+/**
+ * @param {Object} o
+ * @param {(tag: string, props?: Object, ...kids: any[]) => HTMLElement} o.el - the DOM helper (D.el)
+ * @param {string} o.prefix - the class prefix, without the dash
+ * @param {string} o.label - the list's accessible name
+ * @param {{rows: Object[], total: number, limited: boolean}} o.shown - the rows to draw (visibleLevelRows)
+ * @param {Object[]} o.rows - every row (the tick buttons act on all, and the search shows when the list is long)
+ * @param {boolean} o.searchable - whether the list may be searched (a grouping's list)
+ * @param {number} o.long - more rows than this show the search field
+ * @param {string} o.search - the search text now
+ * @param {(text: string) => void} o.onSearch - the text changed: the panel draws the list again and returns the focus to the field
+ * @param {number} o.empties - how many ticked groups have 0 cells (Untick empty groups is offered when above 0)
+ * @param {{searchPlaceholder: string, showing: Function, offHeading: Function, openGrouping: string, untickEmpty: string, untickEmptyTitle: string}} o.words
+ * @param {(row: Object, on: boolean) => void} o.onTick
+ * @param {() => void} o.onOpenGrouping
+ * @param {{tickAll: () => void, tickNone: () => void, untickEmpty: () => void}} o.actions
+ * @param {HTMLElement[]} [o.extra]
+ * @returns {HTMLElement[]} the search field, the list, the "showing n of m" line, the extra rows and the buttons, in that order
+ */
+export function levelList({ el, prefix, label, shown, rows, searchable, long, search, onSearch, empties, words, onTick, onOpenGrouping, actions, extra = [] }) {
+    const p = (name) => `${prefix}-${name}`;
+    let offHeading = false;
+    const list = el('ul', { class: p('levels__list'), role: 'list', aria: { label } }, shown.rows.flatMap((r) => {
+        const head = [];
+        // the groups turned off in the grouping come last, under a heading with the way to its list
+        if (r.off && !offHeading) {
+            offHeading = true;
+            head.push(el('li', { class: p('levels__off-head'), role: 'presentation' },
+                el('span', { text: words.offHeading(r.offIn) }),
+                el('button', { type: 'button', class: `btn btn-sm btn-link ${p('levels__open')}`, data: { action: 'open-grouping' }, on: { click: () => onOpenGrouping() } }, words.openGrouping)));
+        }
+        const li = el('li', { class: `${p('level')}${r.empty ? ` ${p('level--empty')}` : ''}${r.off ? ` ${p('level--off')}` : ''}`, data: { id: r.id } });
+        const name = el('span', { class: p('level__label'), text: r.label });
+        const n = el('span', { class: p('level__n'), text: r.n === null ? '' : Number(r.n).toLocaleString('en-US') });
+        if (r.tickable) {
+            const box = el('input', { type: 'checkbox', checked: r.ticked, aria: { label: r.label } });
+            box.addEventListener('change', () => onTick(r, box.checked));
+            li.append(el('label', { class: p('level__tick') }, box, name), n);
+        } else {
+            li.append(name, n);
+        }
+        return [...head, li];
+    }));
+    // a long list: a search field and the first rows (UX 4.2); the tick buttons still act on all
+    const isLong = searchable && rows.length > long;
+    const field = isLong ? el('input', { type: 'search', class: `form-control form-control-sm ${p('levels__search')}`, value: search || '',
+        placeholder: words.searchPlaceholder, aria: { label: words.searchPlaceholder }, on: { input: (e) => onSearch(e.target.value) } }) : null;
+    const more = shown.limited ? el('small', { class: `${p('levels__more')} az-pop-help`, role: 'status', text: words.showing(shown.rows.length, shown.total) }) : null;
+    return [
+        ...(field ? [field] : []),
+        list,
+        ...(more ? [more] : []),
+        ...extra,
+        el('div', { class: `${p('levels__actions')} az-pop-buttons` },
+            el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => actions.tickAll() } }, 'Tick all'),
+            el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => actions.tickNone() } }, 'Tick none'),
+            ...(empties ? [el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary ${p('untick-empty')}`, title: words.untickEmptyTitle,
+                on: { click: () => actions.untickEmpty() } }, words.untickEmpty)] : []))
+    ];
+}

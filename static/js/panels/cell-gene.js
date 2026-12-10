@@ -43,6 +43,10 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
+import { plotOrd, shownGroupOrder, withUnticked, levelsNote } from '../utils/plot-levels.js';
+import { createChooseLevels, levelsTag } from './cell-gene/levels-ui.js';
+import { LEVELS_WORDS } from './cell-gene/levels-words.js';
+import { pendingText, barSections, reorder, matrixWaysOf } from './cell-gene/figure-parts.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
@@ -62,14 +66,13 @@ import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
 import { withoutLegacy, parseThresholdText } from '../utils/options-model.js';
-import { geneReads, scalingGrade, matrixWaysOut, boxWaysOut, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
+import { geneReads, scalingGrade, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesShape } from '../utils/box-cells.js';
 import { groupBoxesRequest, groupCellsRequest } from '../utils/box-groups.js';
 import { cellsKind, splitBy } from './cell-gene/box-config.js';
 import { offIndexes } from '../utils/group-shown-codes.js';
 import { createCellGeneOrder } from '../utils/cell-gene-order.js';
 import { isAbort } from '../utils/load-scope.js';
-import { isSmallKey } from '../utils/grouping-order.js';
 import { buildFigure, colourBars } from './cell-gene/draw.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { view3dOptions } from './plot-utilities/option-groups.js';
@@ -181,7 +184,8 @@ actions.register({
         'fewer-genes': { target: (host) => (binding.shownRecord(host) ? panelOfHost(host) : null), run: (panel) => { panel.fewerGenes(); } },
         // the ways out of a matrix over its limit: each one edit of the plot, offered only when it would draw (matrixWaysOut)
         'cgene-way-one-row': { target: (host) => matrixWay(host, 'one_row'), run: (way, host) => { panelOfHost(host).takeMatrixWay(way); } },
-        'cgene-way-remove': { target: (host) => matrixWay(host, 'remove'), run: (way, host) => { panelOfHost(host).takeMatrixWay(way); } }
+        'cgene-way-remove': { target: (host) => matrixWay(host, 'remove'), run: (way, host) => { panelOfHost(host).takeMatrixWay(way); } },
+        'cgene-choose-levels': { target: (host) => panelOfHost(host), run: (panel) => { panel.chooseLevels(); } }
     }
 });
 
@@ -254,6 +258,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _toolbar = null;
         let _sections = null;
         let _addGenes = null;
+        let _levels = null;
         let _checklist = null;
         const _parts = [];
         const _listeners = [];
@@ -365,6 +370,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             clearTimeout(_refit);
             for (const part of _parts.splice(0)) if (part && part.destroy) part.destroy();
             if (_addGenes) _addGenes.destroy();
+            if (_levels) _levels.destroy();
         if (_sections) _sections.destroy();
             if (_scene) _scene.destroy();
             _scene = null;
@@ -450,21 +456,12 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** The grouping of the cell axis, when it is one, or null (an obs column, or none). */
+        /** The grouping's order with this plot's unticked groups (Choose levels) off too: what every drawing and request reads (utils/plot-levels.js). */
+        const plotOrderOf = (id, reply) => plotOrd(groupSources().sources.orderOf(id, reply), reply && reply.groups, _config.cellAxis && _config.cellAxis.unticked);
         /** The grouping's display order of a reply's groups (the reply's index at each position), or null for a column. */
         function groupOrderOf(reply) {
             const ord = groupSources().sources.orderOf(axisId(), reply);
             return ord ? ord.groups : null;
-        }
-
-        /**
-         * The keys of the groups in the order the plot draws them (its clustering or size sort over the grouping's order), the
-         * collected small group left out, and whether that differs from the grouping's own order. Null before a drawing.
-         */
-        function shownGroupOrder(reply, ord) {
-            if (!reply || !ord || !_shown || !_shown.order || !Array.isArray(reply.groups)) return null;
-            const drawn = Array.from(_shown.order.groups).filter((g) => !isSmallKey(reply.groups[g].key));
-            const own = Array.from(ord.groups).filter((g) => !isSmallKey(reply.groups[g].key));
-            return { keys: drawn.map((g) => reply.groups[g].key), differs: drawn.length > 0 && drawn.join() !== own.join() };
         }
 
         function axisGrouping() {
@@ -606,7 +603,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** The keys of the groups turned off, as the grouping's reply gives them (left out of every box the server makes). */
         function offKeysOf(id) {
             const known = knownGroups(id);
-            return known && known.reply ? offIndexes(groupSources().sources.orderOf(id, known.reply)).map((i) => known.reply.groups[i].key) : [];
+            return known && known.reply ? offIndexes(plotOrderOf(id, known.reply)).map((i) => known.reply.groups[i].key) : [];
         }
 
         function groupBoxesOf(plan, id) {
@@ -711,7 +708,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 const reply = snap.state === 'ready' && snap.values ? snap.values.reply : null;
                 if (reply && Array.isArray(reply.groups)) {
                     // a Box or Violin leaves the groups that are off out of every statistic and of the limits' counts (the server does the same)
-                    const off = isDistributionMode(_config.mode) ? offIndexes(groupSources().sources.orderOf(id, reply)).length : 0;
+                    const off = isDistributionMode(_config.mode) ? offIndexes(plotOrderOf(id, reply)).length : 0;
                     return { count: reply.groups.length - off, groupsOf: groupsIdentity(id), reply };
                 }
             }
@@ -872,7 +869,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const { recipe } = normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: axis.key } }] });
             const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, { ...recipe, title: axis.key });
             if (!panel) return;
-            setAxis({ type: GROUP_AXIS, key: panel.getId() });
+            setAxis({ type: GROUP_AXIS, key: panel.getId(), ...(axis.unticked ? { unticked: axis.unticked } : {}) });      // the same ids: the choice carries over
             if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
         }
 
@@ -902,7 +899,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 title: (i, text) => commit(setSectionTitle(_config, i, text), `rename ${sectionName(i)}`),
                 op: ops.op, move: ops.move, split: ops.split, half: ops.half, makeSignature: ops.makeSignature, defaultName: () => `Genes of ${_title}`
             } });
-            _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, on: {
+            _levels = createChooseLevels({ D, model: levelsModel, on: {
+                set: (unticked, label, said) => commit({ ..._config, cellAxis: withUnticked(_config.cellAxis, unticked) }, label, { said }),
+                openGrouping: openGroupingPanel, makeGrouping } });
+            _controls = createControls({ D, model: controlsModel, sections: _sections.element, addGenes: _addGenes.element, levels: _levels, on: {
                 axis: setAxis, newGrouping,
                 mode: (mode) => commit({ ..._config, mode }, VOCABULARY.cellGene.box.undo[mode] || 'change the mode'),
                 boxes: (boxes) => commit(splitBy({ ..._config, boxes }), VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
@@ -927,7 +927,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const alloffText = el('span', { class: 'cgene-alloff__text' });
             const alloff = el('div', { class: 'cgene-alloff', role: 'status', hidden: true }, alloffText, ' ',
                 el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgene-alloff__open',
-                    on: { click: () => { const g = axisGrouping(); if (g) openGroupingPanel(g.getId()); } } }, VOCABULARY.cellGene.openGrouping));
+                    on: { click: () => { const g = axisGrouping(); if (_shown && _shown.allOff && _shown.allOff.plot) setTimeout(() => _levels.open(), 0); else if (g) openGroupingPanel(g.getId()); } } }, VOCABULARY.cellGene.openGrouping));
             const plot = el('div', { class: 'cgene-plot', role: 'img', aria: { label: _title } });
             plot.__azPanelId = _id;
             plot.__azCellGene = true;
@@ -1079,7 +1079,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                     if (!g) return null;
                     const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
                     const ord = reply ? groupSources().sources.orderOf(axisId(), reply) : null;
-                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null, shown: shownGroupOrder(reply, ord) };
+                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null, shown: shownGroupOrder(reply, ord, _shown && _shown.order) };
                 },
                 // "Use this order in the grouping": the order drawn becomes the grouping's list, one step of the grouping
                 groupsColumn: () => (_config.cellAxis && _config.cellAxis.type === 'obs' ? _config.cellAxis.key : null),
@@ -1087,7 +1087,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 pushOrder: () => {
                     const g = axisGrouping();
                     const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
-                    const shown = reply ? shownGroupOrder(reply, groupSources().sources.orderOf(axisId(), reply)) : null;
+                    const shown = reply ? shownGroupOrder(reply, plotOrderOf(axisId(), reply), _shown && _shown.order) : null;
                     if (!g || !shown || !shown.differs || typeof g.setOrderFromPlot !== 'function') return null;
                     const pushed = g.setOrderFromPlot(shown.keys, _title);
                     // every place of the grouping is in use: nothing was written, and the sentence says what frees one
@@ -1172,6 +1172,18 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (panel && axis.label && axis.label !== panel.getTitle()) axis.label = panel.getTitle();
         }
 
+        /** What Choose levels reads of the Groups row: the groups of the reply, the grouping's order and names, and what this plot leaves out. */
+        function levelsModel() {
+            const axis = _config.cellAxis;
+            const known = axis ? knownGroups(axisId()) : null;
+            const reply = known ? known.reply : null;
+            const g = axisGrouping();
+            const sources = groupSources().sources;
+            return { name: g ? titleOfPanel(g.getId()) : (axis ? axis.key : ''), reply, ord: reply ? sources.orderOf(axisId(), reply) : null, names: reply ? sources.namesOf(axisId(), reply) : null,
+                grouping: g ? { id: g.getId(), title: titleOfPanel(g.getId()), status: reply ? (sources.orderOf(axisId(), reply) || {}).status || null : null } : null,
+                column: axis && axis.type === 'obs' ? axis.key : null, unticked: axis ? axis.unticked : undefined };
+        }
+
         function controlsModel() {
             syncAxisLabel();
             const open = new Set(PanelManager.getActivePanels().map((p) => p.getId()));
@@ -1234,17 +1246,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          * The ways out of a matrix over `matrix_values` that would draw (cell-gene-model.js matrixWaysOut), each with its
          * section's title for the button. Empty unless the plot is refused for the size of its matrix.
          */
-        function matrixWays() {
-            const t = _gate.tooLarge;
-            if (!t || (t.reason && t.reason !== 'box_values') || !_plan) return [];
-            const sections = _plan.shape.map((s, i) => ({ ...s, oneRow: _plan.entries[i].section.rows === 'set' }));
-            if (t.reason === 'box_values') {
-                return boxWaysOut({ groups: t.groups, sections, arrangement: _config.boxes || DEFAULT_BOXES, scaling: _config.scale || 'none' })
-                    .map((w) => ({ ...w, title: _plan.entries[w.section].title }));
-            }
-            return matrixWaysOut({ groups: t.groups, sections, features: _plan.featureCount })
-                .map((w) => ({ ...w, title: _plan.entries[w.section].title }));
-        }
+        const matrixWays = () => matrixWaysOf(_gate.tooLarge, _plan, _config);
 
         /** A way out of the matrix limit: one undoable step (the section as one row, or removed). */
         function takeMatrixWay(way) {
@@ -1292,7 +1294,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // a group turned off or on changes the groups the boxes of a Box or Violin are made of: the server's request names them (A7b)
             if (isDistributionMode(_config.mode)) {
                 const known = knownGroups(axisId());
-                const sig = known && known.reply ? JSON.stringify(offIndexes(groupSources().sources.orderOf(axisId(), known.reply))) : null;
+                const sig = known && known.reply ? JSON.stringify(offIndexes(plotOrderOf(axisId(), known.reply))) : null;
                 if (_offSaid !== null && sig !== null && sig !== _offSaid) { _offSaid = sig; regate(); paint(); redraw(); return; }
                 if (sig !== null) _offSaid = sig;
             }
@@ -1325,7 +1327,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 && groupSources().sources.coloursOf(axisId(), snap.values.reply).factors !== _shown.colours) { redraw(); return; }
             // the grouping's order changed (a move, a sort): the rows and strips are ordered again, nothing asked of the server
             if (snap.state === 'ready' && snap.values && snap.values.reply && _shown && _shown.inputs[6] !== undefined
-                && groupSources().sources.orderOf(axisId(), snap.values.reply) !== _shown.inputs[6]) { redraw(); return; }
+                && plotOrderOf(axisId(), snap.values.reply) !== _shown.inputs[6]) { redraw(); return; }
             // a section added while the others are drawn: its placeholder rows, once per plan, not per progress frame (CXG-18)
             if (snap.state === 'updating' && snap.values && _plan && _pending.now !== _plan && _planOf.has(snap.values) && _planOf.get(snap.values) !== _plan) {
                 redraw();
@@ -1347,7 +1349,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-nosize', noSize ? { text: STATES.tags.noSize, title: noSize, severity: 'warning', pop: { text: noSize } } : null);
             _dom.hint.hidden = !(_shown && _shown.oneCell && _config.mode === 'dots');
             _dom.alloff.hidden = !(_shown && _shown.allOff);
-            if (_shown && _shown.allOff) _dom.alloffText.textContent = VOCABULARY.cellGene.allOff(_shown.allOff.title);
+            if (_shown && _shown.allOff) {
+                const plotOff = !!_shown.allOff.plot;      // every group is unticked in this plot, not turned off in the grouping
+                _dom.alloffText.textContent = plotOff ? LEVELS_WORDS.none : VOCABULARY.cellGene.allOff(_shown.allOff.title);
+                _dom.alloff.querySelector('button').textContent = plotOff ? LEVELS_WORDS.choose : VOCABULARY.cellGene.openGrouping;
+            }
             _dom.area.classList.toggle('cgene-area--empty', _state === 'empty');
             const step = _undo.peek();
             _dom.undoBtn.disabled = !step;
@@ -1418,7 +1424,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // the colors of the groups are an input: a color changed in the grouping draws the strips again, asking nothing
             // and so is their order: a move in the grouping redraws the rows with no request
             const inputs = [values, shownPlan, _config, _kinds, currentTheme(), groupSources().sources.coloursOf(axisId(), values.reply).factors,
-                groupSources().sources.orderOf(axisId(), values.reply)];
+                plotOrderOf(axisId(), values.reply)];
             if (_shown && _shown.inputs.every((x, i) => x === inputs[i])) { paint(); return; }
             let figure;
             let order;
@@ -1471,13 +1477,14 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const vsRecipe = shownRecipe() || {};
             const vsGroup = axisGrouping();
             // the groups that are on (the plot's own width, utils/drawn-groups.js): a group that is off is in no rest
-            const vsOrd = groupSources().sources.orderOf(axisId(), values.reply);
+            const vsOrd = plotOrderOf(axisId(), values.reply);
             const vsMap = drawnGroups(vsOrd, values.reply.groups);
             _vsRest = vsRestNotes({ stats: [_config.color.stat, _config.height ? _config.height.stat : null], groups: drawn,
                 names: narrowGroups(groupSources().sources.namesOf(axisId(), values.reply), vsMap),
                 off: vsMap && vsOrd ? { groups: vsOrd.status.offGroups, cells: vsOrd.status.offCells } : null,
                 threshold: effectiveSmall(vsRecipe).threshold, factors: (vsRecipe.partitionings || []).length,
                 title: vsGroup ? vsGroup.getTitle() : ((vsRecipe.partitionings || [])[0] || { source: {} }).source.key || '' });
+            setStatusTag(_dom.plot, 'cgene-levels', levelsTag(levelsNote(vsOrd)));
             setStatusTag(_dom.plot, 'cgene-fewcells', _vsRest.few);
             setStatusTag(_dom.plot, 'cgene-norest', _vsRest.noRest);
             // what a narrow width gave up so the matrix stays readable (draw.js fitMatrix)
@@ -1529,7 +1536,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (snap.state !== 'ready' && _shown) { paint(); return; }
             // the groups' colours and order are inputs of the server's boxes (a colour or a move in the grouping draws them again, asking nothing)
             const inputs = [values, plan, _config, _kinds, currentTheme(),
-                ...(server || byGroup ? [groupSources().sources.coloursOf(axisId(), values.reply).groups, groupSources().sources.orderOf(axisId(), values.reply), groupSources().sources.namesOf(axisId(), values.reply)] : [])];
+                ...(server || byGroup ? [groupSources().sources.coloursOf(axisId(), values.reply).groups, plotOrderOf(axisId(), values.reply), groupSources().sources.namesOf(axisId(), values.reply)] : [])];
             if (_shown && _shown.inputs.length === inputs.length && _shown.inputs.every((x, i) => x === inputs[i])) { paint(); return; }
             let made;
             try {
@@ -1541,7 +1548,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (token !== _drawToken || !_dom || !window.Plotly) return;
             const { figure, model } = made;
             try {
-                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf(figure, values.reply.n_shown || 0), 'cells');
+                await drawPlot(_dom.plot, figure.data, _zoom.forLayout(figure.layout, figure.zoomKey), figure.config, coverageOf(figure, values.reply.n_shown || 0, plotOrderOf(axisId(), values.reply)), 'cells');
                 _zoom.attach(_dom.plot);
             } catch (error) {
                 console.error(`Cell-Gene Plot ${_id}: the drawing failed`, error);
@@ -1627,9 +1634,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             const reply = values.reply;
             // the groups that are turned off do not exist for this plot (group-off-rev3-082.md 3): the reply is narrowed once,
             // here, and everything below (the matrix, its scales, the order, the strips) is of the groups that are on
-            const ord = groupSources().sources.orderOf(axisId(), reply);
+            const ord = plotOrderOf(axisId(), reply);
             const map = drawnGroups(ord, reply.groups);
-            if (map && map.count === 0) return { allOff: { title: titleOfPanel(axisGrouping() ? axisGrouping().getId() : '') } };
+            if (map && map.count === 0) return { allOff: { title: titleOfPanel(axisGrouping() ? axisGrouping().getId() : ''), plot: !!(levelsNote(ord) && levelsNote(ord).none) } };
             const groups = narrowGroups(reply.groups || [], map);
             const byKey = new Map(asked.features.map((f, i) => [f.key, values.features[i]]));
             const momentsOf = (key) => {
@@ -1722,41 +1729,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return { figure: { ...figure, rows: rows.length, groups: model.groups.length, missing }, order, model, colours, drawn: groups };
         }
 
-        /** "Reading 12 genes": what the placeholder rows of a plan say (CXG-18), from the genes of their sections. */
-        function pendingText(plan, pending) {
-            const genes = new Set();
-            plan.rows.forEach((row, r) => { if (pending[r]) for (const g of plan.entries[row.entry ?? row.section].genes) genes.add(g); });
-            return STATES.reading(STATES.genes(genes.size), 0, 0);
-        }
-
         /** The color bar's settings: the quantity, its scaling, and Plot Options' Min, Max, Center and title (draw.js colourBars). */
         function colourSettings(color) {
             return { id: color.id, stat: color.stat, layer: color.layer, detectAbove: color.detectAbove, scaling: color.scaling,
                 ...barSettings(_config) };
-        }
-
-        /** The rows as colourBars reads them: a one-row section with a quantity of its own apart, every other row together. */
-        function barSections(rows) {
-            const out = [];
-            let genes = null;
-            rows.forEach((row, r) => {
-                if (row.own && row.own.color) {
-                    out.push({ title: row.section.title, rows: [r], own: row.own.color });
-                } else {
-                    if (!genes) { genes = { title: '', rows: [] }; out.push(genes); }
-                    genes.rows.push(r);
-                }
-            });
-            return out;
-        }
-
-        function reorder(arr, rows, groups, G) {
-            const out = new arr.constructor(arr.length);
-            for (let k = 0; k < rows.length; k++) {
-                const from = rows[k] * G;
-                for (let j = 0; j < G; j++) out[k * G + j] = arr[from + groups[j]];
-            }
-            return out;
         }
 
         // ---------------------------------------------------------------- events from the page
@@ -1827,6 +1803,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             plotFacts,
             fewerGenes,
             matrixWays,
+            chooseLevels: () => { if (_levels) setTimeout(() => _levels.open(), 0); },      // after the click that asked has finished: the pop-over's click-away would take it for a click outside
             takeMatrixWay,
             redraw,
             snapshotChanged,

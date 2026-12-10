@@ -8,16 +8,22 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
 import { BEESWARM_MAX_POINTS } from '../../utils/swarm-layout.js';
 import { CROWDED_PER_SLOT, NARROW_PER_SLOT } from './cell-boxes.js';
+import { levelsNote } from '../../utils/plot-levels.js';
+import { LEVELS_WORDS } from './levels-words.js';
 
 /**
  * What the plot shows of the cells (utils/coverage.js): all of them, or a sample a swarm draws (the Sampled gap, with the counts).
  * @param {{sampled?: {drawn: number, held: number, most: number}|null}} figure
  * @param {number} shown - the cells shown
+ * @param {?Object} [ord] - the plot's order (utils/plot-levels.js plotOrd): the cells of its unticked groups are a gap
  */
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
-export function coverageOf(figure, shown) {
+export function coverageOf(figure, shown, ord = null) {
     const s = figure.sampled;
-    return s ? Coverage.partial(s.drawn, s.held, GAP.SAMPLED, SWARM_WORDS.sampled(s), { unit: 'cells' }) : Coverage.complete(shown, 'cells');
+    if (s) return Coverage.partial(s.drawn, s.held, GAP.SAMPLED, SWARM_WORDS.sampled(s), { unit: 'cells' });
+    // the cells of the groups this plot leaves out are a gap of their own, beside the groups the grouping turned off
+    const left = levelsNote(ord);
+    return left ? Coverage.partial(Math.max(0, shown - left.cells), shown, GAP.FILTERED, LEVELS_WORDS.coverage(left), { unit: 'cells' }) : Coverage.complete(shown, 'cells');
 }
 
 /**

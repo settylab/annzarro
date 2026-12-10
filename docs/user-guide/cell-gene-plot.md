@@ -39,6 +39,7 @@ below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Values ▾**, 
 Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
 
 - **Groups** is a source: **obs** with a categorical column, or **grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Sort groups by size** orders them.
+- **Choose levels ▾**, after the two Groups selects, picks which groups this plot draws ({ref}`cell-gene-levels`).
 - **Mode** is a drop-down with **Dots**, **Heatmap**, **Box**, **Violin** and **Swarm**. A heatmap has no **Size**; Box, Violin and Swarm have none either, and call **Color** **Value** ({ref}`cell-gene-box`).
 - **Color** and **Size** each read their own statistic from their own layer, and each is a layer select followed by one
   button that carries the statistic's symbol: `Color [logged ▾] [x̄]` and `Size [counts ▾] [c⁺]`. A common dot plot is
@@ -138,6 +139,31 @@ names its statistic, threshold and layer ("Fraction of cells (> 0) · logged_cou
 layout as it is. A change applies at once and is one step of **Undo**. A pop-over closes with its button, its **×**,
 Escape (from anywhere on the page) or a click outside it; Escape and **×** return the focus to the button. One
 pop-over is open at a time.
+
+(cell-gene-levels)=
+### Choose levels
+
+**Choose levels ▾** opens a list of the groups of the Groups row, each with its cells, ticked. Untick a group and **this plot** leaves it
+out: its column (or row) is gone, and its cells are in nothing the plot computes across groups, so **Mean difference vs. rest**, the
+z-scores and 0 to 1 per gene across groups, the clustering and the swarm's budget of points are those of the groups that are ticked. A
+Swarm of three groups is readable where one of forty is not, and with fewer groups each swarm draws more of its cells. **Tick all**, **Tick
+none** and **Untick empty groups** change many at once; a long list (over 200 groups) has a search. Each tick is one step of **Undo**, and
+the status line says "T cells left out of this plot." or "T cells drawn."
+
+- This is the plot's own choice. The eye of a grouping ({ref}`grouping-off`) turns a group off in every plot that uses the grouping; such a
+  group is listed apart, under "Turned off in …", with **Open grouping**, and cannot be ticked here.
+- A group the grouping gains later is **ticked**, so it is drawn. **Tick none** unticks the groups there are now, so a group added
+  afterwards is then the only one drawn.
+- A plot with unticked groups says so in a tag: "5 of 12 groups drawn. 7 are unticked in this plot (38,112 cells)." The cells of those
+  groups are a gap in the plot's coverage, apart from the groups the grouping turned off. With every group unticked the plot says "No group
+  is ticked in this plot." and **Choose levels** is the way out.
+- **Names and order** in the same pop-over holds **Edit names and order…**, which opens the grouping (for a column, it makes a grouping of
+  the column and keeps the choice); it is in **Cluster ▾** as well.
+- Groups that a change of the grouping left behind (merged away, gone) stay in the stored choice and apply again if they return; the
+  pop-over says "4 unticked groups are not in this grouping now" and **Forget them** removes them. Changing **Groups** to another column
+  or grouping drops the choice.
+- Stored as `cellAxis.unticked`, the groups the plot leaves out; a link from before has none and draws every group. A 0.9.0 build draws
+  every group of a link that has it. The Count Plot's **Choose levels** stores the groups it keeps instead.
 
 (cell-gene-sections)=
 ## Sections
@@ -272,7 +298,7 @@ server for nothing. Both are drawn in 2D (the **3D** button is off in them, and 
 
 In both single-cell entries the server computes every box from all the cells of the group, exactly and with no sampling, and one reply serves both orientations and Box, Violin and Swarm, so switching between them asks nothing. No statistic applies: each cell's own value is drawn, so the statistic of **Value** is greyed ("No statistic: each cell's own value is drawn.") while its layer stays selectable, and so are **Scale**'s 0 to 1 per group and **Cluster**. **Scale** (None, 0 to 1 per gene, z-score per gene) costs no request: a gene's mean, spread and range over all its cells are pooled exactly from its groups. **Points: All values** is greyed; the outliers the server keeps are drawn, and a Swarm draws the cells themselves. The request asks first, or is refused with **Try anyway**, by its estimated seconds as every other plot does; more than 2,000 boxes (genes × groups that are on, `box_count`) is refused with ways out: show a section as one row, remove a section, or turn groups off. More than a dozen boxes in one tick say so (**Many genes per group**, **Many groups per gene**) and name the other entry as the usual fix. A link made in 0.9.1 that uses these entries opens in an older version as Gene, over groups. An older version also draws a reference line that a 0.9.1 link has switched off, because it does not know the tick box.
 
-**Swarm** draws every value as a point, with a line at each swarm's median, for a few to a few thousand values you want to see one by one. In Gene, over groups a point is a group (in the group's colour) and in Group, over genes a gene; in the two single-cell entries a point is a cell. **Plot Options ▸ Swarms** has **Layout**, **Point size**, **Point opacity** and **Median line**. **Auto** draws a beeswarm, the points kept clear of each other, wherever the swarm holds at most the beeswarm limit of points and fits its slot at the point size, and otherwise draws jitter shaped by the density, so it reads as a point violin; the same values always give the same picture. A swarm drawn as jitter says why on its median's hover, and the **Jittered** tag counts them ("Too many cells for a swarm" or "Too crowded for a swarm": make the plot wider or the points smaller). **Jitter** draws every swarm as jitter and says nothing. A swarm of single cells draws a seeded random sample, at most 100,000 points in all shared by the swarms (smaller groups whole; drawing that many took 312 ms in software rendering, the pessimistic case, so a computer with a graphics card is quicker), and the **Sampled** notice says how many; the median lines, boxes and violins always use every cell. Hovering a point names the cell. Above the matrix limit the values are not loaded, so Swarm is not drawn there ("Swarm not drawn") and Box and Violin are. The CSV of a plot of single cells gains a `group` column and, for a swarm, `points drawn`.
+**Swarm** draws every value as a point (the 100,000 points of a plot are shared by the groups that are ticked: {ref}`cell-gene-levels`), with a line at each swarm's median, for a few to a few thousand values you want to see one by one. In Gene, over groups a point is a group (in the group's colour) and in Group, over genes a gene; in the two single-cell entries a point is a cell. **Plot Options ▸ Swarms** has **Layout**, **Point size**, **Point opacity** and **Median line**. **Auto** draws a beeswarm, the points kept clear of each other, wherever the swarm holds at most the beeswarm limit of points and fits its slot at the point size, and otherwise draws jitter shaped by the density, so it reads as a point violin; the same values always give the same picture. A swarm drawn as jitter says why on its median's hover, and the **Jittered** tag counts them ("Too many cells for a swarm" or "Too crowded for a swarm": make the plot wider or the points smaller). **Jitter** draws every swarm as jitter and says nothing. A swarm of single cells draws a seeded random sample, at most 100,000 points in all shared by the swarms (smaller groups whole; drawing that many took 312 ms in software rendering, the pessimistic case, so a computer with a graphics card is quicker), and the **Sampled** notice says how many; the median lines, boxes and violins always use every cell. Hovering a point names the cell. Above the matrix limit the values are not loaded, so Swarm is not drawn there ("Swarm not drawn") and Box and Violin are. The CSV of a plot of single cells gains a `group` column and, for a swarm, `points drawn`.
 
 **Past the matrix limit** (`matrix_values`, 400,000 values of groups × rows by default) Dots and Heatmap refuse the plot as too large, but Box and Violin draw it: the server computes each box from the groups' moments, one gene at a time, and sends only the boxes. The numbers are the ones the browser makes below the limit (the tier never changes them). In that tier a change of the statistic, the layer or **Scale** reads again (one request), **Cluster** is greyed ("Clustering needs the values per group."), and **Points: All values** is greyed ("The values are not loaded; outliers are drawn."). A box per gene is still bounded by the groups and by `genes_per_section`; a box per group holds as many genes as its section has, and is bounded by `box_values` (16,000,000 values of groups × rows) instead, as is the **0 to 1 per group** scale: over it the plot says "Each group's box would hold N values in all; the limit is L." with the ways out to show a section as one row or to remove one.
 
