@@ -184,10 +184,13 @@ const INFO = { kind: 'categorical', levels: ['c:B cell', 'c:T cell', 'c:NK cell'
 test('a categorical card: tick, tick all and none, sort by cells, rename, the rest (SHR-2, SHR-10, GRP-8)', () => {
     const p = { source: { type: 'obs', key: 'cell_type' } };
     const off = tickLevel(p, INFO, 'c:T cell', false);
-    assert.deepEqual(off.levels, ['c:B cell', 'c:NK cell'], 'unticking keeps a chosen list, @na is no choice');
-    assert.deepEqual(tickLevel(off, INFO, 'c:T cell', true).levels, ['c:B cell', 'c:NK cell', 'c:T cell'], 'a ticked level goes last');
-    assert.equal(tickAll(off).levels, undefined, 'all ticked is the default: nothing stored');
-    assert.deepEqual(tickNone(p, INFO).levels, []);
+    assert.deepEqual(off.unticked, ['c:T cell'], 'unticking is remembered as unticked: a level new to the data starts ticked (Amendment 3c)');
+    assert.equal(off.levels, undefined, 'no kept list is written; @na is no choice');
+    const back = tickLevel(off, INFO, 'c:T cell', true);
+    assert.deepEqual([back.unticked, back.ticked], [undefined, ['c:T cell']], 're-ticking is remembered as ticked, out of the unticked set');
+    const all = tickAll(off, INFO);
+    assert.deepEqual([all.unticked, all.ticked], [undefined, ['c:B cell', 'c:T cell', 'c:NK cell']], 'Tick all remembers every category present as ticked');
+    assert.deepEqual([tickNone(p, INFO).unticked, tickNone(p, INFO).ticked], [['c:B cell', 'c:T cell', 'c:NK cell'], undefined]);
     const sorted = sortByCells({ source: p.source, levels: ['c:NK cell', 'c:B cell'] }, INFO);
     assert.deepEqual(sorted.levels, ['c:B cell', 'c:NK cell']);
     assert.deepEqual(sortByCells(p, INFO).levels, ['c:B cell', 'c:T cell', 'c:NK cell']);

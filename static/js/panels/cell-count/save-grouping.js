@@ -144,7 +144,7 @@ export function groupingFromInput(config, field, { title, isCategorical, groupTy
     if (!p || !p.source || p.binning || !isCategorical(p.source)) return null;
     const palette = config.color && typeof config.color.palette === 'string' && config.color.palette ? config.color.palette : '';
     const part = { source: p.source };
-    for (const f of ['levels', 'rest', 'labels']) if (p[f] !== undefined) part[f] = p[f];
+    for (const f of ['levels', 'unticked', 'ticked', 'fixed', 'rest', 'labels']) if (p[f] !== undefined) part[f] = p[f];
     if (palette) part.colors = { palette };
     else if (p.colors) part.colors = p.colors;
     const { recipe } = normalizeGrouping({ partitionings: [part] });

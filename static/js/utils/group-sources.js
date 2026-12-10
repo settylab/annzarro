@@ -35,6 +35,7 @@ import { VOCABULARY } from './vocabulary.js';
 import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, serverRequest, MAX_NESTING } from './cell-grouping.js';
 import { groupNeed } from './group-store.js';
 import { boxesOverGroups } from './box-groups.js';
+import { factorBody } from './factor-levels.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
 import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
@@ -484,8 +485,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         return out;
     }
 
-    const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels || null, rest: p.rest || 'other', binning: p.binning || null });
-
+    
     /** The fields of a factor that name and colour a reply and never compute it: a change of one is no request. */
     const SHOWN = ['labels', 'colors', 'order'];
 
