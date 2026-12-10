@@ -587,7 +587,7 @@ def test_repair_refuses_while_another_program_has_the_file_open(path):
 
 
 def test_anndata_reads_what_we_wrote_and_what_repair_left(tmp_path):
-    anndata = pytest.importorskip("anndata")
+    import anndata          # pinned in constraints/test-toolchain.txt and the test extra: a missing anndata fails, it does not skip
     import numpy as np
     path = str(tmp_path / "ad.h5ad")
     adata = anndata.AnnData(np.zeros((3, 2), dtype="float32"))

@@ -10,3 +10,8 @@ pytest-xdist==3.8.0
 execnet==2.1.2
 pytest-cov==7.1.0
 playwright==1.64.0
+# anndata: the real round-trip tests (a store written by AnnZarro must open in anndata, and the reverse) need it; it is NOT a runtime
+# dependency of AnnZarro (the `test` extra in pyproject.toml carries it). 0.13 needs Python 3.12 and zarr 3.1; 0.12.19 is the last that runs on
+# Python 3.11 and on zarr 2 (it keeps pandas below 3, so the Python 3.11 jobs resolve pandas 2.3 instead of 3).
+anndata==0.13.5; python_version >= "3.12"
+anndata==0.12.19; python_version < "3.12"

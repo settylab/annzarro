@@ -695,22 +695,16 @@ def _anndata_store(anndata, kind, path):
 
 
 def _write(anndata, adata, path, fmt):
-    if hasattr(anndata.settings, "zarr_write_format"):      # anndata 0.11 and later write the format asked for
-        with anndata.settings.override(zarr_write_format=fmt):
-            adata.write_zarr(path)
-    elif fmt == 2:
+    with anndata.settings.override(zarr_write_format=fmt):      # anndata 0.12 and later write the format asked for
         adata.write_zarr(path)
-    else:
-        raise ValueError("this anndata writes zarr format 2 only")
 
 
 def test_anndata_can_read_what_we_wrote_and_we_can_overwrite_what_anndata_wrote(kind, tmp_path):
-    anndata = pytest.importorskip("anndata")
+    import anndata          # pinned in constraints/test-toolchain.txt and the test extra: a missing anndata fails here, it does not skip
+    if int(kind[1]) == 3 and not zarr_compat.ZARR_V3:
+        pytest.skip("zarr 2 cannot write zarr format 3, so neither can anndata on it")
     path = str(tmp_path / "ad.zarr")
-    try:
-        adata = _anndata_store(anndata, kind, path)
-    except (AttributeError, TypeError, ValueError) as exc:
-        pytest.skip(f"this anndata cannot write zarr format {kind[1]}: {exc}")
+    adata = _anndata_store(anndata, kind, path)
     assert zarr_compat.store_format(path) == int(kind[1])
     ps.save_set(path, "Mine", sample_set("Mine"), default=True)
     sets = anndata.read_zarr(path).uns["annzarro"]["panel_sets"]
