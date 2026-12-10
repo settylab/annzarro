@@ -4,6 +4,7 @@
 import { fontsReady } from './utils/fonts.js';
 import { notifySettle } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser } from './app/headless.js';
+import { recipeView } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
@@ -2173,6 +2174,7 @@ const App = (function() {
             view.store = { ...view.store };
             delete view.store.abs;
         }
+        recipeView(view, tile ? tile.dataset.tileId : null, gd && gd.__azExportStyle);       // the saved view, the same from every window (utils/recipe-view.js)
         const store = view.store || null;
         const panelSet = { name: 'figure', dataset: store ? store.path : DataManager.getCurrentDataset(), view };
         return {

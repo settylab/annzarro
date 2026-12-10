@@ -988,7 +988,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const own = { ...settings };
       const area = plotArea(copy, own, plotContainer);    // the copy has no extents of its own: the graph's
       applyAutoPointStyle(own, autoPointCount(copy, settings, keepsOwnMarker, plotContainer), pointStyleBase(), area);
-      await restyleMarkers(copy, own);
+      plotContainer.__azExportStyle = { pointSize: own.pointSize, pointOpacity: own.pointOpacity }; await restyleMarkers(copy, own);     // the recipe carries what this figure holds
     };
     showPointStyle(id, settings);
     showColorSortControl(id, settings);
@@ -2857,7 +2857,7 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   if (settings) {
     // Apply margin settings if defined
     if (settings.margins) {
-      layout.margin = settings.margins;
+      layout.margin = { ...settings.margins };      // a copy: Plotly writes the legend columns' margin into the layout's, and that is not the saved view
     }
 
     // Apply background color settings
