@@ -166,7 +166,9 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     presetTitle: (p) => PRESET_TITLES[p](hasSessionStyle(kind)),
     // the image is made of the settings as they are (exportOptions), at the size and scale set in Export
     exportImage: (format, _style, how) => exportPlot(plotContainer, format, settings, how),
-    copyImage: () => copyPlotToClipboard(plotContainer, settings),
+    // Copy is made at the size on screen, Copy at export size at Width x Height: the size comes as `over` (export-size.js)
+    copyImage: (over) => copyPlotToClipboard(plotContainer, over ? { ...settings, exportWidth: over.exportWidth, exportHeight: over.exportHeight } : settings),
+    plot: () => plotContainer,
     exportGuard: () => exportGuard(plotContainer, settings),
     // Apply to the other plots of the kind and the session default are this panel's own (session-style.js keeps what is a look)
     others: { count: () => otherPlots(id).length, run: () => applyLookToOthers(id, settings) },
@@ -1250,7 +1252,8 @@ registerCameraExport(async (gd, opts) => {
  */
 export async function copyPlotToClipboard(plotContainer, settings) {
     if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
-    // Copy honours Export's size, Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); it is a PNG, which has alpha
+    // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); its size is the one in `settings`: the panel's options
+    // pass the size on screen for Copy (Ctrl/Cmd+C; operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
     const opts = exportOptions(settings);
     const panelId = getPanelId(plotContainer);
     const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
