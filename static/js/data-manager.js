@@ -6,6 +6,7 @@ import { Config } from './config.js';
 import { subsetParam } from './utils/subset.js';
 import { columnsParam } from './utils/column-param.js';
 import { notify } from './utils/notify.js';
+import { noteDuplicates } from './utils/duplicate-names.js';
 import { plotlyTexts } from './utils/escape-html.js';
 import { csrfFetch } from './utils/csrf.js';
 import { sleep } from './utils/load-scope.js';
@@ -1397,7 +1398,7 @@ const DataManager = (function() {
             if (stay !== 'none') {
                 return _remoteNames(datasetPath, expected, { canLoadAll: stay === 'huge' });
             }
-            return await _downloadCellNames(datasetPath, signal, false, next);
+            return await noteDuplicates(datasetPath, _downloadCellNames(datasetPath, signal, false, next), notify);
         } catch (error) {
             // Only log non-abort errors
             if (!error || error.name !== 'AbortError') {
