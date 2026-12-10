@@ -35,7 +35,7 @@ const WHY = Object.freeze({ count: 'jittered: too many cells', fit: 'jittered: d
  * @param {object} p
  * @returns {{data: object[], jittered: {count: number, fit: number, swarms: number}, swarmOf: Array<{beeswarm: boolean, reason: string|null}>}}
  */
-export function swarmTraces({ items, pos, widths, options, theme, swap, pixels, extent, right, hovers, own, maxPoints }) {
+export function swarmTraces({ items, pos, widths, options, theme, swap, log, pixels, extent, right, hovers, own, maxPoints }) {
     const size = Number.isFinite(options.pointSize) ? options.pointSize : DEFAULT_SIZE;
     const opacity = Number.isFinite(options.pointOpacity) ? options.pointOpacity : DEFAULT_OPACITY;
     const layout = options.swarm === 'jitter' ? 'jitter' : 'auto';
@@ -45,9 +45,11 @@ export function swarmTraces({ items, pos, widths, options, theme, swap, pixels, 
     const categoryPx = Math.max(60, (swap ? px.height : px.width * right) - AXIS_PX);
     let lo = Infinity;
     let hi = -Infinity;
+    // on a log axis the points are laid out in log space (the axis is drawn in it), so a swarm is as tight at 1 as at 1,000
+    const along0 = log ? Math.log10 : (v) => v;
     for (const item of items) {
         const r = item.record;
-        if (r && r.n > 0) { lo = Math.min(lo, r.min); hi = Math.max(hi, r.max); }
+        if (r && r.n > 0) { lo = Math.min(lo, along0(r.min)); hi = Math.max(hi, along0(r.max)); }
     }
     const span = hi > lo ? hi - lo : 1;
     const dValue = (size * span) / valuePx;
@@ -62,8 +64,10 @@ export function swarmTraces({ items, pos, widths, options, theme, swap, pixels, 
         const values = item.values;
         if (!values || !values.length) { swarmOf.push({ beeswarm: false, reason: null }); return; }
         const r = item.record;
-        const density = r && r.n > 0 && r.min < r.max && r.hist ? densityOf(r.hist, r.min, r.max, r.n, r.sd, 64) : null;
-        const laid = swarmOffsets(values, { dValue, dSlot, halfWidth: widths[i] / 2, layout, density, ...(maxPoints ? { maxPoints } : {}) });
+        const linear = r && r.n > 0 && r.min < r.max && r.hist ? densityOf(r.hist, r.min, r.max, r.n, r.sd, 64) : null;
+        // the density's shape in the space the points are laid out in: on a log axis, in log values (a change of variables: f(x) * x)
+        const density = linear && log ? { x: linear.x.map(along0), y: linear.y.map((y, k) => y * linear.x[k]) } : linear;
+        const laid = swarmOffsets(log ? values.map(along0) : values, { dValue, dSlot, halfWidth: widths[i] / 2, layout, density, ...(maxPoints ? { maxPoints } : {}) });
         swarmOf.push({ beeswarm: laid.beeswarm, reason: laid.reason });
         if (laid.reason) { jittered[laid.reason]++; jittered.swarms++; }
         const base = item.colour || own;

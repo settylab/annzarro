@@ -20,7 +20,7 @@
  *   valueRange?: { min?, max? } the value axis's range (Values ▾ Min and Max; absent ends are the data's)
  *   refLine?: number a dashed line across the plot at this value of the value axis (Values ▾); printMedians?: boolean the median of each box as text
  *   (Values ▾); box.mean (Plot Options ▸ Boxes): a marker at each box's mean
- *   valueScale?: 'log' a logarithmic value axis (a Box only, and only when every value is above 0: `lowestOf(items)`); anything else is linear
+ *   valueScale?: 'log' a logarithmic value axis (a Box or a Swarm only, and only when every value is above 0: `lowestOf(items)`); anything else is linear
  *   legendLayout?, pixels?: {width, height}, gap?: number }
  * ```
  * `colour` is the box's own color (Group, over genes: its group's); without one the box takes `box.color`. `values` (with `names`)
@@ -197,6 +197,9 @@ export function boxFigure(model, theme) {
     const valid = (r) => r && r.n > 0;
     // `along` is the category axis, `across` the value axis: the same arrays go to x and y, or y and x, with Swap
     const put = (along, across) => (swap ? { x: across, y: along } : { x: along, y: across });
+    // a log axis (a Box or a Swarm, and only when every value is above 0)
+    const lowest = lowestOf(items);
+    const log = model.valueScale === 'log' && !violin && lowest !== null && lowest > 0;
     const data = [];
 
     if (violin) {
@@ -233,7 +236,7 @@ export function boxFigure(model, theme) {
             marker: { size: MEDIAN_PX, color: options.inner === false ? 'rgba(0,0,0,0)' : th.bgColor, line: { color: options.inner === false ? 'rgba(0,0,0,0)' : th.textColor, width: 1 } },
             hovertext: at.map((i) => hovers[i]), hoverinfo: 'text', showlegend: false });
     } else if (swarm) {
-        const made = swarmTraces({ items, pos, widths: wd, options, theme: th, swap, pixels: model.pixels, extent, right: model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? PLOT_RIGHT : 1, hovers, own, maxPoints: model.maxSwarmPoints });
+        const made = swarmTraces({ items, pos, widths: wd, options, theme: th, swap, log, pixels: model.pixels, extent, right: model.groupLegend && model.groupLegend.entries && model.groupLegend.entries.length ? PLOT_RIGHT : 1, hovers, own, maxPoints: model.maxSwarmPoints });
         data.push(...made.data);
         swarmInfo = made.jittered;
     } else {
@@ -312,8 +315,6 @@ export function boxFigure(model, theme) {
     };
     // Values ▾ Min and Max set the axis; a value outside is clipped by it, not removed from its box (an end left out is the data's)
     const fixed = model.valueRange || {};
-    const lowest = lowestOf(items);
-    const log = model.valueScale === 'log' && !violin && lowest !== null && lowest > 0;
     if (log) value.type = 'log';
     if (Number.isFinite(fixed.min) || Number.isFinite(fixed.max)) {
         let lo = Infinity;
