@@ -6,7 +6,7 @@ On the 6-type cell_type column of the grouping fixture:
   picture unchanged, the link says "(fixed list)" and the pinned line is in the list;
 - a level never seen follows the mode: drawn by default, left out in a fixed list;
 - an older link's `levels` reads as a fixed list, is not rewritten when opened, and the first tick replaces it by the new keys;
-- a remembered level the data lacks is listed under its state and Forget removes it.
+- a remembered level the data lacks is listed under its state and Forget all removes them.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -104,12 +104,12 @@ def test_an_older_links_levels_is_a_fixed_list_that_is_not_rewritten_until_the_c
 def test_a_remembered_level_the_data_lacks_is_listed_with_its_state_and_forget_removes_it(page, served):
     _open(page, served, unticked=["c:Gone", "c:B cell"], ticked=["c:Never"])
     _open_levels(page)
-    rows = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] .ccnt-levels__stale-row\")].map((r) => [r.dataset.id, r.textContent.trim()])")
+    rows = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] .ccnt-levels__absent-row\")].map((r) => [r.dataset.id, r.textContent.trim()])")
     assert sorted(r[0] for r in rows) == ["c:Gone", "c:Never"], "a level that exists (B cell) is not listed there"
     text = dict(rows)
     assert "unticked, not in this dataset" in text["c:Gone"] and "ticked, not in this dataset" in text["c:Never"]
     assert "B cell" not in _ticks(page) and "Gone" not in "".join(_ticks(page))
-    page.click(f"{POP} .ccnt-levels__forget")
+    page.click(f"{POP} .ccnt-levels__forget-all")
     cc._drawn(page, "bar", "c.x.ticked === undefined")
     assert _x(page)["unticked"] == ["c:B cell"]
-    assert page.locator(f"{POP} .ccnt-levels__stale").count() == 0
+    assert page.locator(f"{POP} .ccnt-levels__absent").count() == 0

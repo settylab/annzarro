@@ -119,3 +119,40 @@ test('ticking and swapping an input write the three keys and never levels', () =
     assert.deepEqual(wire(back).unticked, ['c:A']);
     assert.deepEqual(P.keptOf([...tickable, 'c:E'], P.levelState(back)), ['c:B', 'c:C', 'c:D', 'c:E']);
 });
+
+// --- over the limit (Amendment 3d), each input's own cap ------------------------------------------------------------------
+
+const over = { isNumeric: (s) => s.key === 'depth', levelCount: (p) => K.levelCountOf(p, { obs: { columns: ['_index', 'sample'], columns_info: { sample: { type: 'category', n_categories: 30 } } }, obsm: { dataframes: {}, keys: [] } }),
+    sourceLevels: (p) => (p.source.key === 'sample' ? 30 : null), subset: null };
+const planFor = (config) => M.planGrid(M.normalizeCountPlot({ version: 1, ...config }).config, over);
+const ticks = (n) => Array.from({ length: n }, (_, i) => `c:S${i}`);
+
+test('over the cap of its input, a required X is refused with the source count until a subset of at most the cap is ticked', () => {
+    const none = planFor({ mode: 'bar', x: obs('sample') });                      // Bar takes 200: 30 is under it
+    assert.equal(none.state, 'ready');
+    const heat = planFor({ mode: 'hist2d', x: obs('depth'), y: obs('depth'), value: { kind: 'top_level', factor: obs('sample') } });   // the factor takes 8
+    assert.deepEqual([heat.state, heat.reason, heat.counts.at(-1), heat.limits.at(-1)], ['refused', 'too_many_levels', 30, 8]);
+    assert.equal(heat.tooMany, undefined);
+    const some = planFor({ mode: 'hist2d', x: obs('depth'), y: obs('depth'), value: { kind: 'top_level', factor: obs('sample', { fixed: true, ticked: ticks(8) }) } });
+    assert.equal(some.state, 'ready');
+    assert.deepEqual(some.request.partitionings.at(-1).levels, ticks(8), 'only the ticked levels are asked for, the other level is one beyond the cap');
+    assert.equal('unticked' in some.request.partitionings.at(-1), false);
+    const many = planFor({ mode: 'hist2d', x: obs('depth'), y: obs('depth'), value: { kind: 'top_level', factor: obs('sample', { ticked: ticks(9) }) } });
+    assert.deepEqual([many.state, many.tooMany, many.counts.at(-1)], ['refused', ['factor'], 9], 'too many ticked: refused with its own sentence');
+});
+
+test('an optional input over its cap is left out of the plan with its figures, and comes back once a subset is ticked', () => {
+    const cfg = (split) => ({ mode: 'hist2d', x: obs('depth'), y: obs('depth'), split });
+    const left = planFor(cfg(obs('sample')));
+    assert.equal(left.state, 'ready');
+    assert.deepEqual(left.inputs.map((i) => i.input), ['x', 'y']);
+    assert.deepEqual(left.skipped, [{ input: 'split', count: 30, cap: 8, ticked: 0, tooMany: false }]);
+    const tooMany = planFor(cfg(obs('sample', { ticked: ticks(9) })));
+    assert.deepEqual(tooMany.skipped, [{ input: 'split', count: 30, cap: 8, ticked: 9, tooMany: true }]);
+    const used = planFor(cfg(obs('sample', { ticked: ticks(3) })));
+    assert.deepEqual([used.inputs.map((i) => i.input), used.skipped], [['x', 'y', 'split'], undefined]);
+    assert.deepEqual(used.request.partitionings[2].levels, ticks(3));
+    assert.notEqual(left.key, used.key);
+    // the stored sets are not touched by the data: unticked and fixed stay in the config for when the column is under the limit again
+    assert.deepEqual(P.levelState(obs('sample', { ticked: ticks(3), unticked: ['c:S9'], fixed: true })).unticked, ['c:S9']);
+});

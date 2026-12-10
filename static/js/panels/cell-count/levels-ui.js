@@ -14,6 +14,15 @@ import { LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis, tickableOf, offOf } from './levels.js';
 import { setRest } from '../cell-grouping/factors.js';
 
+/** The input as the rules of levels.js read it: a kept list (`levels`) and the labels, without the three keys of the model they would read first. */
+function asKept(p, kept) {
+    const out = { ...p, levels: kept };
+    delete out.ticked;
+    delete out.unticked;
+    delete out.fixed;
+    return out;
+}
+
 const WORDS = Object.freeze({
     absent: Object.freeze({ heading: 'Not in this dataset', ticked: 'ticked, not in this dataset', unticked: 'unticked, not in this dataset' }),
     forgetStep: 'forget levels that are gone',
@@ -59,16 +68,16 @@ export function createLevelChooser({ el, id, search, set, refill, close, openGro
             const state = levelState(p);
             const tickable = tickableOf(info);
             const off = offOf(info);
-            const asKept = () => ({ ...p, levels: keptOf(tickable, state) });
+            const kept = () => asKept(p, keptOf(tickable, state));
             const write = (kept, label) => set(field, withLevelState(p, change(state, tickable, diffOf(state, tickable, kept === undefined ? tickable : kept))), label);
-            const rows = countLevelRows(asKept(), info, labels);
+            const rows = countLevelRows(kept(), info, labels);
             const isGroup = isGroupingAxis(info);
             const shown = isGroup ? visibleLevelRows(rows, search.get(field) || '') : { rows, total: rows.length, limited: false };
             return commonList(field, p, shown, rows, isGroup, isGroup ? emptyTicked(rows) : 0, {
-                onTick: (r, on) => write(countTick(asKept(), info, r.id, on).levels, `${on ? 'tick' : 'untick'} ${r.label}`),
+                onTick: (r, on) => write(countTick(kept(), info, r.id, on).levels, `${on ? 'tick' : 'untick'} ${r.label}`),
                 actions: { tickAll: () => set(field, withLevelState(p, change(state, tickable, { on: tickable })), 'tick all levels'),
                     tickNone: () => set(field, withLevelState(p, change(state, tickable, { off: tickable })), 'tick no level'),
-                    untickEmpty: () => write(untickEmpty(asKept(), info).levels, O.untickEmptyStep) }
+                    untickEmpty: () => write(untickEmpty(kept(), info).levels, O.untickEmptyStep) }
             }, { fixed: state.fixed, unticked: tickable.length - keptOf(tickable, state).length,
                 onMode: (fixed) => set(field, withLevelState(p, swapTo(state, tickable, fixed)), fixed ? WORDS.swapFixed : WORDS.swapDefault),
                 absent: absent(state, tickable, off), absentWords: WORDS.absent,
@@ -85,12 +94,12 @@ export function createLevelChooser({ el, id, search, set, refill, close, openGro
             const names = new Map(present.map((pid, i) => [pid, listing.names[i]]));
             for (const [k, v] of labels) if (!names.has(k)) names.set(k, v);
             const kept = keptOf(present, state, lim);
-            const rows = countLevelRows({ ...p, levels: kept }, info, names);
+            const rows = countLevelRows(asKept(p, kept), info, names);
             const shown = visibleLevelRows(rows, search.get(field) || '');
             const write = (list, label) => set(field, withLevelState(p, change(state, present, diffOf(state, present, list, lim), lim)), label);
             return [el('p', { class: 'ccnt-levels__over az-pop-help', text: check.tooMany ? L.tooManyTicked(nameOf(p.source), check.ticked, lim.cap) : L.tooMany(nameOf(p.source), lim.count, lim.cap) }),
                 ...commonList(field, p, shown, rows, true, 0, {
-                    onTick: (r, on) => write(countTick({ ...p, levels: kept }, info, r.id, on).levels || [], `${on ? 'tick' : 'untick'} ${r.label}`),
+                    onTick: (r, on) => write(countTick(asKept(p, kept), info, r.id, on).levels || [], `${on ? 'tick' : 'untick'} ${r.label}`),
                     actions: { tickAll: () => {}, tickNone: () => set(field, withLevelState(p, change(state, present, { off: present }, lim)), 'tick no level'), untickEmpty: () => {} }
                 }, { fixed: true, unticked: 0, onMode: () => {}, over: { cap: lim.cap, ticked: check.ticked, reached: check.reached },
                     absent: absent(state, present, []), absentWords: WORDS.absent,
