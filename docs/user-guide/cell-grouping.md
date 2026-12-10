@@ -71,14 +71,33 @@ the rest of the panel and is the only part that grows with it.
 
 - Untick a level to stop it being a group of its own. **Unticked levels** go into one level, **Group as 'cell_type
   other'**, or are left out: **Leave out of all groups** puts their cells in no group.
+- The factor remembers every tick and untick you made. **New levels** at the end of the list says what a level the column gains later
+  does (another dataset, or a column that changed): **Start ticked** (the default) draws it as a group, and only the levels you unticked
+  stay out; **Start unticked** keeps a fixed list, so it stays out until you tick it, and the card says "fixed list". Changing the mode
+  changes nothing on screen: the levels you never touched keep the state they have at that moment. Say you untick A and B, change to
+  **Start unticked**, tick B, and change back: A stays unticked, B and the rest are drawn, and a level added afterwards is drawn.
+  In a fixed list the ticked levels keep their own order and a level you tick again goes last; in the default mode a level you tick again
+  returns to its place in the column's order. Going back to **Start ticked** from a fixed list whose order differs from the column's
+  writes the groups' present order as the grouping's manual order, in the same step, so no group moves.
+- **Not in this dataset (n)** at the foot of the list holds the levels the factor remembers that the data lacks (another dataset, or a
+  category that is gone). They are greyed, with the name you gave them and "ticked" or "unticked", have no cells, make no group (not even
+  an empty one), take no color and are not sent to the server, and a level that returns has its tick, name and color back. **×** (Forget)
+  removes one from the factor, with its name and color, and **Forget all** removes every one; each is one step of **Undo**. The card says
+  "2 unticked not in this dataset".
 - Drag ticked levels to change their order. **Tick all**, **Tick none** and **Sort by cells** help with long lists.
 - **✎** renames a level. The new name is used everywhere the grouping is shown; hovering the level shows what it was.
   While you type, **Enter** saves, **Escape** cancels (a second Escape closes the pop-over), **Tab** saves and moves to the
   next level's name, and a click anywhere else saves. The focus then stays on the level, not in a new edit.
   A rename never changes which cells are in the group, and never makes the server compute anything.
 - A boolean column's levels are the column's name and `not` the name, for example `is_doublet` and `not is_doublet`.
-- A column with more than 2,000 levels that hold a cell is refused: "cell_id has 8,090 levels; a factor holds up to
-  2,000. Tick the levels to keep, use a subset, or bin a numeric value."
+- A column with more than 2,000 levels cannot be drawn whole: the card says "cell_id has 8,090 levels. More than 2,000 can't be drawn;
+  choose a subset.", the grouping waits ("needs levels", nothing is asked of the server, and it is no error), and **Choose levels of
+  cell_id** opens the factor's list. The list shows the column's names (read alone, the first 200 rows and a search that has the focus),
+  a counter ("3 of at most 2,000 ticked") and a pinned line "Fixed list (required)". **Tick all** is off, a box cannot be ticked past the
+  cap, and **New levels** is Start unticked and cannot be changed while the column is over the limit. Tick the levels you want: the
+  grouping is made of those, as a fixed list. Your ticks are remembered in `ticked`; the limit never writes `fixed` or fills `unticked`.
+  When the column is under the limit again, the stored mode applies again, with a status line saying so. Use a subset of cells, or bin a
+  numeric value, as before.
 
 **A table factor** has the levels `in Table 1` and `not in Table 1`. Untick **Keep cells not in Table 1 as a level**
 to keep only the cells that pass the table's filter, and put the rest in no group. The factor follows the table: when
@@ -440,7 +459,9 @@ A grouping outlives its panel exactly as a signature does: close the panel and t
 and still used. **Open grouping** or the panel chooser reopens it. Deleting a grouping that plots or tables use says
 how many, and asks a second press. **Duplicate** in the panel chooser makes an independent copy.
 
-Links, panel sets and history hold the recipe only: the factors, their bins and kept levels, renames, the separator,
-and the small-group rule. No group, edge computed from data or count is ever stored, so a link
+Links, panel sets and history hold the recipe only: the factors, their bins and the levels they remember (`unticked`, `ticked`,
+`fixed`; a link from before 0.9.1 with `levels` reads as a fixed list and is not rewritten until you change it), renames, the
+separator, and the small-group rule. A build before 0.9.1 knows none of the three keys, so it keeps every level of such a factor, and the
+grouping has more groups than its author saw: the first difference to expect when an older version opens a newer link. No group, edge computed from data or count is ever stored, so a link
 recomputes the same groups from the same data. Edges taken from the cells shown follow the subset of whoever opens
 the link; freeze them to send fixed bins.

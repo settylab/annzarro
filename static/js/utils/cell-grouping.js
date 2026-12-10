@@ -34,7 +34,8 @@ import { normalizeVisible, withMigratedOff } from './group-visible.js';
 import { isColourString } from './uns-palette.js';
 import { stableStringify } from './url-history.js';
 import { limit } from './limits.js';
-import { effectiveOf, normalizeLevelKeys } from './plot-levels.js';
+import { effectiveOf } from './plot-levels.js';
+import { normalizeLevelFields } from './factor-levels.js';
 
 const P = VOCABULARY.phrase;
 
@@ -188,7 +189,7 @@ export function normalizePartitioning(raw, binning) {
         return { partitioning: null, problems };
     }
     const out = { source };
-    normalizeLevelKeys(raw, out, bad);
+    normalizeLevelFields(raw, out, bad);          // `levels` of an older link, `unticked`, `ticked` and `fixed`
     if (raw.rest !== undefined) {
         if (raw.rest === 'exclude') out.rest = 'exclude';
         else if (raw.rest !== 'other') bad('rest', 'bad_rest');
@@ -336,7 +337,7 @@ export function effectiveSmall(recipe) {
 /** The part of a partitioning that decides what is computed, as the hash and the request see it. */
 function computed(partitioning) {
     const out = { source: partitioning.source, rest: partitioning.rest === 'exclude' ? 'exclude' : 'other' };
-    Object.assign(out, effectiveOf(partitioning));       // the list the server takes: `levels` of a fixed list, `unticked` otherwise
+    Object.assign(out, effectiveOf(partitioning));          // the effective list only: `levels` of a fixed list, else `unticked`; never both, never `ticked` or `fixed`
     if (partitioning.binning) out.binning = effectiveBinning(partitioning.binning);
     return out;
 }

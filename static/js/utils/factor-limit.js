@@ -1,0 +1,81 @@
+/**
+ * A factor over the level limit (design-091-cgene-levels.md, Amendment 3d): a categorical obs column with more levels than a grouping holds
+ * cannot be listed by the server, so only its `ticked` levels apply (a fixed list, whatever the stored mode), and with none ticked it is inactive:
+ * the whole grouping waits ("needs levels") and nothing is asked. What is over is told by the server's `too_many_levels` refusal (it carries the count
+ * of levels that hold a cell and the limit); the structure's `n_categories` counts declared categories, an upper bound that a column with many
+ * empty ones exceeds without being over. `known(p)` gives what the page has learned of a factor: `{count, cap}` or null. Pure.
+ */
+import { limitOf, levelState, checkOf, effectiveOf } from './plot-levels.js';
+
+const isColumn = (p) => !!p && !!p.source && p.source.type === 'obs' && !p.binning;
+
+/** The limit of one factor now: `{over, count, cap}` (utils/plot-levels.js `limitOf`). Only a categorical column the server refused for its levels is over it. */
+export function factorLimit(p, known) {
+    const told = isColumn(p) && known ? known(p) : null;
+    return told ? limitOf(told.count, told.cap) : limitOf(null, null);
+}
+
+/**
+ * The recipe a request is made from: a factor over the limit becomes a kept list of its ticked levels (`levels`), with the remembered sets and the mode
+ * left out, so the server sees what it has always accepted. The same object when no factor is over.
+ */
+// export-unused-ok: the Node test (factor-levels.test.mjs) drives it; createOverKnowledge's `computeFor` is what the panel calls
+export function computeRecipe(recipe, known) {
+    let changed = false;
+    const partitionings = recipe.partitionings.map((p) => {
+        const lim = factorLimit(p, known);
+        if (!lim.over) return p;
+        changed = true;
+        const kept = { ...p, levels: effectiveOf(p, lim).levels };
+        for (const key of ['ticked', 'unticked', 'fixed']) delete kept[key];
+        return kept;
+    });
+    return changed ? { ...recipe, partitionings } : recipe;
+}
+
+/**
+ * The first factor that makes the grouping wait: over its limit with none of its levels ticked, or with more ticked than the cap allows. Null when
+ * every factor can be computed.
+ * @returns {?{index: number, count: number, cap: number, ticked: number, tooMany: boolean}}
+ */
+export function needsLevels(recipe, known) {
+    for (let i = 0; i < recipe.partitionings.length; i++) {
+        const p = recipe.partitionings[i];
+        const lim = factorLimit(p, known);
+        if (!lim.over) continue;
+        const state = levelState(p);
+        const check = checkOf(state, lim, state.ticked);
+        if (check.inactive) return { index: i, count: lim.count, cap: lim.cap, ticked: check.ticked, tooMany: check.tooMany };
+    }
+    return null;
+}
+
+/** The gate of a grouping that waits for levels: a refusal the status and the notices read as "needs levels", never as a failure. */
+export function needsGate(need) {
+    return { state: 'refused', reason: 'too_many_levels', partitioning: need.index, count: need.count, limit: need.cap, ticked: need.ticked, tooMany: need.tooMany, message: 'needs levels' };
+}
+
+/**
+ * What the page has learned of the columns over the limit, from the server's refusals (a column's key -> {count, cap}), and the recipe a request is made
+ * from. `learn` is true when a refusal told something new (the next request is then made of the ticked subset).
+ */
+export function createOverKnowledge() {
+    const told = new Map();
+    let memo = null;
+    const known = (p) => told.get(p.source.key) || null;
+    return {
+        known,
+        clear: () => told.clear(),
+        learn(refused, recipe) {
+            const p = refused && refused.reason === 'too_many_levels' && Number.isInteger(refused.partitioning) ? recipe.partitionings[refused.partitioning] : null;
+            if (!p || told.has(p.source.key)) return false;
+            told.set(p.source.key, { count: refused.count, cap: refused.limit });
+            return true;
+        },
+        /** `computeRecipe` of `recipe`, the same object while neither the recipe nor what is known changes. */
+        computeFor(recipe) {
+            if (!memo || memo.recipe !== recipe || memo.seen !== told.size) memo = { recipe, seen: told.size, out: computeRecipe(recipe, known) };
+            return memo.out;
+        }
+    };
+}

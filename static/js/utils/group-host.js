@@ -241,7 +241,7 @@ function pageHost() {
             // a panel that is a source of groups in a shape of its own (a count plot's grid) describes itself
             if (p && typeof p.groupSource === 'function') return p.groupSource();
             if (typeOf(p) !== TYPE) return null;
-            return { title: p.getTitle(), kind: 'grouping', recipe: () => p.getRecipe(), shape: GROUPING };
+            return { title: p.getTitle(), kind: 'grouping', recipe: () => (p.getComputeRecipe ? p.getComputeRecipe() : p.getRecipe()), needs: () => (p.getNeedsLevels ? p.getNeedsLevels() : null), shape: GROUPING };
         },
         // per id: a panel's own cell axis is off when its owner's type is; a panel that is a source of groups itself
         // (a count plot, groupSource()) when its own type is; anything else (a grouping) when Cell Grouping is

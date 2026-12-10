@@ -8,16 +8,15 @@
  * the first axis slowest, and, when a measure is asked for, the five moments `[n, sum, sumsq, n_above, sum_above]` of
  * each grid cell.
  *
- * The table is columnar (one typed array per column, `rows` long), built once per reply and axes, and shares, measures
- * and heights are memoised on it, so a paint, a hover or a progress frame costs nothing that grows with the grid.
+ * The table is columnar (one typed array per column, `rows` long), built once per reply and axes; shares, measures and heights are memoised on it.
  *
- * Words the interface shows (a refusal's sentence, a header, a mode's label) are not here: the model returns reasons,
- * numbers and level ids, and the panel and the export put the words to them from `vocabulary.js`.
+ * Words the interface shows are not here: the model returns reasons, numbers and level ids, and the panel puts the words to them.
  *
  * Pure, so Node tests cover it.
  */
 import { normalizePartitioning, serverRequest, defaultLabelMaps } from './cell-grouping.js';
 import { effectiveOf, keptSet, isLegacy } from './plot-levels.js';
+import { limitPlan } from './count-levels-limit.js';
 import { effectiveBinning } from './binning.js';
 import { groupNeed } from './group-store.js';
 import { csvField } from './csv-format.js';
@@ -102,11 +101,10 @@ const MODES = Object.freeze({
 
 /**
  * The limits of each mode's inputs (UX 4.3): the most levels (or, for a numeric input, bins) it may have.
- * `bins` is the limit of a numeric input, `levels` of a categorical one. They are the server's grid limits
- * (limits.grid_categorical_levels, grid_1d_bins, grid_1d_split, grid_2d_bins, grid_2d_split; by default 200, 2,000,
- * 200, 512 and 8), read when asked.
+ * `bins` is the limit of a numeric input, `levels` of a categorical one: the server's grid limits (limits.grid_categorical_levels,
+ * grid_1d_bins, grid_1d_split, grid_2d_bins, grid_2d_split; by default 200, 2,000, 200, 512 and 8), read when asked.
  */
-function modeLimits(mode) {
+export function modeLimits(mode) {
     const cat = limit('grid_categorical_levels'), bins1 = limit('grid_1d_bins'), split1 = limit('grid_1d_split');
     const bins2 = limit('grid_2d_bins'), split2 = limit('grid_2d_split');
     const all = {
@@ -516,6 +514,7 @@ export function planGrid(config, ctx) {
     let inputs;
     let partitionings;
     let members = null;
+    let skipped = [];
     if (mode.sets) {
         const found = setsPlan(config, ctx);
         if (found.state !== 'ready') return found;
@@ -526,14 +525,16 @@ export function planGrid(config, ctx) {
         // a 2D histogram's Color by splits its counts into layers; it is read only while the rectangles show counts
         const wanted = INPUTS.filter((input) => mode[input] && config[input] && !(input === 'split' && !splitUsed(config))).map((input) => [input, config[input]]);
         if (config.value && config.value.kind === 'top_level' && TOP_LEVEL_MODES.includes(config.mode)) wanted.push(['factor', config.value.factor]);
-        const plan = wanted.map(([input, p]) => {
+        let plan = wanted.map(([input, p]) => {
             const numeric = isBinned(p, ctx);
             return { input, numeric, partitioning: prepared(p, config.mode, input, numeric) };
         });
         const unusable = plan.find((e) => (mode.numeric || []).includes(e.input) && !e.numeric);
         if (unusable) return { state: 'unusable', reason: 'needs_numeric', mode: config.mode, input: unusable.input };
+        const limited = limitPlan(plan, ctx, modeLimits(config.mode) || {}, !!mode.y);
+        ({ plan, skipped } = limited);
         const refused = checkLimits(config, plan, ctx);
-        if (refused) return refused;
+        if (refused) return limited.tooMany.length ? { ...refused, tooMany: limited.tooMany } : refused;
         inputs = plan.map((e) => ({ input: e.input }));
         partitionings = plan.map((e) => e.partitioning);
     }
@@ -541,9 +542,8 @@ export function planGrid(config, ctx) {
     const request = { shape: 'grid', mode: mode.wire, partitionings: body.partitionings, subset: body.subset };
     if (body.sets) request.sets = body.sets;
     if (mode.density) request.density = true;
-    // the groups an input grouping has turned off do not count for its axis's limit (the server counts what is drawn)
-    // Only an axis whose groups in all are over its limit is sent them: for the others the off ones change no refusal, so hiding one
-    // asks the server for nothing (the toggle is a display fact)
+    // the groups an input grouping has turned off do not count for its axis's limit; only an axis whose groups in all are over it is sent them
+    // (for the others hiding one changes no refusal, so it asks the server for nothing: the toggle is a display fact)
     const limits = modeLimits(config.mode) || {};
     const off = typeof ctx.offOf === 'function' ? partitionings.map((p, i) => {
         const cap = limits[inputs[i] && inputs[i].input] ? limits[inputs[i].input].levels : undefined;
@@ -562,7 +562,7 @@ export function planGrid(config, ctx) {
     }
     // the key names a measure's source as the config does (a score by the hash of its recipe), not as it is sent
     const keyed = request.measures ? { ...request, measures: request.measures.map((m) => ({ ...m, source: config.measure.source })) } : request;
-    return { state: 'ready', request, inputs, key: gridKey(keyed, partitionings, members, ctx) };
+    return { state: 'ready', request, inputs, key: gridKey(keyed, partitionings, members, ctx), ...(skipped.length ? { skipped } : {}) };
 }
 
 /**

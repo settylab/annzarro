@@ -21,6 +21,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { describeSource } from '../../utils/source-notices.js';
 import { binsRange, waysOut, withFewerBins } from '../../utils/count-plot-model.js';
 import { setMode } from './controls-model.js';
+import { LEVEL_LIMIT_WORDS as LIMIT } from '../../utils/level-limit-words.js';
 
 const C = VOCABULARY.countPlot;
 const L = C.limit;
@@ -78,7 +79,7 @@ function refusal(snap, { config, nameOf, isNumeric, plan }) {
     const at = (field) => snap.inputs.indexOf(field);
     if (COLOR_BY.includes(first)) {
         const i = at(first);
-        return { text: L.colorBy(nameOf(first), snap.counts[i], L.colorsAs[snap.mode] || mode, snap.limits[i]),
+        return { text: LIMIT.tooMany(nameOf(first), snap.counts[i], snap.limits[i]),
             actions: withSizeWays(sizeWays(snap, config, plan), [[`remove:${first}`, C.wayOut.removeSplit]]) };
     }
     const actions = withSizeWays(sizeWays(snap, config, plan), axisWays(first, inputOf(config, first), isNumeric));
@@ -88,8 +89,12 @@ function refusal(snap, { config, nameOf, isNumeric, plan }) {
         return { text: L.pair([nameOf('x'), nameOf('y')], [snap.counts[x], snap.counts[y]], mode, [snap.limits[x], snap.limits[y]]), actions };
     }
     const i = at(first);
-    const say = snap.reason === 'too_many_bins' ? L.bins : L.levels;
-    return { text: say(nameOf(first), snap.counts[i], mode, snap.limits[i]), actions };
+    if (snap.reason === 'too_many_levels') {
+        // the one sentence of the level limit (3d); ticked levels over the cap say so
+        const said = (snap.tooMany || []).includes(first) ? LIMIT.tooManyTicked(nameOf(first), snap.counts[i], snap.limits[i]) : LIMIT.tooMany(nameOf(first), snap.counts[i], snap.limits[i]);
+        return { text: said, actions };
+    }
+    return { text: L.bins(nameOf(first), snap.counts[i], mode, snap.limits[i]), actions };
 }
 
 /**
@@ -235,7 +240,7 @@ function sizeRefusal(snap, { out, tagOf, Result, open, choose }, facts) {
     if (!field) return undefined;
     const name = facts.nameOf(field);
     if (f.reason === 'too_many_bins') return head(L.bins(name, count, mode, limit));
-    return head(COLOR_BY.includes(field) ? L.colorBy(name, count, L.colorsAs[facts.mode] || mode, limit) : L.levels(name, count, mode, limit));
+    return head(LIMIT.tooMany(name, count, limit));
 }
 
 /**

@@ -21,6 +21,8 @@ import { cellGroupType } from '../../utils/cell-group-source.js';
 import { ruleOf } from '../../utils/order-schema.js';
 import { factorLevelOrder, setOrder, rekeyOrder } from '../../utils/grouping-order.js';
 import { MAX_NESTING } from '../../utils/cell-grouping.js';
+import { levelState, change, swapTo, staleOf, withLevelState, keptOf } from '../../utils/plot-levels.js';
+import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
 
 const W = VOCABULARY.word;
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -122,10 +124,9 @@ export function addFactorRefusal(recipe) {
         ? `A grouping holds up to ${GROUPING_LIMITS.partitionings} ${VOCABULARY.plural.factor}. Remove one first.` : null;
 }
 
-/** The card's sentence for a factor refused for its levels (SHR-6, UX 2.6). */
+/** The card's sentence for a factor over the level limit (SHR-6, UX 2.6, Amendment 3d): the one sentence of utils/level-limit-words.js. */
 export function tooManyLevelsText(name, count) {
-    return `${name} has ${fmt(count)} ${VOCABULARY.plural.level}; a ${W.factor} holds up to ${fmt(GROUPING_LIMITS.levels)}. `
-        + 'Tick the levels to keep, use a subset, or bin a numeric value.';
+    return LEVEL_LIMIT_WORDS.tooMany(name, count, GROUPING_LIMITS.levels);
 }
 
 /**
@@ -267,6 +268,10 @@ export function factorSummary(p, info) {
     if (info && Array.isArray(info.levels)) parts.push(VOCABULARY.count(info.levels.length, 'level'));
     const rule = orderSummary(p);
     if (rule) parts.push(rule);
+    if (kind === 'categorical' && levelState(p).fixed) parts.push(FIXED_LIST);
+    const gone = info ? absentCounts(p, info) : null;
+    if (gone && gone.unticked) parts.push(`${fmt(gone.unticked)} unticked not in this dataset`);
+    if (gone && gone.ticked) parts.push(`${fmt(gone.ticked)} ticked not in this dataset`);
     return parts.join(' · ');
 }
 
@@ -299,7 +304,7 @@ export function orderHelp(p, { groupingTitle = '' } = {}) {
     if (by === 'name') return reverse ? FO.help.nameReversed : FO.help.name;
     if (reverse) return FO.help.defaultReversed;
     if (groupingTitle) return FO.help.defaultGrouping(groupingTitle);
-    return Array.isArray(p.levels) ? FO.help.defaultKept : FO.help.default;
+    return levelState(p).fixed ? FO.help.defaultKept : FO.help.default;
 }
 
 /**
@@ -380,8 +385,15 @@ const categoriesOf = (info) => {
     if (info && Array.isArray(info.categories)) return info.categories;
     return info && Array.isArray(info.levels) ? info.levels.filter(isCategory) : [];
 };
-/** The ids ticked now: the kept list, or every category when there is none. */
-const tickedOf = (p, info) => (Array.isArray(p.levels) ? p.levels : categoriesOf(info));
+/**
+ * The ids ticked now, present in this dataset: in a fixed list in the list's own order (a kept list keeps its order), else in the column's order.
+ * A remembered level the dataset lacks is not here (it is a row of "Not in this dataset").
+ */
+const tickedOf = (p, info) => {
+    const state = levelState(p);
+    const kept = new Set(keptOf(categoriesOf(info), state));
+    return state.fixed ? state.ticked.filter((id) => kept.has(id)) : categoriesOf(info).filter((id) => kept.has(id));
+};
 
 const withField = (p, field, value) => {
     const out = { ...p };
@@ -389,20 +401,34 @@ const withField = (p, field, value) => {
     return out;
 };
 
-/** Tick or untick one category: unticking keeps a chosen list (SHR-2), a ticked level goes last. */
+/** A kept list written as the older single key (the retired sorting helpers below): the remembered sets and the mode go, `levels` is the choice. */
+const asKeptList = (p, list) => {
+    const out = withField(withField(withField(withField(p, 'ticked', undefined), 'unticked', undefined), 'fixed', undefined), 'levels', list);
+    return out;
+};
+
+/** The word for a factor whose new levels start unticked (the card, the editor's pinned line). */
+const FIXED_LIST = 'fixed list';
+
+/**
+ * Tick or untick one category (Amendment 3c, H4): the level goes into `ticked` or `unticked` and out of the other, so every manual choice is
+ * remembered. In a fixed list the ticked ones keep their own order and a re-ticked level goes last.
+ */
 export function tickLevel(p, info, id, on) {
-    const ticked = tickedOf(p, info).filter((x) => x !== id);
-    if (on) ticked.push(id);
-    return withField(p, 'levels', ticked);
+    const state = levelState(p);
+    const next = change(state, categoriesOf(info), on ? { on: [id] } : { off: [id] });
+    if (state.fixed) next.ticked = on ? [...state.ticked.filter((x) => x !== id), id] : state.ticked.filter((x) => x !== id);
+    return withLevelState(p, next);
 }
 
-/** Every category ticked: the default, so nothing is stored. */
-export function tickAll(p) {
-    return withField(p, 'levels', undefined);
+/** Every category present ticked (remembered as ticked); levels the dataset lacks are left as they are. */
+export function tickAll(p, info) {
+    return withLevelState(p, change(levelState(p), categoriesOf(info), { on: categoriesOf(info) }));
 }
 
-export function tickNone(p) {
-    return withField(p, 'levels', []);
+/** Every category present unticked (remembered as unticked). */
+export function tickNone(p, info) {
+    return withLevelState(p, change(levelState(p), categoriesOf(info), { off: categoriesOf(info) }));
 }
 
 /** The ticked levels by their cells, most first. */
@@ -411,7 +437,7 @@ export function sortByCells(p, info) {
     const counts = new Map((info.levels || []).map((id, i) => [id, info.counts && typeof info.counts[i] === 'number' ? info.counts[i] : 0]));
     const ticked = [...tickedOf(p, info)];
     ticked.sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0));
-    return withField(p, 'levels', ticked);
+    return asKeptList(p, ticked);
 }
 
 /** A ticked level one place up (-1) or down (+1) in the order (SHR-10). */
@@ -422,7 +448,7 @@ export function moveLevel(p, info, id, by) {
     const j = i + by;
     if (i < 0 || j < 0 || j >= ticked.length) return p;
     [ticked[i], ticked[j]] = [ticked[j], ticked[i]];
-    return withField(p, 'levels', ticked);
+    return asKeptList(p, ticked);
 }
 
 /**
@@ -465,6 +491,78 @@ export function levelRows(p, info, defaults) {
     for (const id of categoriesOf(info)) if (!tickedSet.has(id)) row(id, false, true);
     for (const id of info.levels || []) if (!isCategory(id)) row(id, null, false);
     return ruleOrdered(p, info, rows);
+}
+
+// ---------------------------------------------------------------------------------------------- levels the dataset lacks (Amendment 3, F4, H6)
+
+/** The remembered levels this dataset lacks, each with its state: `[{id, ticked}]`, in the order they are stored (the unticked first). Reserved levels are no choice of this list. */
+function absentOf(p, info) {
+    return staleOf(levelState(p), categoriesOf(info)).filter((r) => isCategory(r.id)).sort((a, b) => Number(a.ticked) - Number(b.ticked));
+}
+
+/** How many remembered levels the dataset lacks, by state: `{unticked, ticked}`; null when there are none. */
+// export-unused-ok: the Node test (factor-levels.test.mjs) drives it; the card summary reads it
+export function absentCounts(p, info) {
+    const gone = absentOf(p, info);
+    if (!gone.length) return null;
+    return { unticked: gone.filter((r) => !r.ticked).length, ticked: gone.filter((r) => r.ticked).length };
+}
+
+/**
+ * The rows of "Not in this dataset": each remembered level the dataset lacks, greyed, with the name it was given (`was` the default), the state it
+ * keeps and no count. The same in both modes: a level in a set has that state either way (H1).
+ * @param {Map<string, string>} defaults - level id -> its default label
+ * @returns {Array<{id: string, label: string, was: (string|null), ticked: boolean, absent: true}>}
+ */
+export function absentRows(p, info, defaults) {
+    return absentOf(p, info).map(({ id, ticked }) => {
+        const def = defaults.get(id) || (parseLevelId(id) || {}).text || id;
+        const renamed = p.labels && p.labels[id];
+        return { id, label: renamed || def, was: renamed ? def : null, ticked, absent: true };
+    });
+}
+
+/**
+ * Forget levels (F4): each id leaves both sets and loses its stored rename and color, so the factor no longer knows it (it is a new level if it
+ * returns). The grouping's order, group settings and the other levels are not touched.
+ * @param {string[]} ids
+ */
+export function forgetLevels(p, ids) {
+    const gone = new Set(ids);
+    const state = levelState(p);
+    let out = withLevelState(p, { fixed: state.fixed, ticked: state.ticked.filter((id) => !gone.has(id)), unticked: state.unticked.filter((id) => !gone.has(id)) });
+    if (out.labels) {
+        const labels = Object.fromEntries(Object.entries(out.labels).filter(([id]) => !gone.has(id)));
+        out = withField(out, 'labels', Object.keys(labels).length ? labels : undefined);
+    }
+    if (out.colors && out.colors.overrides) {
+        const overrides = Object.fromEntries(Object.entries(out.colors.overrides).filter(([id]) => !gone.has(id)));
+        const { overrides: _was, ...rest } = out.colors;
+        const colors = Object.keys(overrides).length ? { ...rest, overrides } : rest;
+        out = withField(out, 'colors', Object.keys(colors).length ? colors : undefined);
+    }
+    return out;
+}
+
+/**
+ * The factor's mode swapped (G2, H5): the picture is kept. The levels in neither set are recorded with the state they show now, every level in a
+ * set stays where it is (absent ones too). Going back to a default factor whose kept list was out of the column's order needs the groups' present
+ * order written as the grouping's manual order, or a group would move: `order` says so (the panel writes it in the same step).
+ * @returns {{p: Object, order: boolean}}
+ */
+export function swapFactorMode(p, info, fixed) {
+    const state = levelState(p);
+    if (state.fixed === fixed) return { p, order: false };
+    const tickable = categoriesOf(info);
+    const next = swapTo(state, tickable, fixed);
+    if (fixed) {
+        const added = next.ticked.filter((id) => !state.ticked.includes(id));
+        next.ticked = [...state.ticked, ...added];              // a fixed list keeps its own order: what was ticked before, then the levels recorded now
+    }
+    const { by, reverse } = factorRule(p);
+    const inColumn = tickable.filter((id) => tickedOf(p, info).includes(id));
+    const out = !fixed && !by && !reverse && JSON.stringify(inColumn) !== JSON.stringify(tickedOf(p, info));
+    return { p: withLevelState(p, next), order: out };
 }
 
 /**

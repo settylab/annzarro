@@ -103,6 +103,10 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
 
     /** Press "Load all" on a growth question when the caller said yes; tell the waiters about any question. */
     function onQuestion() {
+        // a run never exports a thinned picture: a plot in its open preview draws in full at once, as an export would make it (settle())
+        for (const gd of document.querySelectorAll('.js-plotly-plot[data-az-lod="preview"]')) {
+            if (gd.__azLod && typeof gd.__azLod.settle === 'function') gd.__azLod.settle();
+        }
         if (answerYes) {
             const button = document.querySelector('.notification-ask .notification-actions button[data-action="all"]:not([disabled])');
             if (button) button.click();
@@ -113,9 +117,10 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     function observeQuestions() {
         if (observing) return;
         observing = true;
+        // elements coming and going (a draw, a question) and a plot's level of detail changing (data-az-lod: preview, stale, full)
         new MutationObserver((records) => {
-            if (records.some((r) => [...r.addedNodes, ...r.removedNodes].some((n) => n.nodeType === 1))) onQuestion();
-        }).observe(document.body, { childList: true, subtree: true });
+            if (records.some((r) => r.type === 'attributes' || [...r.addedNodes, ...r.removedNodes].some((n) => n.nodeType === 1))) onQuestion();
+        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-az-lod'] });
     }
 
     function facts(ids) {
@@ -127,11 +132,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const placeholder = placeholderOf(tile);
             const drawn = !!(gd && gd._fullLayout) && !placeholder;
             const computing = placeholder && placeholder.pending ? placeholder.pending : '';
-            const pending = !!(gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending()) || gd.__azRestyling > 0));
+            const styling = !!(gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending()) || gd.__azRestyling > 0));
+            // a large plot that still shows its open preview (every 4th point) or holds the full picture for an edit is not final
+            const lod = gd && gd.dataset ? gd.dataset.azLod : '';
+            const thinned = lod === 'preview' || lod === 'stale';
+            const pending = styling || thinned;
             let terminal = null;
             if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
-            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}) };
+            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
         }
         return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
             asking: asking.length, fonts, panels };

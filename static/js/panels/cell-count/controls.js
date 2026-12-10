@@ -24,7 +24,9 @@ import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { isGroupingAxis, plotLine } from './levels.js';
-import { createLevelChooser, chooseLinkText } from './levels-ui.js';
+import { createLevelChooser } from './levels-ui.js';
+import { chooseLinkText, LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
+import { levelState } from '../../utils/plot-levels.js';
 import { orderSection, orderPush } from '../../ui/order-section.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
@@ -367,6 +369,7 @@ export function createControls({ D, id, model, on }) {
                 entry.ctl = ctl;
                 const title = body.parentElement && body.parentElement.querySelector('.az-popover-title');
                 if (title) title.textContent = `${kind === 'binning' ? 'Bins of' : 'Levels of'} ${entry.name}`;
+                entry.focusFirst = true;
                 fillEditor(entry);
                 return () => {
                     for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();
@@ -427,6 +430,8 @@ export function createControls({ D, id, model, on }) {
                 ...orderSections(row.field, p, m, entry)));
         }
         if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
+        const first = entry.focusFirst && body.querySelector('[data-focus=first]');
+        if (first) { first.focus({ preventScroll: true }); entry.focusFirst = false; }
         entry.ctl.update();
     }
 
@@ -440,8 +445,10 @@ export function createControls({ D, id, model, on }) {
             return;
         }
         const entry = editorOf(row, kind, sourceName(p.source, m.titleOf));
-        const text = kind === 'binning' ? binningLine(p, m.config.mode) : chooseLinkText(p, C.buttons.chooseLevels);
-        entry.btn.textContent = `${text} ▾`;
+        const check = kind === 'levels' && m.overOf ? m.overOf(row.field).check : null;
+        entry.btn.textContent = kind === 'binning' ? `${binningLine(p, m.config.mode)} ▾` : chooseLinkText(levelState(p), check);
+        entry.btn.classList.toggle('ccnt-choose--warn', !!(check && check.inactive));
+        entry.btn.title = check && check.inactive ? L.linkWarnTitle : '';
         // a cell table is two levels: the row names them in muted text, then Choose levels (UX 4.6)
         const isTable = p.source.type === TABLE_SOURCE;
         let note = row.extra.querySelector('.ccnt-row__levels');
@@ -563,6 +570,9 @@ export function createControls({ D, id, model, on }) {
     });
 
     function levelChooser(field, p, info, m) {
+        // over the input's limit (3d): the column's names read alone, never a reply
+        const o = m.overOf ? m.overOf(field, true) : null;
+        if (o && o.lim.over) return chooseLevels.over(field, p, o, m.labelsOf(field));
         // the levels did not come (refused for their number, or failed): why, and the way out when there is one
         const said = !info && m.levelsSaid ? m.levelsSaid(field) : null;
         if (said) {
@@ -572,7 +582,7 @@ export function createControls({ D, id, model, on }) {
                     on: { click: () => on.wayOut(action) } }, label)))];
         }
         if (!info) return [el('small', { class: 'ccnt-levels__wait az-pop-help', text: `${VOCABULARY.plural.level[0].toUpperCase()}${VOCABULARY.plural.level.slice(1)} follow once the cells are counted.` })];
-        return chooseLevels(field, p, info, m.labelsOf(field));
+        return chooseLevels.list(field, p, info, m.labelsOf(field));
     }
 
     // ---------------------------------------------------------------- Color by's arrangement

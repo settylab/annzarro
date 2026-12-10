@@ -36,6 +36,8 @@ import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
+import { factorBody } from '../utils/factor-levels.js';
+import { createOverKnowledge, needsLevels, factorLimit } from '../utils/factor-limit.js';
 import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
 import { visibleWithoutFactors } from '../utils/group-visible.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
@@ -56,9 +58,11 @@ import {
     groupingReferences, missingFactors, obsmWidth, obsmKeys, obspKeys, layerList, factorKind, columnFactor, geneFactor,
     scoreFactor, tableFactor, groupingFactor, neighborsFactor, addFactorRefusal, referenceChoices, moveFactor,
     duplicateFactor, removeFactor, factorTitle, factorSummary, levelPreview, tickLevel, tickAll, tickNone,
-    renameLevel, setRest, levelRows, factorRule, orderHelp, withFactorRule, canSwitchToGrouping, groupingOfFactor, useGroupingFor,
-    switchRefusal, orderSummary, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
+    renameLevel, setRest, levelRows, withFactorRule, canSwitchToGrouping, groupingOfFactor, useGroupingFor,
+    switchRefusal, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
 } from './cell-grouping/factors.js';
+import { levelParts, swappedList, groupsOrderPatch, createOverEditor } from './cell-grouping/level-editor.js';
+import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
 import { describeStatus, smallLine, noGroupReasons } from './cell-grouping/status.js';
 import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
@@ -142,6 +146,7 @@ function createFactors({ D, id, model, on }) {
     const editors = new Map();          // index -> {btn, pop, name, body, ctl, mounts}: an Edit button and its pop-over outlive a redraw
     const openNew = new Set();          // indexes of binned factors just added: their editor opens once they are drawn (SHR-15)
     const showAll = new Set();          // cards whose long level list is shown whole
+    const _over = createOverEditor({ el, DataManager, redraw: (k) => fillEditor(k), open: () => expanded, commitFactor, nameOf: (q) => factorTitle(q, model().titleOf) });      // over the level limit (3d)
     let adding = null;                  // the entry whose inline row is open
     let renaming = null;                // {index, id, draft?} of the level being renamed (draft: the text typed so far)
     let pendingLeave = null;            // leaves the field being edited, saving it: run when its pop-over closes
@@ -323,6 +328,13 @@ function createFactors({ D, id, model, on }) {
         on.commit(list, label);
     }
 
+    /** New levels [Start ticked | Start unticked]: one undo step, the picture kept (utils/plot-levels.js `swapTo`; level-editor.js). */
+    function swapMode(i, fixed) {
+        const m = model();
+        const made = swappedList(m.recipe.partitionings, m.infos[i], i, fixed);
+        if (made) on.commit(made.list, made.label, made.opts);
+    }
+
     function moveTo(i, j, name) {
         const n = model().recipe.partitionings.length;
         if (j < 0 || j >= n) return;
@@ -477,23 +489,29 @@ function createFactors({ D, id, model, on }) {
 
     function categoricalBody(i, p, info) {
         const defaults = defaultsOf(i);
+        const lim = factorKind(p) === 'categorical' ? factorLimit(p, model().overKnown) : null;
+        if (lim && lim.over) return _over.body(i, p, lim);          // over the level limit (3d): the column's names are read alone, there is no reply to list them from
         if (!info) return [el('div', { class: 'az-card__wait', text: 'Levels follow once the groups are computed.' })];
         const name = factorTitle(p, model().titleOf);
         const restName = `cgrp-rest-${id}-${i}`;
         const rest = (value, text) => el('label', { class: 'cgrp-rest-opt az-pop-check' },
             el('input', { type: 'radio', class: 'cgrp-rest', name: restName, value, checked: (p.rest === 'exclude') === (value === 'exclude'),
                 on: { change: () => commitFactor(i, setRest(p, value), value === 'exclude' ? 'leave unticked levels out' : 'group unticked levels') } }), ` ${text}`);
+        const lv = levelParts({ el, i, p, info, defaults, commitFactor, swapMode });
         return [
             ...orderField(i, p, factorKind(p)),
             el('div', { class: 'cgrp-levels__head az-pop-help' }, el('span', { text: 'Levels' }), el('span', { class: 'cgrp-levels__cells', text: 'cells' })),
+            ...lv.top,
             ...levelList(i, p, info, defaults),
+            ...lv.absent,
             el('div', { class: 'cgrp-rest-row az-pop-field az-pop-field--block', role: 'radiogroup', aria: { label: 'Unticked levels' } },
                 el('span', { class: 'az-pop-field__label', text: 'Unticked levels' }),
                 el('span', { class: 'az-pop-field__control az-pop-field__control--stack' },
                     rest('other', `Group as '${VOCABULARY.phrase.other(name)}'`), rest('exclude', 'Leave out of all groups'))),
             el('div', { class: 'cgrp-levels__actions az-pop-buttons' },
-                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, tickAll(p), 'tick all levels') } }, 'Tick all'),
-                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, tickNone(p, info), 'tick no level') } }, 'Tick none'))
+                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, tickAll(p, info), 'tick all levels') } }, 'Tick all'),
+                el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => commitFactor(i, tickNone(p, info), 'tick no level') } }, 'Tick none')),
+            ...lv.mode
         ];
     }
 
@@ -505,40 +523,7 @@ function createFactors({ D, id, model, on }) {
         if (made) on.commit(made.partitionings, made.label);
     }
 
-    /**
-     * The Order field above the level list: a select and Reverse, with the help line that follows them. In a grouping of one
-     * factor there is none (the group list orders the groups); a rule still stored there is told, with Reset.
-     */
-    function orderField(i, p, kind) {
-        const m = model();
-        const rule = factorRule(p);
-        if (m.recipe.partitionings.length < 2) {
-            const nodes = [el('div', { class: 'cgrp-order-note az-pop-help', text: FO.oneFactor })];
-            if (rule.by || rule.reverse) {
-                nodes.push(el('div', { class: 'cgrp-order-left az-pop-help' }, FO.leftover(orderSummary(p)), ' ',
-                    el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-order-reset', title: FO.leftoverResetHelp,
-                        on: { click: () => writeRule(i, { by: null, reverse: false }) } }, FO.leftoverReset)));
-            }
-            return nodes;
-        }
-        const selectId = `cgrp-order-${id}-${i}`;
-        const helpId = `${selectId}-help`;
-        const groupingTitle = kind === 'grouping' ? (m.titleOf(p.source) || '') : '';
-        const select = el('select', { class: 'form-select form-select-sm cgrp-order', id: selectId, aria: { describedby: helpId },
-            on: { change: () => writeRule(i, { by: select.value || null, reverse: rule.reverse }) } },
-            ...[['', FO.options.default], ['size', FO.options.size], ['name', FO.options.name]].map(([value, text]) =>
-                el('option', { value, selected: (rule.by || '') === value }, text)));
-        select.value = rule.by || '';
-        const reverse = el('input', { type: 'checkbox', class: 'cgrp-order-reverse', checked: rule.reverse,
-            on: { change: () => writeRule(i, { by: rule.by, reverse: reverse.checked }, true) } });
-        return [
-            el('div', { class: 'cgrp-order-field az-pop-field' },
-                el('label', { class: 'az-pop-field__label', for: selectId, text: FO.label }),
-                el('span', { class: 'az-pop-field__control' }, select,
-                    el('label', { class: 'az-pop-check' }, reverse, ` ${FO.reverse}`))),
-            el('div', { class: 'cgrp-order-help az-pop-help', id: helpId, text: orderHelp(p, { groupingTitle }) })
-        ];
-    }
+    const orderField = (i, p, kind) => orderFieldOf({ el, id, model, writeRule }, i, p, kind);
 
     /** Edit names and order…, with its help, at the foot of the Levels section: offered for a categorical column of 2+ factors. */
     function switchFoot(i, p) {
@@ -910,7 +895,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
 
 // ================================================================================================ the panel
 
-const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels || null, rest: p.rest || 'other', binning: p.binning || null });
 
 (function () {
     /**
@@ -1125,6 +1109,9 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         // ---------------------------------------------------------------- the recipe
 
         function getRecipe() { return _recipe; }
+        const _lim = createOverKnowledge();       // the columns the server refused for their levels (3d): a request is made of their ticked subset
+        /** The factor that makes this grouping wait for levels (over the limit, none ticked), or null. */
+        function getNeedsLevels() { return needsLevels(_recipe, _lim.known); }
 
         /** The saved configuration: the title, the recipe and the panel's own page state. */
         function getConfig() {
@@ -1261,7 +1248,10 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             root.insertAdjacentHTML('afterbegin', noDatasetScreenHtml(_id));
             _status = createStatus({ D, id: _id, on: { action: onAction, dropOrder: () => setFields({ order: undefined }, VOCABULARY.order.undo.drop, { said: VOCABULARY.order.say.dropped }), toggled: () => { for (const part of _parts) if (part && part.update) part.update(); } } });
             _factors = createFactors({ D, id: _id, model: factorsModel, on: {
-                commit: (list, label, opts) => commit({ ..._recipe, partitionings: list }, label, opts),
+                commit: (list, label, opts = {}) => {
+                    const sh = opts.keepOrder ? shown() : null;
+                    commit({ ..._recipe, partitionings: list, ...groupsOrderPatch(_recipe, sh ? groupSources().sources.orderOf(_id, sh.reply) : null) }, label, opts);
+                },
                 add: (p, label) => addFactor(p, label),
                 wants: () => syncHistograms(),
                 announce: (text) => say(text),
@@ -1339,7 +1329,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             const cells = DataManager.getCells();
             return {
                 self: _id, recipe: _recipe, infos, labels, stale, missing: new Set(_missing), notes,
-                structure: structureRead(), cells: cells ? cells.length : 0, titleOf: sourceTitle, hasGene,
+                structure: structureRead(), overKnown: _lim.known, cells: cells ? cells.length : 0, titleOf: sourceTitle, hasGene,
                 focusedGene: DataManager.getFocusedGene(), focusedCell: focusedCellName(),
                 choices: { groupings: ofType(TYPE), tables: ofType('cell-table'), scores: scoreChoices() }
             };
@@ -1381,6 +1371,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
         function currentStatus() {
             const snap = _snap;
             const header = snap && snap.state === 'refused' && snap.key ? groupSources().store.snapshot(snap.key).header : null;
+            if (_lim.learn(header && header.refused, _recipe)) queueMicrotask(() => groupSources().sources.sourceChanged(_id));
             const step = _undo.peek();
             return describeStatus({
                 recipe: _recipe, snap, header, cells: (DataManager.getCells() || []).length, nameOf, missing: _missing,
@@ -1554,6 +1545,7 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
                 resetStructure();
+                _lim.clear();
                 groupSources().sources.contextChanged();
                 return datasetReady();
             }
@@ -1596,6 +1588,8 @@ const factorBody = (p) => stableStringify({ source: p.source, levels: p.levels |
             setConfig: updateConfig,
             // for the steps after this one, and the tests
             getRecipe,
+            getComputeRecipe: () => _lim.computeFor(_recipe),
+            getNeedsLevels,
             addFactor,
             undo,
             /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */

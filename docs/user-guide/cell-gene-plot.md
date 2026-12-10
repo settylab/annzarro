@@ -162,6 +162,11 @@ the status line says "T cells left out of this plot." or "T cells drawn."
 - A plot with unticked groups says so in a tag: "5 of 12 groups drawn. 7 are unticked in this plot (38,112 cells)." The cells of those
   groups are a gap in the plot's coverage, apart from the groups the grouping turned off. With every group unticked the plot says "No group
   is ticked in this plot." and **Choose levels** is the way out.
+- **A column with too many levels** (more than the grouping limit, 2,000 by default) cannot be drawn whole. The plot stays inactive, with
+  **⚠ Choose levels ▾** and "sample has 5,212 levels. More than 2,000 can't be drawn; choose a subset.", until you tick some. The list then
+  shows the levels by name (the first 200 rows, with a search that takes the focus), says "Fixed list (required)" with how many are ticked
+  of the most allowed, has **Tick all** off and stops ticking at that number. Only the ticked levels are drawn, whatever **New levels** was;
+  the unticked ones stay remembered, and when the column is under the limit again (another dataset) the remembered mode applies again.
 - **Names and order** in the same pop-over holds **Edit names and order…**, which opens the grouping (for a column, it makes a grouping of
   the column and keeps the choice); it is in **Cluster ▾** as well.
 - Groups that a change of the grouping left behind (merged away, gone) stay in the remembered choice, with their tick, and apply again

@@ -19,7 +19,7 @@ from annzarro.tests.browser.test_cell_count_states import (  # noqa: E402,F401
     CC, S, _config, _count, _drawn, _open, _refused, _state, _undo_label, obs, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
-SPLIT_TEXT = "Color by sample has 30 levels; 2D histogram colors up to 8."
+SPLIT_TEXT = "sample has 30 levels. More than 8 can't be drawn; choose a subset."
 WAYS = ["Split by another column ▾", "Switch to Bar", "Remove Color by"]
 
 

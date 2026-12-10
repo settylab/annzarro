@@ -8,11 +8,12 @@
  * grouping lacks stay through every change.
  */
 import { createPopover } from '../../ui/popover.js';
-import { levelList, staleBlock } from '../../ui/level-list.js';
+import { levelList } from '../../ui/level-list.js';
 import { orderSection } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { RESERVED } from '../../utils/level-id.js';
-import { levelInfo, keptOf, diffOf, change, swapTo, staleOf, forgetStale, levelState, groupId } from '../../utils/plot-levels.js';
+import { levelInfo, keptOf, diffOf, change, swapTo, staleOf, forgetStale, levelState, groupId, checkOf, limitOf } from '../../utils/plot-levels.js';
+import { LEVEL_LIMIT_WORDS as L, chooseLinkText } from '../../utils/level-limit-words.js';
 import { countLevelRows, countTick, untickEmpty, emptyTicked, visibleLevelRows, isGroupingAxis } from '../cell-count/levels.js';
 import { LEVELS_WORDS as W } from './levels-words.js';
 
@@ -24,13 +25,17 @@ const LONG = 200;
  * @param {Object} o
  * @param {Object} o.D - the page's DOM helper (D.el)
  * @param {() => {name: string, reply: ?{groups: Array}, ord: ?Object, names: ?string[], grouping: ?{id: string, title: string, status: ?Object}, column: ?string,
- *   axis: ?Object}} o.model - the Groups row now; `reply` null while the groups are not read
+ *   axis: ?Object, lim: ?Object, listing: ?{state: string, ids: string[], names: string[]}}} o.model - the Groups row now; `reply` null while the groups are not read
  * @param {{set: (state: {unticked: string[], ticked: string[], fixed: boolean}, label: string, said?: string) => void, openGrouping: (id: string) => void, makeGrouping: () => void}} o.on
- * @returns {{element: HTMLElement, paint: (shown: boolean) => void, isOpen: () => boolean, open: () => void, destroy: () => void}}
+ * @returns {{element: HTMLElement, notice: HTMLElement, paint: (shown: boolean) => void, isOpen: () => boolean, open: () => void, destroy: () => void}}
  */
 export function createChooseLevels({ D, model, on }) {
     const { el } = D;
     const link = el('button', { type: 'button', class: 'btn btn-sm btn-link cgene-choose', hidden: true }, W.link);
+    const noticeText = el('span', { class: 'cgene-inactive__text' });
+    const noticeGo = el('button', { type: 'button', class: 'btn btn-sm btn-outline-warning cgene-inactive__go' }, L.linkWarn);
+    const notice = el('div', { class: 'cgene-inactive', role: 'status', hidden: true }, noticeText, ' ', noticeGo);
+    let focusFirst = false;
     let body = null;
     let ctl = null;
     let search = '';
@@ -41,6 +46,7 @@ export function createChooseLevels({ D, model, on }) {
             body = host;
             ctl = control;
             search = '';
+            focusFirst = true;
             fill();
             return () => { body = null; ctl = null; };
         }
@@ -63,6 +69,7 @@ export function createChooseLevels({ D, model, on }) {
     }
 
     function levelsPart(m) {
+        if (m.lim && m.lim.over) return overPart(m);
         if (!m.reply) return [el('small', { class: 'cgene-levels__wait az-pop-help', text: W.wait })];
         const { info, defaults, tickable, off } = read(m);
         const state = levelState(m.axis);
@@ -82,9 +89,41 @@ export function createChooseLevels({ D, model, on }) {
                     untickEmpty: () => write(untickEmpty(asKept(), info).levels, O.untickEmptyStep) },
                 extra: [el('p', { class: 'cgene-levels__left az-pop-help', text: W.left })],
                 mode: { fixed: state.fixed, unticked: tickable.filter((id) => !keptOf(tickable, state).includes(id)).length,
-                    onMode: (fixed) => on.set(swapTo(state, tickable, fixed), fixed ? W.swapFixed : W.swapDefault) } }),
-            ...staleBlock({ el, prefix: 'cgene', stale, onForget: () => on.set(forgetStale(state, tickable, off), W.forgetStep),
-                words: { text: W.stale, ticked: W.staleTicked, unticked: W.staleUnticked, forget: W.forget } })
+                    onMode: (fixed) => on.set(swapTo(state, tickable, fixed), fixed ? W.swapFixed : W.swapDefault),
+                    absent: stale.map((r) => ({ id: r.id, ticked: r.ticked })), absentWords: W.absent,
+                    onForget: (id) => on.set(forgetStale(state, tickable, off, [id]), W.forgetStep), onForgetAll: () => on.set(forgetStale(state, tickable, off), W.forgetStep) } })
+        ];
+    }
+
+    /**
+     * The list over the level limit (Amendment 3d, I3): the column's names (read alone), the ticked ones first, the first 200 rows and a search with
+     * the focus; Tick all is off, a box cannot be ticked past the cap, and the mode is a fixed list that cannot be swapped.
+     */
+    function overPart(m) {
+        const { lim, listing } = m;
+        const name = m.name;
+        if (!listing || listing.state === 'loading') return [el('small', { class: 'cgene-levels__wait az-pop-help', text: W.wait })];
+        if (listing.state === 'failed') return [el('small', { class: 'cgene-levels__wait az-pop-help', text: W.listFailed })];
+        const state = levelState(m.axis);
+        const present = listing.ids;
+        const kept = keptOf(present, state, lim);
+        const check = checkOf(state, lim, present);
+        const info = { levels: present, counts: present.map(() => null), categories: present };
+        const defaults = new Map(present.map((id, i) => [id, listing.names[i]]));
+        const rows = countLevelRows({ levels: kept }, info, defaults);
+        const shown = visibleLevelRows(rows, search);
+        const write = (list, label, said) => on.set(change(state, present, diffOf(state, present, list, lim), lim), label, said);
+        return [
+            el('p', { class: 'cgene-levels__over az-pop-help', text: L.tooMany(name, lim.count, lim.cap) }),
+            ...levelList({ el, prefix: 'cgene', label: VOCABULARY.plural.level, shown, rows, searchable: true, long: LONG, search, empties: 0,
+                onSearch: (text) => { search = text; fill(); const again = body && body.querySelector('.cgene-levels__search'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } },
+                words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: O.off.levelsHeading, openGrouping: O.off.openGrouping, untickEmpty: O.untickEmpty, untickEmptyTitle: O.untickEmptyTitle },
+                onTick: (r, on_) => write(countTick({ levels: kept }, info, r.id, on_).levels || [], W.tickStep(on_, r.label), W.said(on_, r.label)),
+                onOpenGrouping: () => {},
+                actions: { tickAll: () => {}, tickNone: () => on.set(change(state, present, { off: present }, lim), W.tickNone), untickEmpty: () => {} },
+                mode: { fixed: true, unticked: 0, onMode: () => {}, over: { cap: lim.cap, ticked: check.ticked, reached: check.reached },
+                    absent: staleOf(state, present).map((r) => ({ id: r.id, ticked: r.ticked })), absentWords: W.absent,
+                    onForget: (id) => on.set(forgetStale(state, present, [], [id]), W.forgetStep), onForgetAll: () => on.set(forgetStale(state, present), W.forgetStep) } })
         ];
     }
 
@@ -111,16 +150,29 @@ export function createChooseLevels({ D, model, on }) {
         const order = orderPart(m);
         body.appendChild(el('div', { class: 'az-pop-options' }, section('Levels', el('div', { class: 'cgene-levels' }, ...levelsPart(m))), ...(order ? [order] : [])));
         if (at >= 0) { const again = Array.from(body.querySelectorAll('input, button'))[at]; if (again) again.focus({ preventScroll: true }); }
+        if (focusFirst) { const first = body.querySelector('[data-focus=first]'); if (first) { first.focus({ preventScroll: true }); focusFirst = false; } }
         if (ctl) ctl.update();
     }
 
+    noticeGo.addEventListener('click', () => { setTimeout(() => pop.open(), 0); });
+
     return {
         element: link,
+        notice,
         /** Shown with groups chosen; the open pop-over follows the plot (a tick is a commit, the panel paints again). */
         paint(visible) {
             link.hidden = !visible;
             if (!visible && pop.isOpen()) pop.close('button');
-            if (visible) { const m = model(); shownName = m.name; link.title = W.title(shownName); link.textContent = levelState(m.axis).fixed ? W.linkFixed : W.link; }
+            const m = visible ? model() : null;
+            const check = m ? checkOf(levelState(m.axis), m.lim || limitOf(null, null), m.listing && m.listing.state === 'ready' ? m.listing.ids : levelState(m.axis).ticked) : null;
+            if (m) {
+                shownName = m.name;
+                link.title = check.inactive ? `${L.linkWarnTitle}. ${W.title(shownName)}` : W.title(shownName);
+                link.textContent = chooseLinkText(levelState(m.axis), check);
+                link.classList.toggle('cgene-choose--warn', check.inactive);
+            }
+            notice.hidden = !(m && check.inactive);
+            if (m && check.inactive) noticeText.textContent = check.tooMany ? L.tooManyTicked(m.name, check.ticked, m.lim.cap) : L.tooMany(m.name, m.lim.count, m.lim.cap);
             if (body) fill();
         },
         isOpen: () => pop.isOpen(),

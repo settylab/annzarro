@@ -240,7 +240,7 @@ test('which sources are numbers, and how many levels an input will have', () => 
     const n = (p) => K.levelCountOf(p, STRUCTURE);
     assert.deepEqual([n(obs('cell_type')), n(obs('is_doublet')), n(obs('sample')), n({ source: { type: 'table', key: 'T' } }),
         n(obs('cell_type', { levels: ['c:B', 'c:T'] })), n(obs('cell_type', { levels: ['c:B', 'c:T'], rest: 'exclude' }))],
-    [6, 2, null, 2, 3, 2]);
+    [6, 2, null, 2, 2, 2]);
 });
 
 test('a source is named in a line and on a value axis as UX 4.5 writes it', () => {

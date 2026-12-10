@@ -242,3 +242,81 @@ def test_the_operators_example_in_the_pop_over_untick_two_swap_tick_one_swap_bac
     _swap_to(page, True)
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.fixed === true", P)
     assert page.evaluate(GROUPS, TP) == all_groups - 1
+
+
+# ---- over the level limit (Amendment 3d): the page's `limits.groups` is lowered, so the small fixture's cell_type exceeds it
+
+def _serve_group_cap(page, cap):
+    def patch(route):
+        reply = route.fetch()
+        body = reply.json()
+        body["values"]["limits.groups"] = cap
+        route.fulfill(response=reply, json=body)
+    page.route("**/api/v1/policy/effective", patch)
+
+
+def test_over_the_limit_the_row_is_inactive_choose_levels_lists_the_names_ticking_two_draws_two_and_under_the_limit_the_stored_mode_returns(page, served):
+    _serve_group_cap(page, 2)
+    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}]), S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, S1))
+    until(page, "(s) => !document.querySelector(s + ' .cgene-inactive').hidden", TP)
+    assert page.get_attribute(f"{TP} .cgene-panel", "data-state") == "empty"
+    text = page.inner_text(f"{TP} .cgene-inactive__text")
+    assert text.startswith("cell_type has ") and "More than 2 can't be drawn; choose a subset." in text
+    assert page.inner_text(LINK) == "⚠ Choose levels ▾"
+    page.click(LINK)
+    page.wait_for_selector(f"{POP} .cgene-level__tick")
+    assert "Fixed list (required)" in page.inner_text(f"{POP} .cgene-levels__pinned")
+    assert "0 of at most 2 ticked" in page.inner_text(f"{POP} .cgene-levels__counter")
+    assert page.locator(f"{POP} .cgene-levels__actions button", has_text="Tick all").is_disabled()
+    assert page.locator(f"{POP} [role=radio]").evaluate_all("els => els.every(e => e.disabled)")
+    _untick(page, "B cell")
+    _untick(page, "T cell")
+    until(page, f"(s) => ({GROUPS})(s) === 2", TP)
+    assert _config(page)["cellAxis"].get("ticked") == ["c:B cell", "c:T cell"] and "fixed" not in _config(page)["cellAxis"], "a tick over the limit does not set fixed"
+    assert page.locator(f"{POP} .cgene-level__tick input:not(:checked)").evaluate_all("els => els.every(e => e.disabled)"), "at the cap no more can be ticked"
+    assert page.inner_text(LINK) == "Choose levels (fixed list) ▾"
+    page.keyboard.press("Escape")
+    # the override removed: under the limit again, the stored mode (default) draws every level but the unticked ones
+    page.unroute("**/api/v1/policy/effective")
+    link = page.evaluate("() => window.PanelManager.saveLayout().panelConfigs")
+    assert link[P]["cellAxis"]["ticked"] == ["c:B cell", "c:T cell"]
+
+
+# ---- I2: a column the page cannot count, refused by the server for its levels, is inactive and not an error
+from annzarro.tests.browser.test_cell_gene_box_cells import _serve_limits  # noqa: E402
+
+
+@pytest.fixture
+def served_few_levels(tmp_path_factory):
+    proc, root, store = _serve_limits(tmp_path_factory, "limits:\n  groups: 2\n")
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
+def _hide_counts(page):
+    """The structure the page reads lacks `n_categories`, so it cannot count the column before the server refuses it."""
+    def patch(route):
+        reply = route.fetch()
+        body = reply.json()
+        for info in ((body.get("obs") or {}).get("columns_info") or {}).values():
+            info.pop("n_categories", None)
+        route.fulfill(response=reply, json=body)
+    page.route("**/api/v1/data/dataset_structure*", patch)
+
+
+def test_a_too_many_levels_refusal_of_an_uncounted_column_is_the_inactive_state_with_the_same_link_and_sentence(page, served_few_levels):
+    _hide_counts(page)
+    _open(page, served_few_levels, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}]), S1: _sig(S1, "Markers", GENES[:3])}, open_ids=(P, S1))
+    until(page, "(s) => !document.querySelector(s + ' .cgene-inactive').hidden", TP, timeout=60)
+    text = page.inner_text(f"{TP} .cgene-inactive__text")
+    assert text.startswith("cell_type has ") and "More than 2 can't be drawn; choose a subset." in text
+    assert page.inner_text(LINK) == "⚠ Choose levels ▾"
+    assert page.get_attribute(f"{TP} .cgene-panel", "data-state") == "empty", "not a refusal or failure state"
+    assert page.locator(f"{TP} .ps-tag[data-tag='refused'], {TP} .cgene-message--error").count() == 0
+    page.click(LINK)
+    page.wait_for_selector(f"{POP} .cgene-level__tick")
+    assert "Fixed list (required)" in page.inner_text(f"{POP} .cgene-levels__pinned")
+    _untick(page, "B cell")
+    _untick(page, "T cell")
+    until(page, f"(s) => ({GROUPS})(s) === 2", TP, timeout=60)

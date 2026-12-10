@@ -63,9 +63,9 @@ test('the page counts the levels before asking: the kept list, or the categories
     assert.equal(n(obs('k')), n({ source: { type: 'obs', key: 'k' } }));
     const plain = n(obs('k'));
     assert.equal(plain, 6);
-    assert.equal(n(obs('k', { unticked: ['c:A', 'c:B'] })), plain - 2 + 1);
-    assert.equal(n(obs('k', { unticked: ['c:A', 'c:B'], rest: 'exclude' })), plain - 2);
-    assert.equal(n(obs('k', { fixed: true, ticked: ['c:A', 'c:B', 'c:C'] })), 4);
+    assert.equal(n(obs('k', { unticked: ['c:A', 'c:B'] })), plain - 2);
+    assert.equal(n(obs('k', { unticked: ['c:A', 'c:B'], rest: 'exclude' })), plain - 2, 'the other level is not a level for the limit');
+    assert.equal(n(obs('k', { fixed: true, ticked: ['c:A', 'c:B', 'c:C'] })), 3);
     assert.equal(n(obs('k', { levels: ['c:A', 'c:B', 'c:C'], rest: 'exclude' })), 3);
 });
 

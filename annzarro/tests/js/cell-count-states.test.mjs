@@ -40,13 +40,13 @@ const said = (config) => {
 // --- refused before any request (UX 4.3) ---------------------------------------------------------------------------
 
 test('Bar and Pie: more than 200 levels on X is refused with the count, the limit and Choose levels', () => {
-    for (const [mode, word] of [['bar', 'Bar'], ['pie', 'Pie']]) {
+    for (const mode of ['bar', 'pie']) {
         const plan = snapOf({ mode, x: obs('sample') });
         assert.equal(plan.state, 'refused');
         assert.equal(S.isPlanState(plan), true, 'nothing was asked: the plan is the state');
         assert.deepEqual(said({ mode, x: obs('sample') }), {
             state: 'refused', reason: 'too_many_levels',
-            text: `sample has 380 levels; ${word} shows up to 200.`,
+            text: "sample has 380 levels. More than 200 can't be drawn; choose a subset.",
             actions: [['levels:x', 'Choose levels']]
         });
     }
@@ -67,7 +67,7 @@ test('a whole-number column read by its values offers both Bin it and Choose lev
     const config = { mode: 'bar', x: obs('batch', { binning: { method: 'categories' } }) };
     const plan = M.planGrid(norm(config), { ...page, levelCount: () => 412 });
     const out = S.describePlan(plan, { config: norm(config), isNumeric: page.isNumeric, nameOf: () => 'batch' });
-    assert.equal(out.text, 'batch has 412 levels; Bar shows up to 200.');
+    assert.equal(out.text, "batch has 412 levels. More than 200 can't be drawn; choose a subset.");
     assert.deepEqual(out.actions, [['bin:x', 'Bin it'], ['levels:x', 'Choose levels']]);
     // Bin it bins it: equal width, the count plot's default, one undoable step, and the control opens on it
     const way = S.wayOut('bin:x', norm(config));
@@ -94,7 +94,7 @@ test('Histogram and Density: Color by over 200 levels is refused with Remove Col
         const config = { mode, x: obs('depth'), split: obs('sample') };
         assert.deepEqual(said(config), {
             state: 'refused', reason: 'too_many_levels',
-            text: `Color by sample has 380 levels; ${phrase} colors up to 200.`,
+            text: "sample has 380 levels. More than 200 can't be drawn; choose a subset.",
             actions: [['remove:split', 'Remove Color by']]
         }, mode);
         const way = S.wayOut('remove:split', norm(config));
@@ -107,13 +107,13 @@ test('Histogram and Density: Color by over 200 levels is refused with Remove Col
 test('2D histogram and 2D density: Color by over 8 levels is refused with Remove Color by', () => {
     const d2 = { mode: 'density2d', x: obs('depth'), y: obs('score'), split: obs('age') };
     assert.deepEqual(said(d2), {
-        state: 'refused', reason: 'too_many_levels', text: 'Color by age has 12 levels; 2D density colors up to 8.',
+        state: 'refused', reason: 'too_many_levels', text: "age has 12 levels. More than 8 can't be drawn; choose a subset.",
         actions: [['remove:split', 'Remove Color by']]
     });
     // a 2D histogram's Color by is its most frequent level (CNT-18): removing it draws the count again
     const h2 = { mode: 'hist2d', x: obs('depth'), y: obs('score'), value: { kind: 'top_level', factor: obs('age') } };
     assert.deepEqual(said(h2), {
-        state: 'refused', reason: 'too_many_levels', text: 'Color by age has 12 levels; 2D histogram colors up to 8.',
+        state: 'refused', reason: 'too_many_levels', text: "age has 12 levels. More than 8 can't be drawn; choose a subset.",
         actions: [['remove:factor', 'Remove Color by']]
     });
     const way = S.wayOut('remove:factor', norm(h2));
@@ -289,13 +289,13 @@ test('a grid refused for the size of an input says that input, its count and the
     for (const [mode, as] of [['hist2d', '2D histogram'], ['density2d', '2D density']]) {
         const n = S.gridNotice(refused(2, 30, 8), { role: 'grid' }, 8090, facts(mode));
         assert.equal(n.state, 'refused');
-        assert.equal(n.headline, `Color by Grouping 1 has 30 levels; ${as} colors up to 8.`);
+        assert.equal(n.headline, "Grouping 1 has 30 levels. More than 8 can't be drawn; choose a subset.");
         assert.doesNotMatch(`${n.headline} ${n.text}`, /would take|second/i);
         assert.deepEqual(n.actions.map((a) => a[0]), ['score-open', 'score-choose'], 'the buttons are the generic notice\'s');
     }
     // an axis (x) over the levels cap: the levels sentence
     const axis = S.gridNotice(refused(0, 3000, 200, 'too_many_groups'), { role: 'grid' }, 8090, facts('hist2d'));
-    assert.equal(axis.headline, 'depth has 3,000 levels; 2D histogram shows up to 200.');
+    assert.equal(axis.headline, "depth has 3,000 levels. More than 200 can't be drawn; choose a subset.");
     // without the panel's facts, or figures: the generic sentence, still no seconds
     for (const n of [S.gridNotice(refused(2, 30, 8), { role: 'grid' }, 8090), S.gridNotice({ ...refused(2, 30, 8), header: null }, { role: 'grid' }, 8090, facts('hist2d'))]) {
         assert.doesNotMatch(`${n.headline} ${n.text}`, /would take|second/i);

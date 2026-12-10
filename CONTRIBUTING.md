@@ -35,8 +35,16 @@ fail in CI. More ways to run the tests, including on zarr format 3, are in the
   (`Args:`, `Returns:`, `Raises:`). The public Python API is `annzarro.__all__`; a name you add
   there needs an entry in `docs/reference/python-api.md` (a test checks it).
 - Document what a user can see. Docs are Markdown in `docs/`; build them with
-  `pip install -r docs/requirements.txt && sphinx-build -W -b html docs docs/_build/html`. The
+  `pip install -r docs/requirements.txt && pip install -e . && python scripts/docs_assets.py && sphinx-build -W -b html docs docs/_build/html`
+  (`make -C docs html` fetches the assets itself). The
   build fails on a warning. A page that is not in a table of contents needs `orphan: true`.
+  The screenshots and figures (`docs/_static/screens`, `docs/_static/figures`) are not in this repository: they live in
+  [settylab/annzarro-docs-assets](https://github.com/settylab/annzarro-docs-assets), and `docs/assets.lock` pins the commit
+  the docs use; `python scripts/docs_assets.py` fetches it (Read the Docs runs it before every build). To add or change a
+  screenshot, retake it with the tool in `docs/_tools/`, copy the file to the same relative path in a clone of the assets
+  repository, commit and push it to `main` (never force-push), then put the new full commit SHA in `docs/assets.lock`
+  and commit that with the page that uses it. `python scripts/docs_assets.py --force` replaces your local retakes with the
+  pinned commit.
 - A change to an HTTP route, a configuration key or a limit changes `docs/reference/http-api.md`
   or `docs/reference/configuration.md` too, and the tests that hold them to the code.
 - A change a user can notice (a feature, a fix, a new limit or default, anything they must

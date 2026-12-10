@@ -41,7 +41,7 @@ export function noticeEnd(kind) {
  * @param {boolean} facts.fonts          the page's fonts are in
  * @param {Object<string, {drawn: boolean, pending: boolean, terminal: ({state: string, message?: string}|null)}>} facts.panels
  *    `drawn`: the graph has a layout; `pending`: an automatic size or opacity is waiting or being applied;
- *    `terminal`: a state that will not draw, or null; `note` (optional): what a panel that is not drawn yet says it is doing
+ *    `terminal`: a state that will not draw, or null; `why` (optional): what `pending` is, in words; `note` (optional): what a panel that is not drawn yet says it is doing
  * @returns {{settled: boolean, waiting: Array<{panel: (string|null), why: string}>,
  *    panels: Object<string, {state: string, message: string, coverage?: *}>}}
  */
@@ -66,7 +66,7 @@ export function settledVerdict(facts) {
             continue;
         }
         if (!p.drawn) { waiting.push({ panel: id, why: p.note ? `not drawn yet: ${p.note}` : 'not drawn yet' }); continue; }
-        if (p.pending) { waiting.push({ panel: id, why: 'its automatic size or opacity is pending' }); continue; }
+        if (p.pending) { waiting.push({ panel: id, why: p.why || 'its automatic size or opacity is pending' }); continue; }
         panels[id] = { state: 'ready', message: '' };
     }
     return { settled: waiting.length === 0, waiting, panels };
