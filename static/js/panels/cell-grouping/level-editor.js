@@ -6,8 +6,9 @@
 import { levelList, levelPinnedLine, levelModeControl, levelAbsentBlock } from '../../ui/level-list.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createOverLevels } from '../../utils/over-levels.js';
-import { LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
+import { LEVEL_LIMIT_WORDS as L, chooseLinkText } from '../../utils/level-limit-words.js';
 import { countLevelRows, countTick, visibleLevelRows } from '../cell-count/levels.js';
+import { factorLimit } from '../../utils/factor-limit.js';
 import { levelState, withLevelState, keptOf, diffOf, change, checkOf, staleOf, forgetStale } from '../../utils/plot-levels.js';
 import { orderFromPlot } from '../../utils/grouping-order.js';
 import { absentRows, forgetLevels, levelRows, factorKind, swapFactorMode } from './factors.js';
@@ -108,4 +109,19 @@ export function createOverEditor({ el, DataManager, redraw, open, commitFactor, 
         body: (i, p, lim) => overFactorBody({ el, i, p, lim, listing: over.of(p.source.key), name: nameOf(p), search: searches.get(i) || '', commitFactor,
             onSearch: (text) => { searches.set(i, text); redraw(i); const field = document.querySelector('.cgrp-levels__search'); if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); } } })
     };
+}
+
+/**
+ * The visible mark of an over-limit factor, on its card: "⚠ Choose levels ▾" while it needs levels, "Choose levels (fixed list) ▾" once a subset is ticked
+ * (the Cell-Gene row's words, utils/level-limit-words.js). It opens the factor's list. Null for a factor under the limit.
+ * @param {{el: Function, p: Object, known: Function, open: () => void}} o
+ * @returns {?HTMLElement}
+ */
+export function overLink({ el, p, known, open }) {
+    const lim = factorKind(p) === 'categorical' ? factorLimit(p, known) : null;
+    if (!lim || !lim.over) return null;
+    const state = levelState(p);
+    const check = checkOf(state, lim, state.ticked);
+    return el('button', { type: 'button', class: `btn btn-sm btn-outline-${check.inactive ? 'warning' : 'secondary'} az-card__over`, title: check.inactive ? L.linkWarnTitle : L.required(lim.cap),
+        on: { click: (e) => { e.stopPropagation(); open(); } } }, chooseLinkText(state, check));
 }

@@ -325,3 +325,35 @@ test('a tick over the limit is an ordinary tick into ticked: it never writes fix
     state = change(state, present, { off: present }, lim);
     assert.deepEqual([state.ticked, state.unticked], [[], []], 'Tick none writes nothing to unticked, so it never writes thousands of ids');
 });
+
+// ------------------------------------------------------------------------------------------- I4: over to under, said once
+
+const { createOverKnowledge } = await import('../../../static/js/utils/factor-limit.js');
+const { describeStatus } = await import('../../../static/js/panels/cell-grouping/status.js');
+
+test('a factor that was over in the last dataset and is not now is said once the grouping is ready, for as long as the recipe stands', () => {
+    const r = recipeOf({ partitionings: [{ ...base }] });
+    const lim = createOverKnowledge();
+    lim.learn({ reason: 'too_many_levels', partitioning: 0, count: 5000, limit: 2000 }, r);
+    assert.deepEqual(lim.underAgain(r, true), [], 'still over: nothing to say');
+    lim.clear();
+    assert.deepEqual(lim.underAgain(r, false), [], 'not before the grouping is ready');
+    assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: false }]);
+    assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: false }], 'the same line while the recipe is the same');
+    assert.deepEqual(lim.underAgain(recipeOf({ partitionings: [{ ...base }] }), true), [], 'an edit ends it');
+    const text = describeStatus({ recipe: r, snap: { state: 'ready', values: { reply: { n_shown: 5, n_grouped: 5, groups: [{ key: [], n: 5 }] } } },
+        cells: 5, nameOf: () => 'cell_type', missing: [], under: [{ index: 0, fixed: false }] }).text;
+    assert.equal(text, 'cell_type is under the limit again: new levels start ticked. 1 group · 5 of 5 cells in a group');
+});
+
+test('a factor the next dataset is over again is not said to be under, and a fixed list says "unticked"', () => {
+    const r = recipeOf({ partitionings: [{ ...base, fixed: true, ticked: ids('B') }] });
+    const lim = createOverKnowledge();
+    const refusal = { reason: 'too_many_levels', partitioning: 0, count: 5000, limit: 2000 };
+    lim.learn(refusal, r);
+    lim.clear();
+    lim.learn(refusal, r);
+    assert.deepEqual(lim.underAgain(r, true), []);
+    lim.clear();
+    assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: true }]);
+});
