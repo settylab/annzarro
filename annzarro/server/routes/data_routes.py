@@ -1691,7 +1691,9 @@ def register_data_routes(app, api_version):
         try:
             reader = _reader_for(dataset_path_str)
             whole = reader.base if isinstance(reader, cell_subset.SubsetView) else reader
-            return jsonify(name_repeats.repeats(dataset_path_str, _name_loader(whole, dataset_path_str, "cells", None)))
+            shape = (whole.get_metadata(dataset_path_str) or {}).get("shape") or ()
+            return jsonify(name_repeats.repeats(dataset_path_str, _name_loader(whole, dataset_path_str, "cells", None),
+                                                n_hint=int(shape[0]) if shape else None))
         except Exception as exc:
             return _reader_error_response(exc, dataset_path_str)
 

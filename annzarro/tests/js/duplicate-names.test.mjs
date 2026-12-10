@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duplicateCount, warnDuplicateNames, noteDuplicates } from '../../../static/js/utils/duplicate-names.js';
+import { duplicateCount, warnDuplicateNames, noteDuplicates, duplicateCheckLine, DUPLICATE_CHECK_LIMIT } from '../../../static/js/utils/duplicate-names.js';
 
 test('unique names count none; repeats are counted', () => {
     assert.equal(duplicateCount(['a', 'b', 'c']), 0);
@@ -54,12 +54,17 @@ test('repeats are told once with the count', async () => {
     assert.match(told[0][1], /4 of 10 cell names repeat/);
 });
 
-test('a dataset above the limit says it was not checked; a failing server says nothing', async () => {
+test('a dataset above the limit raises no notice; a failing server says nothing', async () => {
     const told = [];
     await noteDuplicates('/d/huge.zarr', { length: 99 }, (...a) => told.push(a), async () => ({ known: false, repeats: null, n: 99, limit: 50 }));
     await noteDuplicates('/d/broken.zarr', { length: 99 }, (...a) => told.push(a), async () => { throw new Error('down'); });
     await new Promise((r) => setTimeout(r, 10));
-    assert.equal(told.length, 1);
-    assert.match(told[0][0], /not checked/);
-    assert.match(told[0][1], /above 50 cells/);
+    assert.equal(told.length, 0, 'no notice (and nothing is kept in the browser)');
+});
+
+test('the details of a dataset over the limit carry the "not checked" line; below it, none', () => {
+    assert.equal(duplicateCheckLine(DUPLICATE_CHECK_LIMIT), '');
+    assert.equal(duplicateCheckLine(1200), '');
+    assert.equal(duplicateCheckLine(null), '');
+    assert.equal(duplicateCheckLine(DUPLICATE_CHECK_LIMIT + 1), 'Duplicate names: not checked (over 20,000,000 cells)');
 });

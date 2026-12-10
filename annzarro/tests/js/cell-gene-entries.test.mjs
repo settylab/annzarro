@@ -143,8 +143,8 @@ test('resolveGeneEntry: the gene when the dataset has it; no gene and the reason
     assert.match(lacks.empty, /CD3E is not in this dataset; no row is drawn\./);
 });
 
-function figureModel(titles) {
-    const rows = titles.map((title, r) => ({ label: `G${r}`, gapBefore: 0, section: { index: title === '' ? 9 : r, title } }));
+function figureModel(titles, kinds = []) {
+    const rows = titles.map((title, r) => ({ kind: kinds[r] || 'gene', label: `G${r}`, gapBefore: 0, section: { index: title === '' ? 9 : r, title } }));
     return { mode: 'dots', swap: false, pixels: { width: 900, height: 600 }, annotations: { brackets: { titles: true } },
         groups: [{ label: 'g0', n: 10 }, { label: 'g1', n: 20 }],
         rows,
@@ -185,4 +185,15 @@ test('chipsToSection: the section stands at the first chip, every chip goes, the
     const one = addGene(addSection(base(), 's1'), 'A');
     assert.equal(chipsToSection(one, 'x'), one);
     assert.equal(chipsToSection(addSection(base(), 's1'), 'x').sections.length, 1);
+});
+
+test('draw: a one-row section has no bracket (its row label is its name); a Genes section keeps its bracket', () => {
+    const mixed = D.buildFigure(figureModel(['A', 'B', 'C'], ['gene', 'set', 'gene']), PLOT_PALETTES.light);
+    assert.deepEqual((mixed.layout.annotations || []).filter((a) => a.name === 'section title').map((a) => a.text), ['A', 'C']);
+    assert.equal(mixed.data.find((t) => t.name === 'section hover').hovertext.length, 2);
+    const allSets = D.buildFigure(figureModel(['A', 'B'], ['set', 'set']), PLOT_PALETTES.light);
+    assert.equal(allSets.data.filter((t) => t.name === 'section brackets').length, 0, 'no bracket and no room for one');
+    assert.equal((allSets.layout.annotations || []).filter((a) => a.name === 'section title').length, 0);
+    const genes = D.buildFigure(figureModel(['A', 'B'], ['gene', 'gene']), PLOT_PALETTES.light);
+    assert.ok(genes.data.some((t) => t.name === 'section brackets'));
 });

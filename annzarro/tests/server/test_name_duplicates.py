@@ -90,3 +90,50 @@ def test_a_part_step_does_not_count_again(client_and_store):
 def test_route_needs_a_dataset(client_and_store):
     client, _ = client_and_store
     assert client.get("/api/v1/data/names/duplicates").status_code == 400
+
+
+def test_two_requests_on_a_fresh_dataset_count_once(client_and_store):
+    """A second tab asking while the first counts waits and reads its answer: the names are read once."""
+    import threading
+    import time
+    _, store = client_and_store
+    calls, out = [], []
+
+    def slow():
+        calls.append(1)
+        time.sleep(0.3)
+        return ["a", "b", "a"]
+    threads = [threading.Thread(target=lambda: out.append(name_repeats.repeats(store, slow, n_hint=3))) for _ in range(3)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert len(calls) == 1 and out[0] == out[1] == out[2] and out[0]["repeats"] == 1
+
+
+def test_the_budget_is_taken_before_a_plain_list_is_read(monkeypatch, client_and_store):
+    from annzarro.core import read_guard
+    _, store = client_and_store
+    order = []
+    real = read_guard.admit
+
+    def admit(need):
+        order.append(("admit", need))
+        return real(need)
+    monkeypatch.setattr(read_guard, "admit", admit)
+    name_repeats.repeats(store, lambda: order.append(("read", 0)) or ["a", "b"], n_hint=2)
+    assert [o[0] for o in order] == ["admit", "read"]
+
+
+def test_a_known_size_above_the_cap_reads_nothing(monkeypatch, client_and_store):
+    _, store = client_and_store
+    monkeypatch.setattr(name_repeats, "MAX_NAMES", 3)
+    got = name_repeats.repeats(store, lambda: (_ for _ in ()).throw(AssertionError("read")), n_hint=10)
+    assert got["known"] is False and got["n"] == 10
+
+
+def test_the_page_and_the_server_agree_on_the_limit():
+    """static/js/utils/duplicate-names.js shows "not checked" above DUPLICATE_CHECK_LIMIT: the server's own cap."""
+    import re
+    js = open(os.path.join(os.path.dirname(FIXTURE), "..", "..", "..", "static", "js", "utils", "duplicate-names.js"), encoding="utf-8").read()
+    assert int(re.search(r"DUPLICATE_CHECK_LIMIT = (\d+)", js).group(1)) == name_repeats.MAX_NAMES

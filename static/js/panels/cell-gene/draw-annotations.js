@@ -124,7 +124,7 @@ function sectionRuns(rows) {
     const runs = [];
     rows.forEach((row, r) => {
         const s = row.section;
-        if (!s || !s.title) return;           // a block of single genes has no title, so no bracket
+        if (!s || !s.title || row.kind === 'set') return;      // no bracket for a block of single genes (no title) or a one-row section (its row label is its name)
         const last = runs[runs.length - 1];
         if (last && last.section.index === s.index && last.last === r - 1) last.last = r;
         else runs.push({ section: s, first: r, last: r });
