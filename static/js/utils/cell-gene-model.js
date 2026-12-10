@@ -72,8 +72,8 @@ export const MODE_INFO = Object.freeze([
     Object.freeze({ value: 'violin', label: 'Violin', channels: Object.freeze(['color']), channelLabel: Object.freeze({ color: 'Value' }), distribution: true })
 ]);
 
-/** Whether a mode draws the distribution of a line of the matrix (Box, Violin) and not the matrix itself. */
-export const isDistributionMode = (mode) => mode === 'box' || mode === 'violin';
+/** Whether a mode draws the distribution of a line of the matrix (Box, Violin, Swarm) and not the matrix itself: its row's `distribution` flag. */
+export const isDistributionMode = (mode) => MODE_INFO.some((m) => m.value === mode && m.distribution === true);
 
 /** What one box holds (design A.2): the stored `boxes`; absent is the first. `available` is false while the server shape is not there (A6). */
 export const BOX_ARRANGEMENTS = Object.freeze([
