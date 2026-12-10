@@ -262,8 +262,7 @@ def test_a_card_moves_duplicates_removes_and_renames_with_no_request(page, serve
     assert page.inner_text(f"{A} .cgrp-reasons") == "300 are in no ticked level of cell_type"
     assert page.get_attribute(f"{A} .cgrp-nogroup", "aria-expanded") == "true"
     assert page.locator(LEVELS).count() == 0, "a click outside closes the pop-over"
-    assert _recipe(page)["partitionings"][0] == {**CELL_TYPE, "levels": ["c:B cell", "c:NK cell", "c:Monocyte", "c:Dendritic", "c:Platelet"],
-                                                "rest": "exclude"}
+    assert _recipe(page)["partitionings"][0] == {**CELL_TYPE, "unticked": ["c:T cell"], "rest": "exclude"}, "the unticked level is remembered; new levels start ticked"
 
     # a rename recomputes nothing and keeps the key; the hover says what it was
     asked = len(_requests(page))

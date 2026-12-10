@@ -11,6 +11,7 @@ import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { compactCount } from '../../utils/coverage.js';
 import { durationText } from '../../utils/source-notices.js';
 import { factorKind, tooManyLevelsText } from './factors.js';
+import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
 
 const W = VOCABULARY.word;
 const P = VOCABULARY.phrase;
@@ -166,7 +167,7 @@ function cycleStatus({ snap, cycleIds = [], self, loopUndo }) {
 }
 
 function refusedStatus({ recipe, snap, header, nameOf }) {
-    const refused = (header && header.refused) || null;
+    const refused = (header && header.refused) || (snap.reason === 'too_many_levels' && Number.isInteger(snap.partitioning) ? snap : null);      // a server refusal, or the gate of a factor that needs levels
     const reason = (refused && refused.reason) || snap.reason;
     if (reason === 'too_many_groups' && refused) {
         const levels = Array.isArray(refused.levels) ? refused.levels : [];
@@ -180,10 +181,11 @@ function refusedStatus({ recipe, snap, header, nameOf }) {
             + `Nothing was computed.${most}`, actions };
     }
     if (reason === 'too_many_levels' && refused && Number.isInteger(refused.partitioning)) {
+        // Amendment 3d: over the level limit the factor needs levels (a subset to tick), in the one sentence every surface uses; it is no failure
         const i = refused.partitioning;
-        return { state: 'refused', text: `${nameOf(i)} has ${fmt(refused.count)} ${VOCABULARY.plural.level}; a ${W.factor} holds up to `
-            + `${fmt(refused.limit || GROUPING_LIMITS.levels)}. Nothing was computed.`, actions: [],
-        card: { index: i, text: tooManyLevelsText(nameOf(i), refused.count) } };
+        const cap = refused.limit || GROUPING_LIMITS.levels;
+        const text = refused.tooMany ? LEVEL_LIMIT_WORDS.tooManyTicked(nameOf(i), refused.ticked, cap) : LEVEL_LIMIT_WORDS.tooMany(nameOf(i), refused.count, cap);
+        return { state: 'refused', text, actions: [action(`levels:${i}`, `Choose levels of ${nameOf(i)}`)], card: { index: i, text: tooManyLevelsText(nameOf(i), refused.count) } };
     }
     return { state: 'refused', text: snap.message || (header && header.message) || 'Nothing was computed.', actions: [] };
 }

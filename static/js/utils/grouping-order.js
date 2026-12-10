@@ -25,6 +25,7 @@ import { keyText, isSmallKey, normalizeOrder, normalizeFactorOrder, ruleOf, vali
 import { resolveAnchors, anchorsOfOrder, settleAnchors } from './order-anchors.js';
 import { isColourString } from './uns-palette.js';
 import { ownOffOf, visibleFor, rekeyVisible } from './group-visible.js';
+import { rememberedIds } from './factor-levels.js';
 
 // export-unused-ok: the seam and the tests read the stored form through this module
 export { normalizeOrder, normalizeFactorOrder, ruleOf, keyText, isSmallKey };
@@ -229,10 +230,9 @@ export function groupingOrder(recipe, reading, names, extra = {}) {
     for (const o of overrides) if (Array.isArray(o.key)) add(o.key);
     if (oneFactor) {
         const p = parts[0];
-        const info = infos[0] || {};
-        const listedIds = new Set(info.levels || []);
-        const extraIds = [...Object.keys(p.labels || {}), ...Object.keys((p.colors && p.colors.overrides) || {})];
-        for (const id of extraIds) if (!listedIds.has(id)) add([id]);
+        const listedIds = new Set((infos[0] || {}).levels || []);
+        const remembered = rememberedIds(p);      // a level the factor remembers as ticked or unticked and the data lacks is inert (Amendment 3, F5): its name and color stay stored, and it makes no group, not even an empty one
+        for (const id of [...Object.keys(p.labels || {}), ...Object.keys((p.colors && p.colors.overrides) || {})]) if (!listedIds.has(id) && !remembered.has(id)) add([id]);
     }
     const taken = new Set(shown);
     const takenGenerated = new Set(generated);

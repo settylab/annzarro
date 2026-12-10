@@ -259,7 +259,7 @@ def test_the_levels_editor_keeps_its_rows_and_focus_while_the_groups_recompute(p
     rows = page.locator(f"{P} .cgrp-level").count()
     held = _delay_computes(page)
     page.uncheck(f"{P} .cgrp-level[data-id='c:T cell'] input[type=checkbox]")
-    until(page, "() => !!window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].levels")
+    until(page, "() => !!window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].unticked")
     _computing(page)
     waits.expect_stays(lambda: page.locator(f"{P} .cgrp-level").count() >= rows and page.locator(f"{P} .az-card__wait").count() == 0
                        and page.locator(f"{P} .cgrp-levels").count() == 1,

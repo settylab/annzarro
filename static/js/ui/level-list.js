@@ -137,3 +137,18 @@ function modeControl(el, p, mode) {
     return el('div', { class: p('levels__new') }, el('span', { class: p('levels__new-label'), text: MODE_WORDS.label }), group,
         el('small', { class: `${p('levels__mode-help')} az-pop-help`, text: mode.over ? L.modeOver : fixedNow ? MODE_WORDS.helpUnticked : MODE_WORDS.helpTicked }));
 }
+
+/** The pinned line of a fixed (or over-limit) list, for a surface that draws its own list (the factor editor); `mode` as `levelList` takes it. */
+export function levelPinnedLine({ el, prefix, mode }) {
+    return pinnedLine(el, (name) => `${prefix}-${name}`, mode);
+}
+
+/** The New levels control, for a surface that draws its own list. */
+export function levelModeControl({ el, prefix, mode }) {
+    return modeControl(el, (name) => `${prefix}-${name}`, mode);
+}
+
+/** The block "Not in this dataset" of `mode.absent`, for a surface that draws its own list. */
+export function levelAbsentBlock({ el, prefix, mode }) {
+    return absentBlock(el, (name) => `${prefix}-${name}`, mode);
+}
