@@ -8,6 +8,7 @@ const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
 
 /** The most single genes a plot takes by adding (a client limit on the control list, not on cost: a link with more opens whole). */
+// export-unused-ok: the Node test states the cap
 export const MAX_SINGLE_GENES = 100;
 
 /** A single gene: `{gene: 'CD3E'}`, a row of its own with no section title and no form. */
