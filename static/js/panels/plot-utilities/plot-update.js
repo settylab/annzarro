@@ -446,6 +446,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     }
                 }
                 
+                if (!isPlotDataCurrent(data) || (!data.colorColours && maskSignature(createFilterMask(data, settings).indexMask) !== maskSig)) refreshPlot();
+
                 // Process categories to create traces for each category, from
                 // the same masked points as the full render: with Hide NaN on,
                 // the points it counted as hidden must not be drawn under NA.
@@ -929,8 +931,7 @@ function restyleWhole(plotContainer, filteredData, entityType, shouldBe3D, trace
     };
     // colour only when numeric (a constant colour has no per-point array); a hover column's labels go: applyHoverInfo writes them again
     if (filteredData.colorType === 'numerical' && filteredData.color) update['marker.color'] = [filteredData.color];
-    const was = plotContainer.data[traceIndex];
-    if (was && Array.isArray(was.hovertext)) update.hovertext = [null];
+    if (Array.isArray((plotContainer.data[traceIndex] || {}).hovertext)) update.hovertext = [null];
     if (shouldBe3D && filteredData.z) update.z = [filteredData.z.values];
     return Plotly.restyle(plotContainer, update, [traceIndex]);
 }
@@ -1007,11 +1008,10 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
             : loadAxisData(settings[role], plotType, plotContainer, { signal, axis: role })),
         write: (role, loaded) => {
-            // a series of another length than the cells drawn is not this plot's (another subset, a stale reply): never filed, so a
-            // per-point array can not come out shorter or longer than its neighbours; the full load decides again
+            // never filed: a series of another length than the cells, or under another subset or generation than the plot's data (the full load decides again)
+            if (!isPlotDataCurrent(data) || (data.entities === 'cells' && (data.subsetKey ?? null) !== DataManager.getSubsetParam())) return null;
             const cells = data[data.entities];
-            const another = (v) => Array.isArray(cells) && v && v.length !== undefined && v.length !== cells.length;
-            if (loaded && another(loaded.values)) {
+            if (loaded && Array.isArray(cells) && loaded.values && loaded.values.length !== undefined && loaded.values.length !== cells.length) {
                 console.warn(`The ${role} series has ${loaded.values.length} values for ${cells.length} cells; loading the plot again`);
                 return null;
             }

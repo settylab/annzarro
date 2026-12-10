@@ -44,6 +44,7 @@ import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt, isList } from '../../utils/take-at.js';
+import { landedAreDrawn } from './request-update.js';
 import { SORTED_ATTRS, pointAttr as _get, maskDrops, maskSignature, noteMask, misalignedArrays } from './point-arrays.js';
 import {
   drawCheck, reserve, commit, cancel, refusalText, refusalPanel, crashedDrawing, takeOverride, markIfRisky, unmark, hoverLabelsCheck,
@@ -1303,7 +1304,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     commitOrStop(signal, () => {
       data.coverage = panelLoadCoverage(data, settings, unit);
       data.generation = generation;
-      data.subsetKey = subsetKey;
+      data.subsetKey = subsetKey; landedAreDrawn(plotContainer);       // partial updates that landed before this read are in the draw it makes
     });
 
     // Validate that x and y axes have data.
@@ -2042,10 +2043,10 @@ export async function unsortTraces(gd) {
     try {
       await Plotly.restyle(gd, _permuted(t, inverse), [i]);
     } catch (err) {
-      if (/arrays out of step/.test(err && err.message)) { console.error(err.message, `(${gd.id || 'plot'}, colour unsort)`); throw err; }
-      console.warn('Colour unsort skipped:', err && err.message);
+      console.error(`Colour unsort failed (${gd.id || 'plot'}): ${err && err.message}`);
+      throw err;       // the order is kept (the points are not back in data order) and the update falls back to a redraw
     }
-    delete gd.data[i]._azOrder;       // forgotten only once the points are back in data order (a mismatch throws before)
+    delete gd.data[i]._azOrder;       // forgotten only once the points are back in data order
   }
 }
 
@@ -3062,11 +3063,9 @@ export async function createPlot(container, plotContainer, settings, data, id, i
     unit
   ), unit);
   
-  let filteredData = data;       // cut by the mask whenever it drops a point (one rule with the incremental update, point-arrays.js)
-  if (maskDrops(indexMask) || data.tableFilterUnresolved) {
-    filteredData = applyFilterMask(data, indexMask);
-  }
-  noteMask(plotContainer, undefined);       // noted once drawn, below
+  // cut by the mask whenever it drops a point (one rule with the incremental update, point-arrays.js); the mask is noted once drawn, below
+  const filteredData = (maskDrops(indexMask) || data.tableFilterUnresolved) ? applyFilterMask(data, indexMask) : data;
+  noteMask(plotContainer, undefined);
   // what this graph was drawn for: an incremental update would not undo a filter that was not applied
   plotContainer.__drawnUnresolved = !!data.tableFilterUnresolved;
   

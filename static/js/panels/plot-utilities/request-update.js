@@ -118,6 +118,12 @@ function flushLanded(host) {
     return rec ? _flush(host, rec) : undefined;
 }
 
+/** A full load has read the series afresh: what partial updates had landed before is in its draw, so nothing is owed for it. */
+export function landedAreDrawn(host) {
+    const rec = _plots.get(host);
+    if (rec) rec.landed = {};
+}
+
 /** The one place that draws a partial update. */
 async function _flush(host, rec) {
     if (pendingPartial(host) > 0) return;            // a sibling is still reading: it will flush
