@@ -22,6 +22,7 @@ import { ruleOf } from '../../utils/order-schema.js';
 import { factorLevelOrder, setOrder, rekeyOrder } from '../../utils/grouping-order.js';
 import { MAX_NESTING } from '../../utils/cell-grouping.js';
 import { levelState, change, swapTo, staleOf, withLevelState, keptOf } from '../../utils/plot-levels.js';
+import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
 
 const W = VOCABULARY.word;
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -123,10 +124,9 @@ export function addFactorRefusal(recipe) {
         ? `A grouping holds up to ${GROUPING_LIMITS.partitionings} ${VOCABULARY.plural.factor}. Remove one first.` : null;
 }
 
-/** The card's sentence for a factor refused for its levels (SHR-6, UX 2.6). */
+/** The card's sentence for a factor over the level limit (SHR-6, UX 2.6, Amendment 3d): the one sentence of utils/level-limit-words.js. */
 export function tooManyLevelsText(name, count) {
-    return `${name} has ${fmt(count)} ${VOCABULARY.plural.level}; a ${W.factor} holds up to ${fmt(GROUPING_LIMITS.levels)}. `
-        + 'Tick the levels to keep, use a subset, or bin a numeric value.';
+    return LEVEL_LIMIT_WORDS.tooMany(name, count, GROUPING_LIMITS.levels);
 }
 
 /**

@@ -37,6 +37,7 @@ import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
 import { factorBody } from '../utils/factor-levels.js';
+import { createOverKnowledge, needsLevels, factorLimit } from '../utils/factor-limit.js';
 import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
 import { visibleWithoutFactors } from '../utils/group-visible.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
@@ -60,7 +61,7 @@ import {
     renameLevel, setRest, levelRows, withFactorRule, canSwitchToGrouping, groupingOfFactor, useGroupingFor,
     switchRefusal, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
 } from './cell-grouping/factors.js';
-import { levelParts, swappedList, groupsOrderPatch } from './cell-grouping/level-editor.js';
+import { levelParts, swappedList, groupsOrderPatch, createOverEditor } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
 import { describeStatus, smallLine, noGroupReasons } from './cell-grouping/status.js';
 import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
@@ -145,6 +146,7 @@ function createFactors({ D, id, model, on }) {
     const editors = new Map();          // index -> {btn, pop, name, body, ctl, mounts}: an Edit button and its pop-over outlive a redraw
     const openNew = new Set();          // indexes of binned factors just added: their editor opens once they are drawn (SHR-15)
     const showAll = new Set();          // cards whose long level list is shown whole
+    const _over = createOverEditor({ el, DataManager, redraw: (k) => fillEditor(k), open: () => expanded, commitFactor, nameOf: (q) => factorTitle(q, model().titleOf) });      // over the level limit (3d)
     let adding = null;                  // the entry whose inline row is open
     let renaming = null;                // {index, id, draft?} of the level being renamed (draft: the text typed so far)
     let pendingLeave = null;            // leaves the field being edited, saving it: run when its pop-over closes
@@ -487,6 +489,8 @@ function createFactors({ D, id, model, on }) {
 
     function categoricalBody(i, p, info) {
         const defaults = defaultsOf(i);
+        const lim = factorKind(p) === 'categorical' ? factorLimit(p, model().overKnown) : null;
+        if (lim && lim.over) return _over.body(i, p, lim);          // over the level limit (3d): the column's names are read alone, there is no reply to list them from
         if (!info) return [el('div', { class: 'az-card__wait', text: 'Levels follow once the groups are computed.' })];
         const name = factorTitle(p, model().titleOf);
         const restName = `cgrp-rest-${id}-${i}`;
@@ -1105,6 +1109,9 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         // ---------------------------------------------------------------- the recipe
 
         function getRecipe() { return _recipe; }
+        const _lim = createOverKnowledge();       // the columns the server refused for their levels (3d): a request is made of their ticked subset
+        /** The factor that makes this grouping wait for levels (over the limit, none ticked), or null. */
+        function getNeedsLevels() { return needsLevels(_recipe, _lim.known); }
 
         /** The saved configuration: the title, the recipe and the panel's own page state. */
         function getConfig() {
@@ -1322,7 +1329,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const cells = DataManager.getCells();
             return {
                 self: _id, recipe: _recipe, infos, labels, stale, missing: new Set(_missing), notes,
-                structure: structureRead(), cells: cells ? cells.length : 0, titleOf: sourceTitle, hasGene,
+                structure: structureRead(), overKnown: _lim.known, cells: cells ? cells.length : 0, titleOf: sourceTitle, hasGene,
                 focusedGene: DataManager.getFocusedGene(), focusedCell: focusedCellName(),
                 choices: { groupings: ofType(TYPE), tables: ofType('cell-table'), scores: scoreChoices() }
             };
@@ -1364,6 +1371,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function currentStatus() {
             const snap = _snap;
             const header = snap && snap.state === 'refused' && snap.key ? groupSources().store.snapshot(snap.key).header : null;
+            if (_lim.learn(header && header.refused, _recipe)) queueMicrotask(() => groupSources().sources.sourceChanged(_id));
             const step = _undo.peek();
             return describeStatus({
                 recipe: _recipe, snap, header, cells: (DataManager.getCells() || []).length, nameOf, missing: _missing,
@@ -1537,6 +1545,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
                 resetStructure();
+                _lim.clear();
                 groupSources().sources.contextChanged();
                 return datasetReady();
             }
@@ -1579,6 +1588,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             setConfig: updateConfig,
             // for the steps after this one, and the tests
             getRecipe,
+            getComputeRecipe: () => _lim.computeFor(_recipe),
+            getNeedsLevels,
             addFactor,
             undo,
             /** Focus Add factor: where "New grouping…" from a plot leaves the user, as an empty grouping groups nothing. */

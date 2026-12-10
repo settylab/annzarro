@@ -90,8 +90,14 @@ the rest of the panel and is the only part that grows with it.
   next level's name, and a click anywhere else saves. The focus then stays on the level, not in a new edit.
   A rename never changes which cells are in the group, and never makes the server compute anything.
 - A boolean column's levels are the column's name and `not` the name, for example `is_doublet` and `not is_doublet`.
-- A column with more than 2,000 levels that hold a cell is refused: "cell_id has 8,090 levels; a factor holds up to
-  2,000. Tick the levels to keep, use a subset, or bin a numeric value."
+- A column with more than 2,000 levels cannot be drawn whole: the card says "cell_id has 8,090 levels. More than 2,000 can't be drawn;
+  choose a subset.", the grouping waits ("needs levels", nothing is asked of the server, and it is no error), and **Choose levels of
+  cell_id** opens the factor's list. The list shows the column's names (read alone, the first 200 rows and a search that has the focus),
+  a counter ("3 of at most 2,000 ticked") and a pinned line "Fixed list (required)". **Tick all** is off, a box cannot be ticked past the
+  cap, and **New levels** is Start unticked and cannot be changed while the column is over the limit. Tick the levels you want: the
+  grouping is made of those, as a fixed list. Your ticks are remembered in `ticked`; the limit never writes `fixed` or fills `unticked`.
+  When the column is under the limit again, the stored mode applies again, with a status line saying so. Use a subset of cells, or bin a
+  numeric value, as before.
 
 **A table factor** has the levels `in Table 1` and `not in Table 1`. Untick **Keep cells not in Table 1 as a level**
 to keep only the cells that pass the table's filter, and put the rest in no group. The factor follows the table: when

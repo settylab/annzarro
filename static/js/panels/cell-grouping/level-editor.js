@@ -3,8 +3,12 @@
  * fixed list, the block "Not in this dataset (n)", the New levels control, the swap of the mode as one step, and the manual order that keeps the groups where
  * they are when a fixed list goes back to the default. The list of levels and the rename stay in panels/cell-grouping.js.
  */
-import { levelPinnedLine, levelModeControl, levelAbsentBlock } from '../../ui/level-list.js';
-import { levelState } from '../../utils/plot-levels.js';
+import { levelList, levelPinnedLine, levelModeControl, levelAbsentBlock } from '../../ui/level-list.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+import { createOverLevels } from '../../utils/over-levels.js';
+import { LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
+import { countLevelRows, countTick, visibleLevelRows } from '../cell-count/levels.js';
+import { levelState, withLevelState, keptOf, diffOf, change, checkOf, staleOf, forgetStale } from '../../utils/plot-levels.js';
 import { orderFromPlot } from '../../utils/grouping-order.js';
 import { absentRows, forgetLevels, levelRows, factorKind, swapFactorMode } from './factors.js';
 
@@ -54,4 +58,54 @@ export function groupsOrderPatch(recipe, ord) {
     const keys = ord.all.filter((g) => g.index >= 0 && !g.small && !g.off).map((g) => g.key);
     const made = orderFromPlot(recipe, { ...ord, baseUnder: () => [] }, keys);
     return made && made.patch ? made.patch : {};
+}
+
+
+const OVER_WORDS = Object.freeze({ wait: 'Reading the level names…', failed: 'The level names could not be read.' });
+
+/**
+ * The editor of a factor over the level limit (Amendment 3d): the column's names (read alone, `utils/over-levels.js`), the first rows and a search that
+ * takes the focus, a counter, Tick all off, no box past the cap, a fixed list that cannot be swapped. A tick writes `ticked` (never `fixed`); nothing is
+ * written by the data. The grouping waits for levels until one is ticked.
+ * @param {{el: Function, i: number, p: Object, lim: {cap: number, count: number}, listing: ?Object, name: string, search: string, onSearch: (text: string) => void,
+ *   commitFactor: Function, said?: Function}} o
+ * @returns {HTMLElement[]}
+ */
+function overFactorBody({ el, i, p, lim, listing, name, search, onSearch, commitFactor }) {
+    const sentence = el('p', { class: 'cgrp-levels__over az-pop-help', text: L.tooMany(name, lim.count, lim.cap) });
+    if (!listing || listing.state === 'loading') return [sentence, el('small', { class: 'cgrp-levels__wait az-pop-help', text: OVER_WORDS.wait })];
+    if (listing.state === 'failed') return [sentence, el('small', { class: 'cgrp-levels__wait az-pop-help', text: OVER_WORDS.failed })];
+    const state = levelState(p);
+    const present = listing.ids;
+    const kept = keptOf(present, state, lim);
+    const check = checkOf(state, lim, present);
+    const info = { levels: present, counts: present.map(() => null), categories: present };
+    const defaults = new Map(present.map((id, k) => [id, listing.names[k]]));
+    const rows = countLevelRows({ levels: kept }, info, defaults);
+    const shown = visibleLevelRows(rows, search);
+    const write = (next, label) => commitFactor(i, withLevelState(p, next), label);
+    const O = VOCABULARY.order;
+    return [sentence, ...levelList({ el, prefix: 'cgrp', label: VOCABULARY.plural.level, shown, rows, searchable: true, long: 50, search, empties: 0, onSearch,
+        words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: () => '', openGrouping: '', untickEmpty: '', untickEmptyTitle: '' },
+        onTick: (r, on) => write(change(state, present, diffOf(state, present, countTick({ levels: kept }, info, r.id, on).levels || [], lim), lim), `${on ? 'tick' : 'untick'} ${r.label}`),
+        onOpenGrouping: () => {},
+        actions: { tickAll: () => {}, tickNone: () => write(change(state, present, { off: present }, lim), 'tick no level'), untickEmpty: () => {} },
+        mode: { fixed: true, unticked: 0, onMode: () => {}, over: { cap: lim.cap, ticked: check.ticked, reached: check.reached },
+            absent: staleOf(state, present).map((r) => ({ id: r.id, ticked: r.ticked })),
+            onForget: (id) => write(forgetStale(state, present, [], [id]), 'forget a level not in this dataset'),
+            onForgetAll: () => write(forgetStale(state, present), 'forget the levels not in this dataset') } })];
+}
+
+/**
+ * The over-limit editors of a panel: the names of the columns read alone (kept per dataset) and each factor's search text. `body(i, p, lim)` is the editor of factor
+ * `i`; `redraw(i)` paints an open editor again (a read ended, a search was typed).
+ * @param {{el: Function, DataManager: Object, redraw: (i: number) => void, open: () => Iterable<number>, commitFactor: Function, nameOf: (p: Object) => string}} o
+ */
+export function createOverEditor({ el, DataManager, redraw, open, commitFactor, nameOf }) {
+    const over = createOverLevels({ DataManager, onChange: () => { for (const k of open()) redraw(k); } });
+    const searches = new Map();
+    return {
+        body: (i, p, lim) => overFactorBody({ el, i, p, lim, listing: over.of(p.source.key), name: nameOf(p), search: searches.get(i) || '', commitFactor,
+            onSearch: (text) => { searches.set(i, text); redraw(i); const field = document.querySelector('.cgrp-levels__search'); if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); } } })
+    };
 }

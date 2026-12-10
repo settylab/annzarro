@@ -162,8 +162,7 @@ test('the limits: 8 factors (SHR-13) and 2,000 levels (SHR-6)', () => {
     const eight = { partitionings: Array.from({ length: 8 }, () => ({ source: { type: 'obs', key: 'cell_type' } })) };
     assert.equal(addFactorRefusal({ partitionings: [] }), null);
     assert.equal(addFactorRefusal(eight), 'A grouping holds up to 8 factors. Remove one first.');
-    assert.equal(tooManyLevelsText('cell_id', 8090),
-        'cell_id has 8,090 levels; a factor holds up to 2,000. Tick the levels to keep, use a subset, or bin a numeric value.');
+    assert.equal(tooManyLevelsText('cell_id', 8090), "cell_id has 8,090 levels. More than 2,000 can't be drawn; choose a subset.", 'the one sentence of the level limit (Amendment 3d)');
 });
 
 test('move, duplicate and remove return new lists and leave the old one alone (GRP-4)', () => {
@@ -314,7 +313,10 @@ test('every state of UX 2.6, worded as the design says', () => {
 
     const levels = describeStatus({ ...base, recipe: recipe3, snap: { state: 'refused', reason: 'too_many_levels' },
         header: { refused: { reason: 'too_many_levels', count: 8090, limit: 2000, partitioning: 0 } } });
-    assert.equal(levels.text, 'cell_type has 8,090 levels; a factor holds up to 2,000. Nothing was computed.');
+    assert.equal(levels.text, "cell_type has 8,090 levels. More than 2,000 can't be drawn; choose a subset.");
+    assert.deepEqual(actions(levels), [['levels:0', 'Choose levels of cell_type']], 'the way out is the factor\'s levels');
+    const ticked = describeStatus({ ...base, recipe: recipe3, snap: { state: 'refused', reason: 'too_many_levels', count: 8090, limit: 2000, partitioning: 0, ticked: 2500, tooMany: true, message: 'needs levels' } });
+    assert.equal(ticked.text, '2,500 levels of cell_type are ticked; at most 2,000 can be drawn. Untick some.', 'a gate (nothing asked) reads the same');
     assert.deepEqual(levels.card, { index: 0, text: tooManyLevelsText('cell_type', 8090) });
 
     const tableCells = describeStatus({ ...base, recipe: recipe3, snap: { state: 'refused', reason: 'table_too_many_cells',

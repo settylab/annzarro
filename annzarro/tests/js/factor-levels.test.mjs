@@ -265,3 +265,58 @@ test('a grouping inlined into another sends its factors\' effective lists too (t
     const inert = recipeOf({ partitionings: [{ ...base, unticked: ids('T'), ticked: ids('B') }, { source: { type: 'obs', key: 'batch' }, fixed: true, ticked: ['c:1'], unticked: ['c:2'] }] });
     assert.equal(hash(inner), hash(inert), 'an inert set does not change it');
 });
+
+// ================================================================================================ over the level limit (Amendment 3d)
+
+const { computeRecipe, needsLevels, factorLimit, needsGate } = await import('../../../static/js/utils/factor-limit.js');
+const { change, diffOf } = await import('../../../static/js/utils/plot-levels.js');
+const told = (count) => () => ({ count, cap: 2000 });                  // what the server's too_many_levels refusal told (utils/factor-limit.js `known`)
+const OVER = told(5000);
+const UNDER = () => null;                                              // nothing told: under the limit, however many categories are declared
+
+test('a categorical column over the limit is over; a column under it, a bin and a table are not', () => {
+    assert.deepEqual(factorLimit(base, OVER), { over: true, count: 5000, cap: 2000 });
+    assert.equal(factorLimit(base, UNDER).over, false, 'a column with 5,000 declared categories but fewer holding a cell is never refused, so it is never over');
+    assert.equal(factorLimit({ ...base, binning: { method: 'equal_count' } }, OVER).over, false);
+    assert.equal(factorLimit({ source: { type: 'table', key: 'cell-table-X' } }, OVER).over, false);
+    assert.equal(factorLimit(base, undefined).over, false);
+});
+
+test('over the limit only ticked applies: the recipe a request is made from carries it as a kept list; the stored keys are not touched', () => {
+    const stored = recipeOf({ partitionings: [{ ...base, unticked: ids('B'), ticked: ids('T', 'NK'), fixed: false }] });
+    const sent = computeRecipe(stored, OVER);
+    assert.deepEqual(sent.partitionings[0].levels, ids('T', 'NK'), 'levels = the ticked set');
+    for (const key of ['ticked', 'unticked', 'fixed']) assert.equal(sent.partitionings[0][key], undefined, `${key} does not go to the server`);
+    assert.deepEqual(stored.partitionings[0].unticked, ids('B'), 'the stored recipe still has all three (crossing the limit writes nothing)');
+    assert.equal(computeRecipe(stored, UNDER), stored, 'under the limit it is the same object: the stored mode applies again (I4)');
+});
+
+test('a factor over the limit with no level ticked, or too many ticked, makes the grouping wait; with a subset it does not', () => {
+    const none = recipeOf({ partitionings: [{ ...base, unticked: ids('B') }] });
+    assert.deepEqual(needsLevels(none, OVER), { index: 0, count: 5000, cap: 2000, ticked: 0, tooMany: false });
+    assert.equal(needsLevels(none, UNDER), null, 'under the limit nothing waits');
+    const some = recipeOf({ partitionings: [{ ...base, ticked: ids('B', 'T') }] });
+    assert.equal(needsLevels(some, OVER), null);
+    const many = recipeOf({ partitionings: [{ ...base, ticked: Array.from({ length: 2001 }, (_, i) => c(`x${i}`)) }] });
+    assert.equal(needsLevels(many, OVER).tooMany, true);
+    const gate = needsGate(needsLevels(none, OVER));
+    assert.deepEqual([gate.state, gate.reason, gate.message], ['refused', 'too_many_levels', 'needs levels']);
+});
+
+test('the one grouping that is over waits even beside factors that are fine, and the first factor over names itself', () => {
+    const r = recipeOf({ partitionings: [{ source: { type: 'obs', key: 'condition' } }, { ...base }] });
+    const known = (p) => (p.source.key === 'cell_type' ? { count: 5000, cap: 2000 } : null);
+    assert.equal(needsLevels(r, known).index, 1);
+});
+
+test('a tick over the limit is an ordinary tick into ticked: it never writes fixed or fills unticked, and stops at the cap', () => {
+    const lim = { over: true, count: 5000, cap: 2 };
+    const present = ids('A', 'B', 'C', 'D');
+    let state = levelState(base);
+    state = change(state, present, diffOf(state, present, ids('A'), lim), lim);
+    assert.deepEqual(state, { fixed: false, ticked: ids('A'), unticked: [] }, 'no fixed over the limit, and no unticked');
+    state = change(state, present, diffOf(state, present, ids('A', 'B', 'C'), lim), lim);
+    assert.deepEqual(state.ticked, ids('A', 'B'), 'the cap is two');
+    state = change(state, present, { off: present }, lim);
+    assert.deepEqual([state.ticked, state.unticked], [[], []], 'Tick none writes nothing to unticked, so it never writes thousands of ids');
+});

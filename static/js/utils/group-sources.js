@@ -36,6 +36,7 @@ import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, ser
 import { groupNeed } from './group-store.js';
 import { boxesOverGroups } from './box-groups.js';
 import { factorBody } from './factor-levels.js';
+import { needsGate } from './factor-limit.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
 import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
@@ -287,9 +288,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const src = host.source(id);
         if (!src) return null;
         // a grouping with no factor yet (a new one): there is nothing to ask the server, so nothing is asked
-        if (src.shape === GROUPING && !src.shape.sources(recipeOf(src)).length) {
-            return { gate: { state: 'nofactors', reason: 'no_factors' }, actions: null };
-        }
+        if (src.shape === GROUPING && !src.shape.sources(recipeOf(src)).length) return { gate: { state: 'nofactors', reason: 'no_factors' }, actions: null };
+        const need = src.needs && src.needs(); if (need) return { gate: needsGate(need), actions: null };      // a factor over the level limit with none ticked: it waits for levels (3d)
         const depth = depthOf(id, new Set([id]), true);
         if (depth > MAX_NESTING + 1) {
             // `depth` counts the grouping itself: the groupings below it are depth - 1 (its notice names them and the limit)

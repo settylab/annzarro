@@ -157,3 +157,47 @@ def test_a_link_from_before_0_9_1_with_levels_opens_as_a_fixed_list_and_is_not_r
     until(page, "() => !window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].levels")
     factor = _factor(page)
     assert factor["fixed"] is True and factor["ticked"] == kept + [ID("NK cell")], "a re-ticked level goes last in a fixed list"
+
+
+# ---- over the level limit (Amendment 3d): the factor needs levels, the grouping waits ----------------------------------------
+
+@pytest.fixture(scope="module")
+def served_low_limit(tmp_path_factory):
+    """The grouping fixture on a server whose `groups` limit is 5: cell_type has 6 levels, so it is over the limit."""
+    from annzarro.tests.browser import test_focus_outside_subset as focus
+    from annzarro.tests.browser.test_cell_grouping_panel import _make_store
+    from annzarro.tests.browser.test_names_dataset_scope import _serve
+    original = focus._make_store
+    focus._make_store = _make_store
+    try:
+        proc, root, store = _serve(tmp_path_factory, "limits:\n  groups: 5\n")
+    finally:
+        focus._make_store = original
+    yield root, store
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_a_factor_over_the_limit_makes_the_grouping_wait_and_a_ticked_subset_wakes_it(page, served_low_limit):
+    _open(page, served_low_limit, {GA: _grouping(partitionings=[CELL_TYPE])})
+    until(page, "() => { const e = document.querySelector('.cgrp-status'); return !!e && e.dataset.state === 'refused'; }", None)
+    text = page.inner_text(f"{A} .cgrp-status__text")
+    assert text == "cell_type has 6 levels. More than 5 can't be drawn; choose a subset.", text
+    assert page.locator(f"{A} .cgrp-action[data-action='levels:0']").count() == 1, "the way out is the factor's levels"
+    asked = lambda: [b for b in page.evaluate("() => window.__groupBodies") if not b.get("estimate_only")]      # noqa: E731
+    assert len(asked()) == 1, "the one request the server refused is how the page learns the factor is over the limit"
+    page.click(f"{A} .cgrp-action[data-action='levels:0']")
+    page.wait_for_selector(f"{LEVELS} .cgrp-level", timeout=15000)
+    assert len(asked()) == 1, "nothing more is asked of the server while the factor needs levels"
+    assert page.locator(f"{LEVELS} .cgrp-levels__pinned").inner_text().lstrip("\u2691 ").startswith("Fixed list (required)")
+    assert page.get_attribute(f"{LEVELS} .cgrp-levels__mode [data-fixed='true']", "aria-disabled") == "true", "no swap over the limit"
+    assert page.locator(f"{LEVELS} .cgrp-levels__actions button").first.is_disabled(), "Tick all is off"
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('B cell')}'] input[type=checkbox]")
+    page.check(f"{LEVELS} .cgrp-level[data-id='{ID('T cell')}'] input[type=checkbox]")
+    until(page, "() => (window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].ticked || []).length === 2")
+    factor = _factor(page)
+    assert factor["ticked"] == [ID("B cell"), ID("T cell")] and "fixed" not in factor, "a tick over the limit writes ticked and never fixed"
+    body = _first_factor_sent(page, "(p) => !!p.levels && p.levels.length === 2")
+    assert body["levels"] == [ID("B cell"), ID("T cell")] and "unticked" not in body, body
+    _ready(page)
+    assert _group_title(page) == "Groups 3", "the two ticked levels and the rest as one other group"
