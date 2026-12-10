@@ -148,3 +148,10 @@
 .cgene-sections .az-card__more { min-width: 24px; min-height: 24px; }
 .cgene-section__split { min-height: 24px; padding-top: 0; padding-bottom: 0; font-size: 0.8125rem; }
 @container azcards (max-width: 340px) { .cgene-section .az-card__summary { display: none; } }
+
+/* the entry list shrinks with its panel until its contents cannot: flex children default to min-width: auto (their content's width), which
+   kept a long preview or a toggle from ever giving way and made the panel scroll sideways. A card's bar wraps its controls under the head. */
+.cgene-entries, .cgene-sections, .cgene-sections > .az-card { min-width: 0; }
+.cgene-sections.az-cards { overflow-x: hidden; }
+.cgene-section .az-card__bar { flex-wrap: wrap; }
+.cgene-section .az-card__head { flex: 1 1 8rem; }
