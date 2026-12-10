@@ -1070,7 +1070,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                     if (!g) return null;
                     const reply = _shown && _shown.inputs && _shown.inputs[0] && _shown.inputs[0].reply;
                     const ord = reply ? groupSources().sources.orderOf(axisId(), reply) : null;
-                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null, shown: shownGroupOrder(reply, ord) };
+                    return { id: g.getId(), title: titleOfPanel(g.getId()), status: ord ? ord.status : null, shown: shownGroupOrder(reply, ord, _shown && _shown.order) };
                 },
                 // "Use this order in the grouping": the order drawn becomes the grouping's list, one step of the grouping
                 groupsColumn: () => (_config.cellAxis && _config.cellAxis.type === 'obs' ? _config.cellAxis.key : null),
