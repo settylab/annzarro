@@ -1,6 +1,6 @@
 """Shared screenshot helper for the AnnZarro documentation.
 
-Every screenshot in docs/_static/screens/ is produced by a script under docs/_tools/ that
+Every screenshot in docs/_static/screens/ (not tracked here: the pinned settylab/annzarro-docs-assets, see CONTRIBUTING.md) is produced by a script under docs/_tools/ that
 imports this module, so the whole set can be regenerated after a UI change:
 
     .venv-docs/bin/python docs/_tools/<script>.py

@@ -4,6 +4,10 @@ build:
   os: ubuntu-24.04
   tools:
     python: "3.11"
+  jobs:
+    # the screenshots and figures live in settylab/annzarro-docs-assets, pinned by docs/assets.lock; the build fails if the fetch does
+    pre_build:
+      - python scripts/docs_assets.py
 sphinx:
   configuration: docs/conf.py
   fail_on_warning: true
