@@ -54,6 +54,10 @@ const ONLY = Object.freeze({
     boxColor: { has: CG, row: 'A.6', why: 'the color of every box (Group, over genes colors each by its group)' },
     boxInner: { has: CG, row: 'A.6', why: "a violin's inner box" },
     boxMean: { has: CG, row: 'A.6', why: "a marker at each box's mean" },
+    swarmLayout: { has: CG, row: '0.9.1 swarm 1.6', why: 'a swarm: beeswarm where it fits, or jitter' },
+    swarmPointSize: { has: CG, row: '0.9.1 swarm 1.6', why: "a swarm's point size" },
+    swarmPointOpacity: { has: CG, row: '0.9.1 swarm 1.6', why: "a swarm's point opacity" },
+    swarmMedian: { has: CG, row: '0.9.1 swarm 1.6', why: "a swarm's median line" },
     valueTitle: { has: CG, row: 'A.6', why: "the boxes' value axis title" },
     groupLegend: { has: CG, row: 'A.6', why: 'the legend of the groups of Group, over genes' },
     // ---- the same thing under another name or key (row 18)

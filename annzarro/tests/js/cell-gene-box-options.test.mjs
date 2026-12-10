@@ -23,9 +23,9 @@ test('the Boxes section holds Whiskers, Points, width, opacity, color and, in Vi
     const ids = sectionsOf(CG).map((s) => s.id);
     assert.ok(ids.indexOf('panel:box') === ids.indexOf('panel:dots') + 1);
     const fields = fieldsOf(CG).filter((f) => f.section === 'panel:box');
-    assert.deepEqual(fields.map((f) => f.id), ['boxWhiskers', 'boxPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'boxMean', 'boxInner']);
-    assert.deepEqual(fields.map((f) => f.path), ['box.whiskers', 'box.points', 'box.width', 'box.opacity', 'box.color', 'box.mean', 'box.inner']);
-    assert.deepEqual(fields.map((f) => f.label), ['Whiskers', 'Points', 'Box width (fraction of the cell)', 'Fill opacity', 'Box color', 'Mean marker', 'Inner box']);
+    assert.deepEqual(fields.map((f) => f.id), ['swarmLayout', 'swarmPointSize', 'swarmPointOpacity', 'swarmMedian', 'boxWhiskers', 'boxPoints', 'boxWidth', 'boxOpacity', 'boxColor', 'boxMean', 'boxInner']);
+    assert.deepEqual(fields.map((f) => f.path), ['box.swarm', 'box.pointSize', 'box.pointOpacity', 'box.median', 'box.whiskers', 'box.points', 'box.width', 'box.opacity', 'box.color', 'box.mean', 'box.inner']);
+    assert.deepEqual(fields.map((f) => f.label), ['Layout', 'Point size', 'Point opacity', 'Median line', 'Whiskers', 'Points', 'Box width (fraction of the cell)', 'Fill opacity', 'Box color', 'Mean marker', 'Inner box']);
     assert.deepEqual(fieldOf(CG, 'boxWhiskers').choices, [['tukey', '1.5 × IQR'], ['range', 'Min to max']]);
     assert.deepEqual(fieldOf(CG, 'boxPoints').choices.map((c) => c[1]), ['Outliers', 'All values', 'None']);
     assert.equal(fieldOf(CG, 'valueTitle').label, 'Value axis title');
@@ -43,6 +43,10 @@ test('the Boxes fields are shown in Box and Violin only, the inner box in Violin
         assert.equal(f.when({ mode: 'heatmap' }), false, id);
     }
     assert.deepEqual([fieldOf(CG, 'boxInner').when({ mode: 'box' }), fieldOf(CG, 'boxInner').when({ mode: 'violin' })], [false, true]);
+    // a Swarm has its own fields and shows none of the fields that draw a box
+    for (const id of ['swarmLayout', 'swarmPointSize', 'swarmPointOpacity', 'swarmMedian']) assert.deepEqual([fieldOf(CG, id).when({ mode: 'swarm' }), fieldOf(CG, id).when({ mode: 'box' })], [true, false], id);
+    for (const id of ['boxWhiskers', 'boxPoints', 'boxOpacity']) assert.equal(fieldOf(CG, id).when({ mode: 'swarm' }), false, id);
+    for (const id of ['boxWidth', 'boxColor', 'boxMean', 'valueTitle', 'groupLegend']) assert.equal(fieldOf(CG, id).when({ mode: 'swarm' }), true, id);
     const next = writeField({ mode: 'box' }, fieldOf(CG, 'boxWidth'), 0.5, CG);
     assert.equal(next.box.width, 0.5);
     assert.equal(readField(next, fieldOf(CG, 'boxWidth'), CG), 0.5);

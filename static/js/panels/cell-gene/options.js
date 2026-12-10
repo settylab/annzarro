@@ -41,6 +41,7 @@ import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
+import { SWARM_FIELDS, SWARM_WORDS } from './options-swarm.js';
 import { groupingColours } from '../../utils/grouping-colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapSays, reverseText } from '../../ui/map-preview.js';
@@ -214,7 +215,7 @@ function scalingNotes(config) {
 // ================================================================================================ Plot Options' fields
 
 const dotsMode = (config) => !config || config.mode === 'dots';
-const boxMode = (config) => !!config && isDistributionMode(config.mode);
+const boxMode = (config) => !!config && isDistributionMode(config.mode), shapeMode = (config) => boxMode(config) && config.mode !== 'swarm';
 const violinMode = (config) => !!config && config.mode === 'violin';
 const WB = VOCABULARY.cellGene.box.options;
 const WV = WB.values;
@@ -227,7 +228,7 @@ const DEFAULT_BOX_COLOR = paletteColours('default', 1)[0];
  * they always had: the dots' outline, the sections' gap and titles, the gene and group labels (in Axes), the legends'
  * switches and titles (in Legend), the totals (Annotations). The plot title is the common Text section's (`titles.plot`).
  */
-const PLOT_OPTION_FIELDS = Object.freeze([
+const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'outlineColor', section: 'panel:dots', type: 'color', path: 'outline.color', label: WO.outlineColor, dflt: DEFAULT_OUTLINE.color, when: dotsMode },
     { id: 'outlineWidth', section: 'panel:dots', type: 'number', path: 'outline.width', label: WO.outlineWidth, dflt: DEFAULT_OUTLINE.width,
         min: 0, max: OUTLINE_MAX, step: 0.25, when: dotsMode },
@@ -245,15 +246,15 @@ const PLOT_OPTION_FIELDS = Object.freeze([
     { id: 'dotSmallest', section: 'panel:dots', type: 'range', path: 'dotSmallest', label: WO.smallestDotPx, dflt: DOT_PX.smallest,
         min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode },
     // Box and Violin (design A.6): the Boxes section, and Value axis title and Group legend in Axes and Legend
-    { id: 'boxWhiskers', section: 'panel:box', type: 'select', path: 'box.whiskers', label: WB.whiskers, dflt: 'tukey', when: boxMode,
+    { id: 'boxWhiskers', section: 'panel:box', type: 'select', path: 'box.whiskers', label: WB.whiskers, dflt: 'tukey', when: shapeMode,
         choices: ['tukey', 'range'].map((v) => [v, WB.whiskersChoice[v]]) },
-    { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: boxMode,
+    { id: 'boxPoints', section: 'panel:box', type: 'select', path: 'box.points', label: WB.points, dflt: 'outliers', when: shapeMode,
         choices: ['outliers', 'all', 'none'].map((v) => [v, WB.pointsChoice[v]]),
         // single cells are not loaded: the outliers the box kept are all there is to draw
         choiceOff: (config, env) => (config && config.boxes === 'gene_cells' ? { all: WB.why.allValuesCells }
             : env && env.serverBoxes ? { all: WB.why.valuesNotLoaded } : {}) },
     { id: 'boxWidth', section: 'panel:box', type: 'range', path: 'box.width', label: WB.width, dflt: 0.7, min: 0.1, max: 1, step: 0.05, when: boxMode },
-    { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: boxMode },
+    { id: 'boxOpacity', section: 'panel:box', type: 'range', path: 'box.opacity', label: WB.opacity, dflt: 0.5, min: 0, max: 1, step: 0.05, when: shapeMode },
     { id: 'boxColor', section: 'panel:box', type: 'color', path: 'box.color', label: WB.color, dflt: DEFAULT_BOX_COLOR, when: boxMode },
     { id: 'boxMean', section: 'panel:box', type: 'check', path: 'box.mean', label: WB.mean, dflt: false, when: boxMode },
     { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
@@ -788,8 +789,7 @@ function mount(slot, ctx) {
         anchor: optionsBtn, kind: 'cell-gene', panelId: id, config,
         commit: ctx.commit || ((next, label) => ctx.set(next, label)), transaction: ctx.transaction, replace: ctx.replace || ((next) => ctx.set(next, '')),
         sections: { 'panel:dots': { title: WO.heading.dots, when: dotsMode },
-            // Boxes in Box, Violins in Violin: the title is read each time the pop-over is built
-            'panel:box': { get title() { return config().mode === 'violin' ? WB.heading.violin : WB.heading.box; }, when: boxMode },
+            'panel:box': { get title() { return config().mode === 'violin' ? WB.heading.violin : config().mode === 'swarm' ? SWARM_WORDS.heading : WB.heading.box; }, when: boxMode },
             'panel:sections': { title: WO.heading.sections },
             'panel:annotations': { title: WO.heading.totals } },
         exportImage: ctx.exportImage, copyImage: ctx.copyImage, plotSize: ctx.plotSize, plot: ctx.plot, csv: downloadCsv, canExport: () => !!ctx.drawn(),

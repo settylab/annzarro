@@ -97,6 +97,7 @@ import {
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
+import { setBoxTags } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
 
@@ -1485,8 +1486,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-norest', _vsRest.noRest);
             // what a narrow width gave up so the matrix stays readable (draw.js fitMatrix)
             // Box and Violin: outliers beyond the 20,000 a plot draws are counted, not drawn (design A.4)
-            const cap = figure.outliersNotDrawn > 0 ? VOCABULARY.cellGene.box.cappedNote(figure.outliersNotDrawn) : '';
-            setStatusTag(_dom.plot, 'cgene-capped', cap ? { text: VOCABULARY.cellGene.box.cappedTag, title: cap, severity: 'notice', pop: { text: cap } } : null);
+            setBoxTags(_dom.plot, figure);
             const gaveUp = (figure.hidden || []).map((part) => VOCABULARY.cellGene.narrow[part]).join(' ');
             setStatusTag(_dom.plot, 'cgene-narrow', gaveUp ? { text: VOCABULARY.cellGene.narrow.tag, title: gaveUp } : null);
             // 3D: what it leaves out; over the cap, why the plot is in 2D (UX 6b)
@@ -1564,8 +1564,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             }
             setStatusTag(_dom.plot, 'cgene-matrix', null);
             setStatusTag(_dom.plot, 'cgene-narrow', null);
-            const cap = figure.outliersNotDrawn > 0 ? VOCABULARY.cellGene.box.cappedNote(figure.outliersNotDrawn) : '';
-            setStatusTag(_dom.plot, 'cgene-capped', cap ? { text: VOCABULARY.cellGene.box.cappedTag, title: cap, severity: 'notice', pop: { text: cap } } : null);
+            setBoxTags(_dom.plot, figure);
             _scene.statusTag(false, '');
             _shown = { key, inputs, order: null, model, rows: model.rows.length, groups: 0, oneCell: false, colours: null };
             rec.drawnKey = key;
@@ -1594,7 +1593,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         function clearPlot() {
             if (_shown && _dom && window.Plotly) window.Plotly.purge(_dom.plot);
-            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-capped', null); _scene.clearTag(); }
+            if (_dom) { setStatusTag(_dom.plot, 'cgene-matrix', null); setStatusTag(_dom.plot, 'cgene-narrow', null); setStatusTag(_dom.plot, 'cgene-capped', null); setStatusTag(_dom.plot, 'cgene-jittered', null); setStatusTag(_dom.plot, 'cgene-notswarm', null); _scene.clearTag(); }
             // the strip counts what the plot DRAWS: with the drawing gone it says no count (its tags speak), not the old drawing's cells
             if (_shown && _dom) clearCoverageNotice(_dom.plot);
             _shown = null;
