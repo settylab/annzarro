@@ -152,18 +152,25 @@ the status line says "T cells left out of this plot." or "T cells drawn."
 
 - This is the plot's own choice. The eye of a grouping ({ref}`grouping-off`) turns a group off in every plot that uses the grouping; such a
   group is listed apart, under "Turned off in …", with **Open grouping**, and cannot be ticked here.
-- A group the grouping gains later is **ticked**, so it is drawn. **Tick none** unticks the groups there are now, so a group added
-  afterwards is then the only one drawn.
+- **New levels** at the end of the list says what a group the grouping gains later does. **Start ticked** (the default): it is drawn, and
+  only the groups you unticked are left out. **Start unticked**: it stays out until you tick it, so the plot is a fixed list (the link
+  reads **Choose levels (fixed list) ▾**, and the list pins "Fixed list: new levels start unticked", or how many groups of this
+  grouping are not ticked). The plot remembers every tick and untick you made, in both modes, and the mode only decides the groups you
+  never touched. Changing the mode does not change what is drawn: the groups you never touched keep the state they have at that moment.
+  Say you untick A and B, change to **Start unticked**, tick B, and change back: A stays unticked, B and the rest are drawn, and a group
+  added afterwards is drawn.
 - A plot with unticked groups says so in a tag: "5 of 12 groups drawn. 7 are unticked in this plot (38,112 cells)." The cells of those
   groups are a gap in the plot's coverage, apart from the groups the grouping turned off. With every group unticked the plot says "No group
   is ticked in this plot." and **Choose levels** is the way out.
 - **Names and order** in the same pop-over holds **Edit names and order…**, which opens the grouping (for a column, it makes a grouping of
   the column and keeps the choice); it is in **Cluster ▾** as well.
-- Groups that a change of the grouping left behind (merged away, gone) stay in the stored choice and apply again if they return; the
-  pop-over says "4 unticked groups are not in this grouping now" and **Forget them** removes them. Changing **Groups** to another column
-  or grouping drops the choice.
-- Stored as `cellAxis.unticked`, the groups the plot leaves out; a link from before has none and draws every group. A 0.9.0 build draws
-  every group of a link that has it. The Count Plot's **Choose levels** stores the groups it keeps instead.
+- Groups that a change of the grouping left behind (merged away, gone) stay in the remembered choice, with their tick, and apply again
+  if they return; the pop-over lists them ("ticked, not in this grouping" or "unticked, not in this grouping") and **Forget them**
+  removes them, after which they are groups the plot has never seen. Changing **Groups** to another column or grouping drops the choice.
+- Stored as `cellAxis.unticked` and `cellAxis.ticked` (the groups you unticked and ticked) and `fixed: true` for **Start unticked**; a
+  plot nobody touched stores none of them, so a link from before draws every group. A link with a `levels` list on its cell axis
+  (from the Count Plot's way of keeping levels) reads as a fixed list of those groups and is not rewritten until you change it. A 0.9.0
+  build draws every group of a link that has any of these.
 
 (cell-gene-sections)=
 ## Sections

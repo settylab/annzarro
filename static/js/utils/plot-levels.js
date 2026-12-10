@@ -2,10 +2,11 @@
  * Choose levels on a plot whose Groups row is a grouping or an obs column (the Cell-Gene Plot, design-091-cgene-levels): which groups THIS plot
  * leaves out, on top of the groups its grouping turns off. Pure, so Node tests cover it.
  *
- * A plot stores what it leaves out, `cellAxis.unticked` (a list of group ids), not what it keeps: a group the grouping gains later is not in
- * the list, so it is drawn. The Count Plot's rules (cell-count/levels.js `countLevelRows`, `countTick`, `untickEmpty`) work on a KEPT list; `keptOf`
- * and `untickedOf` convert between the two, so a plot gets those rules unchanged. Stored ids the grouping does not have now (a group that is off,
- * merged away or gone) stay in the list through every change, so Undo in the grouping, or turning the group back on, brings the choice back.
+ * A plot remembers every manual choice (Amendment 3c): `cellAxis.unticked`, `cellAxis.ticked` and `fixed`. The mode only decides the levels
+ * in neither set: ticked by default, unticked in a fixed list, so a group the grouping gains later follows the mode. The Count Plot's rules
+ * (cell-count/levels.js `countLevelRows`, `countTick`, `untickEmpty`) work on a KEPT list; `keptOf` and `diffOf` convert, so a plot gets those
+ * rules unchanged. Remembered ids the grouping does not have now (a group that is off, merged away or gone) stay through every change, so Undo
+ * in the grouping, or turning the group back on, brings the choice back.
  *
  * A group's id is the level id of a single-factor group (`c:T cell`, `@na`, `@small`) and the key's canonical text for a group of several factors,
  * the same text for a grouping made from a column as for the column itself.
@@ -15,7 +16,6 @@ import { RESERVED, parseLevelId } from './level-id.js';
 import { offIndexes } from './group-shown-codes.js';
 
 /** The id of a group from its key (an array of level ids). */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
 export const groupId = (key) => (Array.isArray(key) && key.length === 1 && typeof key[0] === 'string' ? key[0] : keyText(key));
 
 const isCategory = (id) => { const l = parseLevelId(id); return !!l && l.kind === 'category'; };
@@ -24,63 +24,129 @@ const isCategory = (id) => { const l = parseLevelId(id); return !!l && l.kind ==
  * A stored list as the plot reads it: a list of non-empty strings, duplicates dropped; an empty list is none.
  * @returns {{list: (string[]|undefined), problem: boolean}} `list` undefined when there is nothing to keep; `problem` when the value was not a list of ids
  */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
-export function cleanUnticked(raw) {
+function cleanIds(raw) {
     if (raw === undefined) return { list: undefined, problem: false };
     if (!Array.isArray(raw) || !raw.every((id) => typeof id === 'string' && id !== '')) return { list: undefined, problem: true };
     const list = [...new Set(raw)];
     return { list: list.length ? list : undefined, problem: false };
 }
 
-/** A cell axis as the normaliser keeps it: `unticked` cleaned (with its problem line), a stored `levels` (the Count Plot's kept list) not read. */
-export function axisWithUnticked(axis, problems) {
+/**
+ * The remembered choice of a cell axis (Amendment 3c): `unticked` and `ticked` (each level in at most one; the latest manual action wins) and
+ * `fixed` (a level in neither is unticked instead of ticked). Each is written only when it says something. An older link's `levels` alone reads as
+ * `ticked` + `fixed` and stays as it is until the choice changes (then it is replaced by the three keys).
+ * @returns {{unticked: string[], ticked: string[], fixed: boolean}}
+ */
+export function levelState(axis) {
+    const a = axis || {};
+    const list = (v) => (Array.isArray(v) ? v.filter((id) => typeof id === 'string' && id !== '') : []);
+    const legacy = a.ticked === undefined && a.levels !== undefined;
+    const unticked = [...new Set(list(a.unticked))];
+    const off = new Set(unticked);
+    const ticked = [...new Set(list(legacy ? a.levels : a.ticked))].filter((id) => !off.has(id));
+    return { unticked, ticked, fixed: a.fixed === true || legacy };
+}
+
+/** A cell axis as the normaliser keeps it: the three keys cleaned (an id in both sets stays unticked), a legacy `levels` kept as it is, with its problem lines. */
+export function axisWithLevels(axis, problems) {
     const out = { ...axis };
-    delete out.levels;
-    const { list, problem } = cleanUnticked(axis.unticked);
-    if (problem) problems.push('cellAxis.unticked: not a list of level ids, left out');
-    if (list) out.unticked = list; else delete out.unticked;
+    for (const key of ['unticked', 'ticked', 'levels']) {
+        const { list, problem } = cleanIds(axis[key]);
+        if (problem) problems.push(`cellAxis.${key}: not a list of level ids, left out`);
+        if (list) out[key] = list; else delete out[key];
+    }
+    if (out.ticked) delete out.levels;
+    if (out.unticked && out.ticked) { const off = new Set(out.unticked); out.ticked = out.ticked.filter((id) => !off.has(id)); if (!out.ticked.length) delete out.ticked; }
+    if (out.fixed !== true) delete out.fixed;
     return out;
 }
 
-/** `axis` with its `unticked` list set (or removed when none). */
-export function withUnticked(axis, list) {
-    const out = { ...axis };
-    if (list && list.length) out.unticked = list; else delete out.unticked;
+/** The axis's keys of the choice: what carries over to another axis over the same ids. */
+export function levelFields(axis) {
+    const out = {};
+    for (const key of ['unticked', 'ticked', 'levels', 'fixed']) if (axis && axis[key] !== undefined) out[key] = axis[key];
     return out;
 }
 
-/** The tickable ids not in `unticked`, in the grouping's order: the kept list the Count Plot's rules read as `levels`. */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
-export function keptOf(tickable, unticked) {
-    const off = new Set(unticked || []);
-    return tickable.filter((id) => !off.has(id));
+/** `axis` with its choice replaced by `state` (empty sets and a false `fixed` are not written; a legacy `levels` is gone). */
+export function withLevelState(axis, state) {
+    const out = { ...axis };
+    for (const key of ['unticked', 'ticked', 'levels', 'fixed']) delete out[key];
+    if (state.unticked && state.unticked.length) out.unticked = state.unticked;
+    if (state.ticked && state.ticked.length) out.ticked = state.ticked;
+    if (state.fixed) out.fixed = true;
+    return out;
+}
+
+/** Whether a level is ticked: its own set, else the mode (ticked by default, unticked in a fixed list). */
+function isTicked(state, id) {
+    if (state.unticked.includes(id)) return false;
+    if (state.ticked.includes(id)) return true;
+    return !state.fixed;
 }
 
 /**
- * The list to store after a rule gave `kept`: the tickable ids not kept, in the grouping's order, then every stored id that is not tickable now
- * (kept as it was, in its order). `undefined` when nothing is left out.
+ * What goes on the wire for the choice (H3): in the default mode the unticked set (left out when empty), in a fixed list the ticked set (always,
+ * an empty list included). Never both. Two choices that draw the same give the same value, so an inert set never makes a request.
  */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
-export function untickedOf(tickable, kept, stored) {
+// export-unused-ok: the Node test pins the wire; the Cell-Gene Plot filters on the client today, a request that carries the list reads it
+export function effectiveOf(axis) {
+    const s = levelState(axis);
+    return s.fixed ? { levels: s.ticked } : (s.unticked.length ? { unticked: s.unticked } : {});
+}
+
+/** The kept list the Count Plot's rules read: the tickable ids that are ticked, in the grouping's order. */
+export function keptOf(tickable, state) {
+    return tickable.filter((id) => isTicked(state, id));
+}
+
+const inOrder = (ids, tickable) => {
+    const at = new Map(tickable.map((id, i) => [id, i]));
+    const here = ids.filter((id) => at.has(id)).sort((a, b) => at.get(a) - at.get(b));
+    return [...here, ...ids.filter((id) => !at.has(id))];
+};
+
+/**
+ * The state after a manual change (H4): the ids in `on` go into `ticked` and out of `unticked`, the ids in `off` the other way. Ids not
+ * tickable now are never touched unless named.
+ */
+export function change(state, tickable, { on = [], off = [] }) {
+    const goOn = new Set(on);
+    const goOff = new Set(off);
+    const ticked = [...state.ticked.filter((id) => !goOff.has(id) && !goOn.has(id)), ...on];
+    const unticked = [...state.unticked.filter((id) => !goOn.has(id) && !goOff.has(id)), ...off];
+    return { fixed: state.fixed, ticked: inOrder([...new Set(ticked)], tickable), unticked: inOrder([...new Set(unticked)], tickable) };
+}
+
+/** The ids a rule's new kept list ticked and unticked among the tickable, against the state now: the `on` and `off` of `change`. */
+export function diffOf(state, tickable, kept) {
     const keep = new Set(kept);
-    const now = new Set(tickable);
-    const out = [...tickable.filter((id) => !keep.has(id)), ...(stored || []).filter((id) => !now.has(id))];
-    return out.length ? out : undefined;
+    return { on: tickable.filter((id) => keep.has(id) && !isTicked(state, id)), off: tickable.filter((id) => !keep.has(id) && isTicked(state, id)) };
 }
 
-/** The stored ids the grouping lacks now (a group merged away or gone; `off` are the ids of groups that are only off, which are not counted). */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
-export function staleIds(unticked, tickable, off = []) {
+/**
+ * The mode swapped, the picture kept (H5): the tickable levels in neither set are recorded with the state they show now (into `ticked` going to a
+ * fixed list, into `unticked` going back), every level in a set stays where it is, absent ones too. The same mode is no change.
+ */
+export function swapTo(state, tickable, fixed) {
+    if (state.fixed === fixed) return state;
+    const known = new Set([...state.ticked, ...state.unticked]);
+    const fresh = tickable.filter((id) => !known.has(id));
+    return fixed
+        ? { fixed, unticked: state.unticked, ticked: inOrder([...state.ticked, ...fresh], tickable) }
+        : { fixed, ticked: state.ticked, unticked: inOrder([...state.unticked, ...fresh], tickable) };
+}
+
+/** The remembered levels the grouping lacks now (merged away or gone; `off` are the ids of groups that are only off, not counted), each with its state. */
+export function staleOf(state, tickable, off = []) {
     const known = new Set([...tickable, ...off]);
-    return (unticked || []).filter((id) => !known.has(id));
+    return [...state.ticked.map((id) => ({ id, ticked: true })), ...state.unticked.map((id) => ({ id, ticked: false }))].filter((r) => !known.has(r.id));
 }
 
-/** The stored list without its stale ids (Forget them). */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
-export function forget(unticked, tickable, off = []) {
-    const stale = new Set(staleIds(unticked, tickable, off));
-    const out = (unticked || []).filter((id) => !stale.has(id));
-    return out.length ? out : undefined;
+/** The state without its stale ids (Forget them): the level is one the app has never seen. */
+export function forgetStale(state, tickable, off = []) {
+    const gone = new Set(staleOf(state, tickable, off).map((r) => r.id));
+    return { fixed: state.fixed, ticked: state.ticked.filter((id) => !gone.has(id)), unticked: state.unticked.filter((id) => !gone.has(id)) };
 }
 
 /**
@@ -90,7 +156,6 @@ export function forget(unticked, tickable, off = []) {
  * @param {?Object} ord - `orderOf`'s result, null for an obs column
  * @param {string} [offIn] - the grouping's title, for the heading of the groups it turned off
  */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
 export function levelInfo(groups, ord, offIn = '') {
     const ids = groups.map((g) => (isSmallKey(g.key) ? RESERVED.small : groupId(g.key)));
     const info = { levels: ids, counts: groups.map((g) => g.n) };
@@ -104,20 +169,20 @@ const MEMO = new WeakMap();
 /**
  * An `ord` in which this plot's unticked groups are off too, so everything downstream that already understands "off" (the narrowing of the
  * drawn groups, the boxes' `groups_off`, the swarm budget, the readability tags) follows. The grouping's own `status` counts are not touched:
- * the two causes are never merged. Made once per `ord` (or reply) and list, so a consumer redraws only when it changes. With nothing
- * unticked it is `ord` itself (null for a column stays null).
+ * the two causes are never merged. Made once per `ord` (or reply) and choice, so a consumer redraws only when it changes. With nothing
+ * stored it is `ord` itself (null for a column stays null).
  * @param {?Object} ord - `orderOf`'s result
  * @param {Array<{key: string[], n: number}>} groups - the reply's groups
- * @param {?string[]} unticked
+ * @param {?Object} axis - the cell axis (its stored choice)
  */
-// export-unused-ok: a later commit of the Choose levels step reads it (the panel, the pop-over); the Node test pins it now
-export function plotOrd(ord, groups, unticked) {
-    if (!Array.isArray(unticked) || !unticked.length || !Array.isArray(groups)) return ord;
-    const text = JSON.stringify(unticked);
+export function plotOrd(ord, groups, axis) {
+    const s = levelState(axis);
+    if (!Array.isArray(groups) || (!s.fixed && !s.unticked.length)) return ord;
+    const text = JSON.stringify(s.fixed ? [1, s.ticked] : [0, s.unticked]);      // what is drawn is the effective list; an inert set is not in it
     const anchor = ord || groups;
     const was = MEMO.get(anchor);
     if (was && was.text === text) return was.out;
-    const out = withOff(ord || plainOrd(groups), new Set(unticked));
+    const out = withOff(ord || plainOrd(groups), (id) => !isTicked(s, id));
     MEMO.set(anchor, { text, out });
     return out;
 }
@@ -129,8 +194,8 @@ function plainOrd(groups) {
     return { groups: order, rank: Int32Array.from(order), all, drawn: all, off: new Set(), levels: [], status: { offGroups: 0, offCells: 0 } };
 }
 
-function withOff(ord, ids) {
-    const all = ord.all.map((g) => (!g.small && ids.has(groupId(g.key)) && !g.off ? { ...g, off: true, offPlot: true } : g));
+function withOff(ord, isOff) {
+    const all = ord.all.map((g) => (!g.small && isOff(groupId(g.key)) && !g.off ? { ...g, off: true, offPlot: true } : g));
     const shown = all.filter((g) => !g.off);
     return { ...ord, all, drawn: shown, off: new Set(all.filter((g) => g.off).map((g) => keyText(g.key))) };
 }

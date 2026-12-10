@@ -1,4 +1,5 @@
-"""Choose levels on the Cell-Gene Plot's Groups row (design-091-cgene-levels): the groups a plot leaves out, `cellAxis.unticked`.
+"""Choose levels on the Cell-Gene Plot's Groups row (design-091-cgene-levels, Amendment 3c): the plot remembers every manual tick and untick
+(`cellAxis.unticked`, `ticked`, `fixed`); the New levels control says what a group in neither does.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -38,9 +39,14 @@ def test_a_link_with_unticked_groups_draws_the_rest_and_a_group_not_in_the_list_
     assert _config(page)["cellAxis"]["unticked"] == ["c:nobody"], "a stored id the data lacks is kept, for when it returns"
 
 
-def test_a_stored_levels_of_the_count_plot_is_not_read(page, served):
+def test_an_older_link_with_levels_is_a_fixed_list_and_is_not_rewritten_on_open(page, served):
     _open_with(page, served, {"type": "obs", "key": "cell_type", "levels": ["c:Monocyte"]})
-    assert page.evaluate(GROUPS, TP) >= 3
+    assert page.evaluate(GROUPS, TP) == 1, "only the listed group is drawn"
+    assert _config(page)["cellAxis"] == {"type": "obs", "key": "cell_type", "levels": ["c:Monocyte"]}
+    page.click(f"{TP} .cgene-choose")
+    page.wait_for_selector("[data-popover='cgene-levels']")
+    assert page.get_attribute("[data-popover='cgene-levels'] [role=radio][data-fixed=true]", "aria-checked") == "true"
+    assert page.inner_text(f"{TP} .cgene-choose") == "Choose levels (fixed list) ▾"
 
 
 # ---- the link and its pop-over (commit 4)
@@ -200,3 +206,39 @@ def test_changing_groups_drops_the_choice(page, served):
     page.select_option(f"{TP} .cgene-axis-key", other)
     until(page, f"(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.key === '{other}'", P, timeout=30)
     assert "unticked" not in _config(page)["cellAxis"]
+
+
+def _swap_to(page, fixed):
+    page.click(f"{POP} [role=radio][data-fixed={'true' if fixed else 'false'}]")
+
+
+def test_the_operators_example_in_the_pop_over_untick_two_swap_tick_one_swap_back_and_the_picture_never_moves(page, served):
+    _open_grouping_plot(page, served)
+    all_groups = page.evaluate(GROUPS, TP)
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    _untick(page, "B cell")
+    _untick(page, "T cell")
+    until(page, f"(s) => ({GROUPS})(s) === {all_groups - 2}", TP)
+    assert _config(page)["cellAxis"]["unticked"] == ["c:B cell", "c:T cell"]
+    assert "ticked" not in _config(page)["cellAxis"] and "fixed" not in _config(page)["cellAxis"]
+    _swap_to(page, True)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.fixed === true", P)
+    axis = _config(page)["cellAxis"]
+    assert axis["unticked"] == ["c:B cell", "c:T cell"] and len(axis["ticked"]) == all_groups - 2 and "levels" not in axis
+    assert page.evaluate(GROUPS, TP) == all_groups - 2, "the swap does not change the picture"
+    assert page.inner_text(LINK) == "Choose levels (fixed list) ▾"
+    assert page.locator(f"{POP} .cgene-levels__pinned").count() == 1
+    _untick(page, "B cell")        # the box is the toggle: this ticks B cell again
+    until(page, f"(s) => ({GROUPS})(s) === {all_groups - 1}", TP)
+    axis = _config(page)["cellAxis"]
+    assert axis["unticked"] == ["c:T cell"] and "c:B cell" in axis["ticked"]
+    # the three keys survive a link round trip, and the picture is the same after a swap back and forth
+    link = page.evaluate("() => window.PanelManager.saveLayout().panelConfigs")
+    assert link[P]["cellAxis"]["fixed"] is True
+    _swap_to(page, False)
+    until(page, "(id) => !window.PanelManager.getPanel(id).getConfig().cellAxis.fixed", P)
+    assert page.evaluate(GROUPS, TP) == all_groups - 1
+    _swap_to(page, True)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.fixed === true", P)
+    assert page.evaluate(GROUPS, TP) == all_groups - 1
