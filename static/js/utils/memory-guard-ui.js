@@ -480,23 +480,12 @@ function _newPanelCheck(kind, { n, large = false, colour = 'numeric', threeD = f
 }
 
 /**
- * Before a full-resolution export of `gd`: the plot is drawn again off
- * screen, so it needs about what the plot needs, while the plot stays.
+ * Before a full-resolution export of `gd`: the plot is drawn again off screen, so it needs about what the plot needs, while the plot
+ * stays. `staged`: the plot was drawn once at the export's size (the headless export), so only the image's pixels are needed.
  */
-export function exportCheck(gd, { width = 1200, height = 800, scale = 1 } = {}) {
+export function exportCheck(gd, { width = 1200, height = 800, scale = 1, staged = false } = {}) {
     const n = Number(gd && gd._pointCount) || ((gd && gd.data) || []).reduce((s, t) => s + ((t && t.x && t.x.length) || 0), 0);
-    const need = exportCost({ n, large: !!(gd && gd.__isLarge), width, height, scale });
-    return probed(_check(need, held(), ledger.plotCount(), { need: need.off, held: ledger.buffers() }, n), need.off, 'export');
-}
-
-/**
- * Before an image is read from a plot that was drawn once at the export's size (the headless export's staged graph): the plot holds
- * its points already, so the image costs its pixels, never the points a second drawing would (exportCheck). Refused only when that is
- * more than the browser has beside what the plot holds.
- */
-export function stagedExportCheck(gd, { width = 1200, height = 800, scale = 1 } = {}) {
-    const n = Number(gd && gd._pointCount) || ((gd && gd.data) || []).reduce((s, t) => s + ((t && t.x && t.x.length) || 0), 0);
-    const need = snapshotCost({ width, height, ratio: Math.max(1, scale) });
+    const need = staged ? snapshotCost({ width, height, ratio: Math.max(1, scale) }) : exportCost({ n, large: !!(gd && gd.__isLarge), width, height, scale });
     return probed(_check(need, held(), ledger.plotCount(), { need: need.off, held: ledger.buffers() }, n), need.off, 'export');
 }
 
