@@ -65,7 +65,8 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    - **Color** `obsp` · `diffusion_walk_t5`. The third dropdown now reads "Focused cell
      HSPC_Old_1#…": the colour is that cell's row.
    - **Map** `Blues`, then click **Reverse**, so that a cell the walk does not
-     reach is light grey and the outline of the UMAP stays visible.
+     reach is light grey and the outline of the UMAP stays visible
+     ({doc}`../user-guide/colour-scales` explains the palettes and maps, and the diverging maps' **Center**).
 
    ```{figure} ../_static/screens/paper/fig1-controls-walk.png
    :class: screenshot

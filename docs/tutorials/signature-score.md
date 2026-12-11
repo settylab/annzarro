@@ -79,6 +79,10 @@ that express them runs from 12% (C130026I21Rik) to 95% (Txn1). The Down list hol
 F630028O10Rik, 9930111J21Rik2, Macf1 and Ms4a6b, from -0.151 to -0.334, expressed by 34% (Fkbp5) to 100% (Lyz2) of monocytes.
 Move the cut-off and the lists move: the Gene Table and **Add from** are all it takes.
 
+In the signature's gene list each gene's name is a button: click one (or press Enter or Space on it) to make it the
+focused gene, and every plot and table that follows the focused gene follows it, as when you click a gene in the Gene
+Table. The focused gene is in bold. A gene the dataset does not have cannot be focused.
+
 (tut-sig-where)=
 ## 2. Where the genes are expressed
 
@@ -179,7 +183,9 @@ Two factors make 57 groups, listed with their cells. The Monocyte groups have 85
 
 4. In a **Cell-Gene Plot** grouped by **Cell type by age** add **Down with age in monocytes**, **Up with age in monocytes**
    and **Monocyte aging response**, set each section to **One row**, **Color** to **Z-score mean**, **Mode** to **Heatmap**,
-   and press **Swap axes** so that the 57 groups run along the x axis.
+   and press **Swap axes** so that the 57 groups run along the x axis. (**Add genes ▾** also starts with the focused gene
+   as a single gene, and **Split** next to **Genes / One row** shows a section as its genes and as one row at once;
+   {doc}`../user-guide/cell-gene-plot`.)
 
 ```{figure} ../_static/screens/tutorials/sig-age-rows.png
 :class: screenshot
@@ -208,9 +214,11 @@ falls by 0.31, 0.15 and 0.08.
 
 The monocyte lineage runs LMPP, GMP, Mono P, cMoP and Monocyte. A Cell Grouping can hold just those.
 
-1. Add a **Cell Grouping** with one factor, `highres_celltype`, and rename it **Stage**. Press its **Edit ▾**, **Tick none**,
-   tick `LMPP`, `GMP`, `Mono P`, `cMoP` and `Monocyte` in that order (the order of ticking is the order of the groups), and
-   for the unticked levels choose **Leave out of all groups**. The panel reads "5 groups · 1,792 of 8,090 cells in a group"
+1. Add a **Cell Grouping** with one factor, `highres_celltype`, and rename it **Stage**. Press its **Edit ▾**, set **New levels** to
+   **Start unticked**, press **Tick none**, and tick `LMPP`, `GMP`, `Mono P`, `cMoP` and `Monocyte` in that order. A fixed
+   list (the card says "fixed list") keeps the order of ticking as the order of the groups; in the default **Start ticked**
+   the groups would follow the column's own order and the rows below would come out in another order. For the unticked
+   levels choose **Leave out of all groups** under **Unticked levels**. The panel reads "5 groups · 1,792 of 8,090 cells in a group"
    and "6,298 in no group".
 2. Add a **Cell-Gene Plot**: **Groups** **Cell Grouping**, **Stage**; **Color** the layer
    `kompot_de_Young_to_Old_fold_change`, **Mean**. **Add genes ▾**: **Up with age in monocytes** and **Down with age in

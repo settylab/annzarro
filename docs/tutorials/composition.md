@@ -89,7 +89,15 @@ Panel set file: {download}`tut-composition-celltype-filled.json <../_static/pane
 1. Turn the plot round: **X** `midres_celltype`, **Color by** `kompot_da_Young_to_Old_lfc_direction`.
 2. Set the arrangement to **Filled**. Each bar now reaches 1, and its colours are the fractions of the cell type's
    cells called `up`, `neutral` and `down`; the axis reads "Fraction of cells in each bar". Order the bars from
-   progenitor to mature with **Choose levels**, and give the three directions their colours there.
+   progenitor to mature with **Choose levels ▾ ▸ Edit names and order…** on **X**: **Choose levels** only ticks, and
+   the order lives in a Cell Grouping, so this makes one of the column beside the plot, uses it, and you drag its groups
+   into order there. Give the three directions their colours the same way from **Color by**, with the colour swatch of
+   each group in its grouping.
+
+   **Choose levels** is the pop-over of a categorical input. Every tick and untick is remembered, a level the data gains
+   later starts ticked (**New levels ▸ Start unticked** keeps a fixed list instead, and the link then reads **Choose
+   levels (fixed list) ▾**), and levels you chose that the data lacks are listed under **Not in this dataset** with
+   **Forget them** ({doc}`../user-guide/cell-count-plot`).
 
 ```{figure} ../_static/screens/tutorials/comp-celltype-filled.png
 :class: screenshot
@@ -204,7 +212,7 @@ Panel set file: {download}`tut-composition-call.json <../_static/panelsets/tutor
 The stored direction is a fixed call. A **Cell Grouping** makes the same call from the two numbers behind it, with the
 thresholds in your hands.
 
-1. Add a **Cell Grouping**. **Add factor ▾**, **Column…**, `obs` `kompot_da_Young_to_Old_lfc`, **Add**. Open the
+1. Add a **Cell Grouping** and rename it **Age call**. **Add factor ▾**, **Column…**, `obs` `kompot_da_Young_to_Old_lfc`, **Add**. Open the
    factor's **Edit ▾**; under **Bins** set **Method** to **Manual thresholds** and type `-1, 1` in **Thresholds**.
 
 ```{figure} ../_static/screens/tutorials/comp-bins.png
@@ -322,14 +330,20 @@ Panel set file: {download}`tut-composition-ways-out.json <../_static/panelsets/t
 
 **Mode** **2D histogram**, **X** `kompot_da_Young_log_density`, **Y** `kompot_da_Old_log_density`, **Color by**
 `kompot_da_Young_to_Old_lfc_direction` (3 levels), 40 bins on X and Y in their **Bins** pop-overs. Set **Color by**
-to `highres_celltype` instead and the plot is not drawn, and says why:
+to `highres_celltype` instead and the plot is not drawn, and says why (a plot is never drawn without an input you chose,
+because it would be read wrongly):
 
 ```{figure} ../_static/screens/tutorials/comp-ways-out.png
 :class: screenshot
-:alt: A 2D histogram's controls with Color by highres_celltype; in place of the plot the sentence 'Color by highres_celltype has 31 levels; 2D histogram colors up to 8.' and three buttons, Split by another column, Switch to Bar and Remove Color by.
+:alt: A 2D histogram's controls with Color by highres_celltype; in place of the plot a sentence that the column has too many levels to colour and three buttons, Split by another column, Switch to Bar and Remove Color by.
 
 Too many colours for a 2D histogram: the limit, and the ways out.
 ```
+
+The sentence reads "highres_celltype has 31 levels. More than 8 can't be drawn; choose a subset." There are four ways
+out. **Choose levels** (the link on **Color by**, marked ⚠ while the plot waits) lists the column's names, and you tick a
+subset of at most 8, kept as a fixed list. Under the sentence the plot offers the others as buttons: **Split by another
+column**, **Switch to Bar** and **Remove Color by**.
 
 Take **Split by another column ▾** and choose `kompot_da_Young_to_Old_lfc_direction` (3 levels): the plot is drawn
 again, with 40 bins on each of X and Y.
@@ -374,8 +388,8 @@ for another server or store location. As panel set files:
 {download}`mean-lfc <../_static/panelsets/tutorials/tut-composition-mean-lfc.json>`,
 {download}`da-histogram <../_static/panelsets/tutorials/tut-composition-da-histogram.json>`,
 {download}`samples <../_static/panelsets/tutorials/tut-composition-samples.json>`,
-{download}`ways-out <../_static/panelsets/tutorials/tut-composition-ways-out.json>`. **Load Panel Set**, upload, then
-**Load** opens one ({doc}`../user-guide/panel-sets`).
+{download}`ways-out <../_static/panelsets/tutorials/tut-composition-ways-out.json>`. **Load Panel Set** >
+**Upload file** (**Open file...** in the desktop app), then **Load** on the file's card opens one ({doc}`../user-guide/panel-sets`).
 
 ## What you learned
 
