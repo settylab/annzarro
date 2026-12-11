@@ -60,6 +60,20 @@ export function waitsToLearn(snap, up, recipeOf) {
     return up.shape.sources(recipeOf(up)).some((src) => !!src && src.type === 'obs');
 }
 
+/**
+ * The server's refusal of a grouping's categorical obs column for its levels, as the gate that waits for levels (Amendment 3d, the one sentence with the
+ * column's name): the refusal arrives before the grouping has learned from it, and the old "a factor holds up to" sentence must not show meanwhile.
+ * @param {Object} snap - a refused snapshot with its figures in `refused`
+ * @param {Object} recipe - the grouping's recipe
+ */
+export function needsFromRefusal(snap, recipe) {
+    const r = snap.refused;
+    if (!r || r.reason !== 'too_many_levels' || !Number.isInteger(r.partitioning) || snap.message === 'needs levels') return snap;
+    const p = (recipe.partitionings || [])[r.partitioning];
+    if (!isColumn(p)) return snap;
+    return { ...snap, reason: 'too_many_levels', message: 'needs levels', partitioning: r.partitioning, name: p.source.key, count: r.count, limit: r.limit, ticked: 0, tooMany: false };
+}
+
 /** The gate of a grouping that waits for levels: a refusal the status and the notices read as "needs levels", never as a failure. */
 export function needsGate(need) {
     return { state: 'refused', reason: 'too_many_levels', partitioning: need.index, name: need.name, count: need.count, limit: need.cap, ticked: need.ticked, tooMany: need.tooMany, message: 'needs levels' };

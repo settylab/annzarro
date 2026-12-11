@@ -370,3 +370,15 @@ test('waitsToLearn: a dependant says nothing of an obs column refused for its le
     assert.equal(waitsToLearn({ state: 'computing', reason: 'too_many_levels' }, up('obs'), recipeOf), false);
     assert.equal(waitsToLearn(refused, null, recipeOf), false);
 });
+
+test('needsFromRefusal: the server refusal of an obs column for its levels is the gate that waits for levels, with the column named; other refusals are as they were', async () => {
+    const { needsFromRefusal } = await import('../../../static/js/utils/factor-limit.js');
+    const recipe = { partitionings: [{ source: { type: 'obs', key: 'cell_type' } }, { source: { type: 'obs', key: 'age' }, binning: { bins: 4 } }, { source: { type: 'table' } }] };
+    const refused = (partitioning, reason = 'too_many_levels') => ({ state: 'refused', refused: { reason, count: 6, limit: 5, partitioning } });
+    const made = needsFromRefusal(refused(0), recipe);
+    assert.deepEqual([made.message, made.name, made.count, made.limit, made.partitioning, made.tooMany], ['needs levels', 'cell_type', 6, 5, 0, false]);
+    assert.equal(needsFromRefusal(refused(1), recipe).message, undefined, 'a binned number is refused for its bins, with its own ways out');
+    assert.equal(needsFromRefusal(refused(2), recipe).message, undefined, 'a factor that is not a column is a refusal');
+    assert.equal(needsFromRefusal(refused(0, 'too_many_groups'), recipe).message, undefined);
+    assert.equal(needsFromRefusal({ state: 'refused' }, recipe).message, undefined);
+});
