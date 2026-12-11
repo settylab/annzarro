@@ -39,6 +39,8 @@ Hover labels and table filters check most statements; offline ones are marked. S
 
 ## Differences from the paper figure
 
+This section describes the app at v0.4.1, the version the paper cites; where a later release changed a point, the point says so.
+
 - **Statistics computed offline.** The modules, the silhouette scores (flat at 0.23 to 0.25 for
   k = 2 to 6, maximum 0.250 at k = 3), the ranks and the class labels of panel d come from the
   figure script and are stored as columns of `bm_aging_annzarro.zarr`

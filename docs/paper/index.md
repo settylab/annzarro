@@ -13,7 +13,9 @@ stay valid when the paper's figures are renumbered.
 The screenshots on these pages and in the tutorials that borrow them show the interface of the version the
 paper cites (v0.4.1), so that each figure matches the paper. Names and positions of some controls have changed
 since; the steps in the text and in the tutorials use today's names, and the links open the same views in
-today's version.
+today's version. The "Differences from the paper figure" sections compare the paper's figure with v0.4.1;
+a point that a later release changed (large-plot mode on the scale page, medians on the cells and genes
+page) says so.
 ```
 
 ::::{grid} 2 3 3 3
