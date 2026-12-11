@@ -12,8 +12,8 @@ This page walks through one round. It needs:
   its service account should only read the store ({ref}`lab-server-data-dir`). You write
   with your login on the server, in the store the data directory links to.
 - **An AnnZarro admin account** (`annzarro user add --username alice --admin`,
-  {doc}`authentication`), for the cache clear in step 3. Everyone else can still refresh; see
-  {ref}`analyst-limits`.
+  {doc}`authentication`), for the cache clear in step 3. With the default setting everyone else can still refresh
+  (`dataset.refresh`, below); see {ref}`analyst-limits`.
 
 ## 1. Compute a field
 
@@ -68,7 +68,7 @@ was rewritten with another shape or dtype while `.zmetadata` still describes the
 ## 2. Refresh in AnnZarro
 
 In the AnnZarro tab, click **Refresh dataset**, the icon right of the dataset button
-({doc}`../user-guide/interface`). (In the desktop app **Ctrl+R**, **Cmd+R** on a Mac, does the same;
+({doc}`../user-guide/interface`). If the button is missing, the operator has limited it (see below). (In the desktop app **Ctrl+R**, **Cmd+R** on a Mac, does the same;
 in a browser it reloads the page.) It:
 
 1. asks the server to check the store against the disk (`POST /api/v1/data/refresh`). Whatever the
@@ -116,7 +116,11 @@ the store keeps the column.
   says "Large dataset refreshed: AnnZarro cannot tell whether it changed, so it read it again".
   The first request after a refresh of a store that large is a cold read: expect the time of a
   first open, not of a cached read.
-- **With login off, anyone who can reach the server can refresh.** A server without login
+- **Who may refresh is a setting.** `dataset.refresh` (`server.dataset_refresh`, or `--no-dataset-refresh` on
+  `annzarro start`) is `all` by default, `admins` or `off`: `admins` shows the button to administrators only,
+  `off` hides it for everyone and the server refuses the request. AnnZarro's own checks for changed files keep
+  running either way ({ref}`admin-dataset-refresh`).
+- **With the default, and login off, anyone who can reach the server can refresh.** A server without login
   treats every visitor alike, so any of them can ask for the re-check (and, on your own machine,
   the cache clear). That is harmless: a refresh only reads the store, and it is rate-limited as
   below. On a lab server, turn login on ({doc}`authentication`).
