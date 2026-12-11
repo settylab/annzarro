@@ -4054,7 +4054,7 @@ const App = (function() {
     /**
      * The card of a chosen file in the Load dialog's upload view: the same
      * buttons as a saved set's. The file is read here for its dataset and
-     * panels; it is imported (and then loaded) when a button is used.
+     * panels; Load applies it as it is; only Save imports it (stores it on the server).
      * @private
      */
     async function _showUploadCard(file) {
@@ -4109,14 +4109,10 @@ const App = (function() {
                 actions.setBusy(true);
                 _dialogNote(host, '');
                 try {
-                    const imported = await SessionManager.importSession(file);
-                    if (imported.status !== 'success') {
-                        _dialogNote(host, failureLine(imported, 'Importing this file'));
-                        return;
-                    }
-                    await _runLoad(() => SessionManager.loadSession(imported.name, { mode }), host, { close: mode !== 'add' });
+                    // the document is applied as it is: nothing is written to the server's store
+                    await _runLoad(() => SessionManager.loadSessionDocument(data, { mode, name: file.name }), host, { close: mode !== 'add' });
                 } catch (error) {
-                    _dialogNote(host, `Importing this file failed: ${error.message}`);
+                    _dialogNote(host, `Loading this file failed: ${error.message}`);
                 } finally {
                     actions.setBusy(false);
                 }
@@ -4125,7 +4121,7 @@ const App = (function() {
         host.appendChild(actions.el);
         const stored = document.createElement('div');
         stored.className = 'upload-card-note small text-muted mt-2';
-        stored.textContent = currentCardTexts().notStored;      // nothing is stored until Save (or the first Load)
+        stored.textContent = currentCardTexts().notStored;      // Load opens it without storing; only Save keeps it
         host.appendChild(stored);
         actions.update(st);
         badge.update(st);

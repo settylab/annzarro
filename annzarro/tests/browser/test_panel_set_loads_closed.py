@@ -857,7 +857,7 @@ def test_an_uploaded_file_gets_the_same_buttons(server, browser, tmp_path):
         assert card.locator(".session-load").inner_text().strip() == "Load"
         assert card.locator(".btn-primary").count() == 1
         assert card.locator(".session-dataset-badge").inner_text().strip() == "\u2713 available here"
-        # the file is imported and loaded with the button used: here, on the current dataset
+        # the file is loaded with the button used, here on the current dataset (nothing is stored: see the no-store tests)
         card.locator(BTN["current"]).click()
         _wait_tiles(page, 2)
         assert sorted(_tile_ids(page)) == ["cell-plot-P1", "cell-table-T1"]
@@ -890,6 +890,87 @@ def test_an_uploaded_file_load_switches_dataset_and_a_missing_one_falls_back(ser
         assert page.evaluate(SHOWN).endswith("fixture_small.zarr")
         assert sorted(_tile_ids(page)) == ["cell-plot-P1", "cell-table-T1"]
         _no_prompts(page, seen)
+    finally:
+        ctx.close()
+
+
+# ---- Load opens an uploaded or pasted set without storing it (0.9.1) -----------------------------------------
+
+def _stored_names(page):
+    return sorted(s["name"] for s in page.evaluate("() => fetch('/api/v1/sessions/list').then(r => r.json())"))
+
+
+def _watch_imports(page):
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "/sessions/import" in r.url else None)
+    return posts
+
+
+def _pasted_card(page, doc):
+    page.click("#btn-open-link")
+    page.wait_for_selector("#open-link-field", state="visible", timeout=10000)
+    page.fill("#open-link-field", json.dumps(doc))
+    page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=60000)
+    page.click("#open-link-open")
+    card = page.locator("#upload-card")
+    card.locator(".load-actions[data-status='ready']").wait_for(timeout=30000)
+    return card
+
+
+@pytest.mark.parametrize("source", ["file", "paste"])
+@pytest.mark.parametrize("mode", ["full", "current", "add"])
+def test_load_on_an_uploaded_or_pasted_set_opens_it_and_stores_nothing(server, browser, tmp_path, source, mode):
+    _write_set("nostore-beside", ["cell-plot-P1"])          # a stored set, so the list is not empty
+    doc = _set_doc(f"nostore-{source}-{mode}", ["cell-plot-P1", "cell-table-T1"])
+    ctx, page, seen = _page(browser, server)
+    try:
+        posts = _watch_imports(page)
+        before = _stored_names(page)
+        old = _choose(page, ".tile-selector", "cell-plot")
+        if source == "file":
+            path = tmp_path / f"nostore-{source}-{mode}.json"
+            path.write_text(json.dumps(doc))
+            card = _choose_file(page, path)
+        else:
+            card = _pasted_card(page, doc)
+        card.locator(BTN[mode]).click()
+        if mode == "add":
+            page.wait_for_function("ids => ids.every(i => [...document.querySelectorAll('.source-panel-option.closed-panel')].some(e => e.dataset.id === i))",
+                                   arg=["cell-plot-P1", "cell-table-T1"], timeout=30000)
+            assert _tile_ids(page) == [old]                  # the open panels stay; the set's come in closed
+        else:
+            _wait_tiles(page, 2)
+            assert sorted(_tile_ids(page)) == ["cell-plot-P1", "cell-table-T1"]
+            assert old in page.evaluate(CLOSED_ALL)
+            _wait_dialog_closed(page)
+        assert posts == [], posts                            # no import was asked of the server
+        assert _stored_names(page) == before                 # and its panel-set list is as it was
+        _no_prompts(page, seen)
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("source", ["file", "paste"])
+def test_save_on_this_server_stores_an_uploaded_or_pasted_set(server, browser, tmp_path, source):
+    _write_set("nostore-beside", ["cell-plot-P1"])
+    name = f"keepme-{source}"
+    doc = _set_doc(name, ["cell-plot-P1"])
+    ctx, page, seen = _page(browser, server)
+    try:
+        posts = _watch_imports(page)
+        before = _stored_names(page)
+        if source == "file":
+            path = tmp_path / f"{name}.json"
+            path.write_text(json.dumps(doc))
+            card = _choose_file(page, path)
+        else:
+            card = _pasted_card(page, doc)
+        assert _stored_names(page) == before
+        cards = page.locator("#place-server .session-card").count()
+        card.locator(".session-save-upload").click()
+        page.wait_for_function("n => document.querySelectorAll('#place-server .session-card').length === n + 1", arg=cards, timeout=30000)
+        assert len(posts) == 1, posts
+        assert len(_stored_names(page)) == len(before) + 1
     finally:
         ctx.close()
 

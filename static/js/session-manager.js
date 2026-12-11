@@ -560,21 +560,20 @@ const SessionManager = (function() {
             // Regular server-side session
             const response = await fetch(`${Config.API.SESSIONS_LOAD}?name=${encodeURIComponent(name)}`);
             
-            if (!response.ok) {
-                return await errorFromResponse(response);
-            }
-            
-            const sessionData = await response.json();
-            const applied = await _applyInMode(sessionData, mode, name);
-            if (applied && applied.status && applied.status !== 'success') return applied;
-            
-            return { status: 'success', message: `Loaded "${name}"` };
+            if (!response.ok) return await errorFromResponse(response);
+            return await loadSessionDocument(await response.json(), { mode, name });
         } catch (error) {
             console.error('Error loading session:', error);
             return { status: 'error', message: error.message };
         }
     }
     
+    /** Apply a panel set document by the Load button's `mode`, as loadSession does a stored one, but storing nothing (a chosen file, pasted text). */
+    async function loadSessionDocument(sessionData, { mode = 'full', name = 'This panel set' } = {}) {
+        const applied = await _applyInMode(sessionData, mode, name);
+        return applied && applied.status && applied.status !== 'success' ? applied : { status: 'success', message: `Loaded "${name}"` };
+    }
+
     /**
      * Restore the autosave as it was left. At start nothing is open, so it
      * opens its own dataset; with a dataset open it never switches: its
@@ -1273,6 +1272,7 @@ const SessionManager = (function() {
         exportSession,
         downloadCurrentPanelSet,
         importSession,
+        loadSessionDocument,
         getCurrentSession,
         hasSession,
         saveToLocalStorage,
