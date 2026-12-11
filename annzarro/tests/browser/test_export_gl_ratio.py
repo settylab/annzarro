@@ -10,6 +10,7 @@ WIDE / LINUX-SENSITIVE: WebGL, so the rasterization differs by GPU driver; the c
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import base64
 import os
 
 import pytest
@@ -72,6 +73,31 @@ SCENE_FACTS = """async ([s, fig]) => {
 }"""
 
 
+def _png_difference(a, b):
+    """Where two PNGs (bytes) differ: the count, bounding box, largest channel delta, and the 32 px cells holding most of them with a sample pixel each."""
+    import io
+    from PIL import Image
+    ia, ib = Image.open(io.BytesIO(a)).convert("RGBA"), Image.open(io.BytesIO(b)).convert("RGBA")
+    if ia.size != ib.size:
+        return {"sizes": [ia.size, ib.size]}
+    pa, pb = ia.load(), ib.load()
+    cells, xs, ys, biggest = {}, [], [], 0
+    for y in range(ia.size[1]):
+        for x in range(ia.size[0]):
+            u, v = pa[x, y], pb[x, y]
+            if u != v:
+                d = max(abs(i - j) for i, j in zip(u, v))
+                biggest = max(biggest, d)
+                xs.append(x), ys.append(y)
+                cell = cells.setdefault((x // 32 * 32, y // 32 * 32), [0, (x, y, u, v)])
+                cell[0] += 1
+    if not xs:
+        return {"differing_pixels": 0}
+    top = sorted(cells.items(), key=lambda kv: -kv[1][0])[:8]
+    return {"differing_pixels": len(xs), "bbox_x_y_x2_y2": [min(xs), min(ys), max(xs), max(ys)], "max_channel_delta": biggest, "image": list(ia.size),
+            "busiest_32px_cells": [{"at": list(k), "count": n, "sample_x_y_1x_2x": [sx, sy, list(u), list(v)]} for k, (n, (sx, sy, u, v)) in top]}
+
+
 def _open(page, server, three_d=False, **fields):
     cfgs = po._cfgs(extra_a={"exportWidth": 640, "exportHeight": 480, **({"z": TOTAL} if three_d else {}), **fields})
     page.goto(po._link(server, cfgs))
@@ -119,7 +145,7 @@ def large_server(tmp_path_factory):
 
 @pytest.mark.parametrize("three_d, large", [(False, False), (True, False), (False, True)], ids=["2d", "3d", "large-plot-mode"])
 def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, server, large_server, three_d, large):
-    out, facts = {}, {}
+    out, facts, pngs = {}, {}, {}
     for dpr in (1, 2):
         ctx, page = _context(browser, dpr)
         try:
@@ -137,11 +163,12 @@ def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, 
             out[dpr] = _shot(page)
             if three_d:
                 facts[dpr] = page.evaluate(SCENE_FACTS, [PLOT, fig])
+                pngs[dpr] = base64.b64decode(page.evaluate("""async () => { const b = new Uint8Array(await window.__clips[0].arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t); }"""))
             assert not page.errors, page.errors
         finally:
             ctx.close()
     assert (out[1]["w"], out[1]["h"]) == (1280, 960)
-    assert out[1] == out[2], f"the same pixels whatever the screen; scene facts per screen: {facts}"
+    assert out[1] == out[2], f"the same pixels whatever the screen; scene facts per screen: {facts}; the two images differ: {_png_difference(pngs[1], pngs[2]) if three_d else None}"
 
 
 @pytest.mark.parametrize("dpr", [1, 2], ids=["1x", "2x"])

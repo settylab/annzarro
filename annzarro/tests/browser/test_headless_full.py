@@ -51,6 +51,22 @@ CAPTURE = """([pid]) => { const P = Plotly; const orig = P.Snapshot.toSVG; windo
         lod: scene && scene.lod ? scene.lod.state : null });
       return orig.call(this, gd, ...a);
     }; window.__restoreSvg = () => { P.Snapshot.toSVG = orig; }; }"""
+# every change of the plot's level of detail while an export runs, with what was going on: lod events, Plotly calls on the plot, settle calls, camera
+TIMELINE = """([g]) => { const gd = document.querySelector(g); const t0 = performance.now(); const log = window.__lodTimeline = [];
+    const at = () => Math.round(performance.now() - t0);
+    const cam = () => { const sc = gd._fullLayout && gd._fullLayout.scene && gd._fullLayout.scene._scene; const c = sc && sc.getCamera && sc.getCamera(); return c ? [c.eye.x, c.eye.y, c.eye.z].map((v) => +v.toFixed(5)).join(',') : null; };
+    const note = (what, extra) => log.push(`${at()}ms ${what}${extra ? ' ' + extra : ''}`);
+    note('start', `${gd.dataset.azLod} cam=${cam()}`);
+    new MutationObserver(() => note('data-az-lod ->', `${gd.dataset.azLod} cam=${cam()}`)).observe(gd, { attributes: true, attributeFilter: ['data-az-lod'] });
+    gd.on('plotly_lod', (e) => note('plotly_lod', `${e.state} stride=${e.stride} shown=${e.shown}`));
+    for (const ev of ['webglcontextlost', 'webglcontextrestored']) gd.addEventListener(ev, () => note(ev), true);
+    gd.on('plotly_relayout', (e) => note('plotly_relayout', Object.keys(e || {}).join(',')));
+    for (const name of ['relayout', 'react', 'newPlot', 'update', 'redraw', 'restyle']) {
+      const orig = Plotly[name];
+      Plotly[name] = function (target, ...a) { if (target === gd) note(`Plotly.${name}(main)`, (new Error().stack || '').split('\\n').slice(2, 5).map((l) => l.trim().replace(/^at /, '').replace(/\\(.*\\//, '(')).join(' < ')); return orig.call(this, target, ...a); };
+    }
+    const lod = gd.__azLod; if (lod && lod.settle) { const s = lod.settle; lod.settle = function () { note('settle()', `state=${gd.dataset.azLod}`); return s.apply(this, arguments); }; }
+    window.__lodDone = () => note('toSVG of the clone', `main=${gd.dataset.azLod} cam=${cam()}`); }"""
 EXPORT = "([id, opts]) => window.annzarroHeadless.exportPanel(id, opts)"
 
 
@@ -156,10 +172,13 @@ def test_a_3d_plot_that_is_turning_is_not_final_and_exports_every_point(page, se
     got = page.evaluate(STATUS, [large3d.PID])
     assert any(w["panel"] == large3d.PID and "all points" in w["why"] for w in got["waiting"]), got
     page.evaluate(CAPTURE, [large3d.PID])
+    page.evaluate(TIMELINE, [large3d.GD])
+    page.evaluate("() => { const o = Plotly.Snapshot.toSVG; Plotly.Snapshot.toSVG = function (...a) { window.__lodDone(); return o.apply(this, a); }; }")
     first = page.evaluate(EXPORT, [large3d.PID, {"formats": ["png"]}])
     assert first["png"].startswith("data:image/png;base64,"), first
     clone = page.evaluate("() => window.__clones")[0]
-    assert clone["isMain"] is False and clone["main"] == "full", clone
+    timeline = page.evaluate("() => window.__lodTimeline")
+    assert clone["isMain"] is False and clone["main"] == "full", f"{clone}; level of detail of the page's plot during the export: {timeline}"
     assert clone["points"] == CELLS, "every cell is in the exported 3D picture"
     c = page.evaluate("(g) => { const l = document.querySelector(g).__azLod; return { shown: l.shown, total: l.total }; }", large3d.GD)
     assert c["shown"] == c["total"], c
