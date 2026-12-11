@@ -29,7 +29,7 @@ Cell plot controls, coloured by a categorical obs column.
 7. **Opacity** (0 to 1) of the points: a slider, a number box and an **auto** button.
 8. **Table** links the plot to a table ({doc}`tables-and-filters`); the button beside it removes the points that are not in
    the table (**Remove non-table entries**).
-9. **Hover** chooses the columns the tooltip shows, in a list: **No hover**, or any number of obs columns, scores and groupings.
+9. **Hover** chooses the columns the tooltip shows, in a list: **No hover**, or any number of obs columns (var columns in a gene plot) and groupings. A gene score is not a hover column.
 
 A drop-down with more than 10 entries, such as the Key of a dataset with 90 columns, opens with a **Filter** field. Type part of a
 name (`landmark` finds `is_landmarks_v2`); **Enter** chooses the first match, **Up** and **Down** move over the others, and the
@@ -50,24 +50,44 @@ The **toolbar row** under the controls holds the plot's actions at the left, and
 14. **Plot Options** opens appearance and export settings ({doc}`plot-options`, {doc}`export`). A plot has no
    Refresh of its own: whatever you change, it draws what a plot opened with the same settings
    draws. To read values written to the store since, use **Refresh dataset** ({doc}`interface`),
-   which keeps each plot's zoom and 3D camera.
+   which keeps each plot's zoom and 3D camera. On a server the administrator may have limited the button to
+   admins or turned it off (`dataset.refresh`, {ref}`admin-dataset-refresh`).
 
-**Point size and opacity.** The point size (in px) is **Size** in the controls, next to **Opacity**. Each has a slider, a number box and **auto**.
-The sliders move on a log scale, so their left half is the small sizes and faint opacities a
+A toggle that is on is filled blue and starts with a check mark. The controls rearrange with the
+panel's width: side by side in a wide panel, stacked in a narrow one.
+
+Every change redraws the panel straight away.
+
+(point-size-opacity)=
+
+### Point size and opacity
+
+**The controls.** The point size (in px) is **Size** in the controls, next to **Opacity**. Each has a slider, a number box and **auto**.
+Moving a slider or typing a value sets it; it then stays as set, in saved panel sets and links too. The **auto** button beside each box
+is highlighted while its value is automatic; click it to make that value automatic again. The boxes take any value, also outside
+the sliders' range. The sliders move on a log scale, so their left half is the small sizes and faint opacities a
 plot of millions of cells needs: size 0.39 to 2.8 and opacity 0.002 to 0.045. WebGL draws 2D
 markers in steps of 100/255 = 0.39 px, so sizes snap to those steps (5 is shown as 5.1, the
 size it is drawn at); the size slider starts at one step and opacity at 0.002, below which a
-point is not drawn at all (8-bit alpha). The boxes take any value, also outside the sliders'
-range.
+point is not drawn at all (8-bit alpha).
 
-Until you set them, both are **automatic**: they follow how densely the points fill the
+**What auto does.** Until you set them, both are **automatic**: they follow how densely the points fill the
 plot, the number of points drawn per plot area (the area inside the axes). The number is
 the cells of the subset less the points the plot hides itself:
 those a table link removes (**Remove non-table entries**), **Hide NaN** and **Hide outliers**,
 and less the points a table link greys out: only the points shown in full count, so a table
 search that picks a few rows gives them the larger size of a small plot. The grey points,
 drawn behind, keep the automatic style of all the points drawn (or the size and opacity you
-set), so they stay a quiet backdrop. The automatic **size** shrinks as the points get more
+set), so they stay a quiet backdrop. An automatic value is shown in grey italics. It changes when the number of
+points does, for example when you turn the subset off, and when the plot area does: resizing the window,
+dragging a split, showing or hiding the controls, maximising the panel. An image export at
+its own **Width** and **Height** ({doc}`export`) gets the automatic values for its own plot
+area, so it looks as dense as the screen. In a 2D plot it also follows the zoom: once a zoom or
+pan has settled, the count is the points inside the view, so a close view of a dense
+region gets larger, more opaque points; Reset axes (or a double click) goes back to the
+value for every point drawn.
+
+The automatic **size** shrinks as the points get more
 crowded: in a plot area of 660 × 332 px (one panel in a 900 × 700 browser window, with a
 legend), from the default 5.1 px at a few thousand points it falls by about half with every
 tenfold in points, to 3.5 px at 10,000, 1.96 px at 100,000, 1.18 px at a million, and 0.39 px
@@ -94,34 +114,22 @@ panel twice as wide as high cover half of it), so the points are drawn smaller a
 than the whole rectangle would give, as the same points are denser there; a view panned
 beyond the data's edge counts only the part that shows data. A plot fitted without Equal
 aspect, and a zoom that stays inside the data, are not affected.
-The size curve was set on screenshots of Tahoe-100M UMAPs and checked on 1, 2 and 5 million cells
-at cell-line colours; sizes above 5 million points were not looked at again, and the opacity was judged on
-comparison sheets of 10,000 to 95.6 million cells. An
-automatic value is shown in grey italics and changes when the number of points does, for
-example when you turn the subset off, and when the plot area does: resizing the window,
-dragging a split, showing or hiding the controls, maximising the panel. An image export at
-its own **Width** and **Height** ({doc}`export`) gets the automatic values for its own plot
-area, so it looks as dense as the screen. In a 2D plot it also follows the zoom: once a zoom or
-pan has settled, the count is the points inside the view, so a close view of a dense
-region gets larger, more opaque points; Reset axes (or a double click) goes back to the
-value for every point drawn. In a 3D plot the automatic size follows the area as in 2D, and the automatic opacity follows the overdraw as in 2D, with the smaller 3D size and the
-part of the plot the data box covers; a value of 0.9 or more is drawn as 1, so a small 3D plot stays opaque, and it is not recomputed while you turn the plot.
+
+**In 3D.** The automatic size follows the area as in 2D, and the automatic opacity follows the overdraw as in 2D, with the smaller 3D size and the
+part of the plot the data box covers. A value of 0.9 or more is drawn as 1, so a small 3D plot stays opaque, and it is not recomputed while you turn the plot.
 Below 1, overlapping 3D points blend by depth: whichever point is nearer shows on top, however the points are ordered and from
 whichever side you look. Only when the browser lacks float render targets (or the memory for them) does the plot fall
 back to blending in drawing order, so that a far group can show over a near one after you rotate the plot; the status strip
 under the plot then says "Transparency in draw order" and why; the automatic opacity is 1 there. An opacity you choose is kept in 3D as well; its tooltip says the same.
-A 3D plot of more than 1 million cells is drawn in large-plot mode ({doc}`subsets`): while you turn or zoom it, a thinned preview keeps it
+
+A 3D plot of more than 1 million cells is drawn in large-plot mode ({doc}`subsets`). While you turn or zoom it, a thinned preview keeps it
 smooth (plots with translucent points do this from 1.5 million cells, opaque ones from 4 million; the plot says "Preview: every 4th cell"), and all cells
 and hover return when you stop. Colours of groups, the colour scale and its direction, the categorical palette, hidden legend entries, point size and the flips
-change such a plot without drawing it again; a new colour source, a colour range, Hide NaN or Hide outliers draws it again. Translucent points are drawn at every size. Moving a slider or typing a value
-sets it; it then stays
-as set, in saved panel sets and links too. The **auto** button beside each box is highlighted
-while its value is automatic; click it to make that value automatic again.
+change such a plot without drawing it again; a new colour source, a colour range, Hide NaN or Hide outliers draws it again. Translucent points are drawn at every size.
 
-A toggle that is on is filled blue and starts with a check mark. The controls rearrange with the
-panel's width: side by side in a wide panel, stacked in a narrow one.
-
-Every change redraws the panel straight away.
+**How far the numbers were checked.** The size curve was set on screenshots of Tahoe-100M UMAPs and checked on 1, 2 and 5 million cells
+at cell-line colours; sizes above 5 million points were not looked at again, and the opacity was judged on
+comparison sheets of 10,000 to 95.6 million cells.
 
 ## Sources for a cell plot
 
@@ -239,11 +247,12 @@ carries the same statement above the plot.
 ## Defaults of a new panel
 
 - A new **cell plot** uses `obsm/X_umap` (else a key starting with `X_umap`, else `X_pca`, else the
-  first obsm matrix) columns 0 and 1. If that matrix has a third column the plot opens in 3D. The
+  first obsm matrix) columns 0 and 1. If that matrix has a third column the cell plot opens in 3D. The
   colour is `obs/leiden`, `obs/louvain` or the first obs column with "cluster" in its name, if one
   exists.
-- A new **gene plot** uses the first varm matrix in the same way (on `bm_aging_annzarro.zarr`, `varm/PCs`
-  columns 0, 1 and 2, so it opens in 3D) and colours by `var/highly_variable` if present.
+- A new **gene plot** uses the first varm matrix in the same way, columns 0 and 1, and opens in 2D
+  whatever the matrix holds: **3D** adds the third column (on `bm_aging_annzarro.zarr`, `varm/PCs` column 2). It
+  colours by `var/highly_variable` if present.
 - Without obsm or varm, both fall back to two numeric annotation columns (for example
   `total_counts` and `n_genes_by_counts`).
 
@@ -433,7 +442,7 @@ While a hover label shows, press **C** to copy it as plain text: the name, then 
 line for x, y, z, the colour and each hover column, with the same numbers as the label. A brief
 "Copied hover info" confirms it. It works in 2D and 3D plots and in large-plot mode (where the
 label holds the name, x, y and colour). With no label showing, **C** does nothing; it is
-also off while you type in a field, and **Ctrl+C** or **Cmd+C** is untouched. The
+also off while you type in a field, and **Ctrl+C** (**Cmd+C** on a Mac) is a different key: it copies the plot as an image ({ref}`more <plot-options-export>`). The
 copy works on plain `http://` servers too. If the browser refuses, a short message says so.
 
 (copy-view)=
