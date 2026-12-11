@@ -176,9 +176,10 @@ X-Annzarro-Nnz: 9
 
 ```{note}
 The server caches what it read and assumes stores do not change while it runs. After
-rewriting a store in place, press **Refresh dataset** in the header (any user may; it always
+rewriting a store in place, press **Refresh dataset** in the header (by default any user may; it always
 makes every worker read the dataset again, even when its files look unchanged), or call
-`POST /api/v1/data/refresh`. `POST /api/v1/cache/reset` (admins only on a shared server) and a
+`POST /api/v1/data/refresh`. The operator can limit this with `dataset.refresh` (`all`, `admins` or `off`; `--no-dataset-refresh`
+turns it off): with `off` the request is refused, and if the button is missing the operator has limited it ({ref}`admin-dataset-refresh`). `POST /api/v1/cache/reset` (admins only on a shared server) and a
 restart do the same.
 ```
 
