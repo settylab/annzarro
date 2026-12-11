@@ -26,6 +26,12 @@ from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import server  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_render_drift import browser  # noqa: E402,F401  (fixture)
 
+# The 3D copy on a 1x and a 2x screen: the WebGL ratio, the scene and the image size are asserted exactly. The pixels are compared with this much room: the
+# axis text of a 3D scene (gl3d, vectorize-text) is rasterized into a 2D canvas, and its glyph outlines follow Linux font hinting at the screen's scale
+# (measured on CI: 1.9e-5 of the image, edges of the axis labels only; 0 on the Mac). Everything else in the image is identical, and two copies on the
+# same screen are bit-identical, which is asserted as well. The measure is the blurred accumulated distance (_distance, 3 x 3 box blur).
+GL_TEXT_HINTING_TOL = 1e-4
+
 PLOT = f".tile[data-tile-id='{po.A}'] .js-plotly-plot"
 COPY_ON_SCREEN = f"{POP} .az-pop-copy-btn >> text=/^Copy at size on screen$/"
 COPY_AT_EXPORT = f"{POP} .az-pop-copy-btn >> text=/^Copy at export size$/"
@@ -224,13 +230,16 @@ def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, 
     for dpr in (1, 2):
         out[dpr], pngs[dpr], facts[dpr] = _take(browser, server, large_server, dpr, three_d, large)
     assert (out[1]["w"], out[1]["h"]) == (1280, 960)
-    measures = None
-    if three_d:
-        # a second copy on the same 1x screen: whether the difference is the renderer's own noise or comes from the screen
-        _, again, _ = _take(browser, server, large_server, 1, three_d, large)
-        measures = _artifacts(pngs, again)
-    assert out[1] == out[2], (f"the same pixels whatever the screen; scene facts per screen: {facts}; the two images differ: "
-                              f"{_png_difference(pngs[1], pngs[2]) if three_d else None}; measures (and a second 1x copy): {measures}")
+    if not three_d:
+        assert out[1] == out[2], "the same pixels whatever the screen"
+        return
+    # a second copy on the same 1x screen: the renderer is deterministic, so a difference between screens comes from the screen
+    _, again, _ = _take(browser, server, large_server, 1, three_d, large)
+    measures = _artifacts(pngs, again)
+    assert pngs[1] == again, f"two copies on the same screen are the same image; measures: {measures}"
+    assert measures["1x_vs_2x"]["distance_blurred_3x3"] <= GL_TEXT_HINTING_TOL, (
+        f"the same image whatever the screen, to the axis text's hinting ({GL_TEXT_HINTING_TOL}); scene facts per screen: {facts}; "
+        f"the two images differ: {_png_difference(pngs[1], pngs[2])}; measures: {measures}")
 
 
 @pytest.mark.parametrize("dpr", [1, 2], ids=["1x", "2x"])
