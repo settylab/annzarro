@@ -5,8 +5,7 @@ API is open to scripts: anything the browser can show, `curl` or Python can fetc
 read-only for data (except, if enabled, storing panel sets in a dataset: the
 `/dataset/panel-sets` endpoints); the other writes are panel sets in the state directory.
 
-Every endpoint, parameter and status code below was checked against the code and called against
-a server started with
+The examples below were called against a server started with
 
 ```bash
 annzarro start --host 127.0.0.1 --port 8812 --no-browser --auth-disabled \
@@ -14,7 +13,7 @@ annzarro start --host 127.0.0.1 --port 8812 --no-browser --auth-disabled \
 ```
 
 on the demonstration store `bm_aging_annzarro.zarr` (8,090 cells × 16,285 genes). Outputs are copied
-from those calls; long paths are shortened to `$DS`.
+from those calls; long paths are shortened to `$DS`. The route tables follow the code of 0.9.1.
 
 ## Conventions
 
@@ -90,10 +89,13 @@ Errors
   below); older routes send only `error`.
 
 Authentication
-: With login enabled, every route except `/login`, `/logout` and the public site pages
-  ({ref}`http-site`) needs the session cookie set
-  by `POST /login` (form fields `username`, `password`); without it API routes answer `401`
-  `{"error": "Authentication required"}` before anything else is checked. Scripts log in through
+: With login enabled, every route needs the session cookie set by `POST /login` (form fields
+  `username`, `password`) except `/login`, `/logout`, `GET /api/v1/health`, the public site pages
+  ({ref}`http-site`, which include `/robots.txt` and `/.well-known/security.txt`) and the static
+  files of the page. `GET /metrics` asks no login either: it answers by the client's address
+  (`server.metrics_allow`, {doc}`../deployment/monitoring`). Without a session an API route answers `401`
+  `{"error": "Authentication required", "reason": "login_required"}` before anything else is checked; the
+  client uses `login_required` to tell an expired login from other `401`s. Scripts log in through
   the form and reuse the cookie: `curl -c jar -d "username=...&password=..." https://host/login`,
   then `curl -b jar ...`. There is no token endpoint.
 
@@ -300,9 +302,11 @@ back to every cell); a `where` or `balance` column the dataset does not have is 
 key_not_found`.
 
 `/data/subset` also lists what this server's cell-axis routes understand beyond `rows=`:
-`"features": ["dataset_rows", "locate", "names_scope"]`. A client sends the parameters below
-only to a server that lists them (an older server would ignore `dataset_rows` and answer for
-every row).
+`"features": ["dataset_rows", "locate", "names_scope", "locate_parts", "carry"]`. A client sends the
+parameters below only to a server that lists them (an older server would ignore `dataset_rows` and
+answer for every row). `locate_parts` is `parts=1` on `/data/subset/locate` (with `dataset_rows`, the
+parts that hold each cell); `carry` is `carry=1` on `/data/subset`, which applies a spec made on another
+dataset as far as this one can ({doc}`../design/subsetting`).
 
 (http-outside-cells)=
 ### A cell the subset does not show
@@ -513,13 +517,14 @@ code per cell.
 | `density` | grid | `true` for the two passes of a density (`1d` and `2d` only): the first takes each density axis's `n`, SD and its 0.1st and 99.9th percentiles, the second bins the range those give, padded by 3 bandwidths. The smoothing is the browser's |
 | `estimate_only`, `confirm`, `force` | both | as on the score route |
 
-A **partitioning** is `{source, binning?, levels?, rest?, member?}`:
+A **partitioning** is `{source, binning?, levels?, unticked?, rest?, member?}`:
 
 - `source` is the setting a cell plot stores. `obs` (`key`; the name of the obs index gives one level per cell),
   `obsm`, `layer` and `obsp` (`key` and `column`: the embedding's column, the gene, the cell whose row is read),
   `table` (`ref` into `sets`), `gene-score` (`recipe`, the score route's, with `column` the method and `layer` the
   input) and `cell-group` (`recipe`: `{partitionings, small?}`, another grouping written out inline, up to 4 deep,
   `nested_too_deep` beyond). The server never sees a panel, so a `key` on the last three is accepted and not used.
+- `levels` is the list of levels kept, in the order given. `unticked` is its complement: every level of the source not named is kept, in the source's order, so a level new to the source is kept. Sending both is `400 bad_levels`, as is an id that is not a category of the source.
 - `binning` makes a numeric source into bins: `{method, bins, thresholds, zero_bin, range, edges_from, outside}`.
   `method` is `equal_count` (the default), `equal_width`, `log`, `manual` (with `thresholds`) or `categories` (one level
   per value). `bins` is 2 to 1,000 in a grouping; on a grid an axis takes up to its mode's level limit (below:
@@ -867,7 +872,7 @@ check of every other POST applies.
 | `GET /datasets/folder?folder=&offset=&limit=&sort=&order=` | one folder of the data directory, a page at a time: `{folder, rel_path, parent, entries, total, offset, limit, more}`. An entry is `{name, path, rel_path, is_link, kind}` with `kind` `folder` (plus `modified`) or `store` (plus `cells`, `genes`, `format`, `modified`, or `cells: null` and an `error`). Folders come first. `sort` is `name` (default) or `modified` and `order` `asc` (default) or `desc`; the sort covers the whole folder before it is cut into pages, uses file times only (no store is opened to order it) and breaks ties by name, so pages never overlap. `limit` is capped at `server.dataset_folder_max_entries`. `404` `not_found` for a folder that is missing or that the user may not read, `400` `bad_sort` |
 | `GET /datasets/search?q=&mode=&folder=&limit=` | stores below the data directory (or below `folder`) whose name or path matches `q` (a substring, or a regular expression with `mode=regex`): `{results, truncated, visited}`, each result shaped like a store entry above. `folder` limits the walk to that folder (a path, or one relative to the data directory); the path part of a match is read relative to it, depth counts from it, and the data directories an admin added are searched only when no `folder` is given. Same caps as an unscoped search. `404` `not_found` for a `folder` that is missing or not readable, `400` for a refused pattern |
 | `GET /datasets/text-search?q=&folder=&limit=&offset=&current=` | stores whose attribution (title, description, authors, contacts, DOI, citation, attribution, licence, funding, provenance, source URL) or README (first 64 KB) holds every term of `q`: `{results, more, partial, index}`. `q` is words and `"quoted phrases"` (at most 8 terms and 200 characters), matched case- and accent-insensitively; a regular expression is `400 regex_not_supported`, a longer query `400 query_too_long`, more terms `400 too_many_terms`. A result is `{name, path, rel_path, title, score, matched, snippet, cells, genes, format, modified}` (counts as in a folder entry), best first (the title weighs most, then name and path, authors and contacts, the descriptive fields, the README); `current` (the path of the dataset the user has open) puts that dataset first when it matches. `snippet` is `{field, text, highlights}`, about 160 characters of the best matching field with `highlights` as `[start, end]` offsets into `text`, counted in UTF-16 code units as JavaScript counts. The text is plain: the client marks it with `textContent`, never as HTML. `folder` limits the search to the stores below it (as in `GET /datasets/search`; `404 not_found` for a folder that is missing or unreadable). `limit` defaults to 50 and is capped at 200; `offset` (default 0) skips that many hits, and `more` is how many matches the requester may open come after the page, so a client asks again with `offset` set to what it has. `partial: true` says the 1 s limit stopped the search (`more` is then a lower bound). `index` says how far the description index is, for the line under the search: `{complete: true}` when every store has its text searched, else `{complete: false, capped}` and, for an unrestricted user, `searched` (stores whose text is searched) and `total` (stores found, `null` before the first crawl ends). `capped` is `true` when part of the datasets are left out for good: more stores than `server.text_index_max_stores` or more text than `server.text_index_max_mb`. A restricted user is never told a count. A search never starts a crawl: the server builds the index by itself after it starts and keeps it fresh, so until the first crawl ends the results are empty. Local stores only; remote stores are not indexed. `403 disabled_by_policy` when `datasets.text-search.enabled` is off for the requester |
-| `GET /datasets/details?path=&check=` | what one store holds, from its metadata only (no matrix is read): `name`, `path` (an absolute path; `null` for a restricted user), `rel_path`, `cells`, `genes`, `format` (`h5ad`, `zarr format 2`, `zarr format 3`, `zarr format 3, sharded`), `zarr_format`, `sharded`, `modified`, `is_link`, `link_target` (`null` unless a link and the user may see paths), `size_bytes` (an `.h5ad` file), `remote`, `readable`, `error`, `obs_columns` and `var_columns` (`[{name, kind}]`, `kind` is `categorical`, `integer`, `float`, `bool`, `string`, `datetime` or `other`; at most 500, the count in `obs_columns_total` and `var_columns_total`), `obsm_keys`, `layers_keys` (with `obsm_total`, `layers_total`), `uns_count` and `store_check`. A store that cannot be read as AnnData answers `200` with `readable: false` and the reason in `error`. `store_check` is `{ran, reason, complete, budget_reached, budget_s, worst, counts, findings, docs}` with the findings of `annzarro store check` ({doc}`../data/chunking`), stopped after `server.dataset_details_check_budget_s` (1.5 s) with `complete: false` and `budget_reached: true`. When `ran` is `false`, `reason` is `not_requested` (`check=0`, or a remote store without `check=1`), `h5ad`, `disabled` (budget `0`), `unreadable` or `unavailable`. `check=1` runs the check on a remote store, `check=0` skips it on a local one. The answer is cached by the store's file times, so asking again costs a few `stat` calls. A missing store, and one the user may not read, answer alike: `404` `not_found`, as `/data/info` does; `403` for a path outside the server's data directories or a remote URL the server refuses |
+| `GET /datasets/details?path=&check=` | what one store holds, from its metadata only (no matrix is read): `name`, `path` (an absolute path; `null` for a restricted user), `rel_path`, `cells`, `genes`, `format` (`h5ad`, `zarr format 2`, `zarr format 3`, `zarr format 3, sharded`), `zarr_format`, `sharded`, `modified`, `is_link`, `link_target` (`null` unless a link and the user may see paths), `size_bytes` (an `.h5ad` file), `remote`, `readable`, `error`, `obs_columns` and `var_columns` (`[{name, kind}]`, `kind` is `categorical`, `integer`, `float`, `bool`, `string`, `datetime` or `other`; at most 500, the count in `obs_columns_total` and `var_columns_total`), `obsm_keys`, `layers_keys` (with `obsm_total`, `layers_total`), `uns_count` and `store_check`. A store that cannot be read as AnnData answers `200` with `readable: false` and the reason in `error`. `store_check` is `{ran, reason, complete, budget_reached, budget_s, worst, counts, findings, docs}` with the findings of `annzarro store check` (codes: {ref}`cli-store-check`; layout advice: {doc}`../data/chunking`), stopped after `server.dataset_details_check_budget_s` (1.5 s) with `complete: false` and `budget_reached: true`. When `ran` is `false`, `reason` is `not_requested` (`check=0`, or a remote store without `check=1`), `h5ad`, `disabled` (budget `0`), `unreadable` or `unavailable`. `check=1` runs the check on a remote store, `check=0` skips it on a local one. The answer is cached by the store's file times, so asking again costs a few `stat` calls. A missing store, and one the user may not read, answer alike: `404` `not_found`, as `/data/info` does; `403` for a path outside the server's data directories or a remote URL the server refuses |
 | `GET /datasets/info?path=&parts=` | what a dataset says about itself, one part at a time; `parts` is a comma-separated choice of `about`, `readme` and `structure` (all three by default; anything else is `400 bad_parts`). The reply is `{name, about?, readme?, structure?}` and never carries the path. `about`: `{present, source, fallbacks, ignored, unknown, schema, has_readme, title?, description?, license?, license_url?, citation?, doi?, doi_url?, authors?, source_url?, contact?, contact_url?, attribution?}` from `uns["annzarro"]`, read by the reader of its schema version (`schema` is `{name, version, declared, newer, reader, note}`; `unknown` lists the keys this version does not know; {ref}`dataset-info-schema`); `contacts`, `funding`, `provenance`, `author_details` and `license_id` appear for the richer forms (`source` is `annzarro`, `uns` for the keys other tools write, or `null`); links are only `http`, `https` or `mailto`, a text over 16 KB is cut, and a value that is not text is listed in `ignored`. `readme`: `{present, text, truncated, bytes, limit_bytes, problem}` from `uns["README"]`, cut at 256 KB; `problem` is `null`, `not_text` or `too_large` (stored over 8 MB, not read). `structure`: `{n_obs, n_vars, X, obs, var, obsm, varm, obsp, varp, layers, raw, uns, other, capped, caps}`, one typed entry per element named after the AnnData on-disk spec: `encoding` (`encoding-type`, or `array`), `shape`, `dtype`, and what the encoding adds (`nnz` and `density` for `csr_matrix`/`csc_matrix`; `columns` and `column_names` for `dataframe`; `categories` and `ordered` for `categorical`; `length` and `form` for `awkward-array`). A column is `{name, kind, dtype, encoding, nullable, categories?, ordered?, codes_dtype?, colors?, colors_mismatch?, labels?, label_colors?}` (at most 500; `total` says how many; `labels` are the first 10 category labels, read for the first 100 categorical columns of a local store only); `obs.index` and `index_dtype` name the index. An encoded `uns` member (dataframe, categorical, sparse matrix) is one entry with `type: encoded`, never a group of its parts; short scalars and `*_colors` lists carry a `value` or `colors` preview (100 per reply). `raw` (`null` without one) is `{X, var_columns, varm_keys, shown_in_plots: false}`; `other` lists top-level groups the spec does not have. The `uns` tree is cut at depth 4 and 400 nodes, labels at 100 characters. On a remote store the read stops after 10 s with `capped: "deadline"`. `caps` states every limit applied. It reads metadata and the text values only, never `X` or a matrix, from `.h5ad`, zarr format 2 and 3 and remote stores ({doc}`../deployment/dataset-attribution`). A store that cannot be read as AnnData is `422 unreadable`; a missing store, and one the user may not read, answer `404 not_found`; `403` as for `/datasets/details`. Cached by the store's file times, and for `uns`, so annotating a store shows at the next request. A local store's reply carries a weak `ETag` (from the parts and the same file times) and `Cache-Control: private, no-cache`; a request with a matching `If-None-Match` is answered `304` without reading; a remote store's has neither |
 | `GET /data/dataset_structure?dataset_path=` | everything the menus need: `shape`, `n_obs`, `n_vars`, and per slot `available`, `keys` / `columns`, `info` (shape and type per key), `columns_info` (dtype per obs/var column), dataframe columns of `obsm`/`varm`. A store without `X` has `"X": {"available": false, "shape": null}` |
 | `GET /data/fingerprint?dataset_path=&wait=` | the store's fingerprint for saved views: `{status, fingerprint, path, rel_path, annzarro_version}`. `status` is `ready`, or `pending` while a large store's cell and gene names are hashed in the background (then `fingerprint` holds `n_obs`, `n_var`, `meta`, `groups` and `fields` only); `wait` (seconds, at most 10) waits for it, and is what starts the hashing: a call with `wait=0` (opening a dataset) answers from what is known and never starts it. The metadata tier (`meta`, `groups`, `fields`) is read from the store's consolidated metadata, one file plus a directory listing each of the root and the field groups, whatever the number of nodes; a store without consolidated metadata, or whose consolidated metadata is out of date (a refresh found it stale, or its members are not those on disk), is walked instead, which on a network file system takes seconds when cached and minutes when cold. `rel_path` is the path relative to the data directory, `null` outside it. Missing store: 404 `not_found` ({doc}`../user-guide/reproducing`) |
@@ -903,6 +908,14 @@ $ curl -s "http://127.0.0.1:8812/api/v1/datasets/details?path=liver.zarr" | pyth
     ...
 }
 ```
+
+`GET /data/names/duplicates?dataset_path=` says whether the dataset's cell names repeat (a name looked up finds the first cell of that name, and the web client warns when they do): `{"known", "repeats", "n", "limit"}`. It is counted once for the whole dataset, not per subset; `known` is `false` above `limit` cells, and `repeats` and `n` are then `null`.
+
+`GET /datasets/<path>/uns/structure` answers `{dataset_path, uns_structure}`, the keys of the dataset's `uns` with their encoding types; `404` when the dataset has no `uns`.
+
+`GET /metrics` is outside `/api/v1`: Prometheus text, for the addresses in `server.metrics_allow`. It answers like a URL that does not exist unless `server.metrics_enabled` is on and the client may read it ({doc}`../deployment/monitoring`).
+
+`GET /data/matrix_kind?dataset_path=&input=&suggest=1` is described under {ref}`http-matrix-kind`.
 
 ### Looking up datasets by path
 
@@ -967,8 +980,9 @@ Replies are `Cache-Control: no-store`; an error is `{error, reason}`.
 | `POST /dataset/panel-sets/default` | JSON `{key}` (`null` clears) | `{status: "default", default}` |
 
 The writes are POSTs, so the forgery check of every other POST applies. A save, a delete and a default change are
-written to the audit log with the user, the dataset and the key. A read that meets an .h5ad file marked "open for
-writing" answers `409` with `reason: "stale_write_flag"`.
+written to the audit log with the user, the dataset and the key. An .h5ad file marked "open for
+writing" is refused with `reason: "stale_write_flag"`: `422` for the reads (`GET /dataset/panel-sets` and
+`/load`), `409` for a save.
 
 Only on the desktop app's own server (`ANNZARRO_ELECTRON_MODE=1`; `404` on every other server, whatever the
 configuration), three routes clear a stale "open for writing" mark of an .h5ad file: `GET /dataset/write-flag`
@@ -982,8 +996,8 @@ They store nothing, so `dataset.panel_sets.write` does not govern them.
 
 | Route | Returns |
 |---|---|
-| `GET /auth/me` | `{auth_enabled, username, is_admin, exposed, may_open_any_path, remote_stores, restricted, can_refresh}`; `can_refresh` is false when `dataset.refresh` leaves this requester without the Refresh dataset button; `restricted` is true for a user who sees only the datasets they are granted ({ref}`http-restricted`); `exposed` is true when the server listens beyond localhost with login off; `may_open_any_path` says whether this requester may open paths outside the data directories (`server.arbitrary_paths`) |
-| `GET /config` | the `public` tier of the configuration ({doc}`configuration`): `server` (`host`, `port`, `https_enabled`, `unified_server`), `auth.enabled` (when set), `branding`, `ui` and `integrations`, plus the flat keys the web client reads (`host`, `port`, `app_name`, `project_description`, `contact_info`, `enabled_panel_types`, `integrations`, `ui_*`) and the flags `electron_mode` and `local_mode`. Never `data_dir`, log or users-file paths, limits, cache or remote-store settings |
+| `GET /auth/me` | `{csrf, auth_enabled, username, is_admin, exposed, may_open_any_path, remote_stores, restricted, can_refresh}` and, under the conditions below, `remote_allowlist` and `admin_contact`. `csrf` is the session's token for `X-AnnZarro-CSRF` when login is on and the requester is signed in, otherwise `""`; the reply is `no-store`. `remote_allowlist` (a list of URL prefixes) is present when remote stores are on and `server.remote_allowlist` is not empty; `admin_contact` (`branding.admin_contact`) only for a restricted user and only when the site sets one. `can_refresh` is false when `dataset.refresh` leaves this requester without the Refresh dataset button; `restricted` is true for a user who sees only the datasets they are granted ({ref}`http-restricted`); `exposed` is true when the server listens beyond localhost with login off; `may_open_any_path` says whether this requester may open paths outside the data directories (`server.arbitrary_paths`) |
+| `GET /config` | the `public` tier of the configuration ({doc}`configuration`): `server` (`host`, `port`, `https_enabled`, `url_prefix`), `auth.enabled` (when set), `branding`, `ui` and `integrations`, plus the flat keys the web client reads (`host`, `port`, `app_name`, `project_description`, `contact_info`, `enabled_panel_types`, `integrations`, `ui_*`) and the flags `electron_mode` and `local_mode`. Never `data_dir`, log or users-file paths, limits, cache or remote-store settings |
 | `GET /health` | `{"status": "ok"}` with `Cache-Control: no-store`, for a service manager's, container runtime's or load balancer's probe ({ref}`lab-server-health`). Open without login, reads no dataset and names nothing of the server; `HEAD` works too |
 | `GET /status` | version, uptime, memory, data directory checks. On a shared server only an admin gets this (it names the data directory, the host and the process); everybody else gets `{"server": {"status": "running", "version"}}`. It needs a login when login is on; a probe uses `/health` |
 | `GET /cache/info` | the server's result cache of the process that answers: datasets, items, `memory_usage_mb` (exactly what the cache holds), `max_memory_mb`. On a shared server admins only (`403 admin_only` otherwise: the datasets named are what other users opened) |
@@ -1030,7 +1044,7 @@ Every admin route checks, in this order, and answers at the first failure:
 |---|---|
 | Signed in | `401` (a redirect to the login page for `/admin`) |
 | The user is an admin, read from the users file on every request | `403` `admin_only` (audited for an unsafe method) |
-| For `POST`, `PUT`, `DELETE`: the CSRF token of the session in the header `X-AnnZarro-CSRF` (the page carries it in `<meta name="annzarro-csrf">`; `GET /auth/me` does not return it), an `Origin` equal to the server's own address (see `server.proxy_count`), and `Sec-Fetch-Site` `same-origin` if sent | `403` `csrf_failed` |
+| For `POST`, `PUT`, `DELETE`: the CSRF token of the session in the header `X-AnnZarro-CSRF` (the page carries it in `<meta name="annzarro-csrf">`; a script reads it as `csrf` from `GET /auth/me` once signed in), an `Origin` equal to the server's own address (see `server.proxy_count`), and `Sec-Fetch-Site` `same-origin` if sent | `403` `csrf_failed` |
 | For the same methods: `Content-Type: application/json` | `415` `json_required` |
 | For the same methods except `reauth`: the password was entered within `server.admin_reauth_minutes` (30) | `403` `reauth_required`, with `reauth_url` |
 | At most `server.admin_rate_per_minute` (30) changes a minute per admin and worker, eight times as many reads | `429` `admin_rate_limited`, with `Retry-After` and `retry_after` |
@@ -1102,7 +1116,7 @@ Adding needs `server.admin_data_roots` ({ref}`admin data directories <admin-data
 
 ### Panel sets
 
-The files of `<data_dir>/sessions/`, by owner. A reassign or delete holds the same lock as every
+The panel sets in `server.panel_sets_dir` ({ref}`panel-sets-location`), by owner. A reassign or delete holds the same lock as every
 save, so a save running at the same time loses neither.
 
 | Route | Body or query | Returns |
@@ -1180,20 +1194,26 @@ same; what differs for a restricted user:
 |---|---|---|
 | 200 | | the slice, as JSON or binary |
 | 304 | | `If-None-Match` matched: same URL, store unchanged |
-| 400 | `bad_indices` | `rows`/`cols` present but not a list of non-negative integers, in JSON and `format=f32` alike; the message quotes the value: `Indices must be comma-separated non-negative integers, got 'abc'` (`got ''` for an empty parameter) |
+| 400 | `bad_indices` | `rows`/`cols` present but not a list of non-negative integers, in JSON and `format=f32` alike; the message quotes the value: `Indices must be comma-separated non-negative integers, got 'abc'` (`got ''` for an empty parameter); also `GET /data/subset/locate` with neither `rows` nor `dataset_rows` |
 | 400 | `index_out_of_range` | an index at or beyond the length of its axis (for `dataset_rows`, the dataset's cell count) |
 | 400 | `cap_exceeded` | more indices than the client's own `max_cells=` / `max_genes=` parameter (below), or more than 1,000 cells in one `/data/subset/locate` call |
 | 400 | `unsupported_type` | not a `.zarr`/`.h5ad`, a zarr format the server's zarr cannot read, an h5ad written by anndata older than 0.7, or a named obs/var column or obsm/varm key whose encoding cannot be read |
 | 400 | `bad_subset`, `subset_unsupported`, `part_out_of_range` | a malformed `subset=` spec; a route that cannot apply a subset; a `part` past the last part |
 | 400 | `rows_conflict`, `dataset_rows_unsupported` | `rows` and `dataset_rows` in one request; `dataset_rows` on a route that does not read cells by dataset row |
-| 400 | `regex_too_long`, `regex_too_complex`, `bad_regex` | a `/data/names` pattern (`mode=regex`) over `server.name_search_max_regex_chars`, one that repeats a repeat or branches inside a repeat (`(a+)+`), or that does not compile |
+| 400 | `regex_too_long`, `regex_too_complex`, `bad_regex`, `invalid_regex` | a `mode=regex` pattern over `server.name_search_max_regex_chars`, one that repeats a repeat or branches inside a repeat (`(a+)+`), or that does not compile. The two names for "does not compile" are two routes: `bad_regex` from `GET /data/names`, `invalid_regex` from `GET /datasets/search` |
+| 400 | `cols_not_allowed`, `one_row_required` | `format=sparse` on `/data/obsp/<key>`: with `cols`, or with other than one row |
+| 400 | `dataset_path_conflict` | `POST /data/gene_score`: the `dataset_path` in the body names another dataset than the one in the query |
+| 400 | `bad_levels` | `POST /data/cell_groups`: a partitioning with both `levels` and `unticked`, or an id that is not a level of its source |
 | 400 | (none) | a required parameter is missing, e.g. `{"error":"dataset_path parameter is required"}` |
-| 401 | (none) | login on, no session; checked first |
+| 401 | `login_required` | login on, no session; checked first. The body is `{"error": "Authentication required", "reason": "login_required"}` |
 | 403 | `outside_data_dir` | local path outside the data directory and `allowed_dirs`, on a shared server (or anywhere with `server.arbitrary_paths: none`), for a requester `server.arbitrary_paths` does not let through (the message names no server directories) |
 | 403 | `access_denied` | remote store refused by the remote-store policy |
 | 403 | `csrf_failed` | a changing request without the session's `X-AnnZarro-CSRF` token, or from another origin |
 | 403 | `not_owner`, `legacy_admin_only`, `admin_only` | panel-set permissions; `admin_only` also for `POST /cache/reset` on a shared server |
+| 403 | `outside_roots`, `read_only`, `remote` | `/dataset/panel-sets` writes: the dataset is outside the data directories, the server may not write to it, or it is a remote store |
 | 404 | `not_found` | dataset path does not exist; panel set not found (no `reason`) |
+| 422 | `symlinked`, `listing_unreadable`, `unreadable`, `stale_write_flag` | `/dataset/panel-sets` reads and writes: the target is a link (AnnZarro does not write through links), the stored sets cannot be listed or read, or the .h5ad file is marked "open for writing" (`409` on a save) |
+| 500 | `write_failed` | `POST /dataset/panel-sets/save`: the dataset could not be written; the message carries the cause |
 | 404 | `key_not_found` | a layer, obsm, varm, obsp, varp or uns key, an obs/var column or an obsm/varm `column_name` that the dataset does not have (also when the whole `layers`/`obsp`/`varp` group is missing); `X` in a store without `X`; a subset column that does not exist |
 | 409 | `session_quota_user`, `session_quota_total` | saving, duplicating or importing a panel set would pass `server.max_sessions_per_user`, `server.max_sessions` or `server.max_sessions_mb`; the body has `limit` and `used`. Delete sets you no longer need |
 | 400 | `bad_recipe`, `bad_clip`, `bad_method`, `bad_seed`, `bad_bins`, `bad_controls`, `bad_detect_above`, `bad_down_weight`, `method_no_down`, `unsupported_version` | `POST /data/gene_score`: a recipe the server cannot use ({ref}`http-gene-score`) |
