@@ -23,7 +23,7 @@ export const EXPORT_ADVICE = 'Export it as shown instead, close a plot, or show 
  * @param {{width: number, height: number, scale: number, transparent?: boolean}} options - exportOptions(settings)
  * @param {string} format - 'png', 'svg', 'jpeg' or 'webp'
  * @param {{width?: number, height?: number, scale?: number, transparent?: boolean}|null} [overrides] - what the caller chose instead
- * @returns {{width: number, height: number, scale: number, transparent?: boolean}}
+ * @returns {{width: number, height: number, scale: number, transparent?: boolean, glRatio?: number}} glRatio: an SVG's, the Scale chosen (its own scale is 1)
  */
 export function imageOptions(options, format, overrides = null) { // export-unused-ok: panelImage uses it; the Node test pins the size rules through it
     const o = { ...options };
@@ -33,7 +33,8 @@ export function imageOptions(options, format, overrides = null) { // export-unus
     if (overrides && typeof overrides.transparent === 'boolean') {
         if (overrides.transparent) o.transparent = true; else delete o.transparent;
     }
-    if (format === 'svg') o.scale = 1;      // vector: no pixels to sharpen, and the size stays as set
+    // vector: no pixels to sharpen, and the size stays as set; its WebGL layers are rasters inside it, drawn at the Scale chosen like any image's
+    if (format === 'svg') { if (!(o.glRatio > 0)) o.glRatio = o.scale; o.scale = 1; }
     return o;
 }
 

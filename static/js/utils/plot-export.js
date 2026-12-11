@@ -493,13 +493,13 @@ export function uidTokens(gd) {
  * (opts.width/height/scale) or 'shown'. The coverage gap is in the image.
  * @returns {Promise<string>} SVG text or a data URL
  */
-export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, draw = null } = {}) {
+export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, draw = null, glRatio = 0 } = {}) {
     // ignored where it cannot be made (JPEG has no alpha; a 3D plot while TRANSPARENT_3D is off): the image is opaque and says nothing of it
     const clear = transparentApplies(gd, format, transparent);
     let image = await exportWithCoverage(gd, () => how === 'shown'
         ? snapshotImage(gd, { format, transparent: clear })
         : draw ? draw({ format, width, height, scale, transparent: clear })       // `draw`: the headless export's staged graph, not a copy
-            : fullImage(gd, { format, width, height, scale, transparent: clear }));
+            : fullImage(gd, { format, width, height, scale, transparent: clear, ...(glRatio > 0 ? { glRatio } : {}) }));
     let recipe = null;
     try {
         recipe = _recipeProvider ? _recipeProvider(gd, { how, format, width, height, scale, transparent: clear }) : null;
@@ -513,7 +513,7 @@ export async function exportImageData(gd, how, { format = 'png', width = 1200, h
  * Export `gd` and save it: `how` 'full' (opts.width/height/scale) or
  * 'shown'. The coverage gap and the recipe are in the image either way.
  */
-export async function exportImage(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, filename = 'plot', transparent = false } = {}) {
-    const image = await exportImageData(gd, how, { format, width, height, scale, transparent });
+export async function exportImage(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, filename = 'plot', transparent = false, glRatio = 0 } = {}) {
+    const image = await exportImageData(gd, how, { format, width, height, scale, transparent, glRatio });
     saveBlob(await toBlob(image, format), `${filename}.${format === 'jpeg' ? 'jpg' : format}`);
 }

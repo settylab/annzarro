@@ -184,6 +184,26 @@ def test_each_file_is_exactly_what_the_pages_own_export_hook_returns(work, first
                 assert not underscored(recipe_made), f"{pid} {fmt}: the recipe holds an internal key: {underscored(recipe_made)}"
 
 
+def test_an_svg_holds_its_webgl_layer_at_the_scale_chosen(work, first_run):
+    """cell-plot-2 is 700 x 700 at 2x: the SVG keeps its size and embeds the points as a raster of 1400 pixels (the WebGL layer is drawn at Scale)."""
+    import base64, re, struct
+    from annzarro.headless.driver import Driver, image_bytes
+    base, store = work
+    program = export.find_browser()
+    data_dir = export._serving_dir(store)
+    dataset_path = str(data_dir / store.name)
+    with export.LocalServer(data_dir) as server, Driver(program, server.root, server.token, timeout=120) as driver:
+        export.store_fingerprint(server, dataset_path)
+        driver.load(dataset_path)
+        assert driver.open_set(make_set(), dataset_path).status == "success"
+        driver.settle(["cell-plot-2"])
+        hook = driver.page.evaluate("window.annzarroExport('cell-plot-2', 'svg')", timeout=120)
+    svg = image_bytes(hook, "svg").decode("utf-8") if isinstance(image_bytes(hook, "svg"), bytes) else image_bytes(hook, "svg")
+    widths = [struct.unpack(">I", base64.b64decode(m)[16:20])[0] for m in re.findall(r'<image[^>]*href="data:image/png;base64,([A-Za-z0-9+/=]+)', svg)]
+    assert widths and set(widths) == {1400}, widths
+    assert 'width="700"' in svg[:400]
+
+
 @pytest.mark.parametrize("kind", ["v2", "v3", "h5ad"])
 def test_a_set_saved_in_the_dataset_is_found_by_name_and_as_the_default(kind, tmp_path):
     from annzarro.tests.core.panel_sets_store import store_copy
