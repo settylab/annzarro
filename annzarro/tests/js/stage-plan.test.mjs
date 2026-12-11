@@ -75,3 +75,19 @@ test('pruning scales the sizes of what is left and collapses a split of one', ()
     assert.deepEqual(pruneHierarchy(forest, new Set(['a-1', 'b-1', 'c-1'])), []);
     assert.deepEqual(pruneHierarchy('nope', new Set()), []);
 });
+
+test('a plot knows whether the set gave it a title, and the open titles cover the four plot types', async () => {
+    const { OPEN_TITLES } = await import('../../../static/js/utils/stage-plan.js');
+    const { plots } = stagePlan(panelSetToView(set([split([tile('cell-plot-1'), tile('gene-plot-1')])], {
+        'cell-plot-1': { id: 'cell-plot-1', title: 'Mine' }, 'gene-plot-1': { id: 'gene-plot-1' } })));
+    assert.deepEqual(plots.map((p) => [p.id, p.titled]), [['cell-plot-1', true], ['gene-plot-1', false]]);
+    assert.deepEqual(Object.keys(OPEN_TITLES).sort(), [...PLOT_TYPES].sort());
+});
+
+test('each plot carries a copy of its saved settings, to put it back on the closed list as the set applied it', () => {
+    const doc = set([tile('cell-plot-1')], { 'cell-plot-1': { id: 'cell-plot-1', pointSize: 5 } });
+    const { plots } = stagePlan(panelSetToView(doc));
+    assert.deepEqual(plots[0].config, { id: 'cell-plot-1', pointSize: 5 });
+    plots[0].config.pointSize = 9;
+    assert.equal(doc.view.layout.panelConfigs['cell-plot-1'].pointSize, 5, 'the set is not changed through it');
+});

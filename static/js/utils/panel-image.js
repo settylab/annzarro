@@ -23,7 +23,7 @@ export const EXPORT_ADVICE = 'Export it as shown instead, close a plot, or show 
  * @param {{width: number, height: number, scale: number, transparent?: boolean}} options - exportOptions(settings)
  * @param {string} format - 'png', 'svg', 'jpeg' or 'webp'
  * @param {{width?: number, height?: number, scale?: number, transparent?: boolean}|null} [overrides] - what the caller chose instead
- * @returns {{width: number, height: number, scale: number, transparent?: boolean}}
+ * @returns {{width: number, height: number, scale: number, transparent?: boolean, glRatio?: number}} glRatio: an SVG's, the Scale chosen (its own scale is 1)
  */
 export function imageOptions(options, format, overrides = null) { // export-unused-ok: panelImage uses it; the Node test pins the size rules through it
     const o = { ...options };
@@ -33,7 +33,8 @@ export function imageOptions(options, format, overrides = null) { // export-unus
     if (overrides && typeof overrides.transparent === 'boolean') {
         if (overrides.transparent) o.transparent = true; else delete o.transparent;
     }
-    if (format === 'svg') o.scale = 1;      // vector: no pixels to sharpen, and the size stays as set
+    // vector: no pixels to sharpen, and the size stays as set; its WebGL layers are rasters inside it, drawn at the Scale chosen like any image's
+    if (format === 'svg') { if (!(o.glRatio > 0)) o.glRatio = o.scale; o.scale = 1; }
     return o;
 }
 
@@ -44,14 +45,14 @@ export function imageOptions(options, format, overrides = null) { // export-unus
  * @param {Object} o
  * @param {Object} o.options - exportOptions(settings), with the panel's transparent background
  * @param {Object} [o.overrides] - see imageOptions
- * @param {string} [o.how] - 'full' (drawn again at the export's size, memory-checked) or 'shown'
+ * @param {string} [o.how] - 'full' (drawn again at the export's size, memory-checked), 'staged' (read from the plot drawn once at that size; the check is for its pixels) or 'shown'
  * @param {string} o.panel - the panel's id, for the crash marker
  * @param {(opts: Object) => Promise<*>} o.make - draws and delivers, given the options the image is made with
  * @returns {Promise<{value: *}|{refused: {check: Object, text: string}}>}
  */
 export async function panelImage(gd, format, { options, overrides = null, how = 'full', panel, make }) {
     const opts = imageOptions(options, format, overrides);
-    const check = how === 'full' ? exportCheckGl(gd, opts) : null;
+    const check = how === 'full' || how === 'staged' ? exportCheckGl(gd, { ...opts, staged: how === 'staged', ...(how === 'staged' ? { glRatio: 1 } : {}) }) : null;
     if (check && check.verdict === 'block') return { refused: { check, text: refusalText(check, EXPORT_ADVICE) } };
     return { value: await guarded(check, { panel, action: 'export', format }, () => make(opts)) };
 }

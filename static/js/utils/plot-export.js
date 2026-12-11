@@ -31,6 +31,7 @@ import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { shiftLegendTitles } from './legend-options.js';
 import { settleExportFigure } from './export-figure.js';
+import { withScratchSvg } from './scratch-svg.js';
 import { opaquePaper, transparentLayout, stripBackgroundRects, orderRootAttributes, hasScene, TRANSPARENT_3D } from './export-background.js';
 import { currentTheme } from './theme.js';
 import { PLOT_PALETTES } from './plot-theme.js';
@@ -71,7 +72,7 @@ export function copyLayout(layout) {
 }
 
 /** The plot theme's background colour, the paper of an export whose own is transparent. */
-function themeBackground() {
+export function themeBackground() {
     return PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'].bgColor;
 }
 
@@ -99,7 +100,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
     settleGesturePreview(gd);
     const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
-    const P = _plotly();
+    _plotly();      // throws when Plotly is not loaded
     const clone = document.createElement('div');
     clone.style.position = 'absolute';
     clone.style.left = '-5000px';
@@ -115,7 +116,8 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
         const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false, plotGlPixelRatio: glRatio };
-        await P.newPlot(clone, data, layout, config);
+        // silent-gap-ok: export copy; the figure is the panel's export figure and already carries the coverage notice
+        await Plotly.newPlot(clone, data, layout, config);
         await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
         made = await finishFigure(clone, { format, scale });
     } finally {
@@ -135,12 +137,13 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
  * @param {{format: string, scale: number}} opts
  * @returns {Promise<{svg: string, width: number, height: number}>}
  */
-export async function finishFigure(graph, { format = 'png', scale = 1 } = {}) {
+export async function finishFigure(graph, { format = 'png', scale = 1, keep = false } = {}) {
     const S = _plotly().Snapshot;
     await S.getRedrawFunc(graph)();
     await new Promise(resolve => setTimeout(resolve, S.getDelay(graph._fullLayout)));
     shiftLegendTitles(graph);
-    let svg = orderRootAttributes(S.toSVG(graph, format, scale));      // the same figure is the same file whatever order Plotly wrote the root's attributes in
+    // `keep`: the graph is a live one that goes on (the headless export's staged graph): Plotly's toSVG runs on copies of its layers
+    let svg = orderRootAttributes(keep ? withScratchSvg(graph, () => S.toSVG(graph, format, scale)) : S.toSVG(graph, format, scale));      // the same figure is the same file whatever order Plotly wrote the root's attributes in
     let height = graph._fullLayout.height;
     // a legend taller than the plot is whole in the image, which grows to hold it
     const grown = wholeLegend(svg, graph._fullLayout);
@@ -490,12 +493,13 @@ export function uidTokens(gd) {
  * (opts.width/height/scale) or 'shown'. The coverage gap is in the image.
  * @returns {Promise<string>} SVG text or a data URL
  */
-export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false } = {}) {
+export async function exportImageData(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, draw = null, glRatio = 0 } = {}) {
     // ignored where it cannot be made (JPEG has no alpha; a 3D plot while TRANSPARENT_3D is off): the image is opaque and says nothing of it
     const clear = transparentApplies(gd, format, transparent);
     let image = await exportWithCoverage(gd, () => how === 'shown'
         ? snapshotImage(gd, { format, transparent: clear })
-        : fullImage(gd, { format, width, height, scale, transparent: clear }));
+        : draw ? draw({ format, width, height, scale, transparent: clear })       // `draw`: the headless export's staged graph, not a copy
+            : fullImage(gd, { format, width, height, scale, transparent: clear, ...(glRatio > 0 ? { glRatio } : {}) }));
     let recipe = null;
     try {
         recipe = _recipeProvider ? _recipeProvider(gd, { how, format, width, height, scale, transparent: clear }) : null;
@@ -509,7 +513,7 @@ export async function exportImageData(gd, how, { format = 'png', width = 1200, h
  * Export `gd` and save it: `how` 'full' (opts.width/height/scale) or
  * 'shown'. The coverage gap and the recipe are in the image either way.
  */
-export async function exportImage(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, filename = 'plot', transparent = false } = {}) {
-    const image = await exportImageData(gd, how, { format, width, height, scale, transparent });
+export async function exportImage(gd, how, { format = 'png', width = 1200, height = 800, scale = 1, filename = 'plot', transparent = false, glRatio = 0 } = {}) {
+    const image = await exportImageData(gd, how, { format, width, height, scale, transparent, glRatio });
     saveBlob(await toBlob(image, format), `${filename}.${format === 'jpeg' ? 'jpg' : format}`);
 }

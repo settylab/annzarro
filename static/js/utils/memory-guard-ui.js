@@ -16,7 +16,7 @@
 import { Config } from '../config.js';
 import { CacheManager } from '../cache-manager.js';
 import {
-    Ledger, memorySettings, readLimits, panelCost, exportCost, recolourCost, labelCost, check, addCost, predictSubsetChange, drawNeed,
+    Ledger, memorySettings, readLimits, panelCost, exportCost, snapshotCost, recolourCost, labelCost, check, addCost, predictSubsetChange, drawNeed,
     largestFitting, headroomLine, markPending, clearPending, takeCrashed, learnFromCrash,
     formatGB, CONTEXTS_PER_PLOT, DrawTurns, isHeavyDraw, shortWhy, emptyPageWhy, roundDownNice, DRAW_ANYWAY_RISK,
     panelBuffers, bufferDrawNeed, predictSubsetBuffers, bindingLabel, refusalHeadline,
@@ -480,12 +480,12 @@ function _newPanelCheck(kind, { n, large = false, colour = 'numeric', threeD = f
 }
 
 /**
- * Before a full-resolution export of `gd`: the plot is drawn again off
- * screen, so it needs about what the plot needs, while the plot stays.
+ * Before a full-resolution export of `gd`: the plot is drawn again off screen, so it needs about what the plot needs, while the plot
+ * stays. `staged`: the plot was drawn once at the export's size (the headless export), so only the image's pixels are needed.
  */
-export function exportCheck(gd, { width = 1200, height = 800, scale = 1, glRatio = 0, glPixelBytes = 0 } = {}) {
+export function exportCheck(gd, { width = 1200, height = 800, scale = 1, staged = false, glRatio = 0, glPixelBytes = 0 } = {}) {
     const n = Number(gd && gd._pointCount) || ((gd && gd.data) || []).reduce((s, t) => s + ((t && t.x && t.x.length) || 0), 0);
-    const need = exportCost({ n, large: !!(gd && gd.__isLarge), width, height, scale, glRatio, glPixelBytes });
+    const need = staged ? snapshotCost({ width, height, ratio: Math.max(1, scale) }) : exportCost({ n, large: !!(gd && gd.__isLarge), width, height, scale, glRatio, glPixelBytes });
     return probed(_check(need, held(), ledger.plotCount(), { need: need.off, held: ledger.buffers() }, n), need.off, 'export');
 }
 

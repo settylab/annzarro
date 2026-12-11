@@ -17,8 +17,10 @@ test('the panel\'s own settings are the options when nothing overrides them', ()
 });
 
 test('an SVG has scale 1 whatever the panel or the caller asks, and keeps its size', () => {
-    assert.deepEqual(imageOptions(PANEL, 'svg'), { width: 1200, height: 800, scale: 1, transparent: true });
+    assert.deepEqual(imageOptions(PANEL, 'svg'), { width: 1200, height: 800, scale: 1, transparent: true, glRatio: 2 });
     assert.equal(imageOptions(PANEL, 'svg', { scale: 3 }).scale, 1);
+    assert.equal(imageOptions(PANEL, 'svg', { scale: 3 }).glRatio, 3, 'its WebGL layers are drawn at the Scale chosen');
+    assert.equal(imageOptions(PANEL, 'png').glRatio, undefined);
     assert.equal(imageOptions(PANEL, 'svg', { width: 900 }).width, 900);
 });
 
@@ -43,7 +45,7 @@ test('a full image is checked, made with the resolved options, and its value com
     let seen = null;
     const r = await panelImage(small, 'svg', { options: PANEL, overrides: { width: 800 }, panel: 'p1', make: async (o) => { seen = o; return 'IMAGE'; } });
     assert.deepEqual(r, { value: 'IMAGE' });
-    assert.deepEqual(seen, { width: 800, height: 800, scale: 1, transparent: true });
+    assert.deepEqual(seen, { width: 800, height: 800, scale: 1, transparent: true, glRatio: 2 });
 });
 
 test('an image "as shown" is not memory-checked, even for a size nobody could draw', async () => {

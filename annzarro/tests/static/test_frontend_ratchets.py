@@ -42,6 +42,8 @@ COUNT_CHECKS = {
     "history_write": (re.compile(r"\bhistory\.(?:pushState|replaceState)\("), set()),
     "event_literal": (re.compile(r"""new CustomEvent\(\s*['"]"""), set()),
     "body_swallow_chain": (re.compile(r"\.(?:json|text|arrayBuffer|blob)\(\)\s*\.catch\("), {ABORT_HOME}),
+    # a Plotly.newPlot/react outside utils/panel-surface.js is allowed only under this marker (test_no_silent_gap.py)
+    "silent_gap_ok": (re.compile(r"//\s*silent-gap-ok:"), set()),
 }
 
 #: one-line `try { ... .json() ... } catch`, the line holding neither a throw nor an isAbort test
@@ -273,6 +275,7 @@ CONTROLS = {
     "history_write": "history.pushState({}, '', url);",
     "event_literal": "new CustomEvent('x', {});",
     "body_swallow_chain": "const b = await r.json().catch(() => ({}));",
+    "silent_gap_ok": "// silent-gap-ok: export copy",
 }
 
 

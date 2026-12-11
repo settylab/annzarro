@@ -5280,3 +5280,12 @@ button.session-card-preview:focus-visible { outline: 2px solid var(--az-focus-bo
 [data-hidden-by-destination="true"] {
     display: none !important;
 }
+
+/* A headless export draws one plot at its export size (app/headless.js `stage`): the element Plotly sizes itself to is exactly W x H
+   CSS pixels. The tile around it overflows; nothing of the tile is in the image. */
+body.az-stage .tile [id^="plot-container-"] {
+    width: var(--az-stage-w);
+    height: var(--az-stage-h);
+    min-height: 0;
+    flex: none;
+}
