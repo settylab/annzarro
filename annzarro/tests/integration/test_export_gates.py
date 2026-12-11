@@ -2,7 +2,8 @@
 
 G6  A fallback is announced: a plot whose class is not drawn once says so on stderr and in --json (`drawn`, `why`), the run counts
     them, the exit is 0, and the file is the FULL reference.
-G7  Draws (`Plotly.newPlot` calls): the staged path makes the plot's own draw and nothing more; the fallback adds one off-screen draw per format; only one plot
+G7  Draws (every `Plotly.newPlot` and `Plotly.react`): the staged path makes the plot's own draw, then one react per format that recalculates
+    nothing (calcdata unchanged); the fallback adds one full off-screen newPlot per format; only one plot
     has a drawn graph on the page at any time.
 R   Refused only alone: with the heap limit between "one plot fits" and "two fit", the page refuses the second plot when both are
     open, and the staged run writes both. A plot too large for the limit alone is a failed panel with the app's own sentence.
@@ -32,15 +33,26 @@ WINDOWS = [(1600, 1000), (900, 700), (2560, 1440)]
 #: rows that were window-dependent in today's FULL (a legend below; Equal aspect with a saved rectangle) and a plain one
 WINDOW_ROWS = ("legend-below", "zoomed-equal-aspect", "categorical-legend-right", "automatic-size-and-opacity")
 
+#: every Plotly.newPlot / Plotly.react of the page, in order, with whether the call made Plotly calculate the traces again (the graph's
+#: `calcdata` entries are no longer the same objects): a react with the same arrays recalculates nothing and uploads nothing
 COUNT_DRAWS = """(() => {
   let current; window.__azDraws = [];
   Object.defineProperty(window, 'Plotly', { configurable: true, get() { return current; }, set(value) {
     current = value;
     if (value && !value.__azCounted) {
       value.__azCounted = true;
-      for (const name of ['newPlot']) {       // a draw is a newPlot; `react` is how the staged graph takes the export's figure, with nothing to recalculate
+      for (const name of ['newPlot', 'react']) {
         const original = value[name];
-        value[name] = function (gd, ...rest) { window.__azDraws.push(name); return original.call(this, gd, ...rest); };
+        value[name] = function (gd, ...rest) {
+          const before = gd && gd.calcdata ? gd.calcdata.slice() : null;
+          const entry = { name, recalc: true };
+          window.__azDraws.push(entry);
+          return Promise.resolve(original.call(this, gd, ...rest)).then((made) => {
+            const after = gd && gd.calcdata;
+            entry.recalc = !before || !after || before.length !== after.length || before.some((c, i) => c !== after[i]);
+            return made;
+          });
+        };
       }
     }
   } });
@@ -124,7 +136,8 @@ def drive(store, document, path, monkeypatch, formats=("png", "svg")):
             alive = driver.page.evaluate("[...document.querySelectorAll('.js-plotly-plot')].filter(g => g._fullLayout).length")
             images = driver.export(pid, list(formats), {})
             assert images.get("drawn") == ("once" if path == "staged" else "twice"), images
-            seen[pid] = {"draws": driver.page.evaluate("window.__azDraws.length") - before, "alive": alive}
+            calls = driver.page.evaluate("window.__azDraws.slice(arguments[0] || 0)".replace("arguments[0] || 0", str(before)))
+            seen[pid] = {"draws": len(calls), "calls": calls, "alive": alive}
             driver.unstage(pid)
     return seen
 
@@ -136,7 +149,15 @@ def test_the_staged_path_draws_a_plot_once_and_the_fallback_draws_it_again_for_e
     assert sorted(staged) == sorted(full) and len(staged) == len(WINDOW_ROWS)
     for pid in staged:
         assert staged[pid]["alive"] == 1 and full[pid]["alive"] == 1, "only the staged plot has a graph on the page"
-        assert full[pid]["draws"] - staged[pid]["draws"] == 2, f"{pid}: the fallback draws once more for each of the 2 formats"
+        calcs = lambda seen: [c for c in seen[pid]["calls"] if c["recalc"]]
+        quiet = lambda seen: [c for c in seen[pid]["calls"] if not c["recalc"]]
+        # the plot's own draw is the same on both paths; the fallback adds a full draw (newPlot, every trace calculated again) per format
+        assert len(calcs(full)) - len(calcs(staged)) == 2, f"{pid}: the fallback draws in full once more for each of the 2 formats"
+        assert [c["name"] for c in calcs(full)][:-2] == [c["name"] for c in calcs(staged)], f"{pid}: the own draw is the same"
+        assert [c["name"] for c in calcs(full)][-2:] == ["newPlot", "newPlot"]
+        # the staged path puts the export's figure on the graph with a react per format that recalculates nothing: Plotly's calcdata
+        # entries are the same objects after it (a figure of copied arrays would calculate, and upload, again)
+        assert [c["name"] for c in quiet(staged)] == ["react", "react"] and quiet(full) == [], f"{pid}: {staged[pid]['calls']}"
 
 
 def two_plots():
