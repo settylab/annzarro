@@ -283,6 +283,26 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return { before, after: CacheManager.bytes() };
     }
 
+    /**
+     * A plot in a preview or a held edit draws in full now, and is waited for until it says so (its `plotly_lod`). `settle()` only asks the
+     * scene for a full frame: a scene that is busy or slow (software WebGL) may not have drawn it when the call returns, so it is asked again
+     * every 50 ms until the state changes, and the export is never read from, or reported on, a still thinned plot.
+     * Bounded: a plot that never answers is exported as it is, its clone holds every point either way.
+     */
+    function drawnInFull(gd, timeoutMs = 30000) {
+        const thinned = () => !!gd.dataset && (gd.dataset.azLod === 'preview' || gd.dataset.azLod === 'stale');
+        const ask = () => { if (gd.__azLod && typeof gd.__azLod.settle === 'function') gd.__azLod.settle(); };
+        ask();
+        if (!thinned()) return Promise.resolve();
+        return new Promise((resolve) => {
+            const done = () => { clearTimeout(timer); clearInterval(again); if (typeof gd.removeListener === 'function') gd.removeListener('plotly_lod', check); resolve(); };
+            const check = () => { if (!thinned()) done(); };
+            const timer = setTimeout(done, timeoutMs);
+            const again = setInterval(() => { ask(); check(); }, 50);
+            if (typeof gd.on === 'function') gd.on('plotly_lod', check);
+        });
+    }
+
     async function exportPanel(id, { formats = ['png'], width, height, scale, transparent } = {}) {
         const gd = plotOf(id);
         if (!gd || !gd._fullLayout) return { error: `Panel ${id} has no plot` };
@@ -292,6 +312,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const options = exportOptions(settings);
         if (own && own.transparent) options.transparent = true;
         const overrides = { width, height, scale, transparent };
+        await drawnInFull(gd);
         const way = pathFor(classOfPlot(panel && panel.getType && panel.getType(), gd), window.__azExportPath || '');
         const out = {};
         let drawn = way.drawn;
