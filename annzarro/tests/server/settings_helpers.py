@@ -18,7 +18,7 @@ MODES = [{"id": "ask", "label": "Ask"}, {"id": "off", "label": "Off"}, {"id": "n
 WRITABLE = [f"t.w{n:02d}" for n in range(16)]
 
 
-def sample_registry():
+def sample_registry(real_keys=False):
     registry = Registry()
 
     def add(name, type_, default, scope, combine="override", area="features", **kw):
@@ -34,20 +34,25 @@ def sample_registry():
     add("t.fixed", Int(min=1), 7, "config", area="limits")
     for name in WRITABLE:
         add(name, Int(min=0, max=1000), 0, "server")
+    if real_keys:
+        # one real key, for the browser test of the Settings page (dataset.refresh: an enum with a YAML ceiling)
+        from annzarro.server import refresh_policy
+        from annzarro.server.policy import REGISTRY
+        registry.declare(REGISTRY.get(refresh_policy.KEY))
     return registry
 
 
-def sample_app(tmp_path, **config):
+def sample_app(tmp_path, real_keys=False, **config):
     """An app with login on (admin ``root``, user ``alice``) and the sample registry."""
     app = make_app(tmp_path, **config)
     from annzarro.server.admin.settings import wire_sources
-    app.extensions[EXTENSION] = PolicyEngine(app.config, sample_registry())
+    app.extensions[EXTENSION] = PolicyEngine(app.config, sample_registry(real_keys))
     wire_sources(app)
     return app
 
 
 if __name__ == "__main__":
     from pathlib import Path
-    app = sample_app(Path(sys.argv[1]), t={"fixed": 9, "switch": False}, policy={"locked": ["t.mode"]})
+    app = sample_app(Path(sys.argv[1]), real_keys=True, t={"fixed": 9, "switch": False}, policy={"locked": ["t.mode"]})
     from werkzeug.serving import run_simple
     run_simple("127.0.0.1", int(sys.argv[2]), app, threaded=True)

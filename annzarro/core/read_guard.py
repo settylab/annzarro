@@ -23,6 +23,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from . import cancel
+from annzarro.utils import refresh_words
 from annzarro.utils.host_words import hw, webonly
 
 logger = logging.getLogger(__name__)
@@ -592,11 +593,13 @@ def chunking_notice(root, dataset_path: str = "") -> Optional[Dict[str, Any]]:
     message = (f"Reading one row of {names} decompresses whole chunks, more than {hw('actorPoss')} "
                f"read limit of {limit / 2 ** 20:,.0f} MB{webonly(' (server.max_read_mb)')}: focusing a cell will be refused. "
                "Rewrite them with row-friendly chunks, e.g. (1, 8192) to (64, 8192) "
-               "(whole rows, a few thousand columns), then Refresh dataset.")
+               "(whole rows, a few thousand columns)")
     _warned = _WARNED
     if dataset_path not in _warned:
         _warned.add(dataset_path)
-        logger.warning("%s: %s", dataset_path, message)
+        logger.warning("%s: %s, then Refresh dataset.", dataset_path, message)
+    # a requester without the Refresh dataset button is not sent to it (dataset.refresh; utils/refresh_words.py)
+    message += ", then Refresh dataset." if refresh_words.offered() else "."
     return {"elements": items, "message": message, "suggested_chunks": "(1, 8192)"}
 
 

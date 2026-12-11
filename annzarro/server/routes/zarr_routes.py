@@ -167,7 +167,9 @@ def register_zarr_routes(app, api_version):
         interval's end and answers at once ``status: "scheduled"`` with
         ``after`` and ``retry_after_s``; the client asks again with ``after``.
 
-        Open to every user who may read the dataset, unlike cache/reset: it
+        Open to every user who may read the dataset, unless ``dataset.refresh`` says otherwise (server/refresh_policy.py:
+        ``off`` refuses everyone, ``admins`` refuses the rest; a refused request walks nothing and schedules nothing),
+        unlike cache/reset: it
         walks the store's files (core/freshness.py ``revalidate``) and always
         starts a new generation, whether or not the walk saw a change, so
         every server process then reads the store afresh (a store whose
@@ -187,6 +189,11 @@ def register_zarr_routes(app, api_version):
             return access.not_found(dataset_path)
         except (ValueError, PermissionError, ImportError) as exc:
             return jsonify({"error": str(exc)}), 400
+        from .. import refresh_policy
+        refused = refresh_policy.refusal_for_request(app.config)
+        if refused:
+            return jsonify({"error": refused[1], "message": refused[1], "reason": refused[0],
+                            "key": refresh_policy.KEY}), 403
         after = request.args.get("after")
         try:
             after = float(after) if after not in (None, "") else None

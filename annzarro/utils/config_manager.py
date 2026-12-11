@@ -444,6 +444,10 @@ class ConfigManager:
             self._set_override(["server", "dataset_panel_sets", "write"], "all", "cli:--allow-dataset-writes")
             applied.append("--allow-dataset-writes")
 
+        if getattr(args, "no_dataset_refresh", False):
+            self._set_override(["server", "dataset_refresh"], "off", "cli:--no-dataset-refresh")
+            applied.append("--no-dataset-refresh")
+
         for flag in applied:
             self.sources[f"cli_arg_{flag.lstrip('-').replace('-', '_')}"] = flag
         if applied:

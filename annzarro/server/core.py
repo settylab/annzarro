@@ -413,6 +413,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     site_module.install(app)
     from annzarro.utils import host_words
     host_words.install(app)      # `hw`: the words of the web or of the desktop app, for the templates
+    from annzarro.server import refresh_policy
+    refresh_policy.install(app)  # whether a notice may say "Refresh dataset" (dataset.refresh)
 
     # Login cookie: not sent on cross-site subrequests or form posts (Lax),
     # Secure per cookie_secure, never readable from JavaScript.
@@ -628,6 +630,10 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
     # records of cleared "open for writing" marks are dropped
     from annzarro.server import dataset_sets_policy
     problem = dataset_sets_policy.check_config(config)
+    if problem:
+        raise ValueError(problem)
+    from annzarro.server import refresh_policy
+    problem = refresh_policy.check_config(config)
     if problem:
         raise ValueError(problem)
     try:

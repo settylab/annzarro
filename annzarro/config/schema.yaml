@@ -330,6 +330,12 @@ server:
           enum: [off, admins, all]
           description: Who may save panel sets inside a dataset (uns/annzarro); off, admins (needs login) or all; the desktop app defaults to all, everything else to off
           default: "off"
+    dataset_refresh:
+      type: string
+      enum: [off, admins, all]
+      description: Who has the Refresh dataset button and may refresh a dataset from disk; off (nobody, admins included), admins (needs login) or all
+      default: "all"
+      security: internal
     admin_data_roots:
       type: array
       items:

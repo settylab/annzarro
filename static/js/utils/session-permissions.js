@@ -144,17 +144,32 @@ export function failureLine(result, what) {
  * re-check and a refresh in their own browser, and a tooltip that does not
  * promise a server cache clear.
  * @param {Object|null} me - `{auth_enabled, username, is_admin, exposed}` from auth/me
- * @returns {{resetServerCache: boolean, title: string}}
+ * @returns {{resetServerCache: boolean, allowed: boolean, title: string}}
  */
 export function refreshPlan(me) {
     const hosted = !!(me && (me.auth_enabled || me.exposed));
     const resetServerCache = !hosted || !!(me && me.is_admin);
     return {
         resetServerCache,
+        // the administrator turned Refresh off for this requester (dataset.refresh); an older server or no reply means allowed
+        allowed: !(me && me.can_refresh === false),
         title: resetServerCache
             ? `Reload this dataset from the disk, and ${hw.cacheOfIt}`
             : `Reload this dataset from the disk: ${hw.actor} drops what it remembered of it${hw.adminCacheNote}`
     };
+}
+
+/**
+ * Show or hide the header's Refresh dataset button (hidden, never greyed): it starts hidden in the page and appears once
+ * auth/me says this requester may use it, so a button that is then taken away never flashes. Where auth/me cannot answer,
+ * pass `{ allowed: true }`: the server's 403 is the backstop. A plan's `title` is set too.
+ * @param {{allowed: boolean, title?: string}} plan
+ */
+export function showRefresh(plan) {
+    const button = document.getElementById('refresh-dataset');
+    if (!button) return;
+    if (plan.title) button.title = plan.title;
+    button.hidden = !plan.allowed;
 }
 
 /**

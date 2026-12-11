@@ -60,6 +60,8 @@ def add_parser(subparsers):
     parser.add_argument("--port", type=int, help="Port to bind (server.port)")
     parser.add_argument("--allow-dataset-writes", action="store_true",
                         help="Let users save panel sets inside the datasets (server.dataset_panel_sets.write: all)")
+    parser.add_argument("--no-dataset-refresh", action="store_true",
+                        help="Turn the Refresh dataset button off (server.dataset_refresh: off)")
     parser.add_argument("--workers", type=int, help="Worker processes (server.workers)")
     parser.add_argument("--threads", type=int, help="Threads per worker (server.threads)")
     parser.add_argument("gunicorn_args", nargs=argparse.REMAINDER, metavar="-- GUNICORN_ARGS",
@@ -113,6 +115,8 @@ def prepare_serve(args):
             os.environ[variable] = str(value)
     if getattr(args, "allow_dataset_writes", False):
         os.environ["ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE"] = "all"
+    if getattr(args, "no_dataset_refresh", False):
+        os.environ["ANNZARRO_SERVER_DATASET_REFRESH"] = "off"
 
     from annzarro.server.wsgi import load_hosted_config
     try:
@@ -126,6 +130,10 @@ def prepare_serve(args):
 
     from annzarro.server import dataset_sets_policy
     problem = dataset_sets_policy.check_config(flat)
+    if problem:
+        raise ServeError(problem)
+    from annzarro.server import refresh_policy
+    problem = refresh_policy.check_config(flat)
     if problem:
         raise ServeError(problem)
     bind = settings.bind

@@ -118,6 +118,11 @@ def start_server(args: argparse.Namespace) -> int:
         logger.error(f"Configuration error: {problem}")
         return 1
     dataset_sets_policy.announce(flask_config)
+    from annzarro.server import refresh_policy
+    problem = refresh_policy.check_config(flask_config)
+    if problem:
+        logger.error(f"Configuration error: {problem}")
+        return 1
     
     # A detached server re-runs this command in a child process; hand it the
     # same configuration inputs, not just host/port/data-dir.
@@ -1043,6 +1048,10 @@ def main(argv: List[str] = None) -> int:
         help="Let users save panel sets inside the datasets (server.dataset_panel_sets.write: all) for this run. Off by "
              "default except in the desktop app; with login off, anyone who can reach the port can then write panel sets "
              "into the datasets it serves.")
+    overrides.add_argument(
+        '--no-dataset-refresh', action='store_true',
+        help="Turn the Refresh dataset button off for this run (server.dataset_refresh: off): it is not shown to anyone, "
+             "and the server refuses the request. The server's own checks for changed data keep running.")
     overrides.add_argument(
         '--auth-disabled', action='store_true',
         help="Disable login (auth.enabled=false). Login is otherwise required when --host is not "

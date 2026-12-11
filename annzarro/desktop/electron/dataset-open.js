@@ -28,6 +28,8 @@ function createDatasetOpener(deps) {
     const platform = deps.platform || process.platform;
     const recentFile = path.join(userDataDir, RECENT_FILE);
     let recents = [];
+    // whether the app's configuration leaves Refresh on (dataset.refresh); it cannot change while the app runs
+    let canRefresh = true;
 
     const queue = logic.createOpenQueue((paths) => {
         const { path: first, extra } = logic.pickOpenTarget(paths);
@@ -305,13 +307,21 @@ function createDatasetOpener(deps) {
     }
 
     function buildMenu() {
-        const template = logic.menuTemplate({ platform, recents });
+        const template = logic.menuTemplate({ platform, recents, canRefresh });
         for (const label of ['File', 'Edit']) {
             const menu = template.find((i) => i.label === label);
             menu.submenu = toElectron(menu.submenu);
         }
         Menu.setApplicationMenu(Menu.buildFromTemplate(template));
         if (onMenuBuilt) onMenuBuilt();
+    }
+
+    /** Leave the Refresh Dataset item out of the File menu (or put it back) once the app has asked its own server. */
+    function setCanRefresh(value) {
+        const next = value !== false;
+        if (next === canRefresh) return;
+        canRefresh = next;
+        buildMenu();
     }
 
     function start() {
@@ -335,6 +345,7 @@ function createDatasetOpener(deps) {
             setRepresented(null);
         },
         buildMenu,
+        setCanRefresh,
         get recents() { return recents.slice(); },
     };
 }
