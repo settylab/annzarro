@@ -32,13 +32,13 @@ function glSide() {
 }
 
 /** The longest side allowed: ui.memory.canvas_px when the site sets it (or a test), else what the browser keeps. */
-export function canvasSide() {
+function canvasSide() {
     const own = Number(Config.DEFAULTS && Config.DEFAULTS.MEMORY && Config.DEFAULTS.MEMORY.canvas_px);
     return own > 0 ? Math.min(own, SIDE_CEILING) : glSide();
 }
 
 /** Whether the graph draws WebGL (large-plot mode, a 3D scene, scattergl): only then does the ratio matter, or cost anything. */
-export function hasGl(gd) {
+function hasGl(gd) {
     const fl = gd && gd._fullLayout;
     if (gd && gd.__isLarge) return true;
     if (fl && typeof fl._has === 'function' && fl._has('gl')) return true;
@@ -53,6 +53,7 @@ const pixelBytes = (gd) => (!hasGl(gd) ? 0 : ((gd._fullLayout && gd._fullLayout.
  * @param {{scale?: number}} opts
  * @param {{onScreen?: boolean, dpr?: number}} [how]
  */
+// export-unused-ok: held by the Node test (gl-export.test.mjs)
 export function glRatioFor(opts, how = {}) {
     const scale = Math.max(1, Number(opts && opts.scale) || 1);
     return how.onScreen ? scale * Math.max(1, Number(how.dpr) || 1) : scale;

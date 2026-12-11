@@ -21,7 +21,7 @@ else:
 
 from annzarro.tests.browser import test_plot_options as po  # noqa: E402
 from annzarro.tests.browser.test_export_on_screen import POP, TOTAL  # noqa: E402
-from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import _serve, until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import server  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_render_drift import browser  # noqa: E402,F401  (fixture)
 
@@ -92,16 +92,25 @@ def _shot(page, size=None):
     return page.evaluate(PIXELS, [0, size])
 
 
-@pytest.mark.parametrize("three_d, fields", [(False, {}), (True, {}), (False, {"drawMode": "large"})], ids=["2d", "3d", "large-plot-mode"])
-def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, server, three_d, fields):
+@pytest.fixture(scope="module")
+def large_server(tmp_path_factory):
+    """The 200-cell fixture on a server whose large-plot mode starts above 100 points, so every plot of it is a large plot."""
+    root, proc = _serve(tmp_path_factory, "ui:\n  defaults:\n    large_plot_points: 100\n")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.mark.parametrize("three_d, large", [(False, False), (True, False), (False, True)], ids=["2d", "3d", "large-plot-mode"])
+def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, server, large_server, three_d, large):
     out = {}
     for dpr in (1, 2):
         ctx, page = _context(browser, dpr)
         try:
-            _open(page, server, three_d, **fields)
+            _open(page, large_server if large else server, three_d)
             _scale(page, True)
-            if fields:
-                assert page.evaluate("(s) => !!document.querySelector(s).__isLarge", PLOT), "large-plot mode is on"
+            if large:
+                until(page, "(s) => !!document.querySelector(s).__isLarge", PLOT, timeout=60)
             fig = _copy(page, COPY_AT_EXPORT)
             assert fig["ratio"] == 2, "Scale, not the screen's ratio"
             if three_d:

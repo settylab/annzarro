@@ -314,11 +314,24 @@ def test_a_copy_the_memory_check_blocks_says_so_and_leaves_the_clipboard_alone(p
     from annzarro.tests.browser.test_memory_guard import SET_FREE
     _open_two(page, server)
     page.evaluate(SET_FREE, 1000)                      # a thousand bytes left: the export of a plot never fits
-    _over(page, A)
-    page.keyboard.press("ControlOrMeta+c")
+    page.click(f"#aesthetics-menu-btn-{A}")           # Copy at export size is refused cleanly; Ctrl/Cmd+C falls back to the image as shown (the next test)
+    page.click("[data-popover='plot-options'] .az-pop-copy-btn >> text=/^Copy at export size$/")
     tag = page.locator(f'.tile[data-tile-id="{A}"] .ps-tag[data-tag="memory"]')
     tag.wait_for(timeout=30000)
     assert tag.inner_text() == "Not copied: JS memory"
     clip = _clip_text_and_types(page)
     assert clip["types"] == ["text/plain"] and clip["text"] == MARKER, clip
     assert not page.locator("text=Plot copied").count()
+
+
+def test_the_copy_key_the_memory_check_blocks_falls_back_to_the_image_as_shown_and_says_so(page, server):
+    """Operator, 2026-12-10: Copy at size on screen, refused at Scale x the screen's ratio, copies what is already drawn instead."""
+    from annzarro.tests.browser.test_memory_guard import SET_FREE
+    _open_two(page, server)
+    page.evaluate(SET_FREE, 1000)
+    _over(page, A)
+    page.keyboard.press("ControlOrMeta+c")
+    page.wait_for_selector("text=Copied at screen resolution: 2x was too large for this browser", timeout=30000)
+    clip = page.evaluate(CLIP)
+    assert clip["types"] == ["image/png"] and clip["w"] > 0, clip
+    assert not page.locator(f'.tile[data-tile-id="{A}"] .ps-tag[data-tag="memory"]').count()

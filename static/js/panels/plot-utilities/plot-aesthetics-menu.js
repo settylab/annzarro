@@ -1251,16 +1251,13 @@ registerCameraExport(async (gd, opts) => {
  */
 export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
     if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
-    // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); its size is the one in `settings`: the panel's options
-    // pass the size on screen for Copy (Ctrl/Cmd+C; operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
+    // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); the size in `settings` is the size on screen for Copy (Ctrl/Cmd+C;
+    // operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
     const opts = exportOptions(settings);
     const panelId = getPanelId(plotContainer);
     const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
     const { gl, check, shown } = copyPlan(plotContainer, opts, how);
-    if (check && check.verdict === 'block') {
-      refuseInStatus(plotContainer, 'copied', check);
-      return false;
-    }
+    if (check && check.verdict === 'block') { refuseInStatus(plotContainer, 'copied', check); return false; }
     const canWrite = !!(navigator.clipboard && window.ClipboardItem);
     if (canWrite) setStatusTag(plotContainer, 'export', { text: 'Copying\u2026', severity: 'info', quiet: true });
     try {
