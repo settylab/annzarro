@@ -20,7 +20,7 @@ some controls have changed since, and the steps in the text use today's names.
 
 ## What you need
 
-- AnnZarro 0.8.0 or later (the steps use its control names).
+- AnnZarro 0.9.1 or later (the steps use its control names; the Save and Load dialogs of section 8 are those of 0.9.1).
 - AnnZarro with `bm_aging_annzarro.zarr` in its data directory ({doc}`../getting-started/quickstart`,
   {doc}`../data/demo-data`). The base store `bm_aging.zarr` works too; it contains the same fields.
 - These fields:
@@ -60,7 +60,7 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
 3. In the Welcome tile, under "Create New Panel", click **Cell Plot** (the tile lists nine panel types; this
-   tour uses the first five). A new panel opens with its controls showing, and **Equal aspect** on. Set:
+   tour uses the first three). A new panel opens with its controls showing, and **Equal aspect** on. Set:
    - **X** `obsm` · `X_umap` · `0`; **Y** `obsm` · `X_umap` · `1`.
    - **Color** `obsp` · `diffusion_walk_t5`. The third dropdown now reads "Focused cell
      HSPC_Old_1#…": the colour is that cell's row.
@@ -392,10 +392,15 @@ The search box above the table (top right) narrows the rows further, on top of t
 (tut-tour-save)=
 ## 8. Save and share the view
 
-**Save Panel Set** stores the panel settings under a name on the server. Every user of the same
-server can load it, so a lab can keep a shared library of views ({doc}`../user-guide/panel-sets`).
+**Save Panel Set** stores the panel settings under a name. By default it goes on the server, where every user of
+that server can load it, so a lab can keep a shared library of views; without login anyone who can open the site can
+also change or delete it, with login only its owner or an administrator can ({doc}`../user-guide/panel-sets`).
 
-29. Click **Save Panel Set** in the header, type a name, click **Save**.
+29. Click **Save Panel Set** in the header and type a name. Leave **Save to** on **On this server** and click **Save on
+    this server** (**Save on this computer** in the desktop app). The other two choices are **In this dataset**, which
+    writes the set into the dataset file where a server allows it, and **A file on this computer**, whose button
+    **Download file** gives you a personal copy that is stored nowhere else
+    ({ref}`where the places differ <panel-sets-places>`).
 
     ```{figure} ../_static/screens/paper/fig2-save-panel-set.png
     :class: screenshot
@@ -403,16 +408,18 @@ server can load it, so a lab can keep a shared library of views ({doc}`../user-g
     :width: 60%
     ```
 
-30. To reopen it, click **Load Panel Set** and click **Load** on its card. Each card shows the
-    dataset (with "available here" or "not found here") and one icon per panel; **Export**
-    downloads the set as a JSON file. **Load** switches to the set's dataset and opens the panels
+30. To reopen it, click **Load Panel Set** and click **Load** on its card. The dialog lists the sets by place
+    (**In this dataset**, **On this server**, **In this browser only**, **From a file or a link**). Each card shows the
+    dataset (with "available here" or "not found here") and the icons of its panels, and has five fixed buttons:
+    **Load**, **Load on the current dataset**, **Add panels closed**, **Download** (the set as a JSON file) and
+    delete. **Load** switches to the set's dataset and opens the panels
     that were open when it was saved, in their layout, as a share link would; the small icon
     buttons beside it load on the current dataset, or only add the panels to the closed list ({doc}`../user-guide/panel-sets`). Panels it replaces stay in the
     closed list under "Current panels".
 
     ```{figure} ../_static/screens/paper/fig2-load-panel-set.png
     :class: screenshot
-    :alt: Load Panel Set dialog with five saved panel sets of bm_aging, each with Export and delete buttons, and an Upload file button.
+    :alt: Load Panel Set dialog with five saved panel sets of bm_aging, each with Load, Download and delete buttons, and an Upload file button.
     :width: 60%
 
     The panel sets on the server used for these screenshots (the paper's five protocol views).
@@ -424,18 +431,18 @@ server can load it, so a lab can keep a shared library of views ({doc}`../user-g
 
 The tutorials and paper-figure pages offer their views as panel set files. To load one:
 
-1. Click **Load Panel Set**, then **Upload file** (bottom left), **Browse files** and pick the
-   file. The file gets a card with the same buttons as a saved set.
+1. Click **Load Panel Set**, then **Upload file** (bottom left; **Open file...** in the desktop app) and pick the
+   file in the chooser that opens. The file gets a card under **From a file or a link**, with the same buttons as a
+   saved set. If you have the file's text or a share link instead, **Paste link**, beside it, takes that.
 
    ```{figure} ../_static/screens/paper/fig2-upload-panel-set.png
    :class: screenshot
-   :alt: Load Panel Set dialog in upload mode with overview-focus-model.json selected.
+   :alt: Load Panel Set dialog with a card for the chosen file overview-focus-model.json under From a file or a link.
    :width: 60%
    ```
 
 2. The panel set names its dataset by file name (`bm_aging_annzarro.zarr`), and the server finds it in
-   its data directory ("available here"). That is the dataset already open. Click **Load**. A
-   notice reads "Panel set was imported and loaded successfully", the panel set replaces the open
+   its data directory ("available here"). That is the dataset already open. Click **Load**. The dialog closes, the panel set replaces the open
    panels, and the panels that were open before are in the closed list under "Current panels". Same dataset, same focused cell and gene, and the panels of the set open in
    their saved layout, with their settings, exactly as the share link of this view opens them
    ({ref}`tut-tour-share`). Panels that were closed when the set was saved are listed closed.
@@ -450,8 +457,9 @@ The tutorials and paper-figure pages offer their views as panel set files. To lo
 
 ```{important}
 A panel set stores what a share link holds (dataset, focus, layout and panel settings), but it
-is stored on the server under a name. **Load** opens its panels as a share link would. An
-uploaded file also becomes a saved panel set on that server, visible to its other users.
+is stored under a name, by default on the server. **Load** opens its panels as a share link would. A file you
+upload is different: it opens here and is stored nowhere until you press **Save on this server** on its card, and only then
+do the other users of that server see it.
 ```
 
 (tut-tour-share)=
@@ -489,16 +497,22 @@ http://127.0.0.1:8000/?dataset_path=bm_aging_annzarro.zarr#view=z1...
 
 - **1. Your server address.** Replace `http://127.0.0.1:8000` with the address you open AnnZarro
   at (another port, a remote host, an SSH tunnel's local port).
-- **2. The store.** `dataset_path=bm_aging_annzarro.zarr` (or `bm_aging_annzarro.zarr`) is a file name: the
+- **2. The store.** `dataset_path=bm_aging_annzarro.zarr` (or `bm_aging.zarr`) is a file name: the
   server looks for it in its data directory (`--data-dir`, default `~/annzarro-data`). If the
   store is there, leave it. If it is elsewhere, replace the name with the store's absolute path;
-  only a local single-user server opens paths outside the data directory
-  ({doc}`../deployment/authentication`).
+  only a local server, or an administrator of a shared one under the default `arbitrary_paths: admins`, opens paths
+  outside the data directory ({doc}`../deployment/authentication`).
 - **3. The view**: everything after `#view=` (layout, panels, focus). Copy it unchanged.
 
+To open a link, paste it into the browser's address bar. The page does not load it at once: a card shows what the link
+would open (the dataset, the panels and the number of cells) and asks. Press **Open**, or **Cancel** to leave it; the
+box **Don't ask again in this browser** stops the question for ordinary links. In the app, **Open link…** beside
+**Share Link** takes the link pasted into its field and shows the same card, and the desktop app's
+**File ▸ Open Link…** does the same ({doc}`../user-guide/share-links`).
+
 The same panels as a file: download the box's panel set file and load it with **Load Panel Set** >
-**Upload file** ({ref}`tut-tour-load-file`), then **Load**;
-the link opens the layout directly. The file names its store by
+**Upload file** (**Open file...** in the desktop app; {ref}`tut-tour-load-file`), then **Load**;
+the file opens the same layout. The file names its store by
 file name too, and does not depend on the server address.
 
 The views of this tour:
