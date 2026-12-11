@@ -48,14 +48,14 @@ Put the attribution in `adata.uns["annzarro"]`, a dictionary, and the descriptio
 `adata.uns["README"]`, a single Markdown string. All fields are optional; write what you have.
 
 (dataset-info-schema)=
-### The schema, version 1.0
+### The schema, version 1.1
 
 The dictionary is a versioned format, `annzarro.dataset-info`. Two plain text keys mark it:
 
 ```python
 adata.uns["annzarro"] = {
     "schema": "annzarro.dataset-info",
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     # ... the fields below
 }
 ```
@@ -86,14 +86,20 @@ written with a richer form still shows its simple fields in an older AnnZarro.
 | `attribution` | text | 1.0 | The credit the licence asks for, for example "Liver Consortium, 2026". |
 | `funding` | text, a list of text, or a list of `{funder, award, url}` | 1.0 | Who paid for the data. |
 | `provenance` | object of text values | 1.0 | How the data came to be: `source`, `processing`, `software`, `date`, `notes` or any other short entries. |
+| `panel_sets` | written by AnnZarro | 1.1 | The panel sets saved inside the dataset ({ref}`in-dataset-panel-sets`). Not an attribution field: do not write or edit it by hand, and keep it when you change the dictionary. |
 
 Keys named `views` and `panels` are reserved for curated default views and are not read yet.
 
-Schema 1.1 reserves one more key, `panel_sets`: the panel sets saved inside the dataset
-({ref}`in-dataset-panel-sets`). It sits beside the attribution fields in `uns["annzarro"]` and is written
-by AnnZarro, not by hand; the attribution reader skips it, and a dataset with a 1.0 marker and no
-`panel_sets` reads as before. An older AnnZarro that finds `schema_version` 1.1 reads the attribution
-fields it knows and ignores the rest.
+**Versions.**
+
+- **1.0** (AnnZarro 0.6): the marker and the attribution fields above.
+- **1.1** (AnnZarro 0.9.1): reserves `panel_sets`. The attribution fields are unchanged, so a 1.0
+  dataset needs no change and reads as before. AnnZarro raises the marker to 1.1 when it saves the
+  first panel set into a dataset, and `annzarro store annotate` writes 1.1. An older AnnZarro that
+  finds 1.1 reads the attribution fields it knows and ignores `panel_sets`.
+
+Because the panel sets live in this dictionary, change it in place rather than assigning a new one
+(see {ref}`dataset-info-python`).
 
 A list of objects (`authors`, `contacts`, `funding`) cannot be written by anndata as a list. Write
 it as an object keyed `"0"`, `"1"`, ...: AnnZarro reads that as the same list, in numeric order.
@@ -129,6 +135,7 @@ The schema has no separate JSON Schema file: `jsonschema` is not a dependency of
 field table above and the tests (`annzarro/tests/core/test_dataset_schema.py`, which checks this table
 against the code) are the specification.
 
+(dataset-info-python)=
 ### With Python
 
 ```python
