@@ -25,7 +25,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   others can read. Anyone holding it can sign in as any user.
 - **Users file private.** `auth.user_file` points outside the data directory, mode 0600,
   owned by the service account.
-- **Admins are few.** `annzarro user list` shows "Admin: Yes" only for people who should be
+- **Admins are few.** `annzarro user list` shows "Admin: Yes" only for people who should
   manage users, data directories and settings in the admin interface ({doc}`admin`) and delete or
   overwrite anyone's panel sets.
 - **Data directory and allowed directories are what you mean to share.**
@@ -37,7 +37,25 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   above. Keep the admin list short, or lock admins in too with `server.arbitrary_paths: none`.
 - **Threaded workers.** The bundled gunicorn configuration, which `annzarro serve` runs, uses
   `gthread` (`server.threads`, default 4); keep it if you start gunicorn with your own options.
-- **Stores read-only for the service account** (the recommended state; the exception is in-dataset panel sets, `dataset.panel_sets.write`, off by default on a server and needing write permission on the stores if you turn it on); with it off nothing under the data directory is written; panel sets go to `<state_dir>/panel-sets/`. If `annzarro paths` shows panel sets in `<data_dir>/sessions` (legacy), run `annzarro panel-sets migrate` first.
+- **Stores read-only for the service account** (the recommended state). Nothing under the data
+  directory is written; panel sets go to `<state_dir>/panel-sets/`. If `annzarro paths` shows panel
+  sets in `<data_dir>/sessions` (legacy), run `annzarro panel-sets migrate` first.
+- **Writing panel sets into datasets is off, or you mean it.** `dataset.panel_sets.write`
+  ({ref}`policy <policy-dataset-panel-sets-write>`; `server.dataset_panel_sets.write` in the YAML, the Settings
+  page, or `--allow-dataset-writes`) is `off` on a server by default. Set to `admins` (needs login) or
+  `all`, those users can save panel sets into a dataset itself (`uns/annzarro/panel_sets`) and delete
+  any set stored there, also one someone else saved; the startup log warns. Before you turn it on:
+  - The service account needs write permission on every store that should take panel sets; the
+    stores are then no longer read-only for it.
+  - A set saved there is seen by everyone who opens that dataset, on this server and on any other
+    AnnZarro the file is copied to, and it travels with the file. Its name and layout are visible to
+    all of them.
+  - The data is never changed, but the store is: back it up first, and keep it on storage with file
+    locking (an .h5ad file is saved only when no other program has it open).
+- **Refresh dataset is open to the users you mean.** `dataset.refresh`
+  ({ref}`admin-dataset-refresh`; `server.dataset_refresh`) is `all` by default: every user can make
+  the server reread a dataset from disk. `admins` keeps the button for administrators, `off` hides it
+  for everyone. AnnZarro's own checks for changed files keep running either way.
 - **Remote stores.** Either `remote_stores: deny`, or a `remote_allowlist` of the exact
   bucket or URL prefixes you serve. Never `allow` without an allowlist on a shared server (the
   server logs a warning if you do). Admins can change the state in the browser under Admin > Data
@@ -82,9 +100,10 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
 | list and open every dataset under `data_dir` and `allowed_dirs` (a restricted user: only their grants) | open files or list directories outside those trees (admins can, unless `server.arbitrary_paths` is `none` or `local-only`) |
 | read every slot of those datasets (X, layers, obs/var, obsm/varm, obsp/varp, uns), one vector or a bounded slice at a time | download a whole matrix: a reply larger than `max_response_elements` is refused with 413, and a pairwise (`obsp`/`varp`) read that would hold more than `max_read_mb` (5% of RAM by default) in server memory is refused with 413 `read_too_large`, admins included |
 | save, load, export, duplicate and import panel sets | change or delete another user's panel set (admins can) |
+| save and delete panel sets inside a dataset, only if `dataset.panel_sets.write` allows them (off by default) | |
 | open remote stores under `remote_allowlist` (a restricted user: only those they are granted) | make the server fetch any other URL |
 | | clear the server's dataset cache (admins can) |
-| | write to, convert or delete datasets |
+| | write to datasets (apart from in-dataset panel sets, if allowed), convert or delete them |
 | | run code on the server (admins can add users and change settings in the admin interface) |
 
 Things to know:
@@ -103,7 +122,7 @@ Things to know:
 
 - New dataset: add a link in the data directory (plus `allowed_dirs` for its target); no
   restart needed.
-- Rewritten elements of a store: **Refresh dataset** (`POST /data/refresh`); for an admin it also clears the cache for that dataset. A whole store replaced behind the same link: restart the service ({doc}`lab-server`).
+- Rewritten elements of a store: **Refresh dataset** (`POST /data/refresh`); for an admin it also clears the cache for that dataset. Where `dataset.refresh` is `off`, restart the service instead. A whole store replaced behind the same link: restart the service ({doc}`lab-server`).
 - New or removed user, changed admin rights or dataset access: `annzarro user ...` or the admin interface; no restart needed.
 - Configuration change: restart the service, then check `annzarro config show` and the startup
   log (`Remote store policy: ...`, confinement warnings, `SECURITY` lines).
