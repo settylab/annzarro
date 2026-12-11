@@ -121,6 +121,45 @@ def test_two_plots_sharing_one_table_filter_draw_the_filtered_cells_only(store, 
             driver.unstage(pid)
 
 
+#: every request the page makes after `window.__azHold` is set waits that many milliseconds first (the filter's table is read late)
+HOLD = """(() => { const real = window.fetch; window.__azHold = 0;
+  window.fetch = async function (...args) { if (window.__azHold) await new Promise((r) => setTimeout(r, window.__azHold)); return real.apply(this, args); }; })();"""
+
+
+@pytest.mark.parametrize("table_open", [True, False])
+def test_a_filter_still_being_built_is_never_reported_as_no_data(store, table_open):
+    """While a plot's table filter waits or builds (its last step holds the page with no load in flight), the figure is not final: polled
+    all along, the page never answers 'nodata' with nothing left to wait for, and it ends ready with the filtered cells."""
+    import time
+    document = make_set(table_open=table_open)
+    program = export.find_browser()
+    data_dir = export._serving_dir(store)
+    dataset_path = str(data_dir / store.name)
+    with export.LocalServer(data_dir) as s, Driver(program, s.root, s.token, timeout=120, init_script=HOLD) as driver:
+        export.store_fingerprint(s, dataset_path)
+        driver.load(dataset_path)
+        assert driver.open_set(document, dataset_path, staged=True).status == "success"
+        driver.settle([])
+        for pid in ("cell-plot-1", "cell-plot-2"):
+            driver.page.evaluate("window.__azHold = 600")
+            driver.stage(pid)
+            seen = []
+            deadline = time.time() + 60
+            while time.time() < deadline:
+                reply = driver.page.evaluate(f"window.annzarroHeadless.status([{json.dumps(pid)}])")
+                state = (reply["panels"].get(pid) or {}).get("state")
+                seen.append((state, [w["why"] for w in reply["waiting"]]))
+                if state == "ready":
+                    break
+                time.sleep(0.03)
+            driver.page.evaluate("window.__azHold = 0")
+            assert seen[-1][0] == "ready", f"{pid}: {seen[-1]}"
+            final_nodata = [x for x in seen if x[0] == "nodata" and not x[1]]      # a reply with nothing left to wait for is what settle() returns
+            assert not final_nodata, f"{pid}: a filter still being built was final as no data ({len(final_nodata)} polls)"
+            assert driver.page.evaluate(CELLS % json.dumps(pid)) == [f"cell_019{i}" for i in range(10)]
+            driver.unstage(pid)
+
+
 def test_the_run_reports_what_each_plot_uses_and_list_agrees(store, tmp_path):
     path = tmp_path / "set.json"
     path.write_text(json.dumps(make_set()))

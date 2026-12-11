@@ -2369,7 +2369,8 @@ export async function updateTableEntities(data, settings, plotContainer = null) 
     setStatusTag(plotContainer, 'table-unresolved', said
       ? { text: said.tag, severity: 'warning', title: said.text, pop: { text: said.text, actions: said.actions } } : null);
     setFilterNotice(plotContainer, said
-      ? { state: 'unresolved', headline: said.headline, text: said.text, actions: said.actions } : null);
+      ? { state: ['waiting', 'building'].includes(shown.status && shown.status.state) ? shown.status.state : 'unresolved',      // work that goes on is waited for (headless-ready.js noticeEnd)
+          headline: said.headline, text: said.text, actions: said.actions } : null);
   };
 
   // If no table filter is active, remove any existing tableEntities and tableFilterMask
