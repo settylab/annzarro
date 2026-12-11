@@ -13,7 +13,7 @@ the subset dialog offers fewer sizes, and every cell stays in the regular plot u
 
 ## What you need
 
-- AnnZarro v0.4.0 or later.
+- AnnZarro 0.9.1 or later (section 5 uses the switch to a normal plot and 3D large plots of 0.8.3; section 6 the limits of 0.8.0 and the Cell Grouping of 0.9.1).
 - A store above 200,000 cells in the server's data directory. The screenshots use the paper's
   Tahoe-100M store `tahoe_panel_95.6M_plot.zarr`. It is not deposited;
   {ref}`paper-scale-store` says how to build it from the public Tahoe-100M release (CC0), the
@@ -150,9 +150,10 @@ the part and the focus, and reopen both.
 
 :::{note}
 **The first name search builds an index.** On tens of millions of cells the server builds its
-index of cell names on the first search; the paper measured 6.3 to 6.4 s at 50 million cells. In
-v0.4.0 the picker answers "No cell matches" until the index is built, rather than waiting. If it
-does, wait a few seconds and type the name again. This happens once per server process.
+index of cell names on the first search; the paper measured 6.3 to 6.4 s at 50 million cells, and the code
+expects about 30 s at 95 million. While it builds, the picker's status line reads "Building the name index (first
+search of this dataset)…" and the search answers when the index is ready; it is never answered with "no match" for
+that reason. This happens once per server process.
 :::
 
 (tut-millions-every)=
@@ -181,8 +182,21 @@ size 1 and opacity 0.2 show density instead of a solid shape, as in panel a of
 the tab then used 9.2 GiB of memory, against 0.5 GiB with the default subset
 ({ref}`browser-memory`).
 
-10. To get hover and focus back, switch **Show a subset of the cells** on again in the badge
-    dialog and step through parts (section 3).
+10. To get table filters and extra hover columns back, switch **Show a subset of the cells** on again in the badge
+    dialog and step through parts (section 3). Hover and click to focus work in large-plot mode already.
+
+Two other ways keep more of the plot than the subset does:
+
+- **A normal plot.** **Plot Options ▸ Points ▸ Drawing mode** reads **Auto (large-plot mode for many cells)**. Set it to
+  **Normal plot** and a Cell Plot of up to 5 million cells is drawn as a normal plot again, with extra hover columns,
+  at the cost of memory and time ({ref}`drawing-mode`). Table filters stay off above 1 million cells. Above 5 million cells
+  the plot stays in large-plot mode and its tag says why.
+- **A 3D large plot.** A 3D Cell Plot of more than 1 million cells is drawn in large-plot mode too, up to 100 million
+  cells, with hover and click to focus. While you turn it a thinned preview ("Preview: every Nth cell") keeps it smooth.
+
+A switch that would load far more cells than you see (at least twice as many, or large-plot mode) asks first: a
+question gives the counts and the estimated time and offers **Load all N cells**, **Load M cells** and **Stay on**
+({ref}`subset-growth-question`).
 
 (tut-millions-080)=
 ## 6. Groups, counts and a dot plot over every cell
@@ -209,7 +223,7 @@ Cells of each cell line, over all 95,624,334 cells.
 
 12. Add a **Cell Grouping**, add the factor `cell_line_id` with **Add factor**, then the factor `plate`. The panel reads
     "700 groups · 95,624,334 of 95,624,334 cells in a group": 50 cell lines by 14 plates, each with its cell count and
-    share. A factor holds up to 2,000 levels (a column with more is refused, with its count); **Cross-table** shows the same counts as a grid.
+    share. A factor holds up to 2,000 levels (a column with more makes the grouping wait with "needs levels"; **Choose levels** lists its names and you tick the subset to draw, which is kept as a fixed list); **Cross-table** shows the same counts as a grid.
     A grouping is the unit the dot plots below summarise over.
 
 ```{figure} ../_static/screens/tutorials/millions-080-grouping.png

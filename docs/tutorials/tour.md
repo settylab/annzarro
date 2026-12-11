@@ -60,12 +60,13 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
 3. In the Welcome tile, under "Create New Panel", click **Cell Plot** (the tile lists nine panel types; this
-   tour uses the first five). A new panel opens with its controls showing, and **Equal aspect** on. Set:
+   tour uses the first three). A new panel opens with its controls showing, and **Equal aspect** on. Set:
    - **X** `obsm` · `X_umap` · `0`; **Y** `obsm` · `X_umap` · `1`.
    - **Color** `obsp` · `diffusion_walk_t5`. The third dropdown now reads "Focused cell
      HSPC_Old_1#…": the colour is that cell's row.
    - **Map** `Blues`, then click **Reverse**, so that a cell the walk does not
-     reach is light grey and the outline of the UMAP stays visible.
+     reach is light grey and the outline of the UMAP stays visible
+     ({doc}`../user-guide/colour-scales` explains the palettes and maps, and the diverging maps' **Center**).
 
    ```{figure} ../_static/screens/paper/fig1-controls-walk.png
    :class: screenshot
@@ -508,12 +509,18 @@ http://127.0.0.1:8000/?dataset_path=bm_aging_annzarro.zarr#view=z1...
 
 - **1. Your server address.** Replace `http://127.0.0.1:8000` with the address you open AnnZarro
   at (another port, a remote host, an SSH tunnel's local port).
-- **2. The store.** `dataset_path=bm_aging_annzarro.zarr` (or `bm_aging_annzarro.zarr`) is a file name: the
+- **2. The store.** `dataset_path=bm_aging_annzarro.zarr` (or `bm_aging.zarr`) is a file name: the
   server looks for it in its data directory (`--data-dir`, default `~/annzarro-data`). If the
   store is there, leave it. If it is elsewhere, replace the name with the store's absolute path;
-  only a local single-user server opens paths outside the data directory
-  ({doc}`../deployment/authentication`).
+  only a local server, or an administrator of a shared one under the default `arbitrary_paths: admins`, opens paths
+  outside the data directory ({doc}`../deployment/authentication`).
 - **3. The view**: everything after `#view=` (layout, panels, focus). Copy it unchanged.
+
+To open a link, paste it into the browser's address bar. The page does not load it at once: a card shows what the link
+would open (the dataset, the panels and the number of cells) and asks. Press **Open**, or **Cancel** to leave it; the
+box **Don't ask again in this browser** stops the question for ordinary links. In the app, **Open link…** beside
+**Share Link** takes the link pasted into its field and shows the same card, and the desktop app's
+**File ▸ Open Link…** does the same ({doc}`../user-guide/share-links`).
 
 The same panels as a file: download the box's panel set file and load it with **Load Panel Set** >
 **Upload file** (**Open file...** in the desktop app, {ref}`tut-tour-load-file`), then **Load**;

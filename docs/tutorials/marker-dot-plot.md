@@ -211,11 +211,13 @@ A gene table is a gene list, and every panel that takes genes takes it.
 ### 8. A second Cell-Gene Plot of the fold change
 
 1. Add a **Cell Grouping** on `midres_celltype`, rename it `Ten cell types`, and in **Edit ▾** press **Tick none**, tick
-   Neutrophil, LMPP, Ery P, Pre-B cell, Monocyte, Mono P, MKP, Myelo P, Immature B cell and CLP, then press **Leave out of
-   all groups**. These are the cell types with at least 90 cells of each age in which the stored abundance result calls at
+   Neutrophil, LMPP, Ery P, Pre-B cell, Monocyte, Mono P, MKP, Myelo P, Immature B cell and CLP, then choose **Leave out
+   of all groups** under **Unticked levels** (a choice between that and **Group as 'midres_celltype other'**). These are the cell types with at least 90 cells of each age in which the stored abundance result calls at
    least nine in ten of the cells `neutral`. The panel reads "10 groups · 6,540 of 8,090 cells in a group".
 2. Add a second **Cell-Gene Plot**, **Groups** **Cell Grouping** `Ten cell types`, and **Add genes ▾** **Kompot DE
-   genes**.
+   genes**. If the ten cell types serve this plot alone, you can skip the grouping: with **Groups** `obs`
+   `midres_celltype`, press **Choose levels ▾** on the same row, **Tick none** and tick the same ten. The plot then draws
+   only those groups.
 3. Set the **Color** layer to `kompot_de_Young_to_Old_fold_change`. The colour is now the mean fold change of each gene
    in each cell type.
 4. Press the **x̄** button. **Fraction of cells** and **Mean of expressing cells** are greyed: "Fraction of cells cannot be
@@ -299,7 +301,9 @@ every row, and clustering inside it brings the exceptions together: `Apoe` (-0.3
 
 ### 11. Export
 
-Use **Plot Options** to export the figure: the preset **Publication**, the format **SVG**, and **Download CSV** for the
+Use **Plot Options** to export the figure: the preset **Publication** (the others are **Default**, **Bare** and
+**Minimal**, which is Bare with its legend; **Use the size on screen** in the Export settings sets the image to the size
+the plot has now), the format **SVG**, and **Download CSV** for the
 cell type by gene table of mean fold changes, which the store does not hold. Each change of the plot is a step of
 **Undo**.
 
@@ -311,6 +315,14 @@ cell type by gene table of mean fold changes, which the store does not hold. Eac
 - The gene table of step 7 shows 190 genes. In the fold-change plot, `Chil3` is -0.31 in Monocyte and -0.05 in
   Neutrophil, and the **Download CSV** has 1,900 rows: 190 genes times ten cell types.
 - The three sections hold 62, 28 and 100 genes; Up averages +0.12 in Monocyte.
+
+## More modes
+
+This tutorial stays with the dot plot. The same plot also switches from Dots to Heatmap, Box, Violin or Swarm, where **One
+box per** says what a box holds (**Gene, over groups**, **Gene, over cells** or **Group, over cells**); it takes the focused gene as a single gene
+(**Add genes ▾** starts with it, up to 100 per plot, and **Make a signature from these N genes** turns them into a
+signature); and it shows one section both ways at once with **Split**, next to **Genes / One row**
+({doc}`../user-guide/cell-gene-plot`).
 
 ## What you learned
 

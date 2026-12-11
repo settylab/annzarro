@@ -178,10 +178,10 @@ Ensembl, UniProt and MGI ids. Focus another gene and the card follows it.
 The focused gene's card.
 ```
 
-**Export and links.** Each section's header has **⤓**, which saves its result as CSV. STRING's
+**Export and links.** Each section's header has a **Download as CSV** button (a down arrow), which saves its result as CSV. STRING's
 `string-enrichment.csv` holds all 370 terms with the columns `category`, `term`, `description`,
 `genes_in_input`, `genes_in_background`, `p_value`, `fdr_within_category` and `genes` (the
-set's genes in the term), whichever category the table shows. **↗** opens the service's own
+set's genes in the term), whichever category the table shows. The **Open in STRING** button (an arrow out of a box; it is named after the section's service) opens the service's own
 page for the same genes. The **Links** section is made in the browser and sends nothing: links
 for the focused gene, and **Show list** for one row of links per gene of the set.
 

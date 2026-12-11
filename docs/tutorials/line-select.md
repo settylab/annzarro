@@ -141,7 +141,7 @@ The conditions of the clockwise lines, with the outer logic on OR.
 
 ## Plots the tool does not use
 
-The tool works on 2D plots with numeric axes. Over a 3D plot, a plot in large-plot mode or a plot of the other kind (a gene plot beside a cell table) it does nothing at all: there is no layer, and rotating, zooming, hovering and clicking work as usual. Over a 2D plot with a text or date axis a small tooltip follows the cursor and says why; the plot still takes the mouse.
+The tool works on 2D plots with numeric axes. Over a 3D plot, a plot in large-plot mode or a plot of the other kind (a gene plot beside a cell table) it does nothing at all (a Cell Plot of more than 1 million cells switched to **Normal plot** is drawn as a normal plot, but table filters stay off above 1 million cells, so the tool still has no table to filter): there is no layer, and rotating, zooming, hovering and clicking work as usual. Over a 2D plot with a text or date axis a small tooltip follows the cursor and says why; the plot still takes the mouse.
 
 ```{figure} ../_static/screens/tutorials/line-select-warning.png
 :class: screenshot

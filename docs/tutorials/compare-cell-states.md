@@ -58,7 +58,7 @@ The two monocytes agree closely (over the 16,285 genes, r = 0.996; Chil3 is −0
 The fold change is smooth across similar cells, so a click on a neighbour gives nearly the same picture.
 
 Once the focus has moved, the third box of **X** reads "Locked cell Mature_Young_2#…", and a crosshair button appears
-beside the lock: it focuses the locked cell again.
+beside the lock (its title is "Refocus to current selection"): it focuses the locked cell again.
 
 (tut-compare-lineage)=
 ## 2. Step away from the monocyte

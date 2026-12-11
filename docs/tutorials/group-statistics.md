@@ -190,12 +190,17 @@ Panel set file: {download}`tut-gstat-stages.json <../_static/panelsets/tutorials
 
 `highres_celltype` divides the monocyte lineage into five stages. A second Cell Grouping can hold just those.
 
-1. Add a **Cell Grouping** with one factor, `highres_celltype`, and rename it **Stage**. Press its **Edit ▾**, **Tick
-   none**, then tick `LMPP`, `GMP`, `Mono P`, `cMoP` and `Monocyte`, in that order, and choose **Leave out of all
-   groups** for the unticked levels. The panel says "5 groups · 1,792 of 8,090 cells in a group".
+1. Add a **Cell Grouping** with one factor, `highres_celltype`, and rename it **Stage**. Press its **Edit ▾**, set **New levels** to
+   **Start unticked**, press **Tick none**, then tick `LMPP`, `GMP`, `Mono P`, `cMoP` and `Monocyte`, in that order, and
+   choose **Leave out of all groups** under **Unticked levels**. **Start unticked** makes a fixed list, which keeps the
+   order of ticking as the order of the groups; in the default **Start ticked** they follow the column's own order.
+   The panel says "5 groups · 1,792 of 8,090 cells in a group".
 2. In the gene plot of section 1, set **X** to the group `cMoP` of **Stage** and **Y** to its `Monocyte`.
 3. A grouping can change under a plot. Untick `cMoP` in **Edit ▾**: the plot says "'cMoP' is no longer a group of
-   'Stage'." with **Choose another**. **Undo** in the grouping's toolbar brings the group and the axis back.
+   'Stage'." with **Choose another**. **Undo** in the grouping's toolbar brings the group and the axis back. The grouping
+   remembers a level you untick (it is not lost: tick it again, or see **Not in this dataset** for levels the data lacks),
+   and a Cell-Gene Plot has the same choice for its own groups, **Choose levels ▾** on its **Groups** row
+   ({doc}`../user-guide/cell-grouping`).
 
 ```{figure} ../_static/screens/tutorials/gstat-group-changed.png
 :class: screenshot
