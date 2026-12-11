@@ -55,7 +55,9 @@ A click picks the point nearest to the pointer. Where points overlap, clicking t
 steps to the next point under the pointer, so every cell in a dense patch can be reached (here, a
 second and third click at the same place focused two other cells). Clicking a point in a **gene
 plot** focuses that gene in the same way, and clicking a gene or cell name in a table does too
-({doc}`tables-and-filters`).
+({doc}`tables-and-filters`). So does a click on a gene's name in a Gene Signature panel
+({doc}`gene-signature`), and on a single-gene chip or a gene's dot, heatmap cell or label in a Cell-Gene Plot
+({doc}`cell-gene-plot`).
 
 ```{admonition} What happens on the server
 :class: note

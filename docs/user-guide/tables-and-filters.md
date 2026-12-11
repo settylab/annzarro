@@ -26,8 +26,7 @@ log fold change above 0.05.
    **Cell groupings**; a cell table has `obs`, `obsm`, `obsp`, `layers`, **Gene score** and **Cell groupings**.
    The `obs`, `obsm`, `var` and `varm` tabs list their columns and have a search field.
    On the `var` tab, tick `kompot_de_Young_to_Old_mean_lfc` and
-   `kompot_de_Young_to_Old_mahalanobis`. On the `varp` tab, add
-   In the add row (2) leave the item on `H2-Q7 (focused)`, choose the matrix `spearman_fold_change` and press **Add column**: each gene's Spearman correlation with H2-Q7. The
+   `kompot_de_Young_to_Old_mahalanobis`. On the `varp` tab, in the add row (2), leave the item on `H2-Q7 (focused)`, choose the matrix `spearman_fold_change` and press **Add column**: each gene's Spearman correlation with H2-Q7. The
    choices appear under **Selected Columns** (3); the red **×** removes one (hover over a
    shortened name to read it in full).
 4. Click **Apply Changes** (4). The table reloads with the new columns.

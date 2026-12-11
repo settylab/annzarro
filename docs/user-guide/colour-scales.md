@@ -23,6 +23,8 @@ Numerical colour controls of the fold-change panel.
    {doc}`../reference/configuration`). Each sequential map is listed with the way it runs from
    low to high values, for example **Blues (dark → light)** and **Reds (light → dark)**; the swatch
    beside the drop-down shows the map as drawn, low on the left, Reverse included.
+   Rest the pointer on a map to read what it suits ({ref}`choosing-colours` explains the choice). The **Values ▾** menu of a
+   {doc}`Cell-Gene Plot <cell-gene-plot>` and of a {doc}`Cell Count Plot <cell-count-plot>` has the same **Map** menu.
 2. **Min**: slider and number box for the value drawn in the first colour of the map.
 3. **Max**: the same for the last colour.
 
