@@ -70,7 +70,7 @@ function placeholderOf(tile) {
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return null;
     const card = el.closest('.filter-notice');
-    const kind = el.dataset.scoreState || (card && card.dataset.state) || el.dataset.kind || '';
+    const kind = el.dataset.scoreState || (card && card.dataset.work === 'building' ? 'building' : card && card.dataset.work === 'waiting' ? 'waiting' : card && card.dataset.state) || el.dataset.kind || '';
     const lines = [...el.querySelectorAll('li, .filter-notice__text')].map(text).filter(Boolean);
     const message = [text(el.querySelector('.coverage-placeholder__headline')), ...lines].filter(Boolean).join(' ');
     if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };

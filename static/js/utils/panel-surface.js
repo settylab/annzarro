@@ -928,10 +928,10 @@ function putNotice(host, old, notice, extraClass) {
             ? `<div class="coverage-placeholder__do">${actionButtons(notice.actions, host)}</div>` : '')
         + (notice.tick ? tickHtml(notice.tick, !!notice.ticked) : '')
         + `</div>`;
-    if (old && old._html === html && old.dataset.state === notice.state) return;
+    if (old && old._html === html && old.dataset.state === notice.state && old.dataset.work === (notice.work || undefined)) return;
     const el = old || document.createElement('div');
     el.className = `filter-notice${extraClass}`;
-    el.dataset.state = notice.state;
+    el.dataset.state = notice.state; if (notice.work) el.dataset.work = notice.work; else delete el.dataset.work;      // work: for a headless export (headless.js placeholderOf)
     el.setAttribute('role', 'status');
     el._html = html;
     el.innerHTML = html;
