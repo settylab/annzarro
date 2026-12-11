@@ -12,7 +12,7 @@
  * `make(opts)` does the drawing and what follows it: the button saves a file, the page hook returns the image.
  */
 
-import { exportCheck, guarded, refusalText } from './memory-guard-ui.js';
+import { exportCheck, stagedExportCheck, guarded, refusalText } from './memory-guard-ui.js';
 
 /** What a refused export advises: the one sentence the button's status strip and the headless report share. */
 export const EXPORT_ADVICE = 'Export it as shown instead, close a plot, or show fewer cells.';
@@ -43,14 +43,14 @@ export function imageOptions(options, format, overrides = null) { // export-unus
  * @param {Object} o
  * @param {Object} o.options - exportOptions(settings), with the panel's transparent background
  * @param {Object} [o.overrides] - see imageOptions
- * @param {string} [o.how] - 'full' (drawn again at the export's size, memory-checked) or 'shown'
+ * @param {string} [o.how] - 'full' (drawn again at the export's size, memory-checked), 'staged' (read from the plot drawn once at that size; the check is for its pixels) or 'shown'
  * @param {string} o.panel - the panel's id, for the crash marker
  * @param {(opts: Object) => Promise<*>} o.make - draws and delivers, given the options the image is made with
  * @returns {Promise<{value: *}|{refused: {check: Object, text: string}}>}
  */
 export async function panelImage(gd, format, { options, overrides = null, how = 'full', panel, make }) {
     const opts = imageOptions(options, format, overrides);
-    const check = how === 'full' ? exportCheck(gd, opts) : null;
+    const check = how === 'full' ? exportCheck(gd, opts) : how === 'staged' ? stagedExportCheck(gd, opts) : null;
     if (check && check.verdict === 'block') return { refused: { check, text: refusalText(check, EXPORT_ADVICE) } };
     return { value: await guarded(check, { panel, action: 'export', format }, () => make(opts)) };
 }

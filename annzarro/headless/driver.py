@@ -59,8 +59,9 @@ class Driver:
 
     def __init__(self, browser: "browsers.BrowserInfo", root: str, token: str, *, timeout: float = 600,
                  deadline: Optional[float] = None, gpu: bool = False, sandbox: bool = True, log=None,
-                 init_script: Optional[str] = None):
+                 init_script: Optional[str] = None, base_window: Optional[tuple] = None):
         self.info, self.root, self.token = browser, root, token
+        self.base_window = base_window or (VIEWPORT["width"], VIEWPORT["height"])      # the window a plot is never staged in a smaller one than
         self.init_script = init_script          # run before the page's own scripts (tests hold a load or an allocator)
         self.timeout, self.deadline = timeout, deadline
         self.gpu, self.sandbox = gpu, sandbox
@@ -104,7 +105,7 @@ class Driver:
             script += f"window.__azExportPath = {json.dumps(forced)};"
         if script:
             self.page.call("Page.addScriptToEvaluateOnNewDocument", {"source": script})
-        self.page.call("Emulation.setDeviceMetricsOverride", {"width": VIEWPORT["width"], "height": VIEWPORT["height"],
+        self.page.call("Emulation.setDeviceMetricsOverride", {"width": self.base_window[0], "height": self.base_window[1],
                                                               "deviceScaleFactor": 1, "mobile": False})
         return self
 
@@ -189,8 +190,8 @@ class Driver:
     def set_window(self, width: int, height: int) -> None:
         """The window is as large as the plot being staged needs, never smaller than the base one: a plot is then fully inside it."""
         assert self.page is not None
-        self.page.call("Emulation.setDeviceMetricsOverride", {"width": max(VIEWPORT["width"], int(width) + 100),
-                                                              "height": max(VIEWPORT["height"], int(height) + 300),
+        self.page.call("Emulation.setDeviceMetricsOverride", {"width": max(self.base_window[0], int(width) + 100),
+                                                              "height": max(self.base_window[1], int(height) + 300),
                                                               "deviceScaleFactor": 1, "mobile": False})
 
     def stage(self, panel_id: str, size: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

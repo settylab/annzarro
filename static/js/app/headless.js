@@ -297,10 +297,10 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         for (const format of formats) {
             if (!FORMATS.includes(format)) return { error: `Unknown format ${format}` };
             if (drawn === 'once') {
-                // the same memory check as the Export button's: the staged plot holds its pixels already, but the check is the one rule
-                // for "does this image fit", and a plot is refused only if it is too much on its own (the cache is emptied first)
+                // the plot holds its points already: the check is for the image's pixels (utils/memory-guard-ui.js stagedExportCheck), and a
+                // plot is refused only if that is too much on its own (the driver empties the cache and asks once more)
                 try {
-                    const made = await panelImage(gd, format, { options, overrides, panel: id,
+                    const made = await panelImage(gd, format, { options, overrides, panel: id, how: 'staged',
                         make: (opts) => exportImageData(gd, 'full', { format, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: () => settled([id], { timeoutMs: 120000 }) }) }) });
                     if (made.refused) return { refused: made.refused.text };
                     out[format] = made.value;
