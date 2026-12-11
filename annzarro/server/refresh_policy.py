@@ -55,8 +55,12 @@ def effective_mode(config, user: Optional[str] = None) -> str:
             return str(engine(current_app._get_current_object()).resolve_all(user, [KEY])[KEY].value)
         except KeyError:
             pass
-        except Exception as exc:        # an unreadable admin or access file: auth/me must still answer; the YAML decides
-            logging.getLogger(__name__).warning("%s: the stored policy could not be read (%s); using the configuration", KEY, exc)
+        except Exception as exc:
+            # A stored policy that cannot be read fails closed, as the access model does for every other key (a broken
+            # access.json gives non-admins the most restrictive values): off, not the YAML's value, which an admin may
+            # have narrowed. auth/me still answers (can_refresh false); the route refuses.
+            logging.getLogger(__name__).warning("%s: the stored policy could not be read (%s); treating it as off", KEY, exc)
+            return "off"
     return configured_mode(config) or "all"
 
 
@@ -75,7 +79,20 @@ def refusal_for_request(config) -> Optional[Tuple[str, str]]:
     """``refusal`` for the current requester."""
     from . import permissions
     user, is_admin = permissions.current_user()
+    if user is not None and not is_admin and not _access_readable(config):
+        # access.json says who is restricted or overridden; unreadable, every other reader fails closed for non-admins
+        # (the access model's 503 access_unavailable, the most restrictive user layer), and so does this key
+        return refusal("off", is_admin, True)
     return refusal(effective_mode(config, user), is_admin, user is not None)
+
+
+def _access_readable(config) -> bool:
+    """The access model's own reading of access.json (server/access.py ``store_error``, what the 503 uses)."""
+    from . import access
+    try:
+        return access.store_error(config) is None
+    except Exception:
+        return False
 
 
 def allowed(config) -> bool:
