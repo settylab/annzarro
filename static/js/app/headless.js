@@ -284,9 +284,10 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     }
 
     /**
-     * A plot in a preview or a held edit draws in full now, and is waited for until it says so (its `plotly_lod`). `settle()` only asks the
-     * scene for a full frame: a scene that is busy or slow (software WebGL) may not have drawn it when the call returns, so it is asked again
-     * every 50 ms until the state changes, and the export is never read from, or reported on, a still thinned plot.
+     * A plot in a preview or a held edit draws in full now, and is held to it until the page's plot has really come to rest. `settle()` only asks
+     * the scene for ONE full frame, and a camera that was just moved is still gliding (the camera lags its target by a few frames): the next frame
+     * sees the matrix change and puts the plot back in its preview, for the whole settle clock. So the scene is asked again every 50 ms, and the
+     * plot counts as drawn in full only after it has stayed full for 300 ms (the glide ends within about 150 ms), however slowly the frames come.
      * Bounded: resolves true when the plot is in full, false when it never got there (the export then refuses the panel; a thinned picture is
      * never passed off as final). `window.__azDrawnInFullMs` is the test hook for the bound.
      * @returns {Promise<boolean>}
@@ -294,14 +295,20 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     function drawnInFull(gd, timeoutMs = window.__azDrawnInFullMs || 30000) {
         const thinned = () => !!gd.dataset && (gd.dataset.azLod === 'preview' || gd.dataset.azLod === 'stale');
         const ask = () => { if (gd.__azLod && typeof gd.__azLod.settle === 'function') gd.__azLod.settle(); };
-        ask();
-        if (!thinned()) return Promise.resolve(true);
+        if (!gd.__azLod) return Promise.resolve(true);
+        const began = performance.now();
+        let fullSince = null;
         return new Promise((resolve) => {
-            const done = (ok) => { clearTimeout(timer); clearInterval(again); if (typeof gd.removeListener === 'function') gd.removeListener('plotly_lod', check); resolve(ok); };
-            const check = () => { if (!thinned()) done(true); };
-            const timer = setTimeout(() => done(false), timeoutMs);
-            const again = setInterval(() => { ask(); check(); }, 50);
-            if (typeof gd.on === 'function') gd.on('plotly_lod', check);
+            const step = () => {
+                ask();
+                const now = performance.now();
+                if (thinned()) fullSince = null;
+                else if (fullSince === null) fullSince = now;
+                if (fullSince !== null && now - fullSince >= 300) return resolve(true);
+                if (now - began > timeoutMs) return resolve(false);
+                setTimeout(step, 50);
+            };
+            step();
         });
     }
 

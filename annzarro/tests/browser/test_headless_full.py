@@ -121,6 +121,19 @@ def test_an_export_taken_in_the_preview_holds_every_point_and_equals_the_one_aft
     page.evaluate("() => window.__restoreSvg()")
 
 
+def test_a_3d_plot_whose_camera_is_still_gliding_is_in_full_when_the_export_draws(page, server3d):
+    """The camera lags its target by a few frames: one forced full frame is put back into the preview by the glide that follows."""
+    _start_3d_turning(page, server3d)
+    page.evaluate(CAPTURE, [large3d.PID])
+    got = page.evaluate("""async ([g, id]) => { const gd = document.querySelector(g); const c = gd._fullLayout.scene.camera.eye;
+        await Plotly.relayout(gd, { 'scene.camera.eye': { x: c.x * 0.97, y: c.y * 1.03, z: c.z } });      // the camera starts to glide now
+        return window.annzarroHeadless.exportPanel(id, { formats: ['png'] }); }""", [large3d.GD, large3d.PID])
+    assert got["png"].startswith("data:image/png;base64,"), got
+    clone = page.evaluate("() => window.__clones")[0]
+    assert clone["main"] == "full", f"the page's plot was back in its preview when the export drew: {clone}"
+    page.evaluate("() => window.__restoreSvg()")
+
+
 def test_a_3d_plot_that_never_draws_in_full_is_refused_not_exported_as_a_preview(page, server3d):
     _start_3d_turning(page, server3d)
     # the scene is held in its preview: asking it for the full frame does nothing; the wait is cut short for the test
