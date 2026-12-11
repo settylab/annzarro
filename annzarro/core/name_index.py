@@ -378,8 +378,11 @@ class CompiledRegex:
             try:
                 # the remaining budget and no more: the package stops when it looks at its clock, which is late enough
                 box["hit"] = self._slow.search(name, timeout=left) is not None
-            except BaseException as exc:      # noqa: BLE001  handed to the caller
+            except Exception as exc:      # noqa: BLE001  handed to the caller
                 box["error"] = exc
+            except BaseException as exc:  # handed to the caller too, and not swallowed here (test_cancel)
+                box["error"] = exc
+                raise
             finally:
                 _match_slots.release()        # when the match really ends, not when its request stopped waiting
         worker = threading.Thread(target=run, daemon=True, name="regex-match")
