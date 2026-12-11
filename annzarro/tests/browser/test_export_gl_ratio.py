@@ -143,32 +143,94 @@ def large_server(tmp_path_factory):
     proc.wait(10)
 
 
+def _take(browser, server, large_server, dpr, three_d, large):
+    """One Copy at export size on a screen of density `dpr`: (pixels summary, the PNG bytes or None, scene facts or None)."""
+    ctx, page = _context(browser, dpr)
+    try:
+        _open(page, large_server if large else server, three_d)
+        _scale(page, True)
+        if large:
+            until(page, "(s) => !!document.querySelector(s).__isLarge", PLOT, timeout=60)
+        fig = _copy(page, COPY_AT_EXPORT)
+        assert fig["ratio"] == 2, "Scale, not the screen's ratio"
+        if three_d:
+            assert fig["scene"] is not None, fig
+            assert fig["scene"]["ratio"] in (2, None) and fig["scene"]["canvas"] in (1280, None), f"the scene is drawn at Scale: {fig}"
+        else:
+            assert fig["canvases"][0] == 2 * 640, fig
+        shot = _shot(page)
+        facts = png = None
+        if three_d:
+            facts = page.evaluate(SCENE_FACTS, [PLOT, fig])
+            png = base64.b64decode(page.evaluate("""async () => { const b = new Uint8Array(await window.__clips[0].arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t); }"""))
+        assert not page.errors, page.errors
+        return shot, png, facts
+    finally:
+        ctx.close()
+
+
+def _distance(a, b, blur=False):
+    """The accumulated pixel distance of two PNGs: the sum of |difference| over every channel, over 255 x pixels x 4 (0 = identical, 1 = opposite);
+    blur=True: after a 3 x 3 box blur of both, which absorbs a difference in how much of an edge pixel a shape covers."""
+    import io
+    from PIL import Image, ImageChops, ImageFilter
+    ia, ib = Image.open(io.BytesIO(a)).convert("RGBA"), Image.open(io.BytesIO(b)).convert("RGBA")
+    if ia.size != ib.size:
+        return None
+    if blur:
+        ia, ib = ia.filter(ImageFilter.BoxBlur(1)), ib.filter(ImageFilter.BoxBlur(1))
+    total = sum(i * n for band in ImageChops.difference(ia, ib).split() for i, n in enumerate(band.histogram()))
+    return total / (255 * ia.size[0] * ia.size[1] * 4)
+
+
+def _amplified_difference(a, b):
+    """The PNG (bytes) of |a - b| per channel, scaled so that a difference of 1 is 64 (alpha as a grey, so it shows)."""
+    import io
+    from PIL import Image, ImageChops
+    ia, ib = Image.open(io.BytesIO(a)).convert("RGBA"), Image.open(io.BytesIO(b)).convert("RGBA")
+    r, g, bl, al = ImageChops.difference(ia, ib).split()
+    grey = ImageChops.lighter(ImageChops.lighter(r, g), ImageChops.lighter(bl, al)).point(lambda v: min(255, v * 64) if v else 0)
+    out = io.BytesIO()
+    grey.save(out, "PNG")
+    return out.getvalue()
+
+
+def _artifacts(pngs, same_screen):
+    """Write the three copies, their differences and the measures to $ANNZARRO_TEST_ARTIFACTS (when set, pass or fail); the measures."""
+    measures = {
+        "1x_vs_2x": {"distance": _distance(pngs[1], pngs[2]), "distance_blurred_3x3": _distance(pngs[1], pngs[2], True)},
+        "1x_vs_second_1x": {"distance": _distance(pngs[1], same_screen), "distance_blurred_3x3": _distance(pngs[1], same_screen, True)},
+        "the_two_1x_copies_are_identical": pngs[1] == same_screen or _distance(pngs[1], same_screen) == 0,
+        "pixels_1x_vs_2x": _png_difference(pngs[1], pngs[2]),
+        "pixels_1x_vs_second_1x": _png_difference(pngs[1], same_screen),
+    }
+    folder = os.environ.get("ANNZARRO_TEST_ARTIFACTS")
+    if folder:
+        import json
+        os.makedirs(folder, exist_ok=True)
+        for name, data in (("3d-1x.png", pngs[1]), ("3d-2x.png", pngs[2]), ("3d-1x-second.png", same_screen),
+                           ("3d-diff-1x-vs-2x-x64.png", _amplified_difference(pngs[1], pngs[2])),
+                           ("3d-diff-1x-vs-second-1x-x64.png", _amplified_difference(pngs[1], same_screen))):
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(folder, "3d-measures.json"), "w") as f:
+            json.dump(measures, f, indent=1)
+    return measures
+
+
 @pytest.mark.parametrize("three_d, large", [(False, False), (True, False), (False, True)], ids=["2d", "3d", "large-plot-mode"])
 def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, server, large_server, three_d, large):
     out, facts, pngs = {}, {}, {}
     for dpr in (1, 2):
-        ctx, page = _context(browser, dpr)
-        try:
-            _open(page, large_server if large else server, three_d)
-            _scale(page, True)
-            if large:
-                until(page, "(s) => !!document.querySelector(s).__isLarge", PLOT, timeout=60)
-            fig = _copy(page, COPY_AT_EXPORT)
-            assert fig["ratio"] == 2, "Scale, not the screen's ratio"
-            if three_d:
-                assert fig["scene"] is not None, fig
-                assert fig["scene"]["ratio"] in (2, None) and fig["scene"]["canvas"] in (1280, None), f"the scene is drawn at Scale: {fig}"
-            else:
-                assert fig["canvases"][0] == 2 * 640, fig
-            out[dpr] = _shot(page)
-            if three_d:
-                facts[dpr] = page.evaluate(SCENE_FACTS, [PLOT, fig])
-                pngs[dpr] = base64.b64decode(page.evaluate("""async () => { const b = new Uint8Array(await window.__clips[0].arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8192) t += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(t); }"""))
-            assert not page.errors, page.errors
-        finally:
-            ctx.close()
+        out[dpr], pngs[dpr], facts[dpr] = _take(browser, server, large_server, dpr, three_d, large)
     assert (out[1]["w"], out[1]["h"]) == (1280, 960)
-    assert out[1] == out[2], f"the same pixels whatever the screen; scene facts per screen: {facts}; the two images differ: {_png_difference(pngs[1], pngs[2]) if three_d else None}"
+    measures = None
+    if three_d:
+        # a second copy on the same 1x screen: whether the difference is the renderer's own noise or comes from the screen
+        _, again, _ = _take(browser, server, large_server, 1, three_d, large)
+        measures = _artifacts(pngs, again)
+    assert out[1] == out[2], (f"the same pixels whatever the screen; scene facts per screen: {facts}; the two images differ: "
+                              f"{_png_difference(pngs[1], pngs[2]) if three_d else None}; measures (and a second 1x copy): {measures}")
 
 
 @pytest.mark.parametrize("dpr", [1, 2], ids=["1x", "2x"])

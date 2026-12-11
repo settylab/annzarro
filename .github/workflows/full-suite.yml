@@ -189,7 +189,16 @@ jobs:
         env:
           ANNZARRO_REQUIRE_BROWSER: ${{ matrix.browser && '1' || '' }}
           ANNZARRO_REQUIRE_LINT: ${{ matrix.lint && '1' || '' }}
+          ANNZARRO_TEST_ARTIFACTS: ${{ runner.temp }}/test-images
         run: python -m pytest -q -rsx ${{ matrix.pytest }}
+
+      - name: Test images
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-images-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/test-images
+          if-no-files-found: ignore
 
   # The whole Python suite (no browsers) on Python 3.11 with zarr pinned to the version of the release venvs and the
   # desktop build: the one place the zarr that ships is exercised (3.13 resolves the newest zarr).
@@ -265,5 +274,15 @@ jobs:
         env:
           ANNZARRO_REQUIRE_BROWSER: '1'
           TESTS: ${{ inputs.tests }}
+          ANNZARRO_TEST_ARTIFACTS: ${{ runner.temp }}/test-images
         # word splitting on purpose: the input is a list of pytest arguments
         run: python -m pytest -q -rsx $TESTS
+
+      - name: Test images
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-images-partial
+          path: ${{ runner.temp }}/test-images
+          if-no-files-found: ignore
+
