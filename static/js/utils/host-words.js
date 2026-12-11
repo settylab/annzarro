@@ -44,4 +44,9 @@ export function applyHostWords(root = document) {
         const text = hw[node.getAttribute('data-hw')];
         if (typeof text === 'string') node.textContent = text;
     }
+    // A tooltip the same way: `data-hw-title="key"` sets the title. The server renders the words of ITS host, the page of the flag it holds.
+    for (const node of root.querySelectorAll('[data-hw-title]')) {
+        const text = hw[node.getAttribute('data-hw-title')];
+        if (typeof text === 'string') node.setAttribute('title', text);
+    }
 }
