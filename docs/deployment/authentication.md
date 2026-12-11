@@ -1,7 +1,8 @@
 # Login, users and permissions
 
 AnnZarro is read-only: it never writes to your data (except, if enabled, storing panel sets in a dataset; this is off on every server until it is configured, {ref}`dataset.panel_sets.write <policy-dataset-panel-sets-write>`). The only thing users create on a server is **panel sets**,
-saved as JSON in `<state_dir>/panel-sets/` and listed for every user of that server. Login decides
+saved as JSON in `<state_dir>/panel-sets/` and listed for every user of that server (a restricted user sees only
+the sets whose datasets they may read, see below). Login decides
 who can reach the server at all and who may change which panel set.
 
 ## When login is on
@@ -66,7 +67,14 @@ Change a user later without removing them:
 annzarro user passwd --username bob             # prompts for the new password
 annzarro user set-admin --username bob          # grant admin
 annzarro user set-admin --username bob --no-admin
+annzarro user unlock --username bob             # clear a lock-out; --address ADDR for one address only
 ```
+
+`annzarro user remove` and `set-admin --no-admin` refuse to leave the server without an administrator
+(`409 last_admin` in the admin interface); `remove --force` skips that rule and nothing else.
+Users change their own password in the viewer, under **Change password** in the header (it asks for the
+current one); administrators do the same for others from the command line or in the admin interface
+({doc}`admin`).
 
 A running server re-reads the users file when it changes: added and removed users and changed
 admin rights take effect without a restart, including for sessions that are already signed in
@@ -84,7 +92,8 @@ Python built against OpenSSL.
 
 **Lockout.** After 5 failed sign-ins from one client address, that username is locked for that
 address for 15 minutes, even for the correct password. The count is kept in the users file, so
-every gunicorn worker sees it. Behind a reverse proxy, `server.proxy_count` must match the number
+every gunicorn worker sees it. A lock-out ends by itself 15 minutes after the lock; an administrator clears
+it at once with `annzarro user unlock` or in the admin interface ({doc}`admin`). Behind a reverse proxy, `server.proxy_count` must match the number
 of proxies so that the address is the client's; with 0 every user appears to come from the proxy
 and one person's typos lock the username for everyone.
 
@@ -120,7 +129,8 @@ A restricted user with no grant sees nothing. For them:
 - Every dataset route, folder listing and search answers a path outside their grants exactly as
   it answers a dataset that does not exist (404 `not_found`, naming the path as they wrote it),
   whether the path is in a data directory, outside every one, or missing. The dataset
-  browser (its root is the list of their grants), its search and the legacy listing show the
+  browser (its root is the list of their grants), its search and the legacy `core/datasets` listing
+  (the folder listing older clients use, {doc}`../reference/http-api`) show the
   grants and nothing else, and no reply names the data directory or the folders above a grant.
 - Grants are matched on real paths: a symlink inside a granted folder that leads out of it is not
   covered (grant the link's target store, or use `--grant-stores-in` for a folder of links),
@@ -174,7 +184,8 @@ the browser sends will not match the address the server sees and every change is
 - **Admins** (`user add --admin`) may change any panel set, reassign its owner, clear the
   server's dataset cache and, with the default `server.arbitrary_paths: admins`, open any dataset
   path the server account can read, not only the data directories (each open is logged). They
-  cannot write to datasets. Users are managed with `annzarro user` or in the admin interface
+  cannot write to datasets, apart from saving panel sets into one when `dataset.panel_sets.write` is
+  `admins` or `all` ({ref}`dataset.panel_sets.write <policy-dataset-panel-sets-write>`). Users are managed with `annzarro user` or in the admin interface
   ({doc}`admin`), not in the viewer.
   To confine admins to the data directories, set `server.arbitrary_paths: local-only` (or
   `none`); see below.

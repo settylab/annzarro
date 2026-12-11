@@ -3,7 +3,8 @@
 A server with login on has an admin page at `/admin`. It changes, while the server runs and
 without editing YAML, what an administrator is responsible for: which directories the server
 reads from, which panels and external services users get, the texts a public site shows its
-visitors, the server's health, and (in the
+visitors, the server's health, a handful of features (Refresh dataset, saving panel sets into datasets, the
+paste rules for focusing, the point style new plots start with), and (in the
 Users section and its Access panel) who may sign in and which datasets they see. Every change is
 written to an audit log. The API behind the page is documented in {ref}`http-admin`.
 
@@ -121,7 +122,7 @@ every change without a restart.
 - **Not yourself.** You cannot remove your own account or revoke your own admin right in the
   browser (`409 self`); ask another admin or use the command line.
 - **Panel sets of a removed user.** The removal dialog can pass the user's panel sets to another
-  user in the same step (audited as `panelset.reassign`). Otherwise they keep the old owner's name and only
+  user in the same step (audited as `panel_sets.reassign`). Otherwise they keep the old owner's name and only
   an admin can change them; the Panel sets section reassigns them later.
 - **Passwords.** At least 10 characters, different from the username. Everyone changes their own at
   `/account/password` (the header's **Change password**), which asks for the current one and ends their other logins.
@@ -287,10 +288,10 @@ Every change is audited as `policy.update` with the old and new value and the lo
 removed; a URL with credentials in a refused request is logged with them hidden. Changing it needs
 the same password confirmation as other admin changes. A page that is already open picks the change up at its next load.
 
-## Disabling panels and external hosts
+## Settings
 
 The Settings section is generated from the **policy registry**: one list of keys, each with a
-type, a default and a description, grouped by area (panels, outbound, data, limits, features).
+type, a default and a description, grouped by area (panels, outbound, data, limits, features, site and plot display).
 
 Every setting on the admin pages, here and in the other sections, has an info mark and a **Guide**
 link. Hover over the mark, or tab to it, for what the setting does, its default and what it
@@ -351,7 +352,9 @@ store_unreadable` until it is repaired.
 
 ### Panels
 
-`panel.<type>.enabled` exists for every panel type, on by default:
+`panel.<type>.enabled` exists for every panel type, on by default. The `<type>` part is the id
+that `ui.enabled_panel_types` takes (`cell-plot`, `gene-plot`, `cell-table`, `gene-table`, `gene-set`,
+`gene-signature`, `cell-grouping`, `cell-gene`, `cell-count`):
 
 | Key | Panel |
 |---|---|
@@ -385,15 +388,14 @@ The **Plot display** group of the Settings page holds the point style a new plot
 admin sets them for everyone, there is no per-user value, and a change needs no restart (open pages read it again). A size or an
 opacity a user sets on a plot, or that a link names, is never changed by them.
 
-[`ui.defaults.point_size`]{#policy-ui-defaults-point-size} (default 5) and
-[`ui.defaults.point_opacity`]{#policy-ui-defaults-point-opacity} (default 1) are the size and opacity of a plot of a few cells. A plot
+[`ui.defaults.point_size`]{#policy-ui-defaults-point-size} (default 5, from 0.4 to 20) and
+[`ui.defaults.point_opacity`]{#policy-ui-defaults-point-opacity} (default 1, from 0.002 to 1) are the size and opacity of a plot of a few cells. A plot
 of many cells shrinks its automatic size from the first and never goes above either: the opacity is a cap.
 
 [`ui.defaults.auto_opacity_level`]{#policy-ui-defaults-auto-opacity-level} (default 0.2, from 0.02 to 2) sets how opaque the automatic
 opacity draws crowded plots. The automatic opacity is chosen so that the densest parts of a plot, where about ten times the average
 number of points overlap, show about 86% of full colour; the level is that target. Doubling it about doubles the opacity of a dense
-plot, and a small plot reaches the cap sooner. Above 2 nothing under a million points is translucent; below 0.02 every large plot
-sits at the lowest opacity, 0.02.
+plot, and a small plot reaches the cap sooner. Above 2 nothing under a million points is translucent. The Settings page refuses a level outside the range.
 
 [`ui.defaults.auto_size_scale`]{#policy-ui-defaults-auto-size-scale} (default 1, from 0.25 to 4) multiplies the automatic size curve of
 crowded plots: `size = point_size * min(1, scale * curve)`. A scale above 1 draws larger points, never above `point_size`, and plots
@@ -489,8 +491,9 @@ default set is offered when the dataset opens. This is the one thing AnnZarro wr
 it is turned on:
 
 ```{warning}
-Turning `dataset.panel_sets.write` on lets users of the server **write into your datasets**: the service
-account then needs write permission on the stores, which the rest of this guide keeps read-only. A save
+Turning `dataset.panel_sets.write` on (`all` or `admins`) lets those users (every user, or only administrators)
+**write into your datasets**, with the file permissions of the service account: the account
+then needs write permission on the stores, which the rest of this guide keeps read-only. A save
 changes the stored file (an .h5ad is rewritten by a locked, flushed update or a swapped copy; a zarr store
 gets a swapped directory), a crash while a user saves can leave an .h5ad marked "open for writing"
 (`annzarro store repair --clear-write-flag`), and a copy of the data (backups, a mirror) does not see
@@ -626,7 +629,7 @@ There is no schedule to set here; the refresh interval is `server.text_index_ttl
 The page shows the version the server runs. When an administrator opens it, the server also asks PyPI
 whether a newer release exists (`GET https://pypi.org/pypi/annzarro/json`, a plain request with
 Python's default user agent that carries nothing about your server), and if so adds one line:
-"AnnZarro 0.8.0 is available (this server runs 0.7.3)", with `pip install -U annzarro` and a link to
+"AnnZarro X.Y.Z is available (this server runs A.B.C)", with `pip install -U annzarro` and a link to
 the release notes. Pre-releases are ignored. The answer is kept for six hours per server process, so
 reloading the page does not ask again; a failed request (offline, timeout, a reply that is not
 understood) is remembered for 15 minutes and shows no notice. Nothing is requested at start-up, for
