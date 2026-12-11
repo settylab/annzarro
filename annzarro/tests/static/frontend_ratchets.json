@@ -106,6 +106,7 @@
   "__azChooser",
   "__azClickHandler",
   "__azDouble",
+  "__azDrawnInFullMs",
   "__azDrawnDataset",
   "__azExportBounds",
   "__azExportFigure",
