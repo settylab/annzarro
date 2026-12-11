@@ -12,6 +12,9 @@
 import { isStretched } from './resize-stretch.js';
 import { moving } from '../../utils/layout-motion.js';
 
+/** Copy at size on screen draws the WebGL layers at Scale x the screen's pixel ratio (utils/gl-export.js); the other copies at Scale. */
+const ON_SCREEN = Object.freeze({ onScreen: true });
+
 const sizeOf = (gd) => {
     const f = gd && gd._fullLayout;
     return f && f.width > 0 && f.height > 0 ? { width: Math.round(f.width), height: Math.round(f.height) } : null;
@@ -68,7 +71,7 @@ export function exportSizeActions({ el, ctx, panelId, config, style, write, limi
         const gd = graph();
         if (!gd || !gd._fullLayout) return ctx.copyImage(style());      // not drawn: the panel's own copy says so
         const now = size();
-        return now ? ctx.copyImage(atSize(style(), now)) : settledSize(gd).then((s) => ctx.copyImage(atSize(style(), s)));
+        return now ? ctx.copyImage(atSize(style(), now), ON_SCREEN) : settledSize(gd).then((s) => ctx.copyImage(atSize(style(), s), ON_SCREEN));
     };
     const copyNow = ctx.copyImage ? register(panelId, onScreen) : null;
     const button = (text, id, title, click) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids && id ? `${id}-${panelId}` : null, title, on: { click } }, text);
