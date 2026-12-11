@@ -291,3 +291,24 @@ def test_hide_nan_removes_the_no_group_entry_with_its_cells(page, served):
             page.goto(_url(served, (CP, GA), {CP: _cell_plot(color=by(GA), hideNaN=True), GA: cut}))
             _wait(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.some((d) => d.meta === 'az-legend')); }", CT)
         _legend_is(page, want)
+
+
+def _table_split(page, served, search):
+    """A Count Plot split by the closed Cell Table T (levels In table and Not in table), whose search text names what it keeps."""
+    table = {"id": TABLE, "title": "Table 1", "columns": [COLUMN], "searchText": search}
+    cfg = {"id": CC, "title": "Count 1", "version": 1, "mode": "bar", "x": CONDITION, "split": {"source": {"type": "table", "key": TABLE}}}
+    page.goto("about:blank")
+    page.goto(_url(served, (CC,), {CC: cfg, TABLE: table}))
+    _wait(page, "(s) => { const e = document.querySelector(s + ' .ccnt-panel'); const g = document.querySelector(s + ' .ccnt-plot');"
+                " return !!e && e.dataset.state === 'ready' && !!g && !!g.data && g.data.length > 0; }", SC)
+    return page.evaluate(COUNT_LEGEND, SC)
+
+
+def test_a_cell_table_axis_lists_only_the_side_that_holds_cells(page, served):
+    both = _table_split(page, served, "B cell")
+    assert len(both) == 2, both
+    colour = dict(both)
+    none = _table_split(page, served, "no cell is called this")
+    assert len(none) == 1 and none[0][0] in colour, "the side with no cell has no entry"
+    assert none[0][1] == colour[none[0][0]], "the side left keeps its colour"
+    assert none[0][0] == "not in Table 1", "and it is the side that holds cells"
