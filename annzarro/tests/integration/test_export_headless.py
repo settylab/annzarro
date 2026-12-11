@@ -269,21 +269,28 @@ def test_a_panel_the_memory_check_refuses_fails_alone_with_the_apps_text(work, t
     assert (tmp_path / "o" / "cell-plot-1_By-cell-type.png").exists() and not (tmp_path / "o" / "cell-plot-2.png").exists()
 
 
-def _ours():
+def _ours(mark):
+    """The processes of one export run: its server and browser name their temporary directories (under ``mark``) on
+    their command lines. Matching ``annzarro-export-`` alone would count the runs of tests on other workers."""
     import psutil
-    return [p.pid for p in psutil.process_iter(["cmdline"]) if any("annzarro-export-" in a for a in (p.info["cmdline"] or []))]
+    return [p.pid for p in psutil.process_iter(["cmdline"])
+            if any("annzarro-export-" in a and mark in a for a in (p.info["cmdline"] or []))]
 
 
-def test_a_load_that_never_ends_is_exit_4_text_naming_the_panel_and_leaves_no_process(work, tmp_path):
+def test_a_load_that_never_ends_is_exit_4_text_naming_the_panel_and_leaves_no_process(work, tmp_path, monkeypatch):
+    import tempfile
     base, store = work
-    before = set(_ours())
+    mark = tmp_path / "run-temp"
+    mark.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(mark))      # this run's server home and browser profile go here
+    before = set(_ours(str(mark)))
     # the plots' data requests never answer: the figures cannot become final
     hold = ("const f = window.fetch; window.fetch = (u, ...a) => /\\/api\\/v1\\/data\\/(obsm|layer)\\//.test(String(u)) "
             "? new Promise(() => {}) : f(u, ...a);")
     with pytest.raises(ExportTimeout) as raised:
         export.export_panels(store, make_set(), out=tmp_path / "o", timeout=8, _page_script=hold)
     assert raised.value.exit_code == 4 and "cell-plot" in str(raised.value), str(raised.value)
-    assert set(_ours()) - before == set(), "the server or the browser outlived the run"
+    assert set(_ours(str(mark))) - before == set(), "the server or the browser outlived the run"
     assert not (tmp_path / "o").exists()
 
 
