@@ -15,11 +15,12 @@ import {
   normalizePlotOptions, tickKeys, axisPaths, colorbarPosition, colorbarExtras,
   applyPreset, pickStyle, adoptStyle, exportOptions, STYLE_KEYS
 } from './plot-options.js';
-import { exportImage, fullImage, canSnapshot, snapshotSize } from '../../utils/plot-export.js';
+import { exportImage, fullImage, snapshotImage, canSnapshot, snapshotSize } from '../../utils/plot-export.js';
 import {
   hasSessionStyle, setSessionStyle, clearSessionStyle, effectiveStyle, onSessionStyleChange, STYLE_TYPES, LOOK_TYPES
 } from '../../utils/session-style.js';
-import { exportCheck, guarded, refusalText, bindingLabel } from '../../utils/memory-guard-ui.js';
+import { guarded, refusalText, bindingLabel } from '../../utils/memory-guard-ui.js';
+import { exportCheckGl, copyPlan, SCREEN_RESOLUTION_NOTICE } from '../../utils/gl-export.js';
 import { panelImage, EXPORT_ADVICE } from '../../utils/panel-image.js';
 import { showPointStyle } from './panel-ui-update.js';
 import { registerPresets } from './aesthetics-kinds.js';
@@ -167,7 +168,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     // the image is made of the settings as they are (exportOptions), at the size and scale set in Export
     exportImage: (format, _style, how) => exportPlot(plotContainer, format, settings, how),
     // Copy is made at the size on screen, Copy at export size at Width x Height: the size comes as `over` (export-size.js)
-    copyImage: (over) => copyPlotToClipboard(plotContainer, over ? { ...settings, exportWidth: over.exportWidth, exportHeight: over.exportHeight } : settings),
+    copyImage: (over, how) => copyPlotToClipboard(plotContainer, over ? { ...settings, exportWidth: over.exportWidth, exportHeight: over.exportHeight } : settings, how),
     plot: () => plotContainer,
     exportGuard: () => exportGuard(plotContainer, settings),
     // Apply to the other plots of the kind and the session default are this panel's own (session-style.js keeps what is a look)
@@ -233,7 +234,7 @@ export { exportOptions };
  */
 function exportGuard(gd, settings) {
   let check;
-  try { check = gd && gd._fullLayout ? exportCheck(gd, exportOptions(settings)) : null; } catch { check = null; }
+  try { check = gd && gd._fullLayout ? exportCheckGl(gd, exportOptions(settings)) : null; } catch { check = null; }
   const blocked = !!check && check.verdict === 'block';
   const short = !!check && !check.fits;
   const why = short ? refusalText(check, EXPORT_ADVICE) : '';
@@ -1231,7 +1232,7 @@ registerCameraExport(async (gd, opts) => {
   // the panel's own export size and scale (Plot Options), else the toolbar's
   const o = typeof gd.__exportOptions === 'function' ? gd.__exportOptions()
     : { width: opts.width || 1200, height: opts.height || 800, scale: opts.scale || 1 };
-  const check = exportCheck(gd, o);
+  const check = exportCheckGl(gd, o);
   if (check.verdict === 'block') {
     refuseInStatus(gd, 'exported', check);
     return;
@@ -1245,18 +1246,18 @@ registerCameraExport(async (gd, opts) => {
  * (full resolution when it fits in memory, else not copied). The clipboard write is issued at once with the
  * image still to come, so it starts inside the user's gesture (Safari refuses a write that starts after the render).
  * @param {HTMLElement} plotContainer – Plotly graph div
- * @param {Object} settings – May include exportWidth, exportHeight
+ * @param {Object} settings – May include exportWidth, exportHeight; `how.onScreen`: a copy at the size on screen, WebGL layers at Scale x the screen's pixel ratio (else Scale), a refusal falls back to the image as shown
  * @returns {Promise<boolean>} whether the image was copied
  */
-export async function copyPlotToClipboard(plotContainer, settings) {
+export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
     if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
     // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); its size is the one in `settings`: the panel's options
     // pass the size on screen for Copy (Ctrl/Cmd+C; operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
     const opts = exportOptions(settings);
     const panelId = getPanelId(plotContainer);
     const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
-    const check = exportCheck(plotContainer, opts);
-    if (check.verdict === 'block') {
+    const { gl, check, shown } = copyPlan(plotContainer, opts, how);
+    if (check && check.verdict === 'block') {
       refuseInStatus(plotContainer, 'copied', check);
       return false;
     }
@@ -1264,8 +1265,8 @@ export async function copyPlotToClipboard(plotContainer, settings) {
     if (canWrite) setStatusTag(plotContainer, 'export', { text: 'Copying\u2026', severity: 'info', quiet: true });
     try {
       if (!canWrite) throw new Error('Clipboard API not supported');
-      const png = guarded(check, { panel: panelId, action: 'export', format: 'png' },
-        () => exportWithCoverage(plotContainer, () => fullImage(plotContainer, { format: 'png', ...opts })))
+      const png = (shown ? exportWithCoverage(plotContainer, () => snapshotImage(plotContainer, { format: 'png', transparent: opts.transparent })) : guarded(check, { panel: panelId, action: 'export', format: 'png' },
+        () => exportWithCoverage(plotContainer, () => fullImage(plotContainer, { format: 'png', ...gl }))))
         .then(dataUrl => fetch(dataUrl)).then(res => res.blob());
       png.catch(() => {});                                    // the write below reports it
       let item;
@@ -1274,7 +1275,7 @@ export async function copyPlotToClipboard(plotContainer, settings) {
       await navigator.clipboard.write([item]);
       setStatusTag(plotContainer, 'export', null);
       flashLabel(copyBtn, 'Copied');
-      notify('Plot copied', '', 'success', 1500);
+      if (shown) notify(SCREEN_RESOLUTION_NOTICE, '', 'warning', 6000); else notify('Plot copied', '', 'success', 1500);
       return true;
     } catch (err) {
       console.error('Copy to clipboard failed:', err);

@@ -560,16 +560,16 @@ export function bufferDrawNeed(p, old, model = DEFAULT_MODEL) {
  * What a full-resolution image export needs while it runs, on top of what
  * the panel holds. Its cost is the points, not the pixels: a smaller or
  * lower-scale image needs nearly as much.
- * @param {Object} p - { n, large, width, height, scale }
+ * @param {Object} p - { n, large, width, height, scale, glRatio, glPixelBytes }: a WebGL plot also holds its canvas at glRatio times the size (utils/gl-export.js)
  */
-export function exportCost({ n, large = false, width = 1200, height = 800, scale = 1 }, model = DEFAULT_MODEL) {
+export function exportCost({ n, large = false, width = 1200, height = 800, scale = 1, glRatio = 0, glPixelBytes = 0 }, model = DEFAULT_MODEL) {
     const pts = Math.max(0, Number(n) || 0);
     const e = large ? model.export.large : model.export.regular;
     const pixels = Math.max(1, width) * Math.max(1, height) * Math.max(1, scale) ** 2;
     return {
         heap: e.heap * pts + 4 * pixels,
-        off: e.off * pts + 4 * pixels * model.export.pixelCopies,
-        gpu: e.gpu * pts,
+        off: e.off * pts + 4 * pixels * model.export.pixelCopies + (glPixelBytes > 0 ? 4 * Math.max(1, width) * Math.max(1, height) * glRatio ** 2 : 0),
+        gpu: e.gpu * pts + glPixelBytes * Math.max(1, width) * Math.max(1, height) * glRatio ** 2,
         contexts: CONTEXTS_PER_PLOT
     };
 }
@@ -905,7 +905,7 @@ export function bindingLabel(binding) {
     switch (binding) {
         case 'heap': return 'JS memory';
         case 'buffers': case 'alloc': return 'browser buffers';
-        case 'contexts': return 'WebGL canvases';
+        case 'contexts': return 'WebGL canvases'; case 'canvas': return 'canvas size';
         default: return 'browser memory';
     }
 }

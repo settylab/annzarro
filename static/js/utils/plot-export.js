@@ -91,10 +91,11 @@ function _plotly() {
 /**
  * The FULL export of `gd`: a data URL (png, jpeg, webp) or SVG text.
  * @param {HTMLElement} gd
- * @param {{format: string, width: number, height: number, scale: number}} opts
+ * @param {{format: string, width: number, height: number, scale: number, glRatio: number}} opts - glRatio: the pixel ratio of the copy's WebGL canvases, chosen by the
+ *   caller (utils/gl-export.js), never read from the screen here; Scale when not given
  * @returns {Promise<string>}
  */
-export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false } = {}) {
+export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, glRatio = scale } = {}) {
     settleGesturePreview(gd);
     const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
@@ -113,7 +114,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         const data = figure.data;
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
         const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
-        const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
+        const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false, plotGlPixelRatio: glRatio };
         await P.newPlot(clone, data, layout, config);
         await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
         made = await finishFigure(clone, { format, scale });

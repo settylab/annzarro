@@ -837,7 +837,7 @@ function vennFitTag(fit) {
                 anchor: _controls.optionsButton, kind: TYPE, panelId: _id, config: () => _config,
                 commit, transaction, replace: (next) => { _tx.cancel(); _config = normalizeCountPlot(next).config; changed(); },
                 exportImage: (format, settings) => { if (_dom && _drawing) exportPlot(_dom.plot, format, settings, 'full'); },
-                copyImage: (settings) => (_dom && _drawing ? copyPlotToClipboard(_dom.plot, settings) : false),
+                copyImage: (settings, how) => (_dom && _drawing ? copyPlotToClipboard(_dom.plot, settings, how) : false),
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
                 sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
