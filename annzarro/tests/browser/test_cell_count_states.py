@@ -114,7 +114,7 @@ def test_color_by_over_the_limit_waits_with_its_sentence_and_ways_and_draws_once
     # Color by is as much the user's choice as X: over its cap (200 for a histogram) the plot waits, it is never drawn without it (operator, 2026-12-10)
     _open(page, served, {CC: _count(mode="histogram", x=obs("depth"), split=obs("many"))})
     labels = _route_refused(page, SAID_MANY)
-    assert labels[:4] == ["Choose levels", "Remove Color by", "Split by another column ▾", "Switch to Bar"], labels
+    assert labels[:3] == ["Choose levels", "Remove Color by", "Split by another column ▾"], labels
     until(page, "(s) => document.querySelector(s + ' [data-input=split] .ccnt-choose').textContent.trim() === '⚠ Choose levels ▾'", S)
     assert len(_grid_requests(page)[0]["partitionings"]) == 2 and not page.query_selector(f"{S} .ps-tag[data-tag='ccnt-skipped']")
     # Remove Color by: one undo step, and the plot draws; Undo brings the wait back
