@@ -77,7 +77,7 @@ is in either theme, and its **Auto** button hands it back to the theme.
 
 ## Presets
 
-**Publication** and **Bare** set every option of the look, so the result is the same whatever you changed before:
+**Publication**, **Bare** and **Minimal** set every option of the look, so the result is the same whatever you changed before:
 the values below, and for every other option its default (the scale bar, **Not in table**, **Focused cell**, the legend and
 the colour bar settings, the hover spikes and so on). They leave the export size and scale, the point size and opacity,
 the axis direction and what the plot shows alone.
@@ -91,6 +91,10 @@ the axis direction and what the plot shows alone.
   a set of Plot Options: each of those is a control you can tick again, and ticking one draws it. Everything else is the
   default (background colour, font, line widths and so on), which puts the hover spikes of a 3D plot off. The point colours, size
   and opacity, and what the plot shows stay. **Default** undoes it.
+- **Minimal** is Bare with its legend: the same, with no axes, grid, zero lines or scale bar and no margins, but the legend
+  stays, and so does the colour bar of a numeric colour (it is the legend of numbers). The legend makes the room it needs
+  at the edge of the panel by itself. On a 3D plot it is the same as Bare, with the legend. Like Bare it is only a set of
+  Plot Options, so ticking Grid or Axis lines again draws them. It is on the Cell Plot, Gene Plot, Cell-Gene Plot and Count Plot.
 - **Default** puts the plot on Default ({ref}`the session default <session-default-style>`): the built-in look, or the
   session default when one is set, with every colour following the app theme again. It resets the whole look
   that **Apply to other plots** copies: grid, axes, tick count, font and text size, line widths, margins,
@@ -257,8 +261,12 @@ to 5000; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on b
 and WEBP files are drawn at twice the width and height set, 2400 by 1600 pixels by default, so a
 figure stays sharp in print. Switch it off for files of exactly the pixels set. An SVG is vector
 and keeps the size set either way.
-**Copy** puts the plot on the clipboard as a PNG image, at the same width, height, **2x resolution** and **Transparent background** as the PNG button would give.
-The key **Ctrl+C** (**Cmd+C** on a Mac) does the same for the plot under the mouse pointer, or failing that the plot that holds the keyboard focus; text you have
+**Use the size on screen** (under **Height**) sets **Width** and **Height** to the size the whole plot has on screen now, in CSS pixels, once: it is one step to undo, the
+numbers stay when the plot is resized later, and a resize still in progress is waited for. It works in 3D too.
+**Copy at size on screen** puts the plot on the clipboard as a PNG image at its size on screen, with the **2x resolution** and **Transparent background** of Export, so the paste looks like the
+screen. **Copy at export size** does the same at **Width** and **Height**, as the PNG button would give. **2x resolution** only adds pixels: the figure is laid out at the
+size, and its text, points, lines and legend keep their size relative to the image at 1x, 2x and 3x.
+The key **Ctrl+C** (**Cmd+C** on a Mac) is **Copy at size on screen** for the plot under the mouse pointer, or failing that the plot that holds the keyboard focus; text you have
 selected, a text box, an open dialog or a menu keep the key, so Copy works as usual there.
 
 ## Apply to other plots

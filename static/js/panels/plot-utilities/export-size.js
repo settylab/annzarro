@@ -1,0 +1,90 @@
+/**
+ * The size of a plot on screen as an export size, and the two Copy actions of Export (operator, 2026-12-10).
+ *
+ * "Use the size on screen" is an action, not a mode: it writes Width and Height once, from the whole figure the panel draws (`_fullLayout`, CSS px),
+ * as one undoable step, and the numbers stay as they are when the plot is resized later. Copy (Ctrl/Cmd+C) is made at that size, so the paste looks like
+ * the screen; Copy at export size uses Export's Width and Height. Both keep Export's Scale and Transparent background: the layout is made at
+ * width x height, and Scale only multiplies the pixels at rasterization (utils/plot-export.js fullImage).
+ *
+ * The size is the settled one: a plot that follows a resize by stretching its picture (resize-stretch.js) or sits in a layout transition
+ * (utils/layout-motion.js) has no settled size yet, and the action waits for the fit.
+ */
+import { isStretched } from './resize-stretch.js';
+import { moving } from '../../utils/layout-motion.js';
+
+const sizeOf = (gd) => {
+    const f = gd && gd._fullLayout;
+    return f && f.width > 0 && f.height > 0 ? { width: Math.round(f.width), height: Math.round(f.height) } : null;
+};
+
+/**
+ * The size of the figure now when it is settled, else null (a stretch or a layout transition is on screen, or nothing is drawn).
+ * @param {?HTMLElement} gd
+ * @returns {?{width: number, height: number}}
+ */
+// export-unused-ok: held by the Node test (export-size.test.mjs)
+export function settledNow(gd) {
+    return gd && !isStretched(gd) && !moving() ? sizeOf(gd) : null;
+}
+
+/**
+ * The settled size, waiting for the fit that follows a resize (at most about 3 s; then the size drawn).
+ * @param {?HTMLElement} gd
+ * @returns {Promise<?{width: number, height: number}>}
+ */
+// export-unused-ok: held by the Node test (export-size.test.mjs)
+export async function settledSize(gd) {
+    let waited = false;
+    for (let i = 0; i < 60 && gd && (isStretched(gd) || moving()); i++) { waited = true; await new Promise((r) => setTimeout(r, 50)); }
+    if (waited) await new Promise((r) => setTimeout(r, 80));      // the fit that clears the stretch lays the figure out, a frame later
+    return sizeOf(gd);
+}
+
+/** `style` with its Width and Height set to `size`: what an export or a copy at the size on screen reads. */
+// export-unused-ok: held by the Node test (export-size.test.mjs)
+export function atSize(style, size) {
+    return size ? { ...style, exportWidth: size.width, exportHeight: size.height } : style;
+}
+
+/**
+ * Export's three actions that are about the size: "Use the size on screen", Copy (at the size on screen) and Copy at export size.
+ * @param {Object} o
+ * @param {Function} o.el
+ * @param {Object} o.ctx - the pop-over's context (copyImage, plot, commit, ids)
+ * @param {string|number} o.panelId
+ * @param {() => Object} o.config
+ * @param {() => Object} o.style - the settings an export reads (exportSettings of the resolved style)
+ * @param {(next: Object, field: string, value: number) => Object} o.write - the config with one export field set
+ * @param {(field: string) => ?{min?: number, max?: number}} o.limits
+ * @param {Function} o.register - registerPlotCopy
+ * @param {{title: string, keys: string}} o.hint - the Copy key's words
+ * @returns {{copyBtn: ?HTMLElement, copyAtExportBtn: ?HTMLElement, screenRow: HTMLElement}}
+ */
+export function exportSizeActions({ el, ctx, panelId, config, style, write, limits, register, hint }) {
+    const graph = () => (ctx.plot ? ctx.plot() : null);
+    const size = () => (ctx.plot ? settledNow(graph()) : null);
+    // Copy starts inside the key press: with the figure settled it needs no wait; while it is not, it waits for it and goes on
+    const onScreen = () => {
+        const gd = graph();
+        if (!gd || !gd._fullLayout) return ctx.copyImage(style());      // not drawn: the panel's own copy says so
+        const now = size();
+        return now ? ctx.copyImage(atSize(style(), now)) : settledSize(gd).then((s) => ctx.copyImage(atSize(style(), s)));
+    };
+    const copyNow = ctx.copyImage ? register(panelId, onScreen) : null;
+    const button = (text, id, title, click) => el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids && id ? `${id}-${panelId}` : null, title, on: { click } }, text);
+    const copyBtn = copyNow ? el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids ? `copy-to-clipboard-${panelId}` : null,
+        title: hint.title, 'aria-keyshortcuts': hint.keys, on: { click: copyNow } }, 'Copy at size on screen') : null;
+    const copyAtExportBtn = copyNow ? button('Copy at export size', 'copy-at-export-size', 'Copy the plot as an image at the Width and Height set below', copyNow.other(() => ctx.copyImage(style()))) : null;
+    const clamp = (field, v) => { const l = limits(field) || {}; return Math.min(l.max ?? Infinity, Math.max(l.min ?? 0, v)); };
+    const use = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-use-screen-size', id: ctx.ids ? `use-screen-size-${panelId}` : null,
+        title: 'Set Width and Height to the size this plot has on screen now. They stay as they are when the plot is resized.',
+        on: { click: async () => {
+            const s = await settledSize(graph());
+            if (!s) return;
+            const now = config();
+            let next = write(now, 'exportWidth', clamp('exportWidth', s.width));
+            next = write(next, 'exportHeight', clamp('exportHeight', s.height));
+            if (JSON.stringify(next) !== JSON.stringify(now)) ctx.commit(next, 'export size to the size on screen');
+        } } }, 'Use the size on screen');
+    return { copyBtn, copyAtExportBtn, screenRow: el('div', { class: 'az-pop-buttons az-pop-export-screen' }, use) };
+}

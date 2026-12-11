@@ -1,7 +1,6 @@
 """Cmd/Ctrl+C copies the plot under the pointer as an image (app/copy-controls.js), and F1 says so.
 
-The panel is the one under the pointer, else the one holding the focus. The image is Export's: its width, height and Scale (the size the PNG
-download would have). Selected text anywhere, a text field, a dialog and a plot not under any pointer or focus leave the key to the browser.
+The panel is the one under the pointer, else the one holding the focus. The image is at the plot's size on screen, with Export's Scale (operator, 2026-12-10; Copy at export size is the button's other action). Selected text anywhere, a text field, a dialog and a plot not under any pointer or focus leave the key to the browser.
 The F1 help lists the key and the paste rules in force, live, and says whether they accept what C copies.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -79,19 +78,25 @@ def _nothing_started(page):
     assert not page.locator("text=Copying").count() and not page.locator("text=Plot copied").count()
 
 
+def _shown(page, pid):
+    """The plot's whole figure on screen in whole CSS px: what Copy (Ctrl/Cmd+C) is made at (operator, 2026-12-10)."""
+    return tuple(page.evaluate("(id) => { const L = document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`)._fullLayout; return [Math.round(L.width), Math.round(L.height)]; }", pid))
+
+
 def _open_two(page, server, **a):
     cfgs = _cfgs(extra_a={"exportWidth": 600, "exportHeight": 400, **a}, extra_b={"exportWidth": 500, "exportHeight": 300, "scaleExport": False})
     _open(page, server, cfgs)
     _seed(page)
 
 
-def test_the_key_over_a_plot_copies_it_at_exports_size_and_scale(page, server):
+def test_the_key_over_a_plot_copies_it_at_the_size_on_screen_and_exports_scale(page, server):
     _open_two(page, server)
     _over(page, A)
     page.keyboard.press("ControlOrMeta+c")
     clip = _copied(page)
     assert clip["types"] == ["image/png"] and clip["text"] is None
-    assert (clip["w"], clip["h"]) == (1200, 800), "600 x 400 at the default Scale 2"
+    w, h = _shown(page, A)
+    assert (clip["w"], clip["h"]) == (2 * w, 2 * h), "the size on screen at the default Scale 2, not Export's 600 x 400"
 
 
 def test_scale_off_gives_the_plain_size(page, server):
@@ -99,7 +104,7 @@ def test_scale_off_gives_the_plain_size(page, server):
     _over(page, A)
     page.keyboard.press("ControlOrMeta+c")
     clip = _copied(page)
-    assert (clip["w"], clip["h"]) == (600, 400)
+    assert (clip["w"], clip["h"]) == _shown(page, A), "the size on screen at Scale 1"
 
 
 def test_the_plot_under_the_pointer_beats_the_focused_one_and_the_focus_serves_when_the_pointer_is_elsewhere(page, server):
@@ -108,13 +113,14 @@ def test_the_plot_under_the_pointer_beats_the_focused_one_and_the_focus_serves_w
     _over(page, B)
     page.keyboard.press("ControlOrMeta+c")
     clip = _copied(page)
-    assert (clip["w"], clip["h"]) == (500, 300), "B, under the pointer, not A, holding the focus"
+    assert (clip["w"], clip["h"]) == _shown(page, B), "B, under the pointer, not A, holding the focus (its Scale is off)"
     _seed(page)
     page.wait_for_selector("text=Plot copied", state="detached", timeout=30000)
     page.mouse.move(5, 5)          # over the header: no panel, so the focus decides
     page.keyboard.press("ControlOrMeta+c")
     clip = _copied(page)
-    assert (clip["w"], clip["h"]) == (1200, 800), "A, holding the focus"
+    w, h = _shown(page, A)
+    assert (clip["w"], clip["h"]) == (2 * w, 2 * h), "A, holding the focus (Scale 2)"
 
 
 def test_selected_text_a_text_field_and_no_panel_leave_the_key_to_the_browser(page, server):
@@ -213,7 +219,8 @@ def test_the_desktop_edit_menus_copy_is_taken_by_the_page_under_the_same_rules(p
     _over(page, A)
     assert page.evaluate(EDIT_COPY) is True
     clip = _copied(page)
-    assert clip["types"] == ["image/png"] and (clip["w"], clip["h"]) == (1200, 800)
+    w, h = _shown(page, A)
+    assert clip["types"] == ["image/png"] and (clip["w"], clip["h"]) == (2 * w, 2 * h)
     # selected text: not taken, so the main process does the native copy
     page.evaluate("""() => { const h = document.querySelector('.app-title'); const r = document.createRange(); r.selectNodeContents(h);
       const s = getSelection(); s.removeAllRanges(); s.addRange(r); }""")

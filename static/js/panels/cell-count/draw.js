@@ -19,7 +19,7 @@ import { defaultLabelMaps } from '../../utils/cell-grouping.js';
 import { formatFraction } from '../../utils/cell-gene-model.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { asHex, factorColours, tableLevelColour, plotPaletteOf } from '../../utils/grouping-colours.js';
-import { scaleKeys, scaleColours, scaleFallback, finiteRange } from './colour.js';
+import { scaleKeys, scaleColours, scaleFallback, finiteRange, presentLevels } from './colour.js';
 import { plotlyText } from '../../utils/escape-html.js';
 
 /** The modes this module draws; the others (density, Venn, UpSet) have their own drawing. */
@@ -276,7 +276,7 @@ function barFigure(config, table, opts) {
             [horizontal ? 'y' : 'x']: along, [horizontal ? 'x' : 'y']: order.map((l) => (Number.isFinite(spec.values[at(l)]) ? spec.values[at(l)] : null)),
             marker: { color: s === null ? opts.palette[0] : colorOf(config, table, sa, s, opts) },
             hovertext: order.map((l) => hoverOf(config, table, opts, at(l), labelAt)), hoverinfo: 'text',
-            showlegend: s !== null, cliponaxis: false
+            showlegend: s !== null && presentLevels(table, sa)[s] === 1, cliponaxis: false
         };
         if (bins) trace.width = order.map((l) => bins.widths[l]);
         if (even) trace.width = order.map(() => 1);
@@ -398,7 +398,7 @@ function rectFigure(config, table, opts) {
         }));
         Object.assign(trace, { colorscale: steppedScale(colors), zmin: -0.5, zmax: colors.length - 0.5, showscale: false });
         // the legend lists the factor's levels in the grouping's order when it is one (the cells keep the level's own number)
-        baseOrder({ levels: top.levels, info: top.info }, top.levels.length).map((i) => top.levels[i]).forEach((id) => extra.push({
+        baseOrder({ levels: top.levels, info: top.info }, top.levels.length).filter((i) => top.held[i] === 1).map((i) => top.levels[i]).forEach((id) => extra.push({
             type: 'scatter', mode: 'markers', x: [null], y: [null], name: esc(names.get(id) || id), hoverinfo: 'skip',
             marker: { symbol: 'square', size: 10, color: topColour(id) }
         }));
@@ -465,7 +465,7 @@ function layerFigure(config, table, opts) {
         hovertext: yo.map((yl) => xo.map((xl) => hoverOf(config, table, opts, at(xl, yl, s), labelAt))), hoverinfo: 'text',
         zmin: 0, zmax: layerMax(opts, peak), colorscale: [[0, withAlpha(colors[i], 0)], [1, withAlpha(colors[i], LAYER_ALPHA)]]
     }));
-    const markers = levels.map((s, i) => ({
+    const markers = levels.map((s, i) => [s, i]).filter(([s]) => presentLevels(table, sa)[s] === 1).map(([s, i]) => ({
         type: 'scatter', mode: 'markers', x: [null], y: [null], name: esc(labelAt(table.axes[sa].levels[s], sa)), hoverinfo: 'skip',
         marker: { symbol: 'square', size: 10, color: colors[i] }
     }));

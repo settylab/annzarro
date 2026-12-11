@@ -32,6 +32,17 @@ def _defaults():
     name_index.configure()
 
 
+@pytest.fixture(autouse=True)
+def _no_match_thread_outlives_its_test():
+    """A long match moved to a thread outlives its request (it stops by the regex package's own timeout, late): the test that started
+    one waits for it, so no other test runs beside it, and the bound on such threads starts every test free."""
+    yield
+    import threading
+    for t in threading.enumerate():
+        if t.name == "regex-match":
+            t.join(60)
+
+
 @pytest.mark.parametrize("pattern", EVIL)
 def test_a_pattern_with_a_nested_repeat_is_refused(pattern):
     with pytest.raises(RegexRefusedError) as exc:
@@ -294,3 +305,50 @@ def test_the_fast_engine_reads_the_clock_often_enough(monkeypatch):
     hits, status, read = rx.scan(names, 3.0, 10)
     assert status == "timeout"
     assert read <= 4 * name_index.FAST_CLOCK_EVERY, read
+
+
+def test_a_slow_match_ends_at_the_deadline_the_caller_set_not_at_the_regex_packages_idea_of_it(monkeypatch):
+    """The regex package looks at its clock too seldom to be one: ^(a|a)*b on 'a' x35 + 'cb' ended 2.5 to 4 s after a 0.5 s timeout,
+    12 s after a 2 s one, and later on a loaded machine (the picker search's interruption test failed on it). The caller's wait is
+    the wall clock now, so the deadline holds for the request however long the match itself takes to stop."""
+    monkeypatch.setattr(name_index, "check_regex", lambda pattern: None)
+    rx = name_index.compile_regex(r"^(a|a)*b")
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        rx.search("a" * 35 + "cb", time.monotonic() + 1.0)
+    assert time.monotonic() - started < 2.5      # the old path took 5 to 7 s here
+
+
+def test_long_matches_that_outlive_their_requests_are_bounded_and_the_extra_ones_answer_at_once(monkeypatch):
+    """A match moved to a thread is not waited for past the deadline, and the regex package stops it late: back-to-back pathological
+    searches must not pile threads up at full CPU. N may run; the N + 3 others end as timed out at once, without a thread."""
+    import threading
+    n = 2
+    monkeypatch.setattr(name_index, "check_regex", lambda pattern: None)
+    monkeypatch.setattr(name_index, "_match_slots", threading.BoundedSemaphore(n))
+    monkeypatch.setattr(name_index, "MAX_MATCH_THREADS", n)
+    rx = name_index.compile_regex(r"^(a|a)*b")
+    name = "a" * 35 + "cb"
+
+    def live():
+        return [t for t in threading.enumerate() if t.name == "regex-match" and t.is_alive()]
+
+    budget, answered = 1.0, []
+    try:
+        for _ in range(n + 3):
+            started = time.monotonic()
+            with pytest.raises(TimeoutError):
+                rx.search(name, started + budget)
+            answered.append(time.monotonic() - started)
+        assert len(live()) <= n, f"{len(live())} regex-match threads alive"
+        assert all(a < 0.6 * budget for a in answered[n:]), f"the extra searches waited: {answered}"
+        assert all(a >= 0.9 * budget for a in answered[:n]), f"the first searches did not run to their deadline: {answered}"
+    finally:
+        for t in live():                       # they stop by the package's own timeout; no later test shares the CPU with them
+            t.join(60)
+    assert not live()
+    # and the slots come back when the matches really end
+    with pytest.raises(TimeoutError):
+        rx.search(name, time.monotonic() + 0.3)
+    for t in live():
+        t.join(60)

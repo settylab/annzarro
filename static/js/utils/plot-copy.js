@@ -8,17 +8,19 @@ const _copies = new Map();
  * @param {string|number} panelId
  * @param {function(): (Promise<boolean>|false)} start  starts the copy; false at once when there is nothing drawn to copy
  * @returns {function(): (Promise<boolean>|false)}  the registered Copy: one copy at a time, a second call while one runs
- *   gets the running one
+ *   gets the running one. `copy.other(start2)` is another Copy of the same panel (Copy at export size) that shares that one-at-a-time rule.
  */
 export function registerPlotCopy(panelId, start) {
   let running = null;
-  const copy = () => {
+  const run = (go) => {
     if (running) return running;
-    const done = start();
+    const done = go();
     if (!done) return false;
     running = Promise.resolve(done).finally(() => { running = null; });
     return running;
   };
+  const copy = () => run(start);
+  copy.other = (go) => () => run(go);
   _copies.set(String(panelId), copy);
   return copy;
 }
@@ -43,5 +45,5 @@ const onMac = () => /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 /** The tooltip and the aria-keyshortcuts of the Copy button, which say the key. */
 export function copyKeyHint() {
   const mac = onMac();
-  return { title: `Copy the plot as an image (${mac ? '⌘C' : 'Ctrl+C'} with the pointer over the plot)`, keys: mac ? 'Meta+C' : 'Control+C' };
+  return { title: `Copy the plot as an image, as big as it is on screen (${mac ? '⌘C' : 'Ctrl+C'} with the pointer over the plot)`, keys: mac ? 'Meta+C' : 'Control+C' };
 }

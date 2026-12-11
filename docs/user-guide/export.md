@@ -32,9 +32,11 @@ default, whatever the size of the tile.
 2. The **Export** group is open when the pop-over first opens, with Presets, Text, Legend and the panel's own
    sections (fold it if you do not need it; {doc}`plot-options`).
 
-3. Set **Width** and **Height** in pixels (defaults 1200 and 800). **Export at 2x** (on by
+3. Set **Width** and **Height** in pixels (defaults 1200 and 800), or click **Use the size on screen** to take the
+   size the plot has now (once; the numbers then stay as they are). **Export at 2x** (on by
    default) doubles both in a PNG, JPEG or WEBP file, so it stays sharp in print.
-4. Click **JPEG**, **SVG**, **WEBP** or **PNG** (or **Copy**, which puts the image on the clipboard instead of in a file). The file is called `plot_<date and time>`
+4. Click **JPEG**, **SVG**, **WEBP** or **PNG** (or **Copy at size on screen**, which puts the image, at the size on screen, on the clipboard instead of in a file;
+   **Copy at export size** uses the **Width** and **Height** set above). The file is called `plot_<date and time>`
    with that extension. A PNG, JPEG or WEBP has twice the width and height you set (2000 × 2000
    pixels for 1000 and 1000), or exactly that size with **Export at 2x** off; an SVG keeps the
    size you set. Automatic point size and opacity are worked out for the export's own plot

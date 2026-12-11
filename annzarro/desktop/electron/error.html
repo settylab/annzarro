@@ -152,8 +152,8 @@
   <div class="container">
     <img src="icons/icon.png" alt="AnnZarro Logo" class="logo">
     <div class="error-icon">⚠️</div>
-    <h1>Server Error</h1>
-    <p id="errorMessage">The AnnZarro server failed to start.</p>
+    <h1>AnnZarro could not start</h1>
+    <p id="errorMessage">Something stopped AnnZarro from starting.</p>
     <p id="logPath"></p>
 
     <button class="collapsible">Troubleshooting Steps</button>
@@ -163,7 +163,7 @@
         <ol>
           <li>Use "Retry" below, or quit and start the application again.</li>
           <li>The first start after installing can take a minute while the system
-              scans the bundled server; a second attempt is usually fast.</li>
+              scans the app; a second attempt is usually fast.</li>
           <li>Check that your data directory (shown below) exists and is writable.</li>
           <li>Read the application log (path below); its "server:" lines are the
               server's own output and name the reason it stopped.</li>
@@ -244,7 +244,7 @@ Error getting detailed info: ${err.message}
             window.location.reload();
           }, 3000);
         } catch (err) {
-          alert('Failed to restart the server. Please quit and restart the application.');
+          alert('AnnZarro could not be restarted. Please quit and restart the application.');
           document.getElementById('restartBtn').textContent = 'Retry';
           document.getElementById('restartBtn').disabled = false;
         }

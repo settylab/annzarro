@@ -12,6 +12,7 @@ import { planBoxFeatures, boxesRecipe, readBoxes, readPoints, scaleBox } from '.
 import { cellBoxItems, geneColours } from './cell-boxes.js';
 import { refLineOf } from './box-config.js';
 import { narrowGroups } from '../../utils/drawn-groups.js';
+import { offIndexes } from '../../utils/group-shown-codes.js';
 import { groupSources } from '../../utils/group-host.js';
 import { DataManager } from '../../data-manager.js';
 import { planeKey } from '../../utils/plane-zoom.js';
@@ -227,8 +228,10 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
         const sources = groupSources().sources;
         const ord = plotOrd(sources.orderOf(axisId(), reply), reply.groups, config().cellAxis);
         const colours = sources.coloursOf(axisId(), reply).groups;
-        const rank = new Map((ord && ord.groups ? Array.from(ord.groups) : reply.groups.map((_, g) => g)).map((g, k) => [g, k]));
-        if (config().sortGroups === true) reply.groups.map((g, k) => k).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b).forEach((g, k) => rank.set(g, k));
+        // a group that is off (in the grouping or in this plot) has no rank: no boxes, no legend entry (cell-boxes.js)
+        const off = new Set(offIndexes(ord));
+        const rank = new Map((ord && ord.groups ? Array.from(ord.groups) : reply.groups.map((_, g) => g)).filter((g) => !off.has(g)).map((g, k) => [g, k]));
+        if (config().sortGroups === true) reply.groups.map((g, k) => k).filter((g) => !off.has(g)).sort((a, b) => reply.groups[b].n - reply.groups[a].n || a - b).forEach((g, k) => rank.set(g, k));
         const arrangement = config().boxes === 'group_cells' ? 'group_cells' : 'gene_cells';
         const made = cellBoxItems({ reply, records: readBoxes(reply, values.boxes), points: readPoints(reply, values.boxes), plan, arrangement,
             scaling: config().scale || 'none', groups: { names: sources.namesOf(axisId(), reply), colours, rank }, palette: (config().box || {}).palette, cellName: cellNameOf });

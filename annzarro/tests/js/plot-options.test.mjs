@@ -304,3 +304,19 @@ test('Bare: only the points, through the options Plot Options has; Default undoe
     assert.equal('bare' in normalizePlotOptions({ bare: true }), false);
     assert.ok(!STYLE_KEYS.includes('bare'));
 });
+
+test('Minimal: Bare with its legend, through the options Plot Options has', () => {
+    const minimal = presetChanges('minimal');
+    const bare = presetChanges('bare');
+    assert.equal(minimal.showLegend, true);
+    assert.equal(minimal.colorbarPosition, 'legend', 'a numeric colour keeps its colour bar, in the legend');
+    assert.equal(minimal.showScaleBar, false);
+    assert.deepEqual(minimal.margins, { l: 0, r: 0, t: 0, b: 0, pad: 0 });
+    assert.equal('bare' in minimal, false, 'no state of its own that hides the axes');
+    for (const k of ['showGrid', 'showZeroLines', 'showAxisTitles', 'showAxisLabels', 'showAxisLines', 'showTickMarks']) assert.equal(minimal[k], false, k);
+    for (const k of Object.keys(defaultLook())) assert.ok(k in minimal, `Minimal sets ${k}`);
+    for (const k of ['pointSize', 'pointOpacity', 'color', 'x', 'y']) assert.equal(k in minimal, false, k);
+    // the one difference from Bare is the legend
+    assert.deepEqual(Object.keys(minimal).filter((k) => JSON.stringify(minimal[k]) !== JSON.stringify(bare[k])), ['showLegend']);
+    assert.equal(minimal.showSpikes, false);
+});

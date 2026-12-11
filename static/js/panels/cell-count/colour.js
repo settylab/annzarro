@@ -117,6 +117,27 @@ export function colourValues(data) {
     return out.length ? Float64Array.from(out) : null;
 }
 
+const HELD = new WeakMap();
+
+/**
+ * The levels of axis `a` of a count table that hold at least one cell, as a flag per level index (cached per table and axis). A legend lists
+ * these only: a level no cell fills (a group the cells shown leave empty, one that is off or unticked) is not in the plot, and the entries
+ * left keep their colour and place.
+ * @param {{count: ArrayLike<number>, dims: number[], stride: number[]}} table - from countTable
+ * @param {number} a
+ * @returns {Uint8Array}
+ */
+export function presentLevels(table, a) {
+    const cached = HELD.get(table) || [];
+    if (cached[a]) return cached[a];
+    const n = table.dims[a];
+    const seen = new Uint8Array(n);
+    for (let r = 0; r < table.count.length; r++) if (table.count[r] > 0) seen[Math.floor(r / table.stride[a]) % n] = 1;
+    HELD.set(table, cached);
+    cached[a] = seen;
+    return seen;
+}
+
 /**
  * The colors of the legend's entries of a figure, in order: one per trace that has a legend entry (a bar, a line or a marker of its
  * own color), one per slice of a pie. These are the colors the levels were drawn in, a grouping's own among them. A trace whose

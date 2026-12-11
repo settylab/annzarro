@@ -39,6 +39,7 @@ import { stepBox } from '../../ui/step-box.js';
 import { exportOptions } from './plot-options.js';
 import { el } from './el.js';
 import { registerPlotCopy, unregisterPlotCopy, copyKeyHint } from '../../utils/plot-copy.js';
+import { exportSizeActions } from './export-size.js';
 import { setSessionStyle, clearSessionStyle, hasSessionStyle, onSessionStyleChange, followLook } from '../../utils/session-style.js';
 
 /** The image formats, in the order the Export section offers them. */
@@ -119,8 +120,7 @@ export function mountPlotOptions(ctx) {
         label, next, ctl: () => popCtl, plot: () => (ctx.plot ? ctx.plot() : null) });
 
     /** The configuration `value` makes for `field`, as `set` commits it (a look of its own takes the plot off Default). */
-    function fieldNext(field, value) {
-        const now = config();
+    function fieldNext(field, value, now = config()) {
         const next = writeField(now, field, value, kind);
         if (field.copy !== false && field.look !== false && now.styleDefault === true) delete next.styleDefault;
         return next;
@@ -298,10 +298,9 @@ export function mountPlotOptions(ctx) {
         title: 'The plot as it is on screen; needs only its pixels', on: { click: () => exportAs(format, 'shown') } }, format.toUpperCase()));
     const shownLabel = el('span', { class: 'az-pop-help' });
     const shownRow = el('div', { class: 'az-pop-buttons export-shown-row' }, shownLabel, shownBtns);
-    // Copy: the plot as a PNG on the clipboard at Export's size (copyPlotToClipboard, passed in); the button and the Ctrl/Cmd+C key run the one registered Copy
-    const copyNow = ctx.copyImage ? registerPlotCopy(panelId, () => ctx.copyImage(exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {}))) : null;
-    const copyBtn = copyNow ? el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-pop-copy-btn', id: ctx.ids ? `copy-to-clipboard-${panelId}` : null,
-        title: copyKeyHint().title, 'aria-keyshortcuts': copyKeyHint().keys, on: { click: copyNow } }, 'Copy') : null;
+    // Copy (the button and Ctrl/Cmd+C) is the plot as a PNG at its size on screen, Copy at export size at Width x Height; "Use the size on screen" writes them (export-size.js)
+    const { copyBtn, copyAtExportBtn, screenRow } = exportSizeActions({ el, ctx, panelId, config, register: registerPlotCopy, hint: copyKeyHint(), limits: (id) => (controls.get(id) || {}).field,
+        style: () => exportSettings(resolveStyle(config(), kind), ctx.plotSize ? ctx.plotSize() : {}), write: (cfg, id, v) => fieldNext(controls.get(id).field, v, cfg) });
     const csvBtn = ctx.csv ? el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary az-pop-csv-btn ${classes.csv || ''}`, on: { click: () => ctx.csv() } }, 'Download CSV') : null;
 
     function exportAs(format, how = 'full') {
@@ -405,9 +404,9 @@ export function mountPlotOptions(ctx) {
         details.addEventListener('toggle', () => _open.set(key, details.open));
         const body = el('div', { class: 'az-pop-section__body' });
         if (own && own.element) body.append(own.element);
-        for (const f of sec.fields) if (!f.hidden) body.append(fieldControl(f));      // `hidden`: a stored value no control edits (Bare)
+        for (const f of sec.fields) if (!f.hidden) body.append(fieldControl(f), ...(f.id === 'exportHeight' ? [screenRow] : []));      // `hidden`: a stored value no control edits (Bare)
         if (sec.id === 'export') {
-            formatsRow = el('div', { class: 'az-pop-buttons az-pop-export-formats' }, imageBtns, copyBtn);
+            formatsRow = el('div', { class: 'az-pop-buttons az-pop-export-formats' }, imageBtns, copyBtn, copyAtExportBtn);
             body.prepend(formatsRow);
             if (csvBtn) body.append(el('div', { class: 'az-pop-buttons' }, csvBtn));
         }

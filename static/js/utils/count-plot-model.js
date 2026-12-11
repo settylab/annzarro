@@ -966,7 +966,7 @@ function project(grid, inputs, pie, wantTop, padding) {
     const moments = grid.measure ? new Float64Array(rows * MOMENTS) : null;
     // the factor's axis of the reply goes with it (`info`: whether it is a boolean column, a grouping's group names), so
     // its levels are labelled as an axis's are
-    const top = wantTop && factor >= 0 ? { levels: grid.axes[factor].levels, info: grid.axes[factor], level: new Int32Array(rows).fill(-1),
+    const top = wantTop && factor >= 0 ? { levels: grid.axes[factor].levels, info: grid.axes[factor], level: new Int32Array(rows).fill(-1), held: new Uint8Array(grid.axes[factor].levels.length),
         share: new Float64Array(rows).fill(NaN) } : null;
     const best = top ? new Float64Array(rows) : null;
     const noValue = Object.fromEntries(kept.map((a) => [inputs[a].input, 0]));
@@ -1010,7 +1010,7 @@ function project(grid, inputs, pie, wantTop, padding) {
             if (to < 0) { noValue[inputs[a].input] += n; dropped = true; } else row += to * stride[kept.indexOf(a)];
         }
         if (!dropped) {
-            count[row] += n;
+            count[row] += n; if (top && n > 0) top.held[at[factor]] = 1;   // the factor's levels that hold a cell of the table: the legend's
             if (moments) for (let k = 0; k < MOMENTS; k++) moments[row * MOMENTS + k] += grid.measure[c * MOMENTS + k];
             if (top && n > best[row]) { best[row] = n; top.level[row] = at[factor]; }
         }

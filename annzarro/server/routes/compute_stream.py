@@ -45,6 +45,7 @@ from flask import Response, jsonify, request
 
 from ...core import cancel, cost_limits, read_guard
 from ...core.gene_score import ScoreCancelled
+from annzarro.utils.host_words import hw
 
 #: Bytes of a binary block written at once, so a closed connection is noticed between writes.
 WRITE_CHUNK = 1 << 20
@@ -185,7 +186,7 @@ class TriedRun:
 
     def error_frame(self) -> dict:
         return {"type": "error", "reason": "try_time_exceeded", "limit_s": self.max_s,
-                "message": f"The run was stopped after {self.max_s:.0f} seconds, the server's limit for a tried run."}
+                "message": f"The run was stopped after {self.max_s:.0f} seconds, {hw('actorPoss')} limit for a tried run."}
 
     def pause(self, job):
         return _DeadlinePause(job, self)
@@ -331,7 +332,7 @@ class Ledger:
                     continue
                 left = deadline - self._clock()
                 if left <= 0:
-                    raise Busy(f"The server is holding {self._held / 2 ** 30:.1f} GB of computations of the "
+                    raise Busy(f"{hw('Actor')} is holding {self._held / 2 ** 30:.1f} GB of computations of the "
                                f"{self.bound / 2 ** 30:.1f} GB it may hold at once, and {reservation.what} needs "
                                f"{(want - reservation.nbytes) / 2 ** 30:.2f} GB more; try again in a moment.", wait_s)
                 self._cond.wait(min(left, _EVICT_RETRY_S) if cached else (None if math.isinf(left) else left))
@@ -465,7 +466,7 @@ class Lanes:
                     continue
                 left = deadline + job.excused_s - self._clock()
                 if left <= 0:
-                    raise Busy("Other computations are using the server; try again in a moment.", wait_s)
+                    raise Busy(f"Other computations are using {hw('actor')}; try again in a moment.", wait_s)
                 self._cond.wait(None if math.isinf(left) else left)
 
     def give_way(self, job: Job) -> None:
@@ -747,7 +748,7 @@ def respond(lane: str, *, nbytes: int, keep_bytes: int, what: str, wait_s: float
             raise
         except read_guard.ReadBusyError as exc:       # the guard's words are about pairwise reads: say it in ours
             raise read_guard.ReadBusyError(
-                f"Other reads hold the server's read budget, and {what} could wait for them no longer; "
+                f"Other reads hold {hw('actorPoss')} read budget, and {what} could wait for them no longer; "
                 "try again in a moment.", exc.retry_after_s) from exc
 
     ready = False
