@@ -89,7 +89,8 @@ def test_choose_levels_lists_a_group_that_is_off_under_its_heading_with_its_cell
     assert row.count() == 1 and "NK cell" in row.inner_text() and str(NK) in row.inner_text()
     assert row.locator("input[type=checkbox]").count() == 0, "not tickable"
     assert page.locator(f"{pop} .ccnt-levels__open").count() == 1
-    # ticking another level never writes the group that is off into the kept list
+    # ticking another level never writes the group that is off into what the plot remembers
     page.click(f"{pop} .ccnt-level:first-child input[type=checkbox]")
-    cc._drawn(page, "bar", "Array.isArray(c.x.levels)")
-    assert "g:NK cell" not in "".join(cc._config(page)["x"]["levels"])
+    cc._drawn(page, "bar", "Array.isArray(c.x.unticked)")
+    x = cc._config(page)["x"]
+    assert "g:NK cell" not in "".join(x.get("unticked", []) + x.get("ticked", []))

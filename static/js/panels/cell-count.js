@@ -6,26 +6,20 @@
  * cell_groups route (CNT-8), made by utils/count-plot-model.js from the stored config, so the panel holds no per-cell
  * data and draws the same at 100k and at 100M cells.
  *
- * The panel is a source of groups of the page (utils/group-host.js `groupSources()`, through `groupSource()` below, in
- * count-plot-model.js `gridShape`): the grid of its config is computed, cached, gated and shared there as a grouping's
- * groups are, and it watches its own grid as a plot. A config is a link's and a panel set's, and every edit is one
- * undoable step; a gene or cell that an input follows (CNT-17) moves with the focus and is no step.
+ * The panel is a source of groups of the page (utils/group-host.js `groupSources()`, through `groupSource()`, count-plot-model.js `gridShape`):
+ * its grid is computed, cached, gated and shared there as a grouping's groups are, and it watches its own grid as a plot. A config is a
+ * link's and a panel set's, and every edit is one undoable step; a gene or cell that an input follows (CNT-17) moves with the focus.
  *
- * WHAT IT SAYS (panels/cell-count/states.js). A plan that asks nothing (no X, an input the mode cannot use, a limit of
- * the mode, UX 4.2 and 4.3) is said in the plot area's own box with its way out (Bin it, Choose levels, Remove Color
- * by, Show as Bar), which acts on this config. The route's states (computing, queued, asks first, refused, failed,
- * a cycle, out of date) go through the page's painter (utils/host-binding.js) as provider 'count-grid', as every
- * source's do: the overlay while there is no drawing, the strip's bar of a long wait that keeps the drawing (decision
- * 21), and the buttons routed by the action registry. A drawn plot's strip says the cells counted and those left out
- * (CNT-22). Save as grouping (panels/cell-count/save-grouping.js) is on the toolbar, and a click on a bar, slice or
- * rectangle opens it too (CNT-21). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar
- * until the shared Plot Options (WP-5a) take it into Export.
+ * WHAT IT SAYS (panels/cell-count/states.js). A plan that asks nothing (no X, an input the mode cannot use, a limit of the mode, UX 4.2
+ * and 4.3) is said in the plot area's own box with its way out (Bin it, Choose levels, Remove Color by, Show as Bar), which acts on this
+ * config. The route's states (computing, queued, asks first, refused, failed, a cycle, out of date) go through the page's painter
+ * (utils/host-binding.js) as provider 'count-grid', as every source's do. A drawn plot's strip says the cells counted and those left
+ * out (CNT-22). Save as grouping (panels/cell-count/save-grouping.js) is on the toolbar, and a click on a bar, slice or rectangle
+ * opens it too (CNT-21). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar until Plot Options take it.
  *
  * SEAMS for the steps after this one (`PARTS`):
- *   V1   `sets`: `mount(host, ctx)` draws the set list in the Sets row (UX 4.6); `ctx.memberFor(set)` is then the wire
- *        form of a set's member, which planGrid asks for.
- *   V1, V2, V3  `draw[mode]`: `figure(config, table, opts) -> {data, layout}` for a mode draw.js does not draw. A mode
- *        with no drawing is listed in Mode, unavailable with the reason, and asks for nothing.
+ *   V1   `sets`: `mount(host, ctx)` draws the set list in the Sets row (UX 4.6); `ctx.memberFor(set)` is the wire form of a set's member.
+ *   V1, V2, V3  `draw[mode]`: `figure(config, table, opts) -> {data, layout}` for a mode draw.js does not draw (listed in Mode as unavailable).
  *
  * It touches no DOM until init(): a closed count plot restored from a link or a panel set is constructed and never
  * initialised, and asks for nothing.
@@ -80,6 +74,7 @@ import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
+import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
 import { parseLevelId } from '../utils/level-id.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { groupingFromInput } from './cell-count/save-grouping.js';
@@ -232,6 +227,7 @@ actions.register({
         'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-bin': { target: (host) => wayTarget(host, 'bin'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-levels': { target: (host) => wayTarget(host, 'levels'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
+        'count-way-remove': { target: (host) => wayTarget(host, 'remove'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         // a Venn whose areas cannot follow its counts well: the equal circles, one undoable step that turns Area reflects counts off
         'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
@@ -293,6 +289,7 @@ function vennFitTag(fit) {
         let _sets = null;
         /** The shared Plot Options pop-over (WP-5a). */
         let _options = null;
+        const _over = createCountOver(DataManager, () => { if (_dom) { _controlsFrom = null; paint(); } });
         let _handle = null;
         let _snap = null;
         let _visible = true;
@@ -358,8 +355,8 @@ function vennFitTag(fit) {
         const page = {
             isNumeric: (source) => isNumericSource(source, structureRead()),
             levelCount: (p) => levelCountOf(p, structureRead()),
-            /** The structure the plans are kept against: another object when it arrives or the dataset changes. */
-            structure: () => structureRead(),
+            sourceLevels: (p) => _over.levelsOf(p),
+            structure: () => _over.token(structureRead()),      // what the plans are kept against: another object when the structure arrives or changes, or the server told a limit
             /** A Cell Grouping's Expressed above (decision 34), for a gene measure over its groups; null when it has none (measureThreshold). */
             groupingThreshold: (source) => {
                 const p = source && source.type === cellGroupType() ? panelOf(source.key) : null;
@@ -391,6 +388,7 @@ function vennFitTag(fit) {
          * never the grid), null meanwhile. Called while the controls paint, so it never paints itself.
          */
         function levelsOf(field) {
+            if (_infos[field] === undefined && overOf(shown(), field, _over).lim.over) return null;
             if (_infos[field]) {
                 // the plot draws this input now: its reply lists every category, and the input alone is not needed
                 if (_levelSource && _levelSource.field === field) releaseLevels();
@@ -568,6 +566,7 @@ function vennFitTag(fit) {
         function snapshotChanged(snap) {
             if (!_initialized) return;
             _snap = snap;
+            if (learnFromRefusal(_over, snap, () => planGrid(shown(), page), shown(), groupSources().store, (key) => isCategoryColumn(structureRead(), key))) { _inputs = new WeakMap(); _requests = new WeakMap(); _controlsFrom = null; groupSources().sources.sourceChanged(_id); }
             noteKey(snap);
             paint();
         }
@@ -587,9 +586,9 @@ function vennFitTag(fit) {
         }
 
         /** The inputs of a config's grid, in the order of its axes (planGrid's), or null when it asks nothing. */
-        const _inputs = new WeakMap();
+        let _inputs = new WeakMap();
         /** config -> its grid request as text: two configs with the same text read the same grid */
-        const _requests = new WeakMap();
+        let _requests = new WeakMap();
         function inputsOf(config) {
             if (!_inputs.has(config)) {
                 let plan;
@@ -871,7 +870,7 @@ function vennFitTag(fit) {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
-                isNumeric: page.isNumeric, groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };
@@ -1217,12 +1216,12 @@ function vennFitTag(fit) {
                 limits: inputs.map((f, i) => (i === fig.axis ? Number(fig.limit) : null)), over: [field] };
             const ctx = { ...page, levelCount: (p) => (p === over ? Number(fig.count) : page.levelCount(p)) };
             const own = waysOut(config, refusal, ctx);
-            // too many levels on an axis the page could not count before the read: a number read by its values is binned (Bin it; it has no
-            // Choose levels editor), any other column offers Choose levels (T-CAP, aggregation-unify-080.md 14.8, ux-design.md 4.3); the plan's own
-            // ways first, at most three
-            const axis = fig.reason === 'too_many_levels' && field !== 'split' && field !== 'factor'
-                ? [{ kind: over && page.isNumeric(over.source) ? 'bin' : 'levels', field }] : [];
-            return [...own, ...axis].slice(0, 3);
+            // too many levels the page learns of from the read: a number read by its values is binned (Bin it; no Choose levels editor), any other
+            // column offers Choose levels; Color by waits like any input, with Choose levels (not the factor's) and Remove Color by first; at most three
+            const colorBy = field === 'split' || field === 'factor';
+            const axis = fig.reason !== 'too_many_levels' ? [] : colorBy ? [...(field === 'split' ? [{ kind: 'levels', field }] : []), { kind: 'remove', field }]
+                : [{ kind: over && page.isNumeric(over.source) ? 'bin' : 'levels', field }];
+            return (colorBy ? [...axis, ...own] : [...own, ...axis]).slice(0, colorBy ? 4 : 3);
         }
 
         /** A way out of a plan's state (states.js): one undoable step, a control opened in place, or both. */
@@ -1274,6 +1273,7 @@ function vennFitTag(fit) {
                 _dom.noData.style.display = 'none';
                 syncControlsWithDataset(_dom.controls, true);
                 resetStructure();
+                _over.clear();
                 groupSources().sources.contextChanged();
                 return datasetReady();
             }

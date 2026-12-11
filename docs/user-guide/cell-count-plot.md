@@ -140,8 +140,32 @@ bin names its real range ("depth 1.2 to 3.9"), and the zero bin is a slot of its
 only how the plot is drawn: the counts, the colour bar, the CSV and **Save as grouping** are
 the same either way. Pressing **Escape** in the binning control closes it. A density is always drawn at its values.
 
-**Choose levels** on a categorical input keeps the levels you tick, in your order, and either counts the others as one
-level or leaves them out.
+**Choose levels** on a categorical input keeps the levels you tick and either counts the others as one level (**Count as 'Other'**) or leaves them
+out (**Leave out**). The input remembers every tick and untick you make, and **New levels** at the end of the list says what a level the data gains
+later does (a column that has a new category, a grouping that gains a group, another dataset). **Start ticked** (the default): it is drawn, and
+only the levels you unticked are counted as one or left out. **Start unticked**: it stays out until you tick it, so the input is a fixed list; the
+link reads **Choose levels (fixed list) ▾**, and the list pins "Fixed list: new levels start unticked", or how many levels of this input are not
+ticked. Changing the mode does not change what is drawn: the levels you never touched keep the state they have at that moment. Say you untick A and
+B, change to **Start unticked**, tick B, and change back: A stays unticked, B and the rest are drawn, and a level added afterwards is drawn.
+
+Levels you ticked or unticked that the data does not have now (another dataset, a category that is gone) stay in the remembered choice and apply
+again if they return. The pop-over lists them under their state ("ticked, not in this dataset" or "unticked, not in this dataset"), and **Forget
+them** removes them, after which they are levels the input has never seen. They draw no bar, slice or row.
+
+**Too many levels.** A column with more levels than the input takes in the mode (X of a bar at most 200, Color by of a 2D histogram at most 8) cannot be
+drawn whole, so it is **inactive** until you tick a subset: the link reads **⚠ Choose levels ▾**, and the pop-over lists the column's names (the first 200, with
+a search), shows "Fixed list (required)" with how many are ticked of the most the input takes, and turns **Tick all** and **New levels** off. The count is the server's: a column is over only when it refuses it, with the number of levels that hold a cell (a column that declares
+many categories but uses few is not over). Ticking a subset
+makes it a fixed list: only the ticked levels are asked for, and the plot draws them. The limit counts the ticked levels only, so **Count as 'Other'** is
+still your choice and its bar is one beyond the cap. Every input waits the same way, Color by included: the plot is never drawn without an input you chose, because it would be read wrongly. The plot area
+says "sample has 5,212 levels. More than 200 can't be drawn; choose a subset." with **Choose levels**, **Remove Color by** (one undo step) and the
+other ways out. What you ticked and unticked before stays stored, and applies again when the column is under the limit.
+
+The input stores `unticked` and `ticked` (the levels you unticked and ticked) and `fixed: true` for **Start unticked**, and tells the server only
+the list that applies (`unticked` by default, the ticked levels in a fixed list), so a remembered level that does not apply asks for nothing. A
+plot you never changed stores none of them. A link saved before 0.9.1 that keeps a list of levels is a fixed list: it draws what it drew, the
+link says "(fixed list)", and it is not rewritten until you change the choice. A 0.9.0 build draws every level of a link that has the new
+keys.
 
 When the input is a {doc}`cell-grouping`, a group that is turned off is not a level here: it has no bar, slice or row, every share is over the cells left, and **Choose levels** lists it apart, under "Turned off in 'Grouping 1'", with **Open grouping** ({ref}`grouping-off`). The input's **Names and order** section holds **Edit names and order…** and **Use this order in the grouping** ({ref}`grouping-order-plots`).
 

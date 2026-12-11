@@ -66,93 +66,85 @@ def _undo_label(page):
 
 # ------------------------------------------------------------------ 1. refusals before any request, and their way out
 
-def test_too_many_levels_on_x_is_refused_before_any_request_and_choose_levels_lists_them(page, served):
-    _open(page, served, {CC: _count(mode="bar", x=obs("many"))})
-    _refused(page, "many has 2,001 levels; Bar shows up to 200.", ["Choose levels"])
+NOTICE = f"{S} .ccnt-plot > .score-notice"
 
-    page.click(f"{S} .ccnt-state-box button:has-text('Choose levels')")
-    # the chooser opens on X and lists the levels: one light request for that input alone, never the grid
+
+def _route_refused(page, text):
+    """A column over its cap is asked for once and the server refuses it with the count of levels that hold a cell (design 3d: over-ness is the
+    server's, never the structure's declared categories): the notice says it with the one sentence. Returns its buttons."""
+    page.wait_for_selector(f"{NOTICE}[data-state='refused']", timeout=60000)
+    until(page, "([n, t]) => document.querySelector(n).innerText.includes(t)", [NOTICE, text])
+    return page.eval_on_selector_all(f"{NOTICE} button", "bs => bs.map(b => b.textContent.trim())")
+
+
+SAID_MANY = "many has 1,200 levels. More than 200 can't be drawn; choose a subset."
+
+
+def test_too_many_levels_on_x_is_inactive_before_any_request_and_choose_levels_lists_the_names(page, served):
+    _open(page, served, {CC: _count(mode="bar", x=obs("many"))})
+    assert "Choose levels" in _route_refused(page, SAID_MANY)
+    until(page, "(s) => document.querySelector(s + ' [data-input=x] .ccnt-choose').textContent.trim() === '⚠ Choose levels ▾'", S)       # learned: the link is in the warning style
+    assert len(_grid_requests(page)) == 1, "one request, which the server refused"
+
+    page.click(f"{NOTICE} button:has-text('Choose levels')")
+    # the list is the column's names, read alone (never a grid, never a grouping): the first 200 rows, with the search in focus
     until(page, "() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length > 0", timeout=60)
-    assert page.is_visible("[data-popover='levels'] .ccnt-levels")
-    asked = _requests(page)
-    # at 2,001 categories: exactly one request, of levels only (no codes, no grid), for that input alone
-    assert len(asked) == 1 and not _grid_requests(page), asked
-    assert [p["source"]["key"] for p in asked[0]["partitionings"]] == ["many"]
-    assert not (asked[0].get("want") or {}).get("codes"), asked[0]
-    assert page.evaluate("() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length") == 2001, \
-        "every category is listed, used or not"
-    # closing and opening the chooser again asks nothing more: the levels are held for that input
-    page.click(f"{S} [data-input='x'] .ccnt-choose")
-    page.click(f"{S} [data-input='x'] .ccnt-choose")
-    until(page, "() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length === 2001")
-    waits.expect_stays(lambda: len(_requests(page)) == 1, "a second look at the levels asks nothing; there is no event to wait for", page=page)
-    used = DATA.obs["many"].value_counts()
-    counts = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('[data-popover=levels] .ccnt-level')]
-        .map(li => [li.dataset.id, li.querySelector('.ccnt-level__n').textContent]))""")
-    assert counts["c:m0005"] == f"{int(used['m0005']):,}"
+    assert not [c for c in _requests(page) if c.get("shape") != "grid"], "no grouping request: the names come from the obs read"
+    assert page.evaluate("() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length") == 200
+    until(page, "() => document.activeElement && document.activeElement.classList.contains('ccnt-levels__search')")
+    pop = "[data-popover='levels']"
+    assert "Fixed list (required)" in page.inner_text(f"{pop} .ccnt-levels__pinned") and "0 of at most 200 ticked" in page.inner_text(f"{pop} .ccnt-levels__pinned")
+    assert page.is_disabled(f"{pop} .ccnt-levels__actions button:has-text('Tick all')"), "Tick all is off over the limit"
+    assert page.is_disabled(f"{pop} .ccnt-levels__mode [data-fixed='false']") and page.is_disabled(f"{pop} .ccnt-levels__mode [data-fixed='true']")
 
-    # keep two levels: the rest is counted as one, and the plot is drawn from one grid request
-    page.click(f"[data-popover='levels'] .ccnt-levels__actions button:has-text('Tick none')")
-    until(page, f"() => Array.isArray(window.PanelManager.getPanel('{CC}').getConfig().x.levels)")
+    # keep two levels (found by the search): they are a fixed list, the rest is counted as one, and the plot is drawn from one grid request
     for name in ("m0001", "m0002"):
-        page.check(f"[data-popover='levels'] .ccnt-level[data-id='c:{name}'] input[type=checkbox]")
-    _drawn(page, "bar", "c.x.levels && c.x.levels.length === 2")
-    assert len(_grid_requests(page)) >= 1
+        page.fill(f"{pop} .ccnt-levels__search", name)
+        page.check(f"{pop} .ccnt-level[data-id='c:{name}'] input[type=checkbox]")
+    _drawn(page, "bar", "c.x.ticked && c.x.ticked.length === 2")
+    cfg = _config(page)["x"]
+    assert "unticked" not in cfg and "fixed" not in cfg, "the data and the limit write nothing but the ticks: " + json.dumps(cfg)
+    asked = _grid_requests(page)
+    assert asked and [p.get("levels") for p in asked[-1]["partitionings"]] == [["c:m0001", "c:m0002"]], asked[-1]
     assert sum(sum(t["y"]) for t in _plot(page)["data"]) == N
+    assert page.inner_text(f"{S} [data-input='x'] .ccnt-choose").strip() == "Choose levels (fixed list) ▾"
 
 
-def test_choose_levels_says_why_when_the_levels_are_refused_for_their_number(page, served):
-    # the fixture has no column with more used categories than a grouping holds: the route's refusal is played here
-    refused = {"type": "result", "version": 1, "shape": "grouping", "n_shown": N, "message": "Too many groups.", "blocks": [],
-               "refused": {"reason": "too_many_groups", "count": 2345, "limit": 2000}}
-
-    def handle(route):
-        body = json.loads(route.request.post_data or "{}") if route.request.method == "POST" else {}
-        if route.request.method != "POST" or body.get("shape") == "grid":
-            route.continue_()
-        elif body.get("estimate_only"):
-            route.fulfill(status=200, content_type="application/json", body=json.dumps({"estimate": {"seconds": 0.1, "tier": "live", "lane": "light"}}))
-        else:
-            route.fulfill(status=200, content_type="application/x-ndjson",
-                          body=json.dumps({"type": "start", "lane": "light", "entries_total": 1}) + "\n" + json.dumps(refused) + "\n")
-
-    page.route("**/data/cell_groups*", handle)
-    _open(page, served, {CC: _count(mode="bar", x=obs("many"))})
-    _refused(page, "many has 2,001 levels; Bar shows up to 200.", ["Choose levels"])
-    page.click(f"{S} .ccnt-state-box button:has-text('Choose levels')")
-    note = f"[data-popover='levels'] .ccnt-levels__note"
-    page.wait_for_selector(note, timeout=30000)
-    assert page.inner_text(f"{note} .ccnt-levels__said") == "many has 2,345 levels that hold a cell; Choose levels lists up to 2,000."
-    assert page.query_selector(f"[data-popover='levels'] .ccnt-levels__wait") is None
-    assert page.query_selector_all(f"{note} button") == [], "a categorical column has no way out here"
-    assert len([c for c in _requests(page) if c.get("shape") != "grid"]) == 1
-
-
-def test_color_by_over_the_limit_is_removed_by_its_way_out_in_one_undoable_step(page, served):
+def test_color_by_over_the_limit_waits_with_its_sentence_and_ways_and_draws_once_levels_are_ticked(page, served):
+    # Color by is as much the user's choice as X: over its cap (200 for a histogram) the plot waits, it is never drawn without it (operator, 2026-12-10)
     _open(page, served, {CC: _count(mode="histogram", x=obs("depth"), split=obs("many"))})
-    _refused(page, "Color by many has 2,001 levels; a histogram colors up to 200.", ["Split by another column ▾", "Remove Color by"])
-    page.click(f"{S} .ccnt-state-box button:has-text('Remove Color by')")
+    labels = _route_refused(page, SAID_MANY)
+    assert labels[:3] == ["Choose levels", "Remove Color by", "Split by another column ▾"], labels
+    until(page, "(s) => document.querySelector(s + ' [data-input=split] .ccnt-choose').textContent.trim() === '⚠ Choose levels ▾'", S)
+    assert len(_grid_requests(page)[0]["partitionings"]) == 2 and not page.query_selector(f"{S} .ps-tag[data-tag='ccnt-skipped']")
+    # Remove Color by: one undo step, and the plot draws; Undo brings the wait back
+    page.click(f"{NOTICE} button:has-text('Remove Color by')")
     _drawn(page, "histogram", "!c.split")
-    assert _config(page)["x"] == obs("depth")
     assert _undo_label(page) == "Undo: no Color by"
     page.click(f"{S} .ccnt-undo")
-    until(page, "(s) => { const b = document.querySelector(s + ' .ccnt-state'); return b && !b.hidden && b.dataset.state === 'refused'; }", S)
-    assert _state(page)["actions"] == ["Split by another column ▾", "Remove Color by"]
+    _route_refused(page, SAID_MANY)
     assert _config(page)["split"] == obs("many")
+    # ticking two levels makes it a fixed list of two: the plot draws with exactly those
+    page.click(f"{NOTICE} button:has-text('Choose levels')")
+    pop = "[data-popover='levels']"
+    until(page, "() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length > 0", timeout=60)
+    for name in ("m0001", "m0002"):
+        page.fill(f"{pop} .ccnt-levels__search", name)
+        page.check(f"{pop} .ccnt-level[data-id='c:{name}'] input[type=checkbox]")
+    _drawn(page, "histogram", "c.split.ticked && c.split.ticked.length === 2")
+    assert [p.get("levels") for p in _grid_requests(page)[-1]["partitionings"][1:]] == [["c:m0001", "c:m0002"]]
 
 
 def test_a_2d_histograms_most_frequent_level_over_8_levels_and_a_heatmap_over_200(page, served):
     _open(page, served, {CC: _count(mode="hist2d", x=obs("depth"), y=obs("score"), value={"kind": "top_level", "factor": obs("sample")})})
-    _refused(page, "Color by sample has 30 levels; 2D histogram colors up to 8.", ["Remove Color by"])
-    page.click(f"{S} .ccnt-state-box button:has-text('Remove Color by')")
-    _drawn(page, "hist2d", "!c.value")
+    _route_refused(page, "sample has 30 levels. More than 8 can't be drawn; choose a subset.")
+    # the route's notice has no Remove Color by (the plan's own had); the Color by control still removes it, one edit
+    page.evaluate(f"""() => window.PanelManager.getPanel('{CC}').updateConfig({{ version: 1, mode: 'hist2d', x: {{ source: {{ type: 'obs', key: 'depth' }} }}, y: {{ source: {{ type: 'obs', key: 'score' }} }}, value: {{ kind: 'count' }} }})""")
+    _drawn(page, "hist2d", "!c.value || c.value.kind === 'count'")
 
     page.evaluate(f"""() => window.PanelManager.getPanel('{CC}').updateConfig({{ version: 1, mode: 'heatmap',
         x: {{ source: {{ type: 'obs', key: 'many' }} }}, y: {{ source: {{ type: 'obs', key: 'cell_type' }} }} }})""")
-    asked = len(_grid_requests(page))
-    until(page, "(s) => { const b = document.querySelector(s + ' .ccnt-state'); return b && !b.hidden && b.dataset.state === 'refused'; }", S)
-    assert _state(page)["text"] == "many × cell_type is 2,001 × 6; Heatmap shows up to 200 × 200."
-    waits.expect_stays(lambda: len(_grid_requests(page)) == asked, "the heatmap's refusal asks nothing", page=page)
+    _route_refused(page, "many has 1,200 levels. More than 200 can't be drawn; choose a subset.")
 
 
 def test_a_typed_bin_count_is_checked_against_the_modes_limit_where_it_is_typed(page, served):
@@ -345,4 +337,4 @@ def test_a_grouping_with_too_many_groups_for_a_2d_plot_names_the_input_and_the_c
     head = f"{S} .score-notice .coverage-placeholder__headline"
     until(page, "(h) => !!document.querySelector(h) && /levels|not (run|computed)|would take/.test(document.querySelector(h).textContent)", head, timeout=60)
     text = page.inner_text(head)
-    assert text == f"Color by Grouping 1 has 30 levels; {as_what} colors up to 8.", text
+    assert text == "Grouping 1 has 30 levels. More than 8 can't be drawn; choose a subset.", text

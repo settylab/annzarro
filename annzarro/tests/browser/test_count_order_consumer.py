@@ -106,12 +106,12 @@ def test_untick_empty_groups_removes_them_in_one_step_and_adds_no_other_bar(page
     _open_levels(page)
     before = _steps(page)
     page.click(f"{POP} .ccnt-untick-empty")
-    cc._drawn(page, "bar", "Array.isArray(c.x.levels)")
+    cc._drawn(page, "bar", "Array.isArray(c.x.unticked)")
     assert "Absent" not in _ticks(page) and not any("other" in t.lower() for t in _ticks(page)), _ticks(page)
     assert _steps(page) != before and "untick empty groups" in _steps(page)
     assert page.locator(f"{POP} .ccnt-untick-empty").count() == 0, "offered only while a ticked group has 0 cells"
     page.click(f"{S} .ccnt-undo")
-    cc._drawn(page, "bar", "c.x.levels === undefined")
+    cc._drawn(page, "bar", "c.x.unticked === undefined")
     assert "Absent" in _ticks(page)
 
 
@@ -121,10 +121,10 @@ def test_untick_then_tick_a_group_leaves_its_bar_where_it_was(page, served):
     want = _ticks(page)
     _open_levels(page)
     page.click(f"{POP} .ccnt-level:nth-child(3) input[type=checkbox]")
-    cc._drawn(page, "bar", "Array.isArray(c.x.levels)")
+    cc._drawn(page, "bar", "Array.isArray(c.x.unticked)")
     assert "B cell" not in _ticks(page)
     page.click(f"{POP} .ccnt-level:nth-child(3) input[type=checkbox]")
-    cc._drawn(page, "bar", "c.x.levels === undefined")
+    cc._drawn(page, "bar", "c.x.unticked === undefined")
     assert _ticks(page) == want
 
 
@@ -136,12 +136,12 @@ def test_a_re_ticked_level_of_a_plain_column_returns_to_its_place_in_the_columns
     _open_levels(page)
     second = page.evaluate("() => document.querySelectorAll(\"[data-popover='levels'] .ccnt-level\")[1].dataset.id")
     page.click(f"{POP} .ccnt-level[data-id='{second}'] input[type=checkbox]")
-    cc._drawn(page, "bar", "Array.isArray(c.x.levels)")
+    cc._drawn(page, "bar", "Array.isArray(c.x.unticked)")
     assert "T cell" not in _ticks(page)
     page.click(f"{POP} .ccnt-level[data-id='{second}'] input[type=checkbox]")
-    cc._drawn(page, "bar", "c.x.levels.length === %d" % len(want))
+    cc._drawn(page, "bar", "c.x.unticked === undefined")
     assert _ticks(page) == want
-    assert _stored(page, "x.levels")[1] == second
+    assert _stored(page, "x.ticked") == [second], "the tick is remembered; the level is back in its place in the column's order, whatever the order of what is stored"
 
 
 def test_a_long_list_draws_200_rows_and_a_search_finds_the_rest(page, served):
