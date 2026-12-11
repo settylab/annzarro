@@ -207,9 +207,10 @@ def test_copy_to_my_panel_sets_and_a_second_copy_asks_before_it_replaces(server,
     ask.locator("button", has_text="Cancel").click()
     assert card.locator(".session-card-ask").count() == 0
     card.locator(".session-load-copy").click()
+    # the card of the first copy is still in the list until the overwrite's refresh clears and redraws it: mark it, wait for one that is not
+    page.evaluate("() => document.querySelectorAll('#session-grid .session-card').forEach(c => { c.dataset.beforeOverwrite = '1'; })")
     card.locator(".session-card-ask button", has_text="Overwrite").click()
-    page.locator(".notification", has_text='Copied "Second"').nth(0).wait_for(timeout=30000)
-    page.locator("#session-grid .session-card[data-session-name='Second']").wait_for(timeout=30000)
+    page.locator("#session-grid .session-card[data-session-name='Second']:not([data-before-overwrite])").wait_for(timeout=30000)
     assert page.locator("#session-grid .session-card[data-session-name='Second']").count() == 1
 
 

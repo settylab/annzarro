@@ -170,10 +170,15 @@ def test_the_direction_button_is_in_the_keyboard_order_of_the_row(page, served):
     _switch_on(page)
     _selected_view(page)
     page.focus(f"{S} .gsig-row[aria-rowindex='1'] input")
+    # the row's keyboard order is tick, the gene's name (a button: it focuses the gene), then the direction button
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate("() => document.activeElement.classList.contains('gsig-name')")
     page.keyboard.press("ArrowRight")
     assert page.evaluate("() => document.activeElement.classList.contains('gsig-dir')")
     page.keyboard.press("Enter")
     _until_sides(page, FIRST[1:], ["GENE0001"])
+    page.keyboard.press("ArrowLeft")
+    assert page.evaluate("() => document.activeElement.classList.contains('gsig-name')")
     page.keyboard.press("ArrowLeft")
     assert page.evaluate("() => document.activeElement.type === 'checkbox'")
 
