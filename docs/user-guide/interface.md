@@ -30,7 +30,10 @@ The header and the dataset bar under it. Numbers match the list below.
    included), serves the change from then on, to every user; the panels then read the dataset
    again, past this browser's copies, each plot keeping its zoom and 3D camera. On your own machine,
    and for admins of a hosted server, it also clears the server's cache for that dataset. Use it
-   after the store on disk changed. A site's administrator may hide this button.
+   after the store on disk changed. A site's administrator may limit the button to administrators
+   or turn it off for everyone (`dataset.refresh` set to `admins` or `off`, or the server started with
+   `--no-dataset-refresh`; {ref}`admin-dataset-refresh`, {doc}`../reference/configuration`). With `off`
+   the button is hidden and a request for a refresh is refused, not only hidden.
    A store with too many files to check within the server's 3 s budget cannot be fully checked: the
    app then says so ("Refresh may not show every change"), because a write that only overwrote
    data chunks may not show for a user other than an admin. An admin's Refresh dataset (or a server
@@ -40,7 +43,7 @@ The header and the dataset bar under it. Numbers match the list below.
 4. **Focused Gene** is the gene every gene-dependent panel follows ({doc}`focus-and-lock`).
 5. **Previous cell / Next cell** step through the cells you focused.
 6. **Focused Cell** is the cell every cell-dependent panel follows.
-7. **Save Panel Set** stores the current panels on the server ({doc}`panel-sets`).
+7. **Save Panel Set** stores the current panels, on the server, in the dataset or as a file, as you choose under **Save to** ({doc}`panel-sets`).
 8. **Load Panel Set** opens the list of stored panel sets.
 9. **Share Link** copies a URL that reopens this dataset, layout and focus ({doc}`share-links`).
 

@@ -523,6 +523,10 @@ not want every user to be able to do that.
 - Without login there is no admin page: set `server.dataset_refresh` in the configuration file, or start with
   `--no-dataset-refresh`. The desktop app reads it from its configuration file only, and it cannot change while the
   app runs.
+- A refresh is rate limited per dataset: once per `server.refresh_min_interval_s` (10 s). For a user who is not an
+  admin on a shared server, a dataset of more than `limits.refresh_large_cells` (10,000,000 cells) is refreshed at most once
+  per `limits.refresh_min_interval_large_s` (60 s); a refresh inside the interval is scheduled for its end, not refused
+  ({doc}`resource-limits`). An admin keeps the 10 s.
 - The refusal's reason is `refresh_off` or `refresh_admins_only`. The cache reset (`POST /cache/reset`) is not
   affected: it stays admin-only on a hosted server.
 

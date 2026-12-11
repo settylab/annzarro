@@ -111,7 +111,9 @@ sudo -u annzarro env ANNZARRO_HOME=/var/lib/annzarro ANNZARRO_CONFIG=/etc/annzar
 
 `annzarro serve` prints what it will run (URL, workers and threads, whether login is on, the
 configuration file) and then becomes gunicorn. Host, port, workers and threads come from the
-configuration; `--host`, `--port`, `--workers` and `--threads` override them, `--config FILE`
+configuration; `--host`, `--port`, `--workers` and `--threads` override them,
+`--no-dataset-refresh` turns the **Refresh dataset** button off for this run
+({ref}`admin-dataset-refresh`), `--config FILE`
 names the site file (default `$ANNZARRO_CONFIG`) and everything after `--` goes to gunicorn
 ({doc}`../reference/cli`). It is the hosted mode: login is on unless the configuration says
 `auth.enabled: false`.
@@ -437,14 +439,18 @@ legacy links need them as well, or people must re-share with the current **Share
 (lab-server-updating)=
 ## Updating datasets
 
-**Refresh dataset** (the button right of the Dataset menu) asks the server to check the store
+**Refresh dataset** (the icon beside the dataset button in the header) asks the server to check the store
 against the disk and always makes every worker read the dataset again, whether or not its files
 look changed (a chunk overwritten in place changes nothing a check can see). Each plot keeps its zoom. For an admin
 it also clears the server's cache for the dataset. Use it after adding or rewriting elements of
-a store; {doc}`analyst-workflow` walks through one round. After replacing a whole store (a new
+a store; {doc}`analyst-workflow` walks through one round. By default every user who may read the dataset
+has the button; `dataset.refresh` limits it to admins or turns it off for everyone
+({ref}`admin-dataset-refresh`), and a non-admin's refreshes are rate limited
+({ref}`analyst-limits`: once per 10 seconds per dataset, once per 60 seconds above 10,000,000 cells). After replacing a whole store (a new
 directory behind the same link), restart the service (`sudo systemctl restart annzarro`) to be
 sure no worker keeps the old one open. Adding a new dataset (a new link in the data directory)
-needs no restart; it appears after the dataset bar's refresh button is clicked.
+needs no restart; it appears after **Refresh** in the dataset browser is clicked (not the header's
+**Refresh dataset**, which reads one dataset again).
 
 (lab-server-logs)=
 ## Logs

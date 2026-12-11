@@ -182,7 +182,7 @@ them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, 
   written to after that, the panel says "'X' is still being written to." and offers **Retry**. The other statistics draw
   meanwhile. A z-score is never made against statistics that disagree with the cells they were read from.
 - **Where it lives.** In the server's cache folder (`<state dir>/cache/moments/`, or `server.cache_dir`), never inside a
-  dataset: AnnZarro does not write to a dataset. A file is at most `limits.moments_cache_mb` (64 MB; 52 bytes a gene for
+  dataset: AnnZarro does not write to a dataset (except a panel set you save in it, {ref}`in-dataset-panel-sets`). A file is at most `limits.moments_cache_mb` (64 MB; 52 bytes a gene for
   each chunk group, so a layer of 30,000 genes is summed in at most 40 chunk groups), all files together at most
   `limits.moments_cache_total_mb` (1 GB, least recently used first). A layer with more genes than one file can hold is
   refused with the reason.

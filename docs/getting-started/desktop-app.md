@@ -103,7 +103,9 @@ The **File** menu opens datasets from anywhere on your computer:
   items: **Open .h5ad File...** (`Ctrl+Shift+O`) and **Open .zarr Folder...**.
 - **Open Recent** lists the last ten datasets you opened from this computer; **Clear Menu** empties
   it. A dataset that has been moved or deleted is dropped from the list when you choose it.
-- **Refresh Dataset** reads the open dataset again, as the refresh button beside the dataset box does.
+- **Refresh Dataset** reads the open dataset again, as the refresh button beside the dataset box does. It is left
+  out of the menu, and the button is hidden, when `server.dataset_refresh` is `off` in your configuration file
+  ({ref}`admin-dataset-refresh`).
 
 You can also:
 
@@ -116,6 +118,19 @@ You can also:
   because a file manager has no type for a folder.
 - Start the app from a terminal with a path: `AnnZarro /data/sample.zarr`. If AnnZarro is already
   running, that window opens the dataset.
+
+(desktop-stale-flag)=
+### A file marked "open for writing"
+
+A program that was writing an `.h5ad` file and crashed can leave a mark in the file's header that makes HDF5
+refuse to open it. The app then says so in a notice, and when no program has the file open the notice has a
+**Clear stale flag…** button. It asks once ("Clear the "open for writing" mark?"): it names the two risks (a
+program may still be writing the file where this computer cannot see it, for example on a network drive another
+computer uses, and content the crashed program did not finish is still missing) and offers **Clear the mark** or
+**Cancel**. After **Clear the mark** the dataset opens again, and the notice that follows has **Undo**, which puts
+the old mark back. If a program has the file open, or the storage cannot show whether one does, the notice says so
+and has no button. Outside the app, `annzarro store repair --clear-write-flag FILE` does the same
+({ref}`cli-store-repair`, {ref}`in-dataset-panel-sets`).
 
 On macOS, the window's title bar shows the open dataset's file as a proxy icon (drag it into
 another app, or Cmd-click the title for its folders). Datasets opened from the File menu, by drop or
@@ -167,7 +182,7 @@ does not update.
 | Datasets (read-only, except panel sets saved in a dataset, if enabled) | `~/annzarro-data` (copy or symlink stores here) |
 | App log, including the server's output (`server:` lines) | macOS `~/Library/Logs/AnnZarro/main.log`, Windows `%APPDATA%\AnnZarro\logs\main.log`, Linux `~/.config/AnnZarro/logs/main.log` |
 | State: saved panel sets (`panel-sets/`), server log, PID file, caches | the `state` folder of the app's profile: macOS `~/Library/Application Support/AnnZarro/state`, Windows `%APPDATA%\AnnZarro\state`, Linux `~/.config/AnnZarro/state` |
-| Optional settings | `~/.config/annzarro/config.yaml`, read as by `annzarro start` ({doc}`../reference/configuration`); host, port, data directory and login are fixed by the app |
+| Optional settings | `~/.config/annzarro/config.yaml`, read as by `annzarro start` ({doc}`../reference/configuration`); host, port, data directory and login are fixed by the app. `server.dataset_refresh: off` hides **Refresh Dataset** |
 
 **Panel sets from an earlier version.** Versions before 0.7.2 saved panel sets in
 `~/annzarro-data/sessions`. If that folder holds panel sets, the app keeps using it, and once per
