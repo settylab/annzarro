@@ -38,10 +38,10 @@ The image also carries the labels `title`, `description`, `source`, `url`, `docu
 | `/state` | everything the server writes: the users file and login key (`/state/auth`), the admin settings, saved panel sets (`/state/panel-sets`) and logs (`/state/logs`). A volume that survives restarts |
 | `/etc/annzarro/container.yaml` | the configuration the image starts with (`ANNZARRO_CONFIG`); mount your own file over it, or change single values with `ANNZARRO_<SECTION>_<KEY>` variables |
 
-The server listens on `0.0.0.0:8000` inside the container. The datasets under `/data` show up in the
-dataset browser as the folder `data`, and nothing else does: the image sets `server.arbitrary_paths: none`, so
-administrators too open only what is under `/data` and never browse the container's own files, `/state` with the
-users file and login key among them (`ANNZARRO_SERVER_ARBITRARY_PATHS=admins` gives admins any path again;
+The server listens on `0.0.0.0:8000` inside the container. The dataset browser opens on `/data`, and
+nothing outside it can be listed or opened: the image sets `server.arbitrary_paths: none`, so administrators too
+are refused any other path (`/` included) and never browse the container's own files, `/state` with the users
+file and login key among them (`ANNZARRO_SERVER_ARBITRARY_PATHS=admins` gives admins any path again;
 {doc}`authentication`). The container runs as uid and gid 10001; a bind-mounted
 `/state` must be writable for that account (`chown -R 10001:10001 state`). A named volume needs
 nothing.
