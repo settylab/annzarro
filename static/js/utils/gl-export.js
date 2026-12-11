@@ -88,16 +88,21 @@ export const SCREEN_RESOLUTION_NOTICE = 'Copied at screen resolution: 2x was too
 
 /**
  * The plan of a copy: the options of its image with the ratio of its WebGL canvases, the memory check, and whether it falls back to the image AS SHOWN.
- * Copy at size on screen (Ctrl/Cmd+C) does, when its Scale x the screen's ratio is refused: it reuses what is drawn, which needs no second canvas and no
- * second set of point buffers (utils/plot-export.js snapshotImage reads the canvases that are there), and says so. Every other image is refused cleanly.
+ * Copy at size on screen (Ctrl/Cmd+C) does, when its Scale x the screen's ratio is refused: a 2D plot is made of what is drawn, which needs no second canvas
+ * and no second set of point buffers (utils/plot-export.js snapshotImage reads the canvases that are there); a 3D scene, which cannot be read as shown, is drawn
+ * again at Scale 1 on a canvas of the screen's density (a quarter of the pixels at 2x, with a check of its own). Either says so (`notice`); it is refused
+ * cleanly only when even that does not fit. Every other image is refused cleanly at once.
  * @param {HTMLElement} gd
  * @param {{width: number, height: number, scale: number}} opts - exportOptions(settings)
  * @param {{onScreen?: boolean}} [how]
- * @returns {{gl: Object, check: ?Object, shown: boolean}} check is null when the copy is made AS SHOWN
+ * @returns {{gl: Object, check: ?Object, shown: boolean, notice: boolean}} check is null when the copy is made AS SHOWN; notice: it is not at the size asked for
  */
 export function copyPlan(gd, opts, how = {}) {
     const gl = { ...opts, glRatio: glRatioFor(opts, { onScreen: how.onScreen, dpr: globalThis.devicePixelRatio }) };
     const check = exportCheckGl(gd, gl);
-    const shown = check.verdict === 'block' && !!how.onScreen && canSnapshot(gd);
-    return { gl, check: shown ? null : check, shown };
+    if (check.verdict !== 'block' || !how.onScreen) return { gl, check, shown: false, notice: false };
+    if (canSnapshot(gd)) return { gl, check: null, shown: true, notice: true };
+    const less = { ...opts, scale: 1, glRatio: glRatioFor({ scale: 1 }, { onScreen: true, dpr: globalThis.devicePixelRatio }) };
+    const again = exportCheckGl(gd, less);
+    return again.verdict === 'block' ? { gl, check, shown: false, notice: false } : { gl: less, check: again, shown: false, notice: true };
 }
