@@ -410,6 +410,50 @@ def test_a_part_step_during_a_dataset_load_does_not_close_the_panels(two_dataset
             s.close()
 
 
+GATE = """() => {
+  const before = window.fetch.bind(window);
+  window.__gate = { on: true, held: [] };
+  window.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (!window.__gate.on || !/\\/api\\/v1\\/data\\/subset(?!\\/locate)/.test(url)) return before(input, init);
+    return new Promise((resolve, reject) => {
+      const signal = init && init.signal;
+      const rec = { url, send: () => before(input, init).then(resolve, reject) };
+      window.__gate.held.push(rec);
+      if (signal) signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+    });
+  };
+}"""
+
+
+def test_a_part_step_overtaken_by_the_refresh_load_is_asked_again(two_datasets):
+    """The order of the race, set by hand: the step's /data/subset and the refresh load's /data/subset are both
+    held, so the load has started (and taken the subset the page had: part 1) while the step is still reading;
+    then both are let go. The step must be the one shown: the box, the cells and the subset say part 2."""
+    base, dataset = two_datasets
+    with sync_api.sync_playwright() as pw:
+        s = _Page(pw, base, dataset)
+        try:
+            sig = s.x_signature()
+            s.page.evaluate(GATE)
+            s.page.click("#subset-part-next")
+            s.page.wait_for_function("() => window.__gate.held.length === 1", timeout=30_000)
+            s.page.click("#refresh-dataset")
+            s.page.wait_for_function("() => window.__gate.held.length === 2", timeout=30_000)
+            # the step's read is answered first, the load's after it: the load began last but took the old subset
+            s.page.evaluate("""async () => { const g = window.__gate; g.on = false;
+                await g.held[0].send(); await new Promise(r => setTimeout(r, 0)); g.held[1].send(); }""")
+            s.page.wait_for_function(
+                "() => document.querySelector('#subset-parts').getAttribute('aria-busy') === 'false'"
+                " && !document.querySelector('.subset-loading-pill') && !document.querySelector('.loading-overlay')"
+                " && document.querySelector('#subset-button').getAttribute('aria-busy') === 'false'", timeout=60_000)
+            assert s.page.input_value("#subset-part-input") == "2", "the box went back to part 1"
+            assert json.loads(s.subset_key()).get("part") == 1, s.subset_key()
+            assert s.x_signature() != sig, "the plot shows part 1 while the box says part 2"
+        finally:
+            s.close()
+
+
 # -- the dataset button ---------------------------------------------------------
 
 def test_the_dataset_button_shows_the_dataset_that_is_loading_and_survives_refreshing_twice(two_datasets):

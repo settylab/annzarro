@@ -1791,12 +1791,21 @@ const App = (function() {
             // A dataset still loading: its cells are not settled, and closing
             // its panels to reopen them (what this used to do) loses the view.
             // Wait for it, then swap the cells of the dataset that was opened.
-            while (_isLoadingDataset && _datasetLoadDone) await _datasetLoadDone;
-            if (DataManager.getCurrentDataset() !== datasetPath) return;   // another dataset took over
-            if (request <= _subsetCancelledSeq) return;                   // Cancel, while this waited
-            if (request !== _subsetRequestSeq) return;                    // a later request asked meanwhile and is the one to show
-            if (!(await _swapSubset(spec))) {
-                return;     // a later request took over
+            for (let attempt = 0; ; attempt++) {
+                while (_isLoadingDataset && _datasetLoadDone) await _datasetLoadDone;
+                if (DataManager.getCurrentDataset() !== datasetPath) return;   // another dataset took over
+                if (request <= _subsetCancelledSeq) return;                   // Cancel, while this waited
+                if (request !== _subsetRequestSeq) return;                    // a later request asked meanwhile and is the one to show
+                try {
+                    if (!(await _swapSubset(spec))) return;     // a later request took over
+                    break;
+                } catch (error) {
+                    // A load of this dataset (Refresh) took over while the cells were read: it kept the subset it began with, and the
+                    // server may have answered this read "superseded". Neither Cancel nor a later request ended this one, so ask again
+                    // once the load is done: the step wins, and the box, the header and the cells agree. (Twice at most.)
+                    const overtaken = error && error.name === 'AbortError' && request > _subsetCancelledSeq && request === _subsetRequestSeq;
+                    if (!overtaken || attempt >= 2) throw error;
+                }
             }
             // a size chosen by hand is the one the next datasets open on (a part step is not)
             if (!step) {

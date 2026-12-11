@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **A part step made while Refresh dataset is loading is no longer lost.** Stepping to another part of a subset just as the refreshed dataset began to load could leave the box, the header and the plot on the old part: the refresh kept the cells it had started with. The step is now asked again once the refresh is done and wins.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
