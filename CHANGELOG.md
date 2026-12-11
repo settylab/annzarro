@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **Choose levels keeps its list while the plot recomputes.** Unticking a group in the Cell-Gene Plot's **Choose levels ▾** made every level disappear until the plot had been redrawn, which could take a while for a box or violin made by the server. The list now stays as it was, with your ticks, and you can keep ticking and unticking; the plot draws your latest choice.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
