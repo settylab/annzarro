@@ -47,7 +47,7 @@ def _start(tmp_path_factory, *, sets=True, config=None, server_sets=("alpha", "b
         make_store("v2", data, {"Overview": sample_set("Overview"), "Second": sample_set("Second")} if sets else {},
                    default="Overview" if sets else None, name="atlas")
     root, proc, data = start_server(tmp_path_factory, extra_args=("--allow-dataset-writes",), config=config, prepare=prepare)
-    home = data.parent / data.name.replace("data", "home")
+    home = data.parent / "home"
     store = str(data / "atlas.zarr")
     for name in server_sets:
         _server_set(home, store, name)

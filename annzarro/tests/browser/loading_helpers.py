@@ -29,8 +29,13 @@ def free_port():
 
 
 def start_server(tmp_path_factory, extra_args=(), config=None, prepare=None):
-    home = tmp_path_factory.mktemp("home")
-    data = tmp_path_factory.mktemp("data")
+    # one folder holds both, so a caller finds the home as data.parent / "home" (mktemp counts per name, so
+    # "home3" and "data3" are not a pair once any other test has asked for a "home" alone)
+    base = tmp_path_factory.mktemp("server")
+    home = base / "home"
+    data = base / "data"
+    home.mkdir()
+    data.mkdir()
     shutil.copytree(FIXTURE, data / "fixture_small.zarr")
     shutil.copytree(FIXTURE, data / "other_small.zarr")
     if prepare:
