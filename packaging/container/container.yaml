@@ -6,6 +6,7 @@ server:
   port: 8000
   data_dir: /data            # the datasets, mounted read-only; AnnZarro is read-only (except panel sets saved in a dataset, if enabled)
   state_dir: /state          # panel sets (/state/panel-sets), users, admin settings, caches
+  arbitrary_paths: none      # admins too open only what is under /data: the image's own files (/state with the login key) stay out of the dataset browser
   log_file: /state/logs/annzarro_server.log
 auth:
   user_file: /state/auth/users.json   # the login key and the admin state are kept beside it
