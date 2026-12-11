@@ -77,7 +77,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   and a licence for every dataset you show. Set `site.imprint`, `site.privacy` and
   `site.accessibility` so the links appear on every page, and read {doc}`public-site` first.
 - **Proxy keeps connections and speaks HTTP/2.** nginx has `upstream { server 127.0.0.1:8000;
-  keepalive 32; keepalive_timeout 4s; }` (4 s: shorter than gunicorn's 5 s idle close),
+  keepalive 128; keepalive_timeout 4s; }` (4 s: shorter than gunicorn's 5 s idle close),
   `proxy_http_version 1.1;` and `proxy_set_header Connection "";`, and the `listen` line has HTTP/2
   (`http2 on;`, or `listen 443 ssl http2;` before nginx 1.25.1). `curl -sI --http2 https://<host>/login`
   starts with `HTTP/2 200`. Without the first, every request opens a new connection to gunicorn

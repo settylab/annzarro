@@ -12,8 +12,8 @@ This page walks through one round. It needs:
   its service account should only read the store ({ref}`lab-server-data-dir`). You write
   with your login on the server, in the store the data directory links to.
 - **An AnnZarro admin account** (`annzarro user add --username alice --admin`,
-  {doc}`authentication`), for the cache clear in step 3. Everyone else can still refresh; see
-  {ref}`analyst-limits`.
+  {doc}`authentication`), for the cache clear in step 3. With the default setting everyone else can still refresh
+  (`dataset.refresh`, below); see {ref}`analyst-limits`.
 
 ## 1. Compute a field
 

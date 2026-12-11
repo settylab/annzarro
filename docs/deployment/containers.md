@@ -38,6 +38,9 @@ The image also carries the labels `title`, `description`, `source`, `url`, `docu
 | `/state` | everything the server writes: the users file and login key (`/state/auth`), the admin settings, saved panel sets (`/state/panel-sets`) and logs (`/state/logs`). A volume that survives restarts |
 | `/etc/annzarro/container.yaml` | the configuration the image starts with (`ANNZARRO_CONFIG`); mount your own file over it, or change single values with `ANNZARRO_<SECTION>_<KEY>` variables |
 
+Adding data directories on the admin page is off in the image, because `server.admin_data_roots` is not set
+(`packaging/container/container.yaml`); set it in your own configuration file to turn it on ({doc}`admin`).
+
 The server listens on `0.0.0.0:8000` inside the container. The dataset browser opens on `/data`, and
 nothing outside it can be listed or opened: the image sets `server.arbitrary_paths: none`, so administrators too
 are refused any other path (`/` included) and never browse the container's own files, `/state` with the users
@@ -77,7 +80,7 @@ Keep `data_dir: /data` and `state_dir: /state` in that file, as in
 `packaging/container/container.yaml`. `/data` is only read; users, grants and panel sets
 (`/state/panel-sets`) survive `docker restart` and `docker rm` as long as `/state` does.
 
-A `/state` volume from before 0.7.2 keeps working as it did: the container finds the old layout
+Upgrading an old volume: a `/state` volume from before 0.7.2 keeps working as it did: the container finds the old layout
 (panel sets in `/state/data/sessions`, or the `data` link in `/state/data`) and goes on serving
 `/state/data`, so dataset paths and panel sets do not change. It says so at start-up and
 `annzarro paths` marks the panel sets as a legacy location. Nothing is moved or deleted. To move to
@@ -106,6 +109,9 @@ ports (the redirect assumes the standard ones). The state lives in the named vol
 `annzarro-state`; `docker compose down` keeps it and `docker compose down -v` deletes it. The
 Compose file sets `ANNZARRO_SERVER_PROXY_COUNT=1`, so the login cookie is marked `Secure` and failed
 logins are counted per client address; see {doc}`authentication`.
+
+The nginx configuration of this example is a minimal TLS terminator. It has no `upstream` with `keepalive` and no
+HTTP/2, which the checklist asks for ({doc}`hosting-checklist`); add them as in {doc}`lab-server` for a busy site.
 
 ## Apptainer on a cluster
 
