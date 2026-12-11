@@ -35,11 +35,12 @@ function cellNameOf(row) {
 }
 
 /**
- * @param {{config: function(): Object, dom: function(): {plot: HTMLElement}, axisId: function(): string, plan: function(): Object}} host - the panel's
- *   current configuration, its DOM, its cell axis's source id and the plan it draws
+ * @param {{config: function(): Object, dom: function(): {plot: HTMLElement}, axisId: function(): string, plan: function(): Object,
+ *   zoom: function(Object, string): Object}} host - the panel's current configuration, its DOM, its cell axis's source id, the plan it
+ *   draws and the layout with the saved zoom (for an image export's figure)
  */
 // export-unused-ok: the panel (panels/cell-gene.js) is its one caller
-export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
+export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom }) {
     let _boxPlan = null;
     /** What a plot over cells asks the server for: the plan's sections, one feature per gene on the Value layer. Made once per plan. */
     function boxPlan() {
@@ -78,6 +79,11 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan }) {
         const th = resolveStyle(config(), TYPE);
         const figure = applyPlotStyle(buildFigure(view, styleTheme(th, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), th, TYPE);
         figure.zoomKey = `box:${planeKey(!!config().swap, items.map((i) => i.label), items.map((i) => [i.label, i.section ? i.section.index : 0, 0]))}`;
+        // the same figure drawn for another size, with the zoom: what an image export is (utils/plot-export.js), not the tile's drawing
+        figure.again = (px) => {
+            const f = applyPlotStyle(buildFigure({ ...view, pixels: px }, styleTheme(th, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), th, TYPE);
+            return { data: f.data, layout: zoom ? zoom(f.layout, figure.zoomKey) : f.layout };
+        };
         // `valueRange` of the view is the axis's own Min and Max; the model's is the range drawn
         const model = { ...view, rows, groups: [], boxView: { arrangement, positions: view.positions, items },
             color: { values: Float64Array.from(Number.isFinite(lo) ? [lo, hi] : []) }, valueRange: Number.isFinite(lo) ? [lo, hi] : null, valueLowest: Number.isFinite(lo) ? lo : null };

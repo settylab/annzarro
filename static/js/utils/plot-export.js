@@ -31,7 +31,7 @@ import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { shiftLegendTitles } from './legend-options.js';
 import { settleExportFigure } from './export-figure.js';
-import { opaquePaper, transparentLayout, stripBackgroundRects, hasScene, TRANSPARENT_3D } from './export-background.js';
+import { opaquePaper, transparentLayout, stripBackgroundRects, orderRootAttributes, hasScene, TRANSPARENT_3D } from './export-background.js';
 import { currentTheme } from './theme.js';
 import { PLOT_PALETTES } from './plot-theme.js';
 
@@ -110,7 +110,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // in gd.layout yet (scene-camera.js)
         syncSceneCamera(gd);
         // the first draw of the panel's saved view (gd.__azExportFigure), else the live graph's data and layout as they are
-        const figure = typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure({ width, height }) : { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
+        const figure = (typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure({ width, height }) : null) || { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
         const data = figure.data;
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
         const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
@@ -140,7 +140,7 @@ export async function finishFigure(graph, { format = 'png', scale = 1 } = {}) {
     await S.getRedrawFunc(graph)();
     await new Promise(resolve => setTimeout(resolve, S.getDelay(graph._fullLayout)));
     shiftLegendTitles(graph);
-    let svg = S.toSVG(graph, format, scale);
+    let svg = orderRootAttributes(S.toSVG(graph, format, scale));      // the same figure is the same file whatever order Plotly wrote the root's attributes in
     let height = graph._fullLayout.height;
     // a legend taller than the plot is whole in the image, which grows to hold it
     const grown = wholeLegend(svg, graph._fullLayout);
