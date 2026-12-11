@@ -31,6 +31,7 @@ from annzarro import __version__, export  # noqa: E402
 from annzarro.core import dataset_panel_sets as ps  # noqa: E402
 from annzarro.export import read_recipe  # noqa: E402
 from annzarro.headless.errors import ExportTimeout  # noqa: E402
+from annzarro.tests import zarr_compat  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -204,7 +205,7 @@ def test_an_svg_holds_its_webgl_layer_at_the_scale_chosen(work, first_run):
     assert 'width="700"' in svg[:400]
 
 
-@pytest.mark.parametrize("kind", ["v2", "v3", "h5ad"])
+@pytest.mark.parametrize("kind", ["v2", pytest.param("v3", marks=pytest.mark.skipif(not zarr_compat.ZARR_V3, reason="needs zarr >= 3: zarr 2 cannot write zarr format 3")), "h5ad"])
 def test_a_set_saved_in_the_dataset_is_found_by_name_and_as_the_default(kind, tmp_path):
     from annzarro.tests.core.panel_sets_store import store_copy
     store = store_copy(kind, tmp_path, "bm")

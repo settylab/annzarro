@@ -105,6 +105,15 @@ def test_an_export_taken_in_the_preview_holds_every_point_and_equals_the_one_aft
     page.evaluate("() => window.__restoreSvg()")
 
 
+def test_a_3d_plot_that_never_draws_in_full_is_refused_not_exported_as_a_preview(page, server3d):
+    _start_3d_turning(page, server3d)
+    # the scene is held in its preview: asking it for the full frame does nothing; the wait is cut short for the test
+    page.evaluate("(g) => { window.__azDrawnInFullMs = 400; document.querySelector(g).__azLod.settle = () => {}; }", large3d.GD)
+    got = page.evaluate(EXPORT, [large3d.PID, {"formats": ["png"]}])
+    assert "png" not in got and "did not finish drawing in full" in got.get("refused", ""), got
+    assert page.evaluate(STATE, large3d.GD) == "preview", "the plot was held in its preview throughout"
+
+
 def test_a_view_of_part_of_the_cells_exports_as_designed_with_its_coverage_notice(page, server):
     root, store = server
     url = _link(root, store)

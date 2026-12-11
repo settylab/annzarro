@@ -56,6 +56,22 @@ PIXELS = """async ([i, upTo]) => {
 }"""
 
 
+# what a failing 1x/2x comparison of the 3D copy needs to show where the two screens differ: the live scene and the copy's figure and image
+SCENE_FACTS = """async ([s, fig]) => {
+  const gd = document.querySelector(s), fl = gd._fullLayout, sc = fl.scene, scene = sc && sc._scene;
+  const bmp = await createImageBitmap(window.__clips[0]);
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d');
+  g.drawImage(bmp, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data;
+  const bg = [d[0], d[1], d[2], d[3]]; let off = 0;
+  for (let k = 0; k < d.length; k += 4) if (d[k] !== bg[0] || d[k + 1] !== bg[1] || d[k + 2] !== bg[2] || d[k + 3] !== bg[3]) off++;
+  const cam = scene && scene.getCamera ? scene.getCamera() : null;
+  return { camera: cam && { eye: cam.eye, center: cam.center, up: cam.up },
+    glCanvas: scene && scene.canvas ? [scene.canvas.width, scene.canvas.height] : null, liveGlCanvases: [...gd.querySelectorAll('canvas')].map((x) => [x.width, x.height]),
+    ratioPassedIn: fig.ratio, sceneRatio: scene ? scene.pixelRatio : null, domain: sc && sc.domain, aspectratio: sc && sc.aspectratio,
+    lod: gd.dataset.azLod, nonBackgroundPixels: off, image: [bmp.width, bmp.height], devicePixelRatio: window.devicePixelRatio };
+}"""
+
+
 def _open(page, server, three_d=False, **fields):
     cfgs = po._cfgs(extra_a={"exportWidth": 640, "exportHeight": 480, **({"z": TOTAL} if three_d else {}), **fields})
     page.goto(po._link(server, cfgs))
@@ -103,7 +119,7 @@ def large_server(tmp_path_factory):
 
 @pytest.mark.parametrize("three_d, large", [(False, False), (True, False), (False, True)], ids=["2d", "3d", "large-plot-mode"])
 def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, server, large_server, three_d, large):
-    out = {}
+    out, facts = {}, {}
     for dpr in (1, 2):
         ctx, page = _context(browser, dpr)
         try:
@@ -119,11 +135,13 @@ def test_copy_at_export_size_is_the_same_image_on_a_1x_and_a_2x_screen(browser, 
             else:
                 assert fig["canvases"][0] == 2 * 640, fig
             out[dpr] = _shot(page)
+            if three_d:
+                facts[dpr] = page.evaluate(SCENE_FACTS, [PLOT, fig])
             assert not page.errors, page.errors
         finally:
             ctx.close()
     assert (out[1]["w"], out[1]["h"]) == (1280, 960)
-    assert out[1] == out[2], "the same pixels whatever the screen"
+    assert out[1] == out[2], f"the same pixels whatever the screen; scene facts per screen: {facts}"
 
 
 @pytest.mark.parametrize("dpr", [1, 2], ids=["1x", "2x"])
