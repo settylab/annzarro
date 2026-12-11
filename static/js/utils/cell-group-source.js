@@ -31,6 +31,7 @@
 import { hw } from './host-words.js';
 import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
+import { needsFromRefusal } from './factor-limit.js';
 import { describeSource, paintProgress, sentenceOf, coverageKindOf, sizeRefusalText } from './source-notices.js';
 import { actions, chooseLevelsAction } from './source-actions.js';
 import { createHostBinding, isHover, isVisible, panelIdOf, PENDING } from './host-binding.js';
@@ -84,10 +85,7 @@ const PanelManager = {
 const isGrouping = (panel) => !!panel && typeof panel.getType === 'function' && panel.getType() === GROUPING_PANEL;
 
 /** The grouping panel with this id, or null. */
-function groupingPanel(id) {
-    const panel = id ? PanelManager.getPanel(id) : null;
-    return isGrouping(panel) ? panel : null;
-}
+function groupingPanel(id) { const panel = id ? PanelManager.getPanel(id) : null; return isGrouping(panel) ? panel : null; }
 
 /** Every grouping, open or closed, in the order they were made: [{id, title, open}]. */
 function groupingList() {
@@ -313,7 +311,7 @@ const VOCAB = Object.freeze({
                 return f.out('refused', 'warning', f.tagOf('refused', `${f.Result} not loaded`), `${f.t} was not loaded.`,
                     `${snap.refused.why}${f.none}`, [f.choose]);
             }
-            const said = sizeRefusalText(snap.refused);
+            const said = snap.message === 'needs levels' ? null : sizeRefusalText(snap.refused);      // a factor that waits for levels has the one sentence (3d)
             if (!said) return undefined;
             return f.out('refused', 'warning', f.tagOf('refused', `${f.Result} refused`), `${f.t} ${said}, so it was not computed.`, '', [f.open, f.choose]);
         }
@@ -331,10 +329,11 @@ function describeGrouping(snap, ctx = {}) {
 }
 
 /** A refused snapshot with the route's figures (the group store keeps them in the header), for its sentence. */
-function withFigures(snap) {
-    if (!snap || snap.state !== 'refused' || !snap.key || snap.refused) return snap;
-    const header = groupSources().store.snapshot(snap.key).header;
-    return header && header.refused ? { ...snap, refused: header.refused } : snap;
+function withFigures(snap, id = null) {
+    if (!snap || snap.state !== 'refused' || !snap.key) return snap;
+    const header = snap.refused ? null : groupSources().store.snapshot(snap.key).header;
+    const out = header && header.refused ? { ...snap, refused: header.refused } : snap;
+    return id && out.refused && groupingPanel(id) ? needsFromRefusal(out, groupingPanel(id).getRecipe()) : out;      // before the grouping learned of it: the gate that waits for levels (3d)
 }
 
 /** A setting's role as a notice says it. */
@@ -466,7 +465,7 @@ function binding() {
                 return { groupId: id, handle, consumer };
             },
             matches: (rec, setting) => rec.groupId === setting.key,
-            describe: (snap, ctx) => describeGrouping(withFigures(snap), ctx),
+            describe: (snap, ctx) => describeGrouping(withFigures(snap, ctx.record && ctx.record.groupId), ctx),
             stillUsed,
             // drawn again when the grouping was renamed (its legend and axis titles name it), or when what the strip
             // said of a grouping with no value changed (a factor added to an empty grouping: computing now)
@@ -547,7 +546,7 @@ function loadGroupSeries(setting, { host, role, expected, unit = 'cells', large 
     if (!large || rec.drawnKey !== undefined) rec.drawnKey = null;
     rec.drawnKind = coverageKindOf(snap);
     const ctx = { role: roleWord(role), sharers: rec.handle.sharers() };
-    const notice = describeGrouping(withFigures(snap), ctx) || describeGrouping({ ...snap, state: 'estimating' }, ctx);
+    const notice = describeGrouping(withFigures(snap, rec.groupId), ctx) || describeGrouping({ ...snap, state: 'estimating' }, ctx);
     // a caller that waits for the groups says nothing yet (rec.quiet): no notice and no tag until it is known to last
     if (!(quiet && PENDING.includes(snap.state))) binding().paint(host);
     throw unavailable(notice, missingCoverage(notice, setting, unit, expected, coverageKindOf(snap)), snap.state);
@@ -668,7 +667,6 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 }
 
 // ---------------------------------------------------------------------------------------------- the Hover picker
-
 
 /**
  * The picker's entries for groupings: one per grouping, then any value in `kept` whose grouping is gone (kept and
