@@ -272,3 +272,42 @@ def test_nothing_under_core_imports_the_key():
     core = pathlib.Path(refresh_policy.__file__).parents[1] / "core"
     offenders = [str(p) for p in core.rglob("*.py") if re.search(r"refresh_policy", p.read_text(encoding="utf-8"))]
     assert offenders == []
+
+
+# An access.json that cannot be trusted fails closed, as for every key (admin/settings.py user_layer): a non-admin is
+# refused (503, and auth/me says can_refresh false and still answers); an administrator, who has no per-user layer, is not affected.
+@pytest.mark.parametrize("content", ["{not json", "", "[]", "null", '{"principals": "x"}'])
+def test_an_unreadable_access_file_fails_closed_for_refresh(tmp_path, content):
+    import os
+    from annzarro.server.admin import settings
+    app, store = login_app(tmp_path)
+    path = settings.access_path(app.config)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(content)
+    user, admin = ah.login(app, ah.USER), ah.login(app, ah.ADMIN)
+    before = freshness.generation(store)
+    reply = refresh(user, store, csrf=True)
+    # the access model refuses a non-admin's read of the dataset first (503 access_unavailable), before the key is looked at
+    assert reply.status_code == 503 and reason(reply) == "access_unavailable", content
+    assert freshness.generation(store) == before
+    assert user.get(ME).status_code == 200 and can_refresh(user) is False
+    assert refresh(admin, store, csrf=True).status_code == 200 and can_refresh(admin) is True
+
+
+def test_an_unreadable_overlay_fails_closed_for_everyone(tmp_path, monkeypatch):
+    """The engine itself raising (any stored layer) is off, not the YAML's value: auth/me answers, the route refuses."""
+    app, store = login_app(tmp_path)
+    from annzarro.server.policy import resolver
+    real = resolver.PolicyEngine.resolve_all
+
+    def broken(self, user, names=None, *a, **k):
+        if names is not None and list(names) == [refresh_policy.KEY]:
+            raise ValueError("boom")
+        return real(self, user, names, *a, **k)
+    monkeypatch.setattr(resolver.PolicyEngine, "resolve_all", broken)
+    for name in (ah.ADMIN, ah.USER):
+        client = ah.login(app, name)
+        assert client.get(ME).status_code == 200 and can_refresh(client) is False
+        reply = refresh(client, store, csrf=True)
+        assert reply.status_code == 403 and reason(reply) == "refresh_off"
