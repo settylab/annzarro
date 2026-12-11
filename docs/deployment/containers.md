@@ -34,7 +34,7 @@ The image also carries the labels `title`, `description`, `source`, `url`, `docu
 
 | Path in the container | What it holds |
 |---|---|
-| `/data` | the datasets. Mount it **read-only**; AnnZarro is read-only (except panel sets saved in a dataset, if enabled), and a read-only mount makes that key moot |
+| `/data` | the datasets. Mount it **read-only**; AnnZarro is read-only (except panel sets saved in a dataset, if enabled), and a read-only mount makes that key moot: the save is refused as read-only, nothing crashes and nothing is written |
 | `/state` | everything the server writes: the users file and login key (`/state/auth`), the admin settings, saved panel sets (`/state/panel-sets`) and logs (`/state/logs`). A volume that survives restarts |
 | `/etc/annzarro/container.yaml` | the configuration the image starts with (`ANNZARRO_CONFIG`); mount your own file over it, or change single values with `ANNZARRO_<SECTION>_<KEY>` variables |
 
@@ -78,8 +78,11 @@ A `/state` volume from before 0.7.2 keeps working as it did: the container finds
 (panel sets in `/state/data/sessions`, or the `data` link in `/state/data`) and goes on serving
 `/state/data`, so dataset paths and panel sets do not change. It says so at start-up and
 `annzarro paths` marks the panel sets as a legacy location. Nothing is moved or deleted. To move to
-the new layout, copy the sets with `docker exec annzarro annzarro panel-sets migrate`; once
+the new layout, copy the sets with `docker exec annzarro /opt/entrypoint.sh annzarro panel-sets migrate`; once
 `/state/panel-sets` holds them they are used from there, and a new volume starts with the new layout.
+Go through `/opt/entrypoint.sh` for `annzarro paths` too. The entrypoint is what recognises the old layout, and
+a bare `docker exec annzarro annzarro ...` does not see it: `paths` then shows the new locations and `migrate`
+looks in `/data/sessions` and copies nothing.
 
 ## Compose with nginx and TLS
 
@@ -108,7 +111,7 @@ logins are counted per client address; see {doc}`authentication`.
 read-only. No daemon and no root are needed to run it.
 
 ```bash
-apptainer build annzarro.sif packaging/container/annzarro.def      # needs the local Docker daemon
+apptainer build annzarro.sif packaging/container/annzarro.def      # needs the local Docker daemon, and permission to use it
 # or, on a machine that has Apptainer but not Docker, from a saved image:
 docker save annzarro:local -o annzarro.tar
 apptainer build annzarro.sif docker-archive://annzarro.tar
@@ -142,7 +145,9 @@ Notes for a shared node:
   the CPUs and memory you intend to use and set `APPTAINERENV_ANNZARRO_SERVER_WORKERS=2` (and
   `APPTAINERENV_ANNZARRO_SERVER_CACHE_MEMORY_MB`) to match.
 - **Settings.** Any `ANNZARRO_<SECTION>_<KEY>` variable given with the `APPTAINERENV_` prefix applies;
-  `APPTAINERENV_ANNZARRO_CONFIG=/state/site.yaml` selects a file of your own.
+  `APPTAINERENV_ANNZARRO_CONFIG=/state/site.yaml` selects a file of your own. The SIF sets
+  `ANNZARRO_SERVER_HOST` and `ANNZARRO_SERVER_PORT` itself, and a variable beats a file, so a `host` or
+  `port` in your file is ignored; change them with `APPTAINERENV_ANNZARRO_SERVER_HOST` and `..._PORT`.
 - **Stopping.** The server is an ordinary process of your job or terminal; end it with Ctrl-C or by
   ending the job.
 
