@@ -602,15 +602,17 @@ check that the licence is true, that you may serve the data, or that a citation 
 import anndata as ad
 
 adata = ad.read_zarr("liver.zarr")
-adata.uns["annzarro"] = {
-    "schema": "annzarro.dataset-info", "schema_version": "1.0",   # the version marker
+info = dict(adata.uns.get("annzarro", {}))       # keep what is there, such as panel sets saved in the dataset
+info.update({
+    "schema": "annzarro.dataset-info", "schema_version": "1.1",   # the version marker
     "title": "Liver atlas",
     "license": "CC-BY-4.0",                       # an SPDX identifier, or the licence in words
     "citation": "Doe J, Roe J. A liver atlas. Nature 2026.",
     "doi": "10.1234/abcd",
     "authors": ["Jane Doe", "John Roe"],
     "attribution": "Liver Consortium, 2026",
-}
+})
+adata.uns["annzarro"] = info
 adata.uns["README"] = open("README.md", encoding="utf-8").read()
 adata.write_zarr("liver.zarr")
 ```

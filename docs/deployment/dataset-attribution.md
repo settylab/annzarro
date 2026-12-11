@@ -135,9 +135,10 @@ against the code) are the specification.
 import anndata as ad
 
 adata = ad.read_h5ad("liver.h5ad")          # or ad.read_zarr("liver.zarr")
-adata.uns["annzarro"] = {
+info = dict(adata.uns.get("annzarro", {}))   # keep what is there, such as panel sets saved in the dataset
+info.update({
     "schema": "annzarro.dataset-info",           # the version marker; without it the dictionary is read as version 1
-    "schema_version": "1.0",
+    "schema_version": "1.1",
     "title": "Liver atlas",
     "description": "Single cells of the adult human liver.",
     "license": "CC-BY-4.0",
@@ -147,10 +148,15 @@ adata.uns["annzarro"] = {
     "source_url": "https://example.org/liver",
     "contact": "data@example.org",
     "attribution": "Liver Consortium, 2026",
-}
+})
+adata.uns["annzarro"] = info
 adata.uns["README"] = open("README.md", encoding="utf-8").read()
 adata.write_zarr("liver.zarr")               # or adata.write_h5ad(...)
 ```
+
+Update the dictionary that is there rather than assigning a new one: `adata.uns["annzarro"] = {...}` replaces it
+whole, and the panel sets saved in the dataset ({ref}`in-dataset-panel-sets`) are in it, so they would be gone.
+`annzarro store annotate` writes field by field and keeps them.
 
 ### With the command line
 
