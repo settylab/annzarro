@@ -61,6 +61,7 @@ import numpy as np
 
 from .name_index import _signature as _store_signature
 from . import categories as category_rules
+from annzarro.utils.host_words import hw, webonly
 
 #: Limits: a spec rides in the query string of every cell-axis request, and
 #: gunicorn refuses a request line over 4094 bytes.
@@ -1307,8 +1308,8 @@ class SubsetPlaces:
         with self._cond:
             if not self._may_take(owner, weight):
                 if owner is not None and self._waiting.get(owner):
-                    raise ReadBusyError("You are already waiting for the server to compute a cell "
-                                        "subset; try again in a moment (server.subset_budget_mb).",
+                    raise ReadBusyError(f"You are already waiting for {hw('actor')} to compute a cell "
+                                        f"subset; try again in a moment{webonly(' (server.subset_budget_mb)')}.",
                                         retry)
                 self._waiting[owner] = self._waiting.get(owner, 0) + 1
                 try:
@@ -1316,9 +1317,8 @@ class SubsetPlaces:
                     while not self._may_take(owner, weight):
                         left = deadline - time.monotonic()
                         if left <= 0:
-                            raise ReadBusyError("The server is computing other cell subsets; try again "
-                                                "in a moment (server.subset_budget_mb, "
-                                                "server.subset_wait_s).", retry)
+                            raise ReadBusyError(f"{hw('Actor')} is computing other cell subsets; try again "
+                                                f"in a moment{webonly(' (server.subset_budget_mb, server.subset_wait_s)')}.", retry)
                         self._cond.wait(left)
                 finally:
                     self._waiting[owner] -= 1

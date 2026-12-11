@@ -84,6 +84,7 @@ from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Se
 import numpy as np
 
 from . import cost_limits, matrix_kind
+from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
 
@@ -343,7 +344,7 @@ def parse_recipe(raw) -> Recipe:
     version = raw.get("version", ALGORITHM_VERSION)
     if isinstance(version, bool) or version != ALGORITHM_VERSION:
         raise ScoreError(400, "unsupported_version",
-                         f"This server computes scores with algorithm version {ALGORITHM_VERSION}; "
+                         f"{hw('ThisActor')} computes scores with algorithm version {ALGORITHM_VERSION}; "
                          f"the recipe asks for {version!r}.", supported=ALGORITHM_VERSION)
     return Recipe(genes=genes, down=down, down_weight=down_weight, overlap=overlap, input=source, method=method, clip=clip, seed=seed, version=ALGORITHM_VERSION,
                   bins=bins, controls=controls, detect_above=float(detect_above))

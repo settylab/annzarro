@@ -10,6 +10,7 @@ from typing import Literal, Optional
 import logging
 from . import freshness
 from .zarr_reader import consolidated_notice, ZarrFormatError
+from annzarro.utils.host_words import hw, webonly
 
 logger = logging.getLogger("data_routes")
 
@@ -221,8 +222,8 @@ def _stream_names(dataset_path: str, type: str, reader: Reader, compress: bool):
         limit = current_app.config.get("names_stream_max_concurrent", 2)
         if not name_streams.acquire(limit):
             raise ReadBusyError(
-                f"The server is already sending {name_streams.active} full lists of names, the most it does at once "
-                "(server.names_stream_max_concurrent); try again in a moment.", 5)
+                f"{hw('Actor')} is already sending {name_streams.active} full lists of names, the most it does at once"
+                f"{webonly(' (server.names_stream_max_concurrent)')}; try again in a moment.", 5)
     release = once(name_streams.release) if slot else (lambda: None)
     chunks = None
     try:

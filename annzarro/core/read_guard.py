@@ -23,6 +23,7 @@ from contextlib import contextmanager
 import numpy as np
 
 from . import cancel
+from annzarro.utils.host_words import hw, webonly
 
 logger = logging.getLogger(__name__)
 
@@ -245,10 +246,10 @@ def admit(need: int):
                 mine = owner is not None and _by_owner.get(owner, 0) + need > share_bytes()
                 raise ReadBusyError(
                     (f"You are already reading {_by_owner.get(owner, 0) / 2 ** 20:,.0f} MB of large pairwise "
-                     f"matrices, the most one user may hold of the server's {budget_bytes() / 2 ** 20:,.0f} MB "
-                     "read budget at once (server.read_user_share_percent); try again in a moment."
+                     f"matrices, the most one user may hold of {hw('actorPoss')} {budget_bytes() / 2 ** 20:,.0f} MB "
+                     f"read budget at once{webonly(' (server.read_user_share_percent)')}; try again in a moment."
                      if mine else
-                     f"The server is reading other large pairwise matrices "
+                     f"{hw('Actor')} is reading other large pairwise matrices "
                      f"({_in_flight / 2 ** 20:,.0f} MB in flight of a "
                      f"{budget_bytes() / 2 ** 20:,.0f} MB budget); try again in a moment."),
                     max(1, int(round(_wait_s))))
@@ -395,8 +396,8 @@ def check(name: str, obj, is_sparse: bool, row_indices=None, col_indices=None) -
             chunk_working_set(obj, row_indices, col_indices) / 2 ** 20, 1)
     raise ReadTooLargeError(
         f"Reading {n_rows} x {n_cols} of {name} (stored {shape[0]} x {shape[1]}) would hold about "
-        f"{need / 2 ** 20:,.0f} MB in memory; the limit is {limit / 2 ** 20:,.0f} MB "
-        "(server.max_read_mb). Ask for fewer rows or columns"
+        f"{need / 2 ** 20:,.0f} MB in memory; the limit is {limit / 2 ** 20:,.0f} MB"
+        f"{webonly(' (server.max_read_mb)')}. Ask for fewer rows or columns"
         + (f"; its chunks are {tuple(element['chunks'])}, and every chunk a read touches is "
            "decompressed whole: rewrite it with smaller chunks (e.g. one or a few rows by "
            "a few thousand columns)." if element.get("chunks") else "."),
@@ -462,8 +463,8 @@ def check_uns(key: str, node) -> int:
         return need
     raise ReadTooLargeError(
         f"Reading uns/{key} whole would hold about {need / 2 ** 20:,.0f} MB in memory"
-        f" (at least {elements:,} values); the limit is {limit / 2 ** 20:,.0f} MB "
-        "(server.max_read_mb). It is too large to send as JSON: read a smaller member of it, "
+        f" (at least {elements:,} values); the limit is {limit / 2 ** 20:,.0f} MB"
+        f"{webonly(' (server.max_read_mb)')}. It is too large to send as JSON: read a smaller member of it, "
         "or ask the dataset's owner for it as an array in obsm, varm or a layer.",
         limit, need, [{"element": f"uns/{key}", "values": elements, "estimated_mb": round(need / 2 ** 20, 1)}])
 
@@ -495,7 +496,7 @@ class UnsBudget:
         if self.used > self.limit:
             raise ReadTooLargeError(
                 f"Reading uns/{self.key} whole{(' (' + what + ')') if what else ''} holds more than "
-                f"{self.limit / 2 ** 20:,.0f} MB of text in memory (server.max_read_mb). It is too large to "
+                f"{self.limit / 2 ** 20:,.0f} MB of text in memory{webonly(' (server.max_read_mb)')}. It is too large to "
                 "send as JSON: read a smaller member of it, or ask the dataset's owner for it as an array "
                 "in obsm, varm or a layer.",
                 self.limit, self.used,
@@ -588,8 +589,8 @@ def chunking_notice(root, dataset_path: str = "") -> Optional[Dict[str, Any]]:
         return None
     names = ", ".join(f"{i['element']} chunks {tuple(i['chunks'])} (one row reads {i['row_read_mb']:,.0f} MB)"
                       for i in items)
-    message = (f"Reading one row of {names} decompresses whole chunks, more than the server's "
-               f"read limit of {limit / 2 ** 20:,.0f} MB (server.max_read_mb): focusing a cell will be refused. "
+    message = (f"Reading one row of {names} decompresses whole chunks, more than {hw('actorPoss')} "
+               f"read limit of {limit / 2 ** 20:,.0f} MB{webonly(' (server.max_read_mb)')}: focusing a cell will be refused. "
                "Rewrite them with row-friendly chunks, e.g. (1, 8192) to (64, 8192) "
                "(whole rows, a few thousand columns), then Refresh dataset.")
     _warned = _WARNED

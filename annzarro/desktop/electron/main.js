@@ -156,10 +156,10 @@ function waitForServer(url, proc, instanceId) {
             fn(arg);
         };
         const onExit = (code, signal) => finish(reject,
-            new Error(`The server exited with ${signal || code} before it was ready`));
+            new Error(`AnnZarro stopped (${signal || code}) before it was ready`));
         proc.once('exit', onExit);
         const deadline = setTimeout(() => finish(reject,
-            new Error(`The server did not answer within ${SERVER_START_TIMEOUT_MS / 1000}s`)),
+            new Error(`AnnZarro did not start within ${SERVER_START_TIMEOUT_MS / 1000}s`)),
             SERVER_START_TIMEOUT_MS);
         const attempt = async () => {
             if (done) return;
@@ -205,7 +205,7 @@ async function startServerOn(port, dataDir) {
     log.info(`Starting server: ${command} ${fullArgs.join(' ')}`);
     fs.mkdirSync(app.getPath('userData'), { recursive: true });
     if (path.isAbsolute(command) && !fs.existsSync(command)) {
-        throw new Error(`Server executable not found: ${command}`);
+        throw new Error(`AnnZarro's program was not found: ${command}`);
     }
     const instanceId = crypto.randomUUID();
     const proc = spawn(command, fullArgs, {
@@ -231,7 +231,7 @@ async function startServerOn(port, dataDir) {
         log.info(`Server exited (code ${code}, signal ${signal || 'none'})`);
         if (serverProcess === proc) serverProcess = null;
         if (!isQuitting && mainWindow && serverUrl) {
-            showErrorScreen('The AnnZarro server stopped unexpectedly. Use "Retry" to start it again.');
+            showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
         }
         serverUrl = null;
     });
@@ -292,7 +292,7 @@ function showStartupProgress() {
     const timer = setInterval(() => {
         if (!mainWindow || serverUrl) return;
         const s = Math.round((Date.now() - started) / 1000);
-        let text = `Starting the AnnZarro server (${s} s)`;
+        let text = `Starting AnnZarro (${s} s)`;
         if (s >= 15) {
             text += '. The first start after installing can take up to a minute while the system checks the app.';
         }

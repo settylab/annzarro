@@ -17,6 +17,7 @@ import logging
 import os
 import threading
 from typing import Any, Dict, List, NamedTuple, Optional
+from annzarro.utils.host_words import hw, webonly
 
 logger = logging.getLogger(__name__)
 
@@ -142,20 +143,20 @@ def check(config, sessions_dir: str, file_path: str, owner: Optional[str], new_s
         if used > max_bytes:
             raise QuotaRefused(
                 "session_quota_total",
-                f"The panel sets on this server take {used / 2 ** 20:,.0f} MB with this one; the limit is "
-                f"{max_bytes / 2 ** 20:,.0f} MB (server.max_sessions_mb). Delete panel sets you no longer need.",
+                f"The panel sets {hw('onHere')} take {used / 2 ** 20:,.0f} MB with this one; the limit is "
+                f"{max_bytes / 2 ** 20:,.0f} MB{webonly(' (server.max_sessions_mb)')}. Delete panel sets you no longer need.",
                 max_bytes / 2 ** 20, used / 2 ** 20)
     if replacing is not None:
         return
     if total and len(held) + 1 > total:
         raise QuotaRefused(
             "session_quota_total",
-            f"This server already holds {len(held):,} panel sets, the most it keeps (server.max_sessions). "
+            f"{hw('ThisActor')} already holds {len(held):,} panel sets, the most it keeps{webonly(' (server.max_sessions)')}. "
             "Delete panel sets you no longer need.", total, len(held))
     if per_user:
         mine = sum(1 for e in held if e.data.get("owner") == owner)
         if mine + 1 > per_user:
             raise QuotaRefused(
                 "session_quota_user",
-                f"You already have {mine:,} panel sets, the most one user may keep (server.max_sessions_per_user). "
+                f"You already have {mine:,} panel sets, the most one user may keep{webonly(' (server.max_sessions_per_user)')}. "
                 "Delete panel sets you no longer need.", per_user, mine)

@@ -1112,7 +1112,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 commit: (next, label) => commit(next, label),
                 replace: (next) => { _tx.cancel(); _config = normalizeCellGene(next).config; changed(); },
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
-                plot: () => (_dom ? _dom.plot : null),
+                plot: () => (_dom ? _dom.plot : null), exportFigure: (px) => (_shown && _shown.again ? _shown.again(px) : null),
                 toolbar: _toolbar,
                 // a tag of the plot's status strip (the clustering's sentences)
                 tag: (kind, tag) => { if (_dom) setStatusTag(_dom.plot, kind, tag); }
@@ -1499,7 +1499,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _scene.statusTag(model.view === '3d', want3d ? figure.refused3d : '');
             _scene.afterDraw(model.view === '3d' ? figure : null);
             const oneCell = oneCellPerGroup({ mode: _config.mode, size: _config.size, sized: sizeDrawn(), groups: drawn });
-            _shown = { key, inputs, order, model, rows: figure.rows, groups: figure.groups, oneCell, colours };
+            _shown = { key, inputs, order, model, rows: figure.rows, groups: figure.groups, oneCell, colours, again: figure.again };
             rec.drawnKey = key;
             // the figure is laid out in px for the plot's size when it was built; the drawing's notice and status strip
             // can take height from it since. Build it once more at the size it has now, before the panel says it is
@@ -1715,11 +1715,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // what clicks and the CSV read of a box drawing: its arrangement, the position of each box and the boxes
             if (drawn !== model) model.boxView = { arrangement: drawn.boxes, positions: drawn.positions, items: drawn.items };
             if (drawn !== model) model.valueLowest = drawn.valueLowest;
-            // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
-            const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);
+            const figure = applyPlotStyle(buildFigure(drawn, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE);     // the shared Plot Options (WP-5a): the font and colours the builder measures with, then the rest of the look
             // what a zoom of the matrix is a zoom of: the groups and the genes in their places, and which way round
             figure.zoomKey = isDistributionMode(_config.mode) ? `box:${planeKey(model.swap, drawn.items.map((i) => i.label), drawn.items.map((i) => [i.label, i.section ? i.section.index : 0, 0]))}`
                 : planeKey(model.swap, model.groups.map((g) => g.label), model.rows.map((r) => [r.label, r.section ? r.section.index : 0, r.gapBefore]));
+            figure.again = (px) => { const f = applyPlotStyle(buildFigure({ ...drawn, pixels: px }, styleTheme(look, PLOT_PALETTES[currentTheme() === 'dark' ? 'dark' : 'light'])), look, TYPE); return { data: f.data, layout: _zoom.forLayout(f.layout, figure.zoomKey) }; };     // the figure drawn for another size: what an image export is
             if (gate3d && !gate3d.ok) figure.refused3d = gate3d.text;
             if (model.view === '3d') _scene.modebar(figure.config);
             // the cells of the matrix with no value, for the strip (CXG-16): once per drawing; placeholders are not missing

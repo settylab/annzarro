@@ -22,6 +22,7 @@ import time
 from flask import current_app as app, jsonify, request
 
 from .. import access, confinement, panel_sets, store_walk
+from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
 
@@ -386,7 +387,7 @@ def _confined_refusal(config, folder):
     if not access.restricted_user() and confinement.is_confined(config) and not confinement.is_inside(path, confinement.allowed_roots(config)) \
             and not confinement.may_open_any_path(config):
         logger.warning(f"Refused folder listing outside the data directory: {path!r}")
-        return jsonify({"error": "That folder is outside the data directory this server shares.",
+        return jsonify({"error": f"That folder is outside {hw('dataFolder')}.",
                         "reason": "outside_data_dir"}), 403
     return None
 
