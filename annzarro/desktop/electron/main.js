@@ -255,6 +255,23 @@ async function startServerOn(port, dataDir) {
     log.info(`Server ready at ${url}`);
     // A stable line for scripts that launch the app and wait for it.
     console.log(`ANNZARRO_DESKTOP_READY ${url}`);
+    await applyRefreshSetting(url);
+}
+
+/**
+ * Ask the app's own server whether the configuration leaves Refresh on (can_refresh in auth/me) and leave the File menu's
+ * Refresh Dataset item out when it does not. The value is fixed for the run; a failed read keeps the item (the server
+ * refuses a refresh it does not allow).
+ */
+async function applyRefreshSetting(url) {
+    try {
+        const response = await fetch(`${url}/api/v1/auth/me`);
+        if (!response.ok) return;
+        const me = await response.json();
+        if (opener) opener.setCanRefresh(me.can_refresh !== false);
+    } catch (err) {
+        log.warn(`Could not read the Refresh setting: ${err.message}`);
+    }
 }
 
 /**

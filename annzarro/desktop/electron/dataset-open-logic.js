@@ -193,7 +193,7 @@ function createOpenQueue(flush) {
  * dialog for a file or a folder; Windows and Linux cannot show one, so
  * they get an item each.
  */
-function fileMenuItems({ platform, recents }) {
+function fileMenuItems({ platform, recents, canRefresh = true }) {
     const items = [
         { id: 'open-dataset', label: 'Open Dataset...', accelerator: 'CmdOrCtrl+O', action: 'open-browser' },
     ];
@@ -212,8 +212,11 @@ function fileMenuItems({ platform, recents }) {
     recentItems.push({ type: 'separator' });
     recentItems.push({ id: 'clear-recent', label: 'Clear Menu', action: 'clear-recent', enabled: labelled.length > 0 });
     items.push({ id: 'open-recent', label: 'Open Recent', submenu: recentItems });
-    items.push({ type: 'separator' });
-    items.push({ id: 'refresh-dataset', label: 'Refresh Dataset', action: 'refresh' });
+    // left out (with the separator before it) when the app's configuration turns Refresh off (dataset.refresh)
+    if (canRefresh) {
+        items.push({ type: 'separator' });
+        items.push({ id: 'refresh-dataset', label: 'Refresh Dataset', action: 'refresh' });
+    }
     return items;
 }
 
@@ -242,10 +245,10 @@ function editMenuItems({ platform }) {
  * The in-app updates add their items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu).
  */
-function menuTemplate({ platform, recents }) {
+function menuTemplate({ platform, recents, canRefresh = true }) {
     const mac = platform === 'darwin';
     const file = [
-        ...fileMenuItems({ platform, recents }),
+        ...fileMenuItems({ platform, recents, canRefresh }),
         { type: 'separator' },
         mac ? { role: 'close' } : { role: 'quit' },
     ];

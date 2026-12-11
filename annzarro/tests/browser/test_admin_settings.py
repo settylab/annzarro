@@ -173,3 +173,19 @@ def test_an_unknown_stored_key_is_flagged_and_can_be_removed(admin_page, server)
     box.locator("button", has_text="remove").click()
     admin_page.wait_for_selector(".policy-unknown", state="detached")
     assert "policy" not in _stored(admin_dir)
+
+
+def test_dataset_refresh_off_is_kept_after_a_reload(admin_page, server):
+    """dataset.refresh (the Refresh dataset button): set to off on the Settings page, the page reloaded, the value is kept."""
+    _, admin_dir = server
+    row = _row(admin_page, "dataset.refresh")
+    assert row.locator("select").input_value() == "all"
+    row.locator("select").select_option("off")
+    admin_page.wait_for_function("() => document.querySelector('.policy-row[data-key=\"dataset.refresh\"] .badge').innerText === 'admin'")
+    assert _stored(admin_dir)["policy"]["dataset.refresh"] == "off"
+    admin_page.reload()
+    admin_page.wait_for_selector('.policy-row[data-key="dataset.refresh"]')
+    assert _row(admin_page, "dataset.refresh").locator("select").input_value() == "off"
+    _row(admin_page, "dataset.refresh").locator("button", has_text="reset").click()
+    admin_page.wait_for_function("() => document.querySelector('.policy-row[data-key=\"dataset.refresh\"] .badge').innerText === 'default'")
+    assert "dataset.refresh" not in _stored(admin_dir).get("policy", {})

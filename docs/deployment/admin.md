@@ -510,6 +510,36 @@ needs login. Where it is off, users can neither save nor confirm a save on stora
 `dataset.panel_sets.offer_default`: whether a dataset's default panel set
 is offered when it opens (`ui.defaults.offer_default_panel_set`), on by default.
 
+(admin-dataset-refresh)=
+### Turning Refresh dataset off
+
+A Refresh walks a dataset's files and makes every user's next read of it start from disk. On a shared site you may
+not want every user to be able to do that.
+
+- [`dataset.refresh`]{#policy-dataset-refresh}: `all` (the default), `admins` or `off` (`server.dataset_refresh`).
+  `off` hides the **Refresh dataset** button for everyone, administrators included, and the request is refused;
+  `admins` shows it to administrators only and needs login.
+- The configuration file is a ceiling: the Settings page can narrow it and never widen it.
+- Without login there is no admin page: set `server.dataset_refresh` in the configuration file, or start with
+  `--no-dataset-refresh`. The desktop app reads it from its configuration file only, and it cannot change while the
+  app runs.
+- The refusal's reason is `refresh_off` or `refresh_admins_only`. The cache reset (`POST /cache/reset`) is not
+  affected: it stays admin-only on a hosted server.
+
+AnnZarro keeps noticing changes by itself under every setting. A rewrite that moves a group's or a file's
+modification time (an anndata element written again, a changed root metadata file, any write to an .h5ad file) is
+served on the next request, the gene statistics checks catch overwritten expression chunks where a statistics file
+exists, and a restart reads every dataset again. What nothing detects, whatever the setting, and where the remedy with
+`all` is the button and with `off` a restart or an admin's cache reset:
+
+1. Zarr chunk files overwritten in place outside X and layers, and in X and layers where no statistics file exists
+   or no request reads it.
+2. A change below the first level that moves no top-level modification time (a new key in `uns/a/b`, an array's own
+   metadata file rewritten).
+3. An element added or retyped without re-consolidating the metadata.
+4. Remote stores (`s3://`, `gs://`, `http(s)://`): there is no fingerprint at all.
+5. File systems whose modification times are wrong or coarse.
+
 ### Outbound hosts
 
 Gene Set Analysis is the one panel that sends gene ids to other servers ({doc}`../user-guide/gene-set`).

@@ -30,7 +30,7 @@ The header and the dataset bar under it. Numbers match the list below.
    included), serves the change from then on, to every user; the panels then read the dataset
    again, past this browser's copies, each plot keeping its zoom and 3D camera. On your own machine,
    and for admins of a hosted server, it also clears the server's cache for that dataset. Use it
-   after the store on disk changed.
+   after the store on disk changed. A site's administrator may hide this button.
    A store with too many files to check within the server's 3 s budget cannot be fully checked: the
    app then says so ("Refresh may not show every change"), because a write that only overwrote
    data chunks may not show for a user other than an admin. An admin's Refresh dataset (or a server

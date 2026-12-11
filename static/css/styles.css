@@ -4103,6 +4103,7 @@ button.dtsb-button.dtsb-clear:hover {
     height: 26px;
     padding: 0;
 }
+.dataset-refresh[hidden] { display: none; }
 .dataset-back {
     display: inline-flex;
     align-items: center;

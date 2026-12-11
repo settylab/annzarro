@@ -61,15 +61,17 @@ function formatShortcut(shortcut, mac = false) {
 
 /**
  * The table rows: {name, keys: string[] (alternatives), action}.
- * @param {{shortcuts: Object, mac: boolean, desktop: boolean}} where
+ * @param {{shortcuts: Object, mac: boolean, desktop: boolean, refresh?: boolean}} where
  */
 // export-unused-ok: pure model, held by the Node tests
-export function shortcutRows({ shortcuts, mac = false, desktop = false }) {
+export function shortcutRows({ shortcuts, mac = false, desktop = false, refresh = true }) {
     const rows = [];
     for (const [name, config] of Object.entries(shortcuts)) {
         if (name === 'BROWSER_COMPATIBLE' || UNLISTED.has(name)) continue;
         // the browser keeps Ctrl+R for reloading the page; the desktop app's menu owns it there
         if (name === 'REFRESH_DATASETS' && !desktop) continue;
+        // an administrator turned Refresh off (dataset.refresh): its key does nothing, so it is not listed
+        if (name === 'REFRESH_DATASETS' && !refresh) continue;
         const action = DESCRIPTIONS[name] || config.description || name.replace(/_/g, ' ').toLowerCase();
         const keys = [formatShortcut(config, mac)];
         const plain = Object.keys(config.modifiers).length === 0;
@@ -183,10 +185,10 @@ function paintPaste(box, lines) {
 
 /**
  * The F1 help. The table is built each time the dialog opens, so it shows the rules in force then.
- * @param {{config: Object, desktop?: boolean|function(): boolean, pasteSettings: function(): Object, cellName: function(): Promise<string|undefined>, onPolicyChange: function(function): function}} io
+ * @param {{config: Object, desktop?: boolean|function(): boolean, refresh?: boolean|function(): boolean, pasteSettings: function(): Object, cellName: function(): Promise<string|undefined>, onPolicyChange: function(function): function}} io
  * @returns {{show: function(): void}}
  */
-export function createShortcutHelp({ config, desktop = false, pasteSettings, cellName, onPolicyChange }) {
+export function createShortcutHelp({ config, desktop = false, refresh = true, pasteSettings, cellName, onPolicyChange }) {
     return {
         show() {
             let modal = document.getElementById('keyboard-shortcuts-modal');
@@ -199,7 +201,7 @@ export function createShortcutHelp({ config, desktop = false, pasteSettings, cel
                 document.body.append(modal);
             }
             const mac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
-            paintRows(modal.querySelector('tbody'), shortcutRows({ shortcuts: config.KEYBOARD_SHORTCUTS, mac, desktop: typeof desktop === 'function' ? desktop() : desktop }));
+            paintRows(modal.querySelector('tbody'), shortcutRows({ shortcuts: config.KEYBOARD_SHORTCUTS, mac, desktop: typeof desktop === 'function' ? desktop() : desktop, refresh: typeof refresh === 'function' ? refresh() : refresh }));
             modal.querySelector('.platform-mac-note').hidden = mac;     // the table already shows the Mac's keys on a Mac
             const box = modal.querySelector('#shortcut-paste-rules');
             // the paste row follows the rules while the dialog is open; the line about C uses a real cell of the open dataset once its name is at hand
