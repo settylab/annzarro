@@ -4,7 +4,8 @@
 `annzarro export` writes the plots of a panel set as image files, with no window and no extra driver to
 install. Use it where a figure has to come out of a pipeline: a Makefile, a Snakemake rule, a CI job, a notebook
 that rebuilds the figures of a paper when the data change. Each file is made exactly as the plot's **Export**
-button would make it ({doc}`export`), because the same client code draws it.
+button would make it ({doc}`export`), because the same client code draws it. Every option is listed in
+{doc}`../reference/cli`.
 
 ## Quick start
 
@@ -31,12 +32,12 @@ could drift away from it. The command uses a browser that is **already on the co
 
 1. `--browser PATH`, or the `ANNZARRO_BROWSER` environment variable. A path that does not exist is an error, not a
    reason to look further.
-2. An installed Chrome, Chromium, Edge or Brave: the app bundles in `/Applications` on macOS, the programs on
+2. An installed Chrome, Chromium, Edge or Brave (other Chromium browsers, such as Brave or `chrome-headless-shell`, are found too, but only Chrome and Edge are supported): the app bundles in `/Applications` on macOS, the programs on
    `PATH` on Linux, the registered paths and Program Files on Windows. Edge ships with Windows 10 and 11, so a
    Windows computer always has one.
 3. The Chromium that Playwright keeps in its cache, if you have installed one. Playwright itself is not imported.
 
-Chrome and Edge from version 120 are supported. AnnZarro never downloads a browser. Where there is none, the
+Chrome and Edge from version 120 are supported; another Chromium browser may be found and may work, but it is not tested. AnnZarro never downloads a browser. Where there is none, the
 command stops before it starts anything (exit status 3):
 
 ```text
@@ -118,7 +119,7 @@ renamed, so an interrupted run leaves no half file.
  "panel_set": {"name": "Figure 2", "source": "dataset", "label": "…"},
  "written": [{"panel": "cell-plot-1", "title": "UMAP by cell type", "type": "cell-plot", "format": "png",
               "path": "figures/cell-plot-1_UMAP-by-cell-type.png", "width": 1400, "height": 1400, "scale": null, "coverage": null,
-              "uses": ["cell-table-1"], "seconds": 4.2}],
+              "uses": ["cell-table-1"], "seconds": 4.2, "drawn": "once", "why": null}],
  "skipped": [{"panel": "cell-table-1", "reason": "a cell-table has no image export"}],
  "failed": []}
 ```
@@ -136,6 +137,10 @@ name and version are also written into each figure's recipe ({doc}`reproducing`)
 | 2 | the input cannot be used: no such dataset, set or panel, an ambiguous name, an unreadable file or address, other cells or genes without `--allow-other-store` |
 | 3 | no browser, or it did not start |
 | 4 | a deadline passed (`--timeout`, default 600 s); the message names the panel that was still being drawn |
+
+**`--allow-other-store`.** A panel set remembers the store it was saved on (its cells and genes). If the dataset you gave has other
+cells or genes, the command stops with status 2 and says so, because the plots would show other data than the set was made for.
+`--allow-other-store` exports anyway, for a set you mean to apply to a similar dataset.
 
 Statuses 2 and 3 are decided before a server or a browser is started, so they leave nothing running.
 

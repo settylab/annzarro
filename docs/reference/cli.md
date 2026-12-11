@@ -226,8 +226,8 @@ annzarro export DATASET [--panel-set SET] --list
 | `--quiet`, `--verbose` | Only errors on standard error; or also the browser, the server's log and page errors. |
 | `--allow-other-store` | Export even from a dataset with other cells or genes than the set was saved on. |
 | `--yes` | Answer yes when a panel asks whether to load more cells than its guard allows. |
-| `--timeout S` | Seconds to wait for the view to be drawn, and for each panel's export (default 600). |
-| `--browser PATH` | The browser to use. Default: `ANNZARRO_BROWSER`, then what is installed, then Playwright's cache. |
+| `--timeout S` | Seconds each plot may take, from being opened to its files (default 600). The whole run is bounded too, by `S x (panels + 2) + 120` seconds. |
+| `--browser PATH` | The Chrome, Chromium or Edge to use. Default: `ANNZARRO_BROWSER`, then what is installed, then Playwright's cache ({doc}`../user-guide/headless-export`). |
 | `--no-sandbox` | Start the browser without its sandbox (containers, root). Only for data you trust. |
 | `--gpu` | Draw on the GPU instead of SwiftShader: faster, not bit-identical. |
 | `--config FILE` | A site configuration for the run's own server, so a figure matches the deployment it was made for. |
@@ -360,6 +360,7 @@ on success, 2 when the store or the README file cannot be used (the message says
 | `ANNZARRO_AUTH_DISABLED` | `true`, `yes`, `1` or `on`: login off, as `--auth-disabled`, for `annzarro start` and gunicorn alike. Any other value leaves login as configured. |
 | `ANNZARRO_SERVER_STATE_DIR`, `ANNZARRO_HOME` | State directory instead of `~/.annzarro` (`server.state_dir`; `--state-dir` wins over both, and the two must not name different folders) (log, PID file, default users file and login key, and `freshness/`, the datasets' generations behind every ETag). Give each server on a host its own: one server's start invalidates the ETags of every server sharing the directory, so their browsers fetch everything again ({ref}`several services on one host <lab-server-several>`). |
 | `ANNZARRO_HEADLESS` | Any value: never open a browser. |
+| `ANNZARRO_BROWSER` | The browser `annzarro export` draws with, when `--browser` is not given (a path that does not exist is an error). |
 | `ANNZARRO_EXTERNAL_REQUESTS` | `off`, `ask`, `on` or `none`: overrides `integrations.external_requests`, whether the Gene Set Analysis panel may contact external services. Any other value is ignored. |
 | `ANNZARRO_CONFIG` | Configuration file used when `--config` is not given, by every `annzarro` command and by the WSGI entry point (gunicorn). `--config` wins if both are set. |
 | `ANNZARRO_ENV` | `production` (default) or `development`, for the WSGI entry point. |

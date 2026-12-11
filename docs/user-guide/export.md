@@ -33,22 +33,22 @@ default, whatever the size of the tile.
    sections (fold it if you do not need it; {doc}`plot-options`).
 
 3. Set **Width** and **Height** in pixels (defaults 1200 and 800), or click **Use the size on screen** to take the
-   size the plot has now (once; the numbers then stay as they are). **Export at 2x** (on by
+   size the plot has now (once; the numbers then stay as they are). **2x resolution** (on by
    default) doubles both in a PNG, JPEG or WEBP file, so it stays sharp in print.
 4. Click **JPEG**, **SVG**, **WEBP** or **PNG** (or **Copy at size on screen**, which puts the image, at the size on screen, on the clipboard instead of in a file;
-   **Copy at export size** uses the **Width** and **Height** set above). The file is called `plot_<date and time>`
+   **Copy at export size** uses the **Width** and **Height** set above; **Ctrl+C** (**Cmd+C** on a Mac) with the mouse over the plot copies it too, as **Copy at size on screen** does). The file is called `plot_<date and time>`
    with that extension. A PNG, JPEG or WEBP has twice the width and height you set (2000 × 2000
-   pixels for 1000 and 1000), or exactly that size with **Export at 2x** off; an SVG keeps the
+   pixels for 1000 and 1000), or exactly that size with **2x resolution** off; an SVG keeps the
    size you set. Automatic point size and opacity are worked out for the export's own plot
    area, so a larger export is as dense as the plot on screen ({doc}`cell-and-gene-plots`); a
    size or opacity you set is exported as set.
-5. **Transparent background** (under **Export at 2x**) is on by default: a PNG, WEBP or SVG leaves the background out, so
+5. **Transparent background** (under **2x resolution**) is on by default: a PNG, WEBP or SVG leaves the background out, so
    the image has no colour behind the plot and sits on a slide or a web page of any colour. Untick it for an image with the
    plot's own background colour. Only the background goes. Text, axes and grid lines keep the colours you see, so light text
    on a transparent image suits a dark page; for a white page, set **Text color** or press **Publication** first. JPEG has no
    transparency, so its button is off while the box is ticked (untick it to save a JPEG). **Copy** puts the transparent PNG on the
    clipboard (some programs show the clear parts as black when pasting). The coverage notice stays opaque, as it must stay
-   legible on any page. The setting is kept with the panel like **Export at 2x**, and is stored only when unticked: a link or
+   legible on any page. The setting is kept with the panel like **2x resolution**, and is stored only when unticked: a link or
    panel set that never set it exports with a transparent background, and one saved with it unticked keeps its opaque background.
 
 The rest of **Plot Options** changes how the plot looks on screen and in the export: presets
@@ -72,7 +72,7 @@ draw the figure in Python (below).
 The Gene Signature, Cell Grouping, Cell-Gene Plot and Cell Count Plot have their own export buttons:
 
 - **Cell-Gene Plot** and **Cell Count Plot**: **Plot Options** has the same **Export** section, with **2x resolution** as the
-  switch (Cell and Gene Plots call it **Export at 2x**), and **Download CSV** writes the numbers behind the picture:
+  switch, and **Download CSV** writes the numbers behind the picture:
   one row per gene and group for a Cell-Gene Plot, the counts or shares for a Cell Count Plot ({doc}`cell-gene-plot`,
   {doc}`cell-count-plot`).
 - **Cell Grouping**: **Export CSV** saves the groups (name, cells, share) and **Export cells** saves every cell with its group
@@ -111,7 +111,7 @@ Every plot is fully described by its panel settings: the source of each axis and
 an exported figure:
 
 - **In AnnZarro**: every exported PNG and SVG carries its own recipe (the view, the store's
-  fingerprint, the AnnZarro version), and `annzarro export --from fig.png --store <store>` makes it
+  fingerprint, the AnnZarro version), and `annzarro export <store> --from fig.png --out again.png` makes it
   again, identical with the same store and version ({doc}`reproducing`). You can also keep the
   {doc}`share link <share-links>` or save a {doc}`panel set <panel-sets>` (and **Export** it as
   JSON from the Load Panel Set dialog to keep a copy outside the server).

@@ -69,6 +69,11 @@ the source menus.
 | colouring genes by a cell | a cells × genes matrix in `layers` (read by row) |
 | fixed category colours | `uns['{col}_colors']`, one colour per category, in category order; a grouping uses them when there are at least as many colours as categories |
 
+**Cell names should be unique.** AnnData allows repeated `obs` names (`adata.obs_names.is_unique` is `False`), but AnnZarro
+looks a cell up by its name, so only the first cell of a repeated name can be hovered by name, focused or selected. A dataset
+whose names repeat shows a "Duplicate cell names" notice once when it opens. Above 20 million cells the names are not checked.
+Make them unique before writing the store (`adata.obs_names_make_unique()`).
+
 ## Data types
 
 What the server sends depends on the stored dtype, never on a guess:

@@ -94,7 +94,7 @@ stores are open to any URL.
 - **Zarr only.** An `.h5ad` file is read from local disk only; a remote `.h5ad` URL is refused.
   Convert it once with `adata.write_zarr(...)` ({doc}`../data/preparing-a-store`).
 - **No credentials or query strings in the URL.** `https://user:pass@…` and pre-signed URLs
-  (anything with `?…`) are refused; private buckets use `remote_credentials: environment`.
+  (anything with a query string `?…` or a fragment `#…`) are refused; private buckets use `remote_credentials: environment`.
 - **HTTP needs consolidated metadata.** A web server cannot list a directory, so obs columns and
   the keys of obsm, layers and the other groups are found only through `.zmetadata`. `anndata`'s
   `write_zarr` writes it by default; add it to an existing store with

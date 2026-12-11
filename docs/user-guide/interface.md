@@ -59,11 +59,13 @@ is read when you first open it. A search box at the top of **Structure** filters
 regular-expression switch (`.*`) and a case switch (`Aa`). What the dataset's owner writes there is described in
 {doc}`../deployment/dataset-attribution`; a dataset that records nothing says so.
 
+**Undo** and **Redo** buttons (arrows, left of the gene history arrows, not numbered in the picture) step back and forward through the changes to the view; **Ctrl+Z** and **Ctrl+Shift+Z** do the same ({ref}`more <interface-view-undo>`).
+
 A **Close all** button sits between Load Panel Set and Share Link (not numbered in the picture): it closes every open panel and can also clear the browser's stored data ({ref}`close all panels <close-all-panels>`).
 
 **Which version is this?** Hold the pointer over the app name at the top left: the tooltip reads
-"AnnZarro 0.8.0" (the version the server runs; a custom app name comes first, as "Lab Atlas ·
-AnnZarro 0.8.0"). On a server with login, the tooltip of your user name under the app name ends with the
+"AnnZarro x.y.z" (the version the server runs; a custom app name comes first, as "Lab Atlas ·
+AnnZarro x.y.z"). On a server with login, the tooltip of your user name under the app name ends with the
 same line. Say this version in a bug report. The desktop app shows its own, bundled version the
 same way.
 
@@ -97,8 +99,8 @@ Light theme, or with the **Publication** preset, which keeps its white backgroun
 
 In the dataset bar, after the dataset button and Refresh, come the number of cells (8,090) with a
 badge, **All cells**, the number of genes (16,285) and the format. Datasets with more than
-200,000 cells open on a reproducible subset of 100,000 cells; the badge then reads **Subset ·
-seed 0** ({doc}`subsets`).
+200,000 cells open on a reproducible subset of 100,000 cells (the server's `ui.defaults.subset_threshold` and
+`subset_size`, which an operator can change); the badge then reads **Subset · seed 0** ({doc}`subsets`).
 
 (dataset-browser)=
 ## Choose a dataset

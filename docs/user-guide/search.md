@@ -56,8 +56,6 @@ matches at once, before the server has read it, and also when it is a remote dat
   background, once after it starts and again for what has changed. While it still does that, the browser says
   "Field names are still being indexed: 41 of 212 datasets read. Results may be incomplete." A query with no
   hit then says "No dataset matches yet: field names are still being indexed", and not that nothing matches.
-- **After an upgrade to 0.8.0 every dataset is read once more**, because the index now holds names. The line above
-  shows while it runs; the search itself works throughout.
 - **Remote datasets are not read** by the server, so they are not found by their fields, except while they are open.
 - **A dataset edited without writing its listing again can show old names.** The server reads the names from
   the store's consolidated listing (`.zmetadata`) and does not check it against every file. A column added with `zarr`
