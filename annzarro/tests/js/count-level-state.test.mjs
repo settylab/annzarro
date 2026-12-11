@@ -139,18 +139,16 @@ test('over the cap of its input, a required input asks for the ticked levels alo
     assert.deepEqual([many.state, many.tooMany, many.counts.at(-1)], ['refused', ['factor'], 9], 'too many ticked: refused with its own sentence');
 });
 
-test('an optional input over its cap is left out of the plan with its figures, and comes back once a subset is ticked', () => {
+test('an optional input over its cap waits like a required one: asked as it is, then refused with its figures when more than the cap are ticked, and drawn with the ticked levels alone', () => {
     const cfg = (split) => ({ mode: 'hist2d', x: obs('depth'), y: obs('depth'), split });
-    const left = planFor(cfg(obs('sample')));
-    assert.equal(left.state, 'ready');
-    assert.deepEqual(left.inputs.map((i) => i.input), ['x', 'y']);
-    assert.deepEqual(left.skipped, [{ input: 'split', count: 30, cap: 8, ticked: 0, tooMany: false }]);
+    const waits = planFor(cfg(obs('sample')));
+    assert.deepEqual([waits.state, waits.inputs.map((i) => i.input), waits.skipped], ['ready', ['x', 'y', 'split'], undefined], 'nothing is left out: the server refuses it and the notice says so');
     const tooMany = planFor(cfg(obs('sample', { ticked: ticks(9) })));
-    assert.deepEqual(tooMany.skipped, [{ input: 'split', count: 30, cap: 8, ticked: 9, tooMany: true }]);
+    assert.deepEqual([tooMany.state, tooMany.tooMany, tooMany.counts.at(-1), tooMany.limits.at(-1)], ['refused', ['split'], 9, 8]);
     const used = planFor(cfg(obs('sample', { ticked: ticks(3) })));
-    assert.deepEqual([used.inputs.map((i) => i.input), used.skipped], [['x', 'y', 'split'], undefined]);
+    assert.deepEqual([used.state, used.inputs.map((i) => i.input)], ['ready', ['x', 'y', 'split']]);
     assert.deepEqual(used.request.partitionings[2].levels, ticks(3));
-    assert.notEqual(left.key, used.key);
+    assert.notEqual(waits.key, used.key);
     // the stored sets are not touched by the data: unticked and fixed stay in the config for when the column is under the limit again
     assert.deepEqual(P.levelState(obs('sample', { ticked: ticks(3), unticked: ['c:S9'], fixed: true })).unticked, ['c:S9']);
 });
@@ -171,7 +169,7 @@ test('an input is over its limit only once the server said so: the refusal is le
     assert.equal(O.learnFromRefusal(over, refusal, () => before, config, store), false, 'the same figures are no news');
     assert.notEqual(over.token(structure), token, 'a plan is made again');
     const after = M.planGrid(config, page);
-    assert.deepEqual([after.inputs.map((i) => i.input), after.skipped.map((s) => [s.input, s.count, s.cap])], [['x', 'y'], [['split', 30, 8]]]);
+    assert.deepEqual([after.state, after.inputs.map((i) => i.input)], ['ready', ['x', 'y', 'split']], 'the plan does not drop the input');
     assert.equal(O.overOf(config, 'split', over).lim.over, true);
     assert.equal(O.overOf(config, 'x', over).lim.over, false, 'a number is never over for its levels');
     assert.equal(O.learnFromRefusal(over, { ...refusal, refused: { ...refusal.refused, reason: 'too_many_bins', axis: 0 } }, () => before, config, store), false, 'bins are not levels');

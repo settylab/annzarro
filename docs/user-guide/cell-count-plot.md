@@ -157,9 +157,9 @@ drawn whole, so it is **inactive** until you tick a subset: the link reads **⚠
 a search), shows "Fixed list (required)" with how many are ticked of the most the input takes, and turns **Tick all** and **New levels** off. The count is the server's: a column is over only when it refuses it, with the number of levels that hold a cell (a column that declares
 many categories but uses few is not over). Ticking a subset
 makes it a fixed list: only the ticked levels are asked for, and the plot draws them. The limit counts the ticked levels only, so **Count as 'Other'** is
-still your choice and its bar is one beyond the cap. A required input (X, Y of a heatmap, the most frequent level of a 2D histogram) shows "sample has 5,212
-levels. More than 200 can't be drawn; choose a subset." in the plot area; Color by is optional, so the plot is drawn without it and a tag says
-"Color by not used". What you ticked and unticked before stays stored, and applies again when the column is under the limit.
+still your choice and its bar is one beyond the cap. Every input waits the same way, Color by included: the plot is never drawn without an input you chose, because it would be read wrongly. The plot area
+says "sample has 5,212 levels. More than 200 can't be drawn; choose a subset." with **Choose levels**, **Remove Color by** (one undo step) and the
+other ways out. What you ticked and unticked before stays stored, and applies again when the column is under the limit.
 
 The input stores `unticked` and `ticked` (the levels you unticked and ticked) and `fixed: true` for **Start unticked**, and tells the server only
 the list that applies (`unticked` by default, the ticked levels in a fixed list), so a remembered level that does not apply asks for nothing. A

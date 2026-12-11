@@ -110,26 +110,27 @@ def test_too_many_levels_on_x_is_inactive_before_any_request_and_choose_levels_l
     assert page.inner_text(f"{S} [data-input='x'] .ccnt-choose").strip() == "Choose levels (fixed list) ▾"
 
 
-def test_color_by_over_the_limit_is_left_out_with_a_tag_and_used_again_once_levels_are_ticked(page, served):
-    # Color by is optional: over its cap (200 for a histogram) with none ticked it is left out and the plot still draws (design 3d, I2)
+def test_color_by_over_the_limit_waits_with_its_sentence_and_ways_and_draws_once_levels_are_ticked(page, served):
+    # Color by is as much the user's choice as X: over its cap (200 for a histogram) the plot waits, it is never drawn without it (operator, 2026-12-10)
     _open(page, served, {CC: _count(mode="histogram", x=obs("depth"), split=obs("many"))})
-    _drawn(page, "histogram")
-    tag = f"{S} .ps-tag[data-tag='ccnt-skipped']"
-    until(page, "(t) => !!document.querySelector(t)", tag)
-    assert page.inner_text(tag).strip() == "Color by not used"
-    assert page.get_attribute(tag, "title") == "Color by not used: many has 1,200 levels. More than 200 can't be drawn; choose a subset."
-    assert _config(page)["split"] == obs("many"), "the choice stays in the plot"
-    asked = _grid_requests(page)
-    assert len(asked[0]["partitionings"]) == 2 and len(asked[-1]["partitionings"]) == 1, "asked with the input once, and without it once the server said it is over"
-    assert page.inner_text(f"{S} [data-input='split'] .ccnt-choose").strip() == "⚠ Choose levels ▾"
-    # ticking two levels makes it a fixed list of two: Color by is used, and the tag goes
-    page.click(f"{S} [data-input='split'] .ccnt-choose")
+    labels = _route_refused(page, SAID_MANY)
+    assert labels[:4] == ["Choose levels", "Remove Color by", "Split by another column ▾", "Switch to Bar"], labels
+    until(page, "(s) => document.querySelector(s + ' [data-input=split] .ccnt-choose').textContent.trim() === '⚠ Choose levels ▾'", S)
+    assert len(_grid_requests(page)[0]["partitionings"]) == 2 and not page.query_selector(f"{S} .ps-tag[data-tag='ccnt-skipped']")
+    # Remove Color by: one undo step, and the plot draws; Undo brings the wait back
+    page.click(f"{NOTICE} button:has-text('Remove Color by')")
+    _drawn(page, "histogram", "!c.split")
+    assert _undo_label(page) == "Undo: no Color by"
+    page.click(f"{S} .ccnt-undo")
+    _route_refused(page, SAID_MANY)
+    assert _config(page)["split"] == obs("many")
+    # ticking two levels makes it a fixed list of two: the plot draws with exactly those
+    page.click(f"{NOTICE} button:has-text('Choose levels')")
     pop = "[data-popover='levels']"
     until(page, "() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length > 0", timeout=60)
     for name in ("m0001", "m0002"):
         page.fill(f"{pop} .ccnt-levels__search", name)
         page.check(f"{pop} .ccnt-level[data-id='c:{name}'] input[type=checkbox]")
-    until(page, "(t) => !document.querySelector(t)", tag)
     _drawn(page, "histogram", "c.split.ticked && c.split.ticked.length === 2")
     assert [p.get("levels") for p in _grid_requests(page)[-1]["partitionings"][1:]] == [["c:m0001", "c:m0002"]]
 

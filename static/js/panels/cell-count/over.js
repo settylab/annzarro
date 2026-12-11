@@ -7,7 +7,6 @@ import { limitOf, levelState, checkOf } from '../../utils/plot-levels.js';
 import { modeLimits } from '../../utils/count-plot-model.js';
 import { categoryCount } from '../../utils/categories.js';
 import { createOverLevels } from '../../utils/over-levels.js';
-import { LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
 
 /**
  * The columns over a level limit and their category names (utils/over-levels.js), with a token for the plans: what the page has learned from the
@@ -72,20 +71,4 @@ export function overOf(config, field, over, load = false) {
     if (!lim.over) return { lim, check: checkOf(state, lim, []), listing: null, p };
     const listing = load ? over.of(p.source.key) : over.peek(p.source.key);
     return { lim, check: checkOf(state, lim, listing && listing.state === 'ready' ? listing.ids : state.ticked), listing, p };
-}
-
-/**
- * The strip tag of the optional inputs a plan left out for their level limit: "Split not used: sample has 46 levels. More than 8 can't be drawn; choose a subset."
- * @param {?{skipped?: Array<{input: string, count: number, cap: number, ticked: number, tooMany: boolean}>}} plan
- * @param {Object} config - the config as the mode shows it
- * @param {Object} rows - the row names (VOCABULARY.countPlot.rows)
- * @param {(source: Object) => string} titleOf
- */
-export function skippedTag(plan, config, rows, titleOf) {
-    const list = plan && plan.skipped;
-    if (!list || !list.length) return null;
-    const name = (f) => rows[f] || f;
-    const column = (f) => { const p = inputOf(config, f); return (p && (titleOf(p.source) || p.source.key)) || name(f); };
-    const text = list.map((s) => `${name(s.input)} not used: ${s.tooMany ? L.tooManyTicked(column(s.input), s.ticked, s.cap) : L.tooMany(column(s.input), s.count, s.cap)}`).join(' ');
-    return { text: `${list.map((s) => name(s.input)).join(', ')} not used`, title: text, severity: 'warning' };
 }

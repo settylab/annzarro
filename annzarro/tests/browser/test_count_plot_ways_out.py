@@ -16,18 +16,18 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_cell_count_states import (  # noqa: E402,F401
-    CC, NOTICE, S, _config, _count, _drawn, _open, _route_refused, _state, _undo_label, obs, page, served)
+    CC, NOTICE, S, _config, _count, _drawn, _grid_requests, _open, _route_refused, _state, _undo_label, obs, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 SPLIT_TEXT = "sample has 30 levels. More than 8 can't be drawn; choose a subset."
-WAYS = ["Choose another"]
+WAYS = ["Remove Color by", "Choose another"]
 
 
 def _over_split(page, served):
     # Color by of a 2D histogram is optional for a column (it is left out with a tag), but its most frequent level is what the plot draws:
     # a required input over its cap is refused, with the one sentence
     _open(page, served, {CC: _count(mode="hist2d", x=obs("depth"), y=obs("score"), value={"kind": "top_level", "factor": obs("sample")})})
-    assert _route_refused(page, SPLIT_TEXT) == WAYS
+    assert _route_refused(page, SPLIT_TEXT) == WAYS      # the most frequent level's factor has no chooser: Remove Color by, then the generic one
 
 
 def test_the_notice_names_the_count_and_the_limit_and_offers_the_ways_that_draw(page, served):
@@ -49,3 +49,39 @@ def test_fewer_bins_sets_the_bins_to_the_cap_in_one_step(page, served):
     assert page.inner_text(f"{S} .ccnt-view-note") == "Bins set to X 512."
     page.click(f"{S} .ccnt-undo")
     assert _config(page)["x"]["binning"]["bins"] == 600
+
+
+SPLIT_OVER = "sample has 30 levels. More than 8 can't be drawn; choose a subset."
+
+
+def _split_over(page, served):
+    _open(page, served, {CC: _count(mode="hist2d", x=obs("depth"), y=obs("score"), split=obs("sample"))})
+    return _route_refused(page, SPLIT_OVER)
+
+
+def test_a_split_over_its_cap_waits_with_its_sentence_and_its_ways(page, served):
+    labels = _split_over(page, served)
+    assert labels[:4] == ["Choose levels", "Remove Color by", "Split by another column ▾", "Switch to Bar"], labels
+    assert "Try anyway" not in labels and "Retry" not in labels
+    until(page, "(s) => document.querySelector(s + ' [data-input=split] .ccnt-choose').textContent.trim() === '⚠ Choose levels ▾'", S)
+
+
+def test_removing_a_split_over_its_cap_is_one_undo_step_and_draws(page, served):
+    _split_over(page, served)
+    page.click(f"{NOTICE} button:has-text('Remove Color by')")
+    _drawn(page, "hist2d", "!c.split")
+    assert _undo_label(page) == "Undo: no Color by"
+    page.click(f"{S} .ccnt-undo")
+    _route_refused(page, SPLIT_OVER)
+    assert _config(page)["split"] == obs("sample")
+
+
+def test_ticking_a_subset_of_a_split_over_its_cap_draws_with_only_those_levels(page, served):
+    _split_over(page, served)
+    page.click(f"{NOTICE} button:has-text('Choose levels')")
+    until(page, "() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length === 30", timeout=60)
+    ids = page.evaluate("() => [...document.querySelectorAll('[data-popover=levels] .ccnt-level')].slice(0, 3).map((l) => l.dataset.id)")
+    for one in ids:
+        page.check(f"[data-popover='levels'] .ccnt-level[data-id='{one}'] input[type=checkbox]")
+    _drawn(page, "hist2d", "c.split.ticked && c.split.ticked.length === 3")
+    assert sorted(_grid_requests(page)[-1]["partitionings"][2]["levels"]) == sorted(ids)

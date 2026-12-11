@@ -38,7 +38,7 @@ def test_the_routes_size_refusal_is_a_refusal_with_the_ways_out_and_no_retry_or_
     assert "30" in text and "8" in text and "second" not in text and "minute" not in text
     assert "Color by Grouping 1 has 30 levels. More than 8 can't be drawn; choose a subset." in text or "has 30 levels. More than 8 can't be drawn; choose a subset." in text, text
     labels = page.eval_on_selector_all(f"{NOTICE} button", "bs => bs.map(b => b.textContent)")
-    assert labels[:2] == ["Split by another column ▾", "Switch to Bar"], labels
+    assert labels[:4] == ["Choose levels", "Remove Color by", "Split by another column ▾", "Switch to Bar"], labels
     assert "Retry" not in labels and "Try anyway" not in labels
 
 

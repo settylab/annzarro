@@ -514,7 +514,6 @@ export function planGrid(config, ctx) {
     let inputs;
     let partitionings;
     let members = null;
-    let skipped = [];
     if (mode.sets) {
         const found = setsPlan(config, ctx);
         if (found.state !== 'ready') return found;
@@ -531,8 +530,8 @@ export function planGrid(config, ctx) {
         });
         const unusable = plan.find((e) => (mode.numeric || []).includes(e.input) && !e.numeric);
         if (unusable) return { state: 'unusable', reason: 'needs_numeric', mode: config.mode, input: unusable.input };
-        const limited = limitPlan(plan, ctx, modeLimits(config.mode) || {}, !!mode.y);
-        ({ plan, skipped } = limited);
+        const limited = limitPlan(plan, ctx, modeLimits(config.mode) || {});
+        plan = limited.plan;
         const refused = checkLimits(config, plan, ctx);
         if (refused) return limited.tooMany.length ? { ...refused, tooMany: limited.tooMany } : refused;
         inputs = plan.map((e) => ({ input: e.input }));
@@ -562,7 +561,7 @@ export function planGrid(config, ctx) {
     }
     // the key names a measure's source as the config does (a score by the hash of its recipe), not as it is sent
     const keyed = request.measures ? { ...request, measures: request.measures.map((m) => ({ ...m, source: config.measure.source })) } : request;
-    return { state: 'ready', request, inputs, key: gridKey(keyed, partitionings, members, ctx), ...(skipped.length ? { skipped } : {}) };
+    return { state: 'ready', request, inputs, key: gridKey(keyed, partitionings, members, ctx) };
 }
 
 /**

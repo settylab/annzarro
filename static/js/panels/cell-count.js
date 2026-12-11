@@ -74,7 +74,7 @@ import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
-import { overOf, skippedTag, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
+import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
 import { parseLevelId } from '../utils/level-id.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { groupingFromInput } from './cell-count/save-grouping.js';
@@ -227,6 +227,7 @@ actions.register({
         'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-bin': { target: (host) => wayTarget(host, 'bin'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-levels': { target: (host) => wayTarget(host, 'levels'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
+        'count-way-remove': { target: (host) => wayTarget(host, 'remove'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         // a Venn whose areas cannot follow its counts well: the equal circles, one undoable step that turns Area reflects counts off
         'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
@@ -984,7 +985,6 @@ function vennFitTag(fit) {
             _drawnKind = kind;
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
             setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
-            setStatusTag(plot, 'ccnt-skipped', skippedTag(planGrid(config, page), config, C.rows, sourceTitleOf));
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
@@ -1216,12 +1216,12 @@ function vennFitTag(fit) {
                 limits: inputs.map((f, i) => (i === fig.axis ? Number(fig.limit) : null)), over: [field] };
             const ctx = { ...page, levelCount: (p) => (p === over ? Number(fig.count) : page.levelCount(p)) };
             const own = waysOut(config, refusal, ctx);
-            // too many levels on an axis the page could not count before the read: a number read by its values is binned (Bin it; it has no
-            // Choose levels editor), any other column offers Choose levels (T-CAP, aggregation-unify-080.md 14.8, ux-design.md 4.3); the plan's own
-            // ways first, at most three
-            const axis = fig.reason === 'too_many_levels' && field !== 'split' && field !== 'factor'
-                ? [{ kind: over && page.isNumeric(over.source) ? 'bin' : 'levels', field }] : [];
-            return [...own, ...axis].slice(0, 3);
+            // too many levels the page learns of from the read: a number read by its values is binned (Bin it; no Choose levels editor), any other
+            // column offers Choose levels; Color by waits like any input, with Choose levels (not the factor's) and Remove Color by first; at most three
+            const colorBy = field === 'split' || field === 'factor';
+            const axis = fig.reason !== 'too_many_levels' ? [] : colorBy ? [...(field === 'split' ? [{ kind: 'levels', field }] : []), { kind: 'remove', field }]
+                : [{ kind: over && page.isNumeric(over.source) ? 'bin' : 'levels', field }];
+            return (colorBy ? [...axis, ...own] : [...own, ...axis]).slice(0, colorBy ? 4 : 3);
         }
 
         /** A way out of a plan's state (states.js): one undoable step, a control opened in place, or both. */
