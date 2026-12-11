@@ -1,6 +1,6 @@
 <!-- Images use absolute URLs on the main branch so that PyPI renders them too; they resolve
      once this branch is merged to main. -->
-# <img src="https://raw.githubusercontent.com/settylab/annzarro/main/annzarro/desktop/electron/icons/icon.png" width="48" height="48" align="center" alt=""> AnnZarro
+# <img src="https://raw.githubusercontent.com/settylab/annzarro/main/annzarro/desktop/electron/icons/icon.png" width="48" height="48" align="absmiddle" alt=""> AnnZarro
 
 <!-- PyPI version and Tests resolve after the first PyPI release and PR #50 (tests.yml). -->
 [![PyPI](https://img.shields.io/pypi/v/annzarro)](https://pypi.org/project/annzarro/)
