@@ -297,3 +297,21 @@ def test_the_fallback_to_the_image_as_shown_draws_nothing_and_allocates_no_point
             assert got["heap"] < 64 * 1024 * 1024, f"the heap grew by {got['heap']} bytes"
     finally:
         ctx.close()
+
+
+# ------------------------------------------------------------------ Scale 3 (an override: the headless export's --scale; the menu offers 1x and 2x)
+
+def test_a_scale_3_override_draws_webgl_at_3x_and_makes_a_3x_image(browser, server):
+    ctx, page = _context(browser, 1)
+    try:
+        _open(page, server)
+        page.evaluate("() => { window.__figs.length = 0; }")
+        got = page.evaluate("""async (id) => {
+            const images = await window.annzarroHeadless.exportPanel(id, { formats: ['png'], width: 640, height: 480, scale: 3 });
+            const bmp = await createImageBitmap(await (await fetch(images.png)).blob());
+            return { w: bmp.width, h: bmp.height, fig: window.__figs[window.__figs.length - 1] };
+        }""", po.A)
+        assert (got["w"], got["h"]) == (1920, 1440), "the image is Scale x the size"
+        assert got["fig"]["ratio"] == 3 and got["fig"]["canvases"][0] == 3 * 640, f"the WebGL layer is drawn at Scale, not at a fixed 2: {got['fig']}"
+    finally:
+        ctx.close()
