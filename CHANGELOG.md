@@ -8,9 +8,6 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-### Fixed
-- **A part step made while Refresh dataset is loading is no longer lost.** Stepping to another part of a subset just as the refreshed dataset began to load could leave the box, the header and the plot on the old part: the refresh kept the cells it had started with. The step is now asked again once the refresh is done and wins.
-
 ## 0.9.1 (2026-12-10)
 
 ### Added
@@ -44,6 +41,7 @@ with the release after it. Older releases are listed on
 - **WebGL points in an exported image are as sharp as the Scale says, on any screen.** Large plots, 3D and any plot drawn with WebGL were rasterized at the screen's pixel density inside an exported image, so **2x resolution** did not sharpen their points and the same export differed between screens. Downloads (an SVG's WebGL layers too, which are rasters inside it), **Copy at export size** and `annzarro export` now draw them at Scale (2 for 2x), the same everywhere. **Copy at size on screen** (**Ctrl+C**, **Cmd+C**) draws them at Scale times the screen's ratio, so a copy on a high-density screen is as sharp as the screen. A canvas the browser cannot draw (more than about 16,384 pixels on a side) or the memory check refuses is refused with a sentence, and a copy at size on screen then falls back (a 2D plot to the image as shown, a 3D plot to a copy drawn at Scale 1 at the screen's density) and says "Copied at screen resolution: 2x was too large for this browser".
 - **A legend lists only what the plot draws.** A group or level that is turned off, unticked in Choose levels or has no cell in the cells shown no longer has an entry: in the Cell-Gene Plot's strip and Group band legends, in the Group legend of boxes over cells (where a group that was off also still drew its boxes), and in the Count Plot's split and Color by legends. The entries left keep their colours and their order. An entry you hide by clicking the legend stays, and "Not in any group" is listed only when such cells are drawn.
 - **Home (Reset axes) shows all the data, also after a restored zoom.** A zoom restored from a link, a panel set or Undo used to become the view Home returned to in the Cell-Gene Plot (every mode), the Count Plot and a Cell Plot or Gene Plot in large-plot mode. Home now returns to the plot as it first draws with no saved view, and clears the stored view, so the next link or save holds the full view. A fixed Min and Max in Values is a setting and stays; 3D resets to the default camera, as before.
+- **A part step made while Refresh dataset is loading is no longer lost.** Stepping to another part of a subset just as the refreshed dataset began to load could leave the box, the header and the plot on the old part: the refresh kept the cells it had started with. The step is now asked again once the refresh is done and wins.
 
 ### Changed
 - **Cell-Gene sections.** **Genes** / **One row** is a two-button toggle in place of a drop-down. **⋯ ▸ Duplicate** is gone (**Split** replaces its most common use). Every control of the entry list has a name for screen readers, every card says its position and kind, and it can all be reached and used from the keyboard.
