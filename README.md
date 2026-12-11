@@ -1,8 +1,5 @@
-<!-- Images use absolute URLs on the main branch so that PyPI renders them too; they resolve
-     once this branch is merged to main. -->
 # <img src="https://raw.githubusercontent.com/settylab/annzarro/main/annzarro/desktop/electron/icons/icon.png" width="48" height="48" align="absmiddle" alt=""> AnnZarro
 
-<!-- PyPI version and Tests resolve after the first PyPI release and PR #50 (tests.yml). -->
 [![PyPI](https://img.shields.io/pypi/v/annzarro)](https://pypi.org/project/annzarro/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/settylab/annzarro/blob/main/LICENSE)
@@ -45,7 +42,7 @@ macOS: [Apple silicon](https://github.com/settylab/annzarro/releases/latest/down
 - Works offline
 - Your data stay on your computer
 - No login, no set-up
-- Opens local `.zarr` stores and never loads a whole one: it reads the chunks behind what is on screen,
+- Opens local `.zarr` stores and `.h5ad` files, and never loads a whole one: it reads the chunks behind what is on screen,
   so a dataset larger than your computer's memory opens, and memory follows the view, not the dataset size
 - Remote stores (S3, GCS, HTTP) need the Python package on your own computer:
   `pip install 'annzarro[remote]'`, then `annzarro start`; it reads them chunk by chunk in the same way
@@ -65,7 +62,10 @@ macOS: [Apple silicon](https://github.com/settylab/annzarro/releases/latest/down
 - Colours any plot by the focused cell's row of an `obsp` matrix or the focused gene's row of a `varp` matrix.
 - Plots any `obs`, `var`, `obsm`, `varm` column or `layers` row/column against any other, spatial coordinates included.
 - Links cells and genes: one cell's values across genes, one gene's values across cells, in every layer.
-- Filters cell and gene tables with AND/OR conditions that mask the plots; saves layouts as panel sets and share links.
+- Filters cell and gene tables with AND/OR conditions that mask the plots; saves layouts as panel sets and share links, with Undo and Redo for your edits.
+- Computes on request, in four more panels: gene signature scores, cell groupings, dot plots, heatmaps, boxes, violins and swarms of genes by group (Cell-Gene Plot), and cell counts (Cell Count Plot).
+- Exports a panel set's plots without opening a browser: `annzarro export data.zarr --panel-set NAME`.
+- Draws plots of millions of cells: past a size limit it switches to large-plot mode, and cell subsets let you choose which cells to look at.
 - Reads only the chunks behind what is on screen, so cost follows the view, not the dataset size; locally or from S3, GCS and HTTP.
 - Never writes to your data (except, if enabled, storing panel sets in a dataset; this is on in the desktop app and off on every server until it is configured) and never runs code: a lab server can show datasets without giving write access or letting anyone run code of their own.
 
@@ -118,9 +118,8 @@ gene-by-gene relationships in single-cell data. bioRxiv (2026).
 ```
 
 To cite the software itself, for example the exact release you ran, use its Zenodo DOI. Each release
-is archived on Zenodo with its own version DOI (v0.7.6:
-[10.5281/zenodo.23753517](https://doi.org/10.5281/zenodo.23753517)); the concept DOI below always
-resolves to the latest release.
+is archived on Zenodo with its own version DOI, listed on that release's Zenodo page; the concept
+DOI below always resolves to the latest release.
 
 ```bibtex
 @software{otto_annzarro_software,

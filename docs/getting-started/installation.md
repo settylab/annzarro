@@ -12,7 +12,11 @@ The ways to install: [pip](#with-pip), [uv](#with-uv), the [desktop app](#deskto
 
 - Python 3.11 or later. The package has been installed and its server started on Python 3.11,
   3.12, 3.13 and 3.14 (macOS, arm64). Python 3.10 and older cannot install it: Python 3.10
-  reached its end of life in October 2026, and AnnZarro 0.9.1 dropped it. On a Python whose `hashlib` has no scrypt (one built against LibreSSL), login passwords
+  reached its end of life in October 2026, and AnnZarro 0.9.1 dropped it.
+- zarr 2.13 or later, or zarr 3.0.9 or later. `pip install annzarro` brings zarr 3; a store written
+  in zarr format 2 still opens. A server that must stay on zarr 2 needs `pip install "zarr<3"`
+  ({ref}`zarr-format`).
+- Login passwords: on a Python whose `hashlib` has no scrypt (one built against LibreSSL), they
   are stored as `pbkdf2:sha256`; a users file made with another Python may need
   `annzarro user passwd` ({doc}`../deployment/authentication`).
 - A current browser (Chrome, Firefox, Safari or Edge).
@@ -56,11 +60,6 @@ pip install 'annzarro[server]'
 ```
 
 See {doc}`../deployment/lab-server`.
-
-```{note}
-`pip install annzarro` is the published path. If PyPI does not have a release yet when you read
-this, install from a source checkout as described below.
-```
 
 ```{note}
 h5py 3.16 ships Linux wheels only for glibc 2.28 and newer. On an older system (Ubuntu 18.04 has
@@ -150,7 +149,9 @@ The repository also has a wrapper script, `./annzarro-cli`, that creates a virtu
 in `./venv` and runs `annzarro` inside it (`./annzarro-cli install`, then
 `./annzarro-cli start`). It is a convenience for working in the checkout; the `pip` route above
 gives you the same command. Its installer, `annzarro-install.py` (also runnable directly with
-`python annzarro-install.py`), takes options the `annzarro` command of a pip install does not:
+`python annzarro-install.py`), takes options the `annzarro` command of a pip install does not. These
+are the common ones; `python annzarro-install.py --help` lists all of them (they also cover the
+`uv` and Python to use, the virtual environment's path, `--all` and `--download-only`):
 
 | Option | Meaning |
 |---|---|
@@ -200,7 +201,7 @@ store. Tests that change a store's metadata do it with `set_attrs`, `require_gro
 annzarro --help
 ```
 
-lists the subcommands `start`, `stop`, `user`, `admin`, `install`, `config`, `desktop`, `export` and `store`. Then show the
+lists the subcommands `start`, `serve`, `stop`, `user`, `admin`, `install`, `config`, `desktop`, `export`, `store`, `paths` and `panel-sets` ({doc}`../reference/cli` describes each). Then show the
 configuration the server would start with:
 
 ```bash

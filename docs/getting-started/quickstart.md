@@ -4,7 +4,8 @@ This page starts a local server, opens the demonstration store and draws a first
 takes about two minutes once AnnZarro is installed ({doc}`installation`) and you have a store.
 The demonstration store `bm_aging_annzarro.zarr` (murine bone marrow, Young vs Old, 8,090 cells x
 16,285 genes, 5.7 GB zipped, 5.3 GiB unzipped) is on Zenodo,
-[doi:10.5281/zenodo.23277102](https://doi.org/10.5281/zenodo.23277102); {doc}`../data/demo-data`
+[doi:10.5281/zenodo.23277102](https://doi.org/10.5281/zenodo.23277102) (the concept DOI, which always
+leads to the newest version; the files below are in version record 23277103); {doc}`../data/demo-data`
 describes it. Any AnnData written with `adata.write_zarr(...)` works the same way.
 
 ## 1. Put the store in a data directory
@@ -55,8 +56,9 @@ names it (`?dataset_path=...`), so a reload opens it again.
 
 The Welcome tile with the dataset browser open (the dataset button at the left of the bar under the
 header, or **Ctrl+O**, opens it). It lists every store in the data directory, with its cells, genes and
-format. "Create New Panel" starts an empty panel; "Load Saved Panel Set" lists the panel sets saved on
-this server (here the five protocol views of the demonstration data).
+format. "Create New Panel" starts an empty panel; "Load Saved Panel Set" lists the panel sets you can
+load: those saved on this server (here the five protocol views of the demonstration data) and, where the
+dataset holds any, those saved in the dataset.
 ```
 
 1. Click the dataset button at the left of the bar under the header (it reads "Open a dataset...") and
@@ -102,9 +104,11 @@ step.
 
 ## 5. Keep the view
 
-- **Save Panel Set** stores the layout under a name on the server; anyone using the same server
-  can load it from "Load Saved Panel Set": **Load** opens its dataset, focus and
-  panels in their saved layout ({doc}`../user-guide/panel-sets`).
+- **Save Panel Set** stores the layout under a name. Under **Save to**, **On this server** (the
+  default) lets anyone using the same server load it from "Load Saved Panel Set": **Load** opens its
+  dataset, focus and panels in their saved layout ({doc}`../user-guide/panel-sets`). **In this dataset**
+  keeps the set inside the dataset file, for everyone who opens it; it is on in the desktop app and
+  off on a server until the operator allows it ({ref}`in-dataset-panel-sets`).
 - **Share Link** copies a URL that reopens this dataset with the same layout and focus
   ({doc}`../user-guide/share-links`).
 
@@ -116,7 +120,7 @@ of the paper, four were added in 0.8.0:
 - **Gene Signature**: a named list of genes that gives every cell a score; the score colours a Cell Plot or fills a
   Cell Table column ({doc}`../user-guide/gene-signature`).
 - **Cell Grouping**: cells sorted into groups by columns or binned numbers ({doc}`../user-guide/cell-grouping`).
-- **Cell-Gene Plot**: a dot plot or heatmap of genes by group ({doc}`../user-guide/cell-gene-plot`).
+- **Cell-Gene Plot**: a dot plot, heatmap, box, violin or swarm plot of genes by group ({doc}`../user-guide/cell-gene-plot`).
 - **Cell Count Plot**: counts of cells by one or two inputs, as bars, histograms, pies, Venn diagrams and more
   ({doc}`../user-guide/cell-count-plot`).
 

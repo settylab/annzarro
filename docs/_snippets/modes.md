@@ -25,7 +25,7 @@ Linux
 - Works offline
 - Your data stay on your computer
 - No login, no set-up
-- Opens local `.zarr` stores
+- Opens local `.zarr` stores and `.h5ad` files
 :::::
 
 :::::{div} mode-col

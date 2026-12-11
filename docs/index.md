@@ -4,7 +4,8 @@ AnnZarro is a read-only, browser-based viewer for AnnData stored as zarr or h5ad
 for storing panel sets in a dataset: {ref}`in-dataset-panel-sets`). It is built around
 the matrices that other viewers leave out: cell-by-cell kernels and distances (`obsp`) and
 gene-by-gene similarities (`varp`), explored one focused cell or gene at a time and linked to
-the cell-by-gene layers.
+the cell-by-gene layers. Panels also compute gene scores, cell groups, dot plots and counts on
+request, and `annzarro export` draws a panel set's plots without a browser.
 
 ```bash
 pip install annzarro
