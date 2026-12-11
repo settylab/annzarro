@@ -7,7 +7,7 @@ duties, says what AnnZarro itself stores and sends so that you can describe it t
 shows the settings that put your texts on every page.
 
 ```{admonition} Not legal advice
-This page is an engineering summary of public sources, last checked in October 2026. Laws differ
+This page is an engineering summary of public sources, last checked in December 2026. Laws differ
 by country and change. Have your institution's data protection officer or counsel approve the
 texts you publish. The templates below are starting points, not finished notices.
 ```

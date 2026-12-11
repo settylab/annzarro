@@ -467,8 +467,8 @@ The tutorials and paper-figure pages offer their views as panel set files. To lo
 ```{important}
 A panel set stores what a share link holds (dataset, focus, layout and panel settings), and a saved one
 sits on the server under a name. **Load** opens its panels as a share link would. A file you chose is
-not on the server's list until you keep it: pressing **Load** on its card opens it and keeps a copy on
-the server as a saved panel set, and **Save on this server** keeps it without loading. A set kept on a
+stored nowhere until you keep it: pressing **Load** on its card opens it and stores nothing; only
+**Save on this server** keeps it, on the server's list as a saved panel set. A set kept on a
 server is listed for the server's other users: with login every signed-in user can load it and only
 you or an admin can change or delete it; without login anyone who can open the site can change or
 delete it. For a copy only you have, use **Save to** > **A file on this computer** and keep the file.

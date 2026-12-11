@@ -28,7 +28,7 @@ numbers have to be in the store, so this one store holds them next to the data t
 
 **Download.** The store is deposited on Zenodo as one zip, `bm_aging_annzarro.zarr.zip`
 (5.7 GB), in the record [doi:10.5281/zenodo.23277102](https://doi.org/10.5281/zenodo.23277102) (the
-concept DOI, which leads to the newest version; the commands below read version record 23277103).
+concept DOI, which leads to the newest version; the commands below read version record 23327605).
 The record cites the source data below and carries the same CC BY 4.0 licence. Its
 `SHA256SUMS` lists the zip's checksum, and its `FIELDS.md` is the field list of this page,
 generated from the store. Fetch the zip, check it against `SHA256SUMS`, and unzip it into your
@@ -36,8 +36,8 @@ data directory ({doc}`../getting-started/quickstart`):
 
 ```bash
 cd ~/annzarro-data
-curl -LO https://zenodo.org/records/23277103/files/bm_aging_annzarro.zarr.zip
-curl -LO https://zenodo.org/records/23277103/files/SHA256SUMS
+curl -LO https://zenodo.org/records/23327605/files/bm_aging_annzarro.zarr.zip
+curl -LO https://zenodo.org/records/23327605/files/SHA256SUMS
 grep bm_aging_annzarro.zarr.zip SHA256SUMS | shasum -a 256 -c -     # macOS
 grep bm_aging_annzarro.zarr.zip SHA256SUMS | sha256sum -c -         # Linux
 unzip -q bm_aging_annzarro.zarr.zip                                # makes bm_aging_annzarro.zarr/

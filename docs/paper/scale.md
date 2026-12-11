@@ -150,8 +150,8 @@ huggingface-cli download tahoebio/Tahoe-100M --repo-type dataset --local-dir tah
 paper draws (CC BY 4.0; method and validation are in the record's README):
 
 ```bash
-curl -LO https://zenodo.org/records/23277103/files/tahoe100m_umap.parquet     # 1.2 GB
-curl -LO https://zenodo.org/records/23277103/files/SHA256SUMS
+curl -LO https://zenodo.org/records/23327605/files/tahoe100m_umap.parquet     # 1.2 GB
+curl -LO https://zenodo.org/records/23327605/files/SHA256SUMS
 grep tahoe100m_umap.parquet SHA256SUMS | shasum -a 256 -c -                   # sha256sum -c - on Linux
 ```
 

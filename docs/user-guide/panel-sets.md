@@ -72,7 +72,7 @@ sessions) and **From a file or a link** ({ref}`panel-sets-places`). Each heading
 filters all of them at once, and a heading then reads "1 of 4". On a server with login your own sets say **Yours**.
 **Upload file** (**Open file...** in the desktop app) and **Paste link** are the buttons of the last section; the drop area opens under them, and a file
 you chose says it is **not stored yet** and has **Save on this server** where a stored set has Download. **Load** on that
-card opens the set and also keeps it on the server as a saved set (see below).
+card opens the set without storing it; it is stored only when you press **Save on this server** (see below).
 
 Pressing **Load** closes the dialog at once and the set opens in the page: its panels show as named
 tiles with a status line, and the dataset bar says what is loading, so nothing stays covered. A
@@ -107,7 +107,8 @@ The Load Panel Set dialog.
   else and are locked against changes.
 - **Upload file** (7; **Open file...** in the desktop app) adds a panel set from a JSON file (**Paste link** beside it takes the file's text instead: paste it and it shows the same card, see {ref}`open-link-in-app`) (also the panel-set files offered for
   download in these docs). The chosen file gets a card with the same Load button, icons and badge;
-  using one of them imports the file as a saved panel set on the server and loads it.
+  using one of them opens the set and stores nothing. **Save on this server** on the card is the only way to keep
+  it on the server, where its other users can see it.
 
 ```{figure} ../_static/screens/user-guide/panelsets-help.png
 :class: screenshot
