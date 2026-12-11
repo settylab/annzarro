@@ -698,17 +698,15 @@ export function isNumericSource(source, structure) {
 }
 
 /** How many levels a categorical input will have when the page knows it before asking (`planGrid`'s `levelCount`): the kept list, a table's or a boolean's two,
- *  an obs column's categories less the unticked ones (a lower bound); the "other" level is not one (the limits do not count it, as the server's); null otherwise. */
+ *  a category column's count is the server's to tell (its declared categories are an upper bound); the "other" level is not one (the limits do not count it); null otherwise. */
 export function levelCountOf(p, structure) {
     if (!isObject(p) || !isObject(p.source)) return null;
-    const { levels, unticked } = effectiveOf(p);
+    const { levels } = effectiveOf(p);
     if (levels) return levels.length;
     if (p.source.type === TABLE_SOURCE) return 2;
     if (p.source.type !== 'obs') return null;
     const info = obsInfo(structure, p.source.key);
-    if (!info) return null;
-    if (/^bool/.test(String(info.type || ''))) return 2;
-    return Number.isInteger(info.n_categories) ? info.n_categories - (unticked ? unticked.length : 0) : null;
+    return info && /^bool/.test(String(info.type || '')) ? 2 : null;       // a category column's count is the server's to tell (its declared categories are an upper bound)
 }
 
 /**

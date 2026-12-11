@@ -16,26 +16,26 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_cell_count_states import (  # noqa: E402,F401
-    CC, S, _config, _count, _drawn, _open, _refused, _state, _undo_label, obs, page, served)
+    CC, NOTICE, S, _config, _count, _drawn, _open, _route_refused, _state, _undo_label, obs, page, served)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 
 SPLIT_TEXT = "sample has 30 levels. More than 8 can't be drawn; choose a subset."
-WAYS = ["Remove Color by"]
+WAYS = ["Choose another"]
 
 
 def _over_split(page, served):
     # Color by of a 2D histogram is optional for a column (it is left out with a tag), but its most frequent level is what the plot draws:
     # a required input over its cap is refused, with the one sentence
     _open(page, served, {CC: _count(mode="hist2d", x=obs("depth"), y=obs("score"), value={"kind": "top_level", "factor": obs("sample")})})
-    _refused(page, SPLIT_TEXT, WAYS)
+    assert _route_refused(page, SPLIT_TEXT) == WAYS
 
 
 def test_the_notice_names_the_count_and_the_limit_and_offers_the_ways_that_draw(page, served):
     _over_split(page, served)
-    text = _state(page)["text"]
+    text = page.inner_text(NOTICE)
     assert "30" in text and "8" in text and "second" not in text and "minute" not in text
-    assert page.locator(f"{S} .ccnt-state-box button:has-text('Try anyway')").count() == 0
-    assert len(_state(page)["actions"]) <= 3
+    assert page.locator(f"{NOTICE} button:has-text('Try anyway')").count() == 0
+    assert len(page.locator(f"{NOTICE} button").all()) <= 3
 
 
 def test_fewer_bins_sets_the_bins_to_the_cap_in_one_step(page, served):

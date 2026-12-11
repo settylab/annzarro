@@ -66,18 +66,30 @@ def _undo_label(page):
 
 # ------------------------------------------------------------------ 1. refusals before any request, and their way out
 
-SAID_MANY = "many has 2,001 levels. More than 200 can't be drawn; choose a subset."
+NOTICE = f"{S} .ccnt-plot > .score-notice"
+
+
+def _route_refused(page, text):
+    """A column over its cap is asked for once and the server refuses it with the count of levels that hold a cell (design 3d: over-ness is the
+    server's, never the structure's declared categories): the notice says it with the one sentence. Returns its buttons."""
+    page.wait_for_selector(f"{NOTICE}[data-state='refused']", timeout=60000)
+    until(page, "([n, t]) => document.querySelector(n).innerText.includes(t)", [NOTICE, text])
+    return page.eval_on_selector_all(f"{NOTICE} button", "bs => bs.map(b => b.textContent.trim())")
+
+
+SAID_MANY = "many has 1,200 levels. More than 200 can't be drawn; choose a subset."
 
 
 def test_too_many_levels_on_x_is_inactive_before_any_request_and_choose_levels_lists_the_names(page, served):
     _open(page, served, {CC: _count(mode="bar", x=obs("many"))})
-    _refused(page, SAID_MANY, ["Choose levels"])
-    assert page.inner_text(f"{S} [data-input='x'] .ccnt-choose").strip() == "⚠ Choose levels ▾", "the link is in the warning style"
+    assert "Choose levels" in _route_refused(page, SAID_MANY)
+    until(page, "(s) => document.querySelector(s + ' [data-input=x] .ccnt-choose').textContent.trim() === '⚠ Choose levels ▾'", S)       # learned: the link is in the warning style
+    assert len(_grid_requests(page)) == 1, "one request, which the server refused"
 
-    page.click(f"{S} .ccnt-state-box button:has-text('Choose levels')")
+    page.click(f"{NOTICE} button:has-text('Choose levels')")
     # the list is the column's names, read alone (never a grid, never a grouping): the first 200 rows, with the search in focus
     until(page, "() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length > 0", timeout=60)
-    assert not _requests(page) and not _grid_requests(page), "no group request: the names come from the obs read"
+    assert not [c for c in _requests(page) if c.get("shape") != "grid"], "no grouping request: the names come from the obs read"
     assert page.evaluate("() => document.querySelectorAll('[data-popover=levels] .ccnt-level').length") == 200
     until(page, "() => document.activeElement && document.activeElement.classList.contains('ccnt-levels__search')")
     pop = "[data-popover='levels']"
@@ -105,9 +117,10 @@ def test_color_by_over_the_limit_is_left_out_with_a_tag_and_used_again_once_leve
     tag = f"{S} .ps-tag[data-tag='ccnt-skipped']"
     until(page, "(t) => !!document.querySelector(t)", tag)
     assert page.inner_text(tag).strip() == "Color by not used"
-    assert page.get_attribute(tag, "title") == "Color by not used: many has 2,001 levels. More than 200 can't be drawn; choose a subset."
+    assert page.get_attribute(tag, "title") == "Color by not used: many has 1,200 levels. More than 200 can't be drawn; choose a subset."
     assert _config(page)["split"] == obs("many"), "the choice stays in the plot"
-    assert not [c for c in _grid_requests(page) if len(c["partitionings"]) > 1], "the grid is asked without the left-out input"
+    asked = _grid_requests(page)
+    assert len(asked[0]["partitionings"]) == 2 and len(asked[-1]["partitionings"]) == 1, "asked with the input once, and without it once the server said it is over"
     assert page.inner_text(f"{S} [data-input='split'] .ccnt-choose").strip() == "⚠ Choose levels ▾"
     # ticking two levels makes it a fixed list of two: Color by is used, and the tag goes
     page.click(f"{S} [data-input='split'] .ccnt-choose")
@@ -123,16 +136,14 @@ def test_color_by_over_the_limit_is_left_out_with_a_tag_and_used_again_once_leve
 
 def test_a_2d_histograms_most_frequent_level_over_8_levels_and_a_heatmap_over_200(page, served):
     _open(page, served, {CC: _count(mode="hist2d", x=obs("depth"), y=obs("score"), value={"kind": "top_level", "factor": obs("sample")})})
-    _refused(page, "sample has 30 levels. More than 8 can't be drawn; choose a subset.", ["Remove Color by"])
-    page.click(f"{S} .ccnt-state-box button:has-text('Remove Color by')")
-    _drawn(page, "hist2d", "!c.value")
+    _route_refused(page, "sample has 30 levels. More than 8 can't be drawn; choose a subset.")
+    # the route's notice has no Remove Color by (the plan's own had); the Color by control still removes it, one edit
+    page.evaluate(f"""() => window.PanelManager.getPanel('{CC}').updateConfig({{ version: 1, mode: 'hist2d', x: {{ source: {{ type: 'obs', key: 'depth' }} }}, y: {{ source: {{ type: 'obs', key: 'score' }} }}, value: {{ kind: 'count' }} }})""")
+    _drawn(page, "hist2d", "!c.value || c.value.kind === 'count'")
 
     page.evaluate(f"""() => window.PanelManager.getPanel('{CC}').updateConfig({{ version: 1, mode: 'heatmap',
         x: {{ source: {{ type: 'obs', key: 'many' }} }}, y: {{ source: {{ type: 'obs', key: 'cell_type' }} }} }})""")
-    asked = len(_grid_requests(page))
-    until(page, "(s) => { const b = document.querySelector(s + ' .ccnt-state'); return b && !b.hidden && b.dataset.state === 'refused'; }", S)
-    assert _state(page)["text"] == "many × cell_type is 2,001 × 6; Heatmap shows up to 200 × 200."
-    waits.expect_stays(lambda: len(_grid_requests(page)) == asked, "the heatmap's refusal asks nothing", page=page)
+    _route_refused(page, "many has 1,200 levels. More than 200 can't be drawn; choose a subset.")
 
 
 def test_a_typed_bin_count_is_checked_against_the_modes_limit_where_it_is_typed(page, served):

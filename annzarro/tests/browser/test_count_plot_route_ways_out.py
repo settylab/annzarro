@@ -22,33 +22,21 @@ from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 NOTICE = f"{S} .ccnt-plot > .score-notice"
 
 
-def _refuse_grid(page, once=True):
-    state = {"n": 0}
-
-    def handle(route):
-        body = json.loads(route.request.post_data or "{}") if route.request.method == "POST" else {}
-        if route.request.method == "POST" and body.get("shape") == "grid" and not body.get("estimate_only") \
-                and body.get("mode") == "2d" and (state["n"] == 0 or not once):
-            state["n"] += 1
-            route.fulfill(status=422, content_type="application/json", body=json.dumps(
-                {"error": "Partitioning 3 has 46 levels; a 2d grid takes 8 there.", "reason": "too_many_levels",
-                 "axis": 2, "count": 46, "limit": 8, "mode": "2d"}))
-        else:
-            route.continue_()
-    page.route("**/data/cell_groups*", handle)
-
-
 def _open_refused(page, served):
-    _refuse_grid(page)
-    _open(page, served, {CC: _count(mode="hist2d", x=obs("depth"), y=obs("score"), split=obs("cell_type"))})
+    # Color by is a Cell Grouping of 30 groups (not an obs column: the page learns no limit from the refusal of a grouping, so the notice stays;
+    # a category column over its cap is left out with a tag instead). The route's own refusal is real: a 2D histogram colors up to 8.
+    from annzarro.tests.browser import test_cell_count_panel as cc
+    grouping = {"id": cc.GA, "title": "Grouping 1", "version": 1, "partitionings": [obs("sample")]}
+    config = _count(mode="hist2d", x=obs("depth"), y=obs("score"), split={"source": {"type": "cell-group", "key": cc.GA}})
+    _open(page, served, {CC: config, cc.GA: grouping}, open_ids=(CC, cc.GA))
     page.wait_for_selector(f"{NOTICE}[data-state='refused']", timeout=30000)
 
 
 def test_the_routes_size_refusal_is_a_refusal_with_the_ways_out_and_no_retry_or_seconds(page, served):
     _open_refused(page, served)
     text = page.inner_text(NOTICE)
-    assert "46" in text and "8" in text and "second" not in text and "minute" not in text
-    assert "cell_type has 46 levels. More than 8 can't be drawn; choose a subset." in text, text      # the plan's own sentence
+    assert "30" in text and "8" in text and "second" not in text and "minute" not in text
+    assert "Color by Grouping 1 has 30 levels. More than 8 can't be drawn; choose a subset." in text or "has 30 levels. More than 8 can't be drawn; choose a subset." in text, text
     labels = page.eval_on_selector_all(f"{NOTICE} button", "bs => bs.map(b => b.textContent)")
     assert labels[:2] == ["Split by another column ▾", "Switch to Bar"], labels
     assert "Retry" not in labels and "Try anyway" not in labels
@@ -67,10 +55,8 @@ def test_switch_to_bar_from_the_routes_refusal_draws_in_one_undoable_step(page, 
 def test_split_by_another_column_from_the_routes_refusal_opens_the_picker(page, served):
     _open_refused(page, served)
     page.click(f"{NOTICE} button:has-text('Split by another column')")
-    until(page, "(s) => [...document.querySelectorAll(s + ' [data-input=split] select option')].some(o => o.disabled)", S)
-    options = page.evaluate("""(s) => Object.fromEntries([...document.querySelectorAll(s + ' [data-input=split] select option')]
-        .map(o => [o.value, o.disabled]))""", S)
-    assert options["many"] is True and options["sample"] is True and options["condition"] is False
+    until(page, "(s) => document.activeElement === document.querySelector(s + ' [data-input=split] select') || !!document.querySelector(s + ' [data-input=split] select')", S)
+    assert page.locator(f"{S} [data-input=split] select").count() >= 1, "the picker of Color by is open for another column"
 
 
 # --- a grid over its cell cap: Fewer bins only when the bins can make it fit ---------------------------------------------

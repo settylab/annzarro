@@ -57,16 +57,14 @@ test('the request\'s identity follows the list that applies, so an inert set ask
     assert.notEqual(key(obs('k', { fixed: true, ticked: ['c:A'] })), key(obs('k', { fixed: true, ticked: ['c:A', 'c:C'] })));
 });
 
-test('the page counts the levels before asking: the kept list, or the categories less the unticked ones', () => {
-    const structure = { obs: { columns: ['_index', 'k'], columns_info: { k: { type: 'category', n_categories: 6 } } }, obsm: { dataframes: {}, keys: [] } };
+test('the page counts the levels before asking only what it knows: a kept list, a boolean, a table; a category column\'s count is the server\'s', () => {
+    const structure = { obs: { columns: ['_index', 'k', 'flag'], columns_info: { k: { type: 'category', n_categories: 6 }, flag: { type: 'bool' } } }, obsm: { dataframes: {}, keys: [] } };
     const n = (p) => K.levelCountOf(p, structure);
-    assert.equal(n(obs('k')), n({ source: { type: 'obs', key: 'k' } }));
-    const plain = n(obs('k'));
-    assert.equal(plain, 6);
-    assert.equal(n(obs('k', { unticked: ['c:A', 'c:B'] })), plain - 2);
-    assert.equal(n(obs('k', { unticked: ['c:A', 'c:B'], rest: 'exclude' })), plain - 2, 'the other level is not a level for the limit');
+    assert.equal(n(obs('k')), null, 'declared categories are an upper bound, not what holds a cell');
+    assert.equal(n(obs('k', { unticked: ['c:A', 'c:B'] })), null);
+    assert.equal(n(obs('flag')), 2);
     assert.equal(n(obs('k', { fixed: true, ticked: ['c:A', 'c:B', 'c:C'] })), 3);
-    assert.equal(n(obs('k', { levels: ['c:A', 'c:B', 'c:C'], rest: 'exclude' })), 3);
+    assert.equal(n(obs('k', { levels: ['c:A', 'c:B', 'c:C'], rest: 'exclude' })), 3, 'the other level is not one for the limit');
 });
 
 test('a factor keeps its list in the same way: the hash and the request take the effective list', () => {
@@ -127,12 +125,12 @@ const over = { isNumeric: (s) => s.key === 'depth', levelCount: (p) => K.levelCo
 const planFor = (config) => M.planGrid(M.normalizeCountPlot({ version: 1, ...config }).config, over);
 const ticks = (n) => Array.from({ length: n }, (_, i) => `c:S${i}`);
 
-test('over the cap of its input, a required X is refused with the source count until a subset of at most the cap is ticked', () => {
+test('over the cap of its input, a required input asks for the ticked levels alone, and is refused when more than the cap are ticked', () => {
     const none = planFor({ mode: 'bar', x: obs('sample') });                      // Bar takes 200: 30 is under it
     assert.equal(none.state, 'ready');
     const heat = planFor({ mode: 'hist2d', x: obs('depth'), y: obs('depth'), value: { kind: 'top_level', factor: obs('sample') } });   // the factor takes 8
-    assert.deepEqual([heat.state, heat.reason, heat.counts.at(-1), heat.limits.at(-1)], ['refused', 'too_many_levels', 30, 8]);
-    assert.equal(heat.tooMany, undefined);
+    assert.equal(heat.state, 'ready', 'asked as it is: the server refuses it again with the notice that says so');
+    assert.equal('levels' in heat.request.partitionings.at(-1), false);
     const some = planFor({ mode: 'hist2d', x: obs('depth'), y: obs('depth'), value: { kind: 'top_level', factor: obs('sample', { fixed: true, ticked: ticks(8) }) } });
     assert.equal(some.state, 'ready');
     assert.deepEqual(some.request.partitionings.at(-1).levels, ticks(8), 'only the ticked levels are asked for, the other level is one beyond the cap');
@@ -155,4 +153,28 @@ test('an optional input over its cap is left out of the plan with its figures, a
     assert.notEqual(left.key, used.key);
     // the stored sets are not touched by the data: unticked and fixed stay in the config for when the column is under the limit again
     assert.deepEqual(P.levelState(obs('sample', { ticked: ticks(3), unticked: ['c:S9'], fixed: true })).unticked, ['c:S9']);
+});
+
+test('an input is over its limit only once the server said so: the refusal is learned, the plans are made again, and a new dataset forgets it', async () => {
+    const O = await import('../../../static/js/panels/cell-count/over.js');
+    const over = O.createCountOver({ loadObs: async () => ({}) }, () => {});
+    const config = M.normalizeCountPlot({ version: 1, mode: 'hist2d', x: obs('depth'), y: obs('depth'), split: obs('sample') }).config;
+    const page = { isNumeric: (s) => s.key === 'depth', levelCount: () => null, sourceLevels: (p) => over.levelsOf(p), subset: null };
+    const before = M.planGrid(config, page);
+    assert.deepEqual([before.state, before.inputs.map((i) => i.input), before.skipped], ['ready', ['x', 'y', 'split'], undefined], 'nothing is over until the server says');
+    const structure = { s: 1 };
+    const token = over.token(structure);
+    assert.equal(over.token(structure), token, 'the token is stable');
+    const refusal = { state: 'refused', key: 'k', refused: { reason: 'too_many_levels', axis: 2, count: 30, limit: 8 } };
+    const store = { snapshot: () => ({ header: null }) };
+    assert.equal(O.learnFromRefusal(over, refusal, () => before, config, store), true);
+    assert.equal(O.learnFromRefusal(over, refusal, () => before, config, store), false, 'the same figures are no news');
+    assert.notEqual(over.token(structure), token, 'a plan is made again');
+    const after = M.planGrid(config, page);
+    assert.deepEqual([after.inputs.map((i) => i.input), after.skipped.map((s) => [s.input, s.count, s.cap])], [['x', 'y'], [['split', 30, 8]]]);
+    assert.equal(O.overOf(config, 'split', over).lim.over, true);
+    assert.equal(O.overOf(config, 'x', over).lim.over, false, 'a number is never over for its levels');
+    assert.equal(O.learnFromRefusal(over, { ...refusal, refused: { ...refusal.refused, reason: 'too_many_bins', axis: 0 } }, () => before, config, store), false, 'bins are not levels');
+    over.clear();
+    assert.equal(M.planGrid(config, page).state, 'ready');
 });

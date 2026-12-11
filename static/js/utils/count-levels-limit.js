@@ -4,16 +4,13 @@
  * the data never writes a set. Such an input is INACTIVE while none is ticked (or more than the cap are). A required input (X, and Y of a heatmap)
  * then refuses the plot with the one sentence; an optional one (Split, Color by) is left out of the plot and a tag says so. Pure, so Node tests cover it.
  *
+ * What is over is told by the server's `too_many_levels` refusal (the count of levels that hold a cell and the limit), never by the structure's
+ * `n_categories`, which counts declared categories (utils/factor-limit.js). `ctx.sourceLevels(p)` gives what the page has learned.
+ *
  * The cap counts the ticked levels only, as the server counts them (the reserved levels, "other" among them, are not levels for a limit), so
  * "Count as Other" stays a free choice over the limit: its bar is one beyond the cap.
  */
 import { limitOf, levelState, checkOf } from './plot-levels.js';
-import { categoryCount } from './categories.js';
-
-/** How many categories the source of a categorical input has, when the dataset structure says (an obs column); null otherwise. */
-export function sourceLevelsOf(source, structure) {
-    return source && source.type === 'obs' ? categoryCount(structure, 'obs', source.key) : null;
-}
 
 /** The input as the server is asked for it over the limit: a fixed list of the ticked ids, whatever the mode stored (the sets stay in the config). */
 function overWire(p, ticked) {
@@ -46,7 +43,7 @@ export function limitPlan(plan, ctx, limits, needsY) {
         const state = levelState(e.partitioning);
         const check = checkOf(state, lim, state.ticked);
         if (check.inactive && !requiredOf(e)) { skipped.push({ input: e.input, count: lim.count, cap: lim.cap, ticked: check.ticked, tooMany: check.tooMany }); continue; }
-        if (check.inactive && !check.tooMany) { out.push(e); continue; }
+        if (check.inactive && !check.tooMany) { out.push(e); continue; }      // asked as it is: the server refuses it again, and its notice says so
         if (check.tooMany) tooMany.push(e.input);
         out.push({ ...e, partitioning: overWire(e.partitioning, state.ticked) });
     }

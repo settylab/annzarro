@@ -74,7 +74,7 @@ import { colourBar } from './plot-utilities/colour-bar.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
-import { overOf, skippedTag, createCountOver } from './cell-count/over.js';
+import { overOf, skippedTag, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
 import { parseLevelId } from '../utils/level-id.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { groupingFromInput } from './cell-count/save-grouping.js';
@@ -354,9 +354,8 @@ function vennFitTag(fit) {
         const page = {
             isNumeric: (source) => isNumericSource(source, structureRead()),
             levelCount: (p) => levelCountOf(p, structureRead()),
-            sourceLevels: (p) => overOf.sourceLevels(p, structureRead()),
-            /** The structure the plans are kept against: another object when it arrives or the dataset changes. */
-            structure: () => structureRead(),
+            sourceLevels: (p) => _over.levelsOf(p),
+            structure: () => _over.token(structureRead()),      // what the plans are kept against: another object when the structure arrives or changes, or the server told a limit
             /** A Cell Grouping's Expressed above (decision 34), for a gene measure over its groups; null when it has none (measureThreshold). */
             groupingThreshold: (source) => {
                 const p = source && source.type === cellGroupType() ? panelOf(source.key) : null;
@@ -388,7 +387,7 @@ function vennFitTag(fit) {
          * never the grid), null meanwhile. Called while the controls paint, so it never paints itself.
          */
         function levelsOf(field) {
-            if (_infos[field] === undefined && overOf(shown(), field, structureRead(), _over).lim.over) return null;
+            if (_infos[field] === undefined && overOf(shown(), field, _over).lim.over) return null;
             if (_infos[field]) {
                 // the plot draws this input now: its reply lists every category, and the input alone is not needed
                 if (_levelSource && _levelSource.field === field) releaseLevels();
@@ -566,6 +565,7 @@ function vennFitTag(fit) {
         function snapshotChanged(snap) {
             if (!_initialized) return;
             _snap = snap;
+            if (learnFromRefusal(_over, snap, () => planGrid(shown(), page), shown(), groupSources().store, (key) => isCategoryColumn(structureRead(), key))) { _inputs = new WeakMap(); _requests = new WeakMap(); _controlsFrom = null; groupSources().sources.sourceChanged(_id); }
             noteKey(snap);
             paint();
         }
@@ -585,9 +585,9 @@ function vennFitTag(fit) {
         }
 
         /** The inputs of a config's grid, in the order of its axes (planGrid's), or null when it asks nothing. */
-        const _inputs = new WeakMap();
+        let _inputs = new WeakMap();
         /** config -> its grid request as text: two configs with the same text read the same grid */
-        const _requests = new WeakMap();
+        let _requests = new WeakMap();
         function inputsOf(config) {
             if (!_inputs.has(config)) {
                 let plan;
@@ -869,7 +869,7 @@ function vennFitTag(fit) {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
-                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, structureRead(), _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };

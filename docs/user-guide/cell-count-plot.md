@@ -154,7 +154,8 @@ them** removes them, after which they are levels the input has never seen. They 
 
 **Too many levels.** A column with more levels than the input takes in the mode (X of a bar at most 200, Color by of a 2D histogram at most 8) cannot be
 drawn whole, so it is **inactive** until you tick a subset: the link reads **⚠ Choose levels ▾**, and the pop-over lists the column's names (the first 200, with
-a search), shows "Fixed list (required)" with how many are ticked of the most the input takes, and turns **Tick all** and **New levels** off. Ticking a subset
+a search), shows "Fixed list (required)" with how many are ticked of the most the input takes, and turns **Tick all** and **New levels** off. The count is the server's: a column is over only when it refuses it, with the number of levels that hold a cell (a column that declares
+many categories but uses few is not over). Ticking a subset
 makes it a fixed list: only the ticked levels are asked for, and the plot draws them. The limit counts the ticked levels only, so **Count as 'Other'** is
 still your choice and its bar is one beyond the cap. A required input (X, Y of a heatmap, the most frequent level of a 2D histogram) shows "sample has 5,212
 levels. More than 200 can't be drawn; choose a subset." in the plot area; Color by is optional, so the plot is drawn without it and a tag says
