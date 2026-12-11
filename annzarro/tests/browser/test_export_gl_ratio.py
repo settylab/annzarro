@@ -206,3 +206,94 @@ def test_copy_at_size_on_screen_falls_back_to_the_image_as_shown_and_says_so(bro
         assert page.evaluate(PIXELS, [0, None])["w"] > 0
     finally:
         ctx.close()
+
+
+def test_scale_1_draws_webgl_at_1x_not_at_a_hidden_2x(browser, server):
+    ctx, page = _context(browser, 2)
+    try:
+        _open(page, server)
+        _scale(page, False)
+        fig = _copy(page, COPY_AT_EXPORT)
+        assert fig["ratio"] == 1 and fig["canvases"][0] == 640, fig
+        _scale(page, True)
+        fig = _copy(page, COPY_AT_EXPORT)
+        assert fig["ratio"] == 2 and fig["canvases"][0] == 1280, fig
+    finally:
+        ctx.close()
+
+
+# ------------------------------------------------------------------ 3D: the copy at size on screen is drawn again at a lower ratio, not refused
+
+def _press_copy_key(page):
+    box = page.locator(PLOT).bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.evaluate("() => { window.__clips.length = 0; window.__figs.length = 0; }")
+    page.keyboard.press("ControlOrMeta+c")
+
+
+def test_a_3d_copy_at_size_on_screen_that_is_too_big_is_drawn_again_at_scale_1_with_the_notice(browser, server):
+    ctx, page = _context(browser, 1)
+    try:
+        _open(page, server, True)
+        _scale(page, True)
+        live = page.evaluate("(s) => Math.round(document.querySelector(s)._fullLayout.width)", PLOT)
+        page.evaluate("() => import('/static/js/config.js').then(({ Config }) => { Config.DEFAULTS.MEMORY = { ...(Config.DEFAULTS.MEMORY || {}), canvas_px: %d }; })" % (live + 100))
+        _press_copy_key(page)
+        until(page, "() => window.__clips.length === 1 && window.__figs.length === 1", None, timeout=90)
+        page.wait_for_selector("text=Copied at screen resolution: 2x was too large for this browser")
+        fig = page.evaluate("() => window.__figs[0]")
+        assert fig["ratio"] == 1 and fig["scene"]["ratio"] == 1, "drawn again at the screen's density, which is 1 here, with no 2x"
+        assert page.evaluate(PIXELS, [0, None])["w"] == live, "Scale 1: the image is the size on screen"
+    finally:
+        ctx.close()
+
+
+def test_a_3d_copy_that_does_not_fit_even_at_scale_1_is_refused_cleanly(browser, server):
+    ctx, page = _context(browser, 1)
+    try:
+        _open(page, server, True)
+        _scale(page, True)
+        page.evaluate("() => import('/static/js/config.js').then(({ Config }) => { Config.DEFAULTS.MEMORY = { ...(Config.DEFAULTS.MEMORY || {}), canvas_px: 300 }; })")
+        _press_copy_key(page)
+        page.wait_for_selector(TAG)
+        assert page.inner_text(TAG) == "Not copied: canvas size"
+        assert page.evaluate("() => window.__clips.length + window.__figs.length") == 0
+    finally:
+        ctx.close()
+
+
+# ------------------------------------------------------------------ the image as shown allocates no point buffers
+
+COUNT = """() => {
+  window.__big = []; window.__draws = 0;
+  const n = 200;
+  for (const name of ['Float32Array', 'Float64Array', 'Int32Array', 'Uint32Array', 'Int16Array', 'Uint16Array']) {
+    const Orig = window[name];
+    window[name] = new Proxy(Orig, { construct(target, args, nt) { const a = Reflect.construct(target, args, nt); if (a.length >= n) window.__big.push([name, a.length]); return a; } });
+  }
+  for (const fn of ['newPlot', 'react']) { const orig = window.Plotly[fn]; window.Plotly[fn] = function () { window.__draws++; return orig.apply(this, arguments); }; }
+  window.__canvases = document.querySelectorAll('canvas').length;
+  window.__heap0 = performance.memory ? performance.memory.usedJSHeapSize : 0;
+}"""
+
+
+def test_the_fallback_to_the_image_as_shown_draws_nothing_and_allocates_no_point_buffers_in_large_plot_mode(browser, large_server):
+    ctx, page = _context(browser, 1)
+    try:
+        _open(page, large_server)
+        _scale(page, True)
+        until(page, "(s) => !!document.querySelector(s).__isLarge", PLOT, timeout=60)
+        page.evaluate("() => import('/static/js/config.js').then(({ Config }) => { Config.DEFAULTS.MEMORY = { ...(Config.DEFAULTS.MEMORY || {}), canvas_px: 1000 }; })")
+        page.evaluate(COUNT)
+        _press_copy_key(page)
+        until(page, "() => window.__clips.length === 1", None, timeout=90)
+        page.wait_for_selector("text=Copied at screen resolution: 2x was too large for this browser")
+        got = page.evaluate("() => ({ big: window.__big, draws: window.__draws, canvases: document.querySelectorAll('canvas').length - window.__canvases, "
+                            "heap: performance.memory ? performance.memory.usedJSHeapSize - window.__heap0 : null })")
+        assert got["draws"] == 0, "no second plot is drawn"
+        assert got["big"] == [], f"no typed array of a point count or more was made: {got['big']}"
+        assert got["canvases"] <= 0, "no WebGL canvas was added"
+        if got["heap"] is not None:
+            assert got["heap"] < 64 * 1024 * 1024, f"the heap grew by {got['heap']} bytes"
+    finally:
+        ctx.close()

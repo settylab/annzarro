@@ -1256,7 +1256,7 @@ export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
     const opts = exportOptions(settings);
     const panelId = getPanelId(plotContainer);
     const copyBtn = document.getElementById(`copy-to-clipboard-${panelId}`);
-    const { gl, check, shown } = copyPlan(plotContainer, opts, how);
+    const { gl, check, shown, notice } = copyPlan(plotContainer, opts, how);
     if (check && check.verdict === 'block') { refuseInStatus(plotContainer, 'copied', check); return false; }
     const canWrite = !!(navigator.clipboard && window.ClipboardItem);
     if (canWrite) setStatusTag(plotContainer, 'export', { text: 'Copying\u2026', severity: 'info', quiet: true });
@@ -1272,7 +1272,7 @@ export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
       await navigator.clipboard.write([item]);
       setStatusTag(plotContainer, 'export', null);
       flashLabel(copyBtn, 'Copied');
-      if (shown) notify(SCREEN_RESOLUTION_NOTICE, '', 'warning', 6000); else notify('Plot copied', '', 'success', 1500);
+      if (notice) notify(SCREEN_RESOLUTION_NOTICE, '', 'warning', 6000); else notify('Plot copied', '', 'success', 1500);
       return true;
     } catch (err) {
       console.error('Copy to clipboard failed:', err);
