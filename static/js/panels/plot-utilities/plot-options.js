@@ -235,7 +235,7 @@ export function defaultLook() {
 /** The font family the Publication preset sets, as the Plot Options font menu names Arial. */
 export const PUBLICATION_FONT = ARIAL;
 
-export const PRESETS = Object.freeze(['default', 'publication', 'bare']);
+export const PRESETS = Object.freeze(['default', 'publication', 'bare', 'minimal']);
 
 /**
  * Settings changes of a preset. Default restores the look above (data
@@ -274,6 +274,17 @@ export function presetChanges(name) {
       showGrid: false, showZeroLines: false, showAxisTitles: false, showAxisLabels: false, showAxisLines: false,
       showTickMarks: false, tickCount: null, margins: { l: 0, r: 0, t: 0, b: 0, pad: 0 }, marginsUnlinked: false,
       showLegend: false, showScaleBar: false
+    };
+  }
+  if (name === 'minimal') {
+    // Bare with its legend: the same axes, grid, zero lines and scale bar off, the margins at zero (the legend makes the room it
+    // needs itself, as it does for any margin), and the legend on, a numeric colour's colour bar with it (that is the legend of numbers).
+    // Only options Plot Options' own controls hold, so ticking Grid or Axis lines again draws them.
+    return {
+      ...look,
+      showGrid: false, showZeroLines: false, showAxisTitles: false, showAxisLabels: false, showAxisLines: false,
+      showTickMarks: false, tickCount: null, margins: { l: 0, r: 0, t: 0, b: 0, pad: 0 }, marginsUnlinked: false,
+      showLegend: true, showScaleBar: false
     };
   }
   return {};

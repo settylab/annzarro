@@ -434,7 +434,7 @@ defaults and sections:
 
 | Section | Controls |
 |---|---|
-| Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16), **Bare** (no grid, axis lines or legends) |
+| Presets | **Default** (the session default, or the built-in look), **Publication** (white, black text and lines, Arial 16), **Bare** (no grid, axis lines or legends), **Minimal** (Bare with the legends) |
 | Text | **Font**, **Font size**, **Text color** (**Auto** follows the app theme), **Plot title**, **Title size** |
 | Background | **Background** (**Auto** follows the app theme) |
 | Axes | **Grid lines** (off by default in 2D, on in 3D; on the matrix only), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Tick labels**; in 3D also **Axis titles**, **Zero lines** and **Ticks per axis** (the height axis); **Gene labels**, **Group labels** |

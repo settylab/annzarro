@@ -77,7 +77,7 @@ is in either theme, and its **Auto** button hands it back to the theme.
 
 ## Presets
 
-**Publication** and **Bare** set every option of the look, so the result is the same whatever you changed before:
+**Publication**, **Bare** and **Minimal** set every option of the look, so the result is the same whatever you changed before:
 the values below, and for every other option its default (the scale bar, **Not in table**, **Focused cell**, the legend and
 the colour bar settings, the hover spikes and so on). They leave the export size and scale, the point size and opacity,
 the axis direction and what the plot shows alone.
@@ -91,6 +91,10 @@ the axis direction and what the plot shows alone.
   a set of Plot Options: each of those is a control you can tick again, and ticking one draws it. Everything else is the
   default (background colour, font, line widths and so on), which puts the hover spikes of a 3D plot off. The point colours, size
   and opacity, and what the plot shows stay. **Default** undoes it.
+- **Minimal** is Bare with its legend: the same, with no axes, grid, zero lines or scale bar and no margins, but the legend
+  stays, and so does the colour bar of a numeric colour (it is the legend of numbers). The legend makes the room it needs
+  at the edge of the panel by itself. On a 3D plot it is the same as Bare, with the legend. Like Bare it is only a set of
+  Plot Options, so ticking Grid or Axis lines again draws them. It is on the Cell Plot, Gene Plot, Cell-Gene Plot and Count Plot.
 - **Default** puts the plot on Default ({ref}`the session default <session-default-style>`): the built-in look, or the
   session default when one is set, with every colour following the app theme again. It resets the whole look
   that **Apply to other plots** copies: grid, axes, tick count, font and text size, line widths, margins,

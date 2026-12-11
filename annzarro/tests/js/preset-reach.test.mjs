@@ -29,7 +29,7 @@ const shownSomewhere = (kind, field) => kind === 'cell-plot' || kind === 'gene-p
 test('the Cell Plot\'s and Gene Plot\'s presets set only keys a Plot Options control holds', () => {
     for (const kind of ['cell-plot', 'gene-plot']) {
         const keys = reachable(kind);
-        for (const name of ['default', 'publication', 'bare']) {
+        for (const name of ['default', 'publication', 'bare', 'minimal']) {
             const changes = PO.presetChanges(name);
             const orphans = Object.keys(changes).filter((k) => !keys.has(k));
             assert.deepEqual(orphans, [], `${kind} / ${name}: values no Plot Options control holds: ${orphans.join(', ')}`);
@@ -62,7 +62,7 @@ test('Default sets nothing but defaults: every control reads its default', () =>
 });
 
 test('no preset leaves a state that hides a whole axis (an axis `visible`)', () => {
-    for (const name of ['default', 'publication', 'bare']) assert.equal('bare' in PO.presetChanges(name), false, name);
+    for (const name of ['default', 'publication', 'bare', 'minimal']) assert.equal('bare' in PO.presetChanges(name), false, name);
 });
 
 // ---- every preset is complete ----
@@ -116,5 +116,5 @@ test('Cell Plot and Gene Plot: every option of the look is in the set a preset p
 
 test('every preset puts the hover spikes off, the default', () => {
     for (const name of PO.PRESETS) assert.equal(PO.presetChanges(name).showSpikes ?? false, false, name);
-    for (const name of ['publication', 'bare']) assert.equal(PO.presetChanges(name).showSpikes, false, name);
+    for (const name of ['publication', 'bare', 'minimal']) assert.equal(PO.presetChanges(name).showSpikes, false, name);
 });
