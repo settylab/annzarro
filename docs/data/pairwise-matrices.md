@@ -20,8 +20,9 @@ A dense float32 matrix over *n* items costs **4n² bytes**. One row costs 4n byt
 | 200,000 cells | 160 GB | 800 kB | the largest matrix of the paper's HPC benchmark |
 
 The server never holds the matrix: a click reads only the chunks of one row. The paper's
-timings and server memory for rows of 10-160 GB matrices on HPC nodes are being re-measured on
-AnnZarro v0.4.0 ({doc}`../reference/performance`). The limits are disk and the time to compute
+timings and server memory for rows of 10-160 GB matrices on HPC nodes have not been re-measured yet;
+the numbers in these docs are v0.4.1 laptop runs ({doc}`../paper/performance`,
+{doc}`../reference/performance`). The limits are disk and the time to compute
 the matrix, not AnnZarro.
 
 ### Sparse or dense
@@ -34,7 +35,7 @@ the matrix, not AnnZarro.
 | Good for | diffusion walks, correlations, distances to all cells | kNN graphs, kernels, thresholded walks |
 
 A request that would hold more than `server.max_read_mb` of a pairwise matrix in the server's
-memory (5% of RAM by default) is refused with `413 read_too_large`, from the store's metadata and
+memory (by default 5% of the machine's RAM, between 256 MB and 4 GB, for every user, admins included) is refused with `413 read_too_large`, from the store's metadata and
 before reading; one row is always small. AnnZarro reads pairwise matrices by rows only: a request that names no rows is refused with `400 rows_required`.
 
 Chunk dense matrices by rows: zarr decompresses every chunk a read touches whole, so one row of

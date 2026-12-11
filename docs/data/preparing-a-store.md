@@ -176,10 +176,12 @@ X-Annzarro-Nnz: 9
 
 ```{note}
 The server caches what it read and assumes stores do not change while it runs. After
-rewriting a store in place, press **Refresh dataset** in the header (any user may; it always
-makes every worker read the dataset again, even when its files look unchanged), or call
-`POST /api/v1/data/refresh`. `POST /api/v1/cache/reset` (admins only on a shared server) and a
-restart do the same.
+rewriting a store in place, press **Refresh dataset** in the header (by default any user may; it
+always makes every worker read the dataset again, even when its files look unchanged), or call
+`POST /api/v1/data/refresh`. The operator can limit this: `server.dataset_refresh` (`all`, `admins`
+or `off`; `--no-dataset-refresh` sets `off` for one run) decides who has the button, and with `off`
+the request is refused ({ref}`admin-dataset-refresh`). If the button is missing, the operator has
+limited it. `POST /api/v1/cache/reset` (admins only on a shared server) and a restart do the same.
 ```
 
 (zarr-format)=
@@ -364,7 +366,7 @@ request that made h5ad reads lazy (settylab/annzarro#51). On this branch, a gene
 `murine_bone_marrow_aging_processed.h5ad` (CSR) took 190-220 ms per request and a cell row 2 ms,
 from the page cache.
 
-Two more cases:
+Three more cases:
 
 - An `.h5ad` written by anndata older than 0.7 (obs and var as compound datasets) is refused with
   `400 unsupported_type` and the message "This .h5ad was written by anndata older than 0.7 …
@@ -373,13 +375,18 @@ Two more cases:
   file, errno = 38"), AnnZarro opens the file again without locking. Reading is safe without the lock. A save of a
   panel set into such a file warns first that a program that has it open elsewhere cannot be
   detected here ({ref}`in-dataset-panel-sets`).
+- An `.h5ad` file that a program left marked "open for writing" (it crashed while writing) is
+  refused with HTTP 409 and the reason `stale_write_flag`, and the message says what the mark is.
+  The desktop app offers **Clear stale flag...** when no program has the file open; anywhere else,
+  `annzarro store repair --clear-write-flag FILE` clears it. The same command mends a file after an
+  interrupted panel-set save (`annzarro store repair FILE`; {ref}`cli-store-repair`).
 
 (author-panel-sets)=
 ## Ship panel sets with the dataset
 
 A panel set can travel inside the dataset ({ref}`in-dataset-panel-sets`). If you prepare a dataset for others,
-save the views you want them to see in AnnZarro (**Save Panel Set > Download**, or **Save in dataset** in the
-desktop app), or write them from Python before you write the file: no server and no AnnZarro install is needed.
+save the views you want them to see in AnnZarro (**Save Panel Set > Download**, or **Save in dataset**: in the
+desktop app, or on a server once dataset writes are on, `--allow-dataset-writes`), or write them from Python before you write the file: no server and no AnnZarro install is needed.
 
 ```python
 from pathlib import Path

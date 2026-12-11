@@ -69,6 +69,11 @@ the source menus.
 | colouring genes by a cell | a cells × genes matrix in `layers` (read by row) |
 | fixed category colours | `uns['{col}_colors']`, one colour per category, in category order; a grouping uses them when there are at least as many colours as categories |
 
+`obs` and `var` index values (the cell and gene names) should be unique. AnnZarro reports duplicate cell
+names once per dataset; with repeats, only the first cell of a name can be hovered, focused or selected.
+Check before writing the store: `adata.obs_names.is_unique` and `adata.var_names.is_unique`
+(`adata.obs_names_make_unique()` repairs them).
+
 ## Data types
 
 What the server sends depends on the stored dtype, never on a guess:
