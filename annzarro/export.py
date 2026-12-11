@@ -357,7 +357,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                   browser: Optional[str] = None, gpu: bool = False, sandbox: bool = True,
                   config: Optional[str] = None, yes: bool = False, from_figure: Optional[str] = None,
                   verbose: bool = False, log: Optional[Callable[[str], None]] = None,
-                  _page_script: Optional[str] = None) -> ExportResult:
+                  _page_script: Optional[str] = None, _base_window: Optional[tuple] = None) -> ExportResult:
     """Write the plots of a panel set as image files, exactly as each plot's Export button would.
 
     Synchronous, with no event loop: it is safe in a notebook. Everything that can be wrong with the input is found
@@ -437,7 +437,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
         # the figure's recipe carries the store's full fingerprint: let the server finish hashing the names first
         identity = store_fingerprint(server, dataset_path, timeout)
         with Driver(program, server.root, server.token, timeout=timeout, deadline=deadline, gpu=gpu,
-                    sandbox=sandbox, log=log, init_script=_page_script) as driver:
+                    sandbox=sandbox, log=log, init_script=_page_script, base_window=_base_window) as driver:
             result.browser = {"product": driver.product, "path": program.path, "source": program.source,
                               "name": program.name}
             if verbose:
