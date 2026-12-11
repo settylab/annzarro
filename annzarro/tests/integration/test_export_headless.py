@@ -79,6 +79,15 @@ def split_recipe(data, fmt):
     return body, recipe
 
 
+def underscored(value, path=""):
+    """The keys of a parsed recipe that start with an underscore (a panel's bookkeeping, never a saved setting)."""
+    if isinstance(value, dict):
+        return [path + k for k in value if k.startswith("_")] + [p for k, v in value.items() for p in underscored(v, f"{path}{k}.")]
+    if isinstance(value, list):
+        return [p for i, v in enumerate(value) for p in underscored(v, f"{path}{i}.")]
+    return []
+
+
 def cli(args, cwd, env_extra=None):
     env = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""), **(env_extra or {}))
     return subprocess.run([sys.executable, "-m", "annzarro.cli", "export", *args], cwd=cwd, env=env,
@@ -145,7 +154,15 @@ def test_each_file_is_exactly_what_the_pages_own_export_hook_returns(work, first
     with export.LocalServer(data_dir) as server, Driver(program, server.root, server.token, timeout=120) as staged:
         staged.load(dataset_path)
         assert staged.open_set(make_set(), dataset_path, staged=True).status == "success"
-        applied = {pid: staged.page.evaluate(f"window.PanelManager.getPanel({json.dumps(pid)}).getConfig()") for pid in ("cell-plot-1", "cell-plot-2")}
+        # the page's closed-panel config, without the panel's own bookkeeping (`_closed`): a recipe holds only what a set would save
+        # and with the automatic point size and opacity left automatic, as the recipe rule has it (utils/recipe-view.js): no resolved number
+        applied = {pid: {k: v for k, v in staged.page.evaluate(f"window.PanelManager.getPanel({json.dumps(pid)}).getConfig()").items()
+                         if not k.startswith("_")} for pid in ("cell-plot-1", "cell-plot-2")}
+        for config in applied.values():
+            if config.get("autoPointSize"):
+                config.pop("pointSize", None)
+            if config.get("autoPointOpacity"):
+                config.pop("pointOpacity", None)
         for pid, stem in (("cell-plot-1", "cell-plot-1_By-cell-type"), ("cell-plot-2", "cell-plot-2")):
             for fmt in ("png", "svg"):
                 hook = hook_images[(pid, fmt)]
@@ -164,6 +181,7 @@ def test_each_file_is_exactly_what_the_pages_own_export_hook_returns(work, first
                         assert configs_made[other] == applied[other], f"{pid} {fmt}: the entry of {other} is not its settings as the set applied them"
                         assert {k: configs_made[other][k] for k in saved[other]} == saved[other], f"{other}: a saved setting was changed"
                 assert {k: v for k, v in recipe_made.items() if k != "panel_set"} == {k: v for k, v in recipe_hook.items() if k != "panel_set"}
+                assert not underscored(recipe_made), f"{pid} {fmt}: the recipe holds an internal key: {underscored(recipe_made)}"
 
 
 @pytest.mark.parametrize("kind", ["v2", "v3", "h5ad"])

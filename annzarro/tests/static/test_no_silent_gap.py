@@ -61,6 +61,16 @@ ROUTES_ROOT = os.path.join(REPO_ROOT, "annzarro", "server", "routes")
 # Mutating verbs act on a plot that already has its notice and are exempt.
 PLOTLY_CREATE = re.compile(r"\bPlotly\.(newPlot|react)\s*\(")
 
+# A create verb reached under another name is the same call. `Plotly` itself, a `_plotly()` accessor, `window.Plotly`, and any name
+# the file binds to one of them (`const P = _plotly();`) are all the Plotly handle; the verb may be called, indexed with a string, or
+# assigned as a value (`const draw = Plotly.react;`, `const { newPlot } = Plotly;`).
+HANDLE = r"(?:Plotly|_plotly\(\)|(?:window|globalThis)\.Plotly)"
+ALIAS_BINDING = re.compile(r"\b([A-Za-z_$][\w$]*)\s*=\s*" + HANDLE + r"\s*[;,)\n]")
+VERB_VALUE = re.compile(r"\{[^}]*\b(?:newPlot|react)\b[^}]*\}\s*=\s*" + HANDLE)
+# A call outside the surface module is allowed only under this marker on the line directly above it, with a reason. The marker count is
+# a ratchet (`silent_gap_ok` in frontend_ratchets.json).
+MARKER = re.compile(r"^\s*//\s*silent-gap-ok:\s*(\S.*)$")
+
 # The "symptom without a cause" idiom: a Bootstrap alert block written straight
 # into a container. `alert-info` is NOT included -- it is used for advisory
 # hints appended UNDER a placeholder, which is guidance, not a gap statement.
@@ -86,6 +96,31 @@ def _bare_handler_lines(source):
         for h in node.handlers
         if h.type is None
     )
+
+
+def _create_lines(text):
+    """Line numbers where Plotly.newPlot/react is called, indexed or taken, through `Plotly` or any alias of it."""
+    handles = {HANDLE}
+    for m in ALIAS_BINDING.finditer(text):
+        handles.add(re.escape(m.group(1)))
+    handle = "(?:" + "|".join(sorted(handles)) + ")"
+    verb = r"(?:\.\s*(?:newPlot|react)|\[\s*['\"](?:newPlot|react)['\"]\s*\])"
+    # called, or handed on as a value (`const draw = Plotly.react;`); prose in a comment that names the verb is neither
+    lines = set(_find(re.compile(r"(?<![\w$.])" + handle + r"\s*" + verb + r"\s*\("), text))
+    lines.update(_find(re.compile(r"=\s*" + handle + r"\s*" + verb + r"\s*[;,\n]"), text))
+    lines.update(_find(VERB_VALUE, text))
+    return sorted(lines)
+
+
+def _unmarked_creates(text):
+    """(line, why) for each create call that does not stand directly under a `// silent-gap-ok: <reason>` line."""
+    rows = text.splitlines()
+    out = []
+    for n in _create_lines(text):
+        above = rows[n - 2] if n >= 2 else ""
+        if not MARKER.match(above):
+            out.append((n, "no marker (or an empty reason) on the line above"))
+    return out
 
 
 def _js_files(root):
@@ -146,6 +181,32 @@ def test_plotly_create_predicate_ignores_mutating_verbs():
     ok = ("Plotly.restyle(el, u, [0]);\nPlotly.relayout(el, u);\n"
           "Plotly.addTraces(el, t);\nPlotly.deleteTraces(el, 0);\nPlotly.purge(el);\n")
     assert _find(PLOTLY_CREATE, ok) == []
+    assert _create_lines(ok) == []
+
+
+MARK = "// silent-gap-ok: export copy; the figure already carries the coverage notice\n"
+
+
+def test_marker_legitimises_only_the_call_under_it():
+    assert _unmarked_creates(MARK + "await Plotly.react(gd, d, l);\n") == []
+    assert [n for n, _ in _unmarked_creates("await Plotly.react(gd, d, l);\n")] == [1]
+    assert [n for n, _ in _unmarked_creates("// silent-gap-ok:\nawait Plotly.react(gd, d, l);\n")] == [2], "an empty reason is no reason"
+    assert [n for n, _ in _unmarked_creates("// silent-gap-ok:   \nawait Plotly.react(gd, d, l);\n")] == [2]
+    assert [n for n, _ in _unmarked_creates(MARK + "\nawait Plotly.react(gd, d, l);\n")] == [3], "the marker is on the line directly above"
+    assert [n for n, _ in _unmarked_creates(MARK + "await Plotly.react(a);\nawait Plotly.react(b);\n")] == [3], "a marker covers one call"
+
+
+def test_an_alias_of_plotly_is_the_same_call():
+    for text in ("const P = _plotly();\nawait P.newPlot(el, d, l);\n",
+                 "const P = window.Plotly;\nP.react(el, d, l);\n",
+                 "let P;\nP = Plotly;\nP['newPlot'](el, d, l);\n",
+                 "_plotly().newPlot(el, d, l);\n",
+                 "window.Plotly.react(el, d, l);\n",
+                 "const { newPlot } = Plotly;\nnewPlot(el, d, l);\n",
+                 "const draw = Plotly.react;\n"):
+        assert _unmarked_creates(text), text
+    assert _unmarked_creates("const P = _plotly();\nP.Snapshot.svgToImg({});\nP.relayout(el, u);\n") == []
+    assert _unmarked_creates("const Q = 3;\nQ.react(1);\nthis.react(2);\nobj.Plotly.react(3);\n") == []
 
 
 def test_no_plotly_create_outside_the_surface_module():
@@ -153,13 +214,13 @@ def test_no_plotly_create_outside_the_surface_module():
     for path in _js_files(JS_ROOT):
         if os.path.abspath(path) == os.path.abspath(SURFACE):
             continue
-        for lineno in _find(PLOTLY_CREATE, _read(path)):
-            offenders.append(f"{_rel(path)}:{lineno}")
+        offenders += [f"{_rel(path)}:{n}" for n, _ in _unmarked_creates(_read(path))]
     assert not offenders, (
-        "Plotly.newPlot/react creates a plot from nothing and so must state the "
-        "panel's Coverage. Call drawPlot() from static/js/utils/panel-surface.js "
-        "instead -- it takes the Coverage and cannot draw without deciding what "
-        "to say about it:\n  " + "\n  ".join(offenders)
+        "Plotly.newPlot/react (called under any name) creates a plot from nothing and so must state the panel's Coverage. "
+        "Draw through drawPlot() from static/js/utils/panel-surface.js. A copy that is not a panel (an export copy whose figure "
+        "already carries the coverage notice) may instead have the line directly above it read "
+        "`// silent-gap-ok: <reason>`, with a reason, and raise `silent_gap_ok` in "
+        "annzarro/tests/static/frontend_ratchets.json (a reviewed decision):\n  " + "\n  ".join(offenders)
     )
 
 

@@ -353,8 +353,7 @@
   "utils/legend-options.js": 5,
   "utils/panel-surface.js": 2,
   "utils/plane-zoom.js": 2,
-  "utils/scene-camera.js": 1,
-  "utils/staged-image.js": 2
+  "utils/scene-camera.js": 1
  },
  "raw_fetch": {
   "config.js": 1,
@@ -377,6 +376,10 @@
   "utils/name-picker.js": 2,
   "utils/plot-export.js": 1,
   "utils/store-identity.js": 1
+ },
+ "silent_gap_ok": {
+  "utils/plot-export.js": 1,
+  "utils/staged-image.js": 1
  },
  "supersede_counter": {
   "app/view-history.js": 5,

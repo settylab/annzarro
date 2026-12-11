@@ -152,6 +152,21 @@ and the others are written. A plot is refused only if it is too much on its own:
 once more before a refusal is accepted. `--timeout` is the time for each plot, from being opened to its files, so a whole run
 may take longer.
 
+## Drawn once, or twice
+
+A plot is **drawn once** when it can be: it is opened at the size of its image (the window is made as large as it needs), drawn
+there, and the files are read from that one drawing, in every format. That is what the Export button's full-size image comes to,
+without the second, off-screen drawing it makes, so it needs the memory of one plot, not two. Such a file is the same as the
+button's: SVG and JPEG byte for byte, PNG and WEBP pixel for pixel, the recipe as data. A test holds this for every kind of plot
+that is drawn once, and a kind is switched on only when it passes.
+
+Other plots are **drawn twice**, as the button does: once on the page and once off screen for the image. Today that is the Cell-Gene
+Plot, the Cell Count Plot, a plot in large-plot mode and a 3D plot. Nothing is lost by it but time and memory, and the run says so:
+a line on standard error for each (`cell-gene-1: drawn twice (Cell-Gene plots are not yet exported from a single drawing)`), a count
+at the end (`3 plots written, 1 drawn twice`), and in `--json` each file has `"drawn": "once"` or `"twice"` and, for the second,
+`"why"`. `--quiet` leaves the lines out. A plot that is not exactly the size it was asked for when it comes to be read is drawn twice
+too, with that as the reason. There is nothing to choose: the figure is the same either way.
+
 ## Panels that ask a question
 
 When a panel would load more cells than its guard allows, the app asks "Load all?". The command does not answer
@@ -204,8 +219,8 @@ own message is passed through. Add `--no-sandbox` where the sandbox cannot start
 
 Points are drawn by SwiftShader, the browser's software renderer, so no graphics card is needed and the result
 does not depend on one. That is slow for millions of points, and a 3D plot of many points is slower still.
-`--timeout` bounds the drawing of the whole view and, separately, each panel's export. `--gpu` uses the
-machine's GPU instead, which is faster and gives up bit-identical figures.
+`--timeout` bounds each plot, from being opened to its files. A plot drawn twice costs about twice the drawing of one drawn once.
+`--gpu` uses the machine's GPU instead, which is faster and gives up bit-identical figures.
 
 ## Reproducibility
 

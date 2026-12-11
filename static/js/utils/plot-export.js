@@ -99,7 +99,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
     settleGesturePreview(gd);
     const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
-    const P = _plotly();
+    _plotly();      // throws when Plotly is not loaded
     const clone = document.createElement('div');
     clone.style.position = 'absolute';
     clone.style.left = '-5000px';
@@ -115,7 +115,8 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
         const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
-        await P.newPlot(clone, data, layout, config);
+        // silent-gap-ok: export copy; the figure is the panel's export figure and already carries the coverage notice
+        await Plotly.newPlot(clone, data, layout, config);
         await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
         made = await finishFigure(clone, { format, scale });
     } finally {
