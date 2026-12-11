@@ -246,3 +246,48 @@ def test_the_large_plot_legend_lists_the_groups_drawn(large_server, page):
             return { legend: g.data.filter((d) => d.meta === 'az-legend').map((d) => d.name), drawn: [...new Set(g.data.filter((d) => d.meta === 'az-points' && d.x.length).map((d) => d.name))] }; }"""))
     assert sorted(names[0]["legend"]) == ["Endothelial", "Hepatocyte", "Kupffer"]
     assert sorted(names[1]["legend"]) == ["Endothelial", "Hepatocyte"] == sorted(names[1]["drawn"])
+
+
+# ------------------------------------------------------------------ narrowing by filters: one rule, the cells drawn
+
+TABLE = "cell-table-T"
+COLUMN = {"type": "obs", "key": "cell_type", "column": ""}
+
+
+def _filtered_plot(page, served, search, **plot):
+    """A Cell Plot filtered by the closed Cell Table T, whose search text names what it keeps."""
+    cfg = _cell_plot(color=COLUMN, tableFilter=TABLE, removeNonTableEntries=True, **plot)
+    table = {"id": TABLE, "title": "Table 1", "columns": [COLUMN], "searchText": search}
+    page.goto("about:blank")
+    page.goto(_url(served, (CP,), {CP: cfg, TABLE: table}))
+    _wait(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.some((d) => d.meta === 'az-legend')); }", CT)
+
+
+def _legend_is(page, want):
+    page.wait_for_function(f"([t, want]) => {{ const r = ({CELL_LEGEND})(t); return !!r && JSON.stringify(r.legend.map((e) => e[0])) === JSON.stringify(want)"
+                           " && r.dom.length === want.length; }", arg=[CT, want], timeout=60000)
+    return page.evaluate(CELL_LEGEND, CT)
+
+
+def test_a_table_filter_that_removes_every_cell_of_a_level_drops_it_and_clearing_the_filter_brings_it_back(page, served):
+    _filtered_plot(page, served, "")
+    full = _legend_is(page, TYPES)
+    colour = dict(full["legend"])
+    _filtered_plot(page, served, "B cell")
+    kept = _legend_is(page, ["B cell"])
+    assert all(colour[n] == c for n, c in kept["legend"]), "the others keep their colours"
+    assert kept["drawn"] == ["B cell"]
+    page.select_option(f"{CT} select.table-filter-select", "none")
+    back = _legend_is(page, TYPES)
+    assert dict(back["legend"]) == colour, "every entry is back, in its colour"
+
+
+def test_hide_nan_removes_the_no_group_entry_with_its_cells(page, served):
+    cut = _grouping(partitionings=[{**CELL_TYPE, "levels": LEVELS_3, "rest": "exclude"}])
+    for hide, want in ((False, ["B cell", "T cell", "NK cell", "Not in any group"]), (True, ["B cell", "T cell", "NK cell"])):
+        _cell_ready(page, served, cut, {**by(GA)}, None) if not hide else None
+        if hide:
+            page.goto("about:blank")
+            page.goto(_url(served, (CP, GA), {CP: _cell_plot(color=by(GA), hideNaN=True), GA: cut}))
+            _wait(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); return !!(g && g.data && g.data.some((d) => d.meta === 'az-legend')); }", CT)
+        _legend_is(page, want)
