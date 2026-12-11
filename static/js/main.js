@@ -8,7 +8,7 @@ import { recipeView } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
-import { abortAllLoads } from './utils/load-scope.js';
+import { abortAllLoads, isAbort } from './utils/load-scope.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
 import { followDisplayPolicy } from './utils/display-policy.js';
@@ -1788,24 +1788,14 @@ const App = (function() {
             // The focused and locked cells are found in the new subset by their
             // dataset rows, learned now while this subset still shows them
             await DataManager.recordCellRows(getFixedCells().map(c => c.cell));
-            // A dataset still loading: its cells are not settled, and closing
-            // its panels to reopen them (what this used to do) loses the view.
-            // Wait for it, then swap the cells of the dataset that was opened.
+            // A dataset still loading: wait for it, then swap the cells of the dataset that was opened (closing its panels
+            // loses the view). A load of this dataset (Refresh) may overtake the read and keep the subset it began with:
+            // ask again after it (twice at most), so the step wins and the box, header and cells agree.
             for (let attempt = 0; ; attempt++) {
                 while (_isLoadingDataset && _datasetLoadDone) await _datasetLoadDone;
-                if (DataManager.getCurrentDataset() !== datasetPath) return;   // another dataset took over
-                if (request <= _subsetCancelledSeq) return;                   // Cancel, while this waited
-                if (request !== _subsetRequestSeq) return;                    // a later request asked meanwhile and is the one to show
-                try {
-                    if (!(await _swapSubset(spec))) return;     // a later request took over
-                    break;
-                } catch (error) {
-                    // A load of this dataset (Refresh) took over while the cells were read: it kept the subset it began with, and the
-                    // server may have answered this read "superseded". Neither Cancel nor a later request ended this one, so ask again
-                    // once the load is done: the step wins, and the box, the header and the cells agree. (Twice at most.)
-                    const overtaken = error && error.name === 'AbortError' && request > _subsetCancelledSeq && request === _subsetRequestSeq;
-                    if (!overtaken || attempt >= 2) throw error;
-                }
+                const live = () => request > _subsetCancelledSeq && request === _subsetRequestSeq;   // not cancelled, not asked over
+                if (DataManager.getCurrentDataset() !== datasetPath || !live()) return;
+                try { if (!(await _swapSubset(spec))) return; break; } catch (error) { if (!isAbort(error) || !live() || attempt > 1) throw error; }
             }
             // a size chosen by hand is the one the next datasets open on (a part step is not)
             if (!step) {
