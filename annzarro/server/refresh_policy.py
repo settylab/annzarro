@@ -10,6 +10,7 @@ Without login there is no admin page, so ``server.dataset_refresh`` or ``--no-da
 """
 from __future__ import annotations
 
+import logging
 from typing import Optional, Tuple
 
 from annzarro.server.policy.registry import Key, declare, policy_guide
@@ -54,6 +55,8 @@ def effective_mode(config, user: Optional[str] = None) -> str:
             return str(engine(current_app._get_current_object()).resolve_all(user, [KEY])[KEY].value)
         except KeyError:
             pass
+        except Exception as exc:        # an unreadable admin or access file: auth/me must still answer; the YAML decides
+            logging.getLogger(__name__).warning("%s: the stored policy could not be read (%s); using the configuration", KEY, exc)
     return configured_mode(config) or "all"
 
 
