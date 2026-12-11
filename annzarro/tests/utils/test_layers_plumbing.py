@@ -76,6 +76,27 @@ def _group_cpu_seconds_proc(pgid):
     return total / tck
 
 
+def _group_snapshot(pgid, limit=4000):
+    """What the processes of a group were doing when the helper gave up on them: the process table rows, and on macOS a one-second
+    ``sample`` of each (the call stacks of a stuck or spinning pytest controller or xdist worker). Two failures of the plumbing tests
+    ('no output for 180 s', 'ran past the 600 s cap') were never seen again by a person, and nothing said what the child was doing."""
+    try:
+        table = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,stat=,pcpu=,time=,command="], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        return "(no process table: %s)" % exc
+    rows = [line for line in table.splitlines() if len(line.split()) > 3 and line.split()[2] == str(pgid)]
+    out = ["\n".join(r[:200] for r in rows) or "(no live process in the group)"]
+    if sys.platform == "darwin":
+        for r in rows[:4]:
+            pid = r.split()[0]
+            try:
+                sampled = subprocess.run(["sample", pid, "1"], capture_output=True, text=True, timeout=30).stdout
+                out.append("--- sample %s\n%s" % (pid, sampled[:1200]))
+            except (OSError, subprocess.SubprocessError):
+                pass
+    return "\n".join(out)[:limit]
+
+
 def _group_cpu_seconds(pgid):
     """CPU seconds used so far by the live processes of one process group.
 
@@ -153,14 +174,19 @@ def _run_group(cmd, cwd, env, timeout=60, silent=180, cap=600):
         elif quiet > timeout and now - cpu_at > timeout:
             why = "no output and no CPU for %d s" % timeout
         if why:
-            os.killpg(proc.pid, signal.SIGKILL)
+            snapshot = _group_snapshot(proc.pid)        # before the kill: what each process of the group was doing
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass          # the group ended while it was sampled (macOS answers EPERM for a group of zombies)
             proc.wait()
             break
     for t in threads:
         t.join(5)
     out, err = "".join(bufs["out"]), "".join(bufs["err"])
     if why:
-        pytest.fail("pytest %s: %s (after %d s)\n--- stdout\n%s\n--- stderr\n%s" % (cmd[-4:], why, time.time() - start, out[-3000:], err[-3000:]))
+        pytest.fail("pytest %s: %s (after %d s)\n--- stdout\n%s\n--- stderr\n%s\n--- processes of the group when it was killed\n%s"
+                    % (cmd[-4:], why, time.time() - start, out[-3000:], err[-3000:], snapshot))
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
@@ -360,6 +386,8 @@ def test_a_silent_child_burning_cpu_is_killed_at_the_silent_limit(tmp_path):
     with pytest.raises(pytest.fail.Exception) as e:
         _run_group(_child(SILENT_BUSY), str(tmp_path), dict(os.environ), timeout=2, silent=5)
     assert "no output for" in str(e.value) and __import__("time").time() - t < 30
+    # and the failure says what the child was doing: its row of the process table (it was spinning)
+    assert "processes of the group when it was killed" in str(e.value) and "while True:" in str(e.value)
 
 
 def test_the_whole_run_has_a_ceiling_even_while_it_prints(tmp_path):
