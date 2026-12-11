@@ -106,7 +106,7 @@ A preset is a starting point: change anything afterwards.
 ## Text
 
 **Font** (Open Sans, the default, which ships with the app and is in exported images too; Arial, Times New Roman, Courier, Georgia, Trebuchet MS or Verdana; the same list on every plot), **Font size (px)** (8 to
-24; 12 by default) and **Text color**, with **Auto**.
+24; 12 by default; 6 to 36 in the Cell-Gene and Cell Count Plots) and **Text color**, with **Auto**.
 
 (plot-colours-theme)=
 ## Plot colours and the app theme
@@ -193,6 +193,14 @@ panel's own controls, side by side ({doc}`cell-and-gene-plots`).
 - **Not in table: opacity** (0.05 to 1). Empty is automatic.
 - **Not in table: color**, grey by default, with **Auto**.
 
+**What automatic means.** With **auto** in the panel's **Size** and **Opacity** controls, the opacity follows how crowded the
+points are: it is chosen so that the densest parts of the plot show about 86% of full colour, from the number of points in view, the
+size they are drawn at and the area they cover. A plot of a few thousand points stays close to opaque, a crowded one is fainter,
+and the lowest value is 0.02. A 3D plot is translucent by default for the same reason. With **Equal aspect** the cells fill only
+part of the plot, so the automatic size and opacity use that part of the area. A size or opacity you set is kept. The server's
+administrator sets the automatic look for the whole site with `ui.defaults.auto_opacity_level` (how opaque crowded plots are drawn)
+and `ui.defaults.auto_size_scale` (a multiplier of the automatic size): {ref}`admin-plot-display`.
+
 ## Focused cell
 
 The **Focused cell** group (**Focused gene** in a gene plot) sets how the marker on the focused
@@ -247,8 +255,8 @@ and **Apply to other plots** copies it.
 
 ## Margins
 
-One slider and number box set all four sides in pixels (0 to 200). A new plot has 80 px left,
-right and top and 60 px at the bottom; the slider shows the top value, and moving it sets all
+One slider and number box set all four sides in pixels (0 to 200). A new plot has 80 px left and
+right, 30 px at the top and 60 px at the bottom; the slider shows the top value, and moving it sets all
 four sides to it. **Set each side separately** shows a box for **Top**, **Bottom**, **Left** and
 **Right**; switching it off again sets all four to the top value. The group's **Reset** restores the
 defaults.
@@ -257,7 +265,7 @@ defaults.
 ## Export
 
 The **JPEG**, **SVG**, **WEBP** and **PNG** buttons, and **Width (px)** and **Height (px)** (100
-to 5000; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG
+to 5000, or to 8000 in the Cell-Gene and Cell Count Plots; 1200 by 800 by default), as in {doc}`export`. **2x resolution** is on by default: PNG, JPEG
 and WEBP files are drawn at twice the width and height set, 2400 by 1600 pixels by default, so a
 figure stays sharp in print. Switch it off for files of exactly the pixels set. An SVG is vector
 and keeps the size set either way.

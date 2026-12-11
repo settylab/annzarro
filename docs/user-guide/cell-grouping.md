@@ -115,7 +115,7 @@ cells. A factor you have just added opens it for you:
 | Control | What it does |
 |---|---|
 | **Method** | **Equal count**: about the same cells per bin. **Equal width**: bins of equal range. **Log-spaced**: equal ratios, for values spanning orders of magnitude. **Manual thresholds**: your thresholds |
-| **Bins** | A whole number from 2 to 1,000 |
+| **Bins** | A whole number from 2 to 1,000 in a grouping (a {doc}`Cell Count Plot <cell-count-plot>` allows 2,000 in one dimension) |
 | **Zero as its own bin** | Cells at exactly 0 form one bin; the method divides the rest. Offered only when no value is negative, and on from the start when at least 25% of the values are 0 (most genes, every row of a neighbour graph) |
 | **Edges from** | **cells shown**: the edges follow the subset. **all cells**: the same edges for every subset (hidden for manual thresholds) |
 | **Thresholds** | Numbers separated by commas, sorted for you. Drag a line on the chart to move one, or focus it and use the arrow keys |
@@ -439,14 +439,17 @@ at the server's limit, 30 minutes by default). What each notice says, and every 
 previous drawing. Grouping by obs columns is fast at any size; a gene of a layer stored by cell (CSR), a wide obsm
 column and a score cost more, and the estimate counts them.
 
-| Limit | Value | What happens |
+The numbers are the default limits. An administrator can change `limits.groups` and `limits.obsp_source_max_cells`; `limits.partitionings` (the factors) is
+set the same way ({doc}`../deployment/resource-limits`, {doc}`../reference/configuration`). A server with other limits shows other numbers in its messages.
+
+| Default limit | Value | What happens |
 |---|---|---|
-| Factors | 8 | **Add factor** is disabled: "A grouping holds up to 8 factors. Remove one first." |
-| Levels of a factor | 2,000 holding a cell | Refused with the count; tick levels, bin, or use a subset |
-| Groups | 2,000 | Nothing is computed: "6,840 groups: a grouping holds up to 2,000. Nothing was computed.", with a button to choose the levels of the largest factor |
+| Factors (`limits.partitionings`) | 8 | **Add factor** is disabled: "A grouping holds up to 8 factors. Remove one first." |
+| Levels of a factor (`limits.groups`) | 2,000 holding a cell | Refused with the count; tick levels, bin, or use a subset |
+| Groups (`limits.groups`) | 2,000 | Nothing is computed: "6,840 groups: a grouping holds up to 2,000. Nothing was computed.", with a button to choose the levels of the largest factor |
 | One group per cell | 2,000 cells shown | "One group per cell needs at most 2,000 cells shown; 8,090 are shown. Use a subset, or bin a numeric value instead." |
 | Table factor | 1,000,000 cells shown | The table cannot be built |
-| Neighbors of a cell | 1,000,000 cells shown | Refused, as an obsp row is in a Cell Plot |
+| Neighbors of a cell (`limits.obsp_source_max_cells`) | 1,000,000 cells in the dataset | Refused, as an obsp row is in a Cell Plot |
 | Bins | 1,000 per factor | Checked where you type |
 | Groupings inside groupings | 4 deep | "Groupings can use groupings at most 4 deep. Use a column of a deeper grouping instead." |
 

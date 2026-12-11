@@ -21,9 +21,11 @@ A Gene Signature panel. **Methods ▾** (1) and **Distribution** (2) in the stat
 ## Build a list
 
 1. Add a **Gene Signature** panel (**Create New Panel** → **Gene Signature**, or split a tile).
-2. Tick genes in the list, or type part of a name in **Search genes**.
+2. Tick genes in the list, or type part of a name in **Search genes**. A Cell-Gene Plot can also hand over its single genes:
+   {ref}`cell-gene-single-genes`.
 3. Choose the signature where you choose any source: a Gene Plot's **Table** menu, a Gene Set Analysis
-   panel's **Source** menu, or **Gene score** in a Cell Plot or Cell Table (see below).
+   panel's **Source** menu, or, for a Cell Plot or Cell Table, a **layer** source with the signature picked in
+   its item list, or the **Gene score** tab of a Cell Table (see below).
 
 The panel states how many genes it holds in the status banner at its bottom ("5 of 3,000 genes selected"), the same
 strip a plot has for "n of N cells shown": it stays in place as the list changes, and **details** opens how many genes
@@ -53,6 +55,8 @@ Type in **Search genes**. The list narrows to the names that contain what you ty
   A pattern that is not valid says "Not a valid pattern" and the list keeps the last results.
 - **Enter** ticks the gene whose name equals what you typed (or the only gene that matches), clears
   the box and keeps the cursor there, so you can type a list of genes one after another.
+- Click a gene's name to make it the focused gene ({doc}`focus-and-lock`); the name is a button (**Enter** or **Space** presses it,
+  its accessible name is "Focus GENE") and the focused gene is shown in bold. The tick and the direction button are separate.
 - **Tick all 40** appears while a search matches genes in **All genes**, and ticks them all as one step.
 - **Esc** clears the box. **Down** moves into the list.
 
@@ -125,8 +129,11 @@ There is no menu in the signature's panel for this. A signature is chosen from t
   signature's genes.
 - A *Gene Set Analysis* panel's **Source** menu lists it by name, with no "(closed)" mark, because a
   signature needs no rows of its own.
-- A *Cell Plot* or *Cell Table* takes its score through **Gene score** (see below). Each of those menus
+- A *Cell Plot* takes its score as a **layer** source: pick the layer, then the signature in the item list that
+  follows (see below). A *Cell Table* takes it on its **Gene score** tab. Each of those menus
   ends with **New signature…**, which opens a new signature beside the panel.
+- A *Cell-Gene Plot* can make one from its single genes: **Make a signature from these N genes**
+  ({ref}`cell-gene-single-genes`).
 
 Both of the first two follow the list as you edit it. They go on working after you close the signature's panel. The
 line under the title says what uses it ("Used by 1 plot, 1 Gene Set Analysis").
@@ -161,7 +168,7 @@ Each axis and the colour can use a different signature or a different method or 
 choice on two axes is computed once. The same signature over two layers is two scores. A layer the dataset does not
 have stays in the layer select, marked "(not in this dataset)", and is stated over the plot.
 The score can be on any axis, x, y and z (3D) included, against another score, an obs column or a gene.
-In large-plot mode x, y and colour take a score; 3D is not available there.
+In large-plot mode a score can be x, y or colour, but not z.
 
 The score is worked out on the server, over all the cells of the dataset, and the plot gets the value
 for the cells it shows. It is worked out when a plot needs it, with no panel open: a closed signature, or
