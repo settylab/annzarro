@@ -580,7 +580,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** The plot's own source id when it is over cells (utils/group-host.js 'axis:<id>', read through `axisSource()`), else the cell axis's. */
         function axisId() { return overCells() ? `${AXIS_PREFIX}${_id}` : limitState().check.inactive ? null : axisSourceId(_id, _config.cellAxis, AXIS_PREFIX); }
 
-        const views = createBoxViews({ config: () => _config, dom: () => _dom, axisId, plan: () => currentPlan() });
+        const views = createBoxViews({ config: () => _config, dom: () => _dom, axisId, plan: () => currentPlan(), zoom: (layout, key) => _zoom.forLayout(layout, key) });
 
         /** What this plot asks of the group sources now, made once per configuration and source edit. */
         function currentPlan() {
@@ -1572,7 +1572,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-narrow', null);
             setBoxTags(_dom.plot, figure);
             _scene.statusTag(false, '');
-            _shown = { key, inputs, order: null, model, rows: model.rows.length, groups: 0, oneCell: false, colours: null };
+            _shown = { key, inputs, order: null, model, rows: model.rows.length, groups: 0, oneCell: false, colours: null, again: figure.again };
             rec.drawnKey = key;
             if (!_settling && sizeMoved(model.pixels)) {
                 _settling = true;
