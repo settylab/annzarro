@@ -339,8 +339,8 @@ location = /healthz {
 ## Serving under a path
 
 To serve AnnZarro at `https://host.example.org/explore/` next to other applications on the same
-host, give it the path in one of two ways. Both were tested end to end (login, share links and
-logout stay under the path) in the pull request that added them.
+host, give it the path in one of two ways. Login, share links and
+logout stay under the path in both.
 
 **Option 1: AnnZarro knows the path, the proxy passes it through.** Simplest; it does not depend
 on proxy headers.
@@ -394,7 +394,7 @@ location /explore/ {
   path; a `next` that points outside it falls back to the start page.
 - `annzarro start` with a `url_prefix` opens the browser at `http://127.0.0.1:<port>/explore/`.
 
-We checked this branch with `ANNZARRO_SERVER_URL_PREFIX=/explore`: `/explore/?dataset_path=…`
+With `ANNZARRO_SERVER_URL_PREFIX=/explore`, `/explore/?dataset_path=…`
 signed out redirects to `/explore/login?next=/explore/%3Fdataset_path%3D…`, the login form posts
 to `/explore/login`, and the cookie is `Path=/explore; HttpOnly; SameSite=Lax`. In the strip mode
 (`proxy_count: 1`, header `X-Forwarded-Prefix: /explore`) the redirects and the cookie path are

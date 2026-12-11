@@ -15,6 +15,9 @@ chunks it needs, so the data never have to be copied to the viewer's machine.
 | Which paths can be opened | any on your disk | any the server process can read | only the data directory and `allowed_dirs`; admins any path (unless `server.arbitrary_paths: none` or `local-only`) |
 | Remote stores (`s3://`, ...) | not supported (the app ships without the remote readers) | allowed on loopback without login; with login only from `remote_allowlist` | only from `remote_allowlist` |
 | Panel sets | yours | yours | shared by all users, with owners |
+| Panel sets saved inside a dataset | on | off; on for a run with `--allow-dataset-writes` | off; an administrator sets `dataset.panel_sets.write` to `admins` or `all` |
+| Refresh dataset | yes | yes; `--no-dataset-refresh` turns it off | `dataset.refresh`: `all` (default), `admins` or `off` |
+| Admin page | no | no, unless you turn login on | yes ({doc}`admin`) |
 | Set-up page | {doc}`../getting-started/desktop-app` | {doc}`personal-server` | {doc}`lab-server`, {doc}`authentication` |
 
 ## Choosing
@@ -37,7 +40,8 @@ The server treats itself as *shared* (or *hosted*) when any of these is true:
 
 A shared server confines every dataset and directory path to the data directory plus
 `server.allowed_dirs`, compresses JSON replies, and applies the stricter remote-store policy.
-Binding to a network address also turns login on unless you pass `--auth-disabled`; doing that
+With `annzarro start`, binding to a network address also turns login on unless you pass `--auth-disabled`
+(`annzarro serve` has no such option: it is always shared); doing that
 logs a `SECURITY` banner and shows a "No login" badge in the header
 ({doc}`hosting-checklist`).
 

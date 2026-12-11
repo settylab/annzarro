@@ -1,7 +1,5 @@
 # Running a shared server: resource limits
 
-The per-user share of the read budget and of the subset budget (`subset_budget_mb`) apply only to a server other people can reach (login on, or a network address); the desktop app and `annzarro start` on loopback without login have one user, who gets everything.
-
 A server that other people can reach has to stay up when one of them asks for too much, by
 mistake or on purpose. Every limit below is a `server.*` setting with a default that suits a
 lab server on one machine and the datasets in this documentation (1 to 95 million cells). A
@@ -22,7 +20,7 @@ request slowly. The reverse proxy in front ({doc}`lab-server`) is the defence fo
 |---|---|---|---|---|
 | `name_search_max_regex_chars`{#limit-name-search-max-regex-chars} | 200 | CPU: a regular-expression name search is a pattern run against every name | `400 regex_too_long` | users paste long patterns |
 | `name_search_timeout_s`{#limit-name-search-timeout-s} | 10 | CPU: a regex name search over millions of names answers with the matches found so far when it runs out of time (`partial: true`, `timed_out: true`) | partial `200` | the host is slow and the dataset has more than about 10 million names; 0 turns it off |
-| `read_user_share_percent`{#limit-read-user-share-percent} | 50 | Fairness: the pairwise-read budget (`read_budget_mb`) and the subset budget (`subset_budget_mb`) are shared; one user (one address, with login off; one /64 for IPv6) may hold this share of each | `503 read_busy` | few users and one big matrix; 0 gives a user the whole of both budgets |
+| `read_user_share_percent`{#limit-read-user-share-percent} | 50 | Fairness: the pairwise-read budget (`read_budget_mb`) and the subset budget (`subset_budget_mb`) are shared; one user (one address, with login off; one /64 for IPv6) may hold this share of each. It applies only to a server other people can reach (login on, or a network address); the desktop app and `annzarro start` on loopback without login have one user, who gets everything | `503 read_busy` | few users and one big matrix; 0 gives a user the whole of both budgets |
 | `subset_budget_mb`{#limit-subset-budget-mb}, `subset_wait_s`{#limit-subset-wait-s} | 15% of RAM, 30 | Memory and threads: a subset is a pass over a column of every cell, charged 55 bytes per cell, the worst measured at 95.6 million cells (5 GB for one subset read as a Python list; a numeric filter on the array holds about 19 bytes per cell, and six at once held 10.8 GB), and any request can name a new seed or filter. One user holds at most `read_user_share_percent` of the budget while another waits, and has at most one request waiting | `503 read_busy` after the wait | many users open the largest datasets at once and filters queue longer than 30 s; give the host more RAM or raise the budget |
 | `compute_budget_mb`{#limit-compute-budget-mb}, `group_code_cache_mb`{#limit-group-code-cache-mb} | 4608, 512 | Memory: gene scores and cell groupings read whole matrices, up to 2.3 GB for one job at 100 million cells; every job in flight in one worker is charged its estimate against `compute_budget_mb` (4.5 GB a worker, so 18 GB for 4 workers), and the code cache of `group_code_cache_mb` is emptied first to make room | the job waits; its progress shows its place in the queue | the host has more RAM and jobs queue behind each other, or less and a worker is killed; a value below the largest single job makes every job run alone ({ref}`compute-memory`) |
 | `max_read_mb`{#limit-max-read-mb}, `read_budget_mb`{#limit-read-budget-mb} | 5% of RAM (256 MB to 4 GB), twice `max_read_mb` | Memory: one read of an `obsp` or `varp` matrix is estimated from the store's metadata before any chunk is read, and all such reads in flight in one worker share the budget | `413 read_too_large`, `503 read_busy` | the host has the RAM and legitimate matrices are refused; 0 uses the default |
@@ -30,7 +28,7 @@ request slowly. The reverse proxy in front ({doc}`lab-server`) is the defence fo
 | `remote_request_timeout_s`{#limit-remote-request-timeout-s} | 120 on a shared server, 600 on a single-user one | Threads: one request's reads from a remote store (`s3://`, `gs://`, `https://`), however many chunks. A single wait is bounded by `remote_connect_timeout_s` and `remote_read_timeout_s`; this bounds the sum | `504 remote_deadline` | a store is slow and legitimate requests need longer; 0 turns it off |
 | `max_requests`{#limit-max-requests}, `max_requests_jitter`{#limit-max-requests-jitter} | 20,000, 2,000 | Memory: a worker that leaks or fragments is replaced; its caches start empty | (worker restart) | every request is cheap and the dataset index takes long to rebuild: raise it, or 0 |
 | `limit_request_line`{#limit-limit-request-line}, `limit_request_fields`{#limit-limit-request-fields}, `limit_request_field_size`{#limit-limit-request-field-size} | 0 (none), 100, 8,190 | Memory and CPU: one request made of many or huge headers (gunicorn only). The request line is not limited because the web client names the cells and genes it asks for in the URL (about 12 KB for 2,000 genes; gunicorn would cap any other value at 8,190), so bound it in the proxy (`large_client_header_buffers`) | `400` from gunicorn | never needed |
-| `max_request_mb`{#limit-max-request-mb} | 64 | Memory and disk: a request body is read whole, and panel sets are written to the sessions directory | `413 request_too_large` | a panel set legitimately exceeds 64 MB. The largest panel set we have is 0.9 MB (13 panels); a table panel that keeps a million filtered rows is about 7 MB |
+| `max_request_mb`{#limit-max-request-mb} | 64 | Memory and disk: a request body is read whole, and panel sets are written to the panel-sets directory (`<state_dir>/panel-sets`) | `413 request_too_large` | a panel set legitimately exceeds 64 MB. The largest panel set we have is 0.9 MB (13 panels); a table panel that keeps a million filtered rows is about 7 MB |
 | `max_sessions_per_user`{#limit-max-sessions-per-user} | 500 | Disk: panel sets are files, written by any user (anyone, with login off) | `409 session_quota_user` | one person legitimately keeps more than 500 sets |
 | `max_sessions`{#limit-max-sessions} | 5,000 | Disk and CPU: the panel-set list reads the files | `409 session_quota_total` | many users each keep many sets |
 | `max_sessions_mb`{#limit-max-sessions-mb} | 256 | Disk | `409 session_quota_total` | sets are large and the disk is |
@@ -87,6 +85,12 @@ grouping and three plots that use it took 9.8 s with an empty cache and 5.0 s wi
 workers the same panel set resolved the grouping once in each worker that served it (4 copies of 96 MB of codes).
 
 (cost-limits)=
+## Which limits change without a restart
+
+On the **Limits** area of the admin Settings page ({doc}`admin`), every cost limit and every server limit that the server
+reads per request can be changed live. The ones it reads when it starts (the memory budgets with their waits and shares,
+and gunicorn's request bounds) are shown there read-only; change them in the YAML and restart.
+
 ## Cost limits
 
 What one computation may cost is set under `limits:` in the configuration file
@@ -155,10 +159,15 @@ users' computers) has the memory and time it protects.
 
 ## Other limits
 
-`max_response_elements`, `name_index_max_mb`,
-`name_search_scan_names`, `refresh_min_interval_s`, `remote_chunk_cache_mb` and the remote store
-timeouts, `arbitrary_paths` and `remote_allowlist` ({doc}`../reference/configuration`), and the
-login lockout ({doc}`authentication`).
+These limits are documented with their defaults in {doc}`../reference/configuration`, not in the table above:
+
+- `max_response_elements`: the largest reply in array elements; a larger slice is refused with `413 response_too_large`.
+- `name_index_max_mb`: the memory the name-search indices may hold; a dataset that does not fit is searched by scanning.
+- `name_search_scan_names`: how many names a scanning name search reads before it answers with what it has.
+- `refresh_min_interval_s`: the least time between two walks of one dataset's files by Refresh dataset.
+- `remote_chunk_cache_mb` and the remote store timeouts: the cache and waits for `s3://`, `gs://` and `https://` stores.
+- `arbitrary_paths` and `remote_allowlist`: which paths and remote locations the server may open at all.
+- The sign-in lock-out (5 failures per user and address, 15 minutes): {doc}`authentication`.
 
 ## Gunicorn versions and the request line
 

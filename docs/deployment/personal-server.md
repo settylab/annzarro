@@ -79,8 +79,8 @@ Run the server in a job on a compute node, never on a login node.
 3. Open `http://localhost:8765` on your laptop.
 4. When you are done, `scancel` the job.
 
-**Memory.** The server's result cache is bounded by `server.cache_memory_mb`, 4,000 MB with the
-default configuration, plus the chunks being read; serving one gene column or cell row of a
+**Memory.** The server's result cache is bounded by `server.cache_memory_mb`, 4,000 MB in the
+production profile that `annzarro start` uses (the base default, and the container's, is 1,000 MB), plus the chunks being read; serving one gene column or cell row of a
 0.2-20 GB layer took 81-102 MiB in the paper's v0.4.0 laptop benchmark
 ({doc}`../reference/performance`). Request memory for both, or lower the cache, for example
 with `ANNZARRO_SERVER_CACHE_MEMORY_MB=1000`.
@@ -90,7 +90,8 @@ the stores, not by their size; with whole-gene chunks one cell's row decompresse
 layer ({doc}`../data/chunking`).
 
 **Home directories.** The log and PID file go to `~/.annzarro`. Set `ANNZARRO_HOME` to a
-scratch or project directory if your home quota is small.
+scratch or project directory if your home quota is small. `--state-dir` (or `ANNZARRO_STATE_DIR`) moves the
+state directory, where the users file, caches and panel sets live.
 
 :::{warning}
 **Loopback is shared on a shared node.** `127.0.0.1` keeps the server off the network, but

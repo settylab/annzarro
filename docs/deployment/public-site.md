@@ -149,7 +149,7 @@ contains a script, iframe, embed or an address on another server.
   logs a warning at start. With `"off"` or `"none"` nothing is sent.
 * **Links** to documentation, GitHub, DOIs and gene databases are ordinary links: nothing is sent
   until a visitor clicks, and no referrer goes along.
-* **Your server.** Remote stores (`s3://`, `https://`) are read by the server from an allow-list;
+* **Your server.** Remote stores (`s3://`, `https://`) are read by the server from the locations the operator and the administrators allow;
   no visitor data goes with those requests. There is no telemetry. The one request the server makes on its own account is the admin update notice: when an administrator opens the Server health page, a plain GET to `pypi.org` for the latest version number, at most once in six hours, nothing about your server or visitors sent. `server.update_check: false` turns it off.
 
 ### Data on the server
@@ -158,10 +158,12 @@ contains a script, iframe, embed or an address on another server.
 |---|---|---|---|
 | Access log: IP address, time, method, address requested (which names the dataset), status, referrer, browser identifier | gunicorn's access log on standard error | Yes (IP addresses are personal data, CJEU C-582/14) | As long as your log setup keeps it. AnnZarro sets none |
 | Application log: user names at sign-in, IP addresses of refused sign-ins and requests | `server.log_file` or standard error | Yes | No rotation in the app |
-| Sign-in lock-out (5 failures per user and address) | Memory | Yes, briefly | 15 minutes |
+| Sign-in lock-out (5 failures per user and address) | In the users file (`auth.user_file`) | Yes | 15 minutes after the lock; older failures are dropped at the next sign-in attempt |
 | Users file: user name, password hash, admin flag | `auth.user_file` | Yes | Until you delete the user |
 | Admin audit log: time, admin, IP address, action | State directory | Yes | Rotates at 50 MB, five files kept |
 | Panel sets: owner, name, dataset, layout; other users can see them | `<state dir>/panel-sets/` | Yes (owner) | Until deleted |
+| Panel sets saved in a dataset (only if `dataset.panel_sets.write` is on): owner and name, visible to everyone who opens the dataset, and written into the dataset itself | The dataset (`uns/annzarro/panel_sets`) | Yes (owner) | Until deleted; they travel with every copy of the dataset |
+| Per-user dataset access: user name and the datasets or folders each may open | `annzarro_admin/access.json`, beside the users file | Yes | Until you change it; a removed user's grants are dropped |
 | The datasets | Data directory | Possibly | Your decision, see [Human data](#human-data) |
 
 Choose a retention period for the logs, write it into the notice, and rotate or delete accordingly.
