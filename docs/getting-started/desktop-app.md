@@ -1,6 +1,6 @@
 # Desktop app
 
-Nothing is uploaded: the desktop app opens your data on your own computer and never sends it anywhere. The rest of this page is the
+Nothing is uploaded: the desktop app opens your data on your own computer and never sends it anywhere (apart from the update check, {ref}`desktop-updates`). The rest of this page is the
 technical account of how that works.
 
 The desktop app is AnnZarro packaged with Electron: one window, its own server inside, no
@@ -11,7 +11,7 @@ separate Python installation and no login. It is the "Desktop app" arrangement o
 
 Standalone apps for macOS, Windows and Linux are published with each release on the
 [GitHub releases page](https://github.com/settylab/annzarro/releases) of `settylab/annzarro`.
-`<version>` below is the release, for example `0.6.0`.
+`<version>` below is the release number, for example `x.y.z`.
 
 | System | File | What it is |
 |---|---|---|
@@ -32,9 +32,8 @@ ship only some of the files above. The Python package ({doc}`installation`) is t
 ```
 
 The app contains its own AnnZarro server, frozen with PyInstaller together with Python, numpy,
-zarr, h5py, Flask, waitress and the web interface (57 to 98 MB installed, depending on the platform). The
-downloads are 122 to 132 MB: the .dmg 125 MB (Apple silicon) or 132 MB (Intel), the Windows
-installer 127 MB, the AppImage and .deb 123 MB. You do not need Python on the computer.
+zarr, h5py, Flask, waitress and the web interface. A download is about 125 MB; the size of each
+file is in the size report of that release's build. You do not need Python on the computer.
 
 On macOS and Windows the window has no title bar of its own: the AnnZarro header is the title bar. Drag its empty part to
 move the window, double-click it to zoom, and use the window buttons at the top left (macOS) or top right (Windows).
@@ -103,9 +102,11 @@ The **File** menu opens datasets from anywhere on your computer:
   items: **Open .h5ad File...** (`Ctrl+Shift+O`) and **Open .zarr Folder...**.
 - **Open Recent** lists the last ten datasets you opened from this computer; **Clear Menu** empties
   it. A dataset that has been moved or deleted is dropped from the list when you choose it.
-- **Refresh Dataset** reads the open dataset again, as the refresh button beside the dataset box does. It is left
-  out of the menu, and the button is hidden, when `server.dataset_refresh` is `off` in your configuration file
-  ({ref}`admin-dataset-refresh`).
+- **Open Link...** (`Cmd+L` on macOS, `Ctrl+L` elsewhere) opens a share link, or the text of a panel set,
+  from any AnnZarro server ({doc}`../user-guide/share-links`).
+- **Refresh Dataset** reads the open dataset again, as the refresh button beside the dataset box does.
+  The item is left out when the configuration sets `server.dataset_refresh: off`
+  ({doc}`../reference/configuration`).
 
 You can also:
 
@@ -135,6 +136,15 @@ and has no button. Outside the app, `annzarro store repair --clear-write-flag FI
 On macOS, the window's title bar shows the open dataset's file as a proxy icon (drag it into
 another app, or Cmd-click the title for its folders). Datasets opened from the File menu, by drop or
 through the system also appear in the Dock icon's recent items and the Windows jump list.
+
+### An .h5ad file marked "open for writing"
+
+A program that was writing an `.h5ad` file and crashed can leave a mark in its header that makes
+HDF5 refuse to open it. The app then says so instead of showing a generic HDF5 error. When no program
+has the file open, the message offers **Clear stale flag...**: it asks once, clears the mark and opens
+the dataset, and **Undo** in the message puts the mark back. The Save Panel Set dialog has the same
+action. After an interrupted panel-set save, `annzarro store repair FILE` mends the file
+({ref}`cli-store-repair`; details in {ref}`in-dataset-panel-sets`).
 
 (desktop-updates)=
 ## Updates
@@ -225,11 +235,17 @@ to `annzarro/__init__.py`, `annzarro/desktop/electron/package.json` and its `pac
 CI refuses a build whose `package.json` differs, and `annzarro/tests/utils/test_bump_version.py`
 checks that all of them agree.
 
-1. `python bump_version.py 0.6.0`, commit, merge.
-2. Tag and push: `git tag v0.6.0 && git push origin v0.6.0`.
+1. `python bump_version.py <new-version>`, commit, merge.
+2. Tag and push: `git tag v<new-version> && git push origin v<new-version>`.
 3. The workflow `.github/workflows/build.yml` builds and smoke-tests macOS (arm64, x64), Windows
    and Linux, then creates a **draft** release with all files and `SHA256SUMS.txt`. Review it
    and publish.
+
+A tag does more than build the apps. Both `build.yml` and `.github/workflows/release.yml` first
+refuse a tag whose commit has no green full suite (L3), so a tag build can fail at its first job.
+`release.yml` also publishes the Python package to PyPI on the same tag (trusted publishing, no step
+of yours). Publishing the draft release runs the Homebrew cask job, which updates the cask to that
+release.
 
 To build without releasing, run the workflow by hand (Actions > Desktop apps > Run workflow, or
 `gh workflow run build.yml --ref <branch>`); the files are then kept as workflow artifacts.

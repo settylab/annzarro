@@ -5,8 +5,8 @@
 :width: 100%
 
 *Interactions cost one vector, and memory stays flat*, a figure of the AnnZarro paper {cite:p}`otto2026annzarro`, made by `figures/fig6_performance.py` in the paper
-repository. The laptop series are final; the HPC and pairwise series are being re-measured on
-AnnZarro v0.4.1 and are marked "awaiting v0.4.1 runs".
+repository. The laptop series are final and are v0.4.1 runs. The HPC and pairwise series were not
+re-measured as of 2026-12-11 and are marked "awaiting v0.4.1 runs"; later releases were not benchmarked.
 ```
 
 This figure is measured, not drawn in the app. Each panel answers one question about what a
@@ -27,8 +27,8 @@ Conditions: every number is AnnZarro v0.4.1 (tag `78c9da6`), with vectors sent i
 M3 Max, 16 cores, 128 GB RAM, NVMe/APFS, macOS; synthetic n × 5,000 float32 stores; *cold* is a
 fresh server on a fresh APFS clone of the store, *warm* a new random index with the page cache
 warm. The HPC series (Xeon Gold 6254 nodes, data on an NFS scratch filer) and the rows of dense
-pairwise matrices, which were measured only on HPC nodes, are being re-measured on v0.4.1; the
-paper and this page give no HPC number until those runs land. The results are
+pairwise matrices, which were measured only on HPC nodes, had not been re-measured on v0.4.1 as of 2026-12-11; the
+paper and this page give no HPC number, and no later release was benchmarked. The results are
 {repro}`benchmark/results/scale_v041.csv` and {repro}`benchmark/results/sweep_v041.csv` in the {ref}`companion repository <paper-companion>`.
 
 Medians from `scale_v041.csv`, cold / warm, in milliseconds (5 cold and 10 warm requests per

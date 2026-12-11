@@ -31,6 +31,8 @@ arrow that ends in a scatter, and moves the focus through it.
 
 ### Differences from panel a
 
+This section describes the app at v0.4.1, the version the paper cites.
+
 - **The server band** ("reads only the chunks holding that row or column") has no on-screen
   counterpart. Each click costs one request per recoloured panel, visible in the browser's
   developer tools (Network tab); {doc}`performance` measures bytes and time per click.

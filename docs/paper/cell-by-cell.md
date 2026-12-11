@@ -29,6 +29,8 @@ panel d uses its own store ({ref}`cell-by-cell-connectome`).
 (cell-by-cell-differences)=
 ## Differences from the paper figure
 
+This section describes the app at v0.4.1, the version the paper cites; where a later release changed a point, the point says so.
+
 This section covers panels a to c; panel d has its own list below.
 
 | In the paper | In AnnZarro | Closest equivalent |

@@ -27,7 +27,8 @@ numbers have to be in the store, so this one store holds them next to the data t
 ## Get the store
 
 **Download.** The store is deposited on Zenodo as one zip, `bm_aging_annzarro.zarr.zip`
-(5.7 GB), in the record [doi:10.5281/zenodo.23277102](https://doi.org/10.5281/zenodo.23277102).
+(5.7 GB), in the record [doi:10.5281/zenodo.23277102](https://doi.org/10.5281/zenodo.23277102) (the
+concept DOI, which leads to the newest version; the commands below read version record 23277103).
 The record cites the source data below and carries the same CC BY 4.0 licence. Its
 `SHA256SUMS` lists the zip's checksum, and its `FIELDS.md` is the field list of this page,
 generated from the store. Fetch the zip, check it against `SHA256SUMS`, and unzip it into your
@@ -124,7 +125,7 @@ First what `bm_aging.py` writes, then what `make_annzarro_store.py` adds.
 
 | Key | Encoding | What it holds |
 |---|---|---|
-| `X` | CSC sparse | expression as stored in the source h5ad |
+| `X` | CSC sparse | scaled expression (z-scores), as stored in the source h5ad |
 | `layers/kompot_de_Young_smoothed`, `layers/kompot_de_Old_smoothed` | dense, chunks (1024, 1024) | Kompot's smoothed log10 expression per condition, at every cell (on the scale of `logged_counts`) |
 | `layers/kompot_de_Young_to_Old_fold_change` | dense | Old minus Young smoothed expression, per cell and gene: a difference of log10 values, where 0.3 is a factor of two |
 | `layers/MAGIC_imputed_data` | dense | MAGIC imputation from the source data |
@@ -293,10 +294,14 @@ It runs in about 25 seconds on an Apple-silicon laptop. The two 8,090² distance
 `bm_aging.zarr`. Most of that is the z-score layer (493 MB) and the two distance matrices
 (about 210 MB each).
 
-The new dense arrays follow the chunk rule from {doc}`chunking`:
+The build script uses a variant of the chunk rule in {doc}`chunking`, without the rounding to powers
+of two and with 5 x 10⁵ values per row chunk:
 
 - cells x genes chunks of (499, 1003), aspect about n_obs/n_vars at about 5 x 10⁵ values;
 - `obsp` chunks of whole rows (62, 8090), so one focused cell's row is one or two chunk reads.
+
+The documented functions give (512, 1024) for the cells x genes layers and (123, 8090) for `obsp`
+({doc}`chunking`); either shape reads one row or one gene column in a few chunks.
 
 The arrays copied from `bm_aging.zarr` keep their (1024, 1024) chunks.
 

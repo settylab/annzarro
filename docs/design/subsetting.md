@@ -120,7 +120,7 @@ request is the request it was before.
 | request | `subset=<spec JSON>` on every cell-axis read: `/cells`, `/obs`, `/obsm/*`, `/obsp/*`, `/X`, `/layer/*`, `/names`, `/dataset_structure` |
 | server | resolved index arrays (16 specs, 20M cells) keyed by (dataset path, store stat signature, canonical spec). Over the budget it evicts from the requester (user, else address) holding the most, and keeps each requester's last subset for 10 minutes; with one requester this is plain LRU. See {doc}`../deployment/resource-limits`. |
 | browser | `DataManager` holds the `/data/subset` reply for the open dataset; `_fetchWithCache` adds its `key` to cell-axis requests for that dataset |
-| share links, panel sets, autosave | `view.subset`: the spec, `null` (every cell of a dataset that would otherwise be subset) or absent (the default). See docs/deep-link-schema.md |
+| share links, panel sets, autosave | `view.subset`: the spec, `null` (every cell of a dataset that would otherwise be subset) or absent (the default). See {doc}`../reference/deep-links` |
 | config | `ui.defaults.subset_threshold`, `subset_size`, `subset_seed` |
 
 **A spec carried to another dataset.** `GET /data/subset?carry=1` takes a spec made on another dataset and applies what this one can
@@ -133,8 +133,8 @@ resolved as any other and cached under its own key, and the reply carries `"carr
 Without `carry=1` a missing column is still 404 `key_not_found`. The server lists the feature as `"carry"`.
 
 **Spec in the request, not an index list or a server-side id.** An index list
-(100,000 integers) on every request is ~600 kB of query string, and gunicorn
-refuses request lines over 4,094 bytes. A server-side subset id needs state
+(100,000 integers) on every request is ~600 kB of query string, and a default gunicorn
+refuses request lines over 4,094 bytes (AnnZarro's bundled configuration lifts that limit). A server-side subset id needs state
 that survives restarts and is shared between gunicorn workers, or every client
 has to handle "unknown id" and re-register. The spec is short (tens of bytes,
 capped at 2,000 characters), self-describing, and any worker resolves it to the
@@ -230,9 +230,9 @@ remains: SearchBuilder lets a cell with no value pass `≠`; the subset does not
   the UI, from 0 in the spec). A step reopens the view on the other part, like
   Apply. The badge's tooltip names the part and, for a balanced partition, the
   groups earlier parts already showed in full.
-- Each plot's filter widget has a line `Not in cell subset: 1,060,000` (`Not in
-  this part (3 of 957)` with parts), and its total is a share of every cell of
-  the dataset.
+- Each plot's status line ({ref}`plot-status-line`) counts the cells the subset leaves out
+  ("1,060,000 not in the cell subset"; "5,090 not in part 1 of 3" with parts), so its total
+  accounts for every cell of the dataset.
 - A focused cell outside the subset is not focused silently; a notice says why.
   A link whose subset the dataset cannot apply (a column it lacks) opens on the
   default, with a notice.
@@ -279,11 +279,10 @@ drawn, which is what the default size trades against.
 
 ## Not done
 
-- **Density rendering** (#17's "datashader-style" mode). A subset already
-  removes the frontend stress; a binned grid of every cell
-  (`np.histogram2d` over an obsm pair, ~50 ms at 1.16M synthetic cells, pre-release build) drawn as a
-  heatmap under the subset's points would show where the unloaded cells are.
-  Not implemented here.
+- **Density rendering** (#17's "datashader-style" mode). Shipped later, as large-plot mode and its
+  Cell points layer, not as designed here: a binned grid of every cell
+  (`np.histogram2d` over an obsm pair, ~50 ms at 1.16M synthetic cells, pre-release build) under the
+  subset's points would have shown where the unloaded cells are ({doc}`../user-guide/subsets`).
 - **A pasted list of cell names** (#7, optional). It does not fit in a request
   line; it needs server-side registration (POST, a content hash as the key,
   re-registration after a restart). Workaround: mark the cells in an obs column

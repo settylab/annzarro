@@ -40,12 +40,16 @@ the heap (0.03 GiB at 150 million cells), and the default subset stays flat. The
 
 ## Differences from the paper figure
 
+This section describes the app at v0.4.1, the version the paper cites; where a later release changed a point, the point says so.
+
 - **Large-plot mode is not a link setting.** A link that shows every cell of a dataset above
   1 million points opens in large-plot mode, as in a and b, because the app switches by the
-  number of points. In that mode a few controls are off (the table filter, 3D, the obsp axes and
-  the Hover list; they say so when you point at them), and the panel's status line says **Large plot**; hover, click to focus and the
-  focused-cell marker still work ({doc}`../user-guide/subsets`). Switch the subset back on to recover the
-  controls.
+  number of points. In that mode a few controls are off (the table filter and the Hover list; they
+  say so when you point at them), and the panel's status line says **Large plot**; hover, click to focus and the
+  focused-cell marker still work, and since 0.8.2 and 0.8.3 so do obsp colours and axes and 3D
+  ({doc}`../user-guide/subsets`). Switch the subset back on to recover the controls. A plot of up to
+  5 million cells can also be drawn as a normal plot: **Plot Options ▸ Points ▸ Drawing mode ▸ Normal
+  plot** ({ref}`drawing-mode`).
 - **Panel c is a crop of the linked zoom.** The link opens the box marked in a (0.33 × 0.35 UMAP
   units, x 14 to 14.33, y 7.8 to 8.15). The paper shows the centre 0.11 × 0.12 of it; zoom in once
   more with the mouse to match.

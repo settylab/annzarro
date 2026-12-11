@@ -39,6 +39,9 @@ can force a value either way. The resolution names them: its source is `env`, an
 Settings page shows that badge. A value the key's type does not accept is logged and
 ignored, and the YAML decides, as `/api/v1/config` does; the environment never
 turns an invalid value into the default.
+`feature.remote_stores` gets the same behaviour through its `config_reader`: the environment variables
+`ANNZARRO_REMOTE_STORES` and `ANNZARRO_REMOTE_ALLOWLIST` (`core/remote.py`) decide it in both directions
+too.
 
 A key the YAML spells with more than one setting declares `config_reader` instead of `config_path`:
 a function of the configuration returning `(found, raw, from_env)`. `feature.remote_stores` does
@@ -80,6 +83,27 @@ pages show it as a **Guide** link next to the info mark. Write the anchor in the
 (`{#policy-panel-heatmap-enabled}` on the key's name; `policy_guide(name)` builds the string) and
 `tests/server/test_admin_help_docs.py` checks that it exists. A control that is no key (a field of a
 dialog) takes its text from `static/js/admin/help-catalog.js`.
+
+All the fields of `Key` (`server/policy/registry.py`):
+
+| Field | Meaning |
+|---|---|
+| `name` | Dotted lower-case words, area first (`panel.gene-set.enabled`). |
+| `type` | A policy type: `Bool`, `Enum`, `Int`, `Float`, `Hosts`, `Paths` or `Subset`. |
+| `default` | The value, or a callable of the configuration for a derived default. |
+| `scope` | `config`, `server` or `user` (step 2 below). |
+| `description` | The key's help on the admin pages. |
+| `area` | One of the seven groups the Settings page shows: `panels`, `outbound`, `data`, `limits`, `features`, `site`, `display`. The list is closed (`AREAS` in `registry.py`): a new group is added there first. |
+| `combine` | `override` (the highest layer wins) or `restrict` (the most restrictive layer wins). |
+| `label` | A short human name for the admin pages ("Cell Plot panel"); the key stays beside it for the YAML. |
+| `subgroup` | A heading inside the area under which the Settings page groups the key; empty for none. |
+| `client` | Whether `/api/v1/policy/effective` sends the key to the browser (default yes). |
+| `restart` | The key takes effect only after a restart; implies scope `config`. |
+| `section` | An admin page that owns the key's control; the Settings page leaves the key out. |
+| `guide` | The docs page and anchor that explain the key. |
+| `config_path`, `config_reader`, `yaml_path` | Where the YAML keeps the setting: one path, or a function for a key spelled with more than one setting (`yaml_path` names it for the admin pages). |
+| `routes` | Flask endpoint names the key gates (step 6 below). |
+| `outbound_hosts`, `gated_by` | The hosts a key lets the browser contact, and the keys whose "off" shuts them (step 8 below). |
 
 That is all the registry needs. Then:
 

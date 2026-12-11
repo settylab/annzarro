@@ -30,19 +30,23 @@ Hover labels and table filters check most statements; offline ones are marked. T
 |---|---|---|
 | S100a9 mean log fold change −0.05 | gene table, `kompot_de_Young_to_Old_mean_lfc`; or hover S100a9 in a volcano | −0.0513 |
 | cells with a fold change below −0.5 | cell table, S100a9 fold change < −0.5 | 317 cells, 288 of them labelled HSC |
-| HSC median −1.35, Young 1.74, Old 0.39 | not computed in the app; hover over HSCs for single values, or compute the median in Python | from `figures/numbers/fig4.json` |
+| HSC median −1.35, Young 1.74, Old 0.39 | not computed in the app of the paper's version (v0.4.1); since 0.8, a Cell-Gene Plot as Box, Violin or Swarm draws the median per cell type ({doc}`../user-guide/cell-gene-plot`) | from `figures/numbers/fig4.json` |
 | 129 same, 61 opposite | the nested AND/OR filter | 61 entries (measured above) |
 | DE genes beyond 1.96 s.d. in both cells | the z-score filter | 11 entries |
 | Spearman ρ = 0.53 over DE genes | not computed in the app | from `figures/numbers/fig4.json` |
 
 ## Differences from the paper figure
 
+This section describes the app at v0.4.1, the version the paper cites; where a later release changed a point, the point says so.
+
 - **Rings.** The paper rings both the locked HSC and the focused monocyte in a to c. AnnZarro
   marks only the focused cell. The view for a to c focuses the HSC; the view for d focuses the
   monocyte.
 - **Per-cell-type medians and Spearman ρ** (HSC −1.35, next lowest non-classical monocyte −0.21;
-  ρ = 0.53 between the two rows over DE genes) are offline statistics. AnnZarro shows single values
-  and counts, not medians or correlations.
+  ρ = 0.53 between the two rows over DE genes) were offline statistics: v0.4.1 showed single values
+  and counts, not medians or correlations. Since 0.8 a Cell-Gene Plot draws the median of a gene's
+  values per cell type (Box, Violin and Swarm, with **Print medians**), so the medians can be read
+  in the app ({doc}`../user-guide/cell-gene-plot`). The Spearman ρ is still offline.
 - **Direction classes** come from the stored column `hsc_vs_monocyte_direction`, computed for these two
   cells. For another pair the AND/OR table recounts them live; the colour does not change.
 - **Noise level.** The paper used per-cell standard deviations from

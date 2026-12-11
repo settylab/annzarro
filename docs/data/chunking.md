@@ -44,7 +44,7 @@ stores written by other tools or older versions, in particular any with **whole-
 
 ## Measured
 
-The figure was measured for these docs through AnnZarro v0.4.0: one synthetic
+The figure was measured for these docs through AnnZarro v0.4.1: one synthetic
 200,000 × 2,000 float32 layer written five times with different chunks, read with the binary
 transfer the browser uses. Each point is the median of 15 requests, each for a new random gene
 or cell; whiskers are the interquartile range (too small to see for most points).
@@ -69,7 +69,7 @@ warm, localhost. Script: `docs/_tools/bench_chunks.py`; data: `docs/_tools/data/
 
 The penalty grows with the matrix. At 200,000 cells a whole-gene layer costs 125 ms per cell
 row with the files in the page cache. On the paper's laptop sweep at 1M × 5,000 (AnnZarro
-v0.4.0, cold), whole-gene (n, 64) chunks needed **2.9 s** and 7.2 GiB of server memory for one
+v0.4.1, cold), whole-gene (n, 64) chunks needed **2.9 s** and 7.2 GiB of server memory for one
 cell row, against 0.055 s with anndata's default chunks ({doc}`../reference/performance`).
 
 At the size of the demonstration data the choice matters little. Direct zarr reads of the

@@ -27,6 +27,8 @@ rebuilds them exactly.
 
 ## Differences from the paper figure
 
+This section describes the app at v0.4.1, the version the paper cites; where a later release changed a point, the point says so.
+
 - **Assembly.** The paper crops the Plotly toolbar from the panel b and c tiles and adds titles
   such as "click 1: HSC" in matplotlib (`figures/fig5_app.py`). The app shows tile titles
   instead.
