@@ -329,8 +329,8 @@ store location. As panel set files: {download}`two-types <../_static/panelsets/t
 {download}`stages <../_static/panelsets/tutorials/tut-gstat-stages.json>`,
 {download}`stage-heatmap <../_static/panelsets/tutorials/tut-gstat-stage-heatmap.json>`,
 {download}`cell-tables <../_static/panelsets/tutorials/tut-gstat-cell-tables.json>`,
-{download}`stored-check <../_static/panelsets/tutorials/tut-gstat-stored-check.json>`. **Load Panel Set**, upload, then
-**Load** opens one ({doc}`../user-guide/panel-sets`).
+{download}`stored-check <../_static/panelsets/tutorials/tut-gstat-stored-check.json>`. **Load Panel Set** > **Upload file**
+(**Open file...** in the desktop app), choose the file, then **Load** on its card opens one ({doc}`../user-guide/panel-sets`).
 
 ## What you learned
 

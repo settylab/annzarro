@@ -4,13 +4,13 @@ A **panel set** is a named, stored view: the dataset, the focused cell and gene,
 the split layout with its sizes, and every panel with its settings, the same things a
 {doc}`share link <share-links>` carries. Save Panel Set stores one **on the server** (in the desktop app: on
 this computer), in its panel-sets folder ({ref}`panel-sets-location`), so every user of the same server sees the same
-list; it can also store one in the dataset or write a file ({ref}`panel-sets-places`).
+list; it can also store one in the dataset (where an administrator has allowed it) or write a file ({ref}`panel-sets-places`).
 They are the way to keep views for later and to hand them to colleagues on a shared server; a
 share link sends one view as a URL instead. **Load** opens a panel set exactly as its share link
 would: its dataset, subset and focus, and the panels that were open when it was saved, in their
 saved layout (panels that were closed when it was saved come back closed, with their settings, in the list of closed panels). Two small icon buttons beside it do less of that: load on the dataset that is open, or
-only add the panels to the closed list. The differences are summarised at
-the end of this page.
+only add the panels to the closed list. The three are described with the dialog's buttons under
+**Load a panel set** below and in {ref}`panelsets-add`.
 
 (panel-sets-places)=
 ## Where panel sets are kept
@@ -20,7 +20,7 @@ a set that only you have from one that every user of the server has.
 
 | Place | What is there | Where it is stored | Who sees it | Who can change it |
 |---|---|---|---|---|
-| **In this dataset** | Sets saved with **Save in dataset** | Inside the dataset file (`uns/annzarro/panel_sets`) | Everyone who opens the dataset, on any AnnZarro, wherever the file goes | Whoever the server lets write into datasets ({ref}`in-dataset-panel-sets`) |
+| **In this dataset** | Sets saved with **Save in dataset** (where an administrator has allowed it; on in the desktop app, off on a server until configured) | Inside the dataset file (`uns/annzarro/panel_sets`) | Everyone who opens the dataset, on any AnnZarro, wherever the file goes | Whoever the server lets write into datasets ({ref}`in-dataset-panel-sets`) |
 | **On this server** (the desktop app: **On this computer**) | Sets saved with **Save on this server**, uploaded files you saved, copies | The server's panel-sets folder | With login: every signed-in user of the site (a restricted user: the sets on datasets they may open). Without login: anyone who can open the site. Desktop app: you | With login: the owner or an admin. Without login: anyone |
 | **In this browser only** (or **In this tab only**) | The last session and up to two earlier ones, kept automatically | This browser's storage on this computer; a site can keep it for the tab only | Only this browser; never sent to the server | This browser |
 | **A file** | **Download**, and files you upload or links you paste | Your Downloads folder; nothing until you save an uploaded file | Whoever you give the file to | You |
@@ -70,8 +70,9 @@ Click **Load Panel Set**. The dialog lists the panel sets by place, one section 
 who sees what is there: **In this dataset**, **On this server** (the saved sets, newest first), **In this browser only** (the last
 sessions) and **From a file or a link** ({ref}`panel-sets-places`). Each heading counts its sets; the search box above the lists
 filters all of them at once, and a heading then reads "1 of 4". On a server with login your own sets say **Yours**.
-**Upload file** and **Paste link** are the buttons of the last section; the drop area opens under them, and a file
-you chose says it is **not stored yet** and has **Save on this server** where a stored set has Download.
+**Upload file** (**Open file...** in the desktop app) and **Paste link** are the buttons of the last section; the drop area opens under them, and a file
+you chose says it is **not stored yet** and has **Save on this server** where a stored set has Download. **Load** on that
+card opens the set and also keeps it on the server as a saved set (see below).
 
 Pressing **Load** closes the dialog at once and the set opens in the page: its panels show as named
 tiles with a status line, and the dataset bar says what is loading, so nothing stays covered. A
@@ -104,7 +105,7 @@ The Load Panel Set dialog.
 - The **Download** button on each card saves that stored panel set as a `.json` file, exactly as the
   server holds it. You can download every set you can see, including those that belong to someone
   else and are locked against changes.
-- **Upload file** (7) adds a panel set from a JSON file (**Paste link** beside it takes the file's text instead: paste it and it shows the same card, see {ref}`open-link-in-app`) (also the panel-set files offered for
+- **Upload file** (7; **Open file...** in the desktop app) adds a panel set from a JSON file (**Paste link** beside it takes the file's text instead: paste it and it shows the same card, see {ref}`open-link-in-app`) (also the panel-set files offered for
   download in these docs). The chosen file gets a card with the same Load button, icons and badge;
   using one of them imports the file as a saved panel set on the server and loads it.
 
@@ -220,8 +221,7 @@ On a server with login ({doc}`../deployment/authentication`):
   An admin can assign them to a user.
 - Ownership is written by the server; an uploaded file cannot claim it.
 
-These rules are checked by the server's test suite (`annzarro/tests/server/test_session_permissions.py`,
-19 tests passing on this build). Renaming, duplicating and assigning an owner are server endpoints
+These rules are checked by the server's test suite (`annzarro/tests/server/test_session_permissions.py`). Renaming, duplicating and assigning an owner are server endpoints
 (`/api/v1/sessions/rename`, `/duplicate`, `/owner`, {doc}`../reference/http-api`) without a button in
 the interface yet.
 
@@ -235,8 +235,8 @@ case ({doc}`../deployment/hosting-checklist`).
 
 | | Panel set | Share link | Autosave |
 |---|---|---|---|
-| Stored | on the server, `<state_dir>/panel-sets/*.json` | in the URL fragment, nowhere on the server | in your browser's local storage |
-| Visible to | every user of the server | whoever has the URL | you, in this browser |
+| Stored | depends on the place ({ref}`panel-sets-places`): on a server by default `<state_dir>/panel-sets/*.json`, or in the dataset, or in a file | in the URL fragment, nowhere on the server | in your browser's local storage |
+| Visible to | depends on the place: every user of the site, everyone who opens the dataset, or only whoever has the file | whoever has the URL | you, in this browser |
 | Panels and settings | yes | yes | yes |
 | Split layout and sizes | yes, opened by **Load** | yes | yes |
 | Focused cell and gene, cell subset | yes | yes | yes |

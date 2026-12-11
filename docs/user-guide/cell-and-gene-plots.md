@@ -50,7 +50,8 @@ The **toolbar row** under the controls holds the plot's actions at the left, and
 14. **Plot Options** opens appearance and export settings ({doc}`plot-options`, {doc}`export`). A plot has no
    Refresh of its own: whatever you change, it draws what a plot opened with the same settings
    draws. To read values written to the store since, use **Refresh dataset** ({doc}`interface`),
-   which keeps each plot's zoom and 3D camera.
+   which keeps each plot's zoom and 3D camera. If the button is missing, the operator has limited it
+   (`dataset.refresh`, {ref}`admin-dataset-refresh`).
 
 **Point size and opacity.** The point size (in px) is **Size** in the controls, next to **Opacity**. Each has a slider, a number box and **auto**.
 The sliders move on a log scale, so their left half is the small sizes and faint opacities a

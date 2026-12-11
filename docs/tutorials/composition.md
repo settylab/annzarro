@@ -374,8 +374,8 @@ for another server or store location. As panel set files:
 {download}`mean-lfc <../_static/panelsets/tutorials/tut-composition-mean-lfc.json>`,
 {download}`da-histogram <../_static/panelsets/tutorials/tut-composition-da-histogram.json>`,
 {download}`samples <../_static/panelsets/tutorials/tut-composition-samples.json>`,
-{download}`ways-out <../_static/panelsets/tutorials/tut-composition-ways-out.json>`. **Load Panel Set**, upload, then
-**Load** opens one ({doc}`../user-guide/panel-sets`).
+{download}`ways-out <../_static/panelsets/tutorials/tut-composition-ways-out.json>`. **Load Panel Set** > **Upload file**
+(**Open file...** in the desktop app), choose the file, then **Load** on its card opens one ({doc}`../user-guide/panel-sets`).
 
 ## What you learned
 

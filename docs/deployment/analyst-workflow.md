@@ -68,7 +68,8 @@ was rewritten with another shape or dtype while `.zmetadata` still describes the
 ## 2. Refresh in AnnZarro
 
 In the AnnZarro tab, click **Refresh dataset**, the icon right of the dataset button
-({doc}`../user-guide/interface`). (In the desktop app **Ctrl+R**, **Cmd+R** on a Mac, does the same;
+({doc}`../user-guide/interface`; it is absent when the operator has set `dataset.refresh` to `off`, or to
+`admins` and you are not one, {ref}`admin-dataset-refresh`). (In the desktop app **Ctrl+R**, **Cmd+R** on a Mac, does the same;
 in a browser it reloads the page.) It:
 
 1. asks the server to check the store against the disk (`POST /api/v1/data/refresh`). Whatever the
@@ -116,12 +117,17 @@ the store keeps the column.
   says "Large dataset refreshed: AnnZarro cannot tell whether it changed, so it read it again".
   The first request after a refresh of a store that large is a cold read: expect the time of a
   first open, not of a cached read.
-- **With login off, anyone who can reach the server can refresh.** A server without login
-  treats every visitor alike, so any of them can ask for the re-check (and, on your own machine,
-  the cache clear). That is harmless: a refresh only reads the store, and it is rate-limited as
+- **Who may refresh is a setting.** `dataset.refresh` (`server.dataset_refresh`) is `all` by default:
+  every user who may read the dataset has the button. `admins` leaves it to administrators (needs login) and
+  `off` turns it off for everyone, administrators included: the button is hidden and the request is
+  refused. `--no-dataset-refresh` sets `off` for one run ({ref}`admin-dataset-refresh`). If the button is
+  missing in your tab, the operator has limited it: ask them to refresh, or to restart the service.
+  With login off and the default `all`, any visitor can ask for the re-check (and, on your own machine, the
+  cache clear). That does no harm to the data: a refresh only reads the store, and it is rate-limited as
   below. On a lab server, turn login on ({doc}`authentication`).
 - **One check every 10 seconds per dataset.** The server walks a dataset's files at most once per
-  `server.refresh_min_interval_s` (default 10 s), across all workers. A refresh sooner waits for
+  `server.refresh_min_interval_s` (default 10 s), across all workers (60 s for a user who is not an admin, on a
+  dataset of more than 10,000,000 cells, `limits.refresh_min_interval_large_s`). A refresh sooner waits for
   the next walk, at most that long, and shares it with everyone waiting; it is never answered by a
   walk that started before it ({doc}`../reference/configuration`). On a copy of the
   demonstration store, a refresh 9.5 s after the previous one waited 9.5 s and then found the

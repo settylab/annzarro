@@ -285,7 +285,7 @@ The same panels as panel-set files:
 {download}`tut-cg-shared-scale.json <../_static/panelsets/tutorials/tut-cg-shared-scale.json>`,
 {download}`tut-cg-rows.json <../_static/panelsets/tutorials/tut-cg-rows.json>`,
 {download}`tut-cg-noise.json <../_static/panelsets/tutorials/tut-cg-noise.json>`. **Load Panel Set** >
-upload, then **Load**, opens the panels in their layout with the dataset and focus (or use the links above)
+**Upload file** (**Open file...** in the desktop app), choose the file, then **Load** on its card, opens the panels in their layout with the dataset and focus (or use the links above)
 ({ref}`tut-tour-load-file`, {doc}`../user-guide/panel-sets`).
 
 The paper's cells-and-genes figure is made of these three kinds of view: {doc}`../paper/cells-and-genes`.

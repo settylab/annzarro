@@ -56,7 +56,7 @@ names it (`?dataset_path=...`), so a reload opens it again.
 The Welcome tile with the dataset browser open (the dataset button at the left of the bar under the
 header, or **Ctrl+O**, opens it). It lists every store in the data directory, with its cells, genes and
 format. "Create New Panel" starts an empty panel; "Load Saved Panel Set" lists the panel sets saved on
-this server (here the five protocol views of the demonstration data).
+this server (here the five protocol views of the demonstration data); the **Load Panel Set** dialog in the header also lists sets that the open dataset carries and the last sessions of this browser.
 ```
 
 1. Click the dataset button at the left of the bar under the header (it reads "Open a dataset...") and
@@ -102,8 +102,10 @@ step.
 
 ## 5. Keep the view
 
-- **Save Panel Set** stores the layout under a name on the server; anyone using the same server
-  can load it from "Load Saved Panel Set": **Load** opens its dataset, focus and
+- **Save Panel Set** stores the layout under a name. **Save to** chooses where: on the server (the
+  default; anyone using the same server can load it from "Load Saved Panel Set"), as a file on your
+  computer, or **In this dataset** (travels with the data; always on in the desktop app, on a server
+  only where an administrator has allowed it). **Load** opens its dataset, focus and
   panels in their saved layout ({doc}`../user-guide/panel-sets`).
 - **Share Link** copies a URL that reopens this dataset with the same layout and focus
   ({doc}`../user-guide/share-links`).
