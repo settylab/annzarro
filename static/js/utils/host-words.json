@@ -57,7 +57,8 @@
     "allDataFolders": "every data directory of this server",
     "regexMissing": "This regular expression needs the `regex` package, which is not installed on this server (pip install regex).",
     "remoteDisabled": "Remote datasets are disabled on this server ({reason}). An administrator can allow them under {where}; the configuration key is server.remote_stores",
-    "anyAnnZarro": "any AnnZarro server or app"
+    "anyAnnZarro": "any AnnZarro server or app",
+    "openLinkTip": "Open a link from any AnnZarro server or app, or a panel set's text, here"
   },
   "desktop": {
     "here": "this computer",
@@ -116,6 +117,7 @@
     "allDataFolders": "every data folder of AnnZarro",
     "regexMissing": "This regular expression needs the `regex` package, which this version of AnnZarro does not include.",
     "remoteDisabled": "The desktop app opens datasets on this computer only. To open s3://, gs:// or https:// stores, use the Python package of AnnZarro (see its installation guide).",
-    "anyAnnZarro": "any AnnZarro site or app"
+    "anyAnnZarro": "any AnnZarro site or app",
+    "openLinkTip": "Open a link from any AnnZarro site or app, or a panel set's text, here"
   }
 }

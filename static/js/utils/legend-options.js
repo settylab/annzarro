@@ -368,7 +368,7 @@ function fitShiftedTitle(traces, layout) {
     const natural = Math.max(entries, tw);
     if (natural - (tw + shift) >= SLACK_NEEDED) return;
     const over = Math.max(0, Math.ceil(tw + shift - natural)) + 2;
-    const base = layout.margin && typeof layout.margin.r === 'number' ? layout.margin.r : 80;
+    const base = baseMargin(layout, 'r');      // not the margin as it stands: a layout redrawn from the drawn graph holds the columns' margin in it
     const r = Math.max(base, Math.ceil(natural + over + EDGE_PAD) + 6);
     layout.legend = { ...layout.legend, x: 1, xanchor: 'left' };
     layout.margin = { ...(layout.margin || {}), r };
