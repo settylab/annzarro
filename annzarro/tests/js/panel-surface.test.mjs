@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { Coverage, GAP } from '../../../static/js/utils/coverage.js';
 import {
     renderCoverageNotice, drawPlaceholder, drawPlot,
-    coverageAnnotation, withCoverageAnnotation, exportWithCoverage, withCoverageExportButton
+    coverageAnnotation, withCoverageAnnotation, exportWithCoverage, withCoverageExportButton, drawExportCopy
 } from '../../../static/js/utils/panel-surface.js';
 
 // --- minimal DOM ---------------------------------------------------------
@@ -323,4 +323,19 @@ test('a gap that names its entities lists every one in the breakdown: scrolling,
     const short = notices(p2)[0]._body.innerHTML;
     assert.equal((short.match(/<li>/g) || []).length, 2);
     assert.doesNotMatch(short, /ps-names-find/);
+});
+
+test('an export copy is drawn only with the panel\'s coverage notice, on the panel\'s graph (react) or an off-screen one (newPlot)', async () => {
+    const calls = [];
+    globalThis.Plotly = { react: async (g) => { calls.push(['react', g]); return g; }, newPlot: async (g) => { calls.push(['newPlot', g]); return g; } };
+    const cov = Coverage.partial(3412, 75000, GAP.FILTERED, 'points with no x value', { source: 'x-axis', unit: 'cells' });
+    const panel = { layout: withCoverageAnnotation({}, cov) };
+    const clone = {};
+    await drawExportCopy(panel, panel, [], withCoverageAnnotation({}, cov));
+    await drawExportCopy(panel, clone, [], withCoverageAnnotation({}, cov));
+    assert.deepEqual(calls.map(c => c[0]), ['react', 'newPlot']);
+    await assert.rejects(drawExportCopy(panel, clone, [], {}), /coverage notice/, 'a copy cleaner than the panel is refused');
+    assert.equal(calls.length, 2, 'and nothing is drawn');
+    await drawExportCopy({ layout: {} }, clone, [], {});      // a complete panel has no notice to carry
+    assert.equal(calls.length, 3);
 });

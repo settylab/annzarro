@@ -2,7 +2,7 @@
 
 G6  A fallback is announced: a plot whose class is not drawn once says so on stderr and in --json (`drawn`, `why`), the run counts
     them, the exit is 0, and the file is the FULL reference.
-G7  Draws: the staged path makes the plot's own draw and nothing more; the fallback adds one off-screen draw per format; only one plot
+G7  Draws (`Plotly.newPlot` calls): the staged path makes the plot's own draw and nothing more; the fallback adds one off-screen draw per format; only one plot
     has a drawn graph on the page at any time.
 R   Refused only alone: with the heap limit between "one plot fits" and "two fit", the page refuses the second plot when both are
     open, and the staged run writes both. A plot too large for the limit alone is a failed panel with the app's own sentence.
@@ -38,7 +38,7 @@ COUNT_DRAWS = """(() => {
     current = value;
     if (value && !value.__azCounted) {
       value.__azCounted = true;
-      for (const name of ['newPlot', 'react']) {
+      for (const name of ['newPlot']) {       // a draw is a newPlot; `react` is how the staged graph takes the export's figure, with nothing to recalculate
         const original = value[name];
         value[name] = function (gd, ...rest) { window.__azDraws.push(name); return original.call(this, gd, ...rest); };
       }

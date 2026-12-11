@@ -16,21 +16,16 @@
  *
  * ## One strip per panel
  *
- * Everything a panel does not show, and why, is in ONE place: its status
- * strip, a fixed-height line under the plot ("28 of 200 cells shown · 150 not
- * in part 2 of 4 · 21 table filter") that opens on click into every reason,
- * with counts that add up and the action that undoes each. A mode that limits
- * the panel (large-plot mode) is a tag in the same strip (`setStatusTag`).
- * A plot's strip is always there, so the plot never moves when it changes.
+ * Everything a panel does not show, and why, is in ONE place: its status strip, a fixed-height line under the plot ("28 of 200 cells
+ * shown · 150 not in part 2 of 4 · 21 table filter") that opens on click into every reason, with counts that add up and the action
+ * that undoes each. A mode that limits the panel (large-plot mode) is a tag in the same strip (`setStatusTag`). A plot's strip is
+ * always there, so the plot never moves when it changes.
  *
  * ## The default is loud
  *
- * A caller that passes no coverage gets `Coverage.unreported()`, which renders
- * a visible magenta "this panel does not report what it is missing" strip --
- * on screen AND in the exported image. A contributor who adds a render path and
- * forgets to describe its gaps therefore sees a defect immediately instead of
- * shipping a clean plot that lies by omission. There is no code path through
- * this module that draws silently.
+ * A caller that passes no coverage gets `Coverage.unreported()`: a visible magenta "this panel does not report what it is missing"
+ * strip, on screen AND in the exported image, so a render path that forgets to describe its gaps is a visible defect. No code path
+ * through this module draws silently. An export's copy of a plot (`drawExportCopy`) must carry the panel's notice too.
  *
  * `annzarro/tests/static/test_no_silent_gap.py` keeps `Plotly.newPlot` and the
  * alert-innerHTML idiom from reappearing outside this module, so the chokepoint
@@ -116,11 +111,7 @@ function escapeHtml(s) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/**
- * The strip lives AFTER `host`, as its next sibling: for a plot the host is
- * the Plotly target itself (whose children Plotly owns and wipes), so the
- * strip survives every re-render.
- */
+/** The strip lives AFTER `host`, as its next sibling: Plotly owns and wipes a plot's children, so the strip survives every re-render. */
 function stripAnchor(host) {
     return (host && host.parentNode) ? host : null;
 }
@@ -130,12 +121,8 @@ function stripKey(anchor) {
 }
 
 /**
- * Find this panel's strip among its parent's children.
- *
- * A direct scan rather than `querySelector(':scope > ...')`: `:scope` is not
- * available in every browser this tool is opened in, and a selector that
- * silently matches nothing would leave strips stacking on every re-render
- * -- a silent failure inside the mechanism built to end silent failures.
+ * Find this panel's strip among its parent's children. A direct scan, not `querySelector(':scope > ...')`: a selector that silently
+ * matches nothing would leave strips stacking on every re-render.
  */
 function findStrip(anchor) {
     const parent = anchor && anchor.parentNode;
@@ -837,6 +824,17 @@ export async function drawPlot(plotContainer, traces, layout, config, coverage, 
     keepTitlesFitted(plotContainer);
     fitToContainer(plotContainer);
     return result;
+}
+
+/**
+ * An export's copy of a plot, drawn on `target` (the panel's own graph, staged, or an off-screen div). Not cleaner than the panel: when
+ * `source` states a Coverage, `layout` carries the same notice, else this throws and draws nothing.
+ */
+export async function drawExportCopy(source, target, data, layout, config) {
+    const notice = (l) => ((l && l.annotations) || []).find(a => a && a.name === 'coverage-notice');
+    const said = notice(source.layout);
+    if (said && (notice(layout) || {}).text !== said.text) throw new Error('the export copy lacks the panel\'s coverage notice');
+    return source === target ? Plotly.react(target, data, layout, config) : Plotly.newPlot(target, data, layout, config);
 }
 
 /**

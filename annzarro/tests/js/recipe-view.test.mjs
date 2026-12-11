@@ -47,3 +47,14 @@ test('the same view from two windows is the same recipe', () => {
 test('a view with no layout is returned as it is', () => {
     assert.deepEqual(recipeView({}, 'a', null), {});
 });
+
+test('a panel on the closed list leaves its bookkeeping out: no key of the recipe starts with an underscore', () => {
+    const v = view();
+    v.layout.panelConfigs.b._closed = true;
+    v.layout.panelConfigs.a._seen = 3;
+    const configs = recipeView(v, 'a', null).layout.panelConfigs;
+    const underscored = (value, path = '') => (value && typeof value === 'object'
+        ? Object.entries(value).flatMap(([k, x]) => (k.startsWith('_') ? [path + k] : []).concat(underscored(x, `${path}${k}.`))) : []);
+    assert.deepEqual(underscored(configs), []);
+    assert.equal(configs.b.id, 'b', 'the settings stay');
+});

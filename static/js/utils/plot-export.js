@@ -25,7 +25,7 @@
  * fig.png`), exactly so with the same store and version.
  */
 import { embedFonts, fontsReady } from './fonts.js';
-import { exportWithCoverage, settleGesturePreview } from './panel-surface.js';
+import { exportWithCoverage, settleGesturePreview, drawExportCopy } from './panel-surface.js';
 import { releasePlot } from './release-plot.js';
 import { syncSceneCamera } from './scene-camera.js';
 import { unclipLegend, legendIsClipped } from './legend-export.js';
@@ -99,7 +99,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
     settleGesturePreview(gd);
     const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
-    const P = _plotly();
+    _plotly();
     const clone = document.createElement('div');
     clone.style.position = 'absolute';
     clone.style.left = '-5000px';
@@ -115,7 +115,7 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
         const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
         const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
-        await P.newPlot(clone, data, layout, config);
+        await drawExportCopy(gd, clone, data, layout, config);
         await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
         made = await finishFigure(clone, { format, scale });
     } finally {
