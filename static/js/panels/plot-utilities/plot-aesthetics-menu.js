@@ -251,7 +251,7 @@ function exportGuard(gd, settings) {
 /** The presets' tooltips (the buttons are the shared renderer's); Default says which look it puts back. */
 const PRESET_TITLES = {
   publication: () => 'White background, no grid, five ticks per axis, Arial at a larger size, a short colour bar with three ticks. The scale bar stays as it is',
-  bare: () => 'Only the points: no margins, legend, axis labels or grid. For figures and overlays.',
+  bare: () => 'Only the points: no margins, legend, axis labels or grid. For figures and overlays.', minimal: () => 'Bare with its legend: no axes, grid or margins, and the legend (the color bar of numbers) stays.',
   default: (session) => (session ? 'Session default style: the look every plot on Default has' : 'Built-in style')
 };
 

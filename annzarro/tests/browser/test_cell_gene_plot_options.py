@@ -292,7 +292,7 @@ def test_the_whole_body_is_the_one_standard_with_one_reset_per_group(page, serve
     resets = dict(old["resets"])
     assert resets["presets"] == 0 and resets["apply"] == 0, "presets and apply have nothing to reset"
     assert all(resets[n] == 1 for n in ("text", "background", "axes", "points", "focused", "legend", "margins", "export")), resets
-    assert page.locator(f"{POP} .az-pop-preset").count() == 3
+    assert page.locator(f"{POP} .az-pop-preset").count() == 4
     assert page.locator(f"{POP} #reset-margins-{pid}").count() == 0, "no Reset Margins of its own"
     assert page.locator(f"{POP} #margin-all-input-{pid}.az-pop-num").count() == 1
     assert page.locator(f"{POP} details[data-section='export'] #plot-width-{pid}.az-pop-num").count() == 1

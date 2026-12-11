@@ -393,16 +393,16 @@ export function registerKind(kind, spec) {   // spec.preset(config, name): the k
 }
 
 /** The preset names, in the order Presets offers them. */
-export const PRESETS = Object.freeze(['default', 'publication', 'bare']);
+export const PRESETS = Object.freeze(['default', 'publication', 'bare', 'minimal']);
 
 /** The words of the presets' buttons. */
-export const PRESET_LABELS = Object.freeze({ default: 'Default', publication: 'Publication', bare: 'Bare' });
+export const PRESET_LABELS = Object.freeze({ default: 'Default', publication: 'Publication', bare: 'Bare', minimal: 'Minimal' });
 
 /**
  * A preset's values by field id, every copied field but the export's: Default puts each back to the kind's default (the titles stay),
- * and so do Publication and Bare, bar what they set.
+ * and so do Publication, Bare and Minimal, bar what they set.
  * Publication, as Cell Plot's: white background, black text and lines, Arial 16, no grid, axis lines and tick marks
- * on. Bare: only the data (no grid, no axis lines, no tick marks, no legends, no extra margins). A kind's own presets
+ * on. Bare: only the data (no grid, no axis lines, no tick marks, no legends, no extra margins). Minimal: Bare with the legends. A kind's own presets
  * (`registerKind`) are laid over these.
  * @returns {Object<string, *>} null for a field means its default
  */
@@ -416,6 +416,10 @@ function presetValues(name, kind) {
             fontSize: 16, grid: false, axisLines: true, axisWidth: 1.5, tickMarks: true, zeroLines: false });
     } else if (name === 'bare') {
         Object.assign(out, { grid: false, axisLines: false, tickMarks: false, showLegend: false, colorBar: false, sizeLegend: false,
+            strips: false, marginTop: 0, marginRight: 0, marginBottom: 0, marginLeft: 0 });
+    } else if (name === 'minimal') {
+        // Bare with its legends: the legend, the colour bar and the size legend are on (the strips stay off, as in Bare)
+        Object.assign(out, { grid: false, axisLines: false, tickMarks: false, showLegend: true, colorBar: true, sizeLegend: true,
             strips: false, marginTop: 0, marginRight: 0, marginBottom: 0, marginLeft: 0 });
     }
     const own = _kinds.get(kind);
