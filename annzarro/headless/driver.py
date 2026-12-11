@@ -198,7 +198,7 @@ class Driver:
         """Open one plot from the closed list (a staged run): it is then the only plot on the page.
 
         With ``size`` (``width`` and ``height`` in CSS pixels) its first draw is at that size."""
-        args = {"width": size.get("width"), "height": size.get("height")} if size and size.get("width") else {}
+        args = {"width": size.get("width"), "height": size.get("height"), "scale": size.get("scale") or 1} if size and size.get("width") else {}
         return self._eval(_js("stage", panel_id, args), 60) or {"status": "error", "message": "no answer"}
 
     def unstage(self, panel_id: str) -> None:

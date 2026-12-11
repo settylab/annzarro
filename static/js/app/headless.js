@@ -245,8 +245,11 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
      * Open one plot of a staged run from the closed list. It is the only plot on the page. With a size, the element it draws into is
      * exactly that many CSS pixels, so its first draw is already at the export's size (styles.css `body.az-stage`).
      */
-    function stage(id, { width = 0, height = 0 } = {}) {
+    function stage(id, { width = 0, height = 0, scale = 1 } = {}) {
         if (width > 0 && height > 0) {
+            // the graph's WebGL canvases are made at the ratio a FULL export draws its copy with (utils/plot-export.js fullImage: glRatio, the
+            // Scale), so the staged points are the points of that copy
+            Plotly.setPlotConfig({ plotGlPixelRatio: scale > 0 ? scale : 1 });
             document.body.classList.add('az-stage');
             document.body.style.setProperty('--az-stage-w', `${width}px`);
             document.body.style.setProperty('--az-stage-h', `${height}px`);
