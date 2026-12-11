@@ -329,6 +329,18 @@ def test_long_matches_that_outlive_their_requests_are_bounded_and_the_extra_ones
     monkeypatch.setattr(name_index, "MAX_MATCH_THREADS", n)
     rx = name_index.compile_regex(r"^(a|a)*b")
     name = "a" * 35 + "cb"
+    release = threading.Event()
+
+    class Late:
+        """The regex package of the old releases: the probe ends on its timeout, a long match ends long after it (here: when the test
+        lets it). Not the installed package, which since 2026.12 stops on time and would free its slot at the deadline."""
+        def search(self, text, timeout=None):
+            if threading.current_thread().name != "regex-match":
+                raise TimeoutError("probe")
+            release.wait(60)
+            raise TimeoutError("late")
+
+    rx._slow = Late()
 
     def live():
         return [t for t in threading.enumerate() if t.name == "regex-match" and t.is_alive()]
@@ -344,11 +356,13 @@ def test_long_matches_that_outlive_their_requests_are_bounded_and_the_extra_ones
         assert all(a < 0.6 * budget for a in answered[n:]), f"the extra searches waited: {answered}"
         assert all(a >= 0.9 * budget for a in answered[:n]), f"the first searches did not run to their deadline: {answered}"
     finally:
-        for t in live():                       # they stop by the package's own timeout; no later test shares the CPU with them
+        release.set()                          # the matches end now; no later test shares the CPU with them
+        for t in live():
             t.join(60)
     assert not live()
-    # and the slots come back when the matches really end
-    with pytest.raises(TimeoutError):
-        rx.search(name, time.monotonic() + 0.3)
-    for t in live():
-        t.join(60)
+    # and the slots come back when the matches really end: all n are free again
+    taken = [name_index._match_slots.acquire(blocking=False) for _ in range(n)]
+    for ok in taken:
+        if ok:
+            name_index._match_slots.release()
+    assert all(taken), taken
