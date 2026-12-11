@@ -3,12 +3,12 @@
 The package installs one command, `annzarro`. All output below is from `annzarro <command> --help`.
 
 ```text
-annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,install,config,desktop,export,store,serve} ...
+annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,install,config,desktop,export,store,paths,panel-sets,serve} ...
 ```
 
 | Global option | Meaning |
 |---|---|
-| `--config FILE` | Configuration file, layered over the built-in defaults and the system, user and project files ({doc}`configuration`). Must exist. `start`, `serve`, `user`, `admin` and the `config` subcommands also accept it after the subcommand (`annzarro user --config FILE add ...`). |
+| `--config FILE` | Configuration file, layered over the built-in defaults and the system, user and project files ({doc}`configuration`). Must exist. `start`, `serve`, `user`, `admin`, `paths`, `panel-sets migrate` and the `config` subcommands also accept it after the subcommand (`annzarro user --config FILE add ...`). |
 | `--debug` | Debug logging; a failing command also prints its traceback. |
 | `--version` | Print `annzarro <version>` (the installed version) and exit. |
 
@@ -36,6 +36,9 @@ annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DI
 | `--development` | Use the `development` defaults (Flask debug mode with the reloader and interactive debugger, CORS on, login off, DEBUG logging). Never on a reachable host. |
 | `--config FILE` | As the global option. |
 | `--venv-path PATH` | Accepted for the desktop app's launcher; has no effect. |
+
+(cli-override-flags)=
+The **override flags** are `--config`, `--host`, `--port`, `--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh` and `--auth-disabled`: the options above that change the configuration for one run. `annzarro paths`, `annzarro panel-sets migrate` and the `annzarro config` subcommands take the same set, so they show what `annzarro start` with those flags would use.
 
 Without `--development` the server uses the `production` defaults. Examples:
 
@@ -98,8 +101,9 @@ is nothing to stop. Name the server's state directory with `--state-dir`, `ANNZA
 ## `annzarro paths`
 
 ```text
-annzarro paths [--config CONFIG] [--data-dir DIR] [--state-dir DIR] [--env production|development]
-               [--format text|json]
+annzarro paths [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DIR] [--state-dir DIR]
+               [--allow-dataset-writes] [--no-dataset-refresh] [--auth-disabled]
+               [--env production|development] [--format text|json]
 ```
 
 Print where annzarro reads and writes, and why each location is what it is: the configuration
@@ -107,15 +111,16 @@ files considered (found or not), then the data directory and any extra data dire
 state directory, users file, admin state, log file, PID file, panel sets directory and cache. Each
 location is followed by its origin: a flag (`flag --state-dir`), an environment variable
 (`environment variable ANNZARRO_HOME`), a configuration key with its file, or the default. It takes
-the same flags as `annzarro start`, so `annzarro paths --config site.yaml` shows what that server
+the {ref}`override flags <cli-override-flags>` of `annzarro start`, plus `--env` and `--format`, so `annzarro paths --config site.yaml` shows what that server
 would use. A state, panel-sets or cache directory inside a data directory is listed under "Warnings"; the
 exit status stays 0.
 
 ## `annzarro panel-sets migrate`
 
 ```text
-annzarro panel-sets migrate [--dry-run] [--config CONFIG] [--data-dir DIR] [--state-dir DIR]
-                            [--env production|development]
+annzarro panel-sets migrate [--dry-run] [--config CONFIG] [--host HOST] [--port PORT]
+                            [--data-dir DIR] [--state-dir DIR] [--allow-dataset-writes]
+                            [--no-dataset-refresh] [--auth-disabled] [--env production|development]
 ```
 
 Copy the panel sets of an older install from `<data_dir>/sessions/` to `server.panel_sets_dir`
@@ -124,7 +129,7 @@ command writes nothing into the data directory, never overwrites a different fil
 new folder (it reports a conflict and exits 1), never deletes anything and can be run again: files
 already copied are reported as identical. `--dry-run` lists what would be copied and writes
 nothing. Once the new folder holds panel sets the server uses it; the command then prints that you
-can delete the old `sessions` folder. Run it with the same `--config` the server uses. See
+can delete the old `sessions` folder. Run it with the same `--config` and {ref}`override flags <cli-override-flags>` the server uses. See
 {ref}`panel-sets-location`.
 
 ## `annzarro user`
@@ -169,8 +174,8 @@ exits 1. It reads the same configuration as `annzarro user`.
 | `config info [--env ...] [override flags]` | Print the loaded sources, the `ANNZARRO_*` environment variables and the command line. Secret values (variables setting a sensitive key or naming a secret, password, token or credential; `--password` arguments) are masked. |
 | `config init [--output FILE] [--force]` | Write a copy of the built-in `base.yaml` (default `./config.yaml`; refuses to overwrite without `--force`). Comments are not kept. |
 
-The override flags are those of `start`: `--config`, `--host`, `--port`, `--data-dir` and
-`--auth-disabled`, so `annzarro config show --host 0.0.0.0` shows what `annzarro start --host
+The override flags are those of `start` ({ref}`override flags <cli-override-flags>`): `--config`, `--host`, `--port`,
+`--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh` and `--auth-disabled`, so `annzarro config show --host 0.0.0.0` shows what `annzarro start --host
 0.0.0.0` would run with (including `auth.enabled: true  <- derived:non-loopback host`).
 `--env` defaults to `production`, like `start`.
 
@@ -226,8 +231,8 @@ annzarro export DATASET [--panel-set SET] --list
 | `--quiet`, `--verbose` | Only errors on standard error; or also the browser, the server's log and page errors. |
 | `--allow-other-store` | Export even from a dataset with other cells or genes than the set was saved on. |
 | `--yes` | Answer yes when a panel asks whether to load more cells than its guard allows. |
-| `--timeout S` | Seconds to wait for the view to be drawn, and for each panel's export (default 600). |
-| `--browser PATH` | The browser to use. Default: `ANNZARRO_BROWSER`, then what is installed, then Playwright's cache. |
+| `--timeout S` | Seconds each plot may take, from being opened to its files (default 600). The run as a whole is bounded by `S x (panels + 2) + 120` seconds. |
+| `--browser PATH` | The browser to use. Default: `ANNZARRO_BROWSER`, then an installed browser, then the Chromium in Playwright's cache ({ref}`order <headless-export>`). |
 | `--no-sandbox` | Start the browser without its sandbox (containers, root). Only for data you trust. |
 | `--gpu` | Draw on the GPU instead of SwiftShader: faster, not bit-identical. |
 | `--config FILE` | A site configuration for the run's own server, so a figure matches the deployment it was made for. |
@@ -236,6 +241,7 @@ annzarro export DATASET [--panel-set SET] --list
 Exit status: 0 every selected panel written; 1 at least one failed (the others are written); 2 the input cannot be
 used; 3 no browser, or it did not start; 4 a deadline passed.
 
+(cli-store-check)=
 ## `annzarro store check`
 
 Report what in a store's layout makes AnnZarro slow, before you serve it. It reads metadata only
@@ -344,7 +350,7 @@ annzarro store annotate STORE [--title T] [--description D] [--license L] [--lic
 | `STORE` | A local zarr store (format 2 or 3). A remote store is refused; an `.h5ad` file is annotated with anndata (`adata.uns["annzarro"] = {...}`). |
 | `--title`, `--description`, `--license`, `--license-url`, `--citation`, `--doi`, `--source-url`, `--contact`, `--attribution` | The fields of `uns["annzarro"]`. `--license` takes an SPDX identifier (`CC-BY-4.0`) or text. |
 | `--author NAME` | An author; repeat for several. |
-| `--from-json FILE` | A JSON object of fields with the richer forms (`funding`, `contacts`, an object for `license` ...); the options above override it. The command writes the schema marker (`schema_version` 1.0) and refuses a value the reader would not use ({ref}`dataset-info-schema`). |
+| `--from-json FILE` | A JSON object of fields with the richer forms (`funding`, `contacts`, an object for `license` ...); the options above override it. The command writes the schema marker (`schema_version` 1.1) and refuses a value the reader would not use ({ref}`dataset-info-schema`). |
 | `--readme FILE` | A Markdown file (UTF-8, at most 256 KB), stored as `uns["README"]`. |
 
 Only the fields you give are written, and the other `uns` entries stay; run it again to change
@@ -360,6 +366,7 @@ on success, 2 when the store or the README file cannot be used (the message says
 | `ANNZARRO_AUTH_DISABLED` | `true`, `yes`, `1` or `on`: login off, as `--auth-disabled`, for `annzarro start` and gunicorn alike. Any other value leaves login as configured. |
 | `ANNZARRO_SERVER_STATE_DIR`, `ANNZARRO_HOME` | State directory instead of `~/.annzarro` (`server.state_dir`; `--state-dir` wins over both, and the two must not name different folders) (log, PID file, default users file and login key, and `freshness/`, the datasets' generations behind every ETag). Give each server on a host its own: one server's start invalidates the ETags of every server sharing the directory, so their browsers fetch everything again ({ref}`several services on one host <lab-server-several>`). |
 | `ANNZARRO_HEADLESS` | Any value: never open a browser. |
+| `ANNZARRO_BROWSER` | Path of the Chrome, Chromium or Edge that `annzarro export` uses when `--browser` is not given. Not a configuration key. |
 | `ANNZARRO_EXTERNAL_REQUESTS` | `off`, `ask`, `on` or `none`: overrides `integrations.external_requests`, whether the Gene Set Analysis panel may contact external services. Any other value is ignored. |
 | `ANNZARRO_CONFIG` | Configuration file used when `--config` is not given, by every `annzarro` command and by the WSGI entry point (gunicorn). `--config` wins if both are set. |
 | `ANNZARRO_ENV` | `production` (default) or `development`, for the WSGI entry point. |
