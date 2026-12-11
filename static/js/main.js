@@ -19,7 +19,7 @@ import {
     parseDeepLinkLocation, buildDeepLinkUrl, collectTileIds, panelSetToView, closePlanPanels, panelsToAdd,
     sameDatasetPath
 } from './utils/deeplink.js';
-import { escapeHtml, canModify, lockReason, failureLine, authIndicator, refreshPlan, partialRefreshNotice, staleLayersNotice, signOut } from './utils/session-permissions.js';
+import { escapeHtml, canModify, lockReason, failureLine, authIndicator, refreshPlan, showRefresh, partialRefreshNotice, staleLayersNotice, signOut } from './utils/session-permissions.js';
 import { accountLinks } from './utils/account-links.js';
 import { mountNamePicker, fetchNameMatches, fetchNameIndexState, mergeScopedMatches, datasetNamesScanned } from './utils/name-picker.js';
 import { NOTIFY_EVENT } from './utils/notify.js';
@@ -191,6 +191,7 @@ const App = (function() {
             // Say who is signed in, or that nobody needs to be (not awaited:
             // the header must not hold up the first render)
             _loadAuthIndicator();
+            Policy.onChange(() => { _loadAuthIndicator(); });   // dataset.refresh may change under an open tab
 
             // System / Light / Dark; the plots follow it (utils/plot-theme.js)
             const themeHost = document.getElementById('theme-toggle');
@@ -2414,6 +2415,7 @@ const App = (function() {
         const refreshDatasetBtn = document.getElementById('refresh-dataset');
         if (refreshDatasetBtn) {
             refreshDatasetBtn.addEventListener('click', async () => {
+                if (!_refreshPlan.allowed) return;      // turned off (dataset.refresh); the shortcut and the desktop menu click a hidden button
 
                 // The dataset that is open (the picker only shows it, and
                 // is empty while the list is read again), and one refresh at
@@ -4390,14 +4392,13 @@ const App = (function() {
 
     async function _loadAuthIndicator() {
         const el = document.getElementById('auth-indicator');
-        if (!el) return;
+        if (!el) { showRefresh({ allowed: true }); return; }
         try {
             const response = await fetch(Config.API.AUTH_ME);
-            if (!response.ok) return;
+            if (!response.ok) { showRefresh({ allowed: true }); return; }
             const me = await response.json();
             _refreshPlan = refreshPlan(me);
-            const refreshBtn = document.getElementById('refresh-dataset');
-            if (refreshBtn) refreshBtn.title = _refreshPlan.title;
+            showRefresh(_refreshPlan);
             const holder = document.getElementById('account-links');
             if (holder) {
                 holder.replaceChildren(...accountLinks(me).map((link) => {
@@ -4417,7 +4418,8 @@ const App = (function() {
             el.textContent = badge.text;
             el.title = badge.title;
             el.classList.add(`auth-indicator--${badge.variant}`);
-            if (badge.href) {
+            if (badge.href && !el.dataset.signOut) {
+                el.dataset.signOut = '1';
                 el.href = badge.href;
                 // logging out is a POST with the page's token; the href is the fallback
                 el.addEventListener('click', (event) => { event.preventDefault(); signOut(); });
@@ -4425,6 +4427,7 @@ const App = (function() {
             el.hidden = false;
             Config.showVersion();
         } catch (error) {
+            showRefresh({ allowed: true });
             console.warn('Could not load sign-in status:', error);
         }
     }
@@ -4664,7 +4667,7 @@ const App = (function() {
     
     /** The F1 help (app/shortcut-help.js); built when first asked for, so it reads the paste rules in force then. @private */
     const _shortcutHelp = createShortcutHelp({
-        config: Config, desktop: () => isDesktop(),
+        config: Config, desktop: () => isDesktop(), refresh: () => _refreshPlan.allowed,
         pasteSettings: () => pasteSettings((key, fallback) => Policy.get(key, fallback)),
         cellName: () => DataManager.cellNameAt(0),
         onPolicyChange: (cb) => Policy.onChange(cb)

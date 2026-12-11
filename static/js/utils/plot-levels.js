@@ -100,6 +100,15 @@ function isTicked(state, id, lim = UNDER) {
     return lim.over ? false : !state.fixed;
 }
 
+/** Whether an input holds only an older link's `levels`: it draws what it drew, a ticked id the source lacks included. */
+export const isLegacy = (axis) => !!axis && axis.ticked === undefined && axis.levels !== undefined;
+
+/** The ids of `ids` an input keeps drawing, as a Set; null when the choice leaves every one in (nothing unticked, no fixed list). */
+export function keptSet(axis, ids) {
+    const s = levelState(axis);   // a missing axis (no input) reads as nothing stored
+    return s.fixed || s.unticked.length ? new Set(keptOf(ids, s)) : null;
+}
+
 /**
  * What goes on the wire for the choice (H3, I1): in the default mode the unticked set (left out when empty), in a fixed list the ticked set (always,
  * an empty list included). Never both. Over the limit it is `levels` = the present ids of `ticked`, whatever the mode stored. Two choices that draw

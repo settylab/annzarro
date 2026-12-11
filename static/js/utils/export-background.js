@@ -137,3 +137,22 @@ export function stripBackgroundRects(svg) {
     for (const el of drop) el.remove();
     return new XMLSerializer().serializeToString(root);
 }
+
+/** The order the root element's attributes are written in; any other follows in the order it came. */
+const ROOT_ORDER = ['xmlns', 'xmlns:xlink', 'width', 'height', 'style', 'viewBox'];
+
+/**
+ * The SVG text with the attributes of its root element in one fixed order. Plotly's toSVG adds `style`, `width`, `height` and `viewBox`
+ * as the page's drawing has left the root (a violin over cells came out with `style` before `viewBox` in three exports of four, after it in
+ * the fourth), so the same figure was two files. Only the order of the root's attributes changes, never a value.
+ * @param {string} svg
+ * @returns {string}
+ */
+export function orderRootAttributes(svg) {
+    const match = /^(\s*<svg\b)((?:\s+[^\s=>/]+="[^"]*")*)(\s*\/?>)/.exec(svg);
+    if (!match) return svg;
+    const attrs = [...match[2].matchAll(/\s+([^\s=>/]+)="([^"]*)"/g)].map((m) => [m[1], m[0]]);
+    const rank = (name) => { const i = ROOT_ORDER.indexOf(name); return i < 0 ? ROOT_ORDER.length : i; };
+    const sorted = attrs.map((a, i) => [a, i]).sort((p, q) => rank(p[0][0]) - rank(q[0][0]) || p[1] - q[1]).map(([a]) => a[1]);
+    return match[1] + sorted.join('') + match[3] + svg.slice(match[0].length);
+}

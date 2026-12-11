@@ -357,3 +357,28 @@ test('a factor the next dataset is over again is not said to be under, and a fix
     lim.clear();
     assert.deepEqual(lim.underAgain(r, true), [{ index: 0, fixed: true }]);
 });
+
+test('waitsToLearn: a dependant says nothing of an obs column refused for its levels until the upstream grouping has learned it', async () => {
+    const { waitsToLearn } = await import('../../../static/js/utils/factor-limit.js');
+    const up = (...types) => ({ shape: { sources: () => types.map((type) => ({ type })) } });
+    const recipeOf = () => ({});
+    const refused = { state: 'refused', reason: 'too_many_levels' };
+    assert.equal(waitsToLearn(refused, up('obs'), recipeOf), true);
+    assert.equal(waitsToLearn({ ...refused, message: 'needs levels' }, up('obs'), recipeOf), false, 'the gate itself is the sentence');
+    assert.equal(waitsToLearn(refused, up('table'), recipeOf), false, 'a factor that is not a column never learns, so the refusal is said');
+    assert.equal(waitsToLearn({ state: 'refused', reason: 'too_many_groups' }, up('obs'), recipeOf), false);
+    assert.equal(waitsToLearn({ state: 'computing', reason: 'too_many_levels' }, up('obs'), recipeOf), false);
+    assert.equal(waitsToLearn(refused, null, recipeOf), false);
+});
+
+test('needsFromRefusal: the server refusal of an obs column for its levels is the gate that waits for levels, with the column named; other refusals are as they were', async () => {
+    const { needsFromRefusal } = await import('../../../static/js/utils/factor-limit.js');
+    const recipe = { partitionings: [{ source: { type: 'obs', key: 'cell_type' } }, { source: { type: 'obs', key: 'age' }, binning: { bins: 4 } }, { source: { type: 'table' } }] };
+    const refused = (partitioning, reason = 'too_many_levels') => ({ state: 'refused', refused: { reason, count: 6, limit: 5, partitioning } });
+    const made = needsFromRefusal(refused(0), recipe);
+    assert.deepEqual([made.message, made.name, made.count, made.limit, made.partitioning, made.tooMany], ['needs levels', 'cell_type', 6, 5, 0, false]);
+    assert.equal(needsFromRefusal(refused(1), recipe).message, undefined, 'a binned number is refused for its bins, with its own ways out');
+    assert.equal(needsFromRefusal(refused(2), recipe).message, undefined, 'a factor that is not a column is a refusal');
+    assert.equal(needsFromRefusal(refused(0, 'too_many_groups'), recipe).message, undefined);
+    assert.equal(needsFromRefusal({ state: 'refused' }, recipe).message, undefined);
+});

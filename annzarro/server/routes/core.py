@@ -212,12 +212,13 @@ def register_core_routes(app, api_version):
 
         Returns:
             JSON ``{auth_enabled, username, is_admin, exposed, may_open_any_path, remote_stores, restricted}``.
+            ``can_refresh`` is whether this requester has the Refresh dataset button (``dataset.refresh``);
             ``restricted`` is true for a user who sees only the datasets they are granted;
             ``remote_allowlist`` lists the URL prefixes remote stores may use when the policy restricts them;
             ``admin_contact`` (``branding.admin_contact``) is then added when the site names whom to ask
             for access.
         """
-        from .. import confinement, permissions
+        from .. import confinement, permissions, refresh_policy
         from ...core.remote import get_remote_policy
         username, is_admin = permissions.current_user()
         from .. import csrf
@@ -233,6 +234,8 @@ def register_core_routes(app, api_version):
             "may_open_any_path": confinement.may_open_any_path(app.config),
             "remote_stores": bool(get_remote_policy().enabled),
             "restricted": restricted,
+            # whether this requester has the Refresh dataset button (dataset.refresh)
+            "can_refresh": refresh_policy.allowed(app.config),
         }
         policy = get_remote_policy()
         if policy.enabled and policy.allowlist:

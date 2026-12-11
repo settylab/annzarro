@@ -174,3 +174,11 @@ test("staleLayersNotice names every layer whose kept gene statistics moved, foun
   const two = staleLayersNotice({ changed: true, reference_stale: { X: {}, logged: {} } });
   assert.equal(two.message, "'X' has changed on disk. 'logged' has changed on disk.");
 });
+
+test("refreshPlan: allowed is false only when the server says can_refresh is false", async () => {
+  const { refreshPlan } = await import(pathToFileURL(MODULE_PATH).href);
+  assert.equal(refreshPlan({ auth_enabled: true, can_refresh: false }).allowed, false);
+  assert.equal(refreshPlan({ auth_enabled: true, can_refresh: true }).allowed, true);
+  assert.equal(refreshPlan({ auth_enabled: true }).allowed, true, "an older server sends no field");
+  assert.equal(refreshPlan(null).allowed, true, "until auth/me answers");
+});

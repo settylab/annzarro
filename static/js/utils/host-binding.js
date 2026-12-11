@@ -354,7 +354,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
         }
         // while a load waits for a value that is only pending, nothing is said over the plot: it keeps what it shows and
         // its loading pill speaks, and after 10 s a bar in its strip (the painter's)
-        const notice = withTry(snap, describe(snap, { role: roleWord(rec.role), sharers: rec.handle.sharers(), consumer: rec.consumer }));
+        const notice = withTry(snap, describe(snap, { role: roleWord(rec.role), sharers: rec.handle.sharers(), consumer: rec.consumer, record: rec }));
         if (rec.quiet && PENDING.includes(snap.state)) return { role: rec.role, snap, notice: null, quiet: notice, rec };
         return { role: rec.role, snap, notice, rec };
     }

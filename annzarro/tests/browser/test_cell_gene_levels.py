@@ -3,7 +3,9 @@
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import json
 import os
+import time
 
 import pytest
 
@@ -169,6 +171,48 @@ def test_an_unticked_group_is_in_no_box_and_the_servers_tier_is_asked_without_it
     assert len(_hovers(page)) == 5, "five groups are ticked"
     sent = [c for c in page.calls if c.get("shape") == "boxes"]
     assert len(sent) == 1 and sent[0]["groups_off"] == [["c:NK cell"]], sent
+
+
+def test_choose_levels_keeps_its_list_and_stays_tickable_while_the_servers_boxes_recompute(page, served_small_matrix):
+    config = _plot(cellAxis={"type": "cell-group", "key": GA}, sections=[{"source": S1, "rows": "genes"}], mode="box", boxes="group_genes")
+    _open(page, served_small_matrix, {P: config, S1: _sig(S1, "Markers", GENE_SET), GA: _grouping()}, open_ids=(P, S1))     # the grouping's panel is closed: no other reader of its groups keeps a ready reply
+    until(page, BOXES, TP, timeout=60)
+    page.click(LINK)
+    page.wait_for_selector(POP)
+    labels = page.locator(f"{POP} .cgene-level__label").all_inner_texts()
+    counts = page.locator(f"{POP} .cgene-level__n").all_inner_texts()
+    assert len(labels) >= 5
+    held = []
+
+    def hold(route, request):
+        if request.method == "POST" and not json.loads(request.post_data or "{}").get("estimate_only"):
+            held.append(route)       # the recompute is asked for and not answered: it stays pending until the test lets it go
+            return
+        route.continue_()
+    page.route("**/api/v1/data/cell_groups**", hold)
+    _untick(page, "T cell")
+    deadline = time.monotonic() + 30
+    while not held:                  # each evaluate lets Playwright run its route handlers
+        assert time.monotonic() < deadline, "the recompute's request never reached the route"
+        page.evaluate("1")
+    until(page, "(s) => document.querySelector(s + ' .cgene-panel').dataset.state !== 'ready'", TP)
+    # pending: every level is still listed with its count, the unticked one unticked, and the others can be ticked and unticked at once
+    assert page.locator(f"{POP} .cgene-level__label").all_inner_texts() == labels
+    assert page.locator(f"{POP} .cgene-level__n").all_inner_texts() == counts
+    assert page.locator(f"{POP} .cgene-level__tick", has_text="T cell").locator("input").is_checked() is False
+    _untick(page, "NK cell")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis.unticked || []).length === 2", P)
+    assert sorted(_config(page)["cellAxis"]["unticked"]) == ["c:NK cell", "c:T cell"]
+    assert page.locator(f"{POP} .cgene-level__label").all_inner_texts() == labels
+    assert page.locator(f"{POP} .cgene-level__tick", has_text="NK cell").locator("input").is_checked() is False
+    while held:
+        held.pop().continue_()
+    page.unroute("**/api/v1/data/cell_groups**")
+    until(page, BOXES, TP, timeout=60)
+    until(page, "(s) => document.querySelector(s + ' .cgene-panel').dataset.state === 'ready'", TP, timeout=60)
+    assert sorted(_config(page)["cellAxis"]["unticked"]) == ["c:NK cell", "c:T cell"], "the newest choice is what is kept once the replies land"
+    assert len(_hovers(page)) == len(labels) - 2
+    assert page.locator(f"{POP} .cgene-level__label").all_inner_texts() == labels
 
 
 def test_a_swarm_over_groups_has_a_point_for_each_ticked_group_only(page, served):

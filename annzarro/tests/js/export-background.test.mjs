@@ -109,3 +109,13 @@ for (const kind of ['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']) {
         assert.equal(JSON.stringify(writeField({}, field, true, kind)), '{}');
     });
 }
+
+test('orderRootAttributes: the root element\'s attributes are in one fixed order, values untouched, the rest of the file as it was', async () => {
+    const { orderRootAttributes } = await import('../../../static/js/utils/export-background.js');
+    const a = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="main-svg" width="1200" height="800" style="" viewBox="0 0 1200 800"><defs id="x"/></svg>';
+    const b = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="main-svg" width="1200" height="800" viewBox="0 0 1200 800" style=""><defs id="x"/></svg>';
+    assert.equal(orderRootAttributes(a), orderRootAttributes(b));
+    assert.equal(orderRootAttributes(b), '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="800" style="" viewBox="0 0 1200 800" class="main-svg"><defs id="x"/></svg>');
+    assert.equal(orderRootAttributes('<g a="1"><svg b="2"/></g>'), '<g a="1"><svg b="2"/></g>', 'only the root');
+    assert.equal(orderRootAttributes('not svg'), 'not svg');
+});

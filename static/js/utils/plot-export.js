@@ -32,7 +32,7 @@ import { unclipLegend, legendIsClipped } from './legend-export.js';
 import { shiftLegendTitles } from './legend-options.js';
 import { settleExportFigure } from './export-figure.js';
 import { withScratchSvg } from './scratch-svg.js';
-import { opaquePaper, transparentLayout, stripBackgroundRects, hasScene, TRANSPARENT_3D } from './export-background.js';
+import { opaquePaper, transparentLayout, stripBackgroundRects, orderRootAttributes, hasScene, TRANSPARENT_3D } from './export-background.js';
 import { currentTheme } from './theme.js';
 import { PLOT_PALETTES } from './plot-theme.js';
 
@@ -92,10 +92,11 @@ function _plotly() {
 /**
  * The FULL export of `gd`: a data URL (png, jpeg, webp) or SVG text.
  * @param {HTMLElement} gd
- * @param {{format: string, width: number, height: number, scale: number}} opts
+ * @param {{format: string, width: number, height: number, scale: number, glRatio: number}} opts - glRatio: the pixel ratio of the copy's WebGL canvases, chosen by the
+ *   caller (utils/gl-export.js), never read from the screen here; Scale when not given
  * @returns {Promise<string>}
  */
-export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false } = {}) {
+export async function fullImage(gd, { format = 'png', width = 1200, height = 800, scale = 1, transparent = false, glRatio = scale } = {}) {
     settleGesturePreview(gd);
     const clear = transparentApplies(gd, format, transparent);
     await fontsReady();      // the plot is drawn and measured with the font the image will hold
@@ -110,11 +111,11 @@ export async function fullImage(gd, { format = 'png', width = 1200, height = 800
         // in gd.layout yet (scene-camera.js)
         syncSceneCamera(gd);
         // the first draw of the panel's saved view (gd.__azExportFigure), else the live graph's data and layout as they are
-        const figure = typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure({ width, height }) : { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
+        const figure = (typeof gd.__azExportFigure === 'function' ? gd.__azExportFigure({ width, height }) : null) || { data: (gd.data || []).map(copyObjects), layout: copyLayout(gd.layout) };
         const data = figure.data;
         // an export is opaque: a layout whose paper is transparent (the Count Plot's) gets the theme's background, not a transparent or black margin
         const layout = { ...(clear ? transparentLayout(figure.layout) : opaquePaper(figure.layout, themeBackground())), width, height };
-        const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false };
+        const config = { ...(gd._context || {}), _exportedPlot: true, staticPlot: true, setBackground: false, plotGlPixelRatio: glRatio };
         // silent-gap-ok: export copy; the figure is the panel's export figure and already carries the coverage notice
         await Plotly.newPlot(clone, data, layout, config);
         await settleExportFigure(clone, gd);       // the fixed order of utils/export-figure.js: legends, bounds, scale bar, point style
@@ -142,7 +143,7 @@ export async function finishFigure(graph, { format = 'png', scale = 1, keep = fa
     await new Promise(resolve => setTimeout(resolve, S.getDelay(graph._fullLayout)));
     shiftLegendTitles(graph);
     // `keep`: the graph is a live one that goes on (the headless export's staged graph): Plotly's toSVG runs on copies of its layers
-    let svg = keep ? withScratchSvg(graph, () => S.toSVG(graph, format, scale)) : S.toSVG(graph, format, scale);
+    let svg = orderRootAttributes(keep ? withScratchSvg(graph, () => S.toSVG(graph, format, scale)) : S.toSVG(graph, format, scale));      // the same figure is the same file whatever order Plotly wrote the root's attributes in
     let height = graph._fullLayout.height;
     // a legend taller than the plot is whole in the image, which grows to hold it
     const grown = wholeLegend(svg, graph._fullLayout);

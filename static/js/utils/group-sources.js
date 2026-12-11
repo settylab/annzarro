@@ -36,7 +36,7 @@ import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, ser
 import { groupNeed } from './group-store.js';
 import { boxesOverGroups } from './box-groups.js';
 import { factorBody } from './factor-levels.js';
-import { needsGate } from './factor-limit.js';
+import { needsGate, waitsToLearn } from './factor-limit.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
 import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
@@ -295,8 +295,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             // `depth` counts the grouping itself: the groupings below it are depth - 1 (its notice names them and the limit)
             return { gate: { state: 'refused', reason: 'nested_too_deep', depth: depth - 1, limit: MAX_NESTING, message: TOO_DEEP }, actions: null };
         }
-        const sources = src.shape.sources(recipeOf(src));
-        const cells = context().cells;
+        const sources = src.shape.sources(recipeOf(src)), cells = context().cells;
         if (typeof cells === 'number' && cells > TABLE_LIMITS.ASK_ROWS && sources.some((s) => s.type === 'table')) {
             return { gate: { state: 'refused', reason: 'table_too_many_cells', cells, limit: TABLE_LIMITS.ASK_ROWS, message: tooManyCells(cells) }, actions: null };
         }
@@ -317,6 +316,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 // the upstream's own state, as it stands: computing, asks first, refused, failed, a gate of its own (one
                 // that has no factor is said as the upstream's, not as this grouping's)
                 const gate = gone ? { state: 'failed', reason: 'upstream_gone', message: 'the grouping it uses is gone' }
+                    : waitsToLearn(snap, host.source(port.grouping), recipeOf) ? { state: 'computing', progress: null, estimate: null, message: null, reason: null }      // an obs column refused for its levels, not yet learned upstream: no word of it meanwhile (3d)
                     : snap.state === 'nofactors' ? { state: 'failed', reason: 'upstream_no_factors', message: VOCABULARY.phrase.noFactors('the grouping it uses') } : {
                     state: snap.state === 'ready' || snap.state === 'updating' ? 'computing' : snap.state, progress: snap.progress || null,
                     estimate: snap.estimate || null, message: snap.message || null, reason: snap.reason || null,

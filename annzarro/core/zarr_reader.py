@@ -36,6 +36,7 @@ from . import axis_length, cancel, read_guard
 from . import string_chunks
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
+from annzarro.utils import refresh_words
 from annzarro.utils.host_words import hw, webonly
 
 __all__ = [
@@ -159,9 +160,12 @@ def store_read_error(node, exc, dataset_path=None) -> StoreReadError:
     except Exception:
         mismatch = None
     if mismatch:
+        head = (f"The store's consolidated metadata (.zmetadata) is out of date ({mismatch}). "
+                "It was probably rewritten in place without re-consolidating. ")
+        if not refresh_words.offered():       # this requester has no Refresh dataset button (dataset.refresh)
+            return StoreReadError(head + "Run `zarr.consolidate_metadata(path)` on the store.", reason="stale_metadata")
         return StoreReadError(
-            f"The store's consolidated metadata (.zmetadata) is out of date ({mismatch}). "
-            "It was probably rewritten in place without re-consolidating. Click "
+            head + "Click "
             f"Refresh dataset ({hw('actor')} then reads the store without it), or run "
             "`zarr.consolidate_metadata(path)` on the store and then refresh.",
             reason="stale_metadata")
@@ -251,7 +255,8 @@ def consolidated_notice(stale):
     return {"stale": True, "detail": stale,
             "message": (f"This store's consolidated metadata is out of date: {stale}. AnnZarro now reads "
                         "the store without it, which is slower to open. Run "
-                        "zarr.consolidate_metadata(path) on the store, then Refresh dataset."),
+                        "zarr.consolidate_metadata(path) on the store"
+                        + (", then Refresh dataset." if refresh_words.offered() else ".")),
             "fix": "zarr.consolidate_metadata(path)"}
 
 

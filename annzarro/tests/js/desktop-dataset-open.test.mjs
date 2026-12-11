@@ -234,3 +234,16 @@ test('the notice for the page carries the message as data, never as code', async
     assert.equal(run(false).result, false, 'a page without notify gets the message box');
     assert.equal(vm.runInNewContext(logic.notifyScript('x'), { window: { annzarro: { notify: 'no' } } }), false);
 });
+
+test('the File menu leaves Refresh Dataset and its separator out when the configuration turns Refresh off', () => {
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const on = logic.fileMenuItems({ platform, recents: [] });
+        assert.ok(on.some((i) => i.id === 'refresh-dataset'), `${platform}: the default still has it`);
+        assert.equal(logic.fileMenuItems({ platform, recents: [], canRefresh: true }).at(-1).id, 'refresh-dataset');
+        const off = logic.fileMenuItems({ platform, recents: [], canRefresh: false });
+        assert.equal(off.some((i) => i.id === 'refresh-dataset'), false, platform);
+        assert.notEqual(off.at(-1).type, 'separator', `${platform}: the menu does not end in a separator`);
+        const file = logic.menuTemplate({ platform, recents: [], canRefresh: false }).find((i) => i.label === 'File').submenu;
+        assert.equal(file.some((i) => i.id === 'refresh-dataset'), false);
+    }
+});

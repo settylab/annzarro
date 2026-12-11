@@ -57,7 +57,7 @@ def test_opening_levels_or_binning_leaves_the_panel_alone_and_escape_returns_foc
     # an edit applies live and the pop-over stays, over an unchanged panel
     if kind == "levels":
         page.click(f"[data-popover='levels'] .ccnt-level:first-child input[type=checkbox]")
-        _drawn(page, "bar", "Array.isArray(c.x.levels)")
+        _drawn(page, "bar", "Array.isArray(c.x.unticked)")
     else:
         page.fill("[data-popover='binning'] .pbc-bins", "20")
         page.press("[data-popover='binning'] .pbc-bins", "Enter")

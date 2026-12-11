@@ -54,6 +54,7 @@ import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-v
 import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
 import { UndoStack, serverRecipe } from '../utils/gene-signature.js';
 import { createTransactions } from '../utils/config-transaction.js';
+import { createLastGroupsReply, sameGroups } from '../utils/last-groups-reply.js';
 import { AXIS_PREFIX, groupSources, panelOf, typeOf, isOpen, titleOfPanel, hasGene, loadStructure, structureRead, resetStructure, sourceTitleOf } from '../utils/group-host.js';
 import { registerReferences, wouldLoop, dependsOn } from '../utils/panel-references.js';
 import { createHostBinding, isVisible } from '../utils/host-binding.js';
@@ -580,7 +581,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** The plot's own source id when it is over cells (utils/group-host.js 'axis:<id>', read through `axisSource()`), else the cell axis's. */
         function axisId() { return overCells() ? `${AXIS_PREFIX}${_id}` : limitState().check.inactive ? null : axisSourceId(_id, _config.cellAxis, AXIS_PREFIX); }
 
-        const views = createBoxViews({ config: () => _config, dom: () => _dom, axisId, plan: () => currentPlan() });
+        const views = createBoxViews({ config: () => _config, dom: () => _dom, axisId, plan: () => currentPlan(), zoom: (layout, key) => _zoom.forLayout(layout, key) });
 
         /** What this plot asks of the group sources now, made once per configuration and source edit. */
         function currentPlan() {
@@ -711,7 +712,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 if (reply && Array.isArray(reply.groups)) {
                     // a Box or Violin leaves the groups that are off out of every statistic and of the limits' counts (the server does the same)
                     const off = isDistributionMode(_config.mode) ? offIndexes(plotOrderOf(id, reply)).length : 0;
-                    return { count: reply.groups.length - off, groupsOf: groupsIdentity(id), reply };
+                    return { count: reply.groups.length - off, groupsOf: _lastReply.remember(id, groupsIdentity(id), reply).groupsOf, reply };
                 }
             }
             return null;
@@ -731,7 +732,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return { recipe: _applied.recipe, subset: DataManager.getSubsetParam() || '' };
         }
 
-        const sameGroups = (a, b) => !!a && !!b && a.recipe === b.recipe && a.subset === b.subset;
+        const _lastReply = createLastGroupsReply(sameGroups);
 
         /** Decide the limit again (the groups became known, or changed). */
         function regate() {
@@ -1106,7 +1107,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // and the size legend's dots drawn now (Size legend dots' placeholder), read from the plot itself
                 facts: () => ({ ...(_shown && _shown.model ? { drawn3d: _shown.model.view === '3d', sizeDots: drawnSizeDots() } : {}), serverBoxes: serverTier() || undefined }),
                 exportImage: (format, settings = {}) => { if (_dom && _shown) exportPlot(_dom.plot, format, settings, 'full'); },
-                copyImage: (settings) => (_dom && _shown ? copyPlotToClipboard(_dom.plot, settings) : false),
+                copyImage: (settings, how) => (_dom && _shown ? copyPlotToClipboard(_dom.plot, settings, how) : false),
                 // the shared Plot Options (WP-5a): a whole configuration as one undoable step, or (the session default
                 // followed) without one; the plot's size on screen, for an export of the size shown
                 commit: (next, label) => commit(next, label),
@@ -1176,8 +1177,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         /** What Choose levels reads of the Groups row: the groups of the reply, the grouping's order and names, and what this plot leaves out. */
         function levelsModel() {
             const axis = _config.cellAxis;
-            const known = axis ? knownGroups(axisId()) : null;
-            const reply = known ? known.reply : null;
+            const reply = axis ? (knownGroups(axisId()) || {}).reply || _lastReply.recall(axisId(), groupsIdentity(axisId())) : null;
             const g = axisGrouping();
             const sources = groupSources().sources;
             return { name: g ? titleOfPanel(g.getId()) : (axis ? axis.key : ''), reply, ord: reply ? sources.orderOf(axisId(), reply) : null, names: reply ? sources.namesOf(axisId(), reply) : null,
@@ -1572,7 +1572,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             setStatusTag(_dom.plot, 'cgene-narrow', null);
             setBoxTags(_dom.plot, figure);
             _scene.statusTag(false, '');
-            _shown = { key, inputs, order: null, model, rows: model.rows.length, groups: 0, oneCell: false, colours: null };
+            _shown = { key, inputs, order: null, model, rows: model.rows.length, groups: 0, oneCell: false, colours: null, again: figure.again };
             rec.drawnKey = key;
             if (!_settling && sizeMoved(model.pixels)) {
                 _settling = true;

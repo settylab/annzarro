@@ -192,6 +192,10 @@ server:
   # --allow-dataset-writes, which sets all) decides. With login the admin may change it in Settings.
   dataset_panel_sets:
     write: "off"
+  # Who has the Refresh dataset button and may make the server read a dataset again from disk: all, admins (needs login)
+  # or off (nobody, admins included). The server's own checks for changed data run whatever this says. A value you set
+  # here is a ceiling the admin's Settings page can narrow and not widen; --no-dataset-refresh sets off for one run.
+  dataset_refresh: "all"
   # The admin web interface (/admin, needs login). Directories an admin may
   # add as data directories in the browser must lie inside one of these;
   # empty = adding is off, listing still works. Keep these directories writable

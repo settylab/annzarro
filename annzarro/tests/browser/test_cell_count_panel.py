@@ -476,7 +476,7 @@ def test_an_unticked_level_keeps_its_name_in_the_checklist(page, served):
     page.click(f"{S} [data-row='x'] .ccnt-choose")
     names = page.eval_on_selector_all(f"[data-popover='levels'] .ccnt-level__label", "els => els.map(e => e.textContent)")
     page.click(f"[data-popover='levels'] .ccnt-level:first-child input[type=checkbox]")
-    _drawn(page, "bar", "Array.isArray(c.x.levels) && c.x.levels.length === %d" % (len(names) - 1))
+    _drawn(page, "bar", "Array.isArray(c.x.unticked) && c.x.unticked.length === 1")
     after = page.eval_on_selector_all(f"[data-popover='levels'] .ccnt-level__label", "els => els.map(e => e.textContent)")
     assert set(names) <= set(after), (names, after)
     assert not [t for t in after if t.startswith(("c:", "g:"))], after

@@ -12,7 +12,8 @@
  * `make(opts)` does the drawing and what follows it: the button saves a file, the page hook returns the image.
  */
 
-import { exportCheck, guarded, refusalText } from './memory-guard-ui.js';
+import { guarded, refusalText } from './memory-guard-ui.js';
+import { exportCheckGl } from './gl-export.js';
 
 /** What a refused export advises: the one sentence the button's status strip and the headless report share. */
 export const EXPORT_ADVICE = 'Export it as shown instead, close a plot, or show fewer cells.';
@@ -50,7 +51,7 @@ export function imageOptions(options, format, overrides = null) { // export-unus
  */
 export async function panelImage(gd, format, { options, overrides = null, how = 'full', panel, make }) {
     const opts = imageOptions(options, format, overrides);
-    const check = how === 'full' || how === 'staged' ? exportCheck(gd, { ...opts, staged: how === 'staged' }) : null;
+    const check = how === 'full' || how === 'staged' ? exportCheckGl(gd, { ...opts, staged: how === 'staged', ...(how === 'staged' ? { glRatio: 1 } : {}) }) : null;
     if (check && check.verdict === 'block') return { refused: { check, text: refusalText(check, EXPORT_ADVICE) } };
     return { value: await guarded(check, { panel, action: 'export', format }, () => make(opts)) };
 }

@@ -483,9 +483,9 @@ function _newPanelCheck(kind, { n, large = false, colour = 'numeric', threeD = f
  * Before a full-resolution export of `gd`: the plot is drawn again off screen, so it needs about what the plot needs, while the plot
  * stays. `staged`: the plot was drawn once at the export's size (the headless export), so only the image's pixels are needed.
  */
-export function exportCheck(gd, { width = 1200, height = 800, scale = 1, staged = false } = {}) {
+export function exportCheck(gd, { width = 1200, height = 800, scale = 1, staged = false, glRatio = 0, glPixelBytes = 0 } = {}) {
     const n = Number(gd && gd._pointCount) || ((gd && gd.data) || []).reduce((s, t) => s + ((t && t.x && t.x.length) || 0), 0);
-    const need = staged ? snapshotCost({ width, height, ratio: Math.max(1, scale) }) : exportCost({ n, large: !!(gd && gd.__isLarge), width, height, scale });
+    const need = staged ? snapshotCost({ width, height, ratio: Math.max(1, scale) }) : exportCost({ n, large: !!(gd && gd.__isLarge), width, height, scale, glRatio, glPixelBytes });
     return probed(_check(need, held(), ledger.plotCount(), { need: need.off, held: ledger.buffers() }, n), need.off, 'export');
 }
 
@@ -565,7 +565,7 @@ export function maxSubsetCells(eligible, threshold, ceiling = threeDMax(Config.D
 /** The sentence beside a refused control: why, and the ways out. */
 export function refusalText(result, advice) {
     // a browser that cannot allocate: closing other plots may not help, a smaller step does
-    if (result && result.binding === 'alloc') advice = advice.replace(/^Close a plot, or s/, 'S');
+    if (result && result.binding === 'alloc') advice = advice.replace(/^Close a plot, or s/, 'S'); else if (result && result.binding === 'canvas') advice = 'Use a lower Scale or a smaller size.';
     const learnedText = result && result.learned ? ` ${learnedNote(result.learned)} Reset it to check without it.` : '';
     return `${result.why ? result.why.charAt(0).toUpperCase() + result.why.slice(1) : 'Not enough browser memory'}.${learnedText} ${advice}`;
 }
