@@ -416,6 +416,8 @@ set this way, including ones with no default such as `auth.enabled`, `auth.secre
 `server.hosted` and `server.allowed_dirs`. The full list of variables, including `ANNZARRO_HOME` and
 `ANNZARRO_AUTH_DISABLED`, is in {doc}`cli`.
 
+Four variables are switches and not settings: `ANNZARRO_HEADLESS` (any value: `annzarro start` opens no browser), `ANNZARRO_BROWSER` (the browser of `annzarro export`), and `ANNZARRO_ELECTRON_MODE` and `ANNZARRO_LOCAL_MODE`, which the desktop app and the server set for themselves to tell the page where it runs. Do not set the last two by hand.
+
 **Environment beats the files.** Layer 6 sits above every file (layers 2 to 5), so a variable
 overrides the same key in `site.yaml`, and only a command-line option beats it. One setting of
 the policy registry also has a variable of its own, which the registry treats as decisive:
