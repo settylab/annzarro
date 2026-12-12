@@ -35,12 +35,20 @@ IN_PAGE = """async ({ against }) => {
     const { diffViews } = await import('/static/js/utils/view-diff.js');
     const { SessionManager } = await import('/static/js/session-manager.js');
     await import('/static/js/panels/registrations.js');
+    const { DataManager } = await import('/static/js/data-manager.js');
+    const { fillFromDataset } = await import('/static/js/panels/plot-utilities/dataset-fill.js');
+    const { storableSessionStyles } = await import('/static/js/utils/session-style.js');
+    const { builtinStyle } = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
+    const structure = await DataManager.getDatasetStructure(DataManager.getCurrentDataset());
+    // what the page hands the card (app/kept-filter.js): the dataset's own fill, the session's default look and the built-in one
+    const fill = (type, config) => fillFromDataset(type === 'gene-plot' ? 'genes' : 'cells', config, structure);
     const capture = SessionManager.captureView();
     const out = {};
     for (const [name, view] of [['link', against], ['capture', capture]]) {
-        const d = diffViews({ dataset: 'x', view: capture }, { dataset: 'x', view });
+        const d = diffViews({ dataset: 'x', view: capture, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle() }, { dataset: 'x', view });
         out[name] = { view: d.view, panels: d.panels.map(p => [p.id, p.status, p.changes.map(c => c.label)]), same: d.same };
     }
+    out.configs = capture.layout.panelConfigs;
     return out;
 }"""
 
@@ -51,7 +59,7 @@ SAME_OPENED = """async ({ before, after }) => {
     for (const id of Object.keys(after)) {
         const type = id.replace(/-[^-]*$/, '');
         const found = compareOpened(type, openedForm(type, before[id] || {}, {}), openedForm(type, after[id] || {}, {}));
-        out[id] = found.keys.length > 0 || !!found.zoom;
+        out[id] = found.keys.length > 0 || !!found.zoom ? { keys: found.keys, zoom: found.zoom } : null;
     }
     return out;
 }"""
@@ -82,7 +90,7 @@ def test_round_trip_one_every_panel_type_opened_then_captured_is_unchanged_again
         got = page.evaluate(IN_PAGE, {"against": view})
         for name in ("link", "capture"):
             moving = [p for p in got[name]["panels"] if p[1] != "unchanged"]
-            assert not moving, f"against the {name}: {json.dumps(moving)}"
+            assert not moving, f"against the {name}: {json.dumps(moving)}; captured: {json.dumps({p[0]: got['configs'].get(p[0]) for p in moving})[:1500]}"
             assert got[name]["view"] == [], f"against the {name}: {got[name]['view']}"
     finally:
         page.close()
@@ -131,9 +139,10 @@ def test_round_trip_two_the_card_predicts_what_opening_does(server, browser, nam
         page.wait_for_timeout(1500)
         after = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
         differs = page.evaluate(SAME_OPENED, {"before": before, "after": {P1: after.get(P1, {})}})[P1]
+        why = json.dumps(differs)
         text = card.text_content() if card.count() else ""
         if says == "unchanged":
-            assert not differs, f"{name}: called Unchanged, but opening changed it: {before.get(P1)} -> {after.get(P1)}"
+            assert not differs, f"{name}: called Unchanged, but opening changed {why}: {before.get(P1)} -> {after.get(P1)}"
         elif "chosen when it opens" not in text:
             assert differs, f"{name}: called Changed, but opening left it equal"
         nothing_ran(page, seen)
