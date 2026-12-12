@@ -25,3 +25,14 @@ Status: open | done | failed (notes) | changed | waived.
   only a second machine can separate. If it also fails on macOS it is a 0.9.1 defect (P1: a request not needed by the
   final view is left in flight) and becomes a work item.
 - Depends on it: nothing in M1; the nexus treats these two ids as known failures at every gate until answered.
+
+## LQ3 (open) Listing-signature tests: coarse file timestamps on the nexus kernel
+- Commit: 687ad2ce (baseline); not touched by the agent work.
+- Check: `python -m pytest annzarro/tests/server/test_dataset_listing_consolidated.py::test_an_in_place_rewrite_of_zmetadata_changes_the_listing_signature annzarro/tests/server/test_admin_audit.py::test_verify_cached_follows_changes`
+  five times on macOS; expect 5 of 5 passes.
+- Nexus result: fail intermittently at baseline (repeat 5, Slurm 13969281: `test_verify_cached_follows_changes` failed
+  in 4 runs, the `.zmetadata` test in 3 runs). The failing signature shows the rewritten file with the same size and the
+  same nanosecond mtime as before: Linux 5.4 stamps files with a coarse (per-tick) clock, so a same-size rewrite within
+  one tick is invisible to an mtime-based signature. Newer kernels (multigrain timestamps) and APFS do not do this.
+- Why not here: needs a host with fine-grained file timestamps.
+- Depends on it: nothing in M1. If it also fails on macOS, the listing signature needs a content check (a work item).

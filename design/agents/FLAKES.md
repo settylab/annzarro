@@ -2,4 +2,10 @@
 
 One entry per suspect: test id, commit, Slurm job, failure, `--repeat 5` result, classification.
 
-None yet.
+| Test | Commit | Failed in | Repeat 5 alone | Classification |
+|---|---|---|---|---|
+| `annzarro/tests/utils/test_stop_pid_file.py::test_stops_an_annzarro_process` | 687ad2ce | full suite 13967649 task 0 (`assert 1 == 0`) | 5/5 pass (13969281) | flake under load (`-n 5` python lane); watch |
+| `annzarro/tests/e2e/test_subset_parts_browser.py::test_stepping_parts_loads_disjoint_cells_that_cover_the_dataset` | 687ad2ce | full suite 13967649 task 0 (60 s `wait_for_function` timeout) | 5/5 pass (13969281) | flake under load (browser e2e inside the `-n 5` python lane); watch |
+
+Not flakes (reproducible on the nexus at baseline, in LAPTOP-QUEUE.md): LQ1 bundle gzip (zlib-ng), LQ2 rapid settle
+large-three_plots_in_turn (5/5 fail), LQ3 listing signatures (coarse mtime).
