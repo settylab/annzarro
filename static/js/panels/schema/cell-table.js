@@ -4,7 +4,7 @@ import { tableKeys, METHODS_SPEC } from './table-common.js';
 
 const COLUMN_SLOTS = CELL_BUILT_IN_TYPES;
 
-/** The Cell Table's descriptor; panels/cell-table.js builds its `_settings` defaults from it (`defaultsOf`). */
+/** The Cell Table's descriptor; the defaults are those of panels/cell-table.js `_settings`. */
 export const descriptor = Object.freeze({
     type: 'cell-table',
     label: 'Cell Table',

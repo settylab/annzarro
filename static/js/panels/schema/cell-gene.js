@@ -8,6 +8,7 @@
 import { string, number, boolean, enumOf, list, object, dataRef, panelRef } from './vocabulary.js';
 import { SCALINGS, MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES } from '../../utils/cell-gene-model.js';
 import { STATISTIC_IDS } from '../../utils/cell-grouping.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
 import { Config } from '../../config.js';
 import { ROWS } from '../cell-gene/entries.js';
 import { GENE_SCOPES, GROUP_SCOPES, LINKAGES, DISTANCES, DEFAULT_CLUSTER } from '../cell-gene/options.js';
@@ -29,6 +30,7 @@ const statistic = (doc, stats, dflt) => object(doc, {
     detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.')
 }, { open: true, default: dflt });
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
     type: 'cell-gene',
     label: 'Cell-Gene Plot',
@@ -41,7 +43,7 @@ export const descriptor = {
         mode: enumOf('How the matrix is drawn: dots (color and size), heatmap (color), or box, violin and swarm (the distribution of each gene, its Color statistic is the "Value").', MODES, { default: 'dots' }),
         cellAxis: dataRef('The groups of cells on the other axis: an obs column or a Cell Grouping panel (`{type: \'cell-group\', key: <panel id>}`). ' +
             'Beside type and key it holds the level choice: ticked, unticked (lists of level ids), fixed (true) and, in old links, levels. Absent: no grouping (every cell in one group).',
-            ['obs', 'cell-group'], { role: 'cellAxis', nullable: true }),
+            ['obs', cellGroupType()], { role: 'cellAxis', nullable: true }),
         sections: list('The rows of the plot, in order: each entry is a Gene Signature or Gene Table panel shown as its genes, as one row for the whole set, or as both; or a single gene.',
             object('One entry: a section {source, rows, title?} or a single gene {gene}.', {
                 source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table']),

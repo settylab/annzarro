@@ -32,6 +32,7 @@ export const BINS_MAX = 1000;
 export const DEFAULT_BINS = Object.freeze({ equal_count: 4, equal_width: 10, log: 10 });
 
 export const DEFAULT_METHOD = 'equal_count';
+// export-unused-ok: panel-schema-dedupe.test.mjs holds a grouping's binning.outside to it
 export const OUTSIDE = ['clamp', 'exclude'];
 export const EDGES_FROM = ['shown', 'all'];
 const KNOWN = ['method', 'bins', 'thresholds', 'zero_bin', 'range', 'outside', 'edges_from'];

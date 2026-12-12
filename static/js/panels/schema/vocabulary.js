@@ -1,8 +1,7 @@
 /**
  * The vocabulary of the panel descriptors (static/js/panels/schema/<type>.js): nine kinds of value, and nothing else.
  * A descriptor is the one hand-written part of the panel schema (scripts/gen-panel-schema.mjs builds panel-schema.json
- * from it, from the Plot Options registry and from the normalisers' constants); the Cell Plot, the Gene Plot and the two
- * tables build their `_settings` defaults from it (`defaultsOf`). Pure: no DOM, no Plotly.
+ * from it, from the Plot Options registry and from the normalisers' constants). Pure: no DOM, no Plotly.
  *
  * A spec is `{ kind, doc, ...}`; `doc` is a sentence in US spelling (it is read by people and by agents). Kinds:
  *   string     { maxLength?, default? }
@@ -19,6 +18,7 @@
  * `since` (the first version that knows it). `default` is what the panel assumes when the key is absent.
  */
 
+// export-unused-ok: scripts/gen-panel-schema.mjs and panel-schema.test.mjs read it
 export const KINDS = Object.freeze(['string', 'number', 'boolean', 'enum', 'list', 'object', 'dataRef', 'panelRef', 'factor']);
 
 const spec = (kind, doc, extra) => Object.freeze({ kind, doc, ...extra });
@@ -41,23 +41,8 @@ export function defaultOf(s) {
     return typeof s.default === 'function' ? s.default() : cloneOf(s.default);
 }
 
-/**
- * A panel's `_settings` defaults: every key whose spec has a `default`, as a fresh object (nothing shared with the
- * descriptor). A key a panel starts with and the schema leaves undefined is written `default: undefined`-free: add it
- * in the panel after this call.
- * @param {{keys: Object<string, Object>}} descriptor
- */
-export function defaultsOf(descriptor) {
-    const out = {};
-    for (const [key, s] of Object.entries(descriptor.keys)) {
-        if (!('default' in s)) continue;
-        const v = defaultOf(s);
-        out[key] = v;
-    }
-    return out;
-}
-
 /** The kinds a descriptor's specs use, recursively (the drift test holds this to KINDS). */
+// export-unused-ok: panel-schema.test.mjs holds the descriptors to KINDS with it
 export function kindsUsed(descriptor) {
     const seen = new Set();
     const walk = (s) => {
@@ -75,6 +60,7 @@ export function kindsUsed(descriptor) {
  * `column` is the dimension of a matrix (obsm, varm), or the row or column name that follows the focus (obsp, varp,
  * layer). A provider (gene score, cell grouping, group statistic, table statistic) adds its own, kept as they are.
  */
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const DATA_REF_KEYS = Object.freeze({
     type: string('The slot: `obs`, `obsm`, `obsp`, `layer`, `var`, `varm`, `varp`, or a provider type; `none` for a constant colour.'),
     key: string('The key in that slot, e.g. `X_umap`, a column name, a layer name; `_index` is the index.'),

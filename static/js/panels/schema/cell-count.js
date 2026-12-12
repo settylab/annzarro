@@ -24,6 +24,7 @@ const input = (role, doc) => factor(`${doc} A column the cells are grouped by, i
     'colors? ({palette?, overrides?})}. `source` is {type: \'obs\', key: <column>}, or {type: \'cell-group\', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.',
     { slots: DATA_SLOTS, role });
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
     type: 'cell-count',
     label: 'Cell Count Plot',
