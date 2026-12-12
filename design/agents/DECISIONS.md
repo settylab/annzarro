@@ -183,3 +183,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
     an assertion added (with the summary default fixed, `true` against absent is a real difference); "(a different
     filter)" → "(different cells)" (r1 L2).
   - `tests/js/panel-summary.test.mjs` first Cell Plot test: `equalAspect` default `false` (the schema's).
+- 2026-12-12 **D1 compare rule (filter-intent M1 lane, after re-review M1-fim1-2 H1)**: the saved-form compare covers
+  every key of the incoming form filled with its schema default, since opening a view rebuilds a panel from the
+  defaults; keys with no default stay out. A descriptor attribute `summarised: true` (provisional, sent to the design
+  agent to ratify) marks table filters that the summary already shows, so they are not a second "Other settings" row.
