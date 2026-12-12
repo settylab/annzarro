@@ -8,6 +8,7 @@ configuration
 http-api
 python-api
 deep-links
+panel-schema
 wire-format
 architecture
 performance

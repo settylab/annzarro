@@ -10,42 +10,30 @@
       "v": 1,
       "hierarchy": [
         {
+          "type": "tile",
+          "id": "cell-count-share",
+          "height": 520
+        },
+        {
           "type": "split",
-          "direction": "vertical",
+          "direction": "horizontal",
+          "height": 380,
           "children": [
             {
               "type": "tile",
-              "id": "cell-count-share"
+              "id": "cell-grouping-types"
             },
             {
-              "type": "split",
-              "direction": "horizontal",
-              "children": [
-                {
-                  "type": "tile",
-                  "id": "cell-grouping-types"
-                },
-                {
-                  "type": "tile",
-                  "id": "cell-count-n"
-                }
-              ],
-              "panes": [
-                {
-                  "percentage": 35
-                },
-                {
-                  "percentage": 65
-                }
-              ]
+              "type": "tile",
+              "id": "cell-count-n"
             }
           ],
           "panes": [
             {
-              "percentage": 60
+              "percentage": 35
             },
             {
-              "percentage": 40
+              "percentage": 65
             }
           ]
         }

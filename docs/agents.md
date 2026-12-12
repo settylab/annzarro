@@ -107,42 +107,83 @@ What to take from it:
 ### 2. Read the schema
 
 ```{agent-command} panel-sets schema cell-count --markdown
-:stub: the schema lane
+:lines: 24
 ```
 
-% TODO(integrator): remove `:stub:` once `panel-sets schema` is in this branch, and add the generated schema reference
-% page (reference/panel-schema) to the page tree: llms.txt and llms-full.txt (docs/conf.py) pick it up on their own.
-
-`schema` prints what can be written for one panel type (or all): every config key with its type, allowed values,
-default and range, which keys are data references or references to other panels, and the limits an author can hit.
-The same file is behind the generated schema reference ({doc}`reference/index`). Unknown keys are not silently ignored: `check` names the
-nearest key you probably meant.
+`schema` prints what can be written for one panel type (or all, with the grammar of the document): every config key
+with its type, allowed values, default and range, which keys are data references or references to other panels, and the
+limits an author can hit. The default output is JSON; `--markdown`, shown above, is the compact text for a model's
+context. An unknown type ends with exit status 2 and lists the types. The same file is behind the generated
+{doc}`schema reference <reference/panel-schema>`. Unknown keys are not silently ignored: `check` names the nearest key
+you probably meant.
 
 ### 3. Check
 
 ```{agent-command} panel-sets check data.zarr story.json --json
 :copy: one-row.json=story.json
-:stub: the check lane
 ```
 
-% TODO(integrator): remove `:stub:` once `panel-sets check` lands. Verify the finding fields and exit statuses below
-% against the command's own output.
+`check` has no browser and takes well under a second. SET is a file, the name of a set stored in the dataset, a share
+link or a figure's recipe. `check` tests, in three tiers: **0**, the document (JSON, sizes, a readable version, the
+layout in normal form, every tile has a configuration and a known type, at most 24 open panels, panel references point
+at a panel of the right type, no reference loops); **1**, each panel's configuration against the schema (unknown keys,
+wrong types, values outside the allowed ones or the range); **2**, every data reference against this dataset (the column
+exists and is of a kind the role takes, a locked cell or gene exists, the focused cell and gene exist, a column's levels
+are within the limit) and the number of cells against the large-plot and "Load all?" lines. The JSON says which tiers
+ran (`tiers`) and the size of the dataset (`dataset`). Here is a set with three slips, a misspelt key, a column that does
+not exist and a mode that is not offered:
 
-`check` has no browser and takes well under a second. It tests, in order: the document (JSON, sizes, the layout is in
-normal form, every tile has a configuration and a known type, panes add up to 100, panel references point at a panel
-of the right type, no reference loops), each panel's configuration against the schema, and every data reference against
-this dataset (the column exists, is of a kind the role takes, a factor's levels are within the limits).
+```{agent-command} panel-sets check data.zarr story.json --json
+:copy: with-slips.json=story.json
+:exit: 1
+```
 
-A finding is an object `{level, code, panel, path, message, hint, allowed?}`:
+The same, as lines for a terminal (the default without `--json`):
 
-- `level` is `error` (the set will not open as written), `warning` (it opens, probably not as meant) or `note`.
-- `path` is a JSON pointer into your document. `panel` is the panel id.
-- `message` says what is wrong and `hint` what to do. A dataset's own string, such as a column name, is quoted in a
-  separate `value` field and never inside the `message`.
-- `allowed`, when present, is the list of values that would have been accepted.
+```{agent-command} panel-sets check data.zarr story.json
+:copy: with-slips.json=story.json
+:exit: 1
+```
 
-The exit status is 0 when there is no error, 1 when there is at least one, 2 when the input is unusable, 3 when
-`--render` found no browser and 4 when a deadline passed. With `--strict`, warnings count as errors.
+A finding is an object `{level, code, panel, path, message, hint, allowed?, value?}`:
+
+- `level` is `error` (the set will not open as written), `warning` (it opens, probably not as meant) or `note`. The
+  list is ordered errors first.
+- `code` is stable and meant for a script. `path` is a JSON pointer into your document; `panel` is the panel id, or
+  `null` for a finding about the document.
+- `message` says what is wrong and `hint` what to do (it can be empty). A string from your document or the dataset, such
+  as a column name or the offending value, is in the separate `value` field and never inside the `message`.
+- `allowed`, when present, is the list of values that would have been accepted (at most 60; `allowed_truncated` then
+  says how many were left out).
+- The same code is listed at most 25 times; a `findings_truncated` note then names the code and how many were left out.
+
+The codes you will meet most often:
+
+| Code | Level | Meaning | What to do |
+|---|---|---|---|
+| `unknown_key` | warning | the panel does not read this key (the hint names the nearest key) | correct the spelling, or delete the key |
+| `value_not_allowed` | error | the value is not one of `allowed` | take one of them |
+| `out_of_range`, `wrong_type`, `not_integer` | error | the value is a number outside its range, of the wrong kind or not whole | `allowed` holds [least, greatest] for a range |
+| `field_missing` | error | the dataset has no such column, or no such entry in an `obsm`, `obsp`, `varm`, `varp` or layer slot (`allowed` then lists the entries) | take the name from `store describe` |
+| `name_missing` | error | a locked reference names a cell or gene the dataset does not have | the same |
+| `dimension_missing` | error | the embedding has fewer dimensions than the number asked for (counted from 0) | take a dimension the embedding has; `store describe` gives its shape |
+| `bad_source_type`, `missing_key` | error | a data reference with no slot or key, or a slot this panel does not take here | see {ref}`data references <agents-data-references>` |
+| `many_levels` | warning | a categorical column of a Cell Count or Cell-Gene Plot has more levels than the plot draws | bin or group the levels, or take a coarser column |
+| `numeric_without_binning` | warning | a numeric column groups cells only when it is binned | add `binning` to the factor |
+| `reference_missing`, `reference_wrong_type`, `reference_loop` | error | a panel reference points at nothing, at the wrong type, or in a circle | fix the id |
+| `reference_closed` | warning | the panel it points at is not open | open that panel (give it a tile) |
+| `asks_first`, `large_plot_mode` | warning | more cells would open than the "Load all?" line allows (the user is asked first), or than the large-plot line allows (Cell Plots then take no table filter and no extra hover columns) | choose a smaller subset (`value` is the number of cells) |
+| `focus_not_found` | warning | `focusedGene` or `focusedCell` is not in the dataset | take a name from the dataset |
+| `panes_sum`, `panes_mismatch` | warning | a split's percentages do not sum to 100, or there are not as many as children | the page rescales them; write what you mean |
+| `hierarchy_not_normal` | warning | a split holds a split of its own direction, or a stacked split is a row; the page rearranges it on opening | write the normal form, or let `--write` do it |
+| `unknown_panel_type`, `duplicate_tile`, `tile_without_config` | error, error, warning | the id's prefix is not a panel type, an id appears twice, a tile has no configuration (the panel opens with its defaults) | fix the id, or write the configuration |
+| `names_not_checked` | note | the dataset has more cells or genes than the check reads names for (3 million), so names in the set are not looked up | say so when you report |
+
+The exit status is 0 when there is no error, 1 when there is at least one, and 2 when the input is unusable (no such
+dataset, a set that is not found or is not a panel set, a file that cannot be written). With `--strict`, warnings count as
+errors. `--write FILE` writes the set in normal form, as the app would save it, when there is no error (the JSON then
+says where in `written`, otherwise `null`); use it to start from a clean file. With `--render` (below), 3 means no
+browser was found and 4 that a deadline passed.
 
 Fix errors first, and fix warnings you can explain to yourself. Do not "fix" a finding by deleting the setting that
 caused it unless the setting was not needed. A `note` is information; do not act on it unless it contradicts your
@@ -244,6 +285,7 @@ A set of one panel is a single `tile` at the top of `hierarchy`. A split holds m
 (then `view.v` is `2`), but three across is the practical limit of legible plots. The columns named in the patterns
 (`cell_type`, `leiden`, `X_umap`) belong to the stand-in store; replace them with names from `store describe`.
 
+(agents-data-references)=
 ## Data references
 
 Most keys that say *what to plot* take a **data reference**, `{type, key, column?, locked?}`:
@@ -321,8 +363,11 @@ cells, ages Young, Mid and Old; {doc}`data/demo-data`). Each answers one questio
 `description`, and is valid for the current app. Download a file to read it, or open it on the demonstration store
 with **Load Panel Set** > **Upload file**.
 
-% TODO(integrator): when check and render land, each story is checked and rendered in the docs build and its
-% layout.png is the figure below its heading; a story that stops drawing then breaks the build.
+Each story is kept honest by tests: `panel-sets check` finds nothing to say about it on the demonstration store, and
+`check --render` draws every panel, so a story that stops drawing fails the build of AnnZarro itself.
+
+% TODO(integrator): the layout.png figure of each story goes under its heading when the laptop has published them
+% (docs/_tools/story_figures.py writes them; no image is tracked in this repository).
 
 (agents-story-gene)=
 ### Where is a gene expressed, and in which cell types?
@@ -358,7 +403,7 @@ same value on both.
 
 ## Where to go next
 
-- The schema reference lists every panel type, key and allowed value (generated from the app's own schema).
+- The {doc}`schema reference <reference/panel-schema>` lists every panel type, key and allowed value (generated from the app's own schema).
 - {doc}`reference/cli` lists every command and flag, and {doc}`reference/http-api` the server's routes.
 - {doc}`reference/deep-links` specifies the link format that `panel-sets link` writes.
 - {doc}`user-guide/panel-sets` describes panel sets for people, including how they are saved and shared.

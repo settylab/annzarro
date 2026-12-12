@@ -251,12 +251,7 @@ filtered by a closed table says "Filter not applied yet" until the table is reop
 `panelConfigs[id]` is the panel's `getConfig()` output. For plots, each of `x`, `y`, `z`
 (or `null`) and `color` is a data reference:
 
-| Field | Meaning |
-|---|---|
-| `type` | the slot: `obs`, `obsm`, `obsp`, `layer` (Cell Plot); `var`, `varm`, `varp`, `layer` (Gene Plot); `none` for constant colour |
-| `key` | the key in that slot, e.g. `X_umap`, `diffusion_walk_t5`, `kompot_de_Young_to_Old_fold_change` |
-| `column` | for obsm/varm the column; for obsp, varp and layer the row or column name, which follows the focused cell or gene |
-| `locked` | `true` pins `column`: the axis keeps that cell or gene instead of following the focus |
+*The data reference fields (`type`, `key`, `column`, `locked`) are described in the generated {doc}`panel schema reference <panel-schema>`, under Data references.*
 
 Cell and Gene Plots also store `viewport2D` and `viewport3D` (the zoom and pan of a 2D plot,
 the camera of a 3D one: Back and Forward steps restore them), `equalAspect` (a new Cell Plot opens with it on) and
@@ -273,16 +268,7 @@ them (`autoPointSize: true` / `autoPointOpacity: true` mark a saved value as aut
 A Gene Set Analysis panel (`gene-set-…`) saves its settings and nothing derived from the
 data: never the genes or a result.
 
-| Field | Meaning |
-|---|---|
-| `tableFilter` | id of the source Gene Table, or `none`; remapped with the table's id like a plot's |
-| `idColumn` | the `var` column whose values are sent and linked; `_index` for the var index; `auto` (default) finds one (`gene_id`, `gene_ids`, `gene_name`, `symbol`, ...) |
-| `idType` | how those values are read: `auto` (default, from the values), `symbol`, `ensembl` or `entrez` |
-| `consent` | optional `{selection, hosts}`: the services agreed to for the selection whose gene-id hash is `selection`; applies to that selection only (see the user guide's Consent) |
-| `autoUpdate` | `true`: refresh when the table changes (from the first Run after opening) |
-| `sections` | `{<section id>: {visible, params}}`; params at their default are left out; ids this build does not know are kept |
-| `sectionOrder` | section ids in the order shown; `links` is the Links section |
-| `links` | `{columns, listOpen}`: the resources of the Links list (`null`: the species' default), and whether the list is open |
+*Every key of the Gene Set Analysis, with its kind, default and allowed values, is in the generated {doc}`panel schema reference <panel-schema>`.*
 
 Section ids: `mygene-card`, `string-enrichment`, `gprofiler-gost`, `string-network`,
 `mygene-mapping`, `string-partners`, `hpa`, `enrichr`, `reactome`, `links`. The species is
@@ -297,49 +283,19 @@ these from scratch.
 
 **Gene Signature** (`gene-signature-…`): the recipe the score route takes.
 
-| Field | Meaning |
-|---|---|
-| `genes`, `down` | the up and the down genes, sorted by code point, no duplicates; a gene in both lists counts as an up gene |
-| `method` | `zscore_mean` (default), `mean`, `sum`, `control_adjusted`, `detected` (shown as **Fraction of genes**) or `fraction_of_total` |
-| `input` | the layer the score is read from (`X` by default) |
-| `clip`, `seed`, `bins`, `controls`, `detect_above` | the method's parameters (**Methods ▾**); `clip` is `null` for no clip |
-| `down_weight` | `gene` (default, left out) or `side` |
-| `directions` | `true` while the panel's **Up/Down** switch is on (absent when off) |
-| `version` | the recipe version, `1` |
+*Every key of the Gene Signature, with its kind, default and allowed values, is in the generated {doc}`panel schema reference <panel-schema>`.*
 
 **Cell Grouping** (`cell-grouping-…`): the factors and how they are cut.
 
-| Field | Meaning |
-|---|---|
-| `partitionings` | the factors: each `{source, levels?, rest?, labels?, binning?, colors?}`, a source being `{type, key, column?, layer?}` |
-| `separator`, `small` | the separator of a combined group's name; `{threshold, mode}` for the small-groups rule |
-| `detect_above` | the **Expressed above** value of **Methods ▾**, in data units (absent at 0) |
-| `colors`, `groupOverrides` | a palette for the groups, and per-group `{name, label, color}` overrides |
-| `version` | `1` |
+*Every key of the Cell Grouping, with its kind, default and allowed values, is in the generated {doc}`panel schema reference <panel-schema>`.*
 
 **Cell-Gene Plot** (`cell-gene-…`).
 
-| Field | Meaning |
-|---|---|
-| `mode` | `dots` (default) or `heatmap` |
-| `cellAxis` | the groups on the other axis: `{type: "obs", key}` or `{type: "cell-group", key: <grouping panel id>}`, with the plot's remembered choice of groups: `unticked: [<group id>, …]` and `ticked: [<group id>, …]` (a group is in at most one; the ids are level ids such as `c:T cell`) and `fixed: true` when groups in neither list start unticked instead of ticked (absent: all drawn). A `levels` list alone reads as `ticked` with `fixed: true` |
-| `sections` | the entries of the list, each `{source: <signature or gene table id>, rows: "genes", "set" or "both", title?}` (`set` is **One row**, `both` is **Split**: the genes then one row, one entry) or `{gene: <gene name>}`, a single gene on a row of its own |
-| `color`, `size`, `height` | each a statistic `{stat, layer?, detect_above?}`; `height` (the 3D bars) absent means **Same as Color** |
-| `scale`, `swap` | **Scale** (`var`, `group`, `z_groups`, `z_pooled`) and **Swap axes**, left out at their defaults |
-| `view`, `camera`, `labels3d` | `"3d"` and the 3D camera and label placement |
-| `cluster` | the clustering settings, with `cluster.dendrograms` `{genes, groups}` |
-| style fields | `colorScale`, `reverse`, `limits`, `center`, `printValues`, `heightLimits`, `valueScale` (`log` for a Box's value axis), `valueRef` (a Box's reference line), `printMedians`, `dotScale`, `dotSmallest`, `dotOpacity`, `gap`, `sectionTitles`, `labels`, `titles`, `legend`, `totals`, `sortGroups` |
+*Every key of the Cell-Gene Plot, with its kind, default and allowed values, is in the generated {doc}`panel schema reference <panel-schema>`.*
 
 **Cell Count Plot** (`cell-count-…`).
 
-| Field | Meaning |
-|---|---|
-| `mode` | `bar` (default), `histogram`, `hist2d`, `density`, `density2d`, `pie`, `heatmap`, `venn` or `upset` |
-| `x`, `y`, `split` | the inputs, each a factor as in a grouping: `{source, binning?, levels?, ...}` |
-| `sets` | the sets of a Venn or an UpSet |
-| `value`, `measure` | what a bar shows (`{kind: "count" or "share" or "measure" or "top_level"}`) and the measure of a Height |
-| `arrangement`, `binSpacing`, `color` | stacked, side by side, overlaid or filled; the spacing of bins; the colouring |
-| `view`, `height`, `camera` | `"3d"`, the bars' height, and the 3D camera |
+*Every key of the Cell Count Plot, with its kind, default and allowed values, is in the generated {doc}`panel schema reference <panel-schema>`.*
 
 A saved panel set or link of a newer version than the build reads is kept as it is and reported, not rewritten.
 

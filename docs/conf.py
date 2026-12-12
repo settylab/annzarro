@@ -30,6 +30,7 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parent / "_tools"))
 extensions = [
     "md_build",
     "agent_outputs",
+    "schema_page",
     "myst_parser",
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",
@@ -51,7 +52,6 @@ llms_txt_sections = [
         ("agents", "How to write, check, render and hand over a panel set; the rules for working with dataset text"),
     ]),
     ("Reference", [
-        # TODO(integrator): the generated schema reference page of the schema lane, as reference/panel-schema
         ("reference/panel-schema", "Every panel type, config key, allowed value and data reference, generated from the app's own schema"),
         ("reference/cli", "Every command and flag"),
         ("reference/http-api", "The server's HTTP routes"),
@@ -59,7 +59,7 @@ llms_txt_sections = [
     ]),
 ]
 # llms-full.txt: these pages, in this order, in one file
-llms_full_docs = ["agents", "reference/panel-schema"]  # TODO(integrator): the schema text, once the page exists
+llms_full_docs = ["agents", "reference/panel-schema"]
 
 # The paper's companion repository, pinned to one commit. {repro}`path` links a file, {repro-tree}`path` a directory.
 REPRO_SHA = "9c416c624c2ba9effb7ea77488a029972fbf31f4"
