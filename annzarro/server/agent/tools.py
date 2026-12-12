@@ -380,7 +380,7 @@ def register_drawing():
     render_tools = importlib.import_module(f"{__package__}.render_tools")
     render_tools.resolve_set = resolve_set
     register("render", _drawing(_render), "Ask for drawings of the plots of a panel set, made by the user's own browser. The user may be "
-             "asked first. Returns a request id: call wait_for_render or get_render with it.",
+             "asked first. Returns a request id: call wait_for_render or get_render with it. " + getattr(render_tools, "CHECK_SIZE_NOTE", ""),
              {"dataset": DATASET, "set": {"description": "A panel set document (object) or the name of a stored set."},
               "purpose": {"type": "string", "enum": ["figure", "check"]}, "panels": {"type": "array", "items": {"type": "string"}},
               "formats": {"type": "array", "items": {"type": "string"}}, "width": {"type": "integer"}, "height": {"type": "integer"},
