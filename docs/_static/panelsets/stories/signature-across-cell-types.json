@@ -1,0 +1,72 @@
+{
+  "name": "Which cell types express the neutrophil signature?",
+  "description": "A signature of five granulocyte genes, scored in every cell (mean of z-scores), drawn as one box per cell type. The signature is the panel on the left; edit its genes and the boxes follow.",
+  "view": {
+    "v": 1,
+    "constants": {
+      "taxonomyId": "10090"
+    },
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "horizontal",
+          "children": [
+            {
+              "type": "tile",
+              "id": "gene-signature-granulocyte"
+            },
+            {
+              "type": "tile",
+              "id": "cell-gene-box"
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 25
+            },
+            {
+              "percentage": 75
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "gene-signature-granulocyte": {
+          "title": "Granulocyte genes",
+          "genes": [
+            "Elane",
+            "Ltf",
+            "Mpo",
+            "Ngp",
+            "S100a8"
+          ],
+          "method": "zscore_mean",
+          "input": "X"
+        },
+        "cell-gene-box": {
+          "title": "Signature score by cell type",
+          "mode": "box",
+          "boxes": "gene_cells",
+          "cells": "groups",
+          "sections": [
+            {
+              "source": "gene-signature-granulocyte",
+              "rows": "set"
+            }
+          ],
+          "cellAxis": {
+            "type": "obs",
+            "key": "midres_celltype"
+          },
+          "color": {
+            "stat": "mean",
+            "layer": "X"
+          }
+        }
+      }
+    }
+  }
+}

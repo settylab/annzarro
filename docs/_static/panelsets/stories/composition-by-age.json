@@ -1,0 +1,104 @@
+{
+  "name": "How does the cell-type composition change with age?",
+  "description": "Each bar is one age group (Young, Mid, Old) filled to 100%, split by cell type, so the width of a colour is that cell type's share of the age group. The stacked counts below show how many cells stand behind each share. The grouping on the left decides which cell types are drawn.",
+  "view": {
+    "v": 1,
+    "constants": {
+      "taxonomyId": "10090"
+    },
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "vertical",
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-count-share"
+            },
+            {
+              "type": "split",
+              "direction": "horizontal",
+              "children": [
+                {
+                  "type": "tile",
+                  "id": "cell-grouping-types"
+                },
+                {
+                  "type": "tile",
+                  "id": "cell-count-n"
+                }
+              ],
+              "panes": [
+                {
+                  "percentage": 35
+                },
+                {
+                  "percentage": 65
+                }
+              ]
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 60
+            },
+            {
+              "percentage": 40
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "cell-grouping-types": {
+          "title": "Cell types",
+          "partitionings": [
+            {
+              "source": {
+                "type": "obs",
+                "key": "midres_celltype"
+              }
+            }
+          ]
+        },
+        "cell-count-share": {
+          "title": "Share of each cell type by age",
+          "mode": "bar",
+          "arrangement": "fill",
+          "x": {
+            "source": {
+              "type": "obs",
+              "key": "Age"
+            }
+          },
+          "split": {
+            "source": {
+              "type": "cell-group",
+              "key": "cell-grouping-types"
+            }
+          }
+        },
+        "cell-count-n": {
+          "title": "Cells per age group",
+          "mode": "bar",
+          "arrangement": "stack",
+          "labels": "count",
+          "x": {
+            "source": {
+              "type": "obs",
+              "key": "Age"
+            }
+          },
+          "split": {
+            "source": {
+              "type": "cell-group",
+              "key": "cell-grouping-types"
+            }
+          }
+        }
+      }
+    }
+  }
+}

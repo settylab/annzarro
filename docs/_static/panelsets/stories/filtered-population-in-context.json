@@ -1,0 +1,105 @@
+{
+  "name": "Where are the monocytes that became more abundant with age?",
+  "description": "The table keeps monocytes whose abundance z-score for Young to Old is above 2. The UMAP is coloured by that z-score and shows only the table's cells in colour; every other cell is grey, so the population is seen in the context of the whole bone marrow.",
+  "view": {
+    "v": 1,
+    "constants": {
+      "taxonomyId": "10090"
+    },
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "horizontal",
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-table-monocytes"
+            },
+            {
+              "type": "tile",
+              "id": "cell-plot-context"
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 40
+            },
+            {
+              "percentage": 60
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "cell-table-monocytes": {
+          "title": "Monocytes with an abundance z-score above 2",
+          "columns": [
+            {
+              "type": "obs",
+              "key": "highres_celltype",
+              "column": ""
+            },
+            {
+              "type": "obs",
+              "key": "kompot_da_Young_to_Old_lfc_zscore",
+              "column": ""
+            },
+            {
+              "type": "obs",
+              "key": "Age",
+              "column": ""
+            }
+          ],
+          "searchBuilderConfig": {
+            "logic": "AND",
+            "criteria": [
+              {
+                "condition": "=",
+                "data": "highres_celltype",
+                "origData": "obs_highres_celltype_main",
+                "type": "string",
+                "value": [
+                  "Monocyte"
+                ]
+              },
+              {
+                "condition": ">",
+                "data": "kompot_da_Young_to_Old_lfc_zscore",
+                "origData": "obs_kompot_da_Young_to_Old_lfc_zscore_main",
+                "type": "num",
+                "value": [
+                  "2"
+                ]
+              }
+            ]
+          }
+        },
+        "cell-plot-context": {
+          "title": "Abundance z-score, table cells in colour",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "obs",
+            "key": "kompot_da_Young_to_Old_lfc_zscore",
+            "column": ""
+          },
+          "colorScale": "RdBu",
+          "centeringActive": true,
+          "pointSize": 3,
+          "tableFilter": "cell-table-monocytes"
+        }
+      }
+    }
+  }
+}

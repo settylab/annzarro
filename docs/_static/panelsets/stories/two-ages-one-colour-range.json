@@ -1,0 +1,87 @@
+{
+  "name": "Is S100a9 higher in the Old than in the Young bone marrow?",
+  "description": "Kompot's smoothed S100a9 expression for the Young (left) and the Old (right) condition, on one locked colour range from 0 to 3.77, so the same colour means the same value in both plots.",
+  "view": {
+    "v": 1,
+    "constants": {
+      "focusedGene": "S100a9",
+      "taxonomyId": "10090"
+    },
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "horizontal",
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-plot-young"
+            },
+            {
+              "type": "tile",
+              "id": "cell-plot-old"
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 50
+            },
+            {
+              "percentage": 50
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "cell-plot-young": {
+          "title": "Young: S100a9, smoothed",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "layer",
+            "key": "kompot_de_Young_smoothed",
+            "column": "S100a9"
+          },
+          "colorScale": "Viridis",
+          "colorMin": 0,
+          "colorMax": 3.77,
+          "lockColorRange": true,
+          "pointSize": 3
+        },
+        "cell-plot-old": {
+          "title": "Old: S100a9, smoothed",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "layer",
+            "key": "kompot_de_Old_smoothed",
+            "column": "S100a9"
+          },
+          "colorScale": "Viridis",
+          "colorMin": 0,
+          "colorMax": 3.77,
+          "lockColorRange": true,
+          "pointSize": 3
+        }
+      }
+    }
+  }
+}

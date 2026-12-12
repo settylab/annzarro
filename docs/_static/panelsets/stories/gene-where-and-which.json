@@ -1,0 +1,86 @@
+{
+  "name": "Where is Ltf expressed, and in which cell types?",
+  "description": "Ltf, the lactoferrin gene, on the UMAP of the bone marrow (left) and as one dot per cell type (right): the dot's colour is the mean log expression, its size the fraction of cells with a count. Ngp, a neighbouring neutrophil gene, is the comparison.",
+  "view": {
+    "v": 1,
+    "constants": {
+      "focusedGene": "Ltf",
+      "taxonomyId": "10090"
+    },
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "horizontal",
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-plot-ltf"
+            },
+            {
+              "type": "tile",
+              "id": "cell-gene-types"
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 50
+            },
+            {
+              "percentage": 50
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "cell-plot-ltf": {
+          "title": "Ltf on the UMAP",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "layer",
+            "key": "logged_counts",
+            "column": "Ltf"
+          },
+          "colorScale": "Viridis",
+          "pointSize": 3
+        },
+        "cell-gene-types": {
+          "title": "Ltf and Ngp by cell type",
+          "mode": "dots",
+          "swap": true,
+          "sections": [
+            {
+              "gene": "Ltf"
+            },
+            {
+              "gene": "Ngp"
+            }
+          ],
+          "cellAxis": {
+            "type": "obs",
+            "key": "highres_celltype"
+          },
+          "color": {
+            "stat": "mean",
+            "layer": "logged_counts"
+          },
+          "size": {
+            "stat": "fraction_of_cells",
+            "layer": "raw_counts"
+          }
+        }
+      }
+    }
+  }
+}
