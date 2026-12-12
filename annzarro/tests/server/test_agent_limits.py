@@ -1,0 +1,177 @@
+"""Limits are counted once for the whole server (M2-CONTRACT 3c, 2). A second "worker" is the module's memory emptied between two calls on
+one state directory: what stops the second call is the file, never the memory.
+
+Mutant (shown in the lane report): a ``take`` that counts in memory only fails the first test.
+"""
+import json
+import os
+import stat
+import threading
+
+import pytest
+
+from annzarro.server import atomic_store
+from annzarro.server.agent import limits, owner
+from annzarro.tests.server.agent_helpers import Page, make_agent_app, make_world
+from annzarro.tests.server.test_agent_mcp import allowed, call
+
+LOCAL = "/api/v1/agent/local"
+
+
+@pytest.fixture(autouse=True)
+def _fresh():
+    limits.reset()
+    yield
+    limits.reset()
+
+
+def _worker():
+    """The next call is made by another worker: its own memory is empty."""
+    limits.reset()
+
+
+def _file(app):
+    return owner.run_dir(app.config) / limits.FILE
+
+
+def test_six_calls_in_one_worker_and_the_seventh_in_another_is_refused(tmp_path):
+    app = make_world(tmp_path)
+    page = Page(app)
+    client = app.test_client()
+    token, gid = allowed(page)
+    for _ in range(limits.PER_MINUTE):
+        assert call(client, token, "panel_schema")[1] is False
+    _worker()
+    refused = call(client, token, "panel_schema")
+    assert refused.status_code == 429 and refused.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
+
+
+def test_the_31st_prove_and_the_31st_local_hello_are_refused_whichever_worker_takes_them(tmp_path):
+    app = make_world(tmp_path)
+    client = app.test_client()
+    token, gid = Page(app).pair()
+    for n in range(30):
+        if n % 10 == 0:
+            _worker()
+        assert client.post("/api/v1/agent/prove", json={"grant": gid, "nonce": "ab" * 16}).status_code == 200
+        assert client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code == 200
+    _worker()
+    assert client.post("/api/v1/agent/prove", json={"grant": gid, "nonce": "ab" * 16}).status_code == 429
+    _worker()
+    assert client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code == 429
+
+
+def test_a_wait_in_one_worker_makes_a_wait_in_another_refused_and_a_dead_workers_mark_frees_itself(tmp_path, monkeypatch):
+    app = make_world(tmp_path)
+    assert limits.begin_wait(app.config, "g1") is True
+    _worker()
+    assert limits.begin_wait(app.config, "g1") is False, "a second wait in any worker"
+    assert limits.begin_wait(app.config, "g2") is True, "per grant"
+    real = limits.clock
+    monkeypatch.setattr(limits, "clock", lambda: real() + 31)
+    assert limits.begin_wait(app.config, "g1") is True, "the mark of a worker that died ends after 30 seconds"
+    limits.end_wait(app.config, "g1")
+    assert limits.begin_wait(app.config, "g1") is True, "a wait that ended frees its mark at once"
+
+
+def test_twelve_racing_callers_at_a_limit_of_six_pass_exactly_six(tmp_path):
+    app = make_world(tmp_path)
+    results, gate = [], threading.Barrier(12)
+
+    def caller():
+        gate.wait()
+        results.append(limits._spend(app.config, "calls", "g", 1, limits.PER_MINUTE, limits.clock()))      # the file alone: no memory in front
+    threads = [threading.Thread(target=caller) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == [False] * 6 + [True] * 6
+
+
+def test_a_thousand_proves_of_one_address_in_one_worker_write_the_file_at_most_31_times(tmp_path, monkeypatch):
+    app = make_world(tmp_path)
+    client = app.test_client()
+    writes = []
+    real = atomic_store.write_json
+    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: (writes.append(os.path.basename(path)), real(path, *a, **k))[1])
+    for _ in range(1000):
+        client.post("/api/v1/agent/prove", json={"grant": "x" * 8, "nonce": "ab" * 16})
+    assert writes.count(limits.FILE) <= 31, writes.count(limits.FILE)
+
+
+def test_a_stamp_from_the_future_does_not_refuse(tmp_path):
+    app = make_world(tmp_path)
+    future = limits.clock() + 10 * 3600
+    atomic_store.write_json(str(_file(app)), {"calls": {"g": [[future, 1]] * 6}, "address": {}, "waiting": {"g": future}})
+    assert limits.take(app.config, "g") is True, "a clock set back locks nobody out"
+    assert limits.begin_wait(app.config, "g") is True
+
+
+def test_fifty_out_of_scope_calls_leave_one_record_and_the_seventh_is_rate_limited(tmp_path):
+    from annzarro.server.agent import activity, grants
+    app = make_world(tmp_path)
+    page, client = Page(app), app.test_client()
+    token, gid = allowed(page)
+    user = grants.user_key(None)
+    answers = [call(client, token, "describe_dataset", {"dataset": "other.zarr"}) for _ in range(50)]
+    codes = [a[0]["error"] if isinstance(a, tuple) else a.status_code for a in answers]
+    assert codes[:6] == ["not_in_scope"] * 6 and codes[6:] == [429] * 44
+    assert len([r for r in activity.of(app.config, user, limit=1000)[0] if "was not given" in r["text"]]) == 1
+
+
+def test_the_decoy_is_the_same_in_every_worker_and_changes_at_a_restart(tmp_path):
+    app = make_world(tmp_path)
+    client = app.test_client()
+    ask = lambda: client.post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "cd" * 16}).get_json()["proof"]
+    first = ask()
+    _worker()
+    assert ask() == first
+    assert stat.S_IMODE((owner.run_dir(app.config) / "prove-decoy.key").stat().st_mode) == 0o600
+    owner.stop_views(app.config)                       # a clean stop and the next start make a new run directory's state
+    assert ask() != first
+
+
+def test_the_limits_file_is_0600_gone_after_a_clean_stop_and_absent_with_agents_off(tmp_path):
+    app = make_world(tmp_path)
+    assert not _file(app).exists(), "nothing is written until something is counted"
+    limits.take(app.config, "g")
+    assert stat.S_IMODE(_file(app).stat().st_mode) == 0o600
+    owner.stop_views(app.config)
+    assert not _file(app).exists() and not (_file(app).parent / (limits.FILE + ".lock")).exists()
+    off = make_world(tmp_path / "off", agent={"connections": False})
+    assert not list((tmp_path / "off").rglob("limits.json*"))
+
+
+def test_a_count_that_cannot_be_written_refuses_the_request(tmp_path, monkeypatch):
+    app = make_world(tmp_path)
+    page, client = Page(app), app.test_client()
+    token, gid = allowed(page)
+    token_prove, pgid = Page(app).pair()
+
+    real = atomic_store.write_json
+
+    def broken(path, *a, **k):
+        if os.path.basename(path) == limits.FILE:
+            raise OSError("read-only")
+        return real(path, *a, **k)
+    monkeypatch.setattr(atomic_store, "write_json", broken)
+    assert call(client, token, "panel_schema").status_code == 429, "a tool call that cannot be counted does not pass"
+    unavailable = client.post("/api/v1/agent/prove", json={"grant": pgid, "nonce": "ab" * 16})
+    assert (unavailable.status_code, unavailable.get_json()) == (503, {"error": "unavailable"})
+    assert client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code == 503
+    with pytest.raises(limits.Unavailable):
+        limits.take(app.config, "x")
+
+
+def test_an_ipv6_address_counts_by_its_64(tmp_path):
+    assert limits.address_key("prove", "2001:db8:1:2::1") == limits.address_key("prove", "2001:db8:1:2:ffff::9") != limits.address_key("prove", "2001:db8:1:3::1")
+    assert limits.address_key("prove", "203.0.113.7") == "prove:203.0.113.7"
+
+
+def test_at_most_2000_address_keys_are_kept_and_the_oldest_go(tmp_path, monkeypatch):
+    app = make_world(tmp_path)
+    for n in range(limits.MAX_ADDRESSES + 5):
+        limits.take_address(app.config, f"prove:10.0.{n // 250}.{n % 250}", 30)
+    kept = json.loads(_file(app).read_text())["address"]
+    assert len(kept) == limits.MAX_ADDRESSES and "prove:10.0.0.0" not in kept

@@ -88,7 +88,8 @@ def _is_ip_literal(host) -> bool:
 def host_known(config, host) -> bool:
     """Whether ``host`` (a ``Host`` header value, the port never compared) is a name this server answers to: a loopback name, any IP
     literal (DNS rebinding needs a name the attacker controls, and an address is none), the configured host when it is a name, the
-    machine's own name and fully qualified name, the host of ``agent.public_url``, and with a declared proxy the host it forwarded."""
+    machine's own name and fully qualified name, and the host of ``agent.public_url``. Behind a declared proxy ``request.host`` is the
+    host the proxy forwarded (``ProxyFix``) and it is compared with this same list: the presence of ``X-Forwarded-Host`` admits nothing."""
     from annzarro.server.policy import agents as agent_settings
     name = _host_of(host)
     if not name:
@@ -101,9 +102,7 @@ def host_known(config, host) -> bool:
     if name in _machine_names():
         return True
     public = agent_settings.setting(config, "agent.public_url")
-    if public and name == _host_of(public):
-        return True
-    return bool(config.get("proxy_count", 0)) and "X-Forwarded-Host" in request.headers
+    return bool(public) and name == _host_of(public)
 
 
 def _proxy_headers() -> bool:
@@ -121,8 +120,11 @@ def _transport_ok() -> bool:
 
 
 def pairing_state() -> str:
-    """``hello``'s ``pairing`` field for this request: ``open``, or ``insecure`` when it came over plain HTTP from beyond loopback."""
-    return "open" if _transport_ok() else "insecure"
+    """``hello``'s ``pairing`` field for this request: ``insecure`` when it came over plain HTTP from beyond loopback (said first), else
+    ``unknown_host`` when its name would be refused on agent routes, else ``open``."""
+    if not _transport_ok():
+        return "insecure"
+    return "open" if host_known(current_app.config, request.host) else "unknown_host"
 
 
 def _no_cookies():

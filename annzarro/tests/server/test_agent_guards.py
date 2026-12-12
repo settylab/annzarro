@@ -183,7 +183,7 @@ def test_agent_route_knows_the_configured_name_the_machine_the_public_url_and_a_
     plain = make_agent_app(tmp_path / "c", probes=True)
     assert status(plain, "front.example.org", **{"X-Forwarded-Host": "front.example.org"}) == 403, "undeclared: nothing is forwarded to trust"
     proxied = make_agent_app(tmp_path / "d", probes=True, proxy_count=1)
-    assert status(proxied, "front.example.org", **{"X-Forwarded-Host": "front.example.org"}) == 200
+    assert status(proxied, "front.example.org", **{"X-Forwarded-Host": "front.example.org"}) == 403, "the header admits nothing (3c, 1)"
     assert status(proxied, "front.example.org") == 403, "a declared proxy that forwards no host leaves the Host rules"
 
 
@@ -416,3 +416,97 @@ def test_a_young_file_is_read_again_even_when_its_stamp_did_not_move(tmp_path, m
     cache.get()
     atomic_store.write_json(path, {"v": "cccc"})
     assert cache.get() == {"v": "bbbb"}, "an old file with an unmoved stamp is served from the cache (one stat per request)"
+
+
+# ---- 3c, 1: behind a declared proxy the forwarded host is compared with the same list -------------------------------------------
+
+def _behind_proxy(tmp_path, **agent):
+    from annzarro.server.agent import guard as guard_module
+    return make_agent_app(tmp_path, probes=True, proxy_count=1, host="127.0.0.1", agent={"connections": True, **agent})
+
+
+_TOKENS = {}
+
+
+def _forwarded(app, forwarded, host="internal.example", path="/mcp/_probe", method="get", token=True, **extra):
+    headers = {"Host": host, **extra}
+    if forwarded is not None:
+        headers["X-Forwarded-Host"] = forwarded
+    if token:
+        if id(app) not in _TOKENS:
+            _TOKENS[id(app)] = make_token(app)[0]
+        headers["Authorization"] = f"Bearer {_TOKENS[id(app)]}"
+    return getattr(app.test_client(), method)(path, headers=headers, environ_base=REMOTE_TLS, base_url="https://internal.example")
+
+
+def test_behind_a_declared_proxy_an_unknown_forwarded_host_is_refused_on_every_token_route_and_a_known_one_passes(tmp_path, monkeypatch):
+    from annzarro.server.agent import guard as guard_module
+    monkeypatch.setattr(guard_module, "_MACHINE", {"node7"})
+    app = _behind_proxy(tmp_path, public_url="https://az.example.org/x")
+    from annzarro.tests.server.route_reach import agent_rules, concrete, guard_kind
+    walk = [r for r in agent_rules(app) if guard_kind(app, r) == "agent"]
+    assert len(walk) >= 3, "mcp, pair and the probe"
+    for r in walk:
+        for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
+            evil = _forwarded(app, "evil.example", path=concrete(r), method=method.lower())
+            assert (evil.status_code, evil.get_json()) == (403, {"error": "unknown_host"}), (r.rule, method)
+            assert _forwarded(app, "az.example.org", path=concrete(r), method=method.lower()).get_json() != {"error": "unknown_host"}, (r.rule, method)
+    for name in ("az.example.org", "node7", "203.0.113.9", "localhost", "AZ.example.org:8443"):
+        assert _forwarded(app, name).status_code == 200, name
+
+
+def test_with_several_forwarded_hosts_only_the_one_the_declared_proxy_appended_is_compared(tmp_path):
+    app = _behind_proxy(tmp_path, public_url="https://az.example.org")
+    assert _forwarded(app, "evil.example, az.example.org").status_code == 200, "the proxy's own value is the last one"
+    assert _forwarded(app, "az.example.org, evil.example").get_json() == {"error": "unknown_host"}, "the client's own value is never the one used"
+
+
+def test_behind_a_declared_proxy_with_no_forwarded_host_the_host_header_is_compared(tmp_path):
+    app = _behind_proxy(tmp_path, public_url="https://az.example.org")
+    assert _forwarded(app, None, host="evil.example").get_json() == {"error": "unknown_host"}
+    assert _forwarded(app, None, host="az.example.org").status_code == 200
+
+
+def test_hello_says_unknown_host_under_a_refused_name_and_open_under_the_public_one_and_insecure_first(tmp_path):
+    app = _behind_proxy(tmp_path, public_url="https://az.example.org")
+    hello = lambda forwarded, **kw: _forwarded(app, forwarded, path="/api/v1/agent/hello", token=False, **kw).get_json()
+    assert hello("evil.example")["pairing"] == "unknown_host"
+    assert hello("az.example.org")["pairing"] == "open"
+    plain = app.test_client().get("/api/v1/agent/hello", headers={"X-Forwarded-Host": "evil.example"}, environ_base={"REMOTE_ADDR": "203.0.113.7"})
+    assert plain.get_json()["pairing"] == "insecure", "insecure is said first when both hold"
+
+
+def test_state_carries_whether_the_name_of_the_request_would_pass(tmp_path):
+    from annzarro.tests.server.agent_helpers import make_world, Page
+    app = make_world(tmp_path, auth=False, proxy_count=1, agent={"connections": True, "public_url": "https://az.example.org"})
+    page = Page(app, None)
+    reach = lambda forwarded: page.get("state", headers={"X-Forwarded-Host": forwarded}).get_json()["policy"]["reach"]
+    assert reach("evil.example")["host_known"] is False and reach("az.example.org")["host_known"] is True
+
+
+def test_the_start_line_about_public_url_is_logged_once_and_only_where_it_applies(tmp_path):
+    import logging
+    from annzarro.server import agent as agent_package
+    seen = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            seen.append(record.getMessage())
+    handler, log = Keep(level=logging.DEBUG), agent_package.logger
+    before = (log.level, log.disabled)
+    log.addHandler(handler)
+    log.setLevel(logging.DEBUG)
+    log.disabled = False
+    try:
+        make_agent_app(tmp_path / "a", proxy_count=1)
+        assert [m for m in seen if "agent.public_url" in m] == [
+            "Agents: behind the declared proxy, agents can connect by this machine's name or an IP address only. "
+            "Set agent.public_url to the address agents should use."]
+        seen.clear()
+        make_agent_app(tmp_path / "b", proxy_count=1, agent={"connections": True, "public_url": "https://az.example.org"})
+        make_agent_app(tmp_path / "c")
+        assert not [m for m in seen if "agent.public_url" in m]
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(before[0])
+        log.disabled = before[1]

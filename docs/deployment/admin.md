@@ -581,7 +581,7 @@ The settings below are read at start, like the switch.
 | [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
 | [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |
 | [`agent.render_keep_min`]{#policy-agent-render-keep-min} | Minutes drawings are kept (default 30). |
-| [`agent.public_url`]{#policy-agent-public-url} | The address agents should use, when it differs from the browser's. Its host is also accepted as the server's own name. Agent requests are accepted for any IP address, a loopback name, the configured host, the machine's own name and fully qualified name, this host, and with `server.proxy_count` above 0 the host a proxy forwards; any other name is refused as `unknown_host`. Set it behind a proxy. |
+| [`agent.public_url`]{#policy-agent-public-url} | The address agents should use, when it differs from the browser's. Its host is also accepted as the server's own name. Agent requests are accepted for any IP address, a loopback name, the configured host, the machine's own name and fully qualified name, this host; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list. Any other name is refused as `unknown_host`. Set it when a proxy serves AnnZarro under a name that is not the machine's own. |
 | [`agent.reach_note`]{#policy-agent-reach-note} | One line for the text a user hands to an agent. |
 
 A proxy in front that asks for its own sign-in must let `<prefix>/mcp` and `<prefix>/api/v1/agent/` through: these authenticate

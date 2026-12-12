@@ -62,7 +62,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   running server's configuration, not the file you meant to deploy. Keep it off on a public site. If you turn it on:
   keep login on (without it only a page unlocked by the owner works, and every user of the machine can still open the
   server and see its data); serve HTTPS, because tokens and pairing codes are refused over plain HTTP from another
-  machine; set `agent.public_url` when a proxy changes the host name; let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
+  machine; set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any other name); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
   through any sign-in wall in front; and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
   the server to wherever the agent runs; `agent.values` is off by default).
 - **Remote stores.** Either `remote_stores: deny`, or a `remote_allowlist` of the exact

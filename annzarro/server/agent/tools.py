@@ -66,14 +66,23 @@ def _log_refused(ctx, name):
                     detail={"dataset": name[:100]}, outcome="refused")
 
 
+def _spend(ctx, cost=1):
+    """Count this call for the whole server before anything of it is resolved. A call that cannot be counted is refused."""
+    try:
+        allowed = limits.take(ctx.config, ctx.grant["id"], cost)
+    except limits.Unavailable:
+        allowed = False
+    if not allowed:
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+
+
 def _dataset(ctx, args, cost=1):
     """The real path of the dataset an agent names. The call is counted first, so a refused name costs as much as a served one."""
     _need_allowed(ctx)
     name = args.get("dataset")
     if not isinstance(name, str) or not name:
         raise ToolError("bad_arguments", "dataset must be one of the names whoami lists.")
-    if not limits.take(ctx.grant["id"], cost):
-        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    _spend(ctx, cost)
     real = datasets.in_grant(ctx.config, ctx.user_name, ctx.grant, name)
     if real is None:
         _log_refused(ctx, name)
@@ -174,8 +183,7 @@ def panel_schema(ctx, args):
     if ctx.grant is None:
         raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     _need_allowed(ctx)
-    if not limits.take(ctx.grant["id"]):
-        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    _spend(ctx)
     from annzarro.agent import panel_schema as schema, SchemaError
     try:
         return schema(_typed(args, "panel_type", str))
@@ -215,8 +223,7 @@ def get_view(ctx, args):
     _need_allowed(ctx)
     if not ctx.grant["see_view"]:
         raise ToolError("not_in_scope", "The user did not let this agent see their view.")
-    if not limits.take(ctx.grant["id"]):
-        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    _spend(ctx)
     found = views.get(ctx.config, ctx.user)
     if found is not None:       # one view per user, so it is shown only to a grant of the dataset it shows (review M2); else it is as if none was sent
         path = found["view"].get("dataset_path") if isinstance(found["view"], dict) else None
@@ -287,18 +294,13 @@ def call(ctx, name, args):
 
 # ---- the drawing tools (the drawing lane's ``render_tools``; M2-CONTRACT section 5) --------------------------------------------------
 
-_waiting = set()
-_waiting_lock = __import__("threading").Lock()
-
-
 def _drawing(function):
     """Wrap one of ``render_tools``' functions as a tool: the checks every tool has first (grant allowed, not paused, rate), then the
     function, whose own refusals become tool errors."""
     def tool(ctx, args):
         from . import render_tools
         _need_allowed(ctx)
-        if not limits.take(ctx.grant["id"]):
-            raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+        _spend(ctx)
         try:
             return function(render_tools, ctx, args)
         except render_tools.ToolRefusal as refusal:
@@ -332,15 +334,16 @@ def _cancel_render(module, ctx, args):
 
 def _wait_for_render(module, ctx, args):
     rid = _id_of(args)
-    with _waiting_lock:
-        if ctx.grant["id"] in _waiting:
-            raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
-        _waiting.add(ctx.grant["id"])
+    try:
+        free = limits.begin_wait(ctx.config, ctx.grant["id"])      # one wait per grant for the whole server
+    except limits.Unavailable:
+        free = False
+    if not free:
+        raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
     try:
         return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid)
     finally:
-        with _waiting_lock:
-            _waiting.discard(ctx.grant["id"])
+        limits.end_wait(ctx.config, ctx.grant["id"])
 
 
 def register_drawing():

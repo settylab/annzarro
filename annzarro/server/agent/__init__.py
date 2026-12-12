@@ -95,3 +95,7 @@ def register(app, config) -> None:
     # registered before it), so it goes to the front of the list.
     app.after_request_funcs.setdefault(None, []).insert(0, _finish)
     logger.info("Agent connections are on (instance %s).", app.extensions["annzarro_agent"].instance[:8])
+    from annzarro.server.policy import agents as agent_settings
+    if config.get("proxy_count", 0) and not agent_settings.setting(config, "agent.public_url"):
+        logger.info("Agents: behind the declared proxy, agents can connect by this machine's name or an IP address only. "
+                    "Set agent.public_url to the address agents should use.")

@@ -206,7 +206,7 @@ def start_views(config):
     problem = prepare_run_dir(config)
     if problem:
         return problem
-    from . import views
+    from . import limits, views
     mark = run_dir(config) / VIEWS_MARK
     try:
         same = under_gunicorn() and mark.read_text().strip() == str(owner_pid())
@@ -214,6 +214,7 @@ def start_views(config):
         same = False
     if not same:
         views.drop_all(config)
+        limits.clear(config)        # the counts and the decoy secret belong to one start
         mark.write_text(str(owner_pid()))
         os.chmod(mark, 0o600)
         if owner_pid() == os.getpid():
@@ -223,8 +224,9 @@ def start_views(config):
 
 def stop_views(config) -> None:
     """A clean stop: no view stays on disk."""
-    from . import views
+    from . import limits, views
     views.drop_all(config)
+    limits.clear(config)
     try:
         os.unlink(run_dir(config) / VIEWS_MARK)
     except OSError:

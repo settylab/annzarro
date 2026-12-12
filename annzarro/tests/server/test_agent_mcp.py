@@ -454,16 +454,18 @@ def test_the_seventh_call_in_a_minute_is_refused_with_retry_after_and_a_minute_l
     assert call(client, token, "panel_schema")[1] is False
 
 
-def test_stats_cost_more_and_a_refused_call_spends_nothing(world):
+def test_stats_cost_more_and_a_refused_call_spends_too(world):
     app, page, client = world
     token, gid = allowed(page)
     assert not call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})[1]
     assert not call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})[1]
     third = call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})
     assert third.status_code == 429, "two stats calls spend the minute"
-    for _ in range(3):
-        assert call(client, token, "describe_dataset", {"dataset": "b.zarr"})[0]["error"] == "not_in_scope"
-    assert call(client, token, "whoami")[1] is False, "whoami and refusals are not metered"
+    limits.reset(app.config)
+    for _ in range(limits.PER_MINUTE):
+        assert call(client, token, "describe_dataset", {"dataset": "b.zarr"})[0]["error"] == "not_in_scope", "an out-of-scope call is counted..."
+    assert call(client, token, "describe_dataset", {"dataset": "b.zarr"}).status_code == 429, "...so six of them spend the minute (3c, 2)"
+    assert call(client, token, "whoami")[1] is False, "whoami is not metered"
 
 
 def test_the_limit_is_per_agent_not_per_user(world):

@@ -20,7 +20,11 @@ HELLO_PER_MINUTE = 30
 
 
 def local_hello():
-    if not limits.take_address("local-hello:" + (request.remote_addr or ""), HELLO_PER_MINUTE):      # each call stores two nonces and rewrites the file
+    try:       # each call stores two nonces and rewrites the file
+        within = limits.take_address(current_app.config, limits.address_key("local-hello", request.remote_addr), HELLO_PER_MINUTE)
+    except limits.Unavailable:
+        return guard.refuse("unavailable", 503)
+    if not within:
         return guard.refuse("rate_limited", 429)
     outcome = owner.hello(current_app.config, app_state().instance, _json_object().get("nonce"))
     if isinstance(outcome, str):

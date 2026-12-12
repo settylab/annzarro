@@ -23,7 +23,7 @@ from . import grants, guard, limits, owner, store
 
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 PER_MINUTE = 30
-DECOY_FILE = "prove-decoy.key"
+DECOY_FILE = "prove-decoy.key"       # made once per start, removed with the rest of the run directory's state (limits.clear)
 
 
 def _decoy_key(config, gid: str) -> bytes:
@@ -49,7 +49,7 @@ def _decoy_key(config, gid: str) -> bytes:
     if not secret or len(secret) != 32:
         _PROCESS_SECRET = _PROCESS_SECRET or secrets.token_bytes(32)
         secret = _PROCESS_SECRET
-    return hmac.new(secret, ("decoy\0" + gid).encode("utf-8"), hashlib.sha256).digest()
+    return hmac.new(secret, ("annzarro prove decoy v1\0" + gid).encode("utf-8"), hashlib.sha256).digest()
 
 
 _PROCESS_SECRET = None
@@ -60,7 +60,11 @@ def proof_of(key: bytes, instance: str, grant: str, nonce: str) -> str:
 
 
 def prove():
-    if not limits.take_address("prove:" + (request.remote_addr or ""), PER_MINUTE):
+    try:
+        within = limits.take_address(current_app.config, limits.address_key("prove", request.remote_addr), PER_MINUTE)
+    except limits.Unavailable:
+        return guard.refuse("unavailable", 503)
+    if not within:
         return guard.refuse("rate_limited", 429)
     body = request.get_json(silent=True)
     body = body if isinstance(body, dict) else {}
