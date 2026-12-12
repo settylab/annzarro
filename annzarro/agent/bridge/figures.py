@@ -20,7 +20,7 @@ from typing import Callable, Optional
 from annzarro.agent.bridge import tokens
 
 PREFIX = "annzarro-render://"
-_REFERENCE = re.compile(r"^annzarro-render://([0-9a-f]{1,32})/([A-Za-z0-9][\w.:-]{0,79})\.(png|jpg|webp|svg)$")
+_REFERENCE = re.compile(r"^annzarro-render://([0-9a-f]{1,32})/([A-Za-z0-9][\w.:-]{0,127})\.(png|jpg|webp|svg)$")
 MAX_FIGURES = 40
 MAX_BYTES = 40 * 1024 * 1024
 
