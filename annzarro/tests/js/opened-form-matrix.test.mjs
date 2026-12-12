@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { openedForm, compareOpened, classOf, descriptorOf, OPENED_TYPES, CLASSES } from "../../../static/js/panels/schema/opened-form.js";
 import { diffViews } from "../../../static/js/utils/view-diff.js";
 import "../../../static/js/panels/summaries/index.js";
-import { summarizeConfig } from "../../../static/js/utils/panel-summary.js";
 import { defaultOf } from "../../../static/js/panels/schema/vocabulary.js";
 
 const canon = (v) => JSON.stringify(v === undefined ? null : v);
@@ -59,7 +58,6 @@ const differs = (type, live, incoming, env = {}) => {
 };
 let CURRENT = "";
 
-const CHOSEN_KEYS = new Set(["x", "y", "z", "color", "equalAspect"]);
 
 for (const type of OPENED_TYPES) {
   for (const key of keysOf(type)) {

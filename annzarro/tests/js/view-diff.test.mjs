@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diffViews, changeText, STATUS_WORDS } from "../../../static/js/utils/view-diff.js";
 import "../../../static/js/panels/summaries/index.js";
-import { registerPanelSummary } from "../../../static/js/utils/panel-summary.js";
 
 const umap = (c) => ({ type: "obsm", key: "X_umap", column: String(c) });
 const plot = (extra = {}) => ({ x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" },
