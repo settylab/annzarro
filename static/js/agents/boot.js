@@ -13,34 +13,43 @@ import { createAgentApi } from './api.js';
 import { mountAgentsButton } from './button.js';
 import { createController } from './controller.js';
 import { createOwnerStore, ownerKeyFromFragment, withoutOwnerKey } from './owner.js';
+import { isLoopbackHost } from './connect-prompt.js';
+import { appRoot } from '../utils/app-url.js';
 import { registerDrawLane } from './draw-boot.js';
+import { SessionManager } from '../session-manager.js';
 
 /** The stage document (the drawing lane's hidden frame) never runs this interface: it would poll, start a second stage and upload the stage's view. */
 const inStage = (doc) => !!doc.querySelector('meta[name="annzarro-stage"]');
 
-async function startAgents({ doc = document, loc = globalThis.location, storage = globalThis.localStorage, fetchImpl } = {}) {
+/** Under a mount path other instances may share this origin and its local storage: the token then lives in this tab's own storage (L18). */
+const defaultStorage = (root) => (root ? globalThis.sessionStorage : globalThis.localStorage);
+
+async function startAgents({ doc = document, loc = globalThis.location, storage = defaultStorage(appRoot(doc)), fetchImpl } = {}) {
     if (inStage(doc)) return null;
     const anchor = doc.getElementById('btn-open-link');
     if (!anchor) return null;
     // the unlock key leaves the address at once, before anything is awaited: it must not stay for the 5 minutes of its life in an address
     // the app copies into every history entry, whatever `hello` answers; it is kept in this variable for the exchange
-    const key = ownerKeyFromFragment(loc.hash);
-    if (key) {
-        const clean = withoutOwnerKey(loc.href);
-        // an own navigation: the view history takes any other address change for a link the user opened, and would reload the page
-        if (clean) ownNavigation(() => loc.replace(clean));
-    }
+    let key = ownerKeyFromFragment(loc.hash);
+    const clean = withoutOwnerKey(loc.href);       // whenever the address holds an `owner`, well formed or not (L26)
+    // an own navigation: the view history takes any other address change for a link the user opened, and would reload the page
+    if (clean) ownNavigation(() => loc.replace(clean));
+    // a key in an address that is plain HTTP beyond loopback is never sent: the connection is open to everyone on the way (L2)
+    if (key && loc.protocol === 'http:' && !isLoopbackHost(loc.hostname)) key = null;
     let store = null;
     const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), url: appUrl });
     let hello;
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;
-    store = createOwnerStore(storage, hello.instance);
+    store = createOwnerStore(storage, hello.instance, appRoot(doc));
     registerDrawLane();   // the drawing lane's hooks, before the controller first draws the panel
 
     const button = mountAgentsButton(anchor);
     const controller = createController({
         api, button, ownerStore: store, instance: hello.instance, location: loc,
+        readView: () => SessionManager.captureView(),
+        ready: () => SessionManager.isReady(),
+        cardShowing: () => !!doc.querySelector('#open-link-modal.show'),     // the card that asks "open this?" (a link, a set): its view is not the user's yet
         openDatasets: () => { const d = DatasetState.get(); return d && d.path && d.status === 'open' ? [{ path: d.path, label: d.label || d.path }] : []; },
     });
 

@@ -3,24 +3,32 @@
  * the one tick that widens it. The dataset open now is ticked; the view is not. The agent's name is agent text (framed); the datasets offered are the
  * ones the user has open, never a list an agent supplied.
  */
-import { h, button } from './dom.js';
+import { h, button, clock } from './dom.js';
 import { agentName } from './frame.js';
 import { openDialog } from './modal.js';
+import { ALLOW_ONLY_AFTER, fromWords, howWords, sameNameAs, otherWords } from './allow-facts.js';
 
 /**
  * @param {{grant: object, datasets: {path: string, label: string}[], policy: object}} p
  * @returns {Promise<{datasets: string[], seeView: boolean} | null>} null when the user closes it
  */
-export function askAllow({ grant, datasets, policy }) {
+export function askAllow({ grant, datasets, policy, grants = [], now = new Date() }) {
     return new Promise((resolve) => {
         let answer = null;
+        const other = sameNameAs(grant, grants);
         const boxes = datasets.map((d, i) => {
             const input = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-allow-ds-${i}`, checked: true }, data: { path: d.path } });
             return { input, row: h('div', { class: 'form-check' }, input, h('label', { class: 'form-check-label', text: d.label, attrs: { for: `agents-allow-ds-${i}` } })) };
         });
         const seeView = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: 'agents-allow-view' } });
         const body = [
-            h('p', {}, agentName(grant.name), ' asked to connect to this AnnZarro.'),
+            h('p', {}, agentName(grant.name), ' wants to connect.'),
+            h('dl', { class: 'agents-came small mb-2' },
+                h('dt', { text: 'From' }), h('dd', { class: 'mb-0', text: fromWords(grant.last_address) || 'an address the server did not record' }),
+                ...(howWords(grant, now) ? [h('dt', { text: 'How' }), h('dd', { class: 'mb-0', text: howWords(grant, now) })] : []),
+                h('dt', { text: 'When' }), h('dd', { class: 'mb-0', text: clock(grant.created, now) || 'now' })),
+            ...(other ? [h('p', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other, now)}. This is another one.`)] : []),
+            h('p', { class: 'small fw-semibold', text: ALLOW_ONLY_AFTER }),
             h('p', { class: 'mb-1', text: 'If you allow it, it can:' }),
             h('ul', { class: 'small' },
                 h('li', { text: 'read the structure of the datasets you tick below: names, kinds, level counts and ranges, never the values' }),

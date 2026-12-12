@@ -7,12 +7,12 @@
  * Order, strongest first: paused, waiting (an agent to allow, a drawing to consent to), drawing (the ring), connected (a grant used in
  * the last 5 minutes), allowed but none active, none connected. M2 has no proposals and no level above Ask, so "Acting" does not occur.
  */
-import { oneLine } from './connect-prompt.js';
+import { quoted } from './dom.js';
 
 const ACTIVE_MS = 5 * 60 * 1000;
 
 /** The agent's name as it may stand in a label: agent-chosen text, so one short plain line. */
-const agentLabel = (name) => oneLine(name || 'An agent', 40);
+const agentLabel = (name) => quoted(name || 'An agent');
 
 const live = (grant) => grant && (grant.status === 'allowed' || grant.status === 'pending');
 

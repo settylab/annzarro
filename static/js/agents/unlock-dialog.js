@@ -10,6 +10,8 @@ const UNLOCK_WORDS = Object.freeze({
     title: 'Agents are locked on this page.',
     why: 'AnnZarro has no sign-in here, so it needs to know that you are the person who started it.',
     how: 'On the computer where AnnZarro runs, as the same user, run “annzarro agent unlock” and paste the key here.',
+    // the command prints the port; this page cannot know the server's own (a tunnel's near end is another)
+    tunnel: 'Through an SSH tunnel: the tunnel must end at 127.0.0.1 on the port that command prints; after a restart of AnnZarro, make the tunnel again first.',
 });
 
 /** What to tell the user about a refused key. */
@@ -27,7 +29,7 @@ export function openUnlockDialog(unlock, note = null) {
     const field = h('input', { class: 'form-control', attrs: { type: 'text', id: 'agents-unlock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Unlock key' } });
     const dialog = openDialog({
         title: UNLOCK_WORDS.title,
-        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: UNLOCK_WORDS.why }), h('p', { class: 'small', text: UNLOCK_WORDS.how }), field],
+        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: UNLOCK_WORDS.why }), h('p', { class: 'small', text: UNLOCK_WORDS.how }), h('p', { class: 'small', text: UNLOCK_WORDS.tunnel }), field],
         footer: [],
     });
     const go = async () => {

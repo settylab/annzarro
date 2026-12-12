@@ -9,6 +9,8 @@ when server-core lands; the mock's answers are the contract, not a guess about t
 import json
 import re
 
+from annzarro.server.agent import page_routes
+
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OWNER_KEY = "0123456789abcdef0123456789abcdef"
 OWNER_TOKEN = "azown_" + "t" * 40
@@ -33,7 +35,8 @@ class AgentMock:
         self.activity = []
         self.older_activity = []      # served by `activity?before=` (paging back through the log)
         self.last_query = ""
-        self.pairing = None
+        self.pairing = None           # {code, expires}: what `POST pairing` returned; `state` carries only {live, expires} (the code is shown once)
+        self.views = []               # the bodies the validator took
         self.paused = False
         self.version = 1
         self.wrong_keys = 0
@@ -48,7 +51,7 @@ class AgentMock:
 
     def state(self):
         return {"policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
-                "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": self.pairing, "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
+                "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
                 "activity_tail": self.activity, "paused": self.paused}
 
     def count(self, method, tail):
@@ -149,5 +152,10 @@ class AgentMock:
             page = older[:2]
             return 200, {"records": page, "before": page[-1]["id"] if older[2:] else None}, {}
         if path == "view":
-            return 200, {"ok": True}, {}
+            # a body is taken only through the server's own validator (M2-CONTRACT 3h item 2): a hand-written 200 is what kept M11 green
+            upload = page_routes.view_upload(body)
+            if upload is None:
+                return 400, {"error": "bad_view"}, {}
+            self.views.append(upload)
+            return 200, {"kept": True}, {}
         return 404, {"error": "not_found"}, {}

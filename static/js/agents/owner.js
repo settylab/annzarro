@@ -16,8 +16,9 @@ const PREFIX = 'annzarro-agent-owner:';
 
 /** The unlock key in a fragment (`#owner=KEY&…`), or null when absent or not shaped like a key. */
 export function ownerKeyFromFragment(hash) {
-    const key = new URLSearchParams(String(hash || '').replace(/^#/, '')).get('owner');
-    return key && KEY_SHAPE.test(key) ? key : null;
+    // the first value shaped like a key: `#owner=bad&owner=<key>` is read as the key (L26), and the address is cleaned of every `owner`
+    const key = new URLSearchParams(String(hash || '').replace(/^#/, '')).getAll('owner').find((value) => KEY_SHAPE.test(value));
+    return key || null;
 }
 
 /** What the user pasted into the unlock field: the key itself, or the whole address with `#owner=`; null when neither fits. */
@@ -39,13 +40,17 @@ export function withoutOwnerKey(href) {
 }
 
 /**
- * The owner token of one instance, in the page's storage (a map when the storage refuses, so the page still works until it closes).
+ * The owner token of one instance (under `root`, the mount path, when there is one), in the page's storage (a map when the storage refuses, so the page still works until it closes).
  * @param {Storage|null} storage
  * @param {string} instance - 32 hex characters
  */
-export function createOwnerStore(storage, instance) {
+export function createOwnerStore(storage, instance, root = '') {
     if (!INSTANCE_SHAPE.test(String(instance))) throw new Error('owner store: the instance id has an unexpected form');
-    const name = PREFIX + instance;
+    // Under a root path other AnnZarro instances may share this origin, so page storage: the key names the root, and what is dropped at
+    // an unlock is only what this root's earlier runs kept (M2-CONTRACT 3h L18). At the root the key is as it always was.
+    const scope = root ? `${PREFIX}${root}:` : PREFIX;
+    const name = scope + instance;
+    const ownRun = (key) => key.startsWith(scope) && INSTANCE_SHAPE.test(key.slice(scope.length));
     let memory = null;
     return {
         get() {
@@ -66,7 +71,7 @@ export function createOwnerStore(storage, instance) {
             try {
                 if (!storage) return;
                 const stale = [];
-                for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k && k.startsWith(PREFIX) && k !== name) stale.push(k); }
+                for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k && ownRun(k) && k !== name) stale.push(k); }
                 for (const k of stale) storage.removeItem(k);
             } catch { /* storage refused */ }
         },

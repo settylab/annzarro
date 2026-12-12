@@ -6,7 +6,7 @@
  * browser would load by itself. "Add to view" puts the plot in Current panels closed, as an `add`, under a fresh id; the view is not
  * otherwise touched.
  */
-import { h, button, clock } from './dom.js';
+import { h, button, clock, quoted } from './dom.js';
 import { agentText, agentName } from './frame.js';
 import { oneLine } from './connect-prompt.js';
 import { copyText } from '../utils/clipboard.js';
@@ -42,7 +42,7 @@ function plotRow(api, drawn, panel, note) {
         } catch { note('That plot could not be added.'); }
     };
     return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-center mb-1' }, thumb(api, panel.urls[first], panel.title || panel.id),
-        h('div', { class: 'small flex-grow-1' }, kindLabel(panel.type), panel.title ? ` “${oneLine(panel.title, 60)}”` : ''),
+        h('div', { class: 'small flex-grow-1' }, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''),
         h('div', { class: 'd-flex gap-1 flex-wrap' }, button('Download', save), button('Copy Python', copy), button('Add to view', add)));
 }
 

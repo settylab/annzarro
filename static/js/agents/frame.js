@@ -2,7 +2,7 @@
  * Text an agent wrote (a name, a description, a reason) is shown only as text, in a framed block labelled with the agent's name, in a
  * style no AnnZarro message uses, with no links and no markup (amendment 1, "The button and the panel").
  */
-import { h } from './dom.js';
+import { h, framed } from './dom.js';
 import { oneLine, cleanBlock } from './connect-prompt.js';
 
 /**
@@ -33,8 +33,7 @@ export function agentRequest(agentName, { why = '', lines = [], label } = {}) {
         lines.length ? h('ul', { class: 'agents-frame-list small mb-0' }, ...lines.map((line) => h('li', { text: oneLine(line, 160) }))) : null);
 }
 
-/** An agent's name as a frame of its own (the name is agent text too). */
+/** An agent's name as a frame of its own (the name is agent text too): the one framing helper of dom.js. */
 export function agentName(name) {
-    const clean = oneLine(name || 'An agent', 40);
-    return h('span', { class: 'agents-frame agents-frame-inline', attrs: { 'aria-label': `Agent name: ${clean}` } }, h('span', { class: 'agents-frame-tag', text: 'agent' }), h('span', { class: 'agents-frame-text', text: clean }));
+    return framed(name || 'An agent', 40);
 }

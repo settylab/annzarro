@@ -140,6 +140,21 @@ function serverSchemeOf(facts) {
 
 const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serverPort && String(facts.browserPort) !== String(facts.serverPort)));
 
+/** Mirrors `annzarro/agent/bridge/mcp_stdio.py PROVE_ON_LOOPBACK` (Q8): false while a code cannot be sent to plain loopback. */
+export const PROVE_ON_LOOPBACK = false;
+
+/** The text of a plain-loopback case while no code goes there: what works instead, as amendment 4 words it (M14). */
+function loopbackNoCode(which, facts, name, machine, closing) {
+    const intro = `Connect to my AnnZarro to help me with “${name}”.`;
+    const here = machine || 'the computer where AnnZarro runs';
+    const body = {
+        loopback_here: ['An agent on this computer cannot use the tunnel yet. Run the agent on the machine where AnnZarro runs (`annzarro agent connect --local`), or reach AnnZarro over HTTPS.'],
+        loopback_server_other_user: ['An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS.'],
+        loopback_elsewhere: [`An agent on another computer cannot connect over this address yet: AnnZarro runs on ${here}. Run the agent there (\`annzarro agent connect --local\`), or reach AnnZarro over HTTPS.`],
+    }[which];
+    return [intro, '', ...body, '', ...closing.slice(1)].join('\n');
+}
+
 /**
  * @param {object} p
  * @param {object} p.facts - desktop, loopbackBrowser, plainHttpBeyondLoopback, browserAddress (origin + prefix), browserHostname,
@@ -148,17 +163,18 @@ const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serv
  * @param {string} p.dataset - the open dataset's name (data: cleaned here)
  * @param {string} [p.code] - the pairing code; not needed where the case makes none
  * @param {string} p.docsUrl
+ * @param {boolean} [p.proveOnLoopback] - the bridge's rule (Q8): false makes no code for the plain-loopback cases (default: `PROVE_ON_LOOPBACK`)
  * @returns {{kind: 'prompt', text: string, case: string, needsCode: boolean} | {kind: 'refused', text: string, case: string, needsCode: false}
  *   | {kind: 'needs_answer', case: string, needsCode: false}}
  */
-export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
+export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, proveOnLoopback = PROVE_ON_LOOPBACK }) {
     const which = caseOf(facts, answers);
     if (which === 'needs_answer') return { kind: 'needs_answer', case: which, needsCode: false };
     if (which === 'host_unknown') return { kind: 'refused', case: which, needsCode: false, text: HOST_UNKNOWN_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
     if (which === 'plain_http') return { kind: 'refused', case: which, needsCode: false, text: PLAIN_HTTP_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
 
     const name = oneLine(dataset || 'my data', 100);
-    const intro = `Connect to my AnnZarro to help me with ${name}.`;
+    const intro = `Connect to my AnnZarro to help me with “${name}”.`;
     const machine = facts.machine && MACHINE_SHAPE.test(facts.machine) ? facts.machine : null;
     const note = facts.reachNote ? oneLine(facts.reachNote, 300) : '';
     const closing = [
@@ -174,6 +190,12 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
             'I will then allow you in AnnZarro.',
             ...closing,
         ].join('\n') };
+    }
+
+    // While the bridge proves no server on plain loopback (Q8 (b)), these three cases make no code and print no command it would refuse
+    // (M2-CONTRACT 3h item 8, M14). The flag is the bridge's `mcp_stdio.PROVE_ON_LOOPBACK`; when it becomes true the code cases return.
+    if (!proveOnLoopback && (which === 'loopback_here' || which === 'loopback_server_other_user' || which === 'loopback_elsewhere')) {
+        return { kind: 'prompt', case: which, needsCode: false, text: loopbackNoCode(which, facts, name, machine, closing) };
     }
 
     const codeText = checked(code, CODE_SHAPE, 'the pairing code');

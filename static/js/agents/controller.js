@@ -34,7 +34,13 @@ export function createController(env) {
     let mode = 'init';
     let stopStage = null;
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
-    const uploader = createViewUploader({ send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked' });
+    const uploader = createViewUploader({
+        send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked',
+        // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)
+        readView: async () => (env.readView ? env.readView() : null),
+        readDataset: () => { const d = env.openDatasets()[0]; return d && (!env.ready || env.ready()) ? d.path : null; },
+        cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
+    });
 
     let panelOpen = false;
     const poller = createPoller({
@@ -62,7 +68,7 @@ export function createController(env) {
         api, instance: () => instance, dataset: () => { const d = env.openDatasets()[0]; return d ? d.label : ''; },
         act,
         askAllowFor: async (grant) => {
-            const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {} });
+            const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
             if (answer) await act(grant, (a) => a.allow(grant.id, answer));
         },
         draw: (render, always) => act(null, (a) => a.consent(render.id, { always })),

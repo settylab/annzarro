@@ -1,5 +1,5 @@
 /** The Activity section (amendment 1 item 4): the user's own records, newest first, filtered by agent, "Show all" pages back. Record text is shown as text. */
-import { h, button, clock, repaint } from './dom.js';
+import { h, button, clock, repaint, framed } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 
 /**
@@ -72,7 +72,7 @@ export function createActivitySection(env) {
         const rows = records();
         repaint(el, () => [
             h('div', { class: 'd-flex align-items-center gap-2' }, h('h3', { class: 'agents-heading mb-0', text: 'Activity' }), names.length > 1 ? select : null),
-            rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', { text: `${clock(r.at)} ${oneLine(r.agent, 40)} ${oneLine(r.text, 200)}` }))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
+            rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', {}, `${clock(r.at)} `, framed(r.agent), ` ${oneLine(r.text, 200)}`))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
             exhausted ? null : button('Show all', more, { kind: 'link', focusKey: 'activity-more' }),
             failed ? h('div', { class: 'small text-danger', text: 'Could not load more.', attrs: { role: 'alert' } }) : null].filter(Boolean));
     }
