@@ -52,6 +52,11 @@ that carries the unlock key.
 M2-CONTRACT 3f (sixth design pass) adds no route and no field: internal names only, the constant `CHECK_ROOM`
 (`draw-plan.js`: the tile area of a 1440 by 900 window, measured and held by a browser test) and, if the drawing lane
 needs it, one exported pure function in `utils/layout-tree.js` for a row's default height.
+The seventh design pass (M2-CONTRACT 3g, view-diff section 12) adds no route, no field and no word to the card:
+internal names only, the constant `PLOT_TILE_MIN` (`draw-plan.js`: the least height of a plot tile, measured and
+held by a browser test), the functions `completeAxis` (`dataset-fill.js`) and `settleSource` (the Gene Set's and
+the plots' choice of a table, made pure), and the card input `before.sourceOrder`. One sentence a user reads
+changes: what `check` says of its image sizes now ends "a row too short for its open controls grows".
 **Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
 **If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
 
