@@ -42,3 +42,20 @@ with a non-standard home). The design names no such variable. It does not widen 
 files keep mode 0600 and the same checks.
 **Meanwhile:** kept, undocumented in user docs, listed in VALIDATION.md. **If answered otherwise:** removed; the
 tests then use a temporary `HOME`.
+
+## Q5 (2026-12-12, from design-0100-filter-intent.md section 6) Links and sets keep the user's dormant parts?
+
+Should opening any link or set keep the user's dormant filter parts, as proposals will (rule R3)? Today
+`intentAfterView` replaces them (F3). Changing it changes 0.9.2 behaviour on `main`, which is the laptop's to decide.
+**Meanwhile:** unchanged; the card says "replaced by this view's filter". **Recommended (design agent):** yes, by having
+`intentAfterView` take the dataset and merge as `intentAfterProposal` does.
+
+## Q6 (2026-12-12, same source) Apply a view's subset as a carried spec?
+
+Should a view's subset be applied as a carried spec (pruned, with the loss sentences) rather than all or nothing (F3)?
+**Meanwhile:** unchanged for links and sets; `check` warns; proposals use the carry path (R4). **Recommended:** yes.
+
+## Q7 (2026-12-12, same source) A dormant balance column
+
+Not designed in 0.10.0 (F4). If `main` adds one, `intentAfterProposal` follows through the shared helpers.
+**Meanwhile:** nothing to do.
