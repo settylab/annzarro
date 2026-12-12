@@ -9,6 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Fixed
+- **Changing a filter on a dataset that lacks some of its values no longer drops them.** They stay in the filter, shown greyed in the subset dialog under **Not in this dataset** (a condition on a column the dataset lacks is listed the same way), and apply again on a dataset that has them. Only **Forget** (the × beside a kept value) or **Show a subset of the cells** switched off, which means every cell, removes them.
 - **Add condition, then Apply, no longer does nothing.** A new condition has nothing chosen yet; the dialog now says what is missing ("Choose at least one value for donor", in grey, not red) and keeps **Apply** off until the condition is complete.
 - **A range with one bound typed no longer reads the empty box as 0.** "between" with only a low or only a high number asked for the cells from 0 to that number; it now waits for the second number.
 - **Undo takes the cell filter off again.** After you filtered the cells for the first time, **Undo** said "Undone: change the cells shown" but kept the filter. It now shows every cell again, and **Redo** brings the filter back.

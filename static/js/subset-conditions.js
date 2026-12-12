@@ -5,16 +5,18 @@
  * The editor owns the list of conditions (`{col, op, values|value}`, the same objects the spec holds); the dialog reads them with `get()`,
  * and hears of each change the user makes through `onChange`. Programmatic changes (`set`, `reset`) do not call it: the caller knows.
  */
-import { DataManager } from './data-manager.js';
+import { fillCategories } from './subset-levels.js';
+import { makeDom } from './panels/gene-set-utilities/dom.js';
+import { placeDormant, standingDormant, valuesBlock, wholeBlock } from './ui/subset-dormant.js';
 import { SUBSET_OPS, opsFor, MAX_NEEDLE, describeCondition } from './utils/subset.js';
 import { escapeHtml } from './utils/session-permissions.js';
-import { VALUE_LIST_MAX } from './utils/categories.js';
 
 /** The controls of a row the focus is kept on across a redraw, by class. */
 const FOCUS_CLASSES = ['subset-col', 'subset-op', 'subset-value', 'subset-string', 'subset-num', 'subset-lo', 'subset-hi', 'subset-remove'];
 /** The boxes a value is typed in: Enter there applies the dialog. */
 const ENTER_BOXES = 'input.subset-value, input.subset-string, input.subset-num, input.subset-lo, input.subset-hi';
 
+const D = makeDom(document);
 const kindOf = (op) => (SUBSET_OPS.find(o => o.op === op) || SUBSET_OPS[0]).kind;
 
 /** The empty value a condition of this kind starts with. */
@@ -43,11 +45,13 @@ function setOp(cond, op, keepValue) {
  * @param {() => Array<{name: string, type: string, nCategories: number|null}>} o.columns - the obs columns of the open dataset
  * @param {() => void} o.onChange - the user changed the filter (a row added, removed or edited)
  * @param {(event: KeyboardEvent) => void} o.onEnter - Enter in a value box
+ * @param {() => void} o.onForget - a remembered value or condition was forgotten (ui/subset-dormant.js)
  * @param {() => HTMLElement|null} o.addButton - where the focus goes when the row it was on is gone
  */
-export function createConditionEditor({ box, columns, onChange, onEnter, addButton }) {
+export function createConditionEditor({ box, columns, onChange, onEnter, addButton, onForget }) {
     let list = [];
     let opened = '[]';
+    let whole = [];         // the kept conditions on a column this dataset lacks (ui/subset-dormant.js)
 
     const typeOf = (name) => { const c = columns().find(x => x.name === name); return c ? c.type : ''; };
 
@@ -69,8 +73,11 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         const a = document.activeElement;
         const row = a && box.contains(a) ? a.closest('.subset-condition') : null;
         if (!row) return null;
-        return { row: [...box.children].indexOf(row), cls: FOCUS_CLASSES.find(c => a.classList.contains(c)) || null };
+        return { row: rowsOf().indexOf(row), cls: FOCUS_CLASSES.find(c => a.classList.contains(c)) || null };
     }
+
+    /** The condition rows (the "Not in this dataset" blocks between them are not rows). */
+    const rowsOf = () => [...box.querySelectorAll(':scope > .subset-condition')];
 
     function restore(was, rows) {
         if (!was || !was.cls) return;
@@ -83,8 +90,15 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     function render({ focus } = {}) {
         const was = focus || focused();
         box.innerHTML = '';
-        list.forEach((cond, i) => box.appendChild(row(cond, i)));
-        restore(was, [...box.children]);
+        const forgot = () => { render(); onForget(); };
+        list.forEach((cond, i) => {
+            box.appendChild(row(cond, i));
+            const kept = valuesBlock(D.el, cond, forgot);
+            if (kept) box.appendChild(kept);
+        });
+        const lacking = wholeBlock(D.el, whole, forgot);
+        if (lacking) box.appendChild(lacking);
+        restore(was, rowsOf());
     }
 
     function changed() { render(); onChange(); }
@@ -130,12 +144,13 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
             const col = e.target.value;
             if (col === cond.col) return;
             cond.col = col;
+            delete cond.dormant;
             // the values of the other column mean nothing here; the operator stays when it fits
             const ops = opsFor(typeOf(col));
             setOp(cond, ops.some(o => o.op === cond.op) ? cond.op : (ops[0] || SUBSET_OPS[0]).op, false);
             changed();
         });
-        el.querySelector('.subset-op').addEventListener('change', (e) => { setOp(cond, e.target.value, true); changed(); });
+        el.querySelector('.subset-op').addEventListener('change', (e) => { delete cond.dormant; setOp(cond, e.target.value, true); changed(); });
         el.querySelector('.subset-remove').addEventListener('click', () => remove(i));
         const str = el.querySelector('.subset-string');
         if (str) str.addEventListener('input', () => { cond.value = str.value; onChange(); });
@@ -145,7 +160,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
                 cond.values = text.value.split(',').map(v => v.trim()).filter(Boolean);
                 onChange();
             });
-            fillCategories(cond.col, el.querySelector('datalist'));
+            fillCategories(columns(), cond.col, el.querySelector('datalist'));
         }
         const num = el.querySelector('.subset-num');
         if (num) num.addEventListener('input', () => { cond.value = num.value; onChange(); });
@@ -166,26 +181,6 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         onChange();
     }
 
-    /** Offer a categorical column's categories as suggestions. */
-    async function fillCategories(col, datalist) {
-        if (!datalist || !col) return;
-        // The suggestions are the column's whole category list: not for a column with more than VALUE_LIST_MAX (a barcode column),
-        // where that list is the size of the dataset.
-        const column = columns().find(c => c.name === col);
-        if (column && column.nCategories !== null && column.nCategories > VALUE_LIST_MAX) {
-            datalist.innerHTML = '';
-            return;
-        }
-        try {
-            const reply = await DataManager.loadObs({ columns: [col], rows: [0], categories: 'all' });
-            const categories = (reply && reply.categories && reply.categories[col]) || [];
-            datalist.innerHTML = categories.slice(0, 500)
-                .map(c => `<option value="${escapeHtml(String(c))}"></option>`).join('');
-        } catch {
-            // suggestions only; typing values still works
-        }
-    }
-
     box.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.isComposing && e.target.matches && e.target.matches(ENTER_BOXES)) onEnter(e);
     });
@@ -196,22 +191,27 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         /** Replace the conditions (a copy); the caller says what changed. */
         set(conditions) { list = conditions.map(c => ({ ...c })); render({ focus: null }); },
         /** Remember the conditions as they are: Reset goes back to them. */
-        markOpened() { opened = JSON.stringify(list); },
-        isChanged: () => JSON.stringify(list) !== opened,
-        reset() { list = JSON.parse(opened); render({ focus: null }); onChange(); },
+        markOpened() { opened = JSON.stringify({ list, whole }); },
+        isChanged: () => JSON.stringify({ list, whole }) !== opened,
+        reset() { ({ list, whole } = JSON.parse(opened)); render({ focus: null }); onChange(); },
+        /** Remove every row; the conditions listed whole under "Not in this dataset" stay (Forget is their way out). */
         clear() { list = []; render({ focus: null }); onChange(); },
+        /** Put the dormant parts (`dormantOf`) in: values go under the row of their column and operator, the rest is listed whole. */
+        setDormant(dormant) { whole = placeDormant(list, dormant); render({ focus: null }); },
+        /** The dormant parts standing now, as conditions. */
+        dormant: () => standingDormant(list, whole),
         /** A new row, the focus on its column. */
         add() {
             list.push(newCondition());
             render({ focus: null });
-            const rows = box.children;
+            const rows = rowsOf();
             const col = rows[rows.length - 1].querySelector('.subset-col');
             if (col) col.focus();
             onChange();
         },
         /** The focus on the first control of row `i` (a row that cannot be applied yet). */
         focusRow(i) {
-            const r = box.children[i];
+            const r = rowsOf()[i];
             const control = r && (r.querySelector(ENTER_BOXES) || r.querySelector('.subset-op') || r.querySelector('.subset-col'));
             if (control) control.focus();
         },

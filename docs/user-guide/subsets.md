@@ -166,6 +166,9 @@ values that are missing, and **Filter not kept** says that no cell passes what r
 dataset opens without the filter. A balance column that the dataset lacks, or that has too many
 categories, is left out the same way and sampling is uniform. Nothing is lost on the way: what
 you chose stays in this tab, so going back to the first dataset brings the whole filter back.
+Changing the filter on a dataset that lacks some of it keeps the rest too: the subset dialog lists the values and
+conditions this dataset lacks, ticked and greyed, under **Not in this dataset**, and they stay in your filter for the datasets that
+have them. Only **Forget** (the × beside one), or switching the subset off (every cell), removes them.
 Browser Back, share links and panel sets apply the subset they recorded when opened, and never carry a filter or ask a question
 themselves. What a share link or panel set applies (a filter, a balance) then carries on to the next switch you make, as if you had
 applied it by hand; one that shows every cell leaves what you had kept alone. If the check
