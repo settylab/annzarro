@@ -52,6 +52,7 @@ export function createViewUploader({ send, readDormant, readView = defaultReadVi
     let last = null;
     let heldAnswer = null;
     let lastAt = 0;
+    let refused = null;   // a view the server refused (409: no grant holds its dataset): not sent again until the view changes
     let busy = false;
     return {
         /**
@@ -62,11 +63,13 @@ export function createViewUploader({ send, readDormant, readView = defaultReadVi
             if (!viewSharing(state)) { last = null; lastAt = 0; heldAnswer = null; return false; }
             if (busy || isLocked()) return false;
             busy = true;
+            let sig = null;
             try {
                 const view = await readView();
                 if (!view) return false;
                 const body = viewBody(view, panelIdsOf(view), await readRecords(), await readDormant());
-                const sig = JSON.stringify(body);
+                sig = JSON.stringify(body);
+                if (sig === refused) return false;
                 // `=== false`: a server that does not say (an older one) never triggers it. One send per answer: the same answer offered again
                 // (an unchanged poll) is not read as "still none held" while the send it caused may be on its way.
                 const noneHeld = state.view_held === false && heldAnswer !== state;
@@ -77,8 +80,9 @@ export function createViewUploader({ send, readDormant, readView = defaultReadVi
                 last = sig;
                 lastAt = now();
                 return true;
-            } catch {
+            } catch (error) {
                 heldAnswer = null;
+                if (error && error.status === 409) refused = sig;
                 return false;
             } finally {
                 busy = false;

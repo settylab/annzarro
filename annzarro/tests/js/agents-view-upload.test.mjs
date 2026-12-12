@@ -188,3 +188,20 @@ test("a failed send does not hide the answer: the same answer may try again", as
     assert.equal(await u.onState(a), false);
     assert.equal(await u.onState(a), true);
 });
+
+test("a view the server refused (409: no grant holds its dataset) is not sent again until it changes, whatever the answers say", async () => {
+    let tries = 0;
+    let current = { v: 1, focus: "b" };
+    const sent = [];
+    const refuse = async (b) => { tries += 1; if (b.view.focus === "b") throw Object.assign(new Error("no_view_grant"), { status: 409 }); sent.push(b); };
+    const { u, clock } = held(sent, { send: refuse, readView: async () => current });
+    assert.equal(await u.onState(answer()), false, "refused");
+    assert.equal(tries, 1);
+    assert.equal(await u.onState(answer()), false, "a new answer still saying none is held does not send the refused view again");
+    clock.set(11 * 60 * 1000);
+    assert.equal(await u.onState(answer({ view_held: true })), false, "nor does the 10-minute resend");
+    assert.equal(tries, 1, "one request for the refused view, not one per poll");
+    current = { v: 1, focus: "a" };
+    assert.equal(await u.onState(answer()), true, "a changed view is sent");
+    assert.equal(sent.length, 1);
+});
