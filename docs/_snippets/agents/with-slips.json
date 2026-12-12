@@ -1,0 +1,67 @@
+{
+  "name": "Cell types on the UMAP (with three slips)",
+  "description": "The UMAP coloured by cell type (left) and the number of cells of each type (right).",
+  "view": {
+    "v": 1,
+    "constants": {},
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "horizontal",
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-plot-a"
+            },
+            {
+              "type": "tile",
+              "id": "cell-count-b"
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 50
+            },
+            {
+              "percentage": 50
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "cell-plot-a": {
+          "title": "UMAP by cell type",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "obs",
+            "key": "celltype",
+            "column": ""
+          },
+          "pointSise": 6
+        },
+        "cell-count-b": {
+          "title": "Cells per type",
+          "mode": "barchart",
+          "x": {
+            "source": {
+              "type": "obs",
+              "key": "cell_type"
+            }
+          }
+        }
+      }
+    }
+  }
+}
