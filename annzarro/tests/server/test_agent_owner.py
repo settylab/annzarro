@@ -616,7 +616,7 @@ def test_local_hello_is_limited_per_address_and_does_not_grow_the_handshake_file
     from annzarro.server.agent import limits
     app = make_agent_app(tmp_path, auth=False)
     client = app.test_client()
-    limits.reset()
+    limits.reset(app.config)
     codes = [client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code for _ in range(45)]
     assert codes[:30] == [200] * 30 and set(codes[30:]) == {429}, codes
     stored = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())

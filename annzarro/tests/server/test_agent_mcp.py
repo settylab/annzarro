@@ -624,7 +624,7 @@ def test_every_drawing_tool_has_the_checks_every_tool_has(world, drawing):
     for tool in DRAWING:
         assert call(client, token, tool, args[tool])[0]["error"] == "paused", tool
     page.post(f"grants/{gid}/resume")
-    limits.reset()
+    limits.reset(app.config)
     for _ in range(limits.PER_MINUTE):
         call(client, token, "get_render", {"id": "r1"})
     assert call(client, token, "get_render", {"id": "r1"}).status_code == 429
@@ -745,13 +745,13 @@ def test_out_of_scope_calls_spend_the_rate_limit_and_are_logged_once_a_minute(wo
     app, page, client = world
     token, gid = allowed(page)
     user = grants.user_key("alice" if app.config["auth_enabled"] else None)
-    limits.reset()
+    limits.reset(app.config)
     before = len(activity.of(app.config, user, limit=1000)[0])
     answers = [call(client, token, "describe_dataset", {"dataset": "b.zarr"}) for _ in range(20)]
     codes = [a[0]["error"] if isinstance(a, tuple) else a.status_code for a in answers]
     assert codes[:limits.PER_MINUTE] == ["not_in_scope"] * limits.PER_MINUTE and set(codes[limits.PER_MINUTE:]) == {429}, codes
     after = len(activity.of(app.config, user, limit=1000)[0])
     assert after - before == 1, "the same refusal is written once a minute, not once a call"
-    limits.reset()
+    limits.reset(app.config)
     call(client, token, "describe_dataset", {"dataset": "c.zarr"})
     assert len(activity.of(app.config, user, limit=1000)[0]) - after == 1, "another name is another record"
