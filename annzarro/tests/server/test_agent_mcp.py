@@ -835,6 +835,135 @@ def test_the_answer_for_a_view_of_another_dataset_is_the_one_for_no_view_at_all(
 
 # ---- re-review L-A, L-C and the nits ---------------------------------------------------------------------------------------------
 
+# ---- review L2: a refused dataset costs a call and is logged once a minute --------------------------------------------------------
+
+def test_out_of_scope_calls_spend_the_rate_limit_and_are_logged_once_a_minute(world, monkeypatch):
+    from annzarro.server.agent import activity, limits
+    app, page, client = world
+    token, gid = allowed(page)
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    limits.reset(app.config)
+    before = len(activity.of(app.config, user, limit=1000)[0])
+    answers = [call(client, token, "describe_dataset", {"dataset": "b.zarr"}) for _ in range(20)]
+    codes = [a[0]["error"] if isinstance(a, tuple) else a.status_code for a in answers]
+    assert codes[:limits.PER_MINUTE] == ["not_in_scope"] * limits.PER_MINUTE and set(codes[limits.PER_MINUTE:]) == {429}, codes
+    after = len(activity.of(app.config, user, limit=1000)[0])
+    assert after - before == 1, "the same refusal is written once a minute, not once a call"
+    limits.reset(app.config)
+    call(client, token, "describe_dataset", {"dataset": "c.zarr"})
+    assert len(activity.of(app.config, user, limit=1000)[0]) - after == 1, "another name is another record"
+
+
+def test_render_checks_the_dataset_is_the_grants_at_every_call_before_the_lane_is_asked(world, drawing):
+    app, page, client = world
+    token, gid = allowed(page, datasets=("a.zarr",))
+    payload, is_error = call(client, token, "render", {"dataset": "b.zarr"})
+    assert is_error and payload["error"] == "not_in_scope" and not [c for c in drawing.calls if c[0] == "render"]
+    assert not call(client, token, "render", {"dataset": "a.zarr"})[1]
+    assert [c[0] for c in drawing.calls].count("render") == 1
+
+
+def test_a_lane_that_offers_unwaited_render_and_a_first_status_is_used_for_both(world, drawing):
+    app, page, client = world
+    _queued(drawing)
+    seen = []
+    drawing.unwaited_render = lambda config, user, grant, rid, first=None: (seen.append(("unwaited", first)) or {**first, "next": "lane text"})
+    drawing.wait_for_render = lambda config, user, grant, rid, first=None: (seen.append(("wait", first)) or {"id": rid, "status": "drawing"})
+    token, gid = allowed(page)
+    assert call(client, token, "wait_for_render", {"id": "r1"})[0]["status"] == "drawing"
+    assert seen == [("wait", {"id": "r1", "status": "queued", "done": 0})]
+    app.config["workers"], app.config["threads"] = 1, 1
+    limits.begin_wait(app.config, "someone-else", "other-user")
+    assert call(client, token, "wait_for_render", {"id": "r1"})[0]["next"] == "lane text"
+    assert seen[-1][0] == "unwaited" and seen[-1][1]["status"] == "queued"
+
+
+# ---- the drawing lane's real module, no stand-in: render -> consent -> claim -> upload -> done -> get_render -> resources/read ---------------
+
+def test_a_drawing_goes_through_the_real_lane_from_the_tool_to_the_figure_the_agent_reads(world):
+    from annzarro.tests.server.test_agent_renders import CLAIM, document, png, uri
+    from annzarro.server.agent import render_tools
+    assert render_tools.resolve_set is tools.resolve_set, "the real module, with core's resolver"
+    app, page, client = world
+    token, gid = allowed(page)
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    made, error = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
+    assert not error and "id" in made, made
+    rid = made["id"]
+    assert made["status"] == "waiting_for_user", made
+    assert "wait_for_render or get_render" in made.get("next", "")
+    assert page.post(f"renders/{rid}/consent", {"always": False}).status_code == 200
+    claimed = page.post(f"renders/{rid}/claim", {"kind": "same"})
+    assert claimed.status_code == 200, claimed.get_json()
+    claim = claimed.get_json()["claim"]
+    data = png(64, 48, 200)
+    body = {"ok": True, "state": "ready", "images": {"png": uri(data)}, "seconds": 1.0, "browser": "Chrome/1"}
+    assert page.put(f"renders/{rid}/panels/cell-plot-a", body, headers={CLAIM: claim}).status_code == 200
+    assert page.post(f"renders/{rid}/done", {}, headers={CLAIM: claim}).status_code == 200
+    waited, error = call(client, token, "wait_for_render", {"id": rid})        # a finished request needs no waiting thread
+    assert not error and waited["status"] == "done", waited
+    got, error = call(client, token, "get_render", {"id": rid})
+    assert not error and got["status"] == "done"
+    address = f"annzarro-render://{rid}/cell-plot-a.png"
+    assert got["results"][0]["images"][0]["uri"] == address, "the answer names the figure by the address the agent reads"
+    read = rpc(client, "resources/read", {"uri": address}, token).get_json()["result"]["contents"][0]
+    assert read["mimeType"] == "image/png" and base64.b64decode(read["blob"]) == data, "the figure comes back through resources/read"
+    assert rpc(client, "resources/read", {"uri": f"annzarro-render://{rid}/nope.png"}, token).get_json()["error"]["message"] == "not_found"
+
+
+def test_a_wait_with_no_room_goes_through_the_lanes_unwaited_answer_and_a_wait_with_room_gets_the_status_already_read(world, monkeypatch):
+    from annzarro.tests.server.test_agent_renders import document
+    from annzarro.server.agent import limits, render_tools
+    app, page, client = world
+    token, gid = allowed(page)
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    made, _ = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
+    assert "id" in made, made
+    seen = []
+    monkeypatch.setattr(limits, "begin_wait", lambda *a, **k: "busy")
+    monkeypatch.setattr(render_tools, "unwaited_render", lambda config, user, grant, rid, first=None: seen.append(first) or {"id": rid, "status": first["status"], "next": render_tools.NEXT_UNWAITED})
+    answer, error = call(client, token, "wait_for_render", {"id": made["id"]})
+    assert not error and answer["next"] == render_tools.NEXT_UNWAITED and seen and seen[0]["id"] == made["id"], "core hands the lane the status it already read"
+    monkeypatch.setattr(limits, "begin_wait", lambda *a, **k: "ok")
+    monkeypatch.setattr(limits, "end_wait", lambda *a, **k: None)
+    calls = []
+    monkeypatch.setattr(render_tools, "wait_for_render", lambda config, user, grant, rid, clock=None, sleep=None, first=None: calls.append(first) or {"id": rid, "status": "queued"})
+    call(client, token, "wait_for_render", {"id": made["id"]})
+    assert calls and calls[0]["id"] == made["id"], "wait_for_render(first=) is called with the status already read"
+
+
+def test_the_render_tool_tells_the_agent_what_size_a_check_is_drawn_at(world):
+    from annzarro.server.agent import render_tools
+    app, page, client = world
+    listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
+    assert render_tools.CHECK_SIZE_NOTE in listed["render"]["description"]
+
+
+def test_a_check_goes_through_the_real_lane_and_its_images_travel_with_the_answer_as_image_content(world):
+    from annzarro.tests.server.test_agent_renders import CLAIM, document, png, uri
+    app, page, client = world
+    token, gid = allowed(page)
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    made, error = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a", "cell-plot-b"), "purpose": "check", "reason": "To check the composition."})
+    assert not error and "id" in made, made
+    rid = made["id"]
+    assert page.post(f"renders/{rid}/consent", {"always": False}).status_code == 200
+    claim = page.post(f"renders/{rid}/claim", {"kind": "same"}).get_json()["claim"]
+    drawn = {"cell-plot-a": png(64, 48, 150), "cell-plot-b": png(64, 48, 250), "layout": png(128, 48, 300)}
+    for panel, data in drawn.items():
+        body = {"ok": True, "state": "ready", "images": {"png": uri(data)}, "seconds": 1.0, "browser": "Chrome/1"}
+        assert page.put(f"renders/{rid}/panels/{panel}", body, headers={CLAIM: claim}).status_code == 200, panel
+    assert page.post(f"renders/{rid}/done", {}, headers={CLAIM: claim}).status_code == 200
+    reply = rpc(client, "tools/call", {"name": "get_render", "arguments": {"id": rid}}, token).get_json()["result"]
+    images = [c for c in reply["content"] if c["type"] == "image"]
+    assert not reply["isError"] and "_inline" not in reply["structuredContent"], "the transport's own field does not reach the agent"
+    assert sorted(base64.b64decode(c["data"]) for c in images) == sorted(drawn.values()), "each plot and the layout travel as image content, byte for byte"
+    assert all(c["mimeType"] == "image/png" for c in images) and reply["structuredContent"]["layout"]["uri"] == f"annzarro-render://{rid}/layout.png"
+    # a figure request of the same set carries references only
+    other, _ = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
+    assert "id" in other, other
+
+
 def test_a_refused_view_upload_drops_the_view_that_was_held(world):
     """L-A: the user opened a dataset no grant holds; the view of the one they left is not 'what the user sees'."""
     app, page, client = world
