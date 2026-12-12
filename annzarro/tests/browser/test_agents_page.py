@@ -507,7 +507,11 @@ def test_a_second_tab_locks_when_the_first_locks(on_server, browser):
     """The storage event, not the next poll (20 s on an unlocked page, longer than the wait)."""
     root, _ = on_server
     mock = AgentMock()
-    ctx, first = _open(browser, root, mock)
+    ctx = _context(browser, mock)
+    ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(mock.token)});")
+    first = ctx.new_page()
+    first.clock.install()                    # the first tab's poll timer never fires: only the storage event can lock it
+    first.goto(root)
     _ready(first)
     second = ctx.new_page()
     second.goto(root)
@@ -515,6 +519,27 @@ def test_a_second_tab_locks_when_the_first_locks(on_server, browser):
     second.click(".agents-panel-head button:has-text('Lock')")
     _wait_state(second, "locked")
     first.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=10000)
+    ctx.close()
+
+
+def test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all(on_server, browser):
+    """The tail is the newest 20: a record that leaves it must not leave a gap in what Show all built."""
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    rec = lambda n: {"id": f"a{n}", "at": f"2026-12-11T{n:02d}:00:00Z", "agent": "Claude Code", "grant": "g1", "text": f"record {n}"}
+    mock.activity = [rec(9), rec(8)]
+    mock.older_activity = [rec(3), rec(2), rec(1)]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.click(".agents-activity button:has-text('Show all')")
+    page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 4")
+    mock.activity = [rec(10), rec(9)]          # a new record: a8 leaves the tail
+    mock.bump()
+    page.wait_for_function("() => document.querySelector('.agents-activity-list').textContent.includes('record 10')", timeout=30000)
+    texts = page.eval_on_selector_all(".agents-activity-list li", "l => l.map(x => x.textContent)")
+    assert any("record 8" in t for t in texts), "a8 left the tail but was seen: it stays"
+    assert len(texts) == 5
     ctx.close()
 
 
