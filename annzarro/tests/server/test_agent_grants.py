@@ -194,6 +194,7 @@ def _wrong(code, n):
     return plain[:at] + other + plain[at + 1:]
 
 
+@pytest.mark.usefixtures("one_minute")
 def test_no_number_of_wrong_tries_voids_the_code(world):
     app, page = world
     code = page.post("pairing").get_json()["code"]
@@ -204,6 +205,7 @@ def test_no_number_of_wrong_tries_voids_the_code(world):
     assert _try(client, code, "198.51.100.1", base_url="https://localhost").status_code == 200, "and the user's agent still pairs"
 
 
+@pytest.mark.usefixtures("one_minute")
 def test_tries_from_elsewhere_are_limited_per_address_before_anything_is_hashed(world, monkeypatch):
     app, page = world
     client = app.test_client()
@@ -222,6 +224,7 @@ def test_tries_from_elsewhere_are_limited_per_address_before_anything_is_hashed(
     assert _try(client, code, "203.0.113.9", base_url="https://localhost").status_code == 200, "a minute later that address may"
 
 
+@pytest.mark.usefixtures("one_minute")
 def test_the_loopback_addresses_share_one_wider_count(world):
     """Every account of a shared machine has the same loopback address, so the count there is wide: 59 wrong tries, then the right one."""
     app, page = world
@@ -232,6 +235,7 @@ def test_the_loopback_addresses_share_one_wider_count(world):
     assert _try(client, code, "127.0.0.9").status_code == 200
 
 
+@pytest.mark.usefixtures("one_minute")
 def test_after_600_wrong_tries_in_a_minute_the_right_code_pairs_within_the_next(world, monkeypatch):
     app, page = world
     client = app.test_client()

@@ -9,3 +9,11 @@ def _fresh_unproven_limits():
     from annzarro.server.agent import limits
     limits.reset()
     yield
+
+
+@pytest.fixture
+def one_minute(monkeypatch):
+    """Hold the limiter's clock still: a count "a minute" is per clock minute, and a test that happened to cross one got a second window."""
+    from annzarro.server.agent import limits
+    now = limits.clock()
+    monkeypatch.setattr(limits, "clock", lambda: now)

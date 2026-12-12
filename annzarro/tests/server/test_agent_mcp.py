@@ -150,6 +150,7 @@ def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world
     assert call(client, None, "whoami", session=new_session(client)).status_code == 401, "another session is not this grant"
 
 
+@pytest.mark.usefixtures("one_minute")
 def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
