@@ -145,8 +145,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const tile = tileOf(id);
             const gd = plotOf(id);
             const placeholder = placeholderOf(tile, asks);
-            // a table has no graph: it is drawn when its table is on the page
-            const drawn = (!!(gd && gd._fullLayout) || (!gd && !!(tile && tile.querySelector('table')))) && !placeholder;
+            // a table or a grouping has no graph: it is drawn when its table, or its panel, is on the page
+            const drawn = (!!(gd && gd._fullLayout) || (!gd && !!(tile && tile.querySelector('table, .cgrp-panel')))) && !placeholder;
             const computing = placeholder && placeholder.pending ? placeholder.pending : '';
             const styling = !!(gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending()) || gd.__azRestyling > 0));
             // a large plot that still shows its open preview (every 4th point) or holds the full picture for an edit is not final

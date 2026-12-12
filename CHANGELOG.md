@@ -30,6 +30,23 @@ with the release after it. Older releases are listed on
 ### Changed
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
+## 0.9.2 (2026-12-11)
+
+### Fixed
+- **Changing a filter on a dataset that lacks some of its values no longer drops them.** They stay in the filter, shown greyed in the subset dialog under **Not in this dataset** (a condition on a column the dataset lacks is listed the same way), and apply again on a dataset that has them. Only **Forget** (the × beside a kept value) or **Show a subset of the cells** switched off, which means every cell, removes them.
+- **A level with a comma in its name can be filtered.** In the Cell subset dialog the value box split "CD4+ T cell, naive" into two values and no cell passed; levels are now ticked in a list (see Changed).
+- **Add condition, then Apply, no longer does nothing.** A new condition has nothing chosen yet; the dialog now says what is missing ("Choose at least one value for donor", in grey, not red) and keeps **Apply** off until the condition is complete.
+- **A range with one bound typed no longer reads the empty box as 0.** "between" with only a low or only a high number asked for the cells from 0 to that number; it now waits for the second number.
+- **Undo takes the cell filter off again.** After you filtered the cells for the first time, **Undo** said "Undone: change the cells shown" but kept the filter. It now shows every cell again, and **Redo** brings the filter back.
+
+### Changed
+- **Choose levels in a list, not by typing them.** For "is one of" and "is not one of" on a category column, the Cell subset dialog's filter shows a tick list under the row (a search field for more than twelve levels, **Tick all**, **Tick none**). A level whose name has a comma ("CD4+ T cell, naive") can now be filtered; before, the comma split it into two values and no cell passed. A typo can no longer be applied: a value is a level. Values the filter keeps for other datasets stay in the grey "Not in this dataset" block under the list. Columns with more than 10,000 levels keep the box.
+- **The filter of the Cell subset dialog offers the operators that fit the column.** A number column offers the number operators and "between", a category or text column the list and text operators (and the number operators when its categories are stored as numbers, such as clusters 0 to 12; categories stored as text, as scanpy's clusters usually are, get the text operators only); "is empty" and "is not empty" fit both. A condition that arrives with another operator (from a link, a table or a dataset switch) keeps it. Changing the column empties the values of the old one; changing the operator keeps them when both take the same kind of value.
+- **The filter works from the keyboard.** Changing a column or operator keeps the focus where it was, **Add condition** puts it on the new row's column, and Enter in a value box applies the dialog when **Apply** is ready.
+- **Balancing and "All".** With **All** chosen, **Sampling** is switched off and reads "Uniform (every cell is shown)" instead of showing an error; the column you had chosen comes back when you pick a number of cells again.
+- **A readable preview and footer.** A balance over many groups names the first four and counts the rest (all of them in the line's tooltip), the preview scrolls instead of running over the help, and the memory line has a row of its own above **Cancel** and **Apply**.
+- **Clear filter and Reset.** **Clear filter** removes every condition at once (from two conditions on); **Reset** brings back the filter the dialog opened with, so a removed condition can be recovered without Cancel.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
@@ -52,6 +69,7 @@ with the release after it. Older releases are listed on
 - **A tick box for the Cell-Gene Plot's reference line.** In Box, Violin and Swarm (the single-cell entries included), **Values ▾ ▸ Reference line** has a check box beside its title: unticking hides the line and keeps its value, ticking draws it again there, and dragging the slider or typing a number ticks the box. Emptying the box, ↺ or a double-click on the thumb removes the value. An older version opening a link that has the line switched off draws it, because it does not know the tick box.
 
 ### Fixed
+- **A panel set or link written by hand now opens its counts and Cell-Gene Plots.** A panel whose configuration left out its own `id` (every set an agent or a script writes, unless it adds one) opened with "The count was deleted." or "The grouping was deleted." and drew nothing; the panel now takes the id of its tile. `panel-sets check --render` also no longer reports a Cell Grouping as "not drawn yet".
 - **The agents page's story "How does composition differ?" is in the layout form the app saves** (a row for the wide plot, a row for the two below), so `panel-sets check` has nothing to say about it.
 - **Going Back right after a step to another part of a subset no longer shows the wrong dataset's cells.** A part step reads its cells while you are free to go on; if you went Back (or opened another dataset) quickly, the late part could land on the dataset you had gone to, so its plot and header showed the previous dataset's cells and subset until you reloaded. A load that is overtaken by a newer one now writes nothing.
 - **Colours and positions stay on their cells.** In 0.9.0 a Cell Plot could draw some colours, or one axis, on the wrong cells after certain sequences of edits, for example a numerical colour with a typed Min and Max, **Hide outliers** on, then **Log**, **Center at 0** or a colour scale; or **Hide NaN** on and an axis changed to a field with missing values. The hover named the right cell while the colour or the position belonged to another. Changing the colour or picking a table put it right. Now, whenever an edit changes which cells are drawn, the plot's positions, colours, hover text and cell names are written together, and a plot whose arrays do not match is drawn again instead of drawn wrong (the browser console then says "Cell Plot arrays out of step"). Edits that leave the drawn cells as they are cost what they did. If a conclusion rests on colours read in 0.9.0 after such a sequence, draw that plot again.

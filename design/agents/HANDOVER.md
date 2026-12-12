@@ -189,6 +189,39 @@ The laptop then:
 4. merges to `main`, runs CI (Tests and the full suite);
 5. tags `v0.10.0` once the operator approves.
 
+## 9a. Working principles (operator, 2026-12-11)
+
+The nexus runs Claude Code, as the laptop does. Apply the same principles:
+- **Design before building.** A Fable agent writes every design and design amendment, and the design gaps you park or
+  meet. Give it the question, the relevant files and the constraints, and have it write the result into
+  `design/agents/`. Implementers (Sonnet) build to a written design and do not redesign. If the code disagrees with the
+  design, the implementer stops and reports.
+- **Independent review.** Before a lane merges into the integration branch, a fresh agent reviews the diff for
+  correctness, security and fit with the design. Hand it the code and the design, not your conclusion. For M2's
+  security work, a separate Fable red-team pass reviews the whole channel.
+- **Refactor recurring machinery.** When the same area keeps breaking or a fix needs a special case, step back:
+  redesign or remove the machinery, with a short Fable design if the change is not obvious. Old internal contracts are
+  not sacred. User-visible contracts (share links, panel sets, the filter intent) are.
+- **Reuse before adding.** Extend the existing components (level lists, the panel-set preview, the export path, the
+  subset carry) rather than building parallel ones.
+
+## 9b. Keeping up with main: the 0.9.2 subset dialog
+
+`main` has moved to 0.9.2 (`c62f423d`; tagged `v0.9.2` once CI is green). Merge it into the integration branch, and
+respect the new interface in all agent work:
+- **The subset dialog** (`static/js/subset-dialog.js`, with the rows in `static/js/subset-conditions.js` and the tick
+  list in `static/js/ui/subset-level-ticks.js`) has:
+  - a tick list with search for "is one of" and "is not one of";
+  - operators chosen by column type (number operators on a category only when its categories are stored as numbers);
+  - Reset and Clear filter;
+  - Enter applies.
+- **The filter intent keeps what a dataset lacks** (`static/js/utils/subset-carry.js`: `dormantOf`, `mergeDormant`,
+  `intentAfterChoice` with `carry`). The dialog shows those parts greyed under "Not in this dataset", and Forget removes
+  them. An agent tool that reads or proposes a filter must use this model: never shrink the intent to what one dataset
+  applies.
+- **Undo** back to the state before the first filter now restores every cell (`static/js/app/history-apply.js`).
+- M4 guides should target these controls by their accessible names.
+
 ## 10. Practical rules
 
 - **Spelling:** British in docs, US in the UI.

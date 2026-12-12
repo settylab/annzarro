@@ -20,6 +20,12 @@ import { diffViews, layoutStep, viewMismatch, viewDiffers } from '../utils/url-h
  *   isLoadingDataset: Function, again: Function}} host - what the main.js closure holds; again(): another step came meanwhile
  */
 export function createHistoryApplier(host) {
+    /** Whether the open dataset opens on every cell (it has no more cells than the subset threshold). */
+    function _opensOnEveryCell() {
+        const reply = DataManager.getSubsetReply();
+        return !!(reply && reply.defaults && reply.n_total <= reply.defaults.threshold);
+    }
+
     /**
      * Make the view the address holds the view on screen, redrawing only what
      * differs (utils/url-history.js diffViews): another dataset or other cells
@@ -28,14 +34,21 @@ export function createHistoryApplier(host) {
      * @private
      */
     async function _applyHistoryEntry() {
-        const link = await host.parseLink();
+        let link = await host.parseLink();
         if (!link) return;      // no dataset in the address: not a view of ours
-        const target = link.view;
+        let target = link.view;
         const open = DatasetState.get().status === 'open' && !host.noDataView() && !host.isLoadingDataset();
         const current = open ? host.openPath() : null;
         const samePath = !!current && link.datasetPath === host.labelOf(current);
-        const subset = target && 'subset' in target ? target.subset : undefined;
+        let subset = target && 'subset' in target ? target.subset : undefined;
         const shown = DataManager.getSubset();
+        // An entry written before the first filter has no `subset` key: the dataset showed every cell (a small one opens on all of
+        // them). Stepping back to it must clear the filter, not read the missing key as "the same cells" and keep it.
+        if (subset === undefined && target && shown && _opensOnEveryCell()) {
+            subset = null;
+            target = { ...target, subset: null };
+            link = { ...link, view: target };
+        }
         const sameCells = subset === undefined || sameSubset(shown ? shown.subset : null, subset);
         const live = open ? SessionManager.captureView() : null;
         const diff = target && live ? diffViews(live, target, { samePath, sameSubset: sameCells })

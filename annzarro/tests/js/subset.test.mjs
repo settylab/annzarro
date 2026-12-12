@@ -14,7 +14,7 @@ const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../sta
 
 const {
   canonicalSubset, describeCondition, subsetParam, normalizeViewSubset, sameSubset, describeSubset,
-  searchBuilderToWhere, MAX_SEED
+  searchBuilderToWhere, MAX_SEED, opsFor, SUBSET_OPS
 } = await load("utils/subset.js");
 const { normalizeView } = await load("utils/deeplink.js");
 
@@ -204,4 +204,51 @@ test("the tooltip says when the filter kept is wider than the one applied", () =
   assert.match(all.title, /Your filter also names batch; it applies again on a dataset that has it\./);
   const three = describeSubset(info, null, 200, { where: [{ any: [{ col: "a", op: "empty" }, { col: "b", op: "empty" }] }, { col: "c", op: "empty" }] });
   assert.match(three.title, /also names a, b and c;/, "columns of a group count; three are joined with a comma and and");
+});
+
+// P1: an unfinished bound is missing, not 0 (the dialog read an empty box as 0: "0 <= score <= 2000")
+test("between with a missing bound throws and is marked incomplete", () => {
+  const between = (value) => () => canonicalSubset({ n: 1, where: [{ col: "score", op: "between", value }] });
+  for (const value of [["", ""], [2000, ""], ["", 2000], [null, 5], [undefined, 5], [" ", "3"], ["4"], [], undefined, "7"]) {
+    assert.throws(between(value), (e) => e.incomplete === true && /between needs two numbers/.test(e.message), JSON.stringify(value));
+  }
+  assert.throws(between(["a", 3]), (e) => !e.incomplete && /between needs two numbers/.test(e.message));
+  assert.deepEqual(canonicalSubset({ n: 1, where: [{ col: "s", op: "between", value: ["0", 0] }] }).where, [{ col: "s", op: "between", value: [0, 0] }]);
+  assert.deepEqual(canonicalSubset({ n: 1, where: [{ col: "s", op: "between", value: [3, "2.5"] }] }).where, [{ col: "s", op: "between", value: [2.5, 3] }]);
+});
+
+test("an empty value, text or number is incomplete and names the condition's index", () => {
+  for (const cond of [{ col: "c", op: "in", values: [] }, { col: "c", op: "contains", value: "" }, { col: "c", op: ">", value: "" },
+    { col: "c", op: ">", value: "  " }, { col: "c", op: "==", value: null }]) {
+    assert.throws(() => canonicalSubset({ n: 1, where: [{ col: "k", op: "empty" }, cond] }), (e) => e.incomplete === true && e.conditionIndex === 1, JSON.stringify(cond));
+  }
+  assert.throws(() => canonicalSubset({ n: 1, where: [{ col: "c", op: ">", value: "abc" }] }), (e) => !e.incomplete);
+  assert.deepEqual(canonicalSubset({ n: 1, where: [{ col: "c", op: ">", value: "0" }] }).where, [{ col: "c", op: ">", value: 0 }]);
+});
+
+// P2: the operators that fit a column
+test("opsFor: list and text operators for categories, strings and booleans, number operators for numbers", () => {
+  const names = (type) => opsFor(type).map(o => o.op);
+  for (const type of ["categorical", "bool", "object", "string-array", "nullable-boolean", "other"]) {
+    const ops = names(type);
+    assert.ok(ops.includes("in") && ops.includes("contains") && ops.includes("empty"), type);
+    assert.ok(!ops.includes(">") && !ops.includes("between"), type);
+    assert.equal(ops[0], "in");
+  }
+  for (const type of ["float64", "int32", "uint8", "float32", "nullable-integer"]) {
+    const ops = names(type);
+    assert.deepEqual(ops.filter(o => o !== "empty" && o !== "not_empty"), [">", ">=", "<", "<=", "==", "!=", "between"], type);
+    assert.ok(ops.includes("empty") && ops.includes("not_empty"), type);
+    assert.equal(ops[0], ">", type);
+    assert.ok(!ops.includes("in") && !ops.includes("contains"), type);
+  }
+  assert.deepEqual(opsFor(""), SUBSET_OPS);
+  assert.deepEqual(opsFor(undefined), SUBSET_OPS);
+});
+
+test("opsFor: a category column whose levels are all numbers takes the number operators too", () => {
+  const names = opsFor("categorical", true).map(o => o.op);
+  assert.ok(names.includes("in") && names.includes("contains") && names.includes(">") && names.includes("between") && names.includes("empty"));
+  assert.ok(!opsFor("categorical").map(o => o.op).includes(">"));
+  assert.ok(!opsFor("float64", true).map(o => o.op).includes("in"));
 });
