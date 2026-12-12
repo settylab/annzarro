@@ -1,6 +1,6 @@
 /**
- * Shared by the panel schema tests: the descriptors loaded quietly, the committed schema, the 175 documents of the docs
- * (63 panel sets, 112 views) and one walker that names every key a configuration holds and the schema does not declare.
+ * Shared by the panel schema tests: the descriptors loaded quietly, the committed schema, the 180 documents of the docs
+ * (68 panel sets incl. the 5 agents-page stories, 112 views) and one walker that names every key a configuration holds and the schema does not declare.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,7 @@ function expand(file, doc) {
     return [{ file, doc: null }];
 }
 
-/** The number of JSON files the corpus reads (the 63 sets and 112 views; a collection counts once). */
+/** The number of JSON files the corpus reads (the 68 sets and 112 views; a collection counts once). */
 export function corpusFiles() {
     return new Set(corpus().map((d) => d.file.split('#')[0])).size;
 }
