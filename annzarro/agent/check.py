@@ -564,7 +564,7 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                 if _is_number(column) and (isinstance(column, int) or math.isfinite(column)) and shape and len(shape) > 1 \
                         and not 0 <= int(column) < int(shape[1]):
                     say("error", "dimension_missing", f"The entry has {shape[1]} dimensions, counted from 0.", "column", value=column, has_value=True)
-                elif isinstance(column, str) and column:
+                elif isinstance(column, str) and column and not column.isdigit():
                     say("note", "column_name_not_checked", "A column of this entry given by name is not looked up (only a position is checked).", "column",
                         value=column, has_value=True, hint="Look at the render to see whether the page found it.")
             elif ref.get("locked") is True and ref.get("column"):

@@ -31,6 +31,7 @@ def one_set(*ids, drop_layer=True):
         "gene-signature-S1": SIGNATURE,
     }
     open_ids = [k for k in cfg if k in ids]
+    cfg = {k: v for k, v in cfg.items() if k in ids}      # a config the set does not open is checked too (tier 2): leave out what a test does not ask for
     return {"name": "check render", "view": {"v": 1, "constants": {"focusedGene": "GENE004"}, "layout": {
         "v": 1, "controlState": {}, "panelConfigs": cfg,
         "hierarchy": [{"type": "split", "direction": "horizontal", "panes": [{"percentage": 100 // len(open_ids)}] * len(open_ids),
@@ -154,4 +155,5 @@ def test_a_subset_the_page_applied_has_a_record_and_no_finding(store, tmp_path):
 def test_a_layer_the_dataset_lacks_stops_before_the_browser_when_the_check_can_see_the_layers(store, tmp_path):
     """Review M4: with the layer list in hand, `nolayer` is the tier 2 error `field_missing`, so no render starts."""
     result = check_panel_set(store, one_set("cell-plot-ready", "cell-gene-nolayer", "gene-signature-S1"), render=str(tmp_path / "x"), timeout=180)
-    assert [f["code"] for f in result.findings if f["level"] == "error"] == ["field_missing"] and result.tiers == [0, 1, 2] and not result.panels
+    # one error for each of the two statistics (Color and Size) that read the layer
+    assert [f["code"] for f in result.findings if f["level"] == "error"] == ["field_missing"] * 2 and result.tiers == [0, 1, 2] and not result.panels

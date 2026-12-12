@@ -51,6 +51,7 @@ const NORMALISERS = Object.freeze({
 });
 
 /** What the page's normaliser of a panel type objects to in a configuration; [] for a type with none. */
+// export-unused-ok: pure; held by the Node tests (headless-problems.test.mjs)
 export function problemsOf(type, config) {
     return NORMALISERS[type] ? NORMALISERS[type](config || {}) : [];
 }
