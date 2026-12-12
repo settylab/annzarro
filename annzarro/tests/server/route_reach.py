@@ -45,3 +45,9 @@ def rest_rules(app):
 def concrete(rule) -> str:
     """The rule's path with every converter given a value (``x``)."""
     return re.sub(r"<[^>]+>", "x", rule.rule)
+
+
+def guard_kind(app, rule):
+    """Which guard wraps the view of an agent rule: ``page``, ``agent``, ``open`` or ``proof``; None when it has none."""
+    from annzarro.server.agent.guard import guard_of
+    return guard_of(app.view_functions[rule.endpoint])

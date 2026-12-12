@@ -769,6 +769,13 @@ def register_routes(app: Flask) -> None:
     if app.config.get("auth_enabled", False):
         register_auth_routes(app, api_version)
     
+    # the agent interface, only when switched on (policy/agents.py); after the login wrapper above, which must not wrap it:
+    # its routes authenticate themselves (agent/guard.py)
+    from annzarro.server.policy import agents as agent_switch
+    if agent_switch.enabled(app.config):
+        from annzarro.server import agent
+        agent.register(app, app.config)
+
     logger.info(f"Registered all routes for API version {api_version}")
     
 def register_auth_routes(app: Flask, api_version: str) -> None:

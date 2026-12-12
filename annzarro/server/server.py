@@ -144,6 +144,10 @@ def run_server(
             else:
                 logger.info("Authentication is enabled for detached process")
             
+        from annzarro.server.policy import agents as agent_switch
+        if agent_switch.enabled(final_config):
+            cmd.append("--agents")
+
         # Always use --no-browser for detached process
         # The detached process will handle opening its own browser
         if "--no-browser" not in cmd:
@@ -262,6 +266,10 @@ def run_server(
                     from annzarro.server.core import normalize_url_prefix
                     prefix = normalize_url_prefix(final_config.get("url_prefix"))
                     url = f"{protocol}://127.0.0.1:{use_port}{prefix}/"
+                    if app.extensions.get("annzarro_agent") is not None and not app.config.get("auth_enabled", False):
+                        # agents on and login off: the page opens unlocked, with a one-time key in the fragment (no log sees it)
+                        from annzarro.server.agent.owner import unlock_fragment
+                        url += unlock_fragment(app.config)
                     logger.info(f"Opening browser to {url}")
                     try:
                         if not webbrowser.open(url):
