@@ -756,6 +756,23 @@ def test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick(on
     ctx.close()
 
 
+def test_the_always_tick_follows_the_render_record_not_the_page_s_own_guess(on_server, browser):
+    """The server says whether "always" is on offer (`always_offered`); with `false` the card has no tick even under a policy that would allow it."""
+    root, _ = on_server
+    mock = AgentMock(policy={"images": "on", "values": False})
+    mock.grants = [grant("g1")]
+    mock.renders = [_render(always_offered=False)]
+    ctx, page = _open(browser, root, mock)
+    _wait_state(page, "waiting")
+    _panel(page)
+    page.wait_for_selector(".agents-card[data-render=r1]")
+    assert page.query_selector("input[id=agents-always-r1]") is None
+    page.click(".agents-card button:has-text('Draw')")
+    page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
+    assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": False}
+    ctx.close()
+
+
 def test_the_rows_view_tick_is_a_scope_of_its_own(on_server, browser):
     """C9: after Allow the tick changes `see_view` alone, with no dataset or images in the body."""
     root, _ = on_server

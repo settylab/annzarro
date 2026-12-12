@@ -48,7 +48,7 @@ class AgentMock:
 
     def state(self):
         return {"policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
-                "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": self.pairing, "renders": self.renders, "drawn": self.drawn,
+                "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": self.pairing, "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
                 "activity_tail": self.activity, "paused": self.paused}
 
     def count(self, method, tail):
