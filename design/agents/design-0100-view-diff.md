@@ -333,3 +333,175 @@ In the browser the incoming view is for the open dataset, so `fill` arrives and 
 on the second drawing: round trip 2 reads the card **after** the second drawing, and its exception for such rows
 applies only to the Node cases with `fill: null`.
 
+
+## 12. Three page-side lines the browser corrected (seventh pass, 2026-12-12)
+
+Asked by the lane after its round trips (job 13977907 at `1696f0d5`). Read at the lane's `b1e05b40` and at
+`origin/main` `c635582b`, then run in a browser (job 13977920, the page at `b1e05b40`, Chromium, one probe file beside the suite; what was run is marked
+**run**, the rest **read**). Where this section and an earlier one differ, this one holds. No page behaviour of
+`main` changes in any of the three.
+
+### 12.1 A tile without a `panelConfigs` entry is a panel built from `{}` (queue A)
+
+**The lane's reading (a) is right; section 3's second row and section 1's fourth probe were wrong.** The reuse
+branch of `restoreLayout` (`panel-manager.js`: `let panel = _panels.get(id)`) exists, but neither way a view is
+opened reaches it with an open panel. Both `_openLink` and `_applyPanelSetOpen` (`main.js`) close every open panel
+and then **remove every id the incoming view names**, tile or closed entry, with or without settings
+(`incoming.forEach(id => PanelManager.removePanel(id))`), before `_applyView` runs. `restoreLayout` then finds no
+panel and builds one from `{ id }`. The same two lines are on `main` (`main.js:741`, `:1678` at `c635582b`), with
+the comment "a panel with an id the set brings is removed, so the set's panel gets that id back unchanged": this
+is 0.9.x behaviour, deliberate, and stays. The fourth pass read `restoreLayout` and not its callers.
+
+Section 3's table, corrected (rows 2 and 3 become one):
+
+| Incoming view says of panel id P | The page | Status |
+|---|---|---|
+| tile, **no** entry; P open now | removes P, builds it from `{}` (defaults, the dataset's fill, the default title) | Unchanged or Changed: `openedForm(type, capture)` against `openedForm(type, {})`, by section 4 |
+| tile, no entry; P closed now or not there | builds it from `{}` | New |
+
+- The card treats a missing entry as the entry `{}`: `hasEntry` is no longer a condition of the compare. The
+  title is compared as for any panel (the default title of the type against the live one).
+- A panel that is closed now and that the incoming view does not name stays registered, closed, with its settings
+  (`restoreLayout` deactivates, never deletes). Section 5's K8 rule already reads it so.
+- History steps (`history-apply.js`) call `restoreLayout` on captures, which always carry an entry for every
+  tile; the reuse branch is theirs (`keep`) and the placeholder path's. The card is not on that path.
+- Not a page bug, so nothing to fix. A hand-written set that lists a tile and no settings means "a new panel of
+  this type" and has since 0.8; reusing the open panel instead would make what a set opens depend on what was
+  open before, which is what the two lines exist to prevent.
+
+Tests (lane view-diff). Node: the matrix gains the case "no entry" for each of the nine types: equal to the case
+"entry `{}`", row for row. Browser: probe 4 of round trip 2 expects **Changed** when the live panel differs from a
+`{}`-built one (a written title, `hideNaN`, a point size) and **Unchanged** when the live panel is itself
+`{}`-built; in both, after the open the captured panel equals `openedForm(type, {})` with the page's fill.
+Mutant: the `hasEntry` shortcut put back (the Changed case reads Unchanged).
+
+### 12.2 An axis is never left without a source: the second fallback is folded in (queue B)
+
+**Fold it in, as the lane reads.** What happens today (**read**, and **run** for the case the lane found): when
+`chooseDefaultAxes` answers null, `fillFromDataset` sets no axis, `initializeUIState` makes `x` and `y` empty
+objects, and each axis row (`setupAxisSelector`, `populateKeySelector`, `populateColumnSelector` of
+`panel-ui-update.js`) completes its own: type `defaultAxisType` (the matrix source when the dataset lists one,
+else `var` / `obs`); key the first the menu lists, for `var` / `obs` the first that is not `_index` and not
+greyed for a large plot, else the first; column by position for a matrix (`x` 0, `y` 1, `z` 2, `_index`
+skipped), none for an annotation. The same three steps complete a **written** axis that has a type and no key
+(`{"type": "obs"}`). So an axis of a built plot always has a source, and "unset" is not a value the opened form
+of an axis may hold: the card's `X: _index → none` states something the page never does.
+
+The rule, in `dataset-fill.js`, pure:
+
+    completeAxis(plotType, axis, reference, datasetStructure, blocked) -> { type, key, column }
+
+It returns what the axis row would settle on for `reference` (absent, `{}`, or a type without a usable key):
+the three steps above, **moved, not copied**. `defaultAxisType` moves beside it; the list of keys of a type
+(the `switch` of `populateKeySelector`, with its "more than ten are sorted") and the positional column
+(`populateColumnSelector`) become pure functions there, and the two selector functions call them for their last
+resort. A key the dataset lacks is kept as written, as today ("not in this dataset"). Provider sources, sets and
+`grouping` entries are not touched: `completeAxis` answers only for the dataset's own types and returns the
+reference unchanged for any other.
+
+`fillFromDataset` then ends with: for `x` and `y`, the value it would leave without a type or key goes through
+`completeAxis`. Its answer for the lane's dataset is `x = y = var/_index`, which is what the page shows.
+`initializeUIState` assigns the result as it does now, so the axis rows find a complete reference and change
+nothing: the page's behaviour is the same by construction, and round trip 1 holds it.
+
+- `blocked` is the set `setupAxisSelector` gives the key menu (`textObsColumns` for a Cell Plot above the
+  large-plot threshold, else none). The panel passes its own. The card's `fill` passes the one for the cells
+  shown now; **when the card has a cells row** (the subset will differ, so the count may cross the threshold) a
+  Cell Plot axis that `completeAxis` would take from `obs` reads "chosen when it opens" instead.
+- **Safety rule, independent of the fold:** in `markChosen`, an `x` or `y` that is still without a type after
+  `fill` is the mark CHOSEN, never unset. Section 11.1's last sentence ("leaves that key unset in the opened
+  form: a real value") stands for `z` and `color` only, where unset is what the page shows (2D; no colour).
+  With this rule a gap in the fold can only read "chosen when it opens", not a wrong value.
+- Equal aspect is unaffected: it turns on only when `chooseDefaultAxes` filled both axes from one `obsm` key.
+
+Tests (lane view-diff). Node: `completeAxis` on a structure with no matrix and no annotation column but `_index`
+(both axes `_index`), with one column (both that column), with a matrix the dataset lists by key only (key 0,
+columns `0` and `1`), with a blocked text column, for a written `{type}` without key, and for a provider's type
+(unchanged); `fillFromDataset` never returns an `x` or `y` without a type when the structure has any key at
+all; it does not mutate. Browser: the lane's sparse Gene Plot case in round trip 2 reads Unchanged on the second
+drawing and opening changes nothing; round trip 1 on that dataset. Mutants: `completeAxis` not called by
+`fillFromDataset` (the browser case reads Changed, and the Node "never without a type" fails); the selector
+keeping its own copy of the key rule (a Node test reads `panel-ui-update.js` and fails when the last-resort
+branch does not call the shared function); the safety rule removed with the fold disabled (the card says
+`→ none`).
+
+Run for 12.1 and 12.2 (job 13977920): a live plot with a written title, `hideNaN` on and point size 9, then a
+pasted link that lists its tile and no entry: after the open the title is "Cell Plot", `hideNaN` off, automatic
+size on, Equal aspect on, axes `X_umap`. A Gene Plot built from `{}` in a dataset whose `var` has only `_index`
+and whose `varm` is empty: `fillFromDataset` answers `{}`, the panel holds `x = y = var/_index`, colour none.
+
+### 12.3 A reference to a panel is settled against the panels of the view (queue C)
+
+The lane's reading (K4, "chosen when it opens") is safe and is the fallback. The rule is exact, though, and
+needs no fetch, so the card computes it. Two rules of the page, both **run** (job 13977920):
+
+**Gene Set, `tableFilter`** (`gene-set.js` `fillSourceOptions`, at build and again on every panel change). The
+sources are the gene tables, then the gene signatures, each in the order the page registered them. A written id
+that names one of them is kept. **Anything else, also a written `"none"` or an id that names nothing, is replaced**
+by the first source that is open, else the first source; with no source at all the written value stays
+(`"none"` when omitted). Measured:
+
+| Incoming view | The Gene Set holds |
+|---|---|
+| tiles T1, T2, H; H omits the key | T1 |
+| tiles H, T2, T1; omitted | T2 (tile order, not id order) |
+| H writes `"none"`; a table open | that table |
+| H writes an id nothing has; a table open | that table |
+| tiles H, a signature, T1; omitted | T1 (tables before signatures) |
+| H open, T1 only as a closed entry; omitted | T1 |
+| H writes T2; tiles H, T1, T2 | T2 |
+| H alone, nothing else registered | `none` |
+| a table T9 open now, the link brings H and its own T1 | T1 (T9 is closed by the open and stays registered) |
+| a table T9 open now, the link brings H alone | **T9**: the panel the open has just closed |
+
+The last row is why "the other panels of the view" is not enough: a panel the incoming view does not name
+survives the open, closed, and can be picked. The card today says "New gene-set-H, Closed by this gene-table-T9"
+and nothing of the tie.
+
+**Cell Plot and Gene Plot, `tableFilter`** (`updateTableFilterSelect`): an id that names no registered table of
+the plot's kind (cell tables; gene tables and gene signatures) is set to `"none"` when the plot is built. Run for
+an id nothing has: the plot holds `none`. (That a closed survivor keeps the id valid is **read**, from the same
+registry the Gene Set case ran against.)
+
+**The design.** `tableFilter` stays K8 (compared by id, section 5's follow rule), with one step before the
+compare, in `openedForm`:
+
+    settleSource(type, tableFilter, sources) -> id | 'none'
+    sources: [{ id, type, open }] in the page's order, or absent
+
+- Pure, in `panels/gene-set-utilities/state.js` for the Gene Set rule (`fillSourceOptions` calls it: its three
+  lines of choosing move there) and beside `fillFromDataset` for the plots' rule (`updateTableFilterSelect` calls
+  it for "is the current table still there"). One exported function per rule is fine; the card reaches both
+  through `env.sources`, as it reaches the fill through `env.fill`.
+- **`sources` after the open**, built in `view-diff.js` from what it already has, in this order: the panels of
+  the live side that the incoming view does not name (they survive, closed), in `before.sourceOrder`; then the
+  incoming view's closed entries, in the order `closedPanelsOfView` gives them (the function `main.js` passes to
+  `restoreClosedPanels`); then its tiles in `collectTileIds` order, `open: true`. This is the registry's order
+  because both open paths remove every named id first (12.1) and `restoreLayout` constructs all tiles before any
+  panel's `init` runs.
+- **`before.sourceOrder`**: the ids of `PanelManager.getPanelsByType` for `cell-table`, `gene-table` and
+  `gene-signature`, passed by `changesOnScreen` (`kept-filter.js`), as `sessionStyles` is. A capture's own order
+  is the layout's, not the registry's, so it cannot stand in. When it is absent (Node, a caller that has no
+  page) and the choice would fall on a survivor among several, the value is the mark CHOSEN and the row reads
+  `Input table: … → chosen when it opens`. Every other case is exact without it.
+- The live side is not settled: a capture already holds what the page chose (`openedForm(capture(p)) ≡ settings
+  of p`). Another dataset changes nothing here: the rule reads panels, not the dataset.
+- With the view's sources known there is **no second drawing** for this key: it is right on the first.
+- Section 5's follow rule uses the settled id. In the last row of the table H is New, so it lists no rows. A Gene
+  Set that is **open on both sides** and whose settled source differs reads Changed, `Input table: T1 → T9`.
+- Section 4's table: K8's "In the opened form" becomes "the id after `settleSource`". Matrix case 2 for a
+  `tableFilter`: Gene Set, Changed unless the settled id is the live one; a plot, Changed to none unless the live
+  value is none.
+
+Tests (lane view-diff). Node: `settleSource` for the ten rows above and the plots' rule (valid, absent, closed
+survivor); the matrix's K8 rows with `sources` and without. Browser, added to round trip 2: (13) a Gene Set
+following T1, incoming omits the key and brings T1: Unchanged, and equal after the open; (14) the same, incoming
+brings T2 before T1 in tile order: Changed `Input table`, and the panel holds T2 after; (15) the last row of the
+table: after the open the Gene Set holds T9, and the card of a second paste of the same link says nothing
+changes; (16) a plot that writes a table id nothing has, live `none`: Unchanged, equal after. Mutants:
+`fillSourceOptions` keeping its own choice (a Node test reads `gene-set.js`); survivors left out of `sources`
+(15 fails); open sources not preferred (the "closed entry and an open table" Node case fails); the plots' rule
+dropped (16 reads Changed).
+
+**Lane for all of section 12:** view-diff (filter-intent). No other lane changes. Section 9's count of pairs
+becomes sixteen.
