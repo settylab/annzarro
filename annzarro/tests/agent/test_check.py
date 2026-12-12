@@ -305,6 +305,7 @@ def _subset_codes(subset, facts):
     ("in with values all present", {"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}, ["subset_sets_filter"]),
     ("balance on a missing column", {"n": 10, "balance": "ghost"}, ["subset_sets_filter", "subset_not_in_dataset"]),
     ("a group naming a missing column", {"where": [{"all": [{"col": "ghost", "op": "==", "value": 1}]}]}, ["subset_sets_filter", "subset_not_in_dataset"]),
+    ("a condition on the cell names raises no missing-column finding (M2-CONTRACT 3c)", {"where": [{"col": "_index", "op": "in", "values": ["c1", "gone"]}]}, ["subset_sets_filter"]),
     ("in with gone values", {"where": [{"col": "leiden", "op": "not_in", "values": ["9", 4, 2.0]}]}, ["subset_sets_filter", "subset_values_not_in_dataset"]),
 ])
 def test_subset_findings(facts, name, subset, expected):

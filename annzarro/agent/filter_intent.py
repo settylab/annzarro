@@ -12,6 +12,7 @@ import math
 from typing import Any, Callable, Dict, List, Optional, Set
 
 TEXT_OPS = frozenset(("in", "not_in"))
+CELL_NAMES = "_index"      # in every dataset and applied by the server: never dormant, its levels never listed (M2-CONTRACT 3c)
 
 
 def js_string(value: Any) -> str:
@@ -66,12 +67,12 @@ def dormant_of(where: Any, has: Callable[[Any], bool], levels: Callable[[Any], O
     for c in where if isinstance(where, list) else []:
         if not isinstance(c, dict):
             continue
-        if any(not has(col) for col in columns_of(c)):
+        if any(col != CELL_NAMES and not has(col) for col in columns_of(c)):
             out.append(c)
             continue
         if is_group(c) or c.get("op") not in TEXT_OPS:
             continue
-        known = levels(c.get("col"))
+        known = None if c.get("col") == CELL_NAMES else levels(c.get("col"))
         values = c.get("values") if isinstance(c.get("values"), list) else []
         gone = [v for v in values if known is not None and js_string(v) not in known]
         if gone:

@@ -43,6 +43,7 @@ const CASES = [
     ['two conditions on one column and operator', [IN('batch', ['a', 'x']), IN('batch', ['b', 'y'])], D],
     ['a present column with an empty level set', [IN('cluster', ['1'])], { columns: ['cluster'], levels: { cluster: [] } }],
     ['a missing column with values', [IN('ghost', ['a'])], D],
+    ['the cell names are in every dataset (M2-CONTRACT 3c)', [IN('_index', ['c1', 'c2']), CMP('ghost', '>', 1)], D],
     ['several parts at once', [CMP('ghost', '==', 1), IN('batch', ['a', 'x']), CMP('score', '<', 3), ANY(IN('ghost2', ['a']))], D]
 ];
 
