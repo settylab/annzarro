@@ -65,3 +65,9 @@ Status: open | done | failed (notes) | changed | waived.
 - Why not here: Chrome's intensive throttling of long-hidden tabs needs a real desktop browser; headless runs here
   stub requestAnimationFrame instead.
 - Depends on it: nothing in M2's gate; a failure becomes a drawing-lane work item.
+
+## LQ7 (open) 0.9.x: a declined link opens on reload or Back
+- Found by the 0.10 page review (it predates the agent work): after **Cancel** on the Open link card, a reload or Back
+  opens the declined view with no question. 0.10.0 fixes it in the page lane.
+- Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
+- Depends on it: whether a 0.9.x backport is wanted (operator's call).
