@@ -236,6 +236,8 @@ def stop_server(args: argparse.Namespace) -> int:
     except psutil.NoSuchProcess:
         pass
     pid_file.unlink(missing_ok=True)
+    from annzarro.utils import server_record
+    server_record.remove(pid_file.parent)
     logger.info("Server stopped successfully")
     return 0
 

@@ -126,9 +126,13 @@ def _gone_within(proc, seconds):
 
 
 def test_a_quiet_server_stops(tmp_path):
-    proc, _ = _start(tmp_path, "--idle-stop", "0.05")          # 3 seconds
+    from annzarro.utils import server_record
+    proc, port = _start(tmp_path, "--idle-stop", "0.05")          # 3 seconds
     try:
+        record = server_record.read(tmp_path / "state")           # while it runs it says who and where it is
+        assert record and record["pid"] == proc.pid and record["port"] == port
         assert _gone_within(proc, 40)
+        assert server_record.read(tmp_path / "state") is None     # and a clean end takes the record with it
     finally:
         proc.kill()
 

@@ -276,6 +276,10 @@ def run_server(
             idle_clock = idle_stop.install(app, final_config.get("idle_stop_min"))
             if idle_clock is not None:
                 idle_stop.watch(idle_clock, idle_stop.seconds(final_config.get("idle_stop_min")), idle_stop.stop_process)
+            # the record `annzarro panel-sets open` looks for (utils/server_record.py); removed when the server ends
+            from annzarro.utils import server_record
+            from annzarro.utils.paths import user_state_dir
+            server_record.write(user_state_dir(), use_host, use_port, data_dir)
             _exit_with_parent_from_env()
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),
@@ -290,6 +294,9 @@ def run_server(
                     ssl_context=ssl_context
                 )
         finally:
+            from annzarro.utils import server_record
+            from annzarro.utils.paths import user_state_dir
+            server_record.remove(user_state_dir(), only_pid=os.getpid())
             # Pop the context when server stops
             ctx.pop()
         
