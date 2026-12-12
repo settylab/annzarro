@@ -221,3 +221,11 @@ test("the whole instance id is in every place the text names it (D4): no 8-chara
     assert.ok(!/(^|[^0-9a-f])3f9c21ab([^0-9a-f]|$)/.test(r.text), "the 8-character prefix stands nowhere on its own");
     assert.match(r.text, /"instance" is exactly 3f9c21ab6d0e4c57a1b2c3d4e5f60718\./);
 });
+
+test("a server port that is not a whole port number is refused, never written as :0 (review L1)", () => {
+    for (const serverPort of [null, undefined, 0, 70000, "8765", 1.5]) {
+        assert.throws(() => make({ ...local, serverPort }, { where: "server_other_user" }), /server port/, String(serverPort));
+        assert.throws(() => make({ ...local, serverPort }, { where: "elsewhere" }), /server port/, String(serverPort));
+    }
+    assert.doesNotMatch(make(local, { where: "elsewhere" }).text, /:0\b/);
+});

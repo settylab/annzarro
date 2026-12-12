@@ -654,6 +654,7 @@ def test_connect_on_a_network_address_asks_about_reach_and_the_proxy_field_refus
     page.wait_for_function("() => document.querySelector('#agents-proxy-msg').textContent.length > 0")
     assert page.inner_text("#agents-proxy-msg") == "Give your agent proxy credentials separately."
     assert page.is_disabled("#agents-make-code")
+    assert "secret" not in page.evaluate("JSON.stringify(localStorage)"), "a refused value, credentials above all, is never kept in the page's storage (review M1)"
     page.fill("#agents-proxy", "socks5h://127.0.0.1:1080")
     page.wait_for_function("() => !document.querySelector('#agents-make-code').disabled")
     page.click("#agents-make-code")
@@ -865,6 +866,75 @@ def test_the_upload_counts_the_kept_filters_dormant_parts_and_never_names_them(o
     text = json.dumps(body)
     for secret in ("GhostLevelZ", "ghost_column_q", "ZetaValue"):
         assert secret not in text, f"{secret} must stay in the page"
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- review M2, M3, L3, L7
+
+def test_the_stage_document_never_runs_the_agents_interface(on_server, browser):
+    """The drawing lane's hidden frame is this page with `<meta name=annzarro-stage>`; it must not poll, start a second stage or upload its own view."""
+    root, _ = on_server
+    mock = AgentMock()
+    ctx = _context(browser, mock)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(mock.token)});")
+
+    def as_stage(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=response.text().replace("<head>", '<head><meta name="annzarro-stage" content="1">', 1))
+
+    ctx.route(root + "/", as_stage)
+    page = ctx.new_page()
+    page.goto(root + "/")
+    page.wait_for_selector("#btn-open-link")
+    assert page.query_selector("meta[name=annzarro-stage]") is not None
+    expect_stays(lambda: mock.requests == [] and page.query_selector("#btn-agents") is None,
+                 "the stage document must stay without the Agents interface: no button, no request, so there is no event to wait for", page=page, seconds=2.0)
+    ctx.close()
+
+
+def test_the_unlock_key_leaves_the_address_even_when_hello_does_not_answer(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    mock.hello_fail = True
+    ctx, page = _open(browser, root, mock, path=f"/#owner={OWNER_KEY}")
+    _until_count(page, mock, "GET", "hello", 1)
+    assert "owner=" not in page.url, "the key is single use and short lived: it must not wait for `hello` to leave the address"
+    ctx.close()
+
+
+def test_a_key_in_an_address_that_also_holds_a_view_does_not_reload_the_page(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    ctx = _context(browser, mock)
+    ctx.add_init_script("sessionStorage.setItem('loads', String((Number(sessionStorage.getItem('loads')) || 0) + 1));")
+    page = ctx.new_page()
+    page.goto(root + _link() + f"&owner={OWNER_KEY}")
+    page.wait_for_function(f"() => localStorage.getItem({json.dumps(STORAGE_KEY)}) !== null", timeout=30000)
+    _wait_state(page, "idle")
+    assert "owner=" not in page.url
+    assert page.evaluate("sessionStorage.getItem('loads')") == "1", "removing the key is the page's own address write: it is not a link to reload for"
+    ctx.close()
+
+
+def test_a_grant_at_on_under_the_ask_cap_shows_ask_and_a_missing_scope_reads_ask(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(policy={"images": "ask", "values": False})
+    mock.grants = [grant("g1", scopes={"fixture_small.zarr": {"images": "on", "values": False}}), grant("g2", name="Two", scopes={})]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.wait_for_selector(".agents-row[data-grant=g2]")
+    values = page.eval_on_selector_all(".agents-row select", "s => s.map(x => x.value)")
+    assert values == ["ask", "ask"]
+    ctx.close()
+
+
+def test_choosing_a_connect_answer_keeps_the_keyboard_focus(on_server, browser):
+    root, _ = on_server
+    ctx, page = _open(browser, root, AgentMock())
+    _panel(page)
+    page.check("input[name=agents-q-where][value=server_other_user]")
+    page.wait_for_selector(".agents-prompt, #agents-make-code")
+    assert page.evaluate("document.activeElement.id") == "agents-q-where-server_other_user"
     ctx.close()
 
 

@@ -117,6 +117,12 @@ function checked(value, shape, what) {
     return value;
 }
 
+/** The port the server listens on, as the commands place it: a whole port number, or the text is refused (never `127.0.0.1:0`). */
+function serverPortOf(facts) {
+    if (!Number.isInteger(facts.serverPort) || facts.serverPort < 1 || facts.serverPort > 65535) throw new Error('Connect text: the server port has an unexpected form');
+    return facts.serverPort;
+}
+
 const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serverPort && String(facts.browserPort) !== String(facts.serverPort)));
 
 /**
@@ -182,12 +188,12 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
             : 'This address is local to my computer, where you run too.';
         break;
     case 'loopback_server_other_user':
-        url = `http://127.0.0.1:${Number.isInteger(facts.serverPort) ? facts.serverPort : 0}${prefix}`;
+        url = `http://127.0.0.1:${serverPortOf(facts)}${prefix}`;
         paragraph = `You run on the machine where AnnZarro runs (${machine || 'the machine where AnnZarro runs'}), under another account than mine. Use its own address there, not the one in my browser.`;
         break;
     case 'loopback_elsewhere': {
         paragraph = `This address works only on my computer; AnnZarro runs on ${machine || 'another machine'}. You need a tunnel of your own, for example `
-            + `\`ssh -N -L <port>:127.0.0.1:${Number.isInteger(facts.serverPort) ? facts.serverPort : 0} <user>@${machine || '<machine>'}\` with a free port of yours as \`<port>\`, then use \`http://127.0.0.1:<port>${prefix}\`. `
+            + `\`ssh -N -L <port>:127.0.0.1:${serverPortOf(facts)} <user>@${machine || '<machine>'}\` with a free port of yours as \`<port>\`, then use \`http://127.0.0.1:<port>${prefix}\`. `
             + 'If you are a cloud service and cannot open a tunnel, say so: you can instead write a panel set file for me to open.';
         break;
     }

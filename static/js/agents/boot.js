@@ -7,15 +7,28 @@
  * take the key out of the address, and start the state polling. A page with no sign-in and no token is locked.
  */
 import { appUrl } from '../utils/app-url.js';
+import { ownNavigation } from '../utils/own-navigation.js';
 import { DatasetState } from '../utils/dataset-state.js';
 import { createAgentApi } from './api.js';
 import { mountAgentsButton } from './button.js';
 import { createController } from './controller.js';
 import { createOwnerStore, ownerKeyFromFragment, withoutOwnerKey } from './owner.js';
 
+/** The stage document (the drawing lane's hidden frame) never runs this interface: it would poll, start a second stage and upload the stage's view. */
+const inStage = (doc) => !!doc.querySelector('meta[name="annzarro-stage"]');
+
 async function startAgents({ doc = document, loc = globalThis.location, storage = globalThis.localStorage, fetchImpl } = {}) {
+    if (inStage(doc)) return null;
     const anchor = doc.getElementById('btn-open-link');
     if (!anchor) return null;
+    // the unlock key leaves the address at once, before anything is awaited: it must not stay for the 5 minutes of its life in an address
+    // the app copies into every history entry, whatever `hello` answers; it is kept in this variable for the exchange
+    const key = ownerKeyFromFragment(loc.hash);
+    if (key) {
+        const clean = withoutOwnerKey(loc.href);
+        // an own navigation: the view history takes any other address change for a link the user opened, and would reload the page
+        if (clean) ownNavigation(() => loc.replace(clean));
+    }
     let store = null;
     const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), url: appUrl });
     let hello;
@@ -29,11 +42,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
         openDatasets: () => { const d = DatasetState.get(); return d && d.path && d.status === 'open' ? [{ path: d.path, label: d.label || d.path }] : []; },
     });
 
-    const key = ownerKeyFromFragment(loc.hash);
     if (key) {
-        // the key is single use: spend it now, and take it out of the address whatever the answer
-        const clean = withoutOwnerKey(loc.href);
-        if (clean) loc.replace(clean);
         try { await controller.unlock(key); return controller; } catch { /* locked below */ }
     }
     await controller.start();

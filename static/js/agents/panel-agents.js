@@ -10,11 +10,12 @@ import { oneLine } from './connect-prompt.js';
 const IMAGE_CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 
 function scopeRow(grant, dataset, policy, act) {
-    const scope = (grant.scopes && grant.scopes[dataset]) || { images: 'off', values: false };
+    const scope = (grant.scopes && grant.scopes[dataset]) || { images: 'ask', values: false };
+    // a grant at `on` under the administrator's cap `ask` works as `ask`: show what applies
     const choices = policy.images === 'ask' ? ['off', 'ask'] : ['off', 'ask', 'on'];
     const id = `agents-scope-${grant.id}-${dataset}`.replace(/[^A-Za-z0-9_-]/g, '_');
     const images = h('select', { class: 'form-select form-select-sm agents-scope-select', attrs: { id: `${id}-images`, 'aria-label': `Images of ${oneLine(dataset, 60)} for ${oneLine(grant.name, 40)}` }, data: { focusKey: `${id}-images` } },
-        ...choices.map((c) => h('option', { text: IMAGE_CHOICES[c], attrs: { value: c, selected: scope.images === c } })));
+        ...choices.map((c) => h('option', { text: IMAGE_CHOICES[c], attrs: { value: c, selected: (policy.images === 'ask' && scope.images === 'on' ? 'ask' : scope.images) === c } })));
     images.addEventListener('change', () => act(grant, (api) => api.scope(grant.id, { dataset, images: images.value })));
     const cells = [h('span', { class: 'agents-scope-name', text: oneLine(dataset, 80) }), ' ', h('span', { class: 'small text-muted', text: 'Structure' })];
     if (policy.images !== 'off') cells.push(' ', h('label', { class: 'small', text: 'Images ', attrs: { for: `${id}-images` } }), images);

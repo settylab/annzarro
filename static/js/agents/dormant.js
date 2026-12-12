@@ -14,8 +14,14 @@ import { userKey } from '../utils/dataset-recents.js';
  * @param {() => ({path: string}|undefined)} env.openDataset
  */
 export function createDormantCounter({ me, openDataset, storage = globalThis.sessionStorage, origin = globalThis.location.origin }) {
+    let user = null;                  // who is signed in does not change under a page: asked once, not at every poll
     return async function countDormant() {
-        const intent = loadSubsetIntent(storage, origin, userKey(await me()));
+        if (user === null) {
+            const who = await me();
+            if (!who) throw new Error('auth/me gave no answer');       // not guessed as `local`: nothing is uploaded
+            user = userKey(who);
+        }
+        const intent = loadSubsetIntent(storage, origin, user);
         if (!intent.where || !intent.where.length) return 0;
         const open = openDataset();
         if (!open) throw new Error('no dataset is open');

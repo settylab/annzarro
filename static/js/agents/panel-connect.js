@@ -3,7 +3,7 @@
  * with its countdown and Copy, and the text composed by `composePrompt`. The answers are kept in this browser for the next time. The
  * proxy field refuses credentials. Where the case makes no code (plain HTTP beyond loopback, `--local`), none is made.
  */
-import { h, button, clear } from './dom.js';
+import { h, button, repaint } from './dom.js';
 import { ANSWER_WHERE, ANSWER_REACH, composePrompt, questionFor, validateProxy, isAnswered } from './connect-prompt.js';
 import { reachFacts, DOCS_URL } from './facts.js';
 import { copyText } from '../utils/clipboard.js';
@@ -12,13 +12,16 @@ import { isDesktop } from '../utils/host-words.js';
 
 const STORE = 'annzarro-agent-connect-answers';
 
+/** A proxy is kept only in a form that passes `validateProxy` (no credentials): what a user types on the way to a refused value is never stored. */
+const keptProxy = (value) => (typeof value === 'string' && validateProxy(value).ok ? value : '');
+
 function loadAnswers(storage) {
-    try { const a = JSON.parse(storage.getItem(STORE) || '{}'); return a && typeof a === 'object' ? { where: a.where, reach: a.reach, proxy: typeof a.proxy === 'string' ? a.proxy : '' } : {}; } catch { return {}; }
+    try { const a = JSON.parse(storage.getItem(STORE) || '{}'); return a && typeof a === 'object' ? { where: a.where, reach: a.reach, proxy: keptProxy(a.proxy) } : {}; } catch { return {}; }
 }
 
 function radio(name, value, label, checked, onPick) {
     const id = `agents-q-${name}-${value}`;
-    const input = h('input', { class: 'form-check-input', attrs: { type: 'radio', name: `agents-q-${name}`, id, value, checked }, on: { change: () => onPick(value) } });
+    const input = h('input', { class: 'form-check-input', attrs: { type: 'radio', name: `agents-q-${name}`, id, value, checked }, data: { focusKey: id }, on: { change: () => onPick(value) } });
     return h('div', { class: 'form-check' }, input, h('label', { class: 'form-check-label', text: label, attrs: { for: id } }));
 }
 
@@ -34,7 +37,7 @@ export function createConnectSection(env) {
     let message = '';
     let timer = null;
     const el = h('section', { class: 'agents-connect', attrs: { 'aria-label': 'Connect an agent' } });
-    const save = () => { try { storage.setItem(STORE, JSON.stringify(answers)); } catch { /* not kept */ } };
+    const save = () => { try { storage.setItem(STORE, JSON.stringify({ ...answers, proxy: keptProxy(answers.proxy) })); } catch { /* not kept */ } };
 
     function render() {
         const state = env.getState() || {};
@@ -46,7 +49,7 @@ export function createConnectSection(env) {
         if (facts.plainHttpBeyondLoopback) {
             const refused = composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL });
             parts.push(h('p', { class: 'small', text: refused.text }));
-            clear(el); el.append(...parts);
+            repaint(el, () => parts);
             return;
         }
         if (q === 'where') {
@@ -88,7 +91,7 @@ export function createConnectSection(env) {
             parts.push(h('div', { class: 'small text-danger', attrs: { role: 'alert' }, text: 'This AnnZarro sent a value the Connect text cannot use safely, so no text is shown. Reload the page; if it stays, tell the administrator.' }));
         }
         if (message) parts.push(h('div', { class: 'small text-danger mt-1', attrs: { role: 'alert' }, text: message }));
-        clear(el); el.append(...parts);
+        repaint(el, () => parts);
         startCountdown(pairing);
     }
 

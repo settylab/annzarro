@@ -17,7 +17,7 @@ ROUTE = re.compile(r".*/api/v1/agent/.*")
 
 def grant(gid="g1", name="Claude Code", status="allowed", datasets=("fixture_small.zarr",), **over):
     base = {"id": gid, "name": name, "status": status, "created": "2026-12-11T14:00:00Z", "last_used": None, "last_address": None,
-            "datasets": list(datasets), "level": "ask", "see_view": False, "scopes": {d: {"images": "off", "values": False} for d in datasets},
+            "datasets": list(datasets), "level": "ask", "see_view": False, "scopes": {d: {"images": "ask", "values": False} for d in datasets},
             "paused": False, "expires": "2027-01-10T14:00:00Z"}
     base.update(over)
     return base
@@ -76,8 +76,10 @@ class AgentMock:
         route.fulfill(status=status, headers=out, body="" if status == 304 else json.dumps(payload))
 
     def answer(self, method, path, headers, body):
-        if "authorization" in headers:
+        if headers.get("authorization", "").lower().startswith("bearer"):
             return 403, {"error": "bearer_not_accepted"}, {}
+        if path == "hello" and getattr(self, "hello_fail", False):
+            return 500, {"error": "starting"}, {}
         if path == "hello":
             return 200, {"annzarro": True, "instance": INSTANCE, "mcp": "/mcp", "pairing": "open", "protocol": 1}, {}
         if path == "owner" and method == "POST":
@@ -112,7 +114,7 @@ class AgentMock:
             op = m.group(2)
             if op == "allow":
                 g.update(status="allowed", datasets=body["datasets"], see_view=bool(body["see_view"]),
-                         scopes={d: {"images": "off", "values": False} for d in body["datasets"]})
+                         scopes={d: {"images": "ask", "values": False} for d in body["datasets"]})
             elif op == "deny":
                 g["status"] = "denied"
             elif op == "revoke":

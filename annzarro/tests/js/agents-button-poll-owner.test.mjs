@@ -132,7 +132,7 @@ test("poller: with no grants it asks once and then never", async () => {
     assert.equal(r.poller.armed(), false);
 });
 
-test("poller: errors back off from 40 s to a minute and recover", async () => {
+test("poller: errors back off from 20 s to a minute and recover", async () => {
     const r = rig([{ status: "changed", state: { grants: [grant()] }, etag: "a" }, new Error("net"), new Error("net"), new Error("net"), { status: "unchanged" }]);
     await r.poller.kick();
     await r.fire();
@@ -211,4 +211,42 @@ test("owner store: keyed by instance id, survives a storage that refuses, forget
     sr.set("t2");
     assert.equal(sr.get(), "t2");
     assert.throws(() => O.createOwnerStore(storage, "../x"), /unexpected form/);
+});
+
+test("cadence (review L2): a queued drawing no browser has claimed, and one claimed but waiting for an idle moment, are in flight", () => {
+    for (const status of ["queued", "waiting_for_browser", "waiting_for_user", "waiting_idle", "drawing"]) {
+        assert.equal(cadence({ grants: [grant()], renders: [{ status }] }, NOW), FAST_MS, status);
+    }
+    for (const status of ["done", "partial", "declined", "cancelled", "expired", "failed"]) {
+        assert.equal(cadence({ grants: [grant()], renders: [{ status }] }, NOW), SLOW_MS, status);
+    }
+});
+
+test("owner store (review H2): a token another tab cleared is not served from this tab's memory; dropOthers keeps only this instance's", () => {
+    const mem = new Map();
+    const storage = { get length() { return mem.size; }, key: (i) => [...mem.keys()][i] ?? null, getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    const a = "a".repeat(32), b = "b".repeat(32);
+    const s = O.createOwnerStore(storage, a);
+    s.set("tok");
+    mem.delete(`annzarro-agent-owner:${a}`);          // the Lock of another tab
+    assert.equal(s.get(), null);
+    mem.set(`annzarro-agent-owner:${b}`, "old");
+    mem.set("unrelated", "keep");
+    s.set("tok2");
+    s.dropOthers();
+    assert.deepEqual([...mem.keys()].sort(), [`annzarro-agent-owner:${a}`, "unrelated"].sort());
+});
+
+test("owner store (3b): the storage event of another tab clearing the key runs the callback; a set of the key does not", () => {
+    const handlers = [];
+    const target = { addEventListener: (_, h) => handlers.push(h), removeEventListener() {} };
+    const s = O.createOwnerStore(null, "a".repeat(32));
+    let cleared = 0;
+    s.watch(() => { cleared++; }, target);
+    const name = `annzarro-agent-owner:${"a".repeat(32)}`;
+    handlers[0]({ key: name, newValue: "x" });
+    handlers[0]({ key: "other", newValue: null });
+    assert.equal(cleared, 0);
+    handlers[0]({ key: name, newValue: null });
+    assert.equal(cleared, 1);
 });

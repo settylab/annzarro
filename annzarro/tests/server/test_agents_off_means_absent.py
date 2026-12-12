@@ -2,7 +2,7 @@
 
 Off: no agent route in the URL map (none registered, not merely refused), no Agents button or any agent word in the served
 page, no run file or agent folder in the state directory. M1 declares the switch with nothing behind it, so the same holds when it is
-switched on: that assertion (``test_nothing_sits_behind_the_switch_in_m1``) is the one M2 replaces when the connection exists.
+switched on: that assertion was the one M2 replaced when the connection came: the page then loads exactly the agent script and style (``test_on_the_page_loads_the_agent_script_and_style_and_nothing_else_of_agents``).
 """
 import os
 import re

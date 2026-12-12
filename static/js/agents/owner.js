@@ -49,8 +49,9 @@ export function createOwnerStore(storage, instance) {
     let memory = null;
     return {
         get() {
-            try { const v = storage && storage.getItem(name); if (v) return v; } catch { /* storage refused */ }
-            return memory;
+            // the memory copy serves a storage that refuses; with a working storage, what another tab cleared stays cleared (Lock)
+            if (!storage) return memory;
+            try { return storage.getItem(name) || null; } catch { return memory; }
         },
         set(token) {
             memory = token;

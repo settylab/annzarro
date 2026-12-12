@@ -1,6 +1,6 @@
 /**
  * The Allow dialog (amendment 1 "Pairing and approval", amendment 3 "Permissions"): what the agent will be able to do, in words, and
- * the one tick that widens it. Nothing is ticked by default. The agent's name is agent text (framed); the datasets offered are the
+ * the one tick that widens it. The dataset open now is ticked; the view is not. The agent's name is agent text (framed); the datasets offered are the
  * ones the user has open, never a list an agent supplied.
  */
 import { h, button } from './dom.js';
