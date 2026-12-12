@@ -196,3 +196,15 @@ def test_a_body_too_deep_or_with_a_lone_surrogate_is_a_bad_request_everywhere(tm
         assert reply.status_code == 400, (path, reply.status_code, reply.get_data()[:200])
     reply = send(client, "post", "/mcp", {"Authorization": f"Bearer {token}"})
     assert reply.status_code == 400 and reply.get_json()["jsonrpc"] == "2.0"
+
+
+@pytest.mark.parametrize("header", [{"X-Forwarded-For": "203.0.113.7"}, {"X-Real-IP": "203.0.113.7"}, {"Forwarded": "for=203.0.113.7;proto=http"}])
+def test_a_token_an_undeclared_proxy_carried_for_a_remote_client_is_spent(tmp_path, header):
+    """The peer is this machine, the headers name who sent it: the token has crossed a network in clear."""
+    app = make_world(tmp_path)
+    page = Page(app)
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
+    assert _whoami(app, token).status_code == 200
+    assert _whoami(app, token, headers=header).status_code == 403
+    assert _whoami(app, token).status_code == 401, "dead from loopback too"

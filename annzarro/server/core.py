@@ -423,6 +423,11 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.session_interface = _LoginCookieInterface()
 
+    # a server without sign-in answers only to its own names: before every other check, on every route (host_rule.py). Installed
+    # before configure_app(), whose hooks would otherwise read the body of a request that is about to be refused
+    from annzarro.server import host_rule
+    host_rule.install(app)
+
     # Configure the app
     configure_app(app, app.config)
     
@@ -437,9 +442,6 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)
-    # a server without sign-in answers only to its own names: before every other check, on every route (host_rule.py)
-    from annzarro.server import host_rule
-    host_rule.install(app)
     # the server of one `annzarro export` run answers only the run's own browser (request_token.py); first of all
     from annzarro.server import request_token
     request_token.install(app)

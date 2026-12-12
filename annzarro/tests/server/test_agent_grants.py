@@ -1075,3 +1075,73 @@ def test_with_two_workers_the_second_sees_the_first_workers_upload(world):
     page.put("view", upload())
     limits.reset()                  # another worker: nothing in memory, the file is the only thing it has
     assert page.get("state").get_json()["view_held"] is True
+
+
+def test_a_wrong_code_costs_one_slow_hash_whether_or_not_anybody_is_pairing(world, monkeypatch):
+    """Else the time of the answer says that somebody on the server has a live code."""
+    app, page = world
+    client = app.test_client()
+    hashed, real = [], pairing.digest
+    monkeypatch.setattr(pairing, "digest", lambda *a: hashed.append(1) or real(*a))
+    assert _try(client, "AAAA-AAAA").status_code == 403
+    assert len(hashed) == 1, "no code has ever been made"
+    code = page.post("pairing").get_json()["code"]
+    del hashed[:]
+    assert _try(client, _wrong(code, 0)).status_code == 403
+    assert len(hashed) == 1
+    assert _try(client, "not a code").status_code == 403 and len(hashed) == 1
+
+
+def test_no_slow_hash_is_computed_under_the_store_lock(world, monkeypatch):
+    from annzarro.server import atomic_store
+    app, page = world
+    held, real = [], pairing.digest
+    monkeypatch.setattr(pairing, "digest", lambda *a: held.append(set(getattr(atomic_store._held, "paths", ()) or ())) or real(*a))
+    code = page.post("pairing").get_json()["code"]
+    code = page.post("pairing").get_json()["code"]
+    assert _try(app.test_client(), code).status_code == 200
+    assert len(held) == 3 and not any(held), held
+
+
+def test_two_first_codes_made_at_once_share_the_salt_that_was_written_first():
+    data = {"codes": {}}
+    first, second = pairing.prepare(data), pairing.prepare(data)     # both read a store without a salt
+    one, two = pairing.make(data, "user:a", 0.0, first), pairing.make(data, "user:b", 0.0, second)
+    for user, made in (("user:a", one), ("user:b", two)):
+        assert pairing.holder(data, pairing.presented(data, made["code"]), 1.0) == user
+
+
+def test_a_pair_body_over_sixteen_kibibytes_is_refused_before_anything_else(world):
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x", "junk": "y" * 20000})
+    assert (reply.status_code, reply.get_json()) == (413, {"error": "too_large"})
+    assert _try(client, code).status_code == 200
+
+
+def test_a_body_nested_deeper_than_any_route_reads_is_a_bad_request(world):
+    """500 levels parse without a RecursionError, so only the depth rule refuses them."""
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    body = '{"code": "%s", "name": "x", "junk": %s}' % (code, "[" * 500 + "]" * 500)
+    reply = client.post("/api/v1/agent/pair", data=body, content_type="application/json")
+    assert (reply.status_code, reply.get_json()) == (400, {"error": "bad_request"})
+
+
+@pytest.mark.parametrize("first, second", [("Claude Code", "CIaude Code"), ("Claude Code", "C1aude Code"), ("Claude Code", "C|aude C0de"),
+                                           ("Claude Code", "CLAUDE  code"), ("Chip", "CHIP"), ("warn", "wam"), ("Modem", "Modern"), ("bot 1", "bot l")])
+def test_a_name_that_reads_like_another_agents_is_marked(first, second):
+    data = {"grants": {}}
+    for n, name in enumerate((first, second)):
+        data["grants"][str(n)] = {"id": str(n), "user": "u", "name": name, "status": "pending", "created_ts": float(n), "expires_ts": 9e9}
+    assert grants.same_name_as(data, data["grants"]["1"], 10.0) == "0"
+
+
+@pytest.mark.parametrize("first, second", [("Claude", "Clyde"), ("agent 1", "agent 2"), ("Ann", "Am")])
+def test_names_that_read_differently_are_not_marked(first, second):
+    data = {"grants": {}}
+    for n, name in enumerate((first, second)):
+        data["grants"][str(n)] = {"id": str(n), "user": "u", "name": name, "status": "pending", "created_ts": float(n), "expires_ts": 9e9}
+    assert grants.same_name_as(data, data["grants"]["1"], 10.0) is None

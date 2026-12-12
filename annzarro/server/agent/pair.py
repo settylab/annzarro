@@ -51,8 +51,11 @@ def redeem(config, code, name, address, *, session=False, secret=None):
         return error.code, None, None, None
 
 
+PAIR_BODY = 16 * 1024      # chosen: far above a code and a name, far below the server's request cap
+
+
 def pair():
-    body = guard.body()
+    body = guard.body(PAIR_BODY)             # two short strings, from a caller who has proved nothing yet
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
     if not name:
         return guard.refuse("name_required", 400)
