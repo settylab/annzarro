@@ -138,6 +138,8 @@ export function openedForm(type, config, env = {}) {
     const open = OPENERS[type];
     if (!open) return null;
     const form = open(config && typeof config === 'object' ? config : {}, env || {});
+    // a panel that holds its zoom apart from its settings (Cell-Gene, Cell Count) still has it: the card compares it as one row
+    for (const k of ZOOM_KEYS) if (config && config[k] !== undefined && form[k] === undefined) form[k] = config[k];
     if (env && env.card === true && (type === 'cell-plot' || type === 'gene-plot')) markChosen(type, form, config || {}, env || {});
     return form;
 }
