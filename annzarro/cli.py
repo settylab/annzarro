@@ -1066,6 +1066,10 @@ def main(argv: List[str] = None) -> int:
         help="Turn the Refresh dataset button off for this run (server.dataset_refresh: off): it is not shown to anyone, "
              "and the server refuses the request. The server's own checks for changed data keep running.")
     overrides.add_argument(
+        '--agents', action='store_true',
+        help="Allow AI agents to connect to this server for this run (agent.connections: on). Agents work only for a signed-in "
+             "user or, with login off, from a page unlocked by the key this command opens in the browser. Off by default.")
+    overrides.add_argument(
         '--auth-disabled', action='store_true',
         help="Disable login (auth.enabled=false). Login is otherwise required when --host is not "
              "localhost; disabling it there lets anyone who can reach the port read datasets and "

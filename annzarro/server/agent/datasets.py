@@ -1,0 +1,41 @@
+"""Which dataset an agent's grant names, and whether it still may be read (amendment 1: the user's access and less).
+
+``resolve`` turns what a page or an agent wrote into the real path of a dataset this server may open for ``user`` through an agent, or
+None. It is the one place both Allow and every tool ask, so the answer cannot differ between them. An agent never gets more than the
+signed-in user: a dataset outside the data directories is refused even for an administrator, a restricted user keeps their grants,
+and remote stores are not reachable by agents in M2.
+"""
+from __future__ import annotations
+
+import os
+
+from annzarro.core.remote import is_remote_path
+from annzarro.server import access, confinement
+
+
+def resolve(config, user_name, text):
+    """The real path of dataset ``text`` for the user ``user_name`` (None where login is off), or None when an agent may not use it."""
+    if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or is_remote_path(text) or "://" in text:
+        return None
+    data_dir = config.get("data_dir")
+    from annzarro.utils.paths import default_data_dir
+    base = data_dir or str(default_data_dir())
+    real = os.path.realpath(os.path.join(base, os.path.expanduser(text)))
+    if not os.path.exists(real):
+        return None
+    if not confinement.is_inside(real, confinement.allowed_roots(config)):      # always: even where the server itself is not confined
+        return None
+    if user_name is not None and not access.may_read(user_name, real):
+        return None
+    return real
+
+
+def in_grant(config, user_name, grant, text):
+    """The real path of ``text`` when it is one of the grant's datasets and the user can still read it, else None."""
+    real = resolve(config, user_name, text)
+    if real is None:
+        return None
+    for named in grant["datasets"]:
+        if resolve(config, user_name, named) == real:
+            return real
+    return None

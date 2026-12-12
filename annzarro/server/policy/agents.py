@@ -1,30 +1,65 @@
-"""The switch for agent connections (design 0.10.0, "Configuration switch" and amendment 4, "Off means absent").
+"""The settings of agent connections (design 0.10.0, amendments 1 to 4).
 
-``agent.connections`` is the one key. Off, which is the default, the server has no agent route (none is registered, not merely
-refused), the page ships no Agents button and no agent script, and nothing is written for agents in the state directory. M1 declares
-the switch and nothing behind it: the connection itself arrives with the milestone that builds it, and so do the other ``agent.*`` keys
-(a setting that does nothing is not shown). The switch is read when the application is built, so a change needs a restart, which is why
-it is a configuration key and has no admin control.
+``agent.connections`` is the switch. Off, which is the default, the server has no agent route (none is registered, not merely
+refused), the page ships no Agents button and no agent script, and nothing is written for agents in the state directory. The other
+``agent.*`` keys say what an agent may be given and how often; they do nothing while the switch is off. All are configuration keys read
+when the server starts (``restart``), so a change needs a restart and the admin pages show them read-only: "off" has to mean absent,
+and a live switch could not.
 
-``enabled(config)`` is the one reader. The tests that hold "off means absent" are tests/server/test_agents_off_means_absent.py.
+``enabled(config)`` is the reader of the switch and ``setting(config, name)`` of the others (the validated value, or the key's default
+where the operator set nothing or something invalid). The tests that hold "off means absent" are
+tests/server/test_agents_off_means_absent.py.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, Mapping
 
 from annzarro.server.policy.registry import Key, declare, policy_guide
-from annzarro.server.policy.types import Bool
+from annzarro.server.policy.types import Bool, Enum, Int, PolicyValueError, Text
+
+logger = logging.getLogger(__name__)
 
 KEY = "agent.connections"
 YAML = "agent.connections"
 
-declare(Key(
-    name=KEY, type=Bool(), default=False, scope="config", restart=True, area="features", config_path=YAML, client=False,
-    guide=policy_guide(KEY, "deployment/admin.html"), label="Agent connections",
-    description="Whether AI agents may connect to this server. Off by default: the server then has no agent address at all, "
-                "the page shows no Agents button, and nothing is stored for agents. It is read when the server starts, so "
-                "a change needs a restart. Nothing sits behind it in this release; later releases add what an agent may do, "
-                "each part behind this switch."))
+_GUIDE = "deployment/admin.html"
+
+
+def _declare(name, type_, default, label, description):
+    declare(Key(name=name, type=type_, default=default, scope="config", restart=True, area="features", config_path=name, client=False,
+                guide=policy_guide(name, _GUIDE), label=label, description=description))
+
+
+_declare(KEY, Bool(), False, "Agent connections",
+         "Whether AI agents may connect to this server. Off by default: the server then has no agent address at all, the page shows "
+         "no Agents button, and nothing is stored for agents. It is read when the server starts, so a change needs a restart. "
+         "Agents can only act for a signed-in user or, where login is off, from a page its owner unlocked.")
+_declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True: "on", False: "off"}), "on", "Images for agents",
+         "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "
+         "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
+         "agent. Default on (each user still has to allow it, and every dataset starts at ask: each drawing shows the user a card first).")
+_declare("agent.values", Bool(), False, "Values for agents",
+         "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
+         "Off by default and then not offered to users.")
+_declare("agent.renders_per_hour", Int(min=1, max=1000, restrictive="low"), 20, "Drawing requests per agent and hour",
+         "Drawing requests one agent may make in an hour; it may ask for three times as many plots. Default 20.")
+_declare("agent.render_plot_s", Int(min=10, max=3600, restrictive="low"), 120, "Seconds per drawn plot",
+         "Seconds one plot of a drawing request may take; a whole request may take five times as long. Default 120.")
+_declare("agent.render_max_mb", Int(min=1, max=64, restrictive="low"), 8, "Largest drawing in MB",
+         "The largest image a page may upload for one plot, in MB; a request may carry four times as much. Default 8.")
+_declare("agent.render_keep_min", Int(min=1, max=1440, restrictive="low"), 30, "Minutes drawings are kept",
+         "How long the server keeps the drawings made for an agent before it deletes them. Default 30.")
+_declare("agent.public_url", Text(max_length=300), "", "Address agents should use",
+         "The address to advertise to agents instead of the one in the browser, for sites whose agents use another name or port "
+         "(https://lab.example.org/annzarro). Its host is also a name this server answers to on agent requests; behind a reverse "
+         "proxy set it, or agents are refused as coming to an unknown host. Not set by default.")
+_declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect text",
+         "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
+         "need the VPN'. Not set by default.")
+
+SETTINGS = ("agent.images", "agent.values", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+            "agent.render_keep_min", "agent.public_url", "agent.reach_note")
 
 
 def enabled(config: Mapping[str, Any]) -> bool:
@@ -33,3 +68,29 @@ def enabled(config: Mapping[str, Any]) -> bool:
     from annzarro.server.policy import config_lookup
     found, raw = config_lookup(config, YAML)
     return bool(found and raw is True)
+
+
+def setting(config: Mapping[str, Any], name: str) -> Any:
+    """The value of agent setting ``name``: the operator's, when it is valid, else the key's default."""
+    from annzarro.server.policy import REGISTRY, config_lookup
+    key = REGISTRY.get(name)
+    found, raw = config_lookup(config, key.config_path)
+    if found and raw is not None:
+        try:
+            value = key.type.validate(raw)
+            if name == "agent.public_url" and value and not _plain_url(value):
+                raise PolicyValueError("bad_type", "expected an http(s) address without a user name, password, query or fragment")
+            return value
+        except PolicyValueError as exc:
+            logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
+    return key.default
+
+
+def _plain_url(text: str) -> bool:
+    from urllib.parse import urlsplit
+    try:
+        parts = urlsplit(text)
+        return (parts.scheme in ("http", "https") and bool(parts.hostname) and not parts.username and not parts.password
+                and not parts.query and not parts.fragment)
+    except ValueError:
+        return False

@@ -103,3 +103,14 @@ if _annzarro.get('https_enabled', False):
 reload = False
 if _annzarro.get('debug', False):
     loglevel = 'debug'
+
+
+def on_exit(server):
+    """A clean stop of the master removes the agent run file and the owner tokens (only where agents are on and login is off)."""
+    try:
+        from annzarro.server.policy import agents as agent_switch
+        if agent_switch.enabled(_annzarro) and not _annzarro.get("auth_enabled", False):
+            from annzarro.server.agent import instance, owner
+            owner.stop_run(_annzarro, instance.instance_id(_annzarro), pid=server.pid)
+    except Exception:
+        pass

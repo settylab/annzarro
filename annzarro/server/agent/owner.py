@@ -1,0 +1,443 @@
+"""Owner proof (amendment 4): the run directory, the run file, the local handshake, unlock keys and owner tokens.
+
+With login off there is one agent user, the owner, and a page is the owner's only when it holds an owner token. The proof that a
+requester is the operating-system user who started this server is a per-run secret in a file only that user can read
+(``<state_dir>/run/agent-<instance>.json``, 0600 in a 0700 directory). The secret never travels: both sides prove they know it with
+HMAC-SHA256 (wire encoding: M2-CONTRACT section 4a). What the proof buys is two things and nothing more: an unlock key for a page, and
+(grants step) a pending grant without a code. It cannot allow an agent.
+
+Everything several workers must agree on (nonces, unlock keys, wrong-key counts, owner tokens) is in small JSON files of the run
+directory, changed under ``atomic_store`` locks; the run directory is emptied at start and at a clean stop.
+
+Owner tokens live in ``<state_dir>/run/owner-tokens.json``: only the SHA-256 of a token is stored, so a copy of the file is not a
+token. The file is in the run directory, which the server empties at start and at a clean stop, so a token ends with the server.
+Workers read the file through ``files.cached`` (one ``stat`` per request, and a fresh read while the file is young).
+"""
+from __future__ import annotations
+
+import atexit
+import hashlib
+import hmac
+import json
+import logging
+import os
+import re
+import secrets
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from annzarro.server import atomic_store
+from .files import cached
+from .instance import state_dir
+
+logger = logging.getLogger(__name__)
+
+RUN_DIR = "run"
+TOKENS_FILE = "owner-tokens.json"
+TOKEN_PREFIX = "azown_"
+HEADER = "X-AnnZarro-Owner"
+#: Tokens kept at once; the oldest go first (a page that was locked or closed does not hand its token back).
+MAX_TOKENS = 20
+
+
+def run_dir(config) -> Path:
+    return state_dir(config) / RUN_DIR
+
+
+def permission_problem(config):
+    """Why the run directory cannot be trusted, or None. The state directory and ``run/`` must belong to the server's user and be
+    closed to group and others; the server never repairs them, and with a problem it starts with agent features off."""
+    if not hasattr(os, "getuid"):
+        return None   # Windows has no such modes; the desktop app is single-user
+    for path in (state_dir(config), run_dir(config)):
+        try:
+            st = os.stat(path)
+        except FileNotFoundError:
+            continue
+        if st.st_uid != os.getuid():
+            return f"{path} is owned by another user"
+        if st.st_mode & 0o077:
+            return (f"{path} is open to group or others (mode {st.st_mode & 0o777:04o}); agent features need it to be 0700 "
+                    f"(run: chmod 700 {path})")
+    return None
+
+
+def prepare_run_dir(config):
+    """Create ``run/`` (0700) when it is missing; return the problem found by :func:`permission_problem`, or None."""
+    directory = run_dir(config)
+    if not directory.exists():
+        problem = permission_problem(config)
+        if problem:
+            return problem
+        state_dir(config).mkdir(mode=0o700, parents=True, exist_ok=True)
+        directory.mkdir(mode=0o700, exist_ok=True)
+    return permission_problem(config)
+
+
+def _digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _tokens_path(config) -> str:
+    return str(run_dir(config) / TOKENS_FILE)
+
+
+def issue_token(config) -> str:
+    """A new owner token (the caller has checked a key or the desktop app's proof). The run directory must be prepared."""
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    entry = {"hash": _digest(token), "created": time.time()}
+
+    def add(data):
+        rows = data.setdefault("tokens", [])
+        rows.append(entry)
+        del rows[:-MAX_TOKENS]
+    atomic_store.update_json(_tokens_path(config), add, default={"tokens": []})
+    return token
+
+
+def token_valid(config, token) -> bool:
+    """Whether ``token`` is a live owner token of this server."""
+    if not isinstance(token, str) or not token.startswith(TOKEN_PREFIX) or len(token) > 200:
+        return False
+    path = _tokens_path(config)
+    if not os.path.exists(path):
+        return False
+    data = cached(path, {"tokens": []}).get()
+    wanted = _digest(token)
+    return any(row.get("hash") == wanted for row in data.get("tokens", []) if isinstance(row, dict))
+
+
+def revoke_token(config, token) -> bool:
+    """End one token (the panel's Lock). True when it was there."""
+    wanted = _digest(token) if isinstance(token, str) else None
+    path = _tokens_path(config)
+    if not wanted or not os.path.exists(path):
+        return False
+
+    def drop(data):
+        rows = data.get("tokens", [])
+        kept = [r for r in rows if r.get("hash") != wanted]
+        data["tokens"] = kept
+        return len(kept) != len(rows)
+    return atomic_store.update_json(path, drop, default={"tokens": []})
+
+
+def clear_tokens(config) -> None:
+    """Every token ends: at start and at a clean stop."""
+    path = _tokens_path(config)
+    if os.path.exists(path):
+        atomic_store.update_json(path, lambda data: data.update(tokens=[]), default={"tokens": []})
+
+
+# ---- the run file and the handshake -----------------------------------------------------------------------------------------
+
+NONCE_TTL_S = 30
+KEY_TTL_S = 300
+KEY_ATTEMPTS = 5
+ATTEMPT_WINDOW_S = 60
+_HEX32 = re.compile(r"^[0-9a-f]{32}$")
+HANDSHAKE_FILE = "handshake.json"
+_EMPTY = {"nonces": {}, "keys": {}, "attempts": {}}
+
+
+def under_gunicorn() -> bool:
+    """Whether this process is a gunicorn master or worker: the arbiter module is loaded *and* the program is gunicorn (a test runner
+    or tool that merely imported it is not, and treating it as one would reuse another start's secret). Three things must hold: the arbiter
+    module is loaded, the program is gunicorn, and ``SERVER_SOFTWARE`` says ``gunicorn/<version>``, which gunicorn's own ``Arbiter.__init__``
+    sets in the master before it forks workers or loads a preloaded app. A plain server (``annzarro start``, waitress, the development
+    server) never constructs an Arbiter, so a path with "gunicorn" in it plus an imported module is not enough."""
+    return ("gunicorn.arbiter" in sys.modules and "gunicorn" in (sys.argv[0] if sys.argv else "")
+            and os.environ.get("SERVER_SOFTWARE", "").startswith("gunicorn/"))
+
+
+def owner_pid() -> int:
+    """The process that owns this server's run file: the gunicorn master when there is one (its workers share the file and a recycled
+    worker must not replace the secret), else this process."""
+    return os.getppid() if under_gunicorn() else os.getpid()
+
+
+def run_file(config, instance) -> Path:
+    return run_dir(config) / f"agent-{instance}.json"
+
+
+def local_url(config) -> str:
+    """The address a same-machine program uses (the run file's ``url``)."""
+    from annzarro.server.core import normalize_url_prefix
+    host = str(config.get("host") or "127.0.0.1")
+    if host in ("", "0.0.0.0", "::", "*"):
+        host = "127.0.0.1"
+    host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    scheme = "https" if config.get("https_enabled") else "http"
+    return f"{scheme}://{host}:{config.get('port', 8000)}{normalize_url_prefix(config.get('url_prefix'))}"
+
+
+def start_run(config, instance):
+    """Write the run file (once per start: the starting process writes it, its workers read it) and empty the handshake files, so no
+    key, nonce or token of an earlier run is alive. Returns None, or the problem that leaves agent features off."""
+    problem = prepare_run_dir(config)
+    if problem:
+        return problem
+    path = run_file(config, instance)
+    with atomic_store.locked(str(path)):
+        try:
+            current = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            current = None
+        if (under_gunicorn() and isinstance(current, dict) and current.get("pid") == owner_pid()
+                and _HEX64.match(str(current.get("secret", "")))):
+            return None      # another worker of the same start; anywhere else, every call is a start of its own
+        record = {"instance": instance, "url": local_url(config), "port": config.get("port", 8000), "pid": owner_pid(),
+                  "started": datetime.now(timezone.utc).isoformat(), "secret": secrets.token_hex(32)}
+        atomic_store.write_json(str(path), record, mode=0o600)
+        for name in (HANDSHAKE_FILE, TOKENS_FILE):
+            atomic_store.write_json(str(run_dir(config) / name), {"tokens": []} if name == TOKENS_FILE else dict(_EMPTY), mode=0o600)
+    if owner_pid() == os.getpid():
+        atexit.register(stop_run, config, instance)
+    return None
+
+
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+VIEWS_MARK = "views.pid"
+
+
+def start_views(config):
+    """The run directory for kept views (login on or off): it exists, is checked, and holds no view of an earlier run. Once per start,
+    like the run file (a recycled gunicorn worker must not empty it). Returns the problem that leaves agent features off, or None."""
+    problem = prepare_run_dir(config)
+    if problem:
+        return problem
+    from . import limits, views
+    mark = run_dir(config) / VIEWS_MARK
+    try:
+        same = under_gunicorn() and mark.read_text().strip() == str(owner_pid())
+    except OSError:
+        same = False
+    if not same:
+        views.drop_all(config)
+        limits.clear(config)        # the counts and the decoy secret belong to one start
+        remove_open_files(config)   # and so do the files that opened a page of an earlier run
+        mark.write_text(str(owner_pid()))
+        os.chmod(mark, 0o600)
+        if owner_pid() == os.getpid():
+            atexit.register(stop_views, config)
+    return None
+
+
+def stop_views(config) -> None:
+    """A clean stop: no view stays on disk."""
+    from . import limits, views
+    views.drop_all(config)
+    limits.clear(config)
+    remove_open_files(config)
+    try:
+        os.unlink(run_dir(config) / VIEWS_MARK)
+    except OSError:
+        pass
+
+
+def stop_run(config, instance, pid=None) -> None:
+    """A clean stop: the run file and every token go. A crash leaves the file, whose secret belongs to no running server.
+    ``pid`` is the owner the run file names, for the caller that knows it: a gunicorn master is the owner, but ``owner_pid()`` there
+    is its parent's pid (it answers for workers)."""
+    stop_views(config)
+    path = run_file(config, instance)
+    try:
+        current = json.loads(path.read_text(encoding="utf-8"))
+        if current.get("pid") != (owner_pid() if pid is None else pid):
+            return       # a newer start owns it
+        os.unlink(path)
+    except (OSError, ValueError):
+        return
+    for name in (HANDSHAKE_FILE, TOKENS_FILE):
+        try:
+            os.unlink(run_dir(config) / name)
+        except OSError:
+            pass
+
+
+def read_run(config, instance):
+    """The run file's record, or None (not written, unreadable, not ours, or another start's)."""
+    try:
+        record = json.loads(run_file(config, instance).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(record, dict) or record.get("instance") != instance or not _HEX64.match(str(record.get("secret", ""))):
+        return None
+    return record
+
+
+def mac(run, *fields) -> str:
+    """HMAC-SHA256 (lower-case hex) over the fields joined by one 0x00 byte, keyed by the run file's secret."""
+    return hmac.new(bytes.fromhex(run["secret"]), "\0".join(fields).encode("utf-8"), "sha256").hexdigest()
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _iso(when: float) -> str:
+    return datetime.fromtimestamp(when, timezone.utc).isoformat()
+
+
+def _handshake(config, mutate):
+    return atomic_store.update_json(str(run_dir(config) / HANDSHAKE_FILE), mutate, default=dict(_EMPTY))
+
+
+def _prune(data, now):
+    for table in ("nonces", "keys"):
+        data[table] = {k: v for k, v in data.setdefault(table, {}).items() if v > now}
+    data["attempts"] = {a: [t for t in ts if t > now - ATTEMPT_WINDOW_S] for a, ts in data.setdefault("attempts", {}).items()}
+    data["attempts"] = {a: ts for a, ts in data["attempts"].items() if ts}
+
+
+def valid_nonce(text) -> bool:
+    return isinstance(text, str) and bool(_HEX32.match(text))
+
+
+def take_nonce(config, nonce, tag) -> bool:
+    """Use ``nonce`` once: False when it was used before or has expired. ``tag`` keeps the client's and the server's apart."""
+    def use(data):
+        now = _now()
+        _prune(data, now)
+        key = f"{tag}:{nonce}"
+        if key in data["nonces"]:
+            return False
+        data["nonces"][key] = now + NONCE_TTL_S
+        return True
+    return _handshake(config, use)
+
+
+def new_server_nonce(config) -> str:
+    nonce = secrets.token_hex(16)
+    take_nonce(config, nonce, "server")
+    return nonce
+
+
+def spend_server_nonce(config, nonce) -> bool:
+    """Take the server nonce a client proof names: it must exist, unexpired, and goes at once (a replayed proof finds nothing)."""
+    def spend(data):
+        now = _now()
+        _prune(data, now)
+        return data["nonces"].pop(f"server:{nonce}", None) is not None
+    return _handshake(config, spend)
+
+
+def hello(config, instance, client_nonce):
+    """Step 1 to 2 of the handshake: ``{"instance", "nonce", "proof"}``, or an error code ('no_run_file', 'bad_nonce', 'replayed')."""
+    run = read_run(config, instance)
+    if run is None:
+        return "no_run_file"
+    if not valid_nonce(client_nonce):
+        return "bad_nonce"
+    if not take_nonce(config, client_nonce, "client"):
+        return "replayed"
+    return {"instance": instance, "nonce": new_server_nonce(config), "proof": mac(run, "server", instance, client_nonce)}
+
+
+def client_proof_ok(config, instance, nonce, proof, purpose) -> bool:
+    """Step 3: the client proves it knows the secret for this server nonce and this purpose. The nonce is spent first, so a wrong
+    proof cannot be tried again on it, and a right one cannot be replayed."""
+    run = read_run(config, instance)
+    if run is None or not valid_nonce(nonce) or not isinstance(proof, str):
+        return False
+    if not spend_server_nonce(config, nonce):
+        return False
+    return hmac.compare_digest(mac(run, "client", instance, nonce, purpose).encode(), proof.encode("utf-8", "ignore"))
+
+
+# ---- unlock keys ------------------------------------------------------------------------------------------------------------
+
+def make_unlock_key(config):
+    """A one-time key (128 bits, 5 minutes) for a page: ``(key, expires as an ISO time)``. Only its hash is kept."""
+    key = secrets.token_hex(16)
+    expires = _now() + KEY_TTL_S
+
+    def add(data):
+        _prune(data, _now())
+        data["keys"][_digest(key)] = expires
+    _handshake(config, add)
+    return key, _iso(expires)
+
+
+def exchange_key(config, key, address):
+    """The page's key for an owner token. Returns ``("ok", token)``, ``("invalid", None)`` or ``("limited", seconds to wait)``.
+    Wrong keys are limited to ``KEY_ATTEMPTS`` a minute per address; a key works once."""
+    def attempt(data):
+        now = _now()
+        _prune(data, now)
+        tries = data["attempts"].get(address, [])
+        if len(tries) >= KEY_ATTEMPTS:
+            return "limited", max(1, int(tries[0] + ATTEMPT_WINDOW_S - now) + 1)
+        digest = _digest(key) if isinstance(key, str) and len(key) <= 200 else None
+        if digest is not None and data["keys"].pop(digest, None) is not None:
+            return "ok", None
+        data["attempts"][address] = tries + [now]
+        return "invalid", None
+    remove_open_files(config, older_than=KEY_TTL_S)          # a file whose five minutes are over
+    state, wait = _handshake(config, attempt)
+    if state == "ok":
+        remove_open_files(config)                              # the key is spent: the file that carried it has no use
+        return "ok", issue_token(config)
+    return state, wait
+
+
+OPEN_PREFIX = "open-"
+LOCKED_SENTENCE = "This page opens locked. Run `annzarro agent unlock` and paste the key into the page."
+
+
+def _open_files(config):
+    try:
+        return [p for p in run_dir(config).iterdir() if p.name.startswith(OPEN_PREFIX) and p.name.endswith(".html")]
+    except OSError:
+        return []
+
+
+def remove_open_files(config, older_than=None) -> None:
+    """Remove the files ``annzarro start`` made for the browser: all of them, or those older than ``older_than`` seconds."""
+    for path in _open_files(config):
+        try:
+            if older_than is None or _now() - path.stat().st_mtime > older_than:
+                os.unlink(path)
+        except OSError:
+            pass
+
+
+def _forget_key(config, key) -> None:
+    _handshake(config, lambda data: data["keys"].pop(_digest(key), None))
+
+
+def unlock_file(config, address):
+    """The file the browser is opened on (M2-CONTRACT 3e, 2): ``<run dir>/open-<16 hex>.html``, created exclusively, 0600, a fixed page that
+    sends the browser on to ``<address>#owner=<key>``. The key is never an argument of any program: the browser is given the file. The file
+    goes when the key is spent, after its 5 minutes, at stop and at the next start. Returns its path, or None where no key can be made
+    for the browser (no run file, a run directory that refuses the write): then no key exists."""
+    from html import escape
+    from .instance import instance_id
+    if read_run(config, instance_id(config)) is None:
+        return None
+    key, _ = make_unlock_key(config)
+    target = escape(f"{address}#owner={key}", quote=True)
+    page = ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            f'<meta http-equiv="refresh" content="0; url={target}"><title>AnnZarro</title></head>'
+            f'<body><p><a href="{target}">Open AnnZarro</a></p></body></html>')
+    path = run_dir(config) / f"{OPEN_PREFIX}{secrets.token_hex(8)}.html"
+    try:
+        descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(page)
+    except OSError:
+        _forget_key(config, key)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return None
+    import threading
+    timer = threading.Timer(KEY_TTL_S + 1, remove_open_files, args=(config, KEY_TTL_S))
+    timer.daemon = True
+    timer.start()
+    return path

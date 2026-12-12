@@ -1,0 +1,186 @@
+"""Rate limits of the agent interface, counted once for the whole server (M2-CONTRACT 3c, 2).
+
+Tool calls per grant (6 a minute; ``describe_dataset`` with ``stats`` spends 3), ``prove`` and ``local/hello`` per address (30 a minute),
+and the one wait per grant live in ``<state_dir>/run/limits.json`` (0600, through ``atomic_store`` and its lock; it goes with the run
+directory). Counting and spending are one locked step, so two workers at the edge cannot both pass. The windows are 60 seconds of
+wall-clock time, the same in every worker; a stamp more than a window ahead of now is dropped, so a clock set back locks nobody out.
+
+Each worker keeps a counter in memory in front of the file, with the same limit and counting every try it saw: once a worker has seen a
+key's limit in the window it refuses without touching the file, so a flood is not a flood of file writes (one key costs at most
+``limit`` x workers locked writes a minute). A count that cannot be written refuses the request: it never passes uncounted
+(:class:`Unavailable`).
+"""
+from __future__ import annotations
+
+import ipaddress
+import os
+import threading
+import time
+
+from annzarro.core import read_guard
+from annzarro.server import atomic_store
+
+PER_MINUTE = 6          # calls per agent and minute (amendment 1, limits)
+STATS_COST = 3          # ``describe_dataset`` with ``stats`` reads columns: it spends this many calls
+WINDOW_S = 60
+WAITS_PER_USER = 2
+DEFAULT_WAIT_ROOM = 4
+WAIT_MARK_S = 30        # the 25 of a wait and a margin: frees a mark whose worker died
+MAX_ADDRESSES = 2000
+FILE = "limits.json"
+
+clock = time.time       # wall-clock time: the one clock every worker shares
+
+_lock = threading.Lock()
+_tries = {"calls": {}, "address": {}}
+
+
+class Unavailable(Exception):
+    """The count could not be written (a full disk, a read-only state directory, a lock that did not come): the request is refused."""
+
+
+def _path(config) -> str:
+    from . import owner
+    return str(owner.run_dir(config) / FILE)
+
+
+def address_key(prefix: str, address) -> str:
+    """``prefix:address``, an IPv6 address counted by its /64 (one host holds a whole /64), as the reads' fair share does."""
+    return f"{prefix}:{read_guard.address_requester(address or '')}"
+
+
+def _fresh(stamps, now):
+    return [(t, c) for t, c in stamps if now - WINDOW_S < t <= now + WINDOW_S]
+
+
+def _in_memory(section, key, cost, limit, now) -> bool:
+    """Count this try (every try, refused ones too) and say whether it fits."""
+    with _lock:
+        calls = _fresh(_tries[section].get(key, []), now)
+        fits = sum(c for _, c in calls) + cost <= limit
+        calls.append((now, cost))
+        _tries[section][key] = calls
+        if len(_tries[section]) > 2 * MAX_ADDRESSES:
+            for stale in [k for k, v in _tries[section].items() if not _fresh(v, now)]:
+                del _tries[section][stale]
+        return fits
+
+
+def _spend(config, section, key, cost, limit, now) -> bool:
+    path = _path(config)
+    try:
+        with atomic_store.locked(path):
+            try:
+                data = atomic_store.read_json(path, {})
+            except ValueError:
+                data = {}
+            data = data if isinstance(data, dict) else {}
+            rows = data.get(section) if isinstance(data.get(section), dict) else {}
+            data[section] = rows
+            calls = _fresh([tuple(x) for x in rows.get(key, []) if isinstance(x, (list, tuple)) and len(x) == 2], now)
+            if sum(c for _, c in calls) + cost > limit:
+                return False
+            calls.append((now, cost))
+            rows[key] = [list(x) for x in calls]
+            for stale in [k for k, v in rows.items() if k != key and not _fresh([tuple(x) for x in v], now)]:
+                del rows[stale]
+            if len(rows) > MAX_ADDRESSES:       # the oldest go
+                newest = {k: max((x[0] for x in v), default=0) for k, v in rows.items()}
+                for old in sorted(newest, key=newest.get)[:len(rows) - MAX_ADDRESSES]:
+                    del rows[old]
+            atomic_store.write_json(path, data, durable=False)
+            return True
+    except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
+        raise Unavailable() from None
+
+
+def take(config, key, cost=1) -> bool:
+    """Spend ``cost`` calls of grant ``key``'s minute for the whole server; False when that would pass the limit. Raises Unavailable."""
+    now = clock()
+    if not _in_memory("calls", key, cost, PER_MINUTE, now):
+        return False
+    return _spend(config, "calls", key, cost, PER_MINUTE, now)
+
+
+def take_address(config, key, limit) -> bool:
+    """One call of ``key`` (see :func:`address_key`) of ``limit`` a minute for the whole server. Raises Unavailable."""
+    now = clock()
+    if not _in_memory("address", key, 1, limit, now):
+        return False
+    return _spend(config, "address", key, 1, limit, now)
+
+
+def wait_room(config) -> int:
+    """How many waits the whole server gives at one time: a quarter of its request threads, and at least one (3d). Where the server cannot
+    know its threads it is 4."""
+    try:
+        workers, threads = int(config.get("workers") or 0), int(config.get("threads") or 0)
+    except (TypeError, ValueError):
+        return DEFAULT_WAIT_ROOM
+    return max(1, workers * threads // 4) if workers > 0 and threads > 0 else DEFAULT_WAIT_ROOM
+
+
+def _live_marks(marks, now):
+    """``{grant: user}`` of the marks still alive. A mark is ``{"until", "user"}``; a stamp from beyond a window ahead is not alive."""
+    live = {}
+    for grant, mark in marks.items():
+        until = mark.get("until") if isinstance(mark, dict) else None
+        if isinstance(until, (int, float)) and now < until <= now + WAIT_MARK_S + WINDOW_S:
+            live[grant] = mark.get("user")
+    return live
+
+
+def begin_wait(config, grant, user) -> str:
+    """Take the mark of a wait, in one locked step that counts the live marks in all and of this user (3d): ``"given"`` (the caller may
+    wait, and ends it with :func:`end_wait`), ``"own"`` (this grant already waits: the agent's own mistake), or ``"busy"`` (no room: the
+    caller answers at once). A mark frees itself after 30 seconds. Raises Unavailable."""
+    path, now = _path(config), clock()
+    try:
+        with atomic_store.locked(path):
+            try:
+                data = atomic_store.read_json(path, {})
+            except ValueError:
+                data = {}
+            data = data if isinstance(data, dict) else {}
+            marks = data.get("waiting") if isinstance(data.get("waiting"), dict) else {}
+            live = _live_marks(marks, now)
+            if grant in live:
+                return "own"
+            if len(live) >= wait_room(config) or sum(1 for u in live.values() if u == user) >= WAITS_PER_USER:
+                return "busy"
+            data["waiting"] = {g: marks[g] for g in live}
+            data["waiting"][grant] = {"until": now + WAIT_MARK_S, "user": user}
+            atomic_store.write_json(path, data, durable=False)
+            return "given"
+    except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
+        raise Unavailable() from None
+
+
+def end_wait(config, grant) -> None:
+    path = _path(config)
+    try:
+        with atomic_store.locked(path):
+            data = atomic_store.read_json(path, {})
+            if isinstance(data, dict) and isinstance(data.get("waiting"), dict) and data["waiting"].pop(grant, None) is not None:
+                atomic_store.write_json(path, data, durable=False)
+    except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
+        pass            # the mark frees itself
+
+
+def clear(config) -> None:
+    """The counts and the decoy secret go with the run directory's other state (a start, a clean stop)."""
+    from . import owner
+    for name in (FILE, FILE + ".lock", "prove-decoy.key"):
+        try:
+            os.unlink(owner.run_dir(config) / name)
+        except OSError:
+            pass
+
+
+def reset(config=None):
+    """Forget this process's counts, and with ``config`` the server's too (tests: a second worker is a process with empty memory)."""
+    with _lock:
+        for section in _tries.values():
+            section.clear()
+    if config is not None:
+        clear(config)

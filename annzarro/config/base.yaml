@@ -523,6 +523,15 @@ integrations:
 # route, the page has no Agents button and nothing is stored for agents. Read at start: a change needs a restart.
 agent:
   connections: false
+  # What an agent may be given and how often (docs/deployment/admin.md, "Agent connections"); they do nothing while connections is false.
+  images: "on"           # "on", "ask" or "off" (quoted: a bare on or off is read as true or false, which also work): what a user may give an agent in the way of drawings of a dataset
+  values: false          # whether a user may let an agent receive SVG drawings (exact coordinates)
+  renders_per_hour: 20   # drawing requests per agent and hour (plots: three times as many)
+  render_plot_s: 120     # seconds per plot (a request: five times as long)
+  render_max_mb: 8       # largest image per plot, in MB (a request: four times as much)
+  render_keep_min: 30    # minutes the server keeps drawings
+  public_url: null       # the address agents should use when it differs from the browser's; its host is a name the server answers to
+  reach_note: null       # one line for the text a user hands to an agent
 
 # Cost limits (docs/deployment/resource-limits.md, "Cost limits"). When a computation (a gene score, a grouping, a
 # Cell-Gene or Cell Count Plot) asks before it runs and when it is refused, by its estimated seconds; how large a

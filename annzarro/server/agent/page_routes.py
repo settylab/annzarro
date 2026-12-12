@@ -1,0 +1,223 @@
+"""The page routes of the agent interface (M2-CONTRACT section 3): what the user's page calls, all behind ``page_guard``.
+
+Every decision here is the user's: allow, deny, revoke, pause, scope, pairing. No token reaches these routes (the guard refuses a
+bearer), and no route of the agent side (``/mcp``) calls them. A grant that is not the requester's is "not found".
+"""
+from __future__ import annotations
+
+from flask import current_app, g, jsonify, request
+
+from . import activity, datasets, grants, guard, pairing, state as state_module, store, views
+from annzarro.server.policy import agents as settings
+
+BASE = "/api/v1/agent"
+MAX_DATASETS = 50
+
+
+def _config():
+    return current_app.config
+
+
+def _user():
+    return grants.user_key(g.agent_user)
+
+
+def _body():
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else {}
+
+
+def _error(error: grants.GrantError):
+    return guard.refuse(error.code, error.status)
+
+
+def _instance():
+    return current_app.extensions["annzarro_agent"].instance
+
+
+def _event(grant, text, action, **detail):
+    activity.record(_config(), user=_user(), text=text, action=action, grant=grant["id"] if grant else None,
+                    agent=grant["name"] if grant else None, via="web", address=request.remote_addr, detail=detail)
+
+
+# ---- state, pairing --------------------------------------------------------------------------------------------------------
+
+def get_state():
+    tag = state_module.etag(_config(), _user(), _instance())
+    headers = {"ETag": tag, "Cache-Control": "no-cache"}
+    if request.headers.get("If-None-Match") == tag:
+        reply = current_app.response_class(status=304)
+    else:
+        reply = jsonify(state_module.build(_config(), _user(), _instance()))
+    reply.headers.update(headers)
+    return reply
+
+
+def make_pairing():
+    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock()))
+    activity.record(_config(), user=_user(), text="You made a pairing code.", action="agent.pairing_made", address=request.remote_addr)
+    return jsonify({"code": made["code"], "expires": grants.iso(made["expires_ts"])})
+
+
+def void_pairing():
+    had = store.update(_config(), lambda data: pairing.void(data, _user()))
+    if had:
+        activity.record(_config(), user=_user(), text="You voided the pairing code.", action="agent.pairing_voided",
+                        address=request.remote_addr)
+    return jsonify({"voided": had})
+
+
+# ---- the user's decisions on one grant -------------------------------------------------------------------------------------
+
+def _decide(action, mutate, text, extra=None):
+    """Run ``mutate(data)`` -> grant under the store's lock and record it. ``text`` is a format string over ``name``."""
+    def run(data):
+        grant = mutate(data)
+        return dict(grant)
+    try:
+        grant = store.update(_config(), run)
+    except grants.GrantError as error:
+        return _error(error)
+    _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
+    return jsonify(grants.public(grant, store.read(_config())["paused"].get(_user(), False)))
+
+
+def _clean_datasets(raw):
+    """The datasets the user ticked, each one this user may give an agent; None when the list is not acceptable."""
+    if not isinstance(raw, list) or not raw or len(raw) > MAX_DATASETS or not all(isinstance(d, str) for d in raw):
+        return None
+    out = []
+    for text in raw:
+        if datasets.resolve(_config(), g.agent_user, text) is None:
+            return None
+        if text not in out:
+            out.append(text)
+    return out
+
+
+def allow(gid):
+    body = _body()
+    chosen = _clean_datasets(body.get("datasets"))
+    if chosen is None:
+        return guard.refuse("bad_datasets", 400)
+    see_view = body.get("see_view", False)
+    if not isinstance(see_view, bool):
+        return guard.refuse("bad_see_view", 400)
+    cap = settings.setting(_config(), "agent.images")
+    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap),
+                   'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
+
+
+def deny(gid):
+    return _decide("deny", lambda data: grants.deny(data, _user(), gid, grants.clock()), 'You denied "{name}".')
+
+
+def revoke(gid):
+    reply = _decide("revoke", lambda data: grants.revoke(data, _user(), gid), 'You revoked "{name}".')
+    views.drop(_config(), _user())
+    return reply
+
+
+def pause(gid):
+    return _decide("pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".')
+
+
+def resume(gid):
+    return _decide("resume", lambda data: grants.set_paused(data, _user(), gid, False), 'You resumed "{name}".')
+
+
+def scope(gid):
+    body = _body()
+    if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
+        if set(body) != {"see_view"}:
+            return guard.refuse("bad_scope", 400)
+        reply = _decide("scope", lambda data: grants.set_see_view(data, _user(), gid, body["see_view"]),
+                        'You changed what "{name}" may receive.', {"see_view": body["see_view"]})
+        if reply.status_code == 200 and body["see_view"] is False:
+            views.drop(_config(), _user())          # the tick is cleared: the view goes now
+        return reply
+    dataset = body.get("dataset")
+    if not isinstance(dataset, str):
+        return guard.refuse("bad_dataset", 400)
+    images, values = body.get("images"), body.get("values")
+    if images is None and values is None:
+        return guard.refuse("nothing_to_set", 400)
+    cap, values_on = settings.setting(_config(), "agent.images"), settings.setting(_config(), "agent.values")
+    return _decide("scope", lambda data: grants.set_scope(data, _user(), gid, dataset, images, values, images_cap=cap, values_on=values_on),
+                   'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
+
+
+# ---- all agents ------------------------------------------------------------------------------------------------------------
+
+def pause_all():
+    paused = _body().get("paused", True)
+    if not isinstance(paused, bool):
+        return guard.refuse("bad_paused", 400)
+    store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
+    if paused:
+        views.drop(_config(), _user())       # a paused agent has no view to look at, and none is kept for later
+    activity.record(_config(), user=_user(), text="You paused all agents." if paused else "You resumed all agents.",
+                    action="agent.pause_all" if paused else "agent.resume_all", address=request.remote_addr)
+    return jsonify({"paused": paused})
+
+
+def revoke_all():
+    def run(data):
+        now = grants.clock()
+        ended = []
+        for grant in grants.user_grants(data, _user(), now):
+            if grant["status"] in ("pending", "allowed"):
+                grants.revoke(data, _user(), grant["id"])
+                ended.append(grant["id"])
+        return ended
+    ended = store.update(_config(), run)
+    views.drop(_config(), _user())
+    activity.record(_config(), user=_user(), text=f"You revoked all agents ({len(ended)}).", action="agent.revoke_all",
+                    address=request.remote_addr, detail={"grants": ended})
+    return jsonify({"revoked": len(ended)})
+
+
+# ---- the view and the activity ---------------------------------------------------------------------------------------------
+
+def put_view():
+    data = store.read(_config())
+    now = grants.clock()
+    seeing = [x for x in grants.user_grants(data, _user(), now) if x["status"] == "allowed" and x["see_view"] and grants.live(x, now)
+              and not x["paused"] and not data["paused"].get(_user())]
+    if not seeing:
+        return guard.refuse("no_view_grant", 409)
+    body = _body()
+    view, panels, dormant = body.get("view"), body.get("panels"), body.get("dormant", 0)
+    if not isinstance(view, dict) or not (panels is None or isinstance(panels, dict)) or set(body) - {"view", "panels", "dormant"}:
+        return guard.refuse("bad_view", 400)       # nothing else of the page's state (above all the user's filter intent) is kept
+    if isinstance(dormant, bool) or not isinstance(dormant, int) or not 0 <= dormant <= 10000:
+        return guard.refuse("bad_view", 400)
+    path = view.get("dataset_path")      # a view is kept only for a dataset some grant with the tick holds (review M2)
+    if not isinstance(path, str) or not any(datasets.in_grant(_config(), g.agent_user, x, path) for x in seeing):
+        return guard.refuse("no_view_grant", 409)
+    if not views.put(_config(), _user(), view, panels, dormant):
+        return guard.refuse("view_too_large", 413)
+    return jsonify({"kept": True})
+
+
+def get_activity():
+    before = request.args.get("before")
+    try:
+        cursor = int(before) if before else None
+    except ValueError:
+        return guard.refuse("bad_before", 400)
+    rows, more = activity.of(_config(), _user(), grant=request.args.get("agent") or None, before=cursor)
+    return jsonify({"records": rows, "before": more})
+
+
+def add_to(bp):
+    page = guard.page_guard
+    bp.add_url_rule(f"{BASE}/state", "state", page(get_state), methods=["GET"])
+    bp.add_url_rule(f"{BASE}/pairing", "pairing_make", page(make_pairing), methods=["POST"])
+    bp.add_url_rule(f"{BASE}/pairing", "pairing_void", page(void_pairing), methods=["DELETE"])
+    for name, view in (("allow", allow), ("deny", deny), ("revoke", revoke), ("pause", pause), ("resume", resume), ("scope", scope)):
+        bp.add_url_rule(f"{BASE}/grants/<gid>/{name}", f"grant_{name}", page(view), methods=["POST"])
+    bp.add_url_rule(f"{BASE}/pause-all", "pause_all", page(pause_all), methods=["POST"])
+    bp.add_url_rule(f"{BASE}/revoke-all", "revoke_all", page(revoke_all), methods=["POST"])
+    bp.add_url_rule(f"{BASE}/view", "view_put", page(put_view), methods=["PUT"])
+    bp.add_url_rule(f"{BASE}/activity", "activity", page(get_activity), methods=["GET"])
