@@ -109,6 +109,7 @@ function followLook(config, type, env) {
     return followLookOf({ [type]: env.sessionStyle(type) }, config, type);
 }
 
+// TODO(gap C, view-diff): a Gene Set picks its input table (`tableFilter`) from the open panels when it is built and the card reads an omitted one as 'none'; awaiting the design's class for it
 /** The forms of the five panels that normalise their configuration: the normaliser is the open path. */
 const OPENERS = {
     'cell-plot': (config, env) => openPlot('cell-plot', config, env),

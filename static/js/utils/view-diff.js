@@ -271,6 +271,7 @@ export function diffViews(before, after) {
             continue;
         }
         if (!nowOpen) { add(p, 'new'); continue; }
+        // TODO(gap A, view-diff round trip 1, probe 4): the browser shows a tile with no entry REBUILDS the panel from nothing (default title, the chooser's axes and Equal aspect), not a reuse; awaiting the design's ruling
         // a tile listed without a `panelConfigs` entry: the page reuses the open panel as it is (panel-manager restoreLayout replaces only with a saved config)
         const changes = hasEntry(b, p.id) ? changed(now, p, titles, env) : [];
         if (changes.length) differing.add(p.id);
