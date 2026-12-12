@@ -13,6 +13,7 @@ from annzarro.agent.describe import label
 
 from annzarro.core.remote import is_remote_path
 from annzarro.server import access, confinement
+from annzarro.server.policy import agents as settings
 
 
 def resolve(config, user_name, text):
@@ -53,6 +54,12 @@ def in_grant(config, user_name, grant, text):
         if resolve(config, user_name, named) == real:
             return real
     return None
+
+
+def values_allowed(config, grant, name) -> bool:
+    """Whether this agent may learn data values of the dataset its grant calls ``name``: ``agent.values`` and the grant's scope. Without it
+    a panel set is checked without looking a focused cell up, which would answer "is there a cell of this name" (L24)."""
+    return bool(settings.setting(config, "agent.values")) and bool((grant.get("scopes") or {}).get(name, {}).get("values"))
 
 
 def missing_set(real, document):

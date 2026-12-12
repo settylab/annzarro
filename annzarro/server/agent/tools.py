@@ -230,7 +230,7 @@ def check_panel_set(ctx, args):
     from annzarro.agent import check_panel_set as check
     from annzarro.headless.errors import InputError
     try:
-        result = check(real, source)
+        result = check(real, source, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset))
     except InputError:
         raise ToolError("cannot_check", CANNOT_CHECK) from None
     _log(ctx, "checked a panel set of", ctx.dataset)

@@ -19,9 +19,8 @@ import re
 
 from annzarro.agent.describe import label
 from annzarro.agent.schema import panel_schema
+from annzarro.core.dataset_panel_sets import VIEW_KEYS
 
-#: The keys of a view that ``normalizeView`` (static/js/utils/deeplink.js) knows. One list: the upload, ``link``, ``save`` and ``open``.
-VIEW_KEYS = ("v", "constants", "store", "annzarro", "description", "sessionStyles", "subset", "layout", "panels")
 #: Of those, never kept by the server: where the store is.
 NEVER_KEPT = frozenset({"store", "intent"})
 #: The user's own consent and choices (the schema marks them ``owner: "user"``; by name until every build's schema does).

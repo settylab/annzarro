@@ -61,13 +61,13 @@ def render(config, user, user_name, grant, args) -> dict:
     missing = datasets.missing_set(real, document)
     if missing is not None:
         raise ToolRefusal("set_not_found", "The dataset stores no such panel set; `sets` lists the ones it has.", 404, {"sets": missing})
+    given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
     try:
-        checked = check_panel_set(real, document)
+        checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given))
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", "The panel set or the dataset cannot be read.") from None
     if not checked.as_dict()["ok"]:
         return {"status": "invalid", "findings": [f for f in checked.as_dict()["findings"] if f["level"] == "error"][:25]}
-    given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
