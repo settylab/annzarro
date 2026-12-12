@@ -22,12 +22,14 @@ from annzarro.tests.browser.test_memory_guard import REPO, _serve  # noqa: E402
 
 @pytest.fixture(scope="module")
 def signed_in_server(tmp_path_factory):
-    root, proc = _serve(tmp_path_factory, "agent:\n  connections: true\n", auth=True)
-    homes = sorted(tmp_path_factory.getbasetemp().glob("home*"), key=lambda p: p.stat().st_mtime)
-    home = next(h for h in reversed(homes) if (h / "config.yaml").exists() and "connections: true" in (h / "config.yaml").read_text())
-    env = dict(os.environ, ANNZARRO_HOME=str(home), PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    users = tmp_path_factory.getbasetemp() / "stage-login-users.json"
+    config = f'auth:\n  enabled: true\n  user_file: "{users}"\nagent:\n  connections: true\n'
+    site = tmp_path_factory.getbasetemp() / "stage-login-site.yaml"
+    site.write_text(config)
+    env = dict(os.environ, ANNZARRO_CONFIG=str(site), PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     subprocess.run([sys.executable, "-m", "annzarro.cli", "user", "add", "--username", "alice", "--password", "alice-pw"], env=env, cwd=REPO,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    root, proc = _serve(tmp_path_factory, config, auth=True)
     try:
         yield root
     finally:

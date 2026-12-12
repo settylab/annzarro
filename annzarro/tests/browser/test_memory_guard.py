@@ -41,6 +41,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -80,6 +81,8 @@ def _serve(tmp_path_factory, config=None, data_dir=None, auth=False):
         try:
             urllib.request.urlopen(root + "/api/v1/config", timeout=1)
             break
+        except urllib.error.HTTPError:
+            break                      # answering, with sign-in on it refuses the unsigned read
         except OSError:
             time.sleep(min(0.5, 0.1 * (_ + 1)))
     else:
