@@ -1,7 +1,82 @@
 /**
+ * Whether a dataset has at least one entry in a matrix collection (obsm/varm).
+ * @param {Object} datasetStructure - Structure of the loaded dataset
+ * @param {string} collection - 'obsm' or 'varm'
+ * @returns {boolean}
+ */
+function hasMatrixEntries(datasetStructure, collection) {
+  const entry = datasetStructure?.[collection];
+  return Object.keys(entry?.dataframes || {}).length > 0 || (entry?.keys?.length || 0) > 0;
+}
+
+/**
+ * The source a fresh x/y/z axis starts on: the matrix collection (varm for
+ * gene plots, obsm for cell plots) when the dataset has one, otherwise the
+ * annotation dataframe (var / obs). Defaulting to an EMPTY varm left the axis
+ * with no key, and initializeUIState then threw "No key selected".
+ * @param {string} plotType - Either 'cells' or 'genes'
+ * @param {Object} datasetStructure - Structure of the loaded dataset
+ * @returns {string}
+ */
+export function defaultAxisType(plotType, datasetStructure) {
+  const matrix = plotType === 'genes' ? 'varm' : 'obsm';
+  const annotation = plotType === 'genes' ? 'var' : 'obs';
+  return hasMatrixEntries(datasetStructure, matrix) ? matrix : annotation;
+}
+
+/** The keys the dataset lists for a source type, as the key menu shows them: more than ten are sorted. */
+// export-unused-ok: held by the Node tests
+export function keyList(type, structure) {
+  let keys;
+  if (type === 'obs' || type === 'var') keys = structure?.[type]?.columns || Object.keys(structure?.[type] || {});
+  else if (type === 'obsm') keys = Object.keys(structure?.obsm?.dataframes || {});
+  else if (type === 'layer') keys = layerKeys(structure);
+  else keys = structure?.[type]?.keys || [];
+  return keys.length > 10 ? [...keys].sort((a, b) => a.localeCompare(b)) : keys;
+}
+
+/** The first key a menu offers when none is chosen: for an annotation, not `_index` and not a blocked one if there is another. */
+export function firstKey(keys, blocked = null) {
+  return keys.find(k => k !== '_index' && !(blocked && blocked.has(k))) || keys[0] || '';
+}
+
+/** The column a matrix axis starts on: by position (x 0, y 1, z 2), `_index` skipped; with no listed columns, the position as text. */
+export function positionalColumn(axis, columns) {
+  const at = { x: 0, y: 1, z: 2 }[axis] || 0;
+  if (!columns.length) return String(at);
+  const idx = columns[at] === '_index' && columns.length > at + 1 ? at + 1 : at;
+  return columns[idx] || columns[0];
+}
+
+/**
+ * What an axis row settles on for `reference` (absent, `{}`, or a type with no usable key): the type the dataset offers, the first key its menu lists, the
+ * column by position. Only the dataset's own x/y types are completed (obs, var, obsm, varm); a provider's source comes back as it was, and a key the
+ * dataset lacks is kept as written ("not in this dataset"). The axis rows call the same helpers for their last resort (design 0100-view-diff 12.2).
+ * @param {'cells'|'genes'} plotType
+ * @param {'x'|'y'|'z'} axis
+ * @param {?Object} reference
+ * @param {Object} structure
+ * @param {?Set<string>} [blocked] - keys the menu greys out
+ */
+export function completeAxis(plotType, axis, reference, structure, blocked = null) {
+  const ref = reference && typeof reference === 'object' ? reference : {};
+  const type = ref.type || defaultAxisType(plotType, structure);
+  if (!['obs', 'var', 'obsm', 'varm'].includes(type)) return reference;
+  const keys = keyList(type, structure);
+  const kept = ref.key && (keys.includes(ref.key) || !keyExistsInStructure(structure, ref.key));
+  const key = kept ? ref.key : firstKey(keys, type === 'obs' || type === 'var' ? blocked : null);
+  if (type === 'obs' || type === 'var') return { ...ref, type, key, column: '' };
+  const columns = sortColumnNames(structure?.[type]?.dataframes?.[key]?.columns || []);
+  const column = columns.includes(ref.column) || (!columns.length && ['0', '1', '2'].includes(ref.column)) ? ref.column : positionalColumn(axis, columns);
+  return { ...ref, type, key, column };
+}
+
+/**
  * What the page picks from the dataset when a plot leaves it open: the axes, Equal aspect and the colour. One pure rule, shared by the panel (panel-ui-make.js)
  * and the "What will change" card (app/kept-filter.js), so the card predicts what opening does (design-0100-view-diff.md 11.1). No DOM, no fetch.
  */
+
+import { layerKeys, keyExistsInStructure, sortColumnNames } from '../../utils/structure-keys.js';
 
 // Annotation columns that are numeric in a typical scanpy/anndata object, in
 // the order we would rather plot them. Used only when the matrix source is
@@ -78,7 +153,7 @@ export function chooseDefaultAxes(plotType, datasetStructure) {
  * @param {Object} datasetStructure
  * @returns {Object} key -> value; a key whose value is undefined is to be removed
  */
-export function fillFromDataset(plotType, settings, datasetStructure) {
+export function fillFromDataset(plotType, settings, datasetStructure, blocked = null) {
   const isGenePlot = plotType === 'genes';
   const have = settings || {};
   const out = {};
@@ -109,6 +184,19 @@ export function fillFromDataset(plotType, settings, datasetStructure) {
     }
     if (found) out.color = found;
   }
+  // an axis of a built plot always has a source: what neither the chooser nor the configuration gave is what the axis rows settle on (completeAxis)
+  for (const axis of ['x', 'y']) {
+    const now = out[axis] || have[axis];
+    if (!now || !now.type || !now.key) {
+      const done = completeAxis(plotType, axis, now, datasetStructure, blocked);
+      if (done && done.type && done.key) out[axis] = done;
+    }
+  }
   return out;
 }
 
+
+/** The table a plot filters by once built: the written id when it names a registered table of the plot's kind, else `none` (updateTableFilterSelect calls it). */
+export function settlePlotSource(tableFilter, ids) {
+  return tableFilter && tableFilter !== 'none' && ids.includes(tableFilter) ? tableFilter : 'none';
+}

@@ -36,12 +36,16 @@ test("probe 3: a chooser-made plot against an incoming one that omits its axes, 
   assert.equal(after.panels[0].status, "unchanged", `with the dataset's fill the plot keeps what it has: ${JSON.stringify(after.panels[0].changes)}`);
 });
 
-test("probe 4: a tile listed without a settings entry reuses the open panel", () => {
-  const live = view({ open: { "cell-plot-1": chooser } });
+test("probe 4 (design 12.1): a tile with no settings entry is the entry {}: the open panel is rebuilt from nothing", () => {
   const link = { v: 2, layout: { v: 1, hierarchy: [{ type: "tile", id: "cell-plot-1" }], controlState: {}, panelConfigs: {} } };
-  const d = diffViews(side(live), side(link));
-  assert.equal(d.panels[0].status, "unchanged");
-  assert.equal(d.same, true);
+  // a live panel that differs from a {}-built one: Changed, whatever it writes
+  const changed = diffViews(side(view({ open: { "cell-plot-1": { ...chooser, title: "Mine", hideNaN: true } } }), { fill }), side(link));
+  assert.equal(changed.panels[0].status, "changed");
+  assert.deepEqual(labels(changed).sort(), ["Other settings: hideNaN", "Title"]);
+  // a live panel that is itself {}-built (the dataset's fill, the default title): Unchanged
+  const built = diffViews(side(view({ open: { "cell-plot-1": { ...chooser } } }), { fill }), side(link));
+  assert.equal(built.panels[0].status, "unchanged", JSON.stringify(built.panels[0].changes));
+  assert.equal(built.same, true);
 });
 
 const table = (searchText) => ({ searchText });
@@ -143,7 +147,9 @@ test("fillFromDataset: two columns, three columns, none, colour, and it never mu
   const annotation = fillFromDataset("cells", {}, { obs: { columns: ["_index", "a", "b"] } });
   assert.equal(annotation.x.type, "obs");
   assert.equal(annotation.equalAspect, undefined, "only for one embedding");
-  assert.deepEqual(fillFromDataset("cells", {}, { obs: { columns: ["_index"] } }), {}, "nothing usable");
+  const bare = fillFromDataset("cells", {}, { obs: { columns: ["_index"] } });
+  assert.deepEqual([bare.x, bare.y], [{ type: "obs", key: "_index", column: "" }, { type: "obs", key: "_index", column: "" }], "nothing usable: the axis rows still settle on _index (design 12.2)");
+  assert.equal(bare.equalAspect, undefined);
   assert.equal(fillFromDataset("cells", { color: { type: "obs", key: "a", column: "", auto: true } }, structure).color.key, "leiden", "an auto colour the dataset lacks is chosen again");
   assert.equal(fillFromDataset("cells", { color: { type: "obs", key: "mine", column: "" } }, structure).color, undefined, "a colour the user picked stays");
   assert.ok("color" in fillFromDataset("cells", { color: { type: "obs", key: "gone", column: "", auto: true } }, { obs: { columns: ["_index", "a", "b"] } }), "an auto colour with no replacement is dropped");

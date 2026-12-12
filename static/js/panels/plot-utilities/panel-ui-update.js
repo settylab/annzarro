@@ -19,32 +19,8 @@ import { setPaletteFirst } from '../../ui/palette-select.js';
 import { Config } from '../../config.js';
 import { largeThreshold, textObsColumns, limitTextAxisOptions, limitSetOptions } from './large-plot-controls.js';
 import { scaleDirection } from '../../utils/color-scales.js';
-
-/**
- * Whether a dataset has at least one entry in a matrix collection (obsm/varm).
- * @param {Object} datasetStructure - Structure of the loaded dataset
- * @param {string} collection - 'obsm' or 'varm'
- * @returns {boolean}
- */
-export function hasMatrixEntries(datasetStructure, collection) {
-  const entry = datasetStructure?.[collection];
-  return Object.keys(entry?.dataframes || {}).length > 0 || (entry?.keys?.length || 0) > 0;
-}
-
-/**
- * The source a fresh x/y/z axis starts on: the matrix collection (varm for
- * gene plots, obsm for cell plots) when the dataset has one, otherwise the
- * annotation dataframe (var / obs). Defaulting to an EMPTY varm left the axis
- * with no key, and initializeUIState then threw "No key selected".
- * @param {string} plotType - Either 'cells' or 'genes'
- * @param {Object} datasetStructure - Structure of the loaded dataset
- * @returns {string}
- */
-export function defaultAxisType(plotType, datasetStructure) {
-  const matrix = plotType === 'genes' ? 'varm' : 'obsm';
-  const annotation = plotType === 'genes' ? 'var' : 'obs';
-  return hasMatrixEntries(datasetStructure, matrix) ? matrix : annotation;
-}
+import { keyList, positionalColumn, firstKey, defaultAxisType, settlePlotSource } from './dataset-fill.js';
+export { defaultAxisType };
 
 /** What a cell's label adds when the subset does not show it. */
 export const NOT_SHOWN = ' (not shown)';
@@ -113,62 +89,10 @@ export function populateKeySelector(settings, keySelect, datasetStructure, use =
         $keySelect.prop('disabled', true);
         break;
       }
-      case 'obs': {
-        let columns = datasetStructure.obs?.columns || Object.keys(datasetStructure.obs || {});
-        // Sort columns alphabetically if there are more than 10
-        if (columns.length > 10) {
-          columns = [...columns].sort((a, b) => a.localeCompare(b));
-        }
-        keyOptions = columns.map(col => ({ value: col, text: col }));
+      case 'obs': case 'obsm': case 'obsp': case 'layer': case 'var': case 'varm': case 'varp':
+        // the key lists are dataset-fill.js's (the card reads the same ones): more than ten are sorted
+        keyOptions = keyList(type, datasetStructure).map(key => ({ value: key, text: key }));
         break;
-      }
-      case 'obsm': {
-        let keys = Object.keys(datasetStructure.obsm?.dataframes || {});
-        // Sort keys alphabetically if there are more than 10
-        if (keys.length > 10) {
-          keys = [...keys].sort((a, b) => a.localeCompare(b));
-        }
-        keyOptions = keys.map(key => ({ value: key, text: key }));
-        break;
-      }
-      case 'obsp': {
-        let keys = datasetStructure.obsp?.keys || [];
-        // Sort keys alphabetically if there are more than 10
-        if (keys.length > 10) {
-          keys = [...keys].sort((a, b) => a.localeCompare(b));
-        }
-        keyOptions = keys.map(key => ({ value: key, text: key }));
-        break;
-      }
-      case 'layer': {
-        // X first, then the layers (layerKeys): X was not offered at all
-        let keys = layerKeys(datasetStructure);
-        // Sort keys alphabetically if there are more than 10
-        if (keys.length > 10) {
-          keys = [...keys].sort((a, b) => a.localeCompare(b));
-        }
-        keyOptions = keys.map(key => ({ value: key, text: key }));
-        break;
-      }
-      case 'var': {
-        let columns = datasetStructure.var?.columns || Object.keys(datasetStructure.var || {});
-        // Sort columns alphabetically if there are more than 10
-        if (columns.length > 10) {
-          columns = [...columns].sort((a, b) => a.localeCompare(b));
-        }
-        keyOptions = columns.map(col => ({ value: col, text: col }));
-        break;
-      }
-      case 'varm':
-      case 'varp': {
-        let keys = datasetStructure[type]?.keys || [];
-        // Sort keys alphabetically if there are more than 10
-        if (keys.length > 10) {
-          keys = [...keys].sort((a, b) => a.localeCompare(b));
-        }
-        keyOptions = keys.map(key => ({ value: key, text: key }));
-        break;
-      }
       default: {
         // a provider's source (utils/source-registry.js): its entities, open or closed, and what the setting holds
         const provider = getSource(type);
@@ -208,9 +132,7 @@ export function populateKeySelector(settings, keySelect, datasetStructure, use =
       } else if (type === 'obs' || type === 'var') {
         // The user switched the type menu: take a key of the new type,
         // avoiding _index if there are other options
-        const blocked = keySelect.__blockedKeys;
-        const nonIndexKey = keyValues.find(k => k !== '_index' && !(blocked && blocked.has(k)));
-        settings.key = nonIndexKey || keyValues[0] || '';
+        settings.key = firstKey(keyValues, keySelect.__blockedKeys);
       } else {
         settings.key = keyValues[0] || '';
       }
@@ -390,73 +312,19 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
       $columnSelect.prop('disabled', true);
       break;
     }
-    case 'obsm': {
-      const df = datasetStructure.obsm?.dataframes?.[settings.key];
-      let columns = df?.columns || [];
-      if (columns.length > 0) {
-        // Sort columns alphabetically if there are more than 10
-        columns = sortColumnNames(columns);
-        columnOptions = columns.map(col => ({ value: col, text: col }));
-        
-        // Try to use previously saved column for this key
-        if (settings.history[type]?.columns?.[settings.key] && columns.includes(settings.history[type].columns[settings.key])) {
-          settings.column = settings.history[type].columns[settings.key];
-        } else if (!columns.includes(settings.column)) {
-          // Fall back to positional mapping if no history or not in available columns
-          const axisIndexMap = { x: 0, y: 1, z: 2 };
-          let idx = axisIndexMap[axis] || 0;
-          
-          // Skip _index column if possible
-          if (columns[idx] === "_index" && columns.length > idx + 1) {
-            idx += 1;
-          } else if (idx === 0 && columns[0] === "_index" && columns.length > 1) {
-            // If we're about to default to index 0 and it's "_index", use the next one
-            settings.column = columns[1];
-            return;
-          }
-          
-          settings.column = columns[idx] || columns[0];
-        }
-      } else {
-        columnOptions = Array.from({ length: 3 }, (_, i) => ({ value: i.toString(), text: i.toString() }));
-        if (!['0', '1', '2'].includes(settings.column)) {
-          settings.column = axis === 'x' ? '0' : axis === 'y' ? '1' : '2';
-        }
-      }
-      break;
-    }
+    case 'obsm':
     case 'varm': {
-      const df = datasetStructure.varm?.dataframes?.[settings.key];
-      let columns = df?.columns || [];
+      let columns = datasetStructure[type]?.dataframes?.[settings.key]?.columns || [];
       if (columns.length > 0) {
-        // Sort columns alphabetically if there are more than 10
         columns = sortColumnNames(columns);
         columnOptions = columns.map(col => ({ value: col, text: col }));
-        
-        // Try to use previously saved column for this key
+        // the column last used for this key, else by position (dataset-fill.js positionalColumn, the card's rule too)
         if (settings.history[type]?.columns?.[settings.key] && columns.includes(settings.history[type].columns[settings.key])) {
           settings.column = settings.history[type].columns[settings.key];
-        } else if (!columns.includes(settings.column)) {
-          // Fall back to positional mapping if no history or not in available columns
-          const axisIndexMap = { x: 0, y: 1, z: 2 };
-          let idx = axisIndexMap[axis] || 0;
-          
-          // Skip _index column if possible
-          if (columns[idx] === "_index" && columns.length > idx + 1) {
-            idx += 1;
-          } else if (idx === 0 && columns[0] === "_index" && columns.length > 1) {
-            // If we're about to default to index 0 and it's "_index", use the next one
-            settings.column = columns[1];
-            return;
-          }
-          
-          settings.column = columns[idx] || columns[0];
-        }
+        } else if (!columns.includes(settings.column)) settings.column = positionalColumn(axis, columns);
       } else {
         columnOptions = Array.from({ length: 3 }, (_, i) => ({ value: i.toString(), text: i.toString() }));
-        if (!['0', '1', '2'].includes(settings.column)) {
-          settings.column = axis === 'x' ? '0' : axis === 'y' ? '1' : '2';
-        }
+        if (!['0', '1', '2'].includes(settings.column)) settings.column = positionalColumn(axis, []);
       }
       break;
     }
@@ -1298,9 +1166,7 @@ export function updateTableFilterSelect(container, id, entityType, value = null)
     });
     
     // Check if the current table filter is still available
-    const isCurrentTableAvailable = currentValue && 
-      currentValue !== 'none' && 
-      $tableFilterSelect.find(`option[value="${currentValue}"]`).length > 0;
+    const isCurrentTableAvailable = settlePlotSource(currentValue, tablePanels.map(p => p.getId())) !== 'none';
     
     if (isCurrentTableAvailable) {
       // Keep the same table selected if still available

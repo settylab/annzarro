@@ -18,6 +18,12 @@ async function columnsOfOpen() {
         .map(name => ({ name, nCategories: info[name] && typeof info[name].n_categories === 'number' ? info[name].n_categories : null }));
 }
 
+/** The tables and signatures in the order the page registered them (the registry's order, which a capture does not keep): gene tables, signatures, cell tables. */
+function sourceOrder() {
+    const pm = window.PanelManager;
+    return pm ? ['gene-table', 'gene-signature', 'cell-table'].flatMap(type => pm.getPanelsByType(type).map(p => p.getId())) : undefined;
+}
+
 /**
  * @param {string} datasetPath - the dataset the view opens
  * @param {?Object} view - the view that would open
@@ -34,6 +40,6 @@ export function changesOnScreen(datasetPath, view, panels, keptWhere, sessionMan
     const fill = open && sameDatasetPath(open, datasetPath)
         ? async () => { const structure = await DataManager.getDatasetStructure(open); return (type, config) => fillFromDataset(type === 'gene-plot' ? 'genes' : 'cells', config, structure); }
         : undefined;
-    return changesFor(open ? { dataset: open, view: sessionManager.captureView(), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle() } : null,
+    return changesFor(open ? { dataset: open, view: sessionManager.captureView(), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: sourceOrder() } : null,
         { dataset: datasetPath, view, origin: 'view', panels: view && view.layout ? undefined : panels, styleOnly: isStyleOnly({ view }) });
 }

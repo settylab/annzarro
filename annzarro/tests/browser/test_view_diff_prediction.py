@@ -41,11 +41,13 @@ IN_PAGE = """async ({ against }) => {
     const { builtinStyle } = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
     const structure = await DataManager.getDatasetStructure(DataManager.getCurrentDataset());
     // what the page hands the card (app/kept-filter.js): the dataset's own fill, the session's default look and the built-in one
+    const pm = window.PanelManager;
+    const sourceOrder = ['gene-table', 'gene-signature', 'cell-table'].flatMap(t => pm.getPanelsByType(t).map(p => p.getId()));
     const fill = (type, config) => fillFromDataset(type === 'gene-plot' ? 'genes' : 'cells', config, structure);
     const capture = SessionManager.captureView();
     const out = {};
     for (const [name, view] of [['link', against], ['capture', capture]]) {
-        const d = diffViews({ dataset: 'x', view: capture, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle() }, { dataset: 'x', view });
+        const d = diffViews({ dataset: 'x', view: capture, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder }, { dataset: 'x', view });
         out[name] = { view: d.view, panels: d.panels.map(p => [p.id, p.status, p.changes.map(c => c.label)]), same: d.same };
     }
     out.configs = capture.layout.panelConfigs;
@@ -116,8 +118,10 @@ PAIRS = [
     ("probe 1: automatic size, incoming writes a size", {P1: plot(P1, autoPointSize=True)}, ([P1], {P1: plot(P1, pointSize=9)}), "changed"),
     ("probe 2: automatic opacity, incoming writes an opacity", {P1: plot(P1, autoPointOpacity=True)}, ([P1], {P1: plot(P1, pointOpacity=0.3)}), "changed"),
     ("probe 3: a chooser-made plot, incoming omits its axes", {P1: plot(P1, **CHOOSER)}, ([P1], {P1: {"id": P1, "title": P1, "z": None, "color": GRP}}), "unchanged"),
-    ("probe 4: a tile with no settings entry", {P1: plot(P1)}, ([P1], {}), "unchanged"),
+    ("probe 4a: a tile with no settings entry, live differs from a {}-built panel", {P1: plot(P1, title="Mine", hideNaN=True, pointSize=9, autoPointSize=False)}, ([P1], {}), "changed"),
+    ("probe 4b: a tile with no settings entry, live is itself {}-built", None, ([P1], {}), "unchanged"),
     ("probe 8: a zoomed plot, incoming has no viewport", {P1: plot(P1, viewport2D={"xrange": [0, 1], "yrange": [0, 1]})}, ([P1], {P1: plot(P1)}), "changed"),
+    ("pair 16: a plot writes a table that nothing has, live none", {P1: plot(P1, tableFilter="none")}, ([P1], {P1: plot(P1, tableFilter="cell-table-nothing")}), "unchanged"),
     ("pair 10: hideNaN on, incoming omits it", {P1: plot(P1, hideNaN=True)}, ([P1], {P1: plot(P1)}), "changed"),
 ]
 
@@ -125,7 +129,7 @@ PAIRS = [
 @pytest.mark.parametrize("name,live,incoming,says", PAIRS, ids=[p[0].split(":")[0] for p in PAIRS])
 def test_round_trip_two_the_card_predicts_what_opening_does(server, browser, name, live, incoming, says):
     open_ids, panels = incoming
-    page, seen = open_page(browser, link(server, DATA["store"], live))
+    page, seen = open_page(browser, link(server, DATA["store"], live) if live is not None else link_of(server, DATA["store"], [P1], {}))
     try:
         before = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
         paste(page, link_of(server, DATA["store"], open_ids, panels))
@@ -219,6 +223,66 @@ def test_pair_five_a_plot_that_follows_an_open_table_with_another_filter_is_unch
         card = page.locator(f"{CARD} .change-card")
         assert card.locator(f"li[data-status='changed'][data-panel-id='{T1}']").count() == 1, card.text_content()
         assert card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() == 0, card.text_content()
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+GT = lambda tid: {"id": tid, "title": tid, "columns": [{"type": "var", "key": "_index", "column": ""}]}   # noqa: E731
+GS = "gene-set-H"
+
+
+def _tables_of(page, ids):
+    return page.evaluate("async (ids) => { const m = await import('/static/js/session-manager.js'); const c = m.SessionManager.captureView().layout.panelConfigs;"
+                         " return Object.fromEntries(ids.map(i => [i, c[i] && c[i].tableFilter])); }", ids)
+
+
+def test_pair_thirteen_a_gene_set_following_t1_against_a_link_that_omits_the_key_and_brings_t1_is_unchanged(server, browser):
+    page, seen = open_page(browser, link_of(server, DATA["store"], [GS, "gene-table-T1"], {GS: {"id": GS, "tableFilter": "gene-table-T1"}, "gene-table-T1": GT("gene-table-T1")}),
+                           ready=".tile[data-tile-id='gene-table-T1']")
+    try:
+        paste(page, link_of(server, DATA["store"], [GS, "gene-table-T1"], {GS: {"id": GS}, "gene-table-T1": GT("gene-table-T1")}))
+        card = page.locator(f"{CARD} .change-card")
+        assert card.locator(f"li[data-status='changed'][data-panel-id='{GS}']").count() == 0, card.text_content()
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        page.wait_for_timeout(1500)
+        assert _tables_of(page, [GS])[GS] == "gene-table-T1"
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_pair_fourteen_the_link_lists_t2_before_t1_so_the_gene_set_changes_its_input_table(server, browser):
+    page, seen = open_page(browser, link_of(server, DATA["store"], [GS, "gene-table-T1", "gene-table-T2"],
+                                            {GS: {"id": GS, "tableFilter": "gene-table-T1"}, "gene-table-T1": GT("gene-table-T1"), "gene-table-T2": GT("gene-table-T2")}),
+                           ready=".tile[data-tile-id='gene-table-T2']")
+    try:
+        paste(page, link_of(server, DATA["store"], [GS, "gene-table-T2", "gene-table-T1"], {GS: {"id": GS}, "gene-table-T1": GT("gene-table-T1"), "gene-table-T2": GT("gene-table-T2")}))
+        changed = page.locator(f"{CARD} .change-card li[data-status='changed'][data-panel-id='{GS}']")
+        assert changed.count() == 1 and "Input table" in changed.inner_text(), page.locator(f"{CARD} .change-card").text_content()
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        page.wait_for_timeout(1500)
+        assert _tables_of(page, [GS])[GS] == "gene-table-T2"
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_pair_fifteen_a_table_the_open_closes_is_picked_by_the_gene_set_the_link_brings(server, browser):
+    page, seen = open_page(browser, link_of(server, DATA["store"], ["gene-table-T9"], {"gene-table-T9": GT("gene-table-T9")}), ready=".tile[data-tile-id='gene-table-T9']")
+    try:
+        incoming = link_of(server, DATA["store"], [GS], {GS: {"id": GS}})
+        paste(page, incoming)
+        card = page.locator(f"{CARD} .change-card")
+        assert card.locator(f"li[data-status='new'][data-panel-id='{GS}']").count() == 1, card.text_content()
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        page.wait_for_timeout(1500)
+        assert _tables_of(page, [GS])[GS] == "gene-table-T9"
+        paste(page, incoming)
+        assert "Nothing on screen changes." in page.locator(f"{CARD} .change-card").text_content()
         nothing_ran(page, seen)
     finally:
         page.close()

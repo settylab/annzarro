@@ -31,7 +31,7 @@ import { mountNamePicker } from '../utils/name-picker.js';
 import { makeDom, sci, toCsv } from './gene-set-utilities/dom.js';
 import {
     setHash, inputKey, readTableSelection, selectionIds, makeSnapshot, panelStaleness, fmt,
-    settleRun, needsFetch, blockedReason, normalizeConfig, configOf, startRun, pickIdColumn, ID_COLUMN_PREFERENCE
+    settleRun, needsFetch, blockedReason, normalizeConfig, settleSource, configOf, startRun, pickIdColumn, ID_COLUMN_PREFERENCE
 } from './gene-set-utilities/state.js';
 import { createRunner } from './gene-set-utilities/runner.js';
 import { createConsent } from './gene-set-utilities/consent.js';
@@ -924,9 +924,9 @@ const GeneSetPanel = (function() {
             }
             let changed = false;
             if (!tables.some(t => t.getId() === _settings.tableFilter)) {
-                const pick = tables.find(t => active.has(t)) || tables[0];
-                changed = _settings.tableFilter !== pick.getId();
-                _settings.tableFilter = pick.getId();
+                const pick = settleSource(_settings.tableFilter, tables.map(t => ({ id: t.getId(), open: active.has(t) })));
+                changed = _settings.tableFilter !== pick;
+                _settings.tableFilter = pick;
             }
             sel.value = _settings.tableFilter;
             return changed;

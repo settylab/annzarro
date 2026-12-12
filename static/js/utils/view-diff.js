@@ -31,11 +31,11 @@ import { viewStyleChange } from './session-style.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
 // utils/ may not import panels/ (panels/schema/opened-form.js).
-let openedForm = () => null, compareOpened = () => ({ keys: [], chosen: [], zoom: null }), classOf = () => 'K12';
+let openedForm = () => null, compareOpened = () => ({ keys: [], chosen: [], zoom: null }), classOf = () => 'K12', defaultTitle = () => null;
 
 /** @param {{openedForm: Function, compareOpened: Function, classOf: Function}} api */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, classOf } = api);
+    ({ openedForm, compareOpened, classOf, defaultTitle } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -53,13 +53,6 @@ function canon(value) {
 const same = (a, b) => canon(a) === canon(b);
 
 const isOpen = (panel) => !(panel.config && (panel.config._closed || panel.config.active === false));
-
-/** Whether the incoming side holds settings for the panel (a `panelConfigs` entry, or a panel given directly); a tile without one reuses the open panel. */
-function hasEntry(side, id) {
-    if (Array.isArray(side.panels)) return true;
-    const configs = side.view && side.view.layout && side.view.layout.panelConfigs;
-    return !!configs && typeof configs === 'object' && id in configs;
-}
 
 /** The panels of one side: given directly, else those of its view. */
 function panelsOf(side) {
@@ -165,7 +158,7 @@ function summaryChanges(was, will) {
 }
 
 /** What a key the page chooses from the dataset is called on the card. */
-const CHOSEN_LABELS = Object.freeze({ x: 'X', y: 'Y', z: 'Z', color: 'Color by', equalAspect: 'Equal aspect' });
+const CHOSEN_LABELS = Object.freeze({ x: 'X', y: 'Y', z: 'Z', color: 'Color by', equalAspect: 'Equal aspect', tableFilter: 'Input table' });
 
 /** The words of a key that no summary row accounts for, as "Other settings: a, b and n more". */
 function otherSettings(keys) {
@@ -180,7 +173,8 @@ function otherSettings(keys) {
  */
 function changed(was, will, titles, env) {
     const out = [];
-    if ((was.title || was.id) !== (will.title || will.id)) out.push({ label: 'Title', old: was.title || was.id, new: will.title || will.id });
+    const named = (p) => (p.config && typeof p.config.title === 'string' && p.config.title) || (p.title && p.title !== p.id ? p.title : '') || defaultTitle(p.type) || p.id;
+    if (named(was) !== named(will)) out.push({ label: 'Title', old: named(was), new: named(will) });
     const a = openedForm(was.type, was.config, env.old);
     const b = openedForm(will.type, will.config, env.new);
     if (!a || !b) return out;
@@ -219,6 +213,21 @@ function lookTables(before, after) {
     return { live, incoming: change ? change.styles : live, differs: !!change && JSON.stringify(change.styles) !== JSON.stringify(live) };
 }
 
+/** The panel types a plot or a Gene Set can take its table from. */
+const SOURCE_TYPES = ['cell-table', 'gene-table', 'gene-signature'];
+
+/**
+ * The panels there are to follow once the incoming view is open, in the page's registration order (design 12.3): the live panels the view does not name (they
+ * survive, closed; `sourceOrder` is the registry's order), then the view's closed entries, then its tiles.
+ */
+function sourcesAfter(was, will, sourceOrder) {
+    const named = new Set(will.map(p => p.id));
+    const rank = (id) => { const i = Array.isArray(sourceOrder) ? sourceOrder.indexOf(id) : -1; return i < 0 ? Infinity : i; };
+    const survivors = was.filter(p => SOURCE_TYPES.includes(p.type) && !named.has(p.id)).sort((x, y) => rank(x.id) - rank(y.id));
+    const from = (list, open, survivor = false) => list.filter(p => SOURCE_TYPES.includes(p.type)).map(p => ({ id: p.id, type: p.type, open, survivor }));
+    return [...from(survivors, false, true), ...from(will.filter(p => !isOpen(p)), false), ...from(will.filter(isOpen), true)];
+}
+
 /** The ids a panel follows (K8): its table filter. */
 const followsOf = (panel) => {
     const id = panel.config && panel.config.tableFilter;
@@ -239,7 +248,11 @@ export function diffViews(before, after) {
     const titles = { old: setTitleOf(was), new: setTitleOf(will) };
     const looks = lookTables(a, b);
     // `fill` reads the open dataset: only when the incoming view is for it (the page passes it then)
+    const viewRows = viewChanges(a, b);
     const env = { old: envOf(a.siteStyle, looks.live, a.fill), new: envOf(a.siteStyle, looks.incoming, a.fill) };
+    env.new.cellsRow = viewRows.some(r => r.key === 'subset');
+    env.new.sources = sourcesAfter(was, will, a.sourceOrder);
+    env.new.survivorsUnordered = !Array.isArray(a.sourceOrder);
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
@@ -266,14 +279,13 @@ export function diffViews(before, after) {
         if (!isOpen(p)) {
             if (!nowOpen) {
                 counts.arrivesClosed += 1;
-                if (now && hasEntry(b, p.id) && changed(now, p, titles, env).length) differing.add(p.id);
+                if (now && changed(now, p, titles, env).length) differing.add(p.id);
             }
             continue;
         }
         if (!nowOpen) { add(p, 'new'); continue; }
-        // TODO(gap A, view-diff round trip 1, probe 4): the browser shows a tile with no entry REBUILDS the panel from nothing (default title, the chooser's axes and Equal aspect), not a reuse; awaiting the design's ruling
-        // a tile listed without a `panelConfigs` entry: the page reuses the open panel as it is (panel-manager restoreLayout replaces only with a saved config)
-        const changes = hasEntry(b, p.id) ? changed(now, p, titles, env) : [];
+        // a tile listed without a `panelConfigs` entry is the entry {}: both ways of opening a view remove every id it names, and the panel is built from nothing (design 12.1)
+        const changes = changed(now, p, titles, env);
         if (changes.length) differing.add(p.id);
         add(p, changes.length ? 'changed' : 'unchanged', changes);
     }
@@ -296,7 +308,7 @@ export function diffViews(before, after) {
         const next = incoming.get(p.id);
         if (isOpen(p) && !(next && isOpen(next))) add(p, 'closed');
     }
-    const view = viewChanges(a, b);
+    const view = viewRows;
     if (looks.differs) view.push({ key: 'look', label: 'Default plot look', old: null, new: null });
     return { dataset, view, panels, counts, same: !dataset && !view.length && !counts.new && !counts.changed && !counts.closed };
 }

@@ -40,7 +40,8 @@ import { normalizeCountPlot } from '../../utils/count-plot-model.js';
 import { shownHoverInfo } from '../plot-utilities/hover-columns.js';
 import { STYLE_KEYS, adoptStyle } from '../plot-utilities/plot-options.js';
 import { effectiveStyleOf, followLookOf, LOOK_TYPES } from '../../utils/session-style.js';
-import { normalizeConfig } from '../gene-set-utilities/state.js';
+import { normalizeConfig, settleSource } from '../gene-set-utilities/state.js';
+import { settlePlotSource } from '../plot-utilities/dataset-fill.js';
 import { enabledAdapters } from '../gene-set-utilities/registry.js';
 import { normalizeCellGene } from '../cell-gene/sections.js';
 
@@ -59,6 +60,15 @@ const DESCRIPTORS = Object.freeze({
 /** The panel types this module opens. */
 // export-unused-ok: held by the Node tests
 export const OPENED_TYPES = Object.freeze(Object.keys(DESCRIPTORS));
+
+/** The title a panel of each type has when its configuration names none (each panel's own `options.title ||` fallback). */
+const DEFAULT_TITLES = Object.freeze({
+    'cell-plot': 'Cell Plot', 'gene-plot': 'Gene Plot', 'cell-table': 'Cell Table', 'gene-table': 'Gene Table', 'gene-set': 'Gene Set Analysis',
+    'gene-signature': 'Gene Signature', 'cell-grouping': 'Grouping 1', 'cell-gene': 'Cell-Gene Plot 1', 'cell-count': 'Cell Count Plot 1'
+});
+
+/** The title a panel opens with: the one its configuration writes, else its type's default. */
+export const defaultTitle = (type) => DEFAULT_TITLES[type] || null;
 
 /** The descriptor of a type (null for a type that has none). */
 // export-unused-ok: held by the Node tests
@@ -145,7 +155,25 @@ export function openedForm(type, config, env = {}) {
     // a panel that holds its zoom apart from its settings (Cell-Gene, Cell Count) still has it: the card compares it as one row
     for (const k of ZOOM_KEYS) if (config && config[k] !== undefined && form[k] === undefined) form[k] = config[k];
     if (env && env.card === true && (type === 'cell-plot' || type === 'gene-plot')) markChosen(type, form, config || {}, env || {});
+    if (env && Array.isArray(env.sources)) settleTable(type, form, env);
     return form;
+}
+
+/**
+ * A reference to a panel is settled against the panels there are once the view is open (design 12.3): `env.sources` is `[{id, type, open, survivor?}]` in the
+ * page's registration order. A Gene Set takes the first open gene table (else signature) when its own is missing; a plot's table that does not exist is `none`.
+ * When the survivors' order is unknown (`env.survivorsUnordered`) and the pick would fall on one of several, the answer is the mark CHOSEN.
+ */
+function settleTable(type, form, env) {
+    const of = (types) => env.sources.filter(s => types.includes(s.type));
+    if (type === 'gene-set') {
+        const sources = [...of(['gene-table']), ...of(['gene-signature'])];
+        const pick = settleSource(form.tableFilter, sources);
+        const entry = sources.find(s => s.id === pick);
+        form.tableFilter = entry && entry.survivor && env.survivorsUnordered && sources.filter(s => s.survivor).length > 1 && pick !== form.tableFilter ? CHOSEN : pick;
+    } else if (type === 'cell-plot' || type === 'gene-plot') {
+        form.tableFilter = settlePlotSource(form.tableFilter, of(type === 'cell-plot' ? ['cell-table'] : ['gene-table', 'gene-signature']).map(s => s.id));
+    }
 }
 
 /**
@@ -154,12 +182,14 @@ export function openedForm(type, config, env = {}) {
  */
 function markChosen(type, form, config, env) {
     const filled = typeof env.fill === 'function' ? env.fill(type, config) : null;
-    const keys = ['x', 'y', 'z', 'color'];
-    for (const k of keys) {
+    for (const k of ['x', 'y', 'z', 'color']) {
         const missing = k === 'color' ? (!config.color || config.color.type === 'none' || (config.color.auto && filled === null)) : config[k] === undefined && form[k] === undefined;
-        if (!missing) continue;
-        if (filled) { if (k in filled) form[k] = filled[k]; else if (k === 'color' && config.color && config.color.auto) delete form.color; }
-        else form[k] = CHOSEN;
+        const typeless = (k === 'x' || k === 'y') && (!form[k] || !form[k].type);
+        if (!missing && !typeless) continue;
+        // with a cells row (the subset will differ) the count may cross the large-plot threshold, so a Cell Plot axis taken from obs is chosen when it opens (design 12.2)
+        if (filled && k in filled && !(env.cellsRow && type === 'cell-plot' && filled[k] && filled[k].type === 'obs')) form[k] = filled[k];
+        else if (filled && !(k === 'x' || k === 'y')) { if (k === 'color' && config.color && config.color.auto) delete form.color; }
+        else form[k] = CHOSEN;       // never unset for an axis: a gap can only read "chosen when it opens"
     }
     if (type === 'cell-plot' && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
         if (filled) { if ('equalAspect' in filled) form.equalAspect = filled.equalAspect; }
@@ -297,7 +327,7 @@ export function compareOpened(type, live, incoming) {
         const spec = descriptor && descriptor.keys[key];
         const a = valueFor(type, key, cls, live, spec);
         const b = valueFor(type, key, cls, incoming, spec);
-        if (cls === 'K4' && (a === CHOSEN || b === CHOSEN)) {
+        if (a === CHOSEN || b === CHOSEN) {
             if (a !== b) { keys.push(key); chosen.push(key); }
             continue;
         }
