@@ -654,3 +654,69 @@ def test_login_on_opens_the_plain_address_and_makes_no_file(tmp_path, monkeypatc
     app = make_agent_app(tmp_path, auth=True)
     assert _open(app, monkeypatch, result=True) == ["http://127.0.0.1:8765/"]
     assert owner.LOCKED_SENTENCE not in capsys.readouterr().out
+
+
+# ---- re-review L-E and L-F: the gunicorn master's on_exit ---------------------------------------------------------------------------
+
+def _load_gunicorn_config(config, monkeypatch):
+    import importlib
+    import sys
+    import annzarro.server.wsgi as wsgi
+    monkeypatch.setattr(wsgi, "load_hosted_config", lambda *a, **k: config)
+    sys.modules.pop("annzarro.server.gunicorn_config", None)
+    return importlib.import_module("annzarro.server.gunicorn_config")
+
+
+def test_on_exit_with_login_off_removes_the_run_file_the_tokens_and_the_per_start_files(tmp_path, monkeypatch):
+    import sys
+    from annzarro.server.agent import limits, views
+    app = make_agent_app(tmp_path, auth=False)
+    config, instance = app.config, app.extensions["annzarro_agent"].instance
+    master = os.getpid()
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    monkeypatch.setattr(owner.os, "getppid", lambda: master)          # a worker: its parent is the master
+    owner.stop_run(config, instance)
+    assert owner.start_run(config, instance) is None and owner.issue_token(config)
+    limits.take(config, "g")
+    views.put(config, "owner", {"dataset_path": "a.zarr"}, None, 0)
+    run = owner.run_dir(config)
+    assert (run / limits.FILE).exists() and list(run.glob("view-*.json")) and owner.run_file(config, instance).exists()
+    monkeypatch.setattr(owner.os, "getppid", lambda: 1)                # the master itself: its parent is the shell
+    module = _load_gunicorn_config(config, monkeypatch)
+    try:
+        module.on_exit(type("Arbiter", (), {"pid": master})())
+    finally:
+        sys.modules.pop("annzarro.server.gunicorn_config", None)
+    assert not owner.run_file(config, instance).exists(), "a mutant that drops pid=server.pid leaves this behind"
+    assert not (run / owner.TOKENS_FILE).exists() and not (run / limits.FILE).exists() and not list(run.glob("view-*.json"))
+
+
+def test_on_exit_with_login_on_removes_the_kept_views_the_counts_and_the_decoy_secret(tmp_path, monkeypatch):
+    import sys
+    from annzarro.server.agent import limits, views
+    app = make_agent_app(tmp_path, auth=True)
+    config = app.config
+    limits.take(config, "g")
+    views.put(config, "user:alice", {"dataset_path": "a.zarr"}, None, 0)
+    app.test_client().post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "ab" * 16})
+    run = owner.run_dir(config)
+    assert (run / limits.FILE).exists() and (run / "prove-decoy.key").exists() and list(run.glob("view-*.json"))
+    module = _load_gunicorn_config(config, monkeypatch)
+    try:
+        module.on_exit(type("Arbiter", (), {"pid": os.getpid()})())
+    finally:
+        sys.modules.pop("annzarro.server.gunicorn_config", None)
+    assert not (run / limits.FILE).exists() and not (run / "prove-decoy.key").exists() and not list(run.glob("view-*.json"))
+
+
+def test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_carried(tmp_path, monkeypatch, capsys):
+    """Nit: a key `annzarro agent unlock` made in the same 1.5 seconds stays."""
+    import webbrowser
+    from annzarro.server import server as server_module
+    app = make_agent_app(tmp_path, auth=False)
+    other_key, _ = owner.make_unlock_key(app.config)
+    monkeypatch.setattr(webbrowser, "open", lambda url: False)
+    server_module.open_in_browser(app, {}, "http", 8765, wait=0)
+    keys = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())["keys"]
+    assert list(keys) == [owner._digest(other_key)]
+    assert owner.exchange_key(app.config, other_key, "127.0.0.1")[0] == "ok"

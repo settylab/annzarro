@@ -406,6 +406,20 @@ def remove_open_files(config, older_than=None) -> None:
             pass
 
 
+_OPEN_KEYS = {}          # file name -> the key it carries, in the process that made it (``annzarro start``)
+
+
+def discard_open_file(config, path) -> None:
+    """The browser did not take the file: it goes, with the one key it carried and no other (``annzarro agent unlock`` may have made one)."""
+    key = _OPEN_KEYS.pop(Path(path).name, None)
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+    if key:
+        _forget_key(config, key)
+
+
 def _forget_key(config, key) -> None:
     _handshake(config, lambda data: data["keys"].pop(_digest(key), None))
 
@@ -436,6 +450,7 @@ def unlock_file(config, address):
         except OSError:
             pass
         return None
+    _OPEN_KEYS[path.name] = key
     import threading
     timer = threading.Timer(KEY_TTL_S + 1, remove_open_files, args=(config, KEY_TTL_S))
     timer.daemon = True

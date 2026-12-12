@@ -36,12 +36,19 @@ def _decoy_key(config, gid: str) -> bytes:
     try:
         secret = bytes.fromhex(path.read_text().strip())
     except (OSError, ValueError):
-        try:
-            descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        temporary = path.with_name(f".{DECOY_FILE}.{secrets.token_hex(4)}")
+        try:       # written whole under a temporary name and linked into place: a reader never sees a half-written secret
+            descriptor = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, "w") as handle:
                 handle.write(secrets.token_hex(32))
+            os.link(str(temporary), str(path))
         except OSError:
-            pass                      # made by another worker a moment ago, or no run directory
+            pass                      # linked by another worker a moment ago, or no run directory
+        finally:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
         try:
             secret = bytes.fromhex(path.read_text().strip())
         except (OSError, ValueError):

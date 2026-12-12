@@ -39,30 +39,24 @@ def open_in_browser(app, config, protocol, port, wait=1.5):
     from annzarro.server.core import normalize_url_prefix
     prefix = normalize_url_prefix(config.get("url_prefix"))
     url = f"{protocol}://127.0.0.1:{port}{prefix}/"
-    shown, target, opened_file = url, url, False
+    shown, target, page = url, url, None
+    owner = None
     if app.extensions.get("annzarro_agent") is not None and not app.config.get("auth_enabled", False):
         from annzarro.server.agent import owner
         page = owner.unlock_file(app.config, url)
         if page is not None:
-            target, opened_file = page.resolve().as_uri(), True
+            target = page.resolve().as_uri()
         print(owner.LOCKED_SENTENCE)        # said whenever the browser is asked to open: a confined browser may not read the run directory
     logger.info("Opening browser to %s", shown)
     try:
         if not webbrowser.open(target):
             logger.warning("Failed to open browser automatically")
-            if opened_file:
-                _retract_key(app)
+            if page is not None:
+                owner.discard_open_file(app.config, page)
     except Exception as e:
         logger.warning("Error opening browser: %s", type(e).__name__)
-        if opened_file:
-            _retract_key(app)
-
-
-def _retract_key(app) -> None:
-    """The browser did not take the file: the file and the key go, and the plain address is all there is."""
-    from annzarro.server.agent import owner
-    owner.remove_open_files(app.config)
-    owner._handshake(app.config, lambda data: data["keys"].clear())
+        if page is not None:
+            owner.discard_open_file(app.config, page)
 
 
 def run_server(

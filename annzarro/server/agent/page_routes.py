@@ -205,6 +205,7 @@ def put_view():
         return guard.refuse("bad_view", 400)
     path = view.get("dataset_path")      # a view is kept only for a dataset some grant with the tick holds (review M2)
     if not isinstance(path, str) or not any(datasets.in_grant(_config(), g.agent_user, x, path) for x in seeing):
+        views.drop(_config(), _user())       # the user has moved to a dataset no grant holds: the view held is not the one on screen
         return guard.refuse("no_view_grant", 409)
     if not views.put(_config(), _user(), view, panels, dormant):
         return guard.refuse("view_too_large", 413)
