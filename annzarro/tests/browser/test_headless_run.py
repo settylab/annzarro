@@ -77,5 +77,5 @@ def test_a_plot_that_is_not_in_the_set_is_a_failed_record_not_an_exception(page)
 
 
 def test_a_document_that_cannot_be_applied_ends_the_run_with_the_opens_answer(page):
-    got = page.evaluate(RUN, [{"name": "x", "view": "nonsense"}, {"formats": ["png"], "open": {"dataset": STORE}}, 99])
+    got = page.evaluate(RUN, [["not", "a", "set"], {"formats": ["png"], "open": {"dataset": STORE}}, 99])
     assert got["result"]["status"] == "error" and got["result"]["panels"] == [] and got["handed"] == []
