@@ -65,3 +65,12 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-11 **render: `export` runs on `annzarroHeadless.run()`**; `tests/headless/test_export_flow.py`'s FakeDriver
   double gained a `run()` that replays the old loop through the double's own calls. No assertion changed. Why: the
   loop moved into the page, so a double of the driver must provide it. Alternative: delete the test (rejected).
+- 2026-12-11 **docs: own Sphinx extension for the Markdown copies and `llms.txt`** (`docs/_tools/md_build.py`). Why:
+  no Markdown builder is in the pinned toolchain, and a new unpinned docs dependency is avoidable. Alternative:
+  `sphinx-markdown-builder` (rejected: new dependency).
+- 2026-12-11 **docs: command outputs on the agents page are produced at build time against the repo's fixture store**
+  (`agent-command` directive). Why: the 5 GB demonstration store is not available to a docs build. Stories are still
+  written for the demonstration store and were exported on it (Slurm). Alternative: download the demo store in the
+  build (rejected: size, build time).
+- 2026-12-11 **docs: `:stub:` blocks** for `schema`, `check` and `check --render` on the agents page until those lanes
+  land; all stubs are removed before M1 is called done.
