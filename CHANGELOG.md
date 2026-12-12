@@ -43,6 +43,11 @@ with the release after it. Older releases are listed on
 - `annzarro panel-sets link --base URL` refuses a dataset outside the data directory of the configuration. Its address would have carried a path of your computer (your user name, your folders) to a server where it does not open. Without `--base` nothing changes.
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
+## 0.9.3 (2026-12-12)
+
+### Fixed
+- **Switching datasets with several plots open no longer refuses the last plot with "too many WebGL canvases".** Plots being redrawn were counted twice against the browser's limit of 16.
+
 ## 0.9.2 (2026-12-11)
 
 ### Fixed
