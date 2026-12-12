@@ -49,6 +49,9 @@ M2-CONTRACT 3e (fifth design pass) adds no route. It adds one field of `state` t
 server holds an uploaded view of this user now); one finding code of `check`, the note `equal_aspect_unset`; and a
 file in the run directory, `open-<16 hex>.html` (mode 0600), which `annzarro start` opens instead of an address
 that carries the unlock key.
+M2-CONTRACT 3f (sixth design pass) adds no route and no field: internal names only, the constant `CHECK_ROOM`
+(`draw-plan.js`: the tile area of a 1440 by 900 window, measured and held by a browser test) and, if the drawing lane
+needs it, one exported pure function in `utils/layout-tree.js` for a row's default height.
 **Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
 **If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
 
