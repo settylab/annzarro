@@ -23,7 +23,7 @@ import { RESERVED, canonKey } from './level-id.js';
 import { limit } from './limits.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const KNOWN_RULES = Object.freeze(['size', 'name']);
+export const KNOWN_RULES = Object.freeze(['size', 'name']);
 const ORDER_FIELDS = ['keys', 'by', 'reverse', 'mode', 'anchors'];
 
 // A key is made once and never changed (every writer spreads or maps a new one), and the order code asks its text millions of

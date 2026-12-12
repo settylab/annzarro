@@ -1,7 +1,8 @@
 import { list, string } from './vocabulary.js';
+import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
 import { tableKeys, METHODS_SPEC } from './table-common.js';
 
-const COLUMN_SLOTS = Object.freeze(['obs', 'obsm', 'obsp', 'layer']);
+const COLUMN_SLOTS = CELL_BUILT_IN_TYPES;
 
 /** The Cell Table's descriptor; panels/cell-table.js builds its `_settings` defaults from it (`defaultsOf`). */
 export const descriptor = Object.freeze({

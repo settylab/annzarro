@@ -82,12 +82,12 @@ const GAP_STEP = 0.25;
 const DOT_PX = Object.freeze({ min: 1, max: 40, smallest: 3, largest: 20 });
 /** Largest dot, in % of its cell: the slider's ends and step; 100 (the default) fills the cell. */
 const DOT_SCALE = Object.freeze({ min: 10, max: 200, typedMax: 1000, full: 100, step: 5 });
-const DEFAULT_CLUSTER = Object.freeze({ genes: 'off', groups: 'off', linkage: 'complete', distance: 'correlation',
+export const DEFAULT_CLUSTER = Object.freeze({ genes: 'off', groups: 'off', linkage: 'complete', distance: 'correlation',
     dendrograms: Object.freeze({ genes: true, groups: true }) });
-const GENE_SCOPES = Object.freeze(['off', 'sections']);
-const GROUP_SCOPES = Object.freeze(['off', 'all', 'first']);
-const LINKAGES = Object.freeze(['complete', 'average', 'ward']);
-const DISTANCES = Object.freeze(['correlation', 'euclidean']);
+export const GENE_SCOPES = Object.freeze(['off', 'sections']);
+export const GROUP_SCOPES = Object.freeze(['off', 'all', 'first']);
+export const LINKAGES = Object.freeze(['complete', 'average', 'ward']);
+export const DISTANCES = Object.freeze(['correlation', 'euclidean']);
 
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

@@ -5,6 +5,9 @@
  */
 import { string, number, boolean, enumOf, list, object, dataRef, panelRef } from './vocabulary.js';
 import { Config } from '../../config.js';
+import { GENE_BUILT_IN_TYPES } from '../../utils/source-registry.js';
+import { GROUP_STAT_TYPE } from '../../utils/group-stat-source.js';
+import { TABLE_STAT_TYPE } from '../../utils/table-stat-source.js';
 import { COLOR_RANGE_UNITS } from '../../utils/array-stats.js';
 import { COLOUR_MODEL } from '../../utils/plot-theme.js';
 import { PALETTES } from '../../utils/palettes.js';
@@ -12,8 +15,7 @@ import { listAvailableColormaps } from '../plot-utilities/colors.js';
 import '../plot-utilities/aesthetics-kinds.js';   // registers the 'gene-plot' kind, so fieldsOf('gene-plot') works
 
 // the built-in gene sources, then the providers that accept a Gene Plot on x, y, z and color (utils/*-source.js, `consumers`)
-// retyped, not exported: 'group-stat' (utils/group-stat-source.js:47 TYPE), 'table-stat' (utils/table-stat-source.js:40 TYPE)
-const GENE_SLOTS = ['var', 'varm', 'varp', 'layer', 'group-stat', 'table-stat'];
+const GENE_SLOTS = [...GENE_BUILT_IN_TYPES, GROUP_STAT_TYPE, TABLE_STAT_TYPE];
 const DEFAULT_SCALE = () => (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland';
 const maps = listAvailableColormaps();
 const PALETTE_VALUES = ['uns', ...Object.keys(PALETTES), ...maps['Discrete Palettes'], ...maps['Continuous Palettes'], 'hue'];
