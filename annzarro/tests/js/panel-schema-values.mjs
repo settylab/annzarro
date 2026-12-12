@@ -36,7 +36,7 @@ export function validValue(spec, r, ctx = {}) {
         return out;
     }
     case 'dataRef': return { type: spec.slots[0], key: 'k1', ...(spec.slots[0] === 'obsm' ? { column: '0' } : {}) };
-    case 'panelRef': return `${Array.isArray(spec.panelType) ? spec.panelType[0] : spec.panelType}-a`;
+    case 'panelRef': return `${spec.panelTypes[0]}-a`;
     case 'factor': return { source: { type: 'obs', key: 'k1' } };
     default: throw new Error(`unknown kind ${spec.kind}`);
     }

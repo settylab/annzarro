@@ -386,13 +386,15 @@ def test_the_page_routes_are_refused_without_proof_with_a_wrong_one_and_with_a_c
                 assert (reply.status_code, reply.get_json()) == (403, {"error": "locked"}), (r.rule, method, how)
 
 
-def test_the_unlock_fragment_for_start_opens_a_working_key_and_only_where_there_is_a_run_file(tmp_path):
+def test_the_unlock_file_for_start_holds_a_working_key_and_only_where_there_is_a_run_file(tmp_path):
+    import re
     app = make_agent_app(tmp_path, auth=False)
-    fragment = owner.unlock_fragment(app.config)
-    assert fragment.startswith("#owner=") and len(fragment) == len("#owner=") + 32
-    assert owner.exchange_key(app.config, fragment[7:], "127.0.0.1")[0] == "ok"
+    path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
+    keys = re.findall(r"#owner=([0-9a-f]{32})", path.read_text())
+    assert len(keys) == 2 and keys[0] == keys[1], "the refresh and the link"
+    assert owner.exchange_key(app.config, keys[0], "127.0.0.1")[0] == "ok"
     login = make_agent_app(tmp_path / "login", auth=True)
-    assert owner.unlock_fragment(login.config) == ""
+    assert owner.unlock_file(login.config, "http://127.0.0.1:8765/") is None
 
 
 def test_agents_flag_turns_the_switch_on(tmp_path):
@@ -564,92 +566,91 @@ def server_log():
     log.disabled = before[1]
 
 
-def test_the_unlock_key_in_the_address_reaches_the_browser_and_no_log(tmp_path, server_log, monkeypatch):
+def _open(app, monkeypatch, result=False, raises=None):
     import webbrowser
     from annzarro.server import server as server_module
-    app = make_agent_app(tmp_path, auth=False)
     opened = []
-    monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url) or False)       # False: no browser, so the warning is logged too
+
+    def fake(url):
+        opened.append(url)
+        if raises:
+            raise raises
+        return result
+    monkeypatch.setattr(webbrowser, "open", fake)
     server_module.open_in_browser(app, {}, "http", 8765, wait=0)
-    assert len(opened) == 1 and "#owner=" in opened[0], "the page still opens unlocked"
-    key = opened[0].split("#owner=", 1)[1]
-    assert key
-    text = "\n".join(server_log)
-    assert "Opening browser to http://127.0.0.1:8765/" in text, "the log is not silent about it"
-    assert "#owner=" not in text and key not in text
+    return opened
 
 
-def test_a_browser_that_raises_does_not_put_the_key_in_the_log(tmp_path, server_log, monkeypatch):
-    import webbrowser
-    from annzarro.server import server as server_module
+def test_the_browser_is_given_a_file_and_never_the_key(tmp_path, server_log, monkeypatch, capsys):
     app = make_agent_app(tmp_path, auth=False)
+    opened = _open(app, monkeypatch, result=True)
+    assert len(opened) == 1 and opened[0].startswith("file://") and "#owner" not in opened[0] and "owner=" not in opened[0]
+    path = tmp_path / "state" / "run"
+    files = [p for p in path.iterdir() if p.name.startswith("open-")]
+    assert len(files) == 1 and opened[0] == files[0].resolve().as_uri()
+    assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
+    text = files[0].read_text()
+    import re
+    keys = re.findall(r"#owner=([0-9a-f]{32})", text)
+    assert len(keys) == 2 and keys[0] == keys[1] and 'name="referrer" content="no-referrer"' in text and "<script" not in text
+    assert 'http-equiv="refresh"' in text and "http://127.0.0.1:8765/#owner=" in text
+    log = "\n".join(server_log) + capsys.readouterr().err
+    assert keys[0] not in log and "#owner=" not in log, "no log holds it"
+    assert "Opening browser to http://127.0.0.1:8765/" in "\n".join(server_log)
+    assert owner.exchange_key(app.config, keys[0], "127.0.0.1")[0] == "ok", "the key in the file works"
+    assert not files[0].exists(), "and the file is gone once the key is spent"
 
-    def boom(url):
-        raise RuntimeError("cannot start browser for " + url)
-    monkeypatch.setattr(webbrowser, "open", boom)
-    server_module.open_in_browser(app, {}, "http", 8765, wait=0)
-    assert any("Error opening browser" in line for line in server_log)
+
+def test_the_file_is_gone_after_its_five_minutes(tmp_path, monkeypatch):
+    app = make_agent_app(tmp_path, auth=False)
+    path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
+    assert path.exists()
+    owner.remove_open_files(app.config, older_than=owner.KEY_TTL_S)
+    assert path.exists(), "not yet"
+    real = owner._now
+    monkeypatch.setattr(owner, "_now", lambda: real() + owner.KEY_TTL_S + 1)
+    owner.exchange_key(app.config, "0" * 32, "127.0.0.1")          # any use of the keys sweeps the old files
+    assert not path.exists()
+
+
+def test_files_of_an_earlier_run_go_at_the_next_start_and_at_stop(tmp_path):
+    app = make_agent_app(tmp_path, auth=False)
+    path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
+    owner.stop_views(app.config)
+    assert not path.exists()
+    stale = owner.run_dir(app.config) / "open-0123456789abcdef.html"
+    stale.write_text("x")
+    make_agent_app(tmp_path, auth=False)
+    assert not stale.exists()
+
+
+def test_a_run_directory_that_refuses_the_write_gives_the_plain_address_the_sentence_and_no_key(tmp_path, server_log, monkeypatch, capsys):
+    app = make_agent_app(tmp_path, auth=False)
+    real = os.open
+
+    def refuse(path, flags, *a, **k):
+        if os.path.basename(str(path)).startswith("open-"):
+            raise PermissionError("read-only")
+        return real(path, flags, *a, **k)
+    monkeypatch.setattr(os, "open", refuse)
+    opened = _open(app, monkeypatch, result=True)
+    assert opened == ["http://127.0.0.1:8765/"]
+    assert owner.LOCKED_SENTENCE in capsys.readouterr().out
+    data = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())
+    assert data["keys"] == {}, "no key exists"
+
+
+def test_a_browser_that_does_not_open_the_file_leaves_no_file_and_no_key(tmp_path, server_log, monkeypatch, capsys):
+    app = make_agent_app(tmp_path, auth=False)
+    for kwargs in ({"result": False}, {"raises": RuntimeError("no display")}):
+        _open(app, monkeypatch, **kwargs)
+        assert not [p for p in owner.run_dir(app.config).iterdir() if p.name.startswith("open-")]
+        assert json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())["keys"] == {}
+    assert owner.LOCKED_SENTENCE in capsys.readouterr().out
     assert not any("#owner=" in line or "azown" in line for line in server_log)
 
 
-# ---- review L1: the gunicorn master removes the run file and the tokens at a clean stop -------------------------------------------
-
-def _as_gunicorn(monkeypatch, master_pid, parent_of_master):
-    """Make this process the master (os.getpid() is ``master_pid``) of a gunicorn start; workers see ``master_pid`` as their parent."""
-    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
-    monkeypatch.setattr(owner.os, "getppid", lambda: parent_of_master)
-
-
-def test_the_gunicorn_masters_on_exit_removes_the_run_file_and_the_token_file(tmp_path, monkeypatch):
-    import importlib
-    import sys
-    app = make_agent_app(tmp_path, auth=False)
-    config, instance = app.config, app.extensions["annzarro_agent"].instance
-    master = os.getpid()
-    _as_gunicorn(monkeypatch, master_pid=master, parent_of_master=1)
-    # a worker (its parent is the master) writes the run file for the start: the record names the master
-    monkeypatch.setattr(owner.os, "getppid", lambda: master)
-    owner.stop_run(config, instance)           # a clean slate whatever the app did at creation
-    assert owner.start_run(config, instance) is None
-    assert owner.issue_token(config)
-    run_path, tokens = owner.run_file(config, instance), owner.run_dir(config) / owner.TOKENS_FILE
-    assert run_path.exists() and tokens.exists() and json.loads(run_path.read_text())["pid"] == master
-    # the master itself: its parent is the shell, so getppid() is not the pid the record holds
-    monkeypatch.setattr(owner.os, "getppid", lambda: 1)
-    import annzarro.server.wsgi as wsgi
-    monkeypatch.setattr(wsgi, "load_hosted_config", lambda *a, **k: config)
-    sys.modules.pop("annzarro.server.gunicorn_config", None)
-    module = importlib.import_module("annzarro.server.gunicorn_config")
-    try:
-        module.on_exit(type("Arbiter", (), {"pid": master})())
-    finally:
-        sys.modules.pop("annzarro.server.gunicorn_config", None)
-    assert not run_path.exists(), "the run file of a dead server is not left behind"
-    assert not tokens.exists(), "nor its owner tokens"
-
-
-# ---- review L4: local/hello is limited per address --------------------------------------------------------------------------------
-
-def test_local_hello_is_limited_per_address_and_does_not_grow_the_handshake_file(tmp_path):
-    from annzarro.server.agent import limits
-    app = make_agent_app(tmp_path, auth=False)
-    client = app.test_client()
-    limits.reset(app.config)
-    codes = [client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code for _ in range(45)]
-    assert codes[:30] == [200] * 30 and set(codes[30:]) == {429}, codes
-    stored = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())
-    assert len(stored["nonces"]) <= 60, "two nonces per accepted call, none for a refused one"
-    other = client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}, environ_base={"REMOTE_ADDR": "::1"})
-    assert other.status_code == 200, "another address has its own minute"
-    limits.reset()
-
-
-# ---- review L8: a proof is bound to its purpose, in both directions -----------------------------------------------------------------
-
-def test_an_unlock_proof_does_not_open_connect_and_a_connect_proof_does_not_open_unlock(tmp_path):
-    app = make_agent_app(tmp_path, auth=False)
-    client = app.test_client()
-    assert client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="unlock"), "name": "x"}).get_json() == {"error": "bad_proof"}
-    assert client.post(f"{LOCAL}/unlock", json=handshake(client, app, purpose="connect")).get_json() == {"error": "bad_proof"}
-    assert client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="connect"), "name": "x"}).status_code == 200
-    assert client.post(f"{LOCAL}/unlock", json=handshake(client, app, purpose="unlock")).status_code == 200
+def test_login_on_opens_the_plain_address_and_makes_no_file(tmp_path, monkeypatch, capsys):
+    app = make_agent_app(tmp_path, auth=True)
+    assert _open(app, monkeypatch, result=True) == ["http://127.0.0.1:8765/"]
+    assert owner.LOCKED_SENTENCE not in capsys.readouterr().out

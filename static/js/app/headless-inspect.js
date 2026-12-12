@@ -16,7 +16,7 @@
  * placeholder was drawn from. `notices` lists, by kind: the source's state (utils/source-notices.js: `refused`, `ask`, `failed`...) with
  * its `reason` when it has one (`too_many_levels`), the strip's tags by their key, and the coverage's gaps by their kind or reason
  * (utils/coverage-kinds.js). `drawn` is read from the plot's own layout and data. `inputs` is `summarizeConfig`; `problems` is what the
- * configuration's normaliser reports (Cell Count and Cell-Gene today; a type with no normaliser has none).
+ * configuration's normaliser reports (the five normalised types: Cell Count, Cell-Gene, Cell Grouping, Gene Signature, Gene Set; a type with no normaliser has none).
  *
  * Nothing here changes the page or answers a question.
  */
@@ -24,19 +24,37 @@ import { PanelManager } from '../panel-manager.js';
 import { settledVerdict } from '../utils/headless-ready.js';
 import { stripStateOf } from '../utils/panel-surface.js';
 import { summarizeConfig } from '../utils/panel-summary.js';
-import '../panels/summaries/index.js';
+import '../panels/registrations.js';
 import { normalizeCountPlot } from '../utils/count-plot-model.js';
 import { normalizeCellGene } from '../panels/cell-gene/sections.js';
+import { normalizeGrouping } from '../utils/cell-grouping.js';
+import { normalizeRecipe } from '../utils/gene-signature.js';
+import { normalizeConfig } from '../panels/gene-set-utilities/state.js';
+import { allAdapters } from '../panels/gene-set-utilities/registry.js';
 
 /** The level a gap's reason is shown at (the strip's colours: utils/coverage.js SEVERITY_CLASS). */
 const GAP_LEVEL = Object.freeze({ filtered: 'notice', outside: 'notice', unfocused: 'notice', sampled: 'notice', empty: 'warning',
     unavailable: 'warning', capped: 'warning', failed: 'error', unreported: 'error' });
 
-/** The normaliser of each panel type that has one: config in, `problems` out as {field, reason}. */
+const asProblem = (p) => (typeof p === 'string' ? { field: '', reason: p } : { field: p.field || '', reason: p.reason || '' });
+
+/**
+ * The normaliser of each of the five panel types that have one (Cell Count, Cell-Gene, Cell Grouping, Gene Signature, Gene Set): config in,
+ * `problems` out as {field, reason}. A normaliser that reports sentences (Cell-Gene, Gene Signature, Gene Set) gives them as the reason.
+ */
 const NORMALISERS = Object.freeze({
-    'cell-count': (config) => normalizeCountPlot(config).problems,
-    'cell-gene': (config) => normalizeCellGene(config).problems.map((p) => (typeof p === 'string' ? { field: '', reason: p } : p))
+    'cell-count': (config) => normalizeCountPlot(config).problems.map(asProblem),
+    'cell-gene': (config) => normalizeCellGene(config).problems.map(asProblem),
+    'cell-grouping': (config) => normalizeGrouping(config).problems.map(asProblem),
+    'gene-signature': (config) => normalizeRecipe(config).notes.map(asProblem),
+    'gene-set': (config) => { const said = []; normalizeConfig(config, allAdapters(), (message) => said.push(message)); return said.map(asProblem); }
 });
+
+/** What the page's normaliser of a panel type objects to in a configuration; [] for a type with none. */
+// export-unused-ok: pure; held by the Node tests (headless-problems.test.mjs)
+export function problemsOf(type, config) {
+    return NORMALISERS[type] ? NORMALISERS[type](config || {}) : [];
+}
 
 const round = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 1e4) / 1e4 : null);
 const range = (axis) => (axis && Array.isArray(axis.range) && axis.range.length === 2 ? axis.range.map(round) : null);
@@ -157,7 +175,7 @@ export function createInspect({ facts, tileIds }) {
                 rect: [x, y, Math.ceil(box.right + window.scrollX) - x, Math.ceil(box.bottom + window.scrollY) - y],
                 coverage, notices: noticesOf(host, state, coverage), drawn: placeholder ? null : drawnFacts(gd),
                 inputs: summary.inputs.map((r) => ({ label: r.label, value: String(r.value), missing: !!r.missing })),
-                problems: NORMALISERS[type] ? NORMALISERS[type](config) : []
+                problems: problemsOf(type, config)
             };
         }
         return out;

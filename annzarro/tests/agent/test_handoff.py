@@ -50,6 +50,36 @@ def test_link_round_trips_through_view_from_link(dataset, tmp_path):
     assert "someone" not in text and "/home" not in urllib.parse.unquote(text)
 
 
+LOST = {"n": 20, "where": [{"col": "ghost", "op": "in", "values": ["a", "b"]}, {"col": "cluster", "op": "in", "values": ["1", "gone"]}], "balance": "ghost"}
+
+
+def test_link_and_save_pass_the_subset_whole(dataset, tmp_path):
+    """A column the dataset lacks and values it lacks stay in the set a link carries and a stored set holds (design-0100-filter-intent, M1)."""
+    base = sample_set("Filtered")
+    path = tmp_path / "subset-set.json"
+    path.write_text(json.dumps({**base, "view": {**base["view"], "subset": LOST}}))
+    _, view = view_from_link("http://x/" + handoff.link(dataset, str(path), config_path=config_for(tmp_path)))
+    assert view["subset"] == LOST
+    handoff.save(dataset, str(path), "Filtered")
+    assert dataset_panel_sets.read_set(dataset, "Filtered")["set"]["view"]["subset"] == LOST
+
+
+def test_the_sets_top_level_description_travels_in_the_links_view(dataset, tmp_path):
+    """Design D2(a), review r2 M1: `link` and `open` copied only `view`, so a description written the authoring way was lost."""
+    cfg = config_for(tmp_path)
+    path = tmp_path / "described.json"
+    path.write_text(json.dumps({**sample_set("Described"), "description": "Two ages, one colour range."}))
+    _, view = view_from_link("http://x/" + handoff.link(dataset, str(path), config_path=cfg))
+    assert view["description"] == "Two ages, one colour range."
+    _, via_open = view_from_link(handoff.open(dataset, str(path), print_only=True, config_path=cfg)["url"])
+    assert via_open["description"] == "Two ages, one colour range."
+    # a view's own description wins, and a set with none adds none
+    base = sample_set("Both")
+    path.write_text(json.dumps({**base, "description": "top", "view": {**base["view"], "description": "inner"}}))
+    assert view_from_link("http://x/" + handoff.link(dataset, str(path), config_path=cfg))[1]["description"] == "inner"
+    assert "description" not in view_from_link("http://x/" + handoff.link(dataset, set_file(tmp_path), config_path=cfg))[1]
+
+
 def test_link_with_base_is_the_whole_address(dataset, tmp_path):
     cfg = config_for(tmp_path)
     tail = handoff.link(dataset, set_file(tmp_path), config_path=cfg)

@@ -1,0 +1,49 @@
+/**
+ * The locked state (amendment 4, "The locked state"): a small lock icon on a loopback page, and the dialog it opens. The key is pasted
+ * here or arrives in the address. Wrong keys are limited by the server to 5 a minute per address.
+ */
+import { h, button } from './dom.js';
+import { openDialog } from './modal.js';
+import { ownerKeyFromPaste } from './owner.js';
+
+const UNLOCK_WORDS = Object.freeze({
+    title: 'Agents are locked on this page.',
+    why: 'AnnZarro has no sign-in here, so it needs to know that you are the person who started it.',
+    how: 'On the computer where AnnZarro runs, as the same user, run “annzarro agent unlock” and paste the key here.',
+});
+
+/** What to tell the user about a refused key. */
+function unlockProblem(error) {
+    if (error && error.status === 429) return 'Too many wrong keys. Wait a minute and try again.';
+    if (error && (error.status === 403 || error.status === 400 || error.status === 401)) return 'That key did not work. A key works once and for 5 minutes: run “annzarro agent unlock” again.';
+    return 'Could not unlock. Check that AnnZarro is still running, then try again.';
+}
+
+/**
+ * @param {(key: string) => Promise<void>} unlock - throws when the key is refused
+ * @param {string|null} [note] - what Lock could not do (it got no answer), told on the locked state
+ */
+export function openUnlockDialog(unlock, note = null) {
+    const field = h('input', { class: 'form-control', attrs: { type: 'text', id: 'agents-unlock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Unlock key' } });
+    const dialog = openDialog({
+        title: UNLOCK_WORDS.title,
+        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: UNLOCK_WORDS.why }), h('p', { class: 'small', text: UNLOCK_WORDS.how }), field],
+        footer: [],
+    });
+    const go = async () => {
+        const key = ownerKeyFromPaste(field.value);
+        if (!key) { dialog.setError('That does not look like an unlock key.'); return; }
+        try {
+            await unlock(key);
+            field.value = '';
+            dialog.hide();
+        } catch (error) {
+            dialog.setError(unlockProblem(error));
+        }
+    };
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    dialog.el.querySelector('.modal-footer').append(button('Cancel', () => dialog.hide()), button('Unlock', go, { kind: 'primary', focusKey: 'unlock' }));
+    dialog.el.addEventListener('shown.bs.modal', () => field.focus());
+    dialog.show();
+    return dialog;
+}

@@ -219,6 +219,7 @@ def start_views(config):
     if not same:
         views.drop_all(config)
         limits.clear(config)        # the counts and the decoy secret belong to one start
+        remove_open_files(config)   # and so do the files that opened a page of an earlier run
         mark.write_text(str(owner_pid()))
         os.chmod(mark, 0o600)
         if owner_pid() == os.getpid():
@@ -231,6 +232,7 @@ def stop_views(config) -> None:
     from . import limits, views
     views.drop_all(config)
     limits.clear(config)
+    remove_open_files(config)
     try:
         os.unlink(run_dir(config) / VIEWS_MARK)
     except OSError:
@@ -375,15 +377,67 @@ def exchange_key(config, key, address):
             return "ok", None
         data["attempts"][address] = tries + [now]
         return "invalid", None
+    remove_open_files(config, older_than=KEY_TTL_S)          # a file whose five minutes are over
     state, wait = _handshake(config, attempt)
     if state == "ok":
+        remove_open_files(config)                              # the key is spent: the file that carried it has no use
         return "ok", issue_token(config)
     return state, wait
 
 
-def unlock_fragment(config) -> str:
-    """``#owner=<key>`` for the address ``annzarro start`` opens, or '' when this server has no run file."""
+OPEN_PREFIX = "open-"
+LOCKED_SENTENCE = "This page opens locked. Run `annzarro agent unlock` and paste the key into the page."
+
+
+def _open_files(config):
+    try:
+        return [p for p in run_dir(config).iterdir() if p.name.startswith(OPEN_PREFIX) and p.name.endswith(".html")]
+    except OSError:
+        return []
+
+
+def remove_open_files(config, older_than=None) -> None:
+    """Remove the files ``annzarro start`` made for the browser: all of them, or those older than ``older_than`` seconds."""
+    for path in _open_files(config):
+        try:
+            if older_than is None or _now() - path.stat().st_mtime > older_than:
+                os.unlink(path)
+        except OSError:
+            pass
+
+
+def _forget_key(config, key) -> None:
+    _handshake(config, lambda data: data["keys"].pop(_digest(key), None))
+
+
+def unlock_file(config, address):
+    """The file the browser is opened on (M2-CONTRACT 3e, 2): ``<run dir>/open-<16 hex>.html``, created exclusively, 0600, a fixed page that
+    sends the browser on to ``<address>#owner=<key>``. The key is never an argument of any program: the browser is given the file. The file
+    goes when the key is spent, after its 5 minutes, at stop and at the next start. Returns its path, or None where no key can be made
+    for the browser (no run file, a run directory that refuses the write): then no key exists."""
+    from html import escape
     from .instance import instance_id
     if read_run(config, instance_id(config)) is None:
-        return ""
-    return "#owner=" + make_unlock_key(config)[0]
+        return None
+    key, _ = make_unlock_key(config)
+    target = escape(f"{address}#owner={key}", quote=True)
+    page = ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            f'<meta http-equiv="refresh" content="0; url={target}"><title>AnnZarro</title></head>'
+            f'<body><p><a href="{target}">Open AnnZarro</a></p></body></html>')
+    path = run_dir(config) / f"{OPEN_PREFIX}{secrets.token_hex(8)}.html"
+    try:
+        descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(page)
+    except OSError:
+        _forget_key(config, key)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return None
+    import threading
+    timer = threading.Timer(KEY_TTL_S + 1, remove_open_files, args=(config, KEY_TTL_S))
+    timer.daemon = True
+    timer.start()
+    return path

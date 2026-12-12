@@ -55,6 +55,11 @@ def get(config, user):
     return {"view": found["view"], "panels": found["panels"], "dormant": found["dormant"]}
 
 
+def held(config, user) -> bool:
+    """Whether the server holds an uploaded view of ``user`` now (the file exists and is younger than its 30 minutes)."""
+    return get(config, user) is not None
+
+
 def drop(config, user) -> None:
     try:
         os.unlink(_path(config, user))

@@ -852,3 +852,59 @@ def test_pause_all_and_a_grants_own_pause_are_independent(world):
     page.post("pause-all")
     page.post(f"grants/{g2}/resume")
     assert {g["id"]: g["paused"] for g in page.get("state").get_json()["grants"]}[g2] is True, "a grant's Resume does not lift Pause all"
+
+
+# ---- 3e, 3: state says whether the server holds the user's view -----------------------------------------------------------------
+
+def _held(page):
+    reply = page.get("state")
+    return reply.get_json()["view_held"], reply.headers["ETag"]
+
+
+def test_view_held_follows_the_upload_the_30_minutes_the_tick_pause_all_and_lock_and_changes_the_etag_each_time(world, monkeypatch):
+    app, page = world
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    seen = [_held(page)]
+    assert seen[0][0] is False
+    assert page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None}).status_code == 200
+    seen.append(_held(page))
+    assert seen[1][0] is True and seen[1][1] != seen[0][1]
+    import time as time_module
+    import types
+    real = time_module.time
+    with monkeypatch.context() as later:
+        later.setattr(views, "time", types.SimpleNamespace(time=lambda: real() + views.TTL_S + 5))      # this module's clock only
+        seen.append(_held(page))
+    assert seen[2][0] is False and seen[2][1] != seen[1][1], "the 30 minutes end a run of 304"
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    held, tag = _held(page)
+    assert held is True
+    page.post("pause-all")
+    after_pause = _held(page)
+    assert after_pause[0] is False and after_pause[1] != tag
+    page.post("pause-all", {"paused": False})
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    assert _held(page)[0] is True
+    page.post(f"grants/{gid}/scope", {"see_view": False})
+    assert _held(page)[0] is False, "the tick cleared"
+
+
+def test_view_held_is_false_after_lock_and_never_about_another_user(tmp_path):
+    from annzarro.tests.server.agent_helpers import make_world as world_of
+    app = world_of(tmp_path, auth=True)
+    alice, bob = Page(app, "alice"), Page(app, "bob")
+    _, ga = alice.pair()
+    alice.post(f"grants/{ga}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    alice.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    assert alice.get("state").get_json()["view_held"] is True and bob.get("state").get_json()["view_held"] is False
+
+
+def test_with_two_workers_the_second_sees_the_first_workers_upload(world):
+    from annzarro.server.agent import limits
+    app, page = world
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    limits.reset()                  # another worker: nothing in memory, the file is the only thing it has
+    assert page.get("state").get_json()["view_held"] is True

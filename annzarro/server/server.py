@@ -30,24 +30,39 @@ logger = logging.getLogger(__name__)
 _app_instance = None
 
 def open_in_browser(app, config, protocol, port, wait=1.5):
-    """Open the page in the user's browser once the server is up. With agents on and login off the page opens unlocked, with a one-time
-    key in the fragment. That key goes to the browser and nowhere else: the log names the address without it (a log is read by others)."""
+    """Open the page in the user's browser once the server is up. With agents on and login off the page opens unlocked, with a one-time key,
+    and that key is never an argument of any program (``ps`` shows every argument to every user of the machine): the browser is given a
+    file in the run directory (0600) that sends it on to the address with the key in its fragment. The log names the plain address."""
     import time
     import webbrowser
     time.sleep(wait)
     from annzarro.server.core import normalize_url_prefix
     prefix = normalize_url_prefix(config.get("url_prefix"))
     url = f"{protocol}://127.0.0.1:{port}{prefix}/"
-    shown = url
+    shown, target, opened_file = url, url, False
     if app.extensions.get("annzarro_agent") is not None and not app.config.get("auth_enabled", False):
-        from annzarro.server.agent.owner import unlock_fragment
-        url += unlock_fragment(app.config)
+        from annzarro.server.agent import owner
+        page = owner.unlock_file(app.config, url)
+        if page is not None:
+            target, opened_file = page.resolve().as_uri(), True
+        print(owner.LOCKED_SENTENCE)        # said whenever the browser is asked to open: a confined browser may not read the run directory
     logger.info("Opening browser to %s", shown)
     try:
-        if not webbrowser.open(url):
+        if not webbrowser.open(target):
             logger.warning("Failed to open browser automatically")
+            if opened_file:
+                _retract_key(app)
     except Exception as e:
         logger.warning("Error opening browser: %s", type(e).__name__)
+        if opened_file:
+            _retract_key(app)
+
+
+def _retract_key(app) -> None:
+    """The browser did not take the file: the file and the key go, and the plain address is all there is."""
+    from annzarro.server.agent import owner
+    owner.remove_open_files(app.config)
+    owner._handshake(app.config, lambda data: data["keys"].clear())
 
 
 def run_server(

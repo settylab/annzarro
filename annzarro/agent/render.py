@@ -25,6 +25,7 @@ There are no staged, export-size images here: that is ``annzarro export``.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -32,8 +33,9 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
+from annzarro.agent import filter_intent
 
-__all__ = ["render_check", "parse_window", "findings_of", "join_render", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS"]
+__all__ = ["render_check", "parse_window", "findings_of", "join_render", "subset_record", "subset_not_applied", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS"]
 
 DEFAULT_WINDOW = "1440x900"
 #: The derived findings, in the order a record lists them.
@@ -41,6 +43,9 @@ FINDINGS = ("empty_plot", "mostly_hidden", "too_many_levels", "asks_first", "not
 #: The level each derived finding has in the check's result (`check --render`): all but a tile out of view are warnings.
 FINDING_LEVELS = {"empty_plot": "warning", "mostly_hidden": "warning", "too_many_levels": "warning", "asks_first": "warning",
                   "not_in_view": "note", "single_colour": "warning"}
+#: The finding about the set's own subset (not a tile's): the drawing shows other cells than the set asked for.
+SUBSET_FINDING = ("warning", "subset_not_applied", "The drawing shows other cells than this set's subset asked for.",
+                  "Do not describe the image as filtered; fix the subset (see the `subset_not_in_dataset` finding) or leave it out.")
 _FINDING_TEXT = {
     "empty_plot": ("Nothing is shown: 0 of the cells, or 0 points drawn.", "Check the tile's filters and its data references."),
     "mostly_hidden": ("Under 10% of the cells are shown.", "Check the filters that restrict this tile."),
@@ -71,6 +76,38 @@ def parse_window(window: Union[str, Tuple[int, int], List[int], None]) -> Tuple[
     if not parts or not all(320 <= n <= 8192 for n in parts):
         raise InputError(f"--window takes WIDTHxHEIGHT in pixels, from 320 to 8192 (for example 1440x900), not {window!r}.")
     return int(parts[0]), int(parts[1])
+
+
+def unique_stem(stem: str, used: set) -> str:
+    """``stem``, or ``stem-2``, ``stem-3``... the first whose lower-case form is not in ``used`` (which it joins). Ids that slug alike
+    (``a.b``, ``a-b``) and an id that already ends in ``-2`` must never share an image (review L2)."""
+    name, n = stem, 1
+    while name.lower() in used:
+        n += 1
+        name = f"{stem}-{n}"
+    used.add(name.lower())
+    return name
+
+
+def _same_json(a: Any, b: Any) -> bool:
+    return json.dumps(a, sort_keys=True, separators=(",", ":")) == json.dumps(b, sort_keys=True, separators=(",", ":"))
+
+
+def subset_record(document: Dict[str, Any], shown: Dict[str, Any]) -> Dict[str, Any]:
+    """``{requested, applied, n, n_total}``: the subset the set asked for against the one the page applied (``annzarroHeadless.subset``).
+
+    ``requested`` is the set's ``view.subset`` as written (``None`` for every cell, the text ``"default"`` when the set says nothing);
+    ``applied`` is the spec in effect (``None``: every cell). Only what the set's own document says is in it, never the user's kept filter.
+    """
+    view = document.get("view") if isinstance(document.get("view"), dict) else {}
+    return {"requested": view["subset"] if "subset" in view else "default", "applied": shown.get("applied"),
+            "n": shown.get("n"), "n_total": shown.get("n_total")}
+
+
+def subset_not_applied(record: Dict[str, Any]) -> bool:
+    """True when the set asked for a subset (an object) and the page applied something else (:func:`filter_intent.same_subset`: the one
+    comparison, in the server's canonical form)."""
+    return not filter_intent.same_subset(record.get("requested"), record.get("applied"))
 
 
 def findings_of(record: Dict[str, Any], window: Tuple[int, int]) -> List[str]:
@@ -117,6 +154,7 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
     Returns:
         ``{"window": [w, h], "layout": path, "panels": [record], "findings": [{"panel", "finding"}], "browser": {...}, "seconds": s}``;
         a record is ``{panel, type, title, state, message, image, image_rect, rect, coverage, notices, drawn, inputs, problems, findings, seconds}``.
+        ``"subset"`` is ``{requested, applied, n, n_total}`` (:func:`subset_record`).
 
     Raises:
         InputError: No such dataset or set, or a set the page cannot apply.
@@ -164,21 +202,19 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
             except ExportTimeout as exc:
                 timed_out = str(exc)             # a tile that never settles is a record, not the end of the check
                 log(f"Note: {exc}")
+            result["subset"] = subset_record(resolved.document, driver.subset())
             records = driver.inspect(tiles)
             layout = out / "layout.png"
             export._write_atomic(layout, driver.screenshot())
             result["layout"] = str(layout)
-            names: Dict[str, int] = {}
+            used: set = set()
             for index, panel_id in enumerate(tiles, 1):
                 began = time.time()
                 record = dict(records.get(panel_id) or {"panel": panel_id, "state": "missing"})
                 record["state"] = {"pending": "timeout"}.get(record.get("state"), record.get("state"))
                 if record["state"] == "timeout" and timed_out and not record.get("message"):
                     record["message"] = timed_out
-                stem = P.slug(panel_id) or "panel"
-                names[stem.lower()] = names.get(stem.lower(), 0) + 1
-                if names[stem.lower()] > 1:
-                    stem = f"{stem}-{names[stem.lower()]}"
+                stem = unique_stem(P.slug(panel_id) or "panel", used)
                 rect = record.get("rect") or [0, 0, 0, 0]
                 record["image"], record["image_rect"] = None, None
                 # the part of the tile that is in the window once it is scrolled to: all of it unless it is taller than the window
@@ -191,13 +227,28 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
                 record["seconds"] = round(time.time() - began, 2)
                 result["panels"].append(record)
                 result["findings"] += [{"panel": panel_id, "finding": f} for f in record["findings"]]
-                log(f"[{index}/{len(tiles)}] {panel_id} ... {record['state']}" + (f" ({', '.join(record['findings'])})" if record["findings"] else ""))
+                log(f"[{index}/{len(tiles)}] {_cleaned(panel_id)} ... {record['state']}" + (f" ({', '.join(record['findings'])})" if record["findings"] else ""))
             driver.reveal(None)
             if verbose:
                 for text in driver.page_errors():
                     log(f"page error: {text}")
     result["seconds"] = round(time.time() - started, 2)
     return result
+
+
+def _cleaned(value: Any, key: str = "") -> Any:
+    """A record of the page with every string leaf cleaned (control characters out) and cut (review M6): titles, messages, labels and notice
+    texts are the dataset's and the document's words. The image paths are ours and stay as they are."""
+    from annzarro.agent.check import clean
+    if key in ("image", "layout"):
+        return value
+    if isinstance(value, str):
+        return clean(value)                      # MAX_CHARS (100), the design's cut for a document or dataset string
+    if isinstance(value, dict):
+        return {k: _cleaned(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_cleaned(v, key) for v in value]
+    return value
 
 
 def join_render(result: Any, rendered: Dict[str, Any]) -> None:
@@ -208,9 +259,12 @@ def join_render(result: Any, rendered: Dict[str, Any]) -> None:
     ``message``, never in a finding's). ``result.render`` keeps the window, the layout image and the browser.
     """
     from annzarro.agent.check import finding, pointer
-    result.panels = list(rendered.get("panels") or [])
+    result.panels = [_cleaned(record) for record in rendered.get("panels") or []]
     result.tiers.append(3)
-    result.render = {k: rendered.get(k) for k in ("window", "layout", "browser", "seconds")}
+    result.render = {k: (_cleaned(rendered.get(k)) if k == "subset" else rendered.get(k)) for k in ("window", "layout", "browser", "seconds", "subset")}
+    if isinstance(rendered.get("subset"), dict) and subset_not_applied(rendered["subset"]):
+        level, code, message, hint = SUBSET_FINDING
+        result.add(finding(level, code, message, path=pointer("view", "subset"), hint=hint))
     for record in result.panels:
         panel = record.get("panel")
         path = pointer("view", "layout", "panelConfigs", panel)

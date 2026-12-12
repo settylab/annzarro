@@ -114,6 +114,30 @@ def bad_hierarchy(node):
     return doc({"cell-plot-a": {"id": "cell-plot-a"}}, hierarchy=node)
 
 
+def deep_hierarchy(depth):
+    node = {"type": "tile", "id": "cell-plot-a"}
+    for _ in range(depth):
+        node = {"type": "split", "direction": "horizontal", "children": [node], "panes": [{"percentage": 100}]}
+    return bad_hierarchy([node])
+
+
+def grouping(kind, key, panel="cell-grouping-a"):
+    """A Cell Grouping with one factor whose `source` is the reference {type, key} itself (its schema shape)."""
+    source = {"type": kind} if key is None else {"type": kind, "key": key}
+    return doc({panel: {"id": panel, "partitionings": [{"source": source}]}})
+
+
+def grouping_loop():
+    """Two Cell Groupings, each a factor of the other."""
+    a, b = grouping("cell-group", "cell-grouping-b"), grouping("cell-group", "cell-grouping-a", "cell-grouping-b")
+    both = doc({**a["view"]["layout"]["panelConfigs"], **b["view"]["layout"]["panelConfigs"]})
+    return both
+
+
+def with_subset(subset):
+    return {**plot(), "view": {**plot()["view"], "subset": subset}}
+
+
 NEGATIVE = [
     # tier 0: the document
     ("no view", {"name": "x"}, "error", "no_view"),
@@ -151,14 +175,34 @@ NEGATIVE = [
     ("table filter missing", plot(tableFilter="cell-table-zz"), "error", "reference_missing"),
     ("reference closed", doc({"cell-plot-a": {"color": {"type": "cell-group", "key": "cell-grouping-g"}}, "cell-grouping-g": {}},
                               hierarchy=[{"type": "tile", "id": "cell-plot-a"}]), "warning", "reference_closed"),
-    ("reference loop", doc({"cell-plot-a": {"tableFilter": "cell-plot-b"}, "cell-plot-b": {"tableFilter": "cell-plot-a"}}), "error", None),
+    # a Cell Plot's tableFilter must name a Cell Table, so two plots are a wrong type, not a loop: a loop needs two groupings (review M7)
+    ("reference loop", grouping_loop(), "error", "reference_loop"),
+    ("grouping source column missing (tier 2)", grouping("obs", "NO_SUCH_COLUMN"), "error", "field_missing"),
+    ("grouping source bad slot", grouping("bogus", "x"), "error", "bad_source_type"),
+    ("grouping source without key", grouping("obs", None), "error", "missing_key"),
+    ("grouping source names no grouping", grouping("cell-group", "cell-grouping-zz"), "error", "reference_missing"),
     # tier 2: the dataset
     ("missing obs column", plot(color={"type": "obs", "key": "nope"}), "error", "field_missing"),
     ("missing obsm entry", plot(x={"type": "obsm", "key": "X_pca", "column": 0}), "error", "field_missing"),
     ("dimension out of range", plot(x={"type": "obsm", "key": "X_umap", "column": 5}), "error", "dimension_missing"),
     ("missing layer", plot(color={"type": "layer", "key": "ghost", "column": "GENE001"}), "error", "field_missing"),
     ("focus gene not found", {**plot(), "view": {**plot()["view"], "constants": {"focusedGene": "GENE999"}}}, "warning", "focus_not_found"),
-    ("subset column missing", {**plot(), "view": {**plot()["view"], "subset": {"n": 10, "balance": "ghost"}}}, "error", "field_missing"),
+    # a deliberate change (design-0100-filter-intent, section 3): a subset column the dataset lacks was an error `field_missing`; the page opens
+    # such a set on the default and keeps the filter for other datasets, so it is a warning `subset_not_in_dataset`
+    ("subset column missing", {**plot(), "view": {**plot()["view"], "subset": {"n": 10, "balance": "ghost"}}}, "warning", "subset_not_in_dataset"),
+    ("subset where column missing", with_subset({"where": [{"col": "ghost", "op": ">", "value": 1}]}), "warning", "subset_not_in_dataset"),
+    ("subset group names a missing column", with_subset({"where": [{"any": [{"col": "total_counts", "op": ">", "value": 1}, {"col": "ghost", "op": "<", "value": 2}]}]}),
+     "warning", "subset_not_in_dataset"),
+    ("subset in with gone values", with_subset({"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer", "Gone"]}]}), "note", "subset_values_not_in_dataset"),
+    ("subset sets a filter", with_subset({"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}), "note", "subset_sets_filter"),
+    ("non-finite column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("inf")}), "error", "wrong_type"),
+    ("NaN column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("nan")}), "error", "wrong_type"),
+    ("a position written as text is checked (review L1)", plot(x={"type": "obsm", "key": "X_umap", "column": "5"}), "error", "dimension_missing"),
+    ("a very long digit string is past every dimension", plot(x={"type": "obsm", "key": "X_umap", "column": "9" * 5000}), "error", "dimension_missing"),
+    ("huge whole column", plot(x={"type": "obsm", "key": "X_umap", "column": 10 ** 400}), "error", "dimension_missing"),
+    ("cell-gene layer missing (review M4)", doc({"cell-gene-a": {"id": "cell-gene-a", "color": {"stat": "mean", "layer": "nolayer"}}}), "error", "field_missing"),
+    ("cell-gene size layer missing", doc({"cell-gene-a": {"id": "cell-gene-a", "size": {"stat": "fraction_of_cells", "layer": "nolayer"}}}), "error", "field_missing"),
+    ("cell-gene section gene missing", doc({"cell-gene-a": {"id": "cell-gene-a", "sections": [{"gene": "NO_SUCH_GENE"}]}}), "error", "name_missing"),
     ("numeric without binning", doc({"cell-count-a": {"mode": "bar", "x": {"source": {"type": "obs", "key": "total_counts"}}}}), "warning", "numeric_without_binning"),
 ]
 
@@ -173,8 +217,17 @@ def test_negative_set_gives_its_finding(facts, name, document, level, code):
         assert (level, code) in got, got
 
 
+@pytest.mark.parametrize("depth", [300, 5000])
+def test_a_hierarchy_nested_past_the_limit_is_a_finding_not_a_crash(facts, depth):
+    """Review M2: the walkers recurse, so the check ends at `document_too_deep` (no deepcopy here: the document is deeper than the stack)."""
+    result = check_document(deep_hierarchy(depth), facts)
+    # past the interpreter's own limit the document cannot even be written out: still one error, never a RecursionError
+    assert [f["code"] for f in result.findings if f["level"] == "error"] == (["document_too_deep"] if depth == 300 else ["not_json"])
+    json.dumps(result.as_dict())
+
+
 def test_negative_corpus_size():
-    assert len(NEGATIVE) >= 25
+    assert len(NEGATIVE) >= 30
 
 
 def test_a_misspelt_key_names_its_nearest_key(facts):
@@ -239,6 +292,83 @@ def test_large_dataset_notes_come_from_the_site_defaults(facts):
     assert ("warning", "large_plot_mode") in codes(nosub, big)
 
 
+# ---------------------------------------------------------------------------- the subset against the dataset
+
+def _subset_codes(subset, facts):
+    return [f for f in found(with_subset(subset), facts)[0] if f["code"].startswith("subset_")]
+
+
+@pytest.mark.parametrize("name,subset,expected", [
+    ("a levels-unknown column raises no value finding", {"where": [{"col": "total_counts", "op": "in", "values": ["x"]}]}, ["subset_sets_filter"]),
+    ("a numeric operator raises no value finding", {"where": [{"col": "total_counts", "op": ">", "value": 3}]}, ["subset_sets_filter"]),
+    ("a size alone sets no filter", {"n": 50}, []),
+    ("in with values all present", {"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}, ["subset_sets_filter"]),
+    ("balance on a missing column", {"n": 10, "balance": "ghost"}, ["subset_sets_filter", "subset_not_in_dataset"]),
+    ("a group naming a missing column", {"where": [{"all": [{"col": "ghost", "op": "==", "value": 1}]}]}, ["subset_sets_filter", "subset_not_in_dataset"]),
+    ("a condition on the cell names raises no missing-column finding (M2-CONTRACT 3c)", {"where": [{"col": "_index", "op": "in", "values": ["c1", "gone"]}]}, ["subset_sets_filter"]),
+    ("in with gone values", {"where": [{"col": "leiden", "op": "not_in", "values": ["9", 4, 2.0]}]}, ["subset_sets_filter", "subset_values_not_in_dataset"]),
+])
+def test_subset_findings(facts, name, subset, expected):
+    assert sorted(f["code"] for f in _subset_codes(subset, facts)) == sorted(expected)
+
+
+def test_subset_findings_never_error_and_carry_the_column_and_a_hint(facts):
+    got = _subset_codes({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}, facts)
+    miss = next(f for f in got if f["code"] == "subset_not_in_dataset")
+    assert miss["level"] == "warning" and miss["value"] == "cell_typ" and "cell_type" in miss["hint"]
+    assert miss["path"] == "/view/subset/where/0" and "cell_typ" not in miss["message"]
+    assert not any(f["level"] == "error" for f in found(with_subset({"where": [{"col": "ghost", "op": "==", "value": 1}]}), facts)[0])
+
+
+def test_only_ascii_digits_are_a_position(facts):
+    """Review L1: the page reads /^\\d+$/; `str.isdigit` also accepts superscripts and other scripts, which are names."""
+    for name in ("\u00b2", "\u0663"):
+        codes_ = codes(plot(x={"type": "obsm", "key": "X_umap", "column": name}), facts)
+        assert ("note", "column_name_not_checked") in codes_ and not any(c == "dimension_missing" for _, c in codes_)
+
+
+def test_a_condition_on_the_cell_names_is_counted_as_applied(facts):
+    """M2-CONTRACT 3c: `effective` holds the `_index` condition: 2,000,000 cells and `n: 1,500,000` open as large, not as the default."""
+    big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
+    got = codes(with_subset({"n": 1_500_000, "where": [{"col": "_index", "op": "in", "values": ["c1"]}]}), big)
+    assert ("note", "default_subset") not in got and {("warning", "large_plot_mode"), ("warning", "asks_first")} <= got
+
+
+def test_a_condition_on_the_index_is_a_column_the_server_applies(facts):
+    """Review M1-fim1 M1: the server lists `_index` among the obs columns and applies it, so it is not "missing" and the default is not forced."""
+    for subset in ({"where": [{"col": "_index", "op": "in", "values": ["c1"]}]}, {"balance": "_index"}):
+        assert not [f for f in _subset_codes(subset, facts) if f["code"] == "subset_not_in_dataset"]
+    assert not [f for f in found(with_subset({"where": [{"col": "_index", "op": "in", "values": ["c1"]}]}), facts)[0] if f["code"] == "subset_not_in_dataset"]
+
+
+def test_gone_values_are_listed_at_most_20_and_cleaned(facts):
+    many = [f"v{i}" for i in range(30)]
+    got = _subset_codes({"where": [{"col": "cell_type", "op": "in", "values": many}]}, facts)
+    value = next(f for f in got if f["code"] == "subset_values_not_in_dataset")["value"]
+    assert value.startswith("v0, v1,") and "v19" in value and "v20" not in value
+
+
+def test_a_subset_the_page_would_not_apply_is_counted_as_the_default(facts):
+    """2,000,000 cells, `n: 1,500,000` on a missing column: the page shows the default, so 100,000 cells open and nothing is large."""
+    big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
+    got = codes(with_subset({"n": 1_500_000, "balance": "ghost"}), big)
+    assert ("note", "default_subset") in got
+    assert ("warning", "large_plot_mode") not in got and ("warning", "asks_first") not in got
+    # the same size on a column the dataset has: the page applies it, so 1,500,000 cells open
+    applied = codes(with_subset({"n": 1_500_000, "balance": "cell_type"}), big)
+    assert ("note", "default_subset") not in applied and {("warning", "large_plot_mode"), ("warning", "asks_first")} <= applied
+
+
+def test_write_keeps_the_subset_whole(tmp_path, capsys):
+    subset = {"n": 20, "where": [{"col": "ghost", "op": "in", "values": ["a", "b"]},
+                                 {"col": "cell_type", "op": "in", "values": ["Kupffer", "Gone"]}], "balance": "ghost"}
+    src, out = tmp_path / "in.json", tmp_path / "out.json"
+    src.write_text(json.dumps(with_subset(subset)))
+    rc, _ = _run([STORE, str(src), "--write", str(out)], capsys)
+    assert rc == 0 and json.loads(out.read_text())["view"]["subset"] == subset
+    assert ck.normal_form(with_subset(subset))["view"]["subset"] == subset
+
+
 # ---------------------------------------------------------------------------- --write and the CLI
 
 def test_normal_form_writes_the_hierarchy_in_normal_form_and_stamps_the_version():
@@ -299,3 +429,101 @@ def test_the_check_command_gives_the_process_its_logging_back(tmp_path):
                    "hierarchy": [{"type": "tile", "id": "cell-plot-a"}], "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}))
     main(["panel-sets", "check", STORE, str(doc), "--json"])
     assert logging.root.manager.disable == logging.NOTSET
+
+
+# ---------------------------------------------------------------------------- the render's subset record (no browser)
+
+@pytest.mark.parametrize("requested,applied,expected", [
+    ("default", None, False), (None, None, False),                                          # nothing asked for: nothing to compare
+    ({"n": 50}, {"n": 50, "seed": 0}, False),                                              # the server adds the seed
+    ({"n": 50, "balance": "ghost"}, {"n": 100000, "seed": 0}, True),                       # refused: the default shows
+    ({"n": 50}, None, True),                                                               # every cell shown
+    ({"n": 5, "where": [{"col": "a", "op": ">", "value": 1}]}, {"n": 5, "seed": 0, "where": [{"op": ">", "value": 1, "col": "a"}]}, False),
+])
+def test_subset_not_applied(requested, applied, expected):
+    from annzarro.agent import render
+    assert render.subset_not_applied({"requested": requested, "applied": applied}) is expected
+
+
+@pytest.mark.parametrize("requested", [
+    {"n": 50, "where": [{"col": "cell_type", "op": "in", "values": ["Kupffer", "Hepatocyte"]}]},     # the server sorts the values
+    {"n": 50, "where": [{"col": "leiden", "op": "in", "values": [2, 1, 1]}]},                       # numbers become text; repeats go
+    {"n": 50, "where": []},                                                                         # an empty where is dropped
+    {"n": 50, "seed": 3, "balance": "cell_type"},
+])
+def test_a_subset_the_page_applied_exactly_is_not_flagged_whatever_its_spelling(requested):
+    """Review M1-fim1 H2: `applied` is the server's canonical form, so the set's own spec is compared in that form (applied is made by canonical())."""
+    from annzarro.agent import render
+    from annzarro.core.subset import parse_spec
+    applied = parse_spec(requested).canonical()
+    assert render.subset_not_applied({"requested": requested, "applied": applied}) is False
+    other = dict(applied, n=51)
+    assert render.subset_not_applied({"requested": requested, "applied": other}) is True
+
+
+def test_a_subset_the_server_would_refuse_is_not_applied():
+    from annzarro.agent import render
+    assert render.subset_not_applied({"requested": {"n": 5, "bogus": 1}, "applied": {"n": 5, "seed": 0}}) is True
+
+
+def test_the_subset_record_holds_the_sets_own_words_only():
+    from annzarro.agent import render
+    got = render.subset_record({"view": {"subset": {"n": 5}}}, {"applied": None, "n": 9, "n_total": 9, "intent": "never"})
+    assert got == {"requested": {"n": 5}, "applied": None, "n": 9, "n_total": 9}
+    assert render.subset_record({"view": {}}, {})["requested"] == "default" and render.subset_record({"view": {"subset": None}}, {})["requested"] is None
+
+
+def test_a_gene_plot_may_filter_by_a_gene_signature_and_a_cell_plot_may_not_name_a_plot(facts):
+    """Review M3: the one encoding of a panel reference's types (`panelTypes`) carries the Gene Plot's second type."""
+    ok = doc({"gene-plot-a": {"id": "gene-plot-a", "tableFilter": "gene-signature-b"}, "gene-signature-b": {"id": "gene-signature-b"}})
+    assert not [f for f in found(ok, facts)[0] if f["code"].startswith("reference_")]
+    wrong = doc({"gene-plot-a": {"id": "gene-plot-a", "tableFilter": "cell-plot-b"}, "cell-plot-b": {"id": "cell-plot-b"}})
+    got = [f for f in found(wrong, facts)[0] if f["code"] == "reference_wrong_type"]
+    assert got and got[0]["allowed"] == ["gene-table", "gene-signature"]
+
+
+def test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean(facts):
+    ok = doc({"cell-gene-a": {"id": "cell-gene-a", "color": {"stat": "mean", "layer": "X"}, "size": {"stat": "count", "layer": "nolayer"},
+                              "sections": [{"gene": "GENE001"}]}})
+    assert not [f for f in found(ok, facts)[0] if f["level"] == "error"]
+
+
+def test_a_tile_id_with_control_characters_is_an_error_and_never_reaches_a_render(facts):
+    """Review M6: the id `cell-plot-<ESC>[2Jx<LF>FAKE` passed tier 0 (its prefix is a type) and was written raw to the terminal by --render."""
+    hostile = "cell-plot-\x1b[2Jx\nFAKE"
+    result = check_document(doc({hostile: {"id": hostile}}), facts)
+    errors = [f for f in result.findings if f["level"] == "error"]
+    assert [f["code"] for f in errors] == ["bad_panel_id"]
+    assert "\x1b" not in json.dumps(result.as_dict(), ensure_ascii=False)
+    assert "\x1b" not in errors[0]["value"] and "\n" not in errors[0]["value"]
+    assert not [f for f in check_document(doc({"cell-plot-a.b:c_d": {}}), facts).findings if f["code"] == "bad_panel_id"]
+
+
+def test_render_records_are_cleaned_and_cut_and_stems_are_unique():
+    from annzarro.agent import render
+    from annzarro.agent.check import CheckResult
+    result = CheckResult()
+    long = "x" * 5000
+    render.join_render(result, {"panels": [{"panel": "cell-plot-a", "state": "ready", "title": "T\x1b[2J" + long, "image": "out/a.png",
+                                            "inputs": [{"label": "Color by", "value": long}], "notices": [{"text": "a\nb" + long}]}], "window": [1, 1]})
+    record = result.panels[0]
+    assert "\x1b" not in record["title"] and len(record["title"]) <= 100 and len(record["inputs"][0]["value"]) <= 100 and len(record["notices"][0]["text"]) <= 100
+    assert "\n" not in record["notices"][0]["text"] and record["image"] == "out/a.png"
+    # review L4: the subset record of the render is the set's own text, cleaned and cut like the rest
+    again = CheckResult()
+    render.join_render(again, {"panels": [], "window": [1, 1], "subset": {"requested": {"n": 5, "where": [{"col": "a\x1b[2J" + long, "op": "in", "values": [long]}]},
+                                                                           "applied": None, "n": None, "n_total": 3}})
+    shown = again.render["subset"]["requested"]["where"][0]
+    assert "\x1b" not in shown["col"] and len(shown["col"]) <= 100 and len(shown["values"][0]) <= 100
+    used = set()
+    stems = [render.unique_stem(s, used) for s in ("cell-plot-a-b", "cell-plot-a-b-2", "cell-plot-a-b-2", "Cell-Plot-A-B")]
+    assert len(set(x.lower() for x in stems)) == 4, stems
+
+
+def test_an_obsm_column_given_by_name_is_a_note_and_a_position_is_not(facts):
+    """Design D8: a name there is not verified, so the check says so instead of passing it silently."""
+    named = found(plot(x={"type": "obsm", "key": "X_umap", "column": "UMAP_1"}), facts)[0]
+    got = [f for f in named if f["code"] == "column_name_not_checked"]
+    assert [(f["level"], f["value"], f["path"].endswith("/x/column")) for f in got] == [("note", "UMAP_1", True)]
+    assert not [f for f in found(plot(x={"type": "obsm", "key": "X_umap", "column": 1}), facts)[0] if f["code"] == "column_name_not_checked"]
+    assert not [f for f in found(plot(x={"type": "obsm", "key": "X_umap", "column": ""}), facts)[0] if f["code"] == "column_name_not_checked"]

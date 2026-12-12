@@ -1,0 +1,224 @@
+[
+ {
+  "name": "the default spelling",
+  "requested": {
+   "n": 50
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0
+  },
+  "same": true
+ },
+ {
+  "name": "values in another order",
+  "requested": {
+   "n": 50,
+   "where": [
+    {
+     "col": "cell_type",
+     "op": "in",
+     "values": [
+      "Kupffer",
+      "Hepatocyte"
+     ]
+    }
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0,
+   "where": [
+    {
+     "col": "cell_type",
+     "op": "in",
+     "values": [
+      "Hepatocyte",
+      "Kupffer"
+     ]
+    }
+   ]
+  },
+  "same": true
+ },
+ {
+  "name": "repeated values",
+  "requested": {
+   "n": 50,
+   "where": [
+    {
+     "col": "leiden",
+     "op": "in",
+     "values": [
+      "2",
+      "1",
+      "1"
+     ]
+    }
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0,
+   "where": [
+    {
+     "col": "leiden",
+     "op": "in",
+     "values": [
+      "1",
+      "2"
+     ]
+    }
+   ]
+  },
+  "same": true
+ },
+ {
+  "name": "numbers for a text column",
+  "requested": {
+   "n": 50,
+   "where": [
+    {
+     "col": "leiden",
+     "op": "in",
+     "values": [
+      2,
+      1
+     ]
+    }
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0,
+   "where": [
+    {
+     "col": "leiden",
+     "op": "in",
+     "values": [
+      "1",
+      "2"
+     ]
+    }
+   ]
+  },
+  "same": true
+ },
+ {
+  "name": "an empty where",
+  "requested": {
+   "n": 50,
+   "where": []
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0
+  },
+  "same": true
+ },
+ {
+  "name": "a balance and a seed",
+  "requested": {
+   "n": 50,
+   "seed": 3,
+   "balance": "cell_type"
+  },
+  "applied": {
+   "n": 50,
+   "seed": 3,
+   "balance": "cell_type"
+  },
+  "same": true
+ },
+ {
+  "name": "another size",
+  "requested": {
+   "n": 50
+  },
+  "applied": {
+   "n": 51,
+   "seed": 0
+  },
+  "same": false
+ },
+ {
+  "name": "another filter",
+  "requested": {
+   "n": 50,
+   "where": [
+    {
+     "col": "a",
+     "op": "in",
+     "values": [
+      "x"
+     ]
+    }
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0,
+   "where": [
+    {
+     "col": "a",
+     "op": "in",
+     "values": [
+      "y"
+     ]
+    }
+   ]
+  },
+  "same": false
+ },
+ {
+  "name": "a filter dropped",
+  "requested": {
+   "n": 50,
+   "where": [
+    {
+     "col": "a",
+     "op": "in",
+     "values": [
+      "x"
+     ]
+    }
+   ]
+  },
+  "applied": {
+   "n": 50,
+   "seed": 0
+  },
+  "same": false
+ },
+ {
+  "name": "every cell shown",
+  "requested": {
+   "n": 50
+  },
+  "applied": null,
+  "same": false
+ },
+ {
+  "name": "a spec the page would refuse",
+  "requested": {
+   "n": 5,
+   "seed": -1
+  },
+  "applied": {
+   "n": 5,
+   "seed": 0
+  },
+  "same": false
+ },
+ {
+  "name": "a set that asks for nothing",
+  "applied": null,
+  "same": true
+ },
+ {
+  "name": "null (every cell)",
+  "requested": null,
+  "applied": null,
+  "same": true
+ }
+]

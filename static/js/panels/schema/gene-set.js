@@ -37,7 +37,7 @@ export const descriptor = {
         id: string('The panel id (gene-set-<n>). Kept when a panel is reopened.'),
         title: string('The panel title.', { default: 'Gene Set Analysis' }),
         controlsVisible: boolean('Whether the panel’s controls strip is shown. Written only when the user hid or showed it.', { default: true }),
-        tableFilter: panelRef('The source whose genes are analyzed: the id of a Gene Table (the rows passing its filter) or of a Gene Signature (its genes), or "none" for no source. Remapped with the source’s id like a plot’s.', 'gene-table', { panelTypes: ['gene-table', 'gene-signature'], default: 'none' }),
+        tableFilter: panelRef('The source whose genes are analyzed: the id of a Gene Table (the rows passing its filter) or of a Gene Signature (its genes), or "none" for no source. Remapped with the source’s id like a plot’s.', ['gene-table', 'gene-signature'], { default: 'none' }),
         idColumn: string('The var column whose values are sent to the services and linked: a column name, "_index" for the var index, or "auto" to find one (gene_id, gene_ids, gene_name, symbol, ...).', { default: 'auto' }),
         idType: enumOf('How the values of the ID column are read: auto looks at the values.', ID_TYPES, { default: 'auto' }),
         autoUpdate: boolean('Refresh the sections when the source changes (after the first Run).', { default: false }),
