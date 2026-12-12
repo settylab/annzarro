@@ -311,14 +311,15 @@ def shown(config, req, now=None) -> dict:
     elif status == "claimed":
         status = req["claim"].get("phase", "waiting_idle")
         status = "drawing" if status == "drawing" else "waiting_idle"
-    results = req["results"]
+    results = {k: v for k, v in req["results"].items() if k != "layout"}      # the composed layout is not a plot
     ok = sum(1 for r in results.values() if r["ok"])
     panels = []
     for p in req["panels"]:
         got = results.get(p["id"])
         panels.append({**p, "state": got["state"] if got else "", "ok": got["ok"] if got else None})
-    return {"id": req["id"], "grant": req["grant"], "agent": req["agent"], "dataset": req["dataset"], "status": status, "why": why,
-            "purpose": req["purpose"], "reason": req["reason"], "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
+    return {"id": req["id"], "grant": req["grant"], "agent": req["agent"], "dataset": req["dataset"], "status": status, "status_why": why,
+            # `why` is what the agent wrote as its reason (the page frames it as the agent's words); `status_why` is ours
+            "why": req["reason"], "purpose": req["purpose"], "reason": req["reason"], "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
             "current": req.get("current"), "created": grants.iso(req["created_ts"]), "formats": req["formats"]}
 
 
@@ -555,10 +556,10 @@ def done(config, user, rid, token):
             for p in req["panels"]:
                 req["results"].setdefault(p["id"], {"ok": False, "state": "", "message": "", "reason": "Not drawn.", "seconds": 0, "coverage": None,
                                                     "notices": None, "drawn": None, "why": "", "browser": "", "annzarro": "", "images": {}, "at": now})
-        good = sum(1 for r in req["results"].values() if r["ok"])
+        good = sum(1 for k, r in req["results"].items() if r["ok"] and k != "layout")
         wanted = len(req["panels"])
         _end(req, "done" if good == wanted else "partial" if good else "failed",
-             "" if good == wanted else next((r["reason"] or r["message"] for r in req["results"].values() if not r["ok"]), ""), now)
+             "" if good == wanted else next((r["reason"] or r["message"] for k, r in req["results"].items() if not r["ok"] and k != "layout"), ""), now)
         data["cancels"].pop(req["grant"], None)
         return dict(req)
     return update(config, run)

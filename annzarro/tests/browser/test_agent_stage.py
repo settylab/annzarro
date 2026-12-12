@@ -218,6 +218,7 @@ def test_the_frame_can_neither_swap_its_storage_back_nor_write_the_address(page)
     _start(page)
     page.evaluate("""async () => { window.__frame = await window.__host.open({ id: 'r3', dataset: '%s' }); }""" % STORE)
     before = _snapshot(page)
+    writes_before = page.evaluate("() => window.__writes.length")
     out = page.evaluate("""() => {
         const w = window.__frame.window();
         w.localStorage.setItem('annzarro_autosave', 'x'); w.sessionStorage.setItem('k', 'v');
@@ -229,5 +230,5 @@ def test_the_frame_can_neither_swap_its_storage_back_nor_write_the_address(page)
     }""")
     assert out["redefine"] == "TypeError" and "stolen" not in out["parentCookie"]
     assert _snapshot(page) == before
-    assert page.evaluate("() => window.__writes") == []
+    assert page.evaluate("() => window.__writes.slice(%d)" % writes_before) == []
     page.evaluate("() => window.__host.close()")
