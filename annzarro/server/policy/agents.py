@@ -38,7 +38,7 @@ _declare(KEY, Bool(), False, "Agent connections",
 _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True: "on", False: "off"}), "on", "Images for agents",
          "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "
          "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
-         "agent. Default on (each user still has to allow it, and it starts off for every dataset).")
+         "agent. Default on (each user still has to allow it, and every dataset starts at ask: each drawing shows the user a card first).")
 _declare("agent.values", Bool(), False, "Values for agents",
          "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
          "Off by default and then not offered to users.")
