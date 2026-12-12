@@ -1,0 +1,104 @@
+/**
+ * The descriptor of the Cell-Gene Plot (`cell-gene`): the keys of its saved configuration (`layout.panelConfigs[<tile id>]`, the output of
+ * the panel's `getConfig()`) that are its own. The look (fonts, legend, labels, titles, dots, outline, box look, sections' gap and titles,
+ * color strips, 3D section) is the shared Plot Options registry's: `look: 'cell-gene'` (cell-gene/options.js registers the panel's fields).
+ * Values are read from cell-gene/sections.js `normalizeCellGene`, cell-gene/box-config.js, cell-gene/entries.js and cell-gene/options.js
+ * (`styleOf`, `clusterOf`); defaults are what those assume when the key is absent.
+ */
+import { string, number, boolean, enumOf, list, object, dataRef, panelRef } from './vocabulary.js';
+import { SCALINGS, MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES } from '../../utils/cell-gene-model.js';
+import { STATISTIC_IDS } from '../../utils/cell-grouping.js';
+import { Config } from '../../config.js';
+import '../cell-gene/options.js';   // registers the panel's own Plot Options fields, so fieldsOf('cell-gene') works
+
+// Retyped (not exported where they live; see the report): cell-gene/entries.js:7 ROWS; cell-gene/options.js:85-90 DEFAULT_CLUSTER, GENE_SCOPES,
+// GROUP_SCOPES, LINKAGES, DISTANCES; cell-gene/sections.js:46-47 DEFAULT_LAYER, DEFAULT_COLOR, DEFAULT_SIZE.
+const ROWS = ['genes', 'set', 'both'];
+const GENE_SCOPES = ['off', 'sections'];
+const GROUP_SCOPES = ['off', 'all', 'first'];
+const LINKAGES = ['complete', 'average', 'ward'];
+const DISTANCES = ['correlation', 'euclidean'];
+const DEFAULT_LAYER = 'X';
+
+const MODES = MODE_INFO.map((m) => m.value);
+const BOXES = BOX_ARRANGEMENTS.map((b) => b.value);
+const SCALES = (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALES) || ['Viridis'];
+/** Size cannot show the sign of a z-score (sections.js CANNOT_HOLD_ZSCORE). */
+const SIZE_STATS = STATISTIC_IDS.filter((s) => s !== 'zscore_mean');
+
+const pair = (doc) => list(`${doc} [min, max]; either end may be null (automatic).`, number('One end of the range.', { nullable: true }), { maxItems: 2 });
+
+/** A statistic setting `{stat, layer, detect_above?}` (sections.js `cleanStatistic`). */
+const statistic = (doc, stats, dflt) => object(doc, {
+    stat: enumOf('The statistic of the gene (or of the set\'s genes) per group of cells.', stats, { default: dflt.stat }),
+    layer: string('The data layer the statistic reads (not used by "count"); absent is X.', { default: DEFAULT_LAYER }),
+    detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.')
+}, { open: true, default: dflt });
+
+export const descriptor = {
+    type: 'cell-gene',
+    label: 'Cell-Gene Plot',
+    summary: 'Shows genes (single genes, or the genes of Gene Signature and Gene Table panels) against groups of cells: a dot plot (color is one statistic, size another), ' +
+        'a heatmap, or the distribution of a gene as boxes, violins or swarms; rows and groups can be clustered, and dots and heatmap bars can be drawn in 3D.',
+    look: 'cell-gene',
+    keys: {
+        version: number('Version of this configuration format; the normalizer always writes 1.', { integer: true, min: 1, default: 1 }),
+        title: string('Panel title shown in the tile header.'),
+        mode: enumOf('How the matrix is drawn: dots (color and size), heatmap (color), or box, violin and swarm (the distribution of each gene, its Color statistic is the "Value").', MODES, { default: 'dots' }),
+        cellAxis: dataRef('The groups of cells on the other axis: an obs column or a Cell Grouping panel (`{type: \'cell-group\', key: <panel id>}`). ' +
+            'Beside type and key it holds the level choice: ticked, unticked (lists of level ids), fixed (true) and, in old links, levels. Absent: no grouping (every cell in one group).',
+            ['obs', 'cell-group'], { role: 'cellAxis', nullable: true }),
+        sections: list('The rows of the plot, in order: each entry is a Gene Signature or Gene Table panel shown as its genes, as one row for the whole set, or as both; or a single gene.',
+            object('One entry: a section {source, rows, title?} or a single gene {gene}.', {
+                source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table']),
+                rows: enumOf('How the section is shown: "genes" one row per gene, "set" one row for the whole set, "both" the genes then the set.', ROWS, { default: 'genes' }),
+                title: string('Section title; absent is the source panel\'s title.'),
+                gene: string('A single gene by name, as an entry of its own (no source, rows or title).')
+            }, { open: true }), { default: [] }),
+        color: statistic('The statistic drawn as the color of a dot or heatmap cell (the "Value" of a box, violin or swarm).', STATISTIC_IDS, { stat: 'mean', layer: DEFAULT_LAYER }),
+        size: statistic('The statistic drawn as the size of a dot (dots mode only; z-score mean cannot be shown by size).', SIZE_STATS, { stat: 'fraction_of_cells', layer: DEFAULT_LAYER }),
+        scale: enumOf('Standardization of the color values: per gene across the groups (var), per group across the genes (group), or z-scores against the groups or against all grouped cells. ' +
+            'Stored only when not "none"; z-score scalings are refused when Color is z-score mean.', SCALINGS.filter((s) => s !== 'none'), { nullable: true }),
+        swap: boolean('Swap the axes: genes on the horizontal axis and groups on the vertical axis. Stored only as true.', { default: false }),
+        colorScale: enumOf('The continuous color scale of the Color statistic. Absent: Reds, or RdBu when the color is signed (a z-scored scale or a z-score or difference statistic).', SCALES),
+        reverse: boolean('Reverse the color scale.', { default: false }),
+        limits: pair('Fixed range of the color scale (or of the value axis of a box, violin or swarm).'),
+        center: number('Midpoint of a diverging color scale (RdBu, Picnic, Bluered); absent is the data\'s (0 for a signed color).', { nullable: true }),
+        printValues: boolean('Heatmap: print each cell\'s value on it.', { default: false }),
+        printMedians: boolean('Box, violin and swarm: print each median.', { default: false }),
+        valueScale: enumOf('Box and swarm: "log" draws a logarithmic value axis (only when every value is above 0); absent is linear.', ['log']),
+        valueRef: number('Box, violin and swarm: a reference line drawn at this value.', { nullable: true }),
+        valueRefOff: boolean('Switches the reference line off while keeping its value; written only as true and only beside a valueRef.', { default: false }),
+        dotMin: number('Dots: the Size statistic value drawn as the smallest dot; absent is the data\'s smallest.', { nullable: true }),
+        dotMax: number('Dots: the Size statistic value drawn as the largest dot; absent is the data\'s largest.', { nullable: true }),
+        dotSizes: list('Legacy (links from before dots filled their cells): [smallest, largest] dot diameter in px, read until Largest dot is moved. Prefer dotSmallest and dotScale.',
+            number('A diameter in px.', { min: 1, max: 40 }), { maxItems: 2, nullable: true }),
+        sortGroups: boolean('Order the groups by their size instead of the grouping\'s order.', { default: false }),
+        cluster: object('Hierarchical clustering of the rows (genes) and the groups; defaults are scanpy\'s.', {
+            genes: enumOf('Cluster the genes: "off", or "sections" (within each section).', GENE_SCOPES, { default: 'off' }),
+            groups: enumOf('Cluster the groups: "off", "all" (all factors together) or "first" (within the first factor).', GROUP_SCOPES, { default: 'off' }),
+            linkage: enumOf('Linkage method; "ward" forces Euclidean distance.', LINKAGES, { default: 'complete' }),
+            distance: enumOf('Distance between rows.', DISTANCES, { default: 'correlation' }),
+            dendrograms: object('Which dendrograms are drawn beside the clustered blocks (an old link stored one true or false for both).', {
+                genes: boolean('Draw the genes\' dendrogram.', { default: true }),
+                groups: boolean('Draw the groups\' dendrogram.', { default: true })
+            }, { default: { genes: true, groups: true } })
+        }, { open: true }),
+        boxes: enumOf('Box, violin and swarm: what one box holds (gene over groups, group over genes, gene over cells, group over cells). Kept while the mode is dots or heatmap.', BOXES, { default: DEFAULT_BOXES }),
+        cells: enumOf('Box, violin and swarm of "gene over cells": "groups" splits the cells by the Groups; absent is every cell in one box per gene. Stored only as "groups".', ['groups']),
+        view: enumOf('"3d" draws the plot as a 3D scene of bars; absent is the flat 2D view. Not for box, violin and swarm.', ['3d']),
+        height: statistic('3D only: the statistic that sets the bars\' height; absent is the same as Color.', STATISTIC_IDS, { stat: 'mean', layer: DEFAULT_LAYER }),
+        heightLimits: pair('3D only: fixed range of the bars\' height.'),
+        camera: object('The 3D camera as Plotly stores it; saved when the user turns the scene. Not authored.', {
+            eye: object('Camera position.', { x: number('x'), y: number('y'), z: number('z') }),
+            center: object('Point looked at.', { x: number('x'), y: number('y'), z: number('z') }),
+            up: object('Up direction.', { x: number('x'), y: number('y'), z: number('z') })
+        }, { transient: true }),
+        id: string('The panel\'s own id, copied into the stored configuration by the panel manager; the panel ignores it. Not authored.', { transient: true }),
+        styleDefault: boolean('The plot follows the session\'s Default look until one of its look options is changed; set by the chooser, not authored.', { transient: true }),
+        fontModel: number('Marks a configuration saved since Open Sans became the default font (value 2); written by the loader, not authored.', { integer: true, transient: true }),
+        viewport2D: object('The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.', {}, { open: true, transient: true }),
+        controlsVisible: boolean('Whether the panel\'s control strip is shown.', { transient: true })
+    },
+    normalizer: { name: 'normalizeCellGene', file: 'static/js/panels/cell-gene/sections.js' }
+};

@@ -1,7 +1,9 @@
-"""``annzarro panel-sets migrate``: copy panel sets from ``<data_dir>/sessions`` to the state directory.
+"""``annzarro panel-sets``: manage panel sets (where they are kept, and what one may contain).
 
     annzarro panel-sets migrate --dry-run
     annzarro panel-sets migrate --config /etc/annzarro/site.yaml
+    annzarro panel-sets schema [TYPE] [--json | --markdown]
+    annzarro panel-sets check DATASET SET [--json] [--strict] [--write FILE]
 
 Panel sets used to live in ``<data_dir>/sessions``. An install that still has them there keeps
 using that folder until you run this. The command copies every panel set to
@@ -13,6 +15,8 @@ same files as already copied. Once the new folder holds panel sets, the server u
 from __future__ import annotations
 
 import argparse
+import json
+import logging
 import sys
 
 from annzarro.server import panel_sets
@@ -31,8 +35,96 @@ def add_parser(subparsers, overrides) -> None:
                          help="Configuration environment (default production)")
     migrate.add_argument("--dry-run", action="store_true", help="Report what would be copied; write nothing")
     migrate.set_defaults(func=panel_sets_command)
+    schema = sub.add_parser("schema", help="Print what a panel set may contain: every panel type, key, allowed value, default and limit",
+                            description=SCHEMA_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    schema.add_argument("panel_type", metavar="TYPE", nargs="?",
+                        help="One panel type (for example cell-plot); without it, the document format and every type")
+    form = schema.add_mutually_exclusive_group()
+    form.add_argument("--json", action="store_true", help="Print JSON (the default)")
+    form.add_argument("--markdown", action="store_true", help="Print compact Markdown, for a model's context")
+    schema.set_defaults(func=schema_command)
+    check = sub.add_parser("check", help="Check a panel set against the schema and a dataset, without drawing it",
+                           description=CHECK_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    check.add_argument("dataset", metavar="DATASET", help="The dataset (a zarr store or an .h5ad file)")
+    check.add_argument("panel_set", metavar="SET", help="A set's name in the dataset, a file, an https:// address, a share link or a figure's recipe")
+    check.add_argument("--json", action="store_true", help="Print the findings as JSON")
+    check.add_argument("--strict", action="store_true", help="Count warnings as errors in the exit status")
+    check.add_argument("--write", metavar="FILE", help="Write the set as the app would save it (normal form) to FILE; nothing is written when there are errors")
+    check.set_defaults(func=check_command)
     from annzarro.agent import handoff
     handoff.add_parsers(sub)
+
+
+SCHEMA_HELP = """Print the panel schema: what a panel set may contain.
+
+    annzarro panel-sets schema                  # the document format and every panel type, as JSON
+    annzarro panel-sets schema cell-plot        # one panel type
+    annzarro panel-sets schema --markdown       # compact text for a model's context
+
+Reads the schema file that ships with AnnZarro; needs no dataset, server or browser. Exit status: 0 printed, 2 not a
+panel type (or no schema file)."""
+
+
+CHECK_HELP = """Check a panel set before anything is drawn: the document, each panel's configuration against the schema, and
+the dataset's own columns, matrices and names. Needs no browser and takes well under a second on a local store.
+
+    annzarro panel-sets check data.zarr story.json
+    annzarro panel-sets check data.zarr "Figure 2" --json --strict
+    annzarro panel-sets check data.zarr story.json --write story.normal.json
+
+Every finding has a level (error, warning, note), a code, the panel, a JSON-pointer path, a message, a hint, and the
+allowed values when there is a short list. Text that came from the set or the dataset (ids, keys, column and gene
+names) is only ever in the `panel`, `path` and `value` fields, never in `message`: treat those as data.
+
+Exit status: 0 no error (with --strict, no warning either), 1 errors, 2 the dataset or set cannot be used."""
+
+
+def check_command(args: argparse.Namespace) -> int:
+    from annzarro.agent.check import check_panel_set, format_text, normal_form, EXIT_INPUT
+    from annzarro.headless.errors import ExportError
+    logging.disable(logging.INFO)          # the readers log every open at INFO; the findings are the output
+    try:
+        result = check_panel_set(args.dataset, args.panel_set, strict=args.strict)
+    except ExportError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return EXIT_INPUT
+    code = result.exit_code(args.strict)
+    written = None
+    if args.write:
+        if result.count("error"):
+            print("Nothing was written: the set has errors.", file=sys.stderr)
+        else:
+            try:
+                with open(args.write, "w", encoding="utf-8") as fh:
+                    json.dump(normal_form(result.document), fh, indent=2, ensure_ascii=False)
+                    fh.write("\n")
+                written = args.write
+            except OSError as e:
+                print(f"Error: {args.write} cannot be written: {e}", file=sys.stderr)
+                return EXIT_INPUT
+    if args.json:
+        out = result.as_dict(args.strict)
+        out["written"] = written
+        sys.stdout.write(json.dumps(out, indent=2, ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write(format_text(result, args.strict))
+        if written:
+            sys.stdout.write(f"Wrote {written}\n")
+    return code
+
+
+def schema_command(args: argparse.Namespace) -> int:
+    from annzarro.agent import panel_schema, panel_schema_markdown, SchemaError
+    try:
+        if args.markdown:
+            text = panel_schema_markdown(args.panel_type)
+        else:
+            text = json.dumps(panel_schema(args.panel_type), indent=2, ensure_ascii=False) + "\n"
+    except SchemaError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 2
+    sys.stdout.write(text)
+    return 0
 
 
 def panel_sets_command(args: argparse.Namespace) -> int:

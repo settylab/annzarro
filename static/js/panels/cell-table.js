@@ -2,6 +2,8 @@
  * Cell Table Panel
  * Displays cells in a DataTable with columns from obs, obsm, obsp, and layers
  */
+import { settingsOf } from './schema/settings.js';
+import { descriptor } from './schema/cell-table.js';
 import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
@@ -48,20 +50,8 @@ const CellTablePanel = (function() {
         let _isFirstLoad = true;
         
         // Initialize settings with default options
-        const _settings = {
-            columns: [],
-            searchBuilderEnabled: true, // Always enabled
-            responsive: false, // Disable responsive (use container size)
-            fixedHeader: true, // Always use fixed header
-            searchBuilderConfig: { criteria: [] },
-            searchText: '',
-            // the search box's toggles (regex, smart, case): saved with the panel
-            searchRegex: false,
-            searchSmart: true,
-            searchCaseInsensitive: true,
-            currentEntries: [],
-            filteredCells: null
-        };
+        // the defaults are the descriptor's (panels/schema/cell-table.js): one place for the code and the schema
+        const _settings = settingsOf(descriptor);
         
         // Override with provided options
         Object.assign(_settings, options);

@@ -1,0 +1,106 @@
+/**
+ * Descriptor of the Cell Plot (panel type 'cell-plot'): the keys its saved config (getConfig, inside
+ * layout.panelConfigs[<tile id>]) can hold, beyond those the shared Plot Options registry declares (look: 'cell-plot').
+ * Hand-written; read the code before changing a key (panels/cell-plot.js `_settings`, plot-utilities/*).
+ */
+import { string, number, boolean, enumOf, list, object, dataRef, panelRef } from './vocabulary.js';
+import { Config } from '../../config.js';
+import { SCORE_TYPE } from '../../utils/score-source.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
+import { COLOR_RANGE_UNITS } from '../../utils/array-stats.js';
+import { COLOUR_MODEL } from '../../utils/plot-theme.js';
+import { PALETTES } from '../../utils/palettes.js';
+import { listAvailableColormaps } from '../plot-utilities/colors.js';
+import '../plot-utilities/aesthetics-kinds.js';   // registers the 'cell-plot' kind, so fieldsOf('cell-plot') works
+
+// the built-in cell sources, then the providers that accept a Cell Plot on x, y, z and color (utils/*-source.js, `consumers`)
+// 'table' is retyped: utils/cell-table-source.js:31 does not export its TYPE
+const CELL_SLOTS = ['obs', 'obsm', 'obsp', 'layer', 'table', cellGroupType(), SCORE_TYPE];
+const DEFAULT_SCALE = () => (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland';
+const maps = listAvailableColormaps();
+const PALETTE_VALUES = ['uns', ...Object.keys(PALETTES), ...maps['Discrete Palettes'], ...maps['Continuous Palettes'], 'hue'];
+
+const axis = (name, extra = {}) => dataRef(
+    `The ${name} axis: a numeric column of the cells, or a coordinate of an embedding or a cell-by-cell matrix. `
+    + 'A cell-by-cell matrix (obsp) or a layer is read along the focused cell or gene; `locked: true` with a `column` pins it to that one. '
+    + 'The panel also stores a `history` object here (a cache); never write it.',
+    CELL_SLOTS, { role: 'axis', extraFields: ['locked'], ...extra });
+
+export const descriptor = {
+    type: 'cell-plot',
+    label: 'Cell Plot',
+    summary: 'A scatter of the cells (2D or 3D) with a numeric or categorical coloring, drawn from embeddings, annotation columns, '
+        + 'cell-by-cell matrices or gene expression.',
+    look: 'cell-plot',
+    // the keys the panel starts with (panels/schema/settings.js); the other defaults are what an absent key means
+    initial: ['color', 'pointSize', 'pointOpacity', 'autoPointSize', 'autoPointOpacity', 'colorScale', 'categoryPalette', 'colorMin', 'colorMax', 'colorReversed',
+        'hoverInfo', 'subsettedCells', 'hideNonSubset', 'lockColorRange', 'highlightFocusedCell'],
+    initialLook: ['showGrid', 'flipX', 'flipY', 'exportWidth', 'exportHeight', 'drawMode'],
+    keys: {
+        title: string('The panel title shown in its header.', { maxLength: 200 }),
+        x: axis('x', { nullable: false }),
+        y: axis('y', { nullable: false }),
+        z: dataRef('The z axis. Absent (undefined): the panel picks a third axis, which makes the plot 3D when the embedding has one. '
+            + 'null forces a 2D plot.', CELL_SLOTS, { role: 'axis', nullable: true, extraFields: ['locked'] }),
+        xaxisTitle: string('A custom x axis title; empty: named after the data.'),
+        yaxisTitle: string('A custom y axis title; empty: named after the data.'),
+        zaxisTitle: string('A custom z axis title (3D); empty: named after the data.'),
+        color: dataRef('What colors the points. type "none" (the default) draws neutral points. A numeric source uses colorScale and the color range; '
+            + 'a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor.',
+        CELL_SLOTS, { role: 'any', nullable: true, extraFields: ['locked', 'log', 'logFloor'], default: { type: 'none', key: '', column: '' } }),
+        pointSize: number('Marker size in px. Used while autoPointSize is false.',
+            { min: 0, default: () => (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5, defaultNote: 'Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one.' }),
+        pointOpacity: number('Marker opacity, 0 to 1. Used while autoPointOpacity is false.',
+            { min: 0, max: 1, default: () => (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7, defaultNote: 'Config.DEFAULTS.POINT_OPACITY (the site may set it), 0.7 without one.' }),
+        autoPointSize: boolean('Size follows the number of points and the plot area, until a size is set.', { default: true }),
+        autoPointOpacity: boolean('Opacity follows the number of points and the plot area, until an opacity is set.', { default: true }),
+        colorScale: enumOf('The continuous color scale of a numeric color.', Config.DEFAULTS.COLOR_SCALES,
+            { default: DEFAULT_SCALE, defaultNote: 'Config.DEFAULTS.COLOR_SCALE (the site may set it), Portland without one.' }),
+        categoryPalette: enumOf('The palette of a categorical color. "uns" takes the dataset\'s own colors (or a grouping\'s) when it has them, '
+            + 'else the default palette; "hue" spaces hues evenly. A stored "chroma:<name>" is also drawn but is not listed here.',
+        PALETTE_VALUES, { default: 'uns' }),
+        colorMin: number('Lower bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { nullable: true, default: null }),
+        colorMax: number('Upper bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { nullable: true, default: null }),
+        colorRangeUnits: enumOf('Marks colorMin and colorMax as in data units (log colors: the values themselves, not their log10). '
+            + 'Write "data" whenever you set a range on a log color; without it a range is read as drawn units, the old format.', [COLOR_RANGE_UNITS]),
+        colorReversed: boolean('Reverses the color scale.', { default: false }),
+        lockColorRange: boolean('Keeps the color range fixed when the focus or data change, instead of refitting.', { default: false }),
+        colorLockedLimits: list('The range kept while lockColorRange is on, [min, max] in data units. The panel sets it; never write it.',
+            number('A bound.'), { maxItems: 2, transient: true }),
+        centeringActive: boolean('Centers the color range on zero (symmetric limits), for diverging data.', { default: false }),
+        signedColourDefault: boolean('Set by the panel when it chose a diverging scale and centering for a signed color on its own. Never write it.', { transient: true }),
+        hideNaN: boolean('Drops points whose color value is missing (NaN) from the plot.', { default: false }),
+        hideOutliers: boolean('Ignores the extreme tails of the color values when fitting the color range.', { default: false }),
+        sortByColor: boolean('Draws points in order of their color, strongest on top (2D only). false keeps the data order.', { default: true }),
+        hoverInfo: list('Columns shown when hovering a point. Entries are annotation columns {type:"obs", key:<column>} or a grouping {type:"cell-group", key:<panel id>}; '
+            + 'the first entry {type:"obs", key:"_index"} is the cell id.',
+        dataRef('One hover column.', ['obs', cellGroupType()], { role: 'any' }), { default: [{ type: 'obs', key: '_index' }] }),
+        hoverOff: boolean('true turns the hover label off. The panel may also store "auto" itself for a color of very many categories. '
+            + 'Absent: on.', { default: false }),
+        showHoverInfo: boolean('false turns hovering off altogether.', { default: true }),
+        enableZoom: boolean('false fixes the axes, so the plot cannot be zoomed.', { default: true }),
+        enablePan: boolean('false forbids panning.', { default: true }),
+        tableFilter: panelRef('A Cell Table whose passing rows are the only cells drawn in full; "none" draws every cell.', 'cell-table',
+            { nullable: true, default: 'none', noneValue: 'none' }),
+        removeNonTableEntries: boolean('With a tableFilter: leaves out the cells the table filters out, instead of drawing them grey.', { default: false }),
+        subsettedCells: list('A stored list of cell ids to show. Kept for old links and null by default; the panel does not draw from it.',
+            string('A cell id.'), { nullable: true, default: null }),
+        hideNonSubset: boolean('Hides the values not in the cell subset. Kept for old links; the panel takes the setting but nothing sets it now.', { default: false }),
+        highlightFocusedCell: boolean('Marks the focused cell in the plot.', { default: true }),
+        equalAspect: boolean('One unit on x is as long as one on y; in 3D the scene takes the data\'s own proportions. Absent: off.', { default: false }),
+        tickDensity: string('Old setting of the tick density. The panel fills "auto"; nothing reads it.', { default: 'auto', transient: true }),
+        styleDefault: boolean('true: the look follows the session\'s default look for Cell Plots; any change to the look turns it false.'),
+        bare: boolean('Old preset flag; the panel removes it on load. Never write it.', { transient: true }),
+        colourModel: number('Version marker of the color model (2: an unset color follows the app theme). The panel writes it; never write it.',
+            { transient: true, default: COLOUR_MODEL }),
+        viewport2D: object('The 2D zoom {xrange: [min, max], yrange: [min, max]}. The panel stores it; never write it.',
+            { xrange: list('x limits.', number('A limit.'), { maxItems: 2 }), yrange: list('y limits.', number('A limit.'), { maxItems: 2 }) },
+            { transient: true, nullable: true }),
+        viewport3D: object('The 3D camera {eye, up, center}, each {x, y, z}. The panel stores it; never write it.',
+            { eye: object('Camera position.', { x: number('x'), y: number('y'), z: number('z') }),
+                up: object('Up direction.', { x: number('x'), y: number('y'), z: number('z') }),
+                center: object('Look-at point.', { x: number('x'), y: number('y'), z: number('z') }) },
+            { transient: true, nullable: true }),
+        id: string('The panel\'s own id, copied into its config. The panel writes it; never write it.', { transient: true })
+    }
+};

@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+/**
+ * Generate static/js/panels/panel-schema.json: what an author (a person or an agent) can write in a panel set.
+ *
+ *   node scripts/gen-panel-schema.mjs            write the file
+ *   node scripts/gen-panel-schema.mjs --check    exit 1 when the committed file differs (the Node drift test does the same)
+ *
+ * Three sources, so that nothing is typed twice:
+ *   - the look options of the plot kinds, from `fieldsOf(kind)` (panels/plot-utilities/options-schema.js);
+ *   - the allowed values, from the constants the normalisers test against (the descriptors import them);
+ *   - the structure, from one descriptor per panel type (panels/schema/<type>.js, the nine-kind vocabulary) and the
+ *     document grammar (panels/schema/document.js). The Cell Plot, the Gene Plot and the two tables build their
+ *     `_settings` defaults from the same descriptors.
+ * The limits are those of static/js/limits-defaults.json (generated from annzarro/core/cost_limits.py).
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const STATIC = join(ROOT, 'static', 'js');
+export const SCHEMA_PATH = join(STATIC, 'panels', 'panel-schema.json');
+const here = (p) => pathToFileURL(join(STATIC, p)).href;
+
+/** The page's modules log a failed settings fetch when imported outside a browser; the build says nothing about it. */
+async function quietImport(url) {
+    const { error, log } = console;
+    console.error = () => {};
+    console.log = () => {};
+    try { return await import(url); } finally { console.error = error; console.log = log; }
+}
+
+const SCHEMA_VERSION = 1;
+/** The spec keys that are written apart (everything else a spec carries is copied: min, max, values, slots, panelType, ...). */
+const APART = new Set(['kind', 'doc', 'default', 'defaultNote', 'items', 'keys']);
+
+/** A spec as plain JSON: defaults evaluated, functions gone. */
+function serialiseSpec(spec) {
+    const out = { kind: spec.kind, doc: spec.doc };
+    for (const [k, v] of Object.entries(spec)) {
+        if (APART.has(k) || v === undefined || typeof v === 'function') continue;
+        out[k] = Array.isArray(v) ? [...v] : v;
+    }
+    if ('default' in spec) {
+        const d = typeof spec.default === 'function' ? spec.default() : spec.default;
+        if (d !== undefined) out.default = JSON.parse(JSON.stringify(d));
+        if (spec.defaultNote) out.defaultNote = spec.defaultNote;
+    }
+    if (spec.items) out.items = serialiseSpec(spec.items);
+    if (spec.keys) out.keys = Object.fromEntries(Object.entries(spec.keys).map(([k, v]) => [k, serialiseSpec(v)]));
+    return out;
+}
+
+const choiceValues = (choices) => choices.map((c) => (Array.isArray(c) ? c[0] : c));
+
+/** A Plot Options field as a spec (`key` is its dotted path in the configuration). */
+function fieldToOption(field, kind, defaultOf, helpOf) {
+    const option = { key: field.path, section: field.section, label: field.label };
+    const help = helpOf(field, kind);
+    if (help) option.doc = help;
+    switch (field.type) {
+    case 'number': case 'range': option.kind = 'number'; break;
+    case 'check': option.kind = 'boolean'; break;
+    case 'select': {
+        option.kind = 'enum';
+        const values = choiceValues(field.choices || []);
+        if (values.includes(null)) option.nullable = true;
+        option.values = values.filter((v) => v !== null);
+        break;
+    }
+    case 'color': option.kind = 'string'; option.format = 'color'; option.nullable = true; break;
+    case 'text': option.kind = 'string'; if (field.maxlength) option.maxLength = field.maxlength; break;
+    case 'margins': option.kind = 'object'; option.keys = ['t', 'r', 'b', 'l', 'pad']; if (field.unlinkedPath) option.unlinkedKey = field.unlinkedPath; break;
+    default: throw new Error(`gen-panel-schema: field ${field.id} of ${kind} has the unknown type ${field.type}`);
+    }
+    for (const k of ['min', 'max']) if (typeof field[k] === 'number') option[k] = field[k];
+    const raw = field.dflt;
+    let dflt = defaultOf(field, kind, {});
+    if (dflt === undefined) dflt = null;
+    option.default = dflt;
+    if (typeof raw === 'function' || (raw && typeof raw === 'object' && Object.values(raw).some((v) => typeof v === 'function'))) option.defaultDependsOn = 'the plot';
+    return option;
+}
+
+/** Everything the generator reads, imported once. */
+async function load() {
+    const types = JSON.parse(readFileSync(join(STATIC, 'panels', 'panel-types.json'), 'utf8')).filter((t) => !t.reserved);
+    // the modules that register the plot kinds in the Plot Options registry, and the sources that register providers
+    await quietImport(here('panels/plot-utilities/aesthetics-kinds.js'));
+    await quietImport(here('panels/cell-gene/options.js'));
+    await quietImport(here('panels/cell-count/options.js'));
+    for (const f of ['group-stat-source', 'cell-table-source', 'score-source', 'cell-group-source', 'table-stat-source']) await quietImport(here(`utils/${f}.js`));
+    const reg = await quietImport(here('utils/source-registry.js'));
+    const schema = await quietImport(here('panels/plot-utilities/options-schema.js'));
+    const vocab = await quietImport(here('panels/schema/vocabulary.js'));
+    const doc = await quietImport(here('panels/schema/document.js'));
+    const descriptors = {};
+    for (const t of types) descriptors[t.type] = (await quietImport(here(`panels/schema/${t.type}.js`))).descriptor;
+    return { types, reg, schema, vocab, doc, descriptors };
+}
+
+/** The panel-schema.json object. */
+export async function buildSchema() {
+    const { types, reg, schema, vocab, doc, descriptors } = await load();
+    const limits = JSON.parse(readFileSync(join(STATIC, 'limits-defaults.json'), 'utf8'));
+    delete limits._comment;
+
+    const panelTypes = {};
+    for (const t of types) {
+        const d = descriptors[t.type];
+        if (!d) throw new Error(`gen-panel-schema: no descriptor for ${t.type}`);
+        const entry = { label: t.label, summary: d.summary, keys: {} };
+        for (const [k, s] of Object.entries(d.keys)) entry.keys[k] = serialiseSpec(s);
+        if (d.look) {
+            entry.look = {
+                kind: d.look,
+                options: schema.fieldsOf(d.look).map((f) => fieldToOption(f, d.look, schema.defaultOf, schema.helpOf))
+            };
+        }
+        // the providers (gene score, cell grouping, ...) each axis role of the panel also takes, from the source registry
+        const providers = {};
+        for (const role of ['x', 'y', 'z', 'color', 'hover', 'column']) {
+            const types2 = reg.sourcesFor(t.type, [role]).map((p) => p.type);
+            if (types2.length) providers[role] = types2;
+        }
+        if (Object.keys(providers).length) entry.providers = providers;
+        if (d.normalizer) entry.normalizer = d.normalizer;
+        panelTypes[t.type] = entry;
+    }
+
+    return {
+        _comment: 'Generated by `node scripts/gen-panel-schema.mjs` from the panel descriptors (static/js/panels/schema/), the Plot Options registry and the normalisers\' constants; do not edit.',
+        schema: SCHEMA_VERSION,
+        vocabulary: [...vocab.KINDS],
+        document: {
+            envelope: serialiseSpec(doc.documentGrammar.envelope),
+            view: serialiseSpec(doc.documentGrammar.view),
+            limits: { ...doc.documentGrammar.limits }
+        },
+        commonKeys: {
+            id: { kind: 'string', doc: 'The panel id; equal to its key in `panelConfigs`.' },
+            title: { kind: 'string', doc: 'The panel\'s title.' },
+            controlsVisible: { kind: 'boolean', doc: 'Whether the panel\'s controls are shown; the hierarchy and `controlState` hold it too.', transient: true },
+            isSelectionTile: { kind: 'boolean', doc: 'Written by the app for the chooser tile.', transient: true }
+        },
+        tileIds: 'A tile id is `<panel type>-<anything unique>`: the type is the prefix before the last dash segment, e.g. `cell-plot-a`.',
+        dataRef: { keys: Object.fromEntries(Object.entries(vocab.DATA_REF_KEYS).map(([k, v]) => [k, serialiseSpec(v)])),
+            builtInSlots: ['none', 'obs', 'obsm', 'obsp', 'layer', 'var', 'varm', 'varp'] },
+        limits,
+        panelTypes
+    };
+}
+
+export async function render() {
+    return `${JSON.stringify(await buildSchema(), null, 2)}\n`;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+    const text = await render();
+    if (process.argv.includes('--check')) {
+        const have = readFileSync(SCHEMA_PATH, 'utf8');
+        if (have !== text) { console.error('panel-schema.json is stale: run `node scripts/gen-panel-schema.mjs`'); process.exit(1); }
+    } else {
+        writeFileSync(SCHEMA_PATH, text);
+        console.log(`wrote ${SCHEMA_PATH}`);
+    }
+    process.exit(0);
+}

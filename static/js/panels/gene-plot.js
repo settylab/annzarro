@@ -1,3 +1,5 @@
+import { settingsOf } from './schema/settings.js';
+import { descriptor } from './schema/gene-plot.js';
 import { legacyFont } from '../utils/fonts.js';
 import { initAutoPointStyle } from '../utils/point-style.js';
 import { focusedOptionLabel } from './plot-utilities/panel-ui-update.js';
@@ -8,7 +10,6 @@ import { highlightFocusedEntity, updatePlotOnTableChange, refocusAxisOnEntity } 
 import { followSessionDefault } from './plot-utilities/plot-aesthetics-menu.js';
 import { PanelManager } from '../panel-manager.js';
 import { releaseSourceHost } from '../utils/source-registry.js';
-import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
 import { Coverage, GAP } from '../utils/coverage.js';
@@ -43,6 +44,7 @@ const GenePlotPanel = (function() {
         let _isFirstLoad = true;
         
         // Initialize minimal settings, letting the initialization process set data-dependent values
+        // the defaults are the descriptor's (panels/schema/gene-plot.js): one place for the code and the schema
         const _settings = {
             x: undefined,
             y: undefined,
@@ -50,26 +52,7 @@ const GenePlotPanel = (function() {
             // Stored options that say nothing about z (undefined) keep the old meaning: the init picks a
             // third axis, 3D. null forces 2D.
             z: (options.x === undefined && options.z === undefined) ? null : undefined,
-            color: { type: 'none', key: '', column: '' }, // Start with no coloring
-            pointSize: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5,
-            pointOpacity: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7,
-            autoPointSize: true,      // size and opacity follow the points per plot area
-            autoPointOpacity: true,   // until set (utils/point-style.js)
-            colorScale: (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland',
-            categoryPalette: 'uns', // Default to using colors from uns if available
-            colorMin: null,
-            colorMax: null,
-            colorReversed: false,
-            hoverInfo: [{ type: 'var', key: '_index' }],
-            subsettedGenes: null,
-            hideNonSubset: false,
-            showGrid: true,    // Show grid lines by default
-            flipX: false,      // axis directions (Plot Options, Axes): a view setting, not a style
-            flipY: false,
-            lockColorRange: false,  // Don't lock color range by default
-            highlightFocusedGene: true, // Highlight focused gene by default
-            exportWidth: 1200,      // Default export width in pixels
-            exportHeight: 800       // Default export height in pixels
+            ...settingsOf(descriptor)
         };
         
         
