@@ -22,6 +22,8 @@ NESTED_BASE = {
 }
 #: What a nested key needs beside it (a CHOSEN setting, valid for the page): `value.of` is read for a share, `value.factor` for top_level.
 NESTED_NEEDS = {("cell-count", "value.of"): {"kind": "share"}, ("cell-count", "value.factor"): {"kind": "top_level"}}
+#: A string with a `pattern` takes a value in that format (the one valid value is a CHOSEN example; any text fails the pattern).
+PATTERN_VALID = {"^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore|pct_above))$": "count"}
 WRONG = {"enum": 12345, "number": "text", "boolean": "yes", "string": 7, "list": "text", "object": ["x"]}
 
 
@@ -36,7 +38,7 @@ def _valid(spec: Dict[str, Any]) -> List[Any]:
         values = [v for v in (lo, hi) if v is not None]
         return values or [1 if spec.get("integer") else 0.5]
     if kind == "string":
-        return ["text"]
+        return [PATTERN_VALID.get(spec.get("pattern"), "text")] if spec.get("pattern") else ["text"]
     return []
 
 
@@ -52,6 +54,8 @@ def _invalid(spec: Dict[str, Any]) -> List[Tuple[str, Any]]:
             out.append(("above_max", spec["max"] + 1))
         if spec.get("integer"):
             out.append(("not_integer", 1.5))
+    if kind == "string" and spec.get("pattern"):
+        out.append(("bad_format", "text"))
     if kind in WRONG:
         out.append(("wrong_type", WRONG[kind]))
     return out
@@ -84,6 +88,15 @@ def _put(base: Dict[str, Any], path: Tuple[str, ...], value: Any, ptype: str = "
     return cfg
 
 
+def _satisfy(cfg: Dict[str, Any], spec: Dict[str, Any]) -> Dict[str, Any]:
+    """``cfg`` with every key a ``requires`` rule of the parent object asks for (a CHOSEN valid factor), so a valid value stays valid."""
+    for rule in spec.get("requires") or []:
+        node = cfg.get(spec["_key"], {})
+        if all(node.get(k) == v for k, v in rule["when"].items()) and node.get(rule["key"]) is None:
+            node[rule["key"]] = {"source": copy.deepcopy(SOURCE)}
+    return cfg
+
+
 def configs_for(ptype: str) -> List[Dict[str, Any]]:
     """``[{id, ptype, config, expect}]``: ``expect`` is ``valid`` (a value the schema allows), ``invalid:<how>`` or ``unknown_key``."""
     entry = panel_schema()["panelTypes"][ptype]
@@ -95,9 +108,17 @@ def configs_for(ptype: str) -> List[Dict[str, Any]]:
                 out.append({"id": f"{'.'.join(path)}:{how}", "ptype": ptype, "config": _put(base, path, value, ptype, entry), "expect": f"invalid:{how}"})
             continue
         for value in _valid(spec):
-            out.append({"id": f"{'.'.join(path)}={value!r}", "ptype": ptype, "config": _put(base, path, value, ptype, entry), "expect": "valid"})
+            cfg = _put(base, path, value, ptype, entry)
+            if len(path) == 2:
+                cfg = _satisfy(cfg, {**entry["keys"][path[0]], "_key": path[0]})
+            out.append({"id": f"{'.'.join(path)}={value!r}", "ptype": ptype, "config": cfg, "expect": "valid"})
         for how, value in _invalid(spec):
             out.append({"id": f"{'.'.join(path)}:{how}", "ptype": ptype, "config": _put(base, path, value, ptype, entry), "expect": f"invalid:{how}"})
+    for top, spec in entry["keys"].items():
+        for n, rule in enumerate(spec.get("requires") or []):
+            node = {**rule["when"], rule["key"]: {"source": copy.deepcopy(SOURCE)}}
+            out.append({"id": f"{top}.requires{n}:satisfied", "ptype": ptype, "config": {**base, top: node}, "expect": "valid"})
+            out.append({"id": f"{top}.requires{n}:missing", "ptype": ptype, "config": {**base, top: dict(rule["when"])}, "expect": "invalid:key_required"})
     out.append({"id": "unknown_key", "ptype": ptype, "config": {**base, "colour": 1}, "expect": "unknown_key"})
     return out
 

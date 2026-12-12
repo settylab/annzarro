@@ -281,7 +281,8 @@ export function normalizeCountPlot(raw) {
 }
 
 /** The values of the 3D bars' height source (the entries of valueChoices, but for the most frequent level, which has no number). */
-const HEIGHT_CHOICE = new RegExp(`^(count|share:(all|x|split|row|column|total)|stat:(${[...MEASURE_STATS, ...Object.keys(MEASURE_ALIASES)].join('|')}))$`);
+/** What a 3D bar's `height` may say; the schema's `pattern` for it is this expression's source. */
+export const HEIGHT_CHOICE = new RegExp(`^(count|share:(all|x|split|row|column|total)|stat:(${[...MEASURE_STATS, ...Object.keys(MEASURE_ALIASES)].join('|')}))$`);
 
 /** A camera `{eye, center?, up?}` of finite points (x, y, z), or null: Plotly's own shape, kept as the user turned it. */
 function normalizeCamera(raw) {
