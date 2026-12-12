@@ -55,16 +55,23 @@ IN_PAGE = """async ({ against }) => {
 }"""
 
 # the settings of each panel before and after, compared through the card's own openedForm: which panel ids differ, and which only by a zoom
-SAME_OPENED = """async ({ before, after }) => {
+SAME_OPENED = """async ({ before, after, looks }) => {
     const { openedForm, compareOpened } = await import('/static/js/panels/schema/opened-form.js');
+    const { builtinStyle } = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
+    // the page's look, as each side had it: the site's built-in look and the session's default look before and after the open (design 9, 11.2)
+    const envOf = (table) => ({ siteDefaults: { style: builtinStyle() }, sessionStyle: (type) => (table && table[type]) || null });
     const out = {};
     for (const id of Object.keys(after)) {
         const type = id.replace(/-[^-]*$/, '');
-        const found = compareOpened(type, openedForm(type, before[id] || {}, {}), openedForm(type, after[id] || {}, {}));
+        const found = compareOpened(type, openedForm(type, before[id] || {}, envOf(looks && looks.before)), openedForm(type, after[id] || {}, envOf(looks && looks.after)));
         out[id] = found.keys.length > 0 || !!found.zoom ? { keys: found.keys, zoom: found.zoom } : null;
     }
     return out;
 }"""
+
+
+STYLES = "async () => (await import('/static/js/utils/session-style.js')).storableSessionStyles() || {}"
+CAPTURED = "async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs"
 
 
 def link_of(root, store, open_ids, panels, **extra):
@@ -142,7 +149,8 @@ def test_round_trip_two_the_card_predicts_what_opening_does(server, browser, nam
     open_ids, panels = incoming
     page, seen = open_page(browser, link(server, DATA["store"], live) if live is not None else link_of(server, DATA["store"], [P1], {}))
     try:
-        before = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
+        before = page.evaluate(CAPTURED)
+        look_before = page.evaluate(STYLES)
         paste(page, link_of(server, DATA["store"], open_ids, panels))
         _the_card_has_its_second_drawing(page)
         card = page.locator(f"{CARD} .change-card")
@@ -153,7 +161,7 @@ def test_round_trip_two_the_card_predicts_what_opening_does(server, browser, nam
         toast(page, "Link opened")
         _settled(page)
         after = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
-        differs = page.evaluate(SAME_OPENED, {"before": before, "after": {P1: after.get(P1, {})}})[P1]
+        differs = page.evaluate(SAME_OPENED, {"before": before, "after": {P1: after.get(P1, {})}, "looks": {"before": look_before, "after": page.evaluate(STYLES)}})[P1]
         why = json.dumps(differs)
         text = card.text_content() if card.count() else ""
         if says == "unchanged":
@@ -179,7 +187,8 @@ def test_pair_eleven_another_arrangement_and_other_shares_is_one_layout_row_and_
     panels = {P1: plot(P1, **CHOOSER), P2: plot(P2, **CHOOSER)}
     page, seen = open_page(browser, _split_link(server, DATA["store"], "horizontal", 30, panels), ready=f".tile[data-tile-id='{P2}']")
     try:
-        before = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
+        before = page.evaluate(CAPTURED)
+        look = page.evaluate(STYLES)
         paste(page, _split_link(server, DATA["store"], "vertical", 70, panels))
         card = page.locator(f"{CARD} .change-card")
         assert "Layout: arrangement changed" in card.text_content(), card.text_content()
@@ -188,7 +197,7 @@ def test_pair_eleven_another_arrangement_and_other_shares_is_one_layout_row_and_
         toast(page, "Link opened")
         _settled(page)
         after = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
-        differs = page.evaluate(SAME_OPENED, {"before": before, "after": {i: after.get(i, {}) for i in panels}})
+        differs = page.evaluate(SAME_OPENED, {"before": before, "after": {i: after.get(i, {}) for i in panels}, "looks": {"before": look, "after": page.evaluate(STYLES)}})
         assert not any(differs.values()), differs
         nothing_ran(page, seen)
     finally:
@@ -221,6 +230,13 @@ def test_pair_twelve_a_default_look_cleared_by_a_link_without_one_changes_the_pl
         assert "Default plot look" in card.text_content(), card.text_content()
         assert card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() == 1, card.text_content()
         assert card.locator(f"li[data-status='changed'][data-panel-id='{P2}']").count() == 0, card.text_content()
+        before, look = page.evaluate(CAPTURED), page.evaluate(STYLES)
+        assert look.get("cell-plot", {}).get("showGrid") is False, look
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        _settled(page)
+        differs = page.evaluate(SAME_OPENED, {"before": before, "after": page.evaluate(CAPTURED), "looks": {"before": look, "after": page.evaluate(STYLES)}})
+        assert differs[P1] and differs[P2] is None, differs   # the plot on Default took the look the link has; the one with its own look did not move
         nothing_ran(page, seen)
     finally:
         page.close()
@@ -234,6 +250,12 @@ def test_pair_five_a_plot_that_follows_an_open_table_with_another_filter_is_unch
         card = page.locator(f"{CARD} .change-card")
         assert card.locator(f"li[data-status='changed'][data-panel-id='{T1}']").count() == 1, card.text_content()
         assert card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() == 0, card.text_content()
+        before, look = page.evaluate(CAPTURED), page.evaluate(STYLES)
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        _settled(page)
+        differs = page.evaluate(SAME_OPENED, {"before": before, "after": page.evaluate(CAPTURED), "looks": {"before": look, "after": look}})
+        assert differs[T1] and not differs[P1], differs   # the table moved, the plot that follows it did not (its own settings are the same)
         nothing_ran(page, seen)
     finally:
         page.close()
@@ -295,5 +317,42 @@ def test_pair_fifteen_a_table_the_open_closes_is_picked_by_the_gene_set_the_link
         paste(page, incoming)
         assert "Nothing on screen changes." in page.locator(f"{CARD} .change-card").text_content()
         nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_probe_nine_an_old_look_key_under_the_default_look_is_not_read_and_opening_changes_nothing(server, browser):
+    own = lambda extra: plot(P1, styleDefault=True, **CHOOSER, **extra)   # noqa: E731
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: own({})}))
+    try:
+        before, look = page.evaluate(CAPTURED), page.evaluate(STYLES)
+        paste(page, link(server, DATA["store"], {P1: own({"showGrid": False, "bgColor": "#ff0000"})}))
+        _the_card_has_its_second_drawing(page)
+        card = page.locator(f"{CARD} .change-card")
+        assert card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() == 0, card.text_content()
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        _settled(page)
+        differs = page.evaluate(SAME_OPENED, {"before": before, "after": page.evaluate(CAPTURED), "looks": {"before": look, "after": page.evaluate(STYLES)}})
+        assert not differs[P1], differs
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_when_the_structure_request_fails_the_first_drawing_stays_and_nothing_throws(server, browser):
+    from annzarro.tests.browser.waits import expect_stays
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1, **CHOOSER)}))
+    try:
+        # the page's own copy of the structure is dropped so the card has to ask for it; the request is then refused
+        page.evaluate("async () => (await import('/static/js/cache-manager.js')).CacheManager.clear()")
+        page.route("**/data/dataset_structure*", lambda route: route.abort())
+        paste(page, link_of(server, DATA["store"], [P1], {P1: {"id": P1, "title": P1, "z": None, "color": GRP}}))
+        card = page.locator(f"{CARD} .change-card")
+        assert "chosen when it opens" in card.text_content(), card.text_content()
+        expect_stays(lambda: "chosen when it opens" in card.text_content() or (_ for _ in ()).throw(AssertionError("the first drawing was lost")),
+                     "a request that fails sends no event to wait on: the first drawing must simply stay", page=page, seconds=1.5)
+        assert not seen["errors"], seen["errors"]
+        page.unroute("**/data/dataset_structure*")
     finally:
         page.close()
