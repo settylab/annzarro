@@ -462,8 +462,9 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
         if isinstance(current, dict) and current.get("panel") in {p["id"] for p in req["panels"]}:
             if (req.get("current") or {}).get("panel") != current["panel"]:
                 claim["plot_ts"] = now
-            titles = {p["id"]: p["title"] for p in req["panels"]}
-            req["current"] = {"panel": current["panel"], "title": titles[current["panel"]], "index": int(current.get("index") or 0)}
+            panels = {p["id"]: p for p in req["panels"]}      # the title and the type are the server's own reading of the document, never the page's
+            held = panels[current["panel"]]
+            req["current"] = {"panel": current["panel"], "title": held["title"], "type": held["type"], "index": int(current.get("index") or 0)}
         elif phase == "waiting_idle":
             req["current"] = None
         return dict(req)

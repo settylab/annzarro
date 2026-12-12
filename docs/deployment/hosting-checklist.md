@@ -66,7 +66,9 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   through any sign-in wall in front; and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
   the server to wherever the agent runs; `agent.values` is off by default). A drawing is made by the user's own browser, one at a
   time, and the server keeps the images only for `agent.render_keep_min` minutes: check `agent.renders_per_hour`,
-  `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory.
+  `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
+  base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
+  well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
 - **Remote stores.** Either `remote_stores: deny`, or a `remote_allowlist` of the exact
   bucket or URL prefixes you serve. Never `allow` without an allowlist on a shared server (the
   server logs a warning if you do). Admins can change the state in the browser under Admin > Data

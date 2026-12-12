@@ -315,6 +315,7 @@ def test_a_heartbeat_renews_the_lease_and_tells_a_cancelled_page_to_stop(env):
         beat = env.page.post(f"renders/{rid}/heartbeat", {"phase": "drawing", "current": {"panel": "cell-plot-a", "index": 1}}, headers={CLAIM: token})
         assert beat.status_code == 200 and beat.get_json()["stop"] is False
     assert beat.get_json()["request"]["status"] == "drawing" and beat.get_json()["request"]["current"]["title"] == "Title of cell-plot-a"
+    assert beat.get_json()["request"]["current"]["type"] == "cell-plot", "the status line names the kind from the type, which is the server's reading of the document"
     assert env.page.post(f"renders/{rid}/heartbeat", {}, headers={CLAIM: "wrong"}).get_json()["error"] == "not_claim_holder"
     assert env.page.post(f"renders/{rid}/heartbeat", {}).get_json()["error"] == "not_claimed"
     env.page.post(f"renders/{rid}/cancel")
