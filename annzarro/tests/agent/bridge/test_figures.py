@@ -99,3 +99,11 @@ def test_no_more_than_forty_figures_are_fetched_from_one_answer(stub, record, tm
     result, seen = _serve(stub, record, tmp_path, structured, files=uris)
     assert len(seen) == figures.MAX_FIGURES
     assert "Too many figures" in result["structuredContent"]["results"][-1]["images"][0]["fetch_error"]
+
+
+def test_a_figure_name_up_to_the_servers_panel_id_limit_is_a_reference(tmp_path):
+    """The server allows a panel id of 128 characters (3h item 2); the bridge's reference pattern takes the same (it took 80)."""
+    from annzarro.agent.bridge import figures
+    name = "a" + "b" * 127
+    assert figures._REFERENCE.match(f"annzarro-render://{'0' * 32}/{name}.png")
+    assert not figures._REFERENCE.match(f"annzarro-render://{'0' * 32}/{name}b.png")
