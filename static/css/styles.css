@@ -486,7 +486,10 @@ body {
 /* a size the estimate says does not fit is offered as a try (amendment 1): muted, with what it needs, but enabled */
 .subset-preset.sp-memory, .subset-preset.sp-memory:hover { border-color: var(--az-border); background: var(--az-surface-2); color: var(--az-muted); }
 .subset-preset .sp-mem { flex-basis: 100%; font-size: 0.68rem; line-height: 1.15; color: var(--az-danger-text); }
-.subset-memory { font-size: 0.72rem; color: var(--az-muted); margin-right: auto; font-variant-numeric: tabular-nums; }
+/* the headroom line has its own row above the buttons: a long one pushed Cancel and Apply onto two lines */
+#subset-modal .modal-footer { flex-wrap: wrap; }
+.subset-memory { flex: 1 0 100%; font-size: 0.72rem; color: var(--az-muted); font-variant-numeric: tabular-nums; }
+.subset-memory:empty { display: none; }
 .subset-memory.subset-memory--short { color: var(--az-danger-text); }
 .sp-extrapolated { color: var(--az-muted); font-style: italic; }
 .subset-preset[aria-pressed="true"] .sp-extrapolated, .subset-preset.active .sp-extrapolated { color: inherit; opacity: 0.8; }
@@ -518,7 +521,7 @@ body {
 .subset-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--u)); }
 .subset-import { display: inline-flex; gap: var(--u); min-width: 0; }
 .subset-import .form-select { width: auto; max-width: 12rem; }
-.subset-preview { min-height: 2.5em; white-space: pre-line; margin: 0; }
+.subset-preview { min-height: 2.5em; max-height: 7.5em; overflow-y: auto; white-space: pre-line; margin: 0; }
 .subset-help summary { cursor: pointer; }
 .subset-help p { margin: var(--u) 0 0; }
 @media (max-width: 480px) {

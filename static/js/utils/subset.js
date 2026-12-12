@@ -54,6 +54,21 @@ export const SUBSET_OPS = [
     { op: 'between', label: 'between', kind: 'range' }
 ];
 
+/**
+ * The operators the dialog offers for a column of obs `type` (columns_info): the list and text operators for a categorical, string or
+ * boolean column, the number operators and "between" for a numeric one, "is empty" and "is not empty" for both. A column of unknown type
+ * is offered every operator. The server sorts conditions by this kind too (the carry report's `kind` reason).
+ * @param {string} [type]
+ * @returns {Array<{op: string, label: string, kind: string}>}
+ */
+export function opsFor(type) {
+    const t = String(type || '');
+    if (!t) return SUBSET_OPS;
+    const numeric = /^(u?int|float)\d*$|^nullable-(int|float)/i.test(t);
+    const fits = SUBSET_OPS.filter(o => numeric ? o.kind === 'number' || o.kind === 'range' : o.kind === 'text' || o.kind === 'string');
+    return [...fits, ...SUBSET_OPS.filter(o => o.kind === 'none')];
+}
+
 const TEXT_OPS = new Set(['in', 'not_in']);
 const NUMBER_OPS = new Set(['>', '>=', '<', '<=', '==', '!=']);
 const STRING_OPS = new Set(SUBSET_OPS.filter(o => o.kind === 'string').map(o => o.op));
@@ -72,6 +87,16 @@ function _isInt(v) {
     return typeof v === 'number' && Number.isInteger(v);
 }
 
+/** A condition that is not finished yet (a value or bound still to choose): `incomplete`, so the dialog says what is missing and does not call it wrong. */
+function incomplete(message) {
+    return Object.assign(new Error(message), { incomplete: true });
+}
+
+/** Whether a typed bound or number is missing: empty, blank or null (a blank is not 0). */
+function isMissing(v) {
+    return v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+}
+
 /** A condition or group in canonical form; throws on a malformed one. */
 function canonicalCondition(c, depth) {
     if (c && (Array.isArray(c.any) || Array.isArray(c.all))) {
@@ -83,24 +108,27 @@ function canonicalCondition(c, depth) {
     if (!c || !c.col) throw new Error('Every filter condition needs a column');
     if (TEXT_OPS.has(c.op)) {
         const values = [...new Set((c.values || []).map(v => String(v)))].sort();
-        if (!values.length) throw new Error(`Choose at least one value for ${c.col}`);
+        if (!values.length) throw incomplete(`Choose at least one value for ${c.col}`);
         return { col: c.col, op: c.op, values };
     }
     if (STRING_OPS.has(c.op)) {
         const value = c.value === undefined || c.value === null ? '' : String(c.value);
-        if (!value) throw new Error(`${c.col}: type the text to look for`);
+        if (!value) throw incomplete(`${c.col}: type the text to look for`);
         if (value.length > MAX_NEEDLE) throw new Error(`${c.col}: the text is at most ${MAX_NEEDLE} characters`);
         return { col: c.col, op: c.op, value };
     }
     if (EMPTY_OPS.has(c.op)) return { col: c.col, op: c.op };
     if (c.op === 'between') {
-        const [lo, hi] = (c.value || []).map(Number);
+        const bounds = Array.isArray(c.value) ? c.value : [];
+        if (bounds.length !== 2 || bounds.some(isMissing)) throw incomplete(`${c.col}: between needs two numbers`);
+        const [lo, hi] = bounds.map(Number);
         if (!Number.isFinite(lo) || !Number.isFinite(hi)) throw new Error(`${c.col}: between needs two numbers`);
         return { col: c.col, op: c.op, value: lo <= hi ? [lo, hi] : [hi, lo] };
     }
     if (NUMBER_OPS.has(c.op)) {
         const value = Number(c.value);
-        if (c.value === '' || c.value === null || !Number.isFinite(value)) throw new Error(`${c.col}: ${c.op} needs a number`);
+        if (isMissing(c.value)) throw incomplete(`${c.col}: ${c.op} needs a number`);
+        if (!Number.isFinite(value)) throw new Error(`${c.col}: ${c.op} needs a number`);
         return { col: c.col, op: c.op, value };
     }
     throw new Error(`Unknown filter operator ${c.op}`);
@@ -130,7 +158,14 @@ export function canonicalSubset(spec) {
     }
     const where = Array.isArray(spec.where) ? spec.where : [];
     if (where.length) {
-        out.where = where.map(c => canonicalCondition(c, 1));
+        out.where = where.map((c, i) => {
+            try {
+                return canonicalCondition(c, 1);
+            } catch (error) {
+                error.conditionIndex = i;       // the dialog puts the focus on that row
+                throw error;
+            }
+        });
         if (countConditions(out.where) > MAX_CONDITIONS) throw new Error(`A filter has at most ${MAX_CONDITIONS} conditions`);
     }
     const part = spec.part === undefined || spec.part === null ? 0 : spec.part;

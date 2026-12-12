@@ -9,7 +9,16 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Fixed
+- **Add condition, then Apply, no longer does nothing.** A new condition has nothing chosen yet; the dialog now says what is missing ("Choose at least one value for donor", in grey, not red) and keeps **Apply** off until the condition is complete.
+- **A range with one bound typed no longer reads the empty box as 0.** "between" with only a low or only a high number asked for the cells from 0 to that number; it now waits for the second number.
 - **Undo takes the cell filter off again.** After you filtered the cells for the first time, **Undo** said "Undone: change the cells shown" but kept the filter. It now shows every cell again, and **Redo** brings the filter back.
+
+### Changed
+- **The filter of the Cell subset dialog offers the operators that fit the column.** A number column offers the number operators and "between", a category or text column the list and text operators; "is empty" and "is not empty" fit both. A condition that arrives with another operator (from a link, a table or a dataset switch) keeps it. Changing the column empties the values of the old one; changing the operator keeps them when both take the same kind of value.
+- **The filter works from the keyboard.** Changing a column or operator keeps the focus where it was, **Add condition** puts it on the new row's column, and Enter in a value box applies the dialog when **Apply** is ready.
+- **Balancing and "All".** With **All** chosen, **Sampling** is switched off and reads "Uniform (every cell is shown)" instead of showing an error; the column you had chosen comes back when you pick a number of cells again.
+- **A readable preview and footer.** A balance over many groups names the first four and counts the rest (all of them in the line's tooltip), the preview scrolls instead of running over the help, and the memory line has a row of its own above **Cancel** and **Apply**.
+- **Clear filter and Reset.** **Clear filter** removes every condition at once (from two conditions on); **Reset** brings back the filter the dialog opened with, so a removed condition can be recovered without Cancel.
 
 ## 0.9.1 (2026-12-10)
 
