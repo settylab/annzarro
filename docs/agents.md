@@ -180,6 +180,7 @@ The codes you will meet most often:
 | `focus_not_found` | warning | `focusedGene` or `focusedCell` is not in the dataset | take a name from the dataset |
 | `panes_sum`, `panes_mismatch` | warning | a split's percentages do not sum to 100, or there are not as many as children | the page rescales them; write what you mean |
 | `hierarchy_not_normal` | warning | a split holds a split of its own direction, or a stacked split is a row; the page rearranges it on opening | write the normal form, or let `--write` do it |
+| `bad_panel_id` | error | a panel id holds characters other than letters, digits and `. : _ -` | write `<panel type>-<unique>` |
 | `unknown_panel_type`, `duplicate_tile`, `tile_without_config` | error, error, warning | the id's prefix is not a panel type, an id appears twice, a tile has no configuration (the panel opens with its defaults) | fix the id, or write the configuration |
 | `bad_format` | error | a text key does not match the format it reads (the hint names the expression) | write the text in that format |
 | `key_required` | error | a key that another key's value makes necessary is missing (`message` names it) | add the key |
