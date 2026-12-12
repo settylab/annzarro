@@ -1,0 +1,678 @@
+"""The Agents interface of the page (design 0.10.0 M2, amendments 1 to 4, M2-CONTRACT section 7), against the agent routes mocked
+through Playwright's route interception (annzarro/tests/browser/agents_mock.py, shaped as contract section 3).
+
+1. Off means absent: a server with agent connections off loads no agent script and sends no agent request.
+2. The locked state (login off, no owner token): a lock icon on a loopback page, nothing on another address; the unlock dialog; wrong
+   keys; the key from the address is spent once and removed from it; the token lives in page storage under the instance id and goes
+   out as the header; no cookie; never an Authorization header; a dead token is cleared.
+3. The button's states and the panel: Allow, Deny, Pause, Revoke (asked once), scopes, the framed attributed text of an agent.
+4. Connect: the two questions, the composed text, the code, plain HTTP beyond loopback.
+5. Waiting for drawing consent.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.agents_mock import INSTANCE, OWNER_KEY, OWNER_TOKEN, AgentMock, grant
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
+STORAGE_KEY = f"annzarro-agent-owner:{INSTANCE}"
+EVIL = '<img src=x onerror="window.__pwned=1"> <b>bold</b> [link](http://evil.example)'
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _serve(tmp_path, agents):
+    (tmp_path / "home").mkdir()
+    env = dict(os.environ, ANNZARRO_HOME=str(tmp_path / "home"), ANNZARRO_HEADLESS="1", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    env.pop("ANNZARRO_CONFIG", None)
+    if agents:
+        (tmp_path / "site.yaml").write_text("agent:\n  connections: true\n")
+        env["ANNZARRO_CONFIG"] = str(tmp_path / "site.yaml")
+    port = _free_port()
+    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--auth-disabled", "--host", "127.0.0.1", "--port", str(port),
+                             "--data-dir", DATA_DIR, "--no-browser"], env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    root = f"http://127.0.0.1:{port}"
+    for i in range(120):
+        try:
+            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
+            break
+        except OSError:
+            time.sleep(min(0.5, 0.1 * (i + 1)))
+    else:
+        proc.kill()
+        pytest.fail("server did not start")
+    yield root, port
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def on_server(tmp_path_factory):
+    yield from _serve(tmp_path_factory.mktemp("agents-on"), True)
+
+
+@pytest.fixture(scope="module")
+def off_server(tmp_path_factory):
+    yield from _serve(tmp_path_factory.mktemp("agents-off"), False)
+
+
+def _self_signed(directory):
+    """A certificate for lab.example.org, made here (no key outside the test's own folder)."""
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "lab.example.org")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=1)).not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("lab.example.org")]), critical=False).sign(key, hashes.SHA256()))
+    cert_file, key_file = directory / "tls.crt", directory / "tls.key"
+    cert_file.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_file.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    return str(cert_file), str(key_file)
+
+
+@pytest.fixture(scope="module")
+def tls_server(on_server, tmp_path_factory):
+    """`https://lab.example.org:<port>`: a TLS front for the test server, so the page's address is secure and not loopback."""
+    import http.client
+    import http.server
+    import ssl
+    import threading
+    _, backend = on_server
+
+    class Forward(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def handle_any(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or None
+            conn = http.client.HTTPConnection("127.0.0.1", backend, timeout=30)
+            conn.request(self.command, self.path, body, {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")})
+            r = conn.getresponse()
+            data = r.read()
+            self.send_response(r.status)
+            for k, v in r.getheaders():
+                if k.lower() not in ("transfer-encoding", "connection", "content-length"):
+                    self.send_header(k, v)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = handle_any
+
+    cert, key = _self_signed(tmp_path_factory.mktemp("tls"))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Forward)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"https://lab.example.org:{httpd.server_address[1]}", backend
+    httpd.shutdown()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright.sync_playwright() as p:
+        b = p.chromium.launch(args=["--host-resolver-rules=MAP lab.example.org 127.0.0.1", "--ignore-certificate-errors"])
+        yield b
+        b.close()
+
+
+def _context(browser, mock, **kw):
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, **kw)
+    if mock is not None:
+        mock.install(ctx)
+    return ctx
+
+
+def _open(browser, root, mock, path="/", **kw):
+    ctx = _context(browser, mock, **kw)
+    if mock is not None and mock.token:
+        ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(mock.token)});")
+    page = ctx.new_page()
+    page.goto(root + path)
+    return ctx, page
+
+
+def _ready(page):
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=15000)
+
+
+def _panel(page):
+    _ready(page)
+    page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])")
+
+
+# ---------------------------------------------------------------------------------------------------------------- off means absent
+
+def test_off_the_page_loads_no_agent_script_and_sends_no_agent_request(off_server, browser):
+    root, _ = off_server
+    seen = []
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.on("request", lambda r: seen.append(r.url))
+    page.goto(root)
+    page.wait_for_function("() => document.querySelector('.app-title') !== null")
+    page.wait_for_timeout(1500)
+    assert [u for u in seen if "agent" in u.lower() or "/mcp" in u] == []
+    assert page.query_selector("#btn-agents") is None and page.query_selector("#agents-panel") is None
+    assert page.evaluate("() => [...document.scripts].filter(s => /agent/i.test(s.src)).length") == 0
+    ctx.close()
+
+
+def test_on_but_the_server_has_no_agent_interface_shows_nothing(on_server, browser):
+    """hello answers 404 (the real server has none registered): the page shows no button and no lock."""
+    root, _ = on_server
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.goto(root)
+    page.wait_for_function("() => document.querySelector('.app-title') !== null")
+    page.wait_for_timeout(1000)
+    assert page.query_selector("#btn-agents") is None or page.eval_on_selector("#btn-agents", "e => e.hidden")
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- locked and unlock
+
+def test_locked_page_shows_only_a_lock_and_unlocks_with_a_pasted_key(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    ctx, page = _open(browser, root, mock)
+    _ready(page)
+    assert page.get_attribute("#btn-agents", "data-state") == "locked"
+    assert "locked" in page.get_attribute("#btn-agents", "aria-label").lower()
+    assert page.query_selector("#agents-panel:not([hidden])") is None
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-dialog.show")
+    text = page.inner_text(".agents-dialog")
+    assert "Agents are locked on this page." in text and "annzarro agent unlock" in text
+    page.fill("#agents-unlock-key", "f" * 32)
+    page.click(".agents-dialog .btn-primary")
+    page.wait_for_function("() => document.querySelector('.agents-dialog [role=alert]').textContent.includes('did not work')")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    page.fill("#agents-unlock-key", f"  {OWNER_KEY}\n")
+    page.click(".agents-dialog .btn-primary")
+    page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'locked'")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") == OWNER_TOKEN
+    page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'idle'")
+    assert mock.count("GET", "state")[-1]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
+    ctx.close()
+
+
+def test_five_wrong_keys_then_the_page_says_to_wait(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    ctx, page = _open(browser, root, mock)
+    _ready(page)
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-dialog.show")
+    for _ in range(6):
+        page.fill("#agents-unlock-key", "a" * 32)
+        page.click(".agents-dialog .btn-primary")
+        page.wait_for_timeout(150)
+    page.wait_for_function("() => document.querySelector('.agents-dialog [role=alert]').textContent.includes('Too many')")
+    ctx.close()
+
+
+def test_the_key_in_the_address_is_spent_once_and_removed_from_the_address(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    ctx, page = _open(browser, root, mock, path=f"/#owner={OWNER_KEY}")
+    page.wait_for_function("() => document.querySelector('#btn-agents') && document.querySelector('#btn-agents').dataset.state === 'idle'", timeout=15000)
+    assert "owner" not in page.evaluate("location.hash") and OWNER_KEY not in page.url
+    assert len(mock.count("POST", "owner")) == 1
+    assert mock.count("POST", "owner")[0]["body"] == {"key": OWNER_KEY}
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") == OWNER_TOKEN
+    ctx.close()
+
+
+def test_a_wrong_key_in_the_address_leaves_the_page_locked_and_the_address_clean(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    ctx, page = _open(browser, root, mock, path="/#owner=" + "b" * 32)
+    page.wait_for_function("() => document.querySelector('#btn-agents') && document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=15000)
+    assert "owner" not in page.evaluate("location.hash")
+    ctx.close()
+
+
+def test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.check("input[name=agents-q-where][value=here]")
+    page.click("#agents-make-code")
+    page.wait_for_selector(".agents-prompt")
+    assert mock.requests, "the page talked to the agent routes"
+    agent_requests = [r for r in mock.requests if r["path"] not in ("hello", "owner")]
+    assert agent_requests and all(r["headers"].get("x-annzarro-owner") == OWNER_TOKEN for r in agent_requests)
+    assert all("authorization" not in r["headers"] for r in mock.requests)
+    assert all("cookie" not in r["headers"] or "owner" not in r["headers"]["cookie"].lower() for r in mock.requests)
+    assert [c for c in ctx.cookies() if "owner" in c["name"].lower() or "agent" in c["name"].lower()] == []
+    assert page.evaluate("document.cookie") == ""
+    ctx.close()
+
+
+def test_a_dead_token_is_cleared_and_the_page_is_locked(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    mock.token = "azown_current"          # the server holds another token than the page's stored one
+    ctx = _context(browser, mock)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, 'azown_old');")
+    page = ctx.new_page()
+    page.goto(root)
+    page.wait_for_function("() => document.querySelector('#btn-agents') && document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=15000)
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    ctx.close()
+
+
+def test_no_lock_icon_on_an_address_that_is_not_loopback(on_server, browser):
+    root, port = on_server
+    mock = AgentMock(owner=False)
+    ctx, page = _open(browser, f"http://lab.example.org:{port}", mock)
+    page.wait_for_function("() => document.querySelector('.app-title') !== null")
+    page.wait_for_timeout(1500)
+    assert mock.count("GET", "state"), "it did ask"
+    assert page.query_selector("#btn-agents") is None or page.eval_on_selector("#btn-agents", "e => e.hidden")
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- the button's states and the panel
+
+def _state(page):
+    return page.get_attribute("#btn-agents", "data-state")
+
+
+def _wait_state(page, name):
+    page.wait_for_function("(n) => document.querySelector('#btn-agents').dataset.state === n", arg=name, timeout=15000)
+
+
+def test_button_states_follow_the_state_answer_and_the_accessible_name_carries_them(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1", last_used="2099-01-01T00:00:00Z")]
+    ctx, page = _open(browser, root, mock)
+    _wait_state(page, "allowed")      # a last use in the far future does not read as active
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 allowed, none active"
+    assert page.get_attribute("#btn-agents", "data-dot") == "grey"
+    mock.grants.append(grant("g2", name="Other", status="pending"))
+    mock.bump()
+    page.click("#btn-agents")                      # opening the panel asks at once
+    _wait_state(page, "waiting")
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 request is waiting"
+    assert page.inner_text("#btn-agents .agents-badge") == "1"
+    ctx.close()
+
+
+def test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_dataset(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g2", name=EVIL, status="pending", datasets=[], scopes={})]
+    ctx, page = _open(browser, root, mock, path="/?dataset_path=" + os.path.join(DATA_DIR, "fixture_small.zarr"))
+    page.wait_for_function("() => document.querySelector('.agents-button') !== null")
+    _panel(page)
+    page.wait_for_selector(".agents-card .agents-frame")
+    assert page.evaluate("window.__pwned") is None
+    assert page.query_selector(".agents-panel img, .agents-panel b, .agents-panel a[href*=evil]") is None, "an agent's name is text, never markup"
+    assert "<img" in page.inner_text(".agents-panel")
+    page.click("button:has-text('Review')")
+    page.wait_for_selector(".agents-dialog.show")
+    dialog = page.inner_text(".agents-dialog")
+    assert "Let this agent see my current view" in dialog and "never the values" in dialog
+    assert page.is_checked("#agents-allow-view") is False, "nothing is ticked by default beyond the open dataset"
+    page.check("#agents-allow-view")
+    page.click(".agents-dialog .btn-primary")
+    page.wait_for_function("() => document.querySelector('.agents-row[data-status=allowed]') !== null")
+    posted = mock.count("POST", "grants/g2/allow")
+    assert len(posted) == 1 and posted[0]["body"]["see_view"] is True and len(posted[0]["body"]["datasets"]) == 1
+    ctx.close()
+
+
+def test_allow_needs_a_dataset_the_user_has_open(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g2", status="pending", datasets=[], scopes={})]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.click("button:has-text('Review')")
+    page.wait_for_selector(".agents-dialog.show")
+    assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
+    assert "Open a dataset first" in page.inner_text(".agents-dialog")
+    assert mock.count("POST", "grants/g2/allow") == []
+    ctx.close()
+
+
+def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(policy={"images": "on"})
+    mock.grants = [grant("g1"), grant("g3", name="Second", status="pending", datasets=[], scopes={})]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    row = ".agents-row[data-grant=g1]"
+    page.select_option(f"{row} select", "ask")
+    page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1] select').value === 'ask'")
+    assert mock.count("POST", "grants/g1/scope")[-1]["body"] == {"dataset": "fixture_small.zarr", "images": "ask"}
+    page.click(f"{row} button:has-text('Pause')")
+    page.wait_for_selector(f"{row} button:has-text('Resume')")
+    assert "Paused" in page.inner_text(row)
+    page.click(f"{row} button:has-text('Resume')")
+    page.wait_for_selector(f"{row} button:has-text('Pause')")
+    page.click(f"{row} button:has-text('Revoke')")
+    assert "Its token stops working now." in page.inner_text(row)
+    assert mock.count("POST", "grants/g1/revoke") == [], "Revoke asks once before it does anything"
+    page.click(f"{row} .session-card-ask button:has-text('Cancel')")
+    assert mock.count("POST", "grants/g1/revoke") == []
+    page.click(f"{row} button:has-text('Revoke')")
+    page.click(f"{row} .session-card-ask button:has-text('Revoke')")
+    page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1]') === null")
+    assert len(mock.count("POST", "grants/g1/revoke")) == 1
+    page.click(".agents-row[data-grant=g3] button:has-text('Deny')")
+    page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g3]') === null")
+    ctx.close()
+
+
+def test_images_scope_is_not_offered_where_the_administrator_switched_images_off_and_values_only_where_on(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(policy={"images": "off", "values": False})
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.wait_for_selector(".agents-row[data-grant=g1]")
+    assert page.query_selector(".agents-row select") is None and page.query_selector(".agents-row input[type=checkbox]") is None
+    ctx.close()
+    mock = AgentMock(policy={"images": "ask", "values": True})
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    assert page.eval_on_selector_all(".agents-row select option", "o => o.map(x => x.value)") == ["off", "ask"], "an administrator's 'ask' removes 'always'"
+    assert page.query_selector(".agents-row input[type=checkbox]") is not None
+    ctx.close()
+
+
+def test_pause_all_and_revoke_all_in_the_foot(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1"), grant("g2", name="B")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.click(".agents-foot button:has-text('Pause all agents')")
+    _wait_state(page, "paused")
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: paused"
+    page.click(".agents-foot button:has-text('Revoke all')")
+    assert mock.count("POST", "revoke-all") == []
+    page.click(".agents-foot .session-card-ask button:has-text('Revoke all')")
+    _wait_state(page, "idle")
+    assert len(mock.count("POST", "revoke-all")) == 1
+    ctx.close()
+
+
+def test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on(on_server, browser):
+    root, _ = on_server
+    ctx, page = _open(browser, root, AgentMock())
+    _panel(page)
+    assert "This AnnZarro has no sign-in. Other users of this machine can open it and see its data." in page.inner_text("#agents-owner-warning")
+    assert "Agents work only on pages you unlocked." in page.inner_text("#agents-owner-warning")
+    assert page.is_visible(".agents-panel-head button:has-text('Lock')")
+    ctx.close()
+    ctx, page = _open(browser, root, AgentMock(login=True))
+    _panel(page)
+    assert not page.is_visible("#agents-owner-warning") and not page.is_visible(".agents-panel-head button:has-text('Lock')")
+    ctx.close()
+
+
+def test_lock_in_the_panel_returns_to_the_locked_state_and_forgets_the_token(on_server, browser):
+    root, _ = on_server
+    ctx, page = _open(browser, root, AgentMock())
+    _panel(page)
+    page.click(".agents-panel-head button:has-text('Lock')")
+    _wait_state(page, "locked")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    ctx.close()
+
+
+def test_escape_closes_the_panel_and_gives_the_focus_back_to_the_button(on_server, browser):
+    root, _ = on_server
+    ctx, page = _open(browser, root, AgentMock())
+    _panel(page)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#agents-panel", state="hidden")
+    assert page.evaluate("document.activeElement.id") == "btn-agents"
+    assert page.get_attribute("#btn-agents", "aria-expanded") == "false"
+    ctx.close()
+
+
+def test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_are(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    ctx = _context(browser, mock)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
+    page = ctx.new_page()
+    page.clock.install()
+    page.goto(root)
+    _ready(page)
+    page.clock.run_for(90000)
+    assert len(mock.count("GET", "state")) == 1, "no grants: nothing more is asked"
+    ctx.close()
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    ctx = _context(browser, mock)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
+    page = ctx.new_page()
+    page.clock.install()
+    page.goto(root)
+    _ready(page)
+    before = len(mock.count("GET", "state"))
+    page.clock.run_for(61000)
+    page.wait_for_timeout(500)
+    assert 3 <= len(mock.count("GET", "state")) - before <= 4
+    assert any(r["headers"].get("if-none-match") for r in mock.count("GET", "state")), "the ETag is sent back"
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- Connect
+
+def _prompt(page):
+    page.wait_for_selector(".agents-prompt")
+    return page.inner_text(".agents-prompt")
+
+
+def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_writes_the_route(on_server, browser):
+    root, port = on_server
+    mock = AgentMock(reach={"server_port": port})
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    assert "Where does your agent run?" in page.inner_text(".agents-connect")
+    assert page.is_disabled("#agents-make-code"), "no code before the question is answered"
+    assert mock.count("POST", "pairing") == []
+    page.check("input[name=agents-q-where][value=server_other_user]")
+    page.click("#agents-make-code")
+    text = _prompt(page)
+    assert f"Address: http://127.0.0.1:{port}" in text and "Instance: 3f9c21ab" in text and "K7QF-2MXD" in text
+    assert "under another account" in text
+    assert "This code is not a password. It works once, and you still have to allow the agent here." in page.inner_text(".agents-connect")
+    # the answer is kept in this browser for the next time
+    page.reload()
+    _panel(page)
+    assert page.is_checked("input[name=agents-q-where][value=server_other_user]")
+    ctx.close()
+
+
+def test_connect_same_account_makes_no_code_at_all(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.check("input[name=agents-q-where][value=server_same_user]")
+    text = _prompt(page)
+    assert "annzarro agent connect --local --name <you>" in text and "K7QF" not in text and "Address:" not in text
+    assert mock.count("POST", "pairing") == []
+    ctx.close()
+
+
+def test_connect_same_account_is_not_offered_where_the_server_cannot_do_it(on_server, browser):
+    root, _ = on_server
+    ctx, page = _open(browser, root, AgentMock(reach={"local_connect": False}))
+    _panel(page)
+    assert page.query_selector("input[value=server_same_user]") is None
+    ctx.close()
+
+
+def test_connect_on_a_network_address_asks_about_reach_and_the_proxy_field_refuses_credentials(tls_server, browser):
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port}, policy={"reach_note": "Agents outside the campus network need the VPN."})
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    assert "the way this browser does?" in page.inner_text(".agents-connect")
+    page.check("input[name=agents-q-reach][value=proxy]")
+    page.fill("#agents-proxy", "socks5://user:secret@127.0.0.1:1080")
+    page.wait_for_function("() => document.querySelector('#agents-proxy-msg').textContent.length > 0")
+    assert page.inner_text("#agents-proxy-msg") == "Give your agent proxy credentials separately."
+    assert page.is_disabled("#agents-make-code")
+    page.fill("#agents-proxy", "socks5h://127.0.0.1:1080")
+    page.wait_for_function("() => !document.querySelector('#agents-make-code').disabled")
+    page.click("#agents-make-code")
+    text = _prompt(page)
+    assert text.count("--proxy socks5h://127.0.0.1:1080") == 2
+    assert f"Address: {root}" in text
+    assert "Note from this site: Agents outside the campus network need the VPN." in text
+    assert "secret" not in text and "user:" not in text
+    ctx.close()
+
+
+def test_connect_over_plain_http_beyond_loopback_makes_no_code(on_server, browser):
+    root, port = on_server
+    mock = AgentMock(reach={"server_port": port})
+    ctx, page = _open(browser, f"http://lab.example.org:{port}", mock)
+    _panel(page)
+    assert "agents cannot connect this way" in page.inner_text(".agents-connect")
+    assert page.query_selector("#agents-make-code") is None and page.query_selector(".agents-prompt") is None
+    assert mock.count("POST", "pairing") == []
+    ctx.close()
+
+
+def test_a_live_code_can_be_cancelled_and_shows_a_countdown(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.check("input[name=agents-q-where][value=here]")
+    page.click("#agents-make-code")
+    _prompt(page)
+    page.wait_for_function("() => document.querySelector('#agents-countdown').textContent.startsWith('valid')")
+    page.click("button:has-text('Cancel code')")
+    page.wait_for_selector("#agents-make-code")
+    assert len(mock.count("DELETE", "pairing")) == 1
+    ctx.close()
+
+
+def test_a_pairing_agent_appears_without_the_user_doing_anything(on_server, browser):
+    """While a code is live the page asks every 2 s, so the agent that paired shows up in Waiting for you."""
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.check("input[name=agents-q-where][value=here]")
+    page.click("#agents-make-code")
+    _prompt(page)
+    mock.grants.append(grant("g9", name="Fresh", status="pending", datasets=[], scopes={}))
+    mock.bump()
+    _wait_state(page, "waiting")
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- drawing
+
+def _render(rid="r1", status="waiting_for_user", **over):
+    base = {"id": rid, "grant": "g1", "agent": "Claude Code", "dataset": "fixture_small.zarr", "status": status, "why": "To check the composition view.",
+            "panels": [{"id": "p1", "type": "cell-plot", "title": "UMAP by cell type"}, {"id": "p2", "type": "cell-count", "title": "Cells per sample"}],
+            "done": 0, "total": 2, "current": None}
+    base.update(over)
+    return base
+
+
+def test_a_drawing_that_needs_consent_is_a_card_with_the_consent_words(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    mock.renders = [_render(why=EVIL)]
+    ctx, page = _open(browser, root, mock)
+    _wait_state(page, "waiting")
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 request is waiting"
+    _panel(page)
+    card = page.inner_text(".agents-card[data-render=r1]")
+    assert "wants to draw 2 plots of fixture_small.zarr and receive the images." in card
+    assert "leaves this AnnZarro" in card and "UMAP by cell type" in card
+    assert "Always allow images of this dataset for this agent" in card
+    assert page.evaluate("window.__pwned") is None and page.query_selector(".agents-card img") is None
+    page.check("input[id=agents-always-r1]")
+    page.click(".agents-card button:has-text('Draw')")
+    page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
+    assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": True}
+    assert mock.count("POST", "grants/g1/scope") == [], "with the tick the server sets the scope itself"
+    ctx.close()
+
+
+def test_decline_a_drawing(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    mock.renders = [_render()]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.click(".agents-card button:has-text('Decline')")
+    page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
+    assert len(mock.count("POST", "renders/r1/decline")) == 1 and mock.count("POST", "renders/r1/consent") == []
+    ctx.close()
+
+
+def test_the_ring_and_the_drawing_status_with_cancel(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1", last_used="2026-12-11T14:00:00Z")]
+    mock.renders = [_render(status="drawing", done=1, current={"title": "Cells per sample", "index": 2})]
+    ctx, page = _open(browser, root, mock)
+    _wait_state(page, "drawing")
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: drawing 2 of 2 plots for Claude Code"
+    assert page.get_attribute("#btn-agents", "data-ring") == "50"
+    _panel(page)
+    assert "Drawing for Claude Code" in page.inner_text(".agents-drawing") and "(2 of 2)" in page.inner_text(".agents-drawing")
+    page.click(".agents-drawing button:has-text('Cancel')")
+    page.wait_for_function("() => !document.querySelector('.agents-drawing button')")
+    assert len(mock.count("POST", "renders/r1/cancel")) == 1
+    ctx.close()
+
+
+def test_the_drawing_lane_hooks_are_called_with_what_they_need(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "Composition", "dataset": "fixture_small.zarr", "thumb_url": "/x.png"}]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.wait_for_selector(".agents-drawn")
+    assert "Composition" in page.inner_text(".agents-drawn")
+    ctx.close()

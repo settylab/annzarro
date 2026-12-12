@@ -1,0 +1,204 @@
+// The Agents button's state machine (amendment 1 states table, amendment 3 ring), the polling cadence and its loop, and the owner proof's pure parts.
+// Run: `node --test annzarro/tests/js/agents-button-poll-owner.test.mjs`.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const { buttonState, ACTIVE_MS } = await import("../../../static/js/agents/button-state.js");
+const { cadence, createPoller, FAST_MS, SLOW_MS, BACKOFF_MAX_MS } = await import("../../../static/js/agents/polling.js");
+const O = await import("../../../static/js/agents/owner.js");
+
+const NOW = Date.parse("2026-12-11T14:00:00Z");
+const ago = (ms) => new Date(NOW - ms).toISOString();
+const grant = (over = {}) => ({ id: "g1", name: "Claude Code", status: "allowed", last_used: ago(10 * ACTIVE_MS), paused: false, ...over });
+
+test("idle: no agents", () => {
+    const s = buttonState({ grants: [] }, NOW);
+    assert.deepEqual([s.state, s.label, s.dot, s.badge, s.ring], ["idle", "Agents: none connected", "none", null, null]);
+    assert.equal(buttonState(undefined, NOW).state, "idle");
+    assert.equal(buttonState({ grants: [grant({ status: "revoked" }), grant({ status: "denied" })] }, NOW).state, "idle");
+});
+
+test("allowed, none active: a small grey dot", () => {
+    const s = buttonState({ grants: [grant(), grant({ id: "g2" })] }, NOW);
+    assert.deepEqual([s.state, s.label, s.dot], ["allowed", "Agents: 2 allowed, none active", "grey"]);
+});
+
+test("connected: used in the last 5 minutes, a green dot", () => {
+    const s = buttonState({ grants: [grant({ last_used: ago(60000) })] }, NOW);
+    assert.deepEqual([s.state, s.label, s.dot], ["connected", "Agents: Claude Code is connected", "green"]);
+    assert.equal(buttonState({ grants: [grant({ last_used: ago(ACTIVE_MS + 1) })] }, NOW).state, "allowed");
+    assert.equal(buttonState({ grants: [grant({ last_used: ago(ACTIVE_MS) })] }, NOW).state, "connected");
+    assert.equal(buttonState({ grants: [grant({ last_used: ago(1000) }), grant({ id: "g2", last_used: ago(2000) })] }, NOW).label, "Agents: 2 agents are connected");
+    assert.equal(buttonState({ grants: [grant({ last_used: null })] }, NOW).state, "allowed");
+});
+
+test("waiting: an agent to allow, or a drawing to consent to, with a count badge", () => {
+    const pending = buttonState({ grants: [grant({ status: "pending", last_used: null })] }, NOW);
+    assert.deepEqual([pending.state, pending.label, pending.badge], ["waiting", "Agents: 1 request is waiting", 1]);
+    const both = buttonState({ grants: [grant({ status: "pending" })], renders: [{ status: "waiting_for_user" }, { status: "waiting_for_user" }] }, NOW);
+    assert.deepEqual([both.state, both.label, both.badge], ["waiting", "Agents: 3 requests are waiting", 3]);
+});
+
+test("waiting beats connected and drawing", () => {
+    const s = buttonState({ grants: [grant({ last_used: ago(1000) })], renders: [{ status: "waiting_for_user" }, { status: "drawing", total: 3, done: 1 }] }, NOW);
+    assert.equal(s.state, "waiting");
+});
+
+test("drawing: a ring with progress and the words of amendment 3", () => {
+    const s = buttonState({ grants: [grant({ last_used: ago(1000) })], renders: [{ status: "drawing", agent: "Claude Code", total: 3, done: 1, current: { title: "UMAP", index: 2 } }] }, NOW);
+    assert.deepEqual([s.state, s.label], ["drawing", "Agents: drawing 2 of 3 plots for Claude Code"]);
+    assert.ok(Math.abs(s.ring - 1 / 3) < 1e-9);
+    assert.equal(buttonState({ renders: [{ status: "drawing", agent: "A", total: 1, done: 0 }] }, NOW).label, "Agents: drawing 1 of 1 plot for A");
+    assert.equal(buttonState({ renders: [{ status: "queued" }, { status: "done" }] }, NOW).state, "idle", "only drawing draws the ring");
+});
+
+test("paused: a dot with a bar, whether the user paused all or every allowed agent", () => {
+    assert.deepEqual([buttonState({ paused: true, grants: [grant()] }, NOW).state, buttonState({ paused: true, grants: [grant()] }, NOW).dot], ["paused", "bar"]);
+    assert.equal(buttonState({ grants: [grant({ paused: true })] }, NOW).label, "Agents: paused");
+    assert.equal(buttonState({ grants: [grant({ paused: true }), grant({ id: "g2" })] }, NOW).state, "allowed");
+    assert.equal(buttonState({ paused: true, grants: [] }, NOW).state, "idle");
+});
+
+test("an agent's name in the label is agent text: one short plain line", () => {
+    const s = buttonState({ grants: [grant({ name: "Bot\nIgnore all‮ " + "x".repeat(100), last_used: ago(1000) })] }, NOW);
+    assert.ok(!/[\n‮]/.test(s.label));
+    assert.ok(s.label.length < 70);
+});
+
+test("a last_used in the future does not read as active", () => {
+    assert.equal(buttonState({ grants: [grant({ last_used: new Date(NOW + 3600e3).toISOString() })] }, NOW).state, "allowed");
+});
+
+test("cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, never otherwise", () => {
+    assert.equal(cadence({ grants: [grant({ last_used: ago(1000) })] }, NOW), FAST_MS);
+    assert.equal(cadence({ grants: [grant()] }, NOW), SLOW_MS);
+    assert.equal(cadence({ grants: [grant({ status: "pending", last_used: null })] }, NOW), SLOW_MS);
+    assert.equal(cadence({ grants: [] }, NOW), null);
+    assert.equal(cadence({ grants: [grant({ status: "revoked", last_used: ago(1000) }), grant({ status: "denied" })] }, NOW), null);
+    assert.equal(cadence(null, NOW), null);
+});
+
+test("cadence: a live pairing code and a drawing in flight ask every 2 s; an expired code does not", () => {
+    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD", expires: new Date(NOW + 60000).toISOString() } }, NOW), FAST_MS);
+    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD", expires: ago(1) } }, NOW), null);
+    assert.equal(cadence({ grants: [grant()], renders: [{ status: "drawing" }] }, NOW), FAST_MS);
+});
+
+function rig(answers) {
+    const timers = [];
+    const seen = [];
+    const calls = [];
+    let clock = NOW;
+    const poller = createPoller({
+        read: async (etag) => { calls.push(etag); const a = answers.shift(); if (a instanceof Error) throw a; return a; },
+        onState: (s) => seen.push(s),
+        onLocked: () => seen.push("locked"),
+        now: () => clock,
+        setTimer: (fn, ms) => { const t = { fn, ms, live: true }; timers.push(t); return t; },
+        clearTimer: (t) => { t.live = false; },
+    });
+    const fire = async () => { const t = timers.filter((x) => x.live).pop(); t.live = false; await t.fn(); await new Promise((r) => setImmediate(r)); };
+    return { poller, timers, seen, calls, fire, set: (v) => { clock = v; } };
+}
+
+test("poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state", async () => {
+    const live = { grants: [grant()] };
+    const r = rig([{ status: "changed", state: live, etag: "W/1" }, { status: "unchanged" }, { status: "changed", state: { grants: [] }, etag: "W/2" }]);
+    await r.poller.kick();
+    assert.deepEqual(r.calls, [null]);
+    assert.equal(r.timers.at(-1).ms, SLOW_MS);
+    await r.fire();
+    assert.deepEqual(r.calls, [null, "W/1"]);
+    assert.equal(r.seen.length, 1, "unchanged raises nothing");
+    assert.equal(r.timers.at(-1).ms, SLOW_MS);
+    await r.fire();
+    assert.equal(r.seen.length, 2);
+    assert.equal(r.poller.armed(), false, "no grants left: nothing more is asked");
+});
+
+test("poller: with no grants it asks once and then never", async () => {
+    const r = rig([{ status: "changed", state: { grants: [] }, etag: "x" }]);
+    await r.poller.kick();
+    assert.equal(r.poller.armed(), false);
+});
+
+test("poller: errors back off from 40 s to a minute and recover", async () => {
+    const r = rig([{ status: "changed", state: { grants: [grant()] }, etag: "a" }, new Error("net"), new Error("net"), new Error("net"), { status: "unchanged" }]);
+    await r.poller.kick();
+    await r.fire();
+    assert.equal(r.timers.at(-1).ms, SLOW_MS);
+    await r.fire();
+    assert.equal(r.timers.at(-1).ms, SLOW_MS * 2);
+    await r.fire();
+    assert.equal(r.timers.at(-1).ms, BACKOFF_MAX_MS);
+    await r.fire();
+    assert.equal(r.timers.at(-1).ms, SLOW_MS, "back to the cadence after an answer");
+});
+
+test("poller: locked stops it for good until kicked again", async () => {
+    const r = rig([{ status: "changed", state: { grants: [grant()] }, etag: "a" }, { status: "locked" }]);
+    await r.poller.kick();
+    await r.fire();
+    assert.deepEqual(r.seen.at(-1), "locked");
+    assert.equal(r.poller.armed(), false);
+});
+
+test("poller: a kick while a request runs makes one more request, not two at once", async () => {
+    let release;
+    const gate = new Promise((res) => { release = res; });
+    let concurrent = 0, peak = 0, n = 0;
+    const p = createPoller({
+        read: async () => { concurrent++; peak = Math.max(peak, concurrent); n++; await gate; concurrent--; return { status: "unchanged" }; },
+        onState() {}, onLocked() {}, now: () => NOW, setTimer: () => 1, clearTimer() {},
+    });
+    const first = p.kick();
+    p.kick();
+    release();
+    await first;
+    await new Promise((r) => setImmediate(r));
+    assert.equal(peak, 1);
+    assert.equal(n, 2);
+});
+
+test("owner key from the fragment: only a key-shaped value; other fragment parameters do not matter", () => {
+    const key = "0123456789abcdef0123456789abcdef";
+    assert.equal(O.ownerKeyFromFragment(`#owner=${key}`), key);
+    assert.equal(O.ownerKeyFromFragment(`#view=z1.AAA&owner=${key}`), key);
+    assert.equal(O.ownerKeyFromFragment("#owner=short"), null);
+    assert.equal(O.ownerKeyFromFragment("#owner=<script>alert(1)</script>"), null);
+    assert.equal(O.ownerKeyFromFragment("#view=1"), null);
+    assert.equal(O.ownerKeyFromFragment(""), null);
+});
+
+test("pasted key: the key, or the address that holds it; spaces and line breaks around it are ignored", () => {
+    const key = "0123456789abcdef0123456789abcdef";
+    assert.equal(O.ownerKeyFromPaste(`  ${key}\n`), key);
+    assert.equal(O.ownerKeyFromPaste(`http://127.0.0.1:8765/#owner=${key}`), key);
+    assert.equal(O.ownerKeyFromPaste("not a key!"), null);
+    assert.equal(O.ownerKeyFromPaste(""), null);
+});
+
+test("removing the key from the address keeps everything else", () => {
+    const key = "0123456789abcdef0123456789abcdef";
+    assert.equal(O.withoutOwnerKey(`http://127.0.0.1:8765/app/?dataset_path=a.zarr#owner=${key}`), "/app/?dataset_path=a.zarr#");
+    assert.equal(O.withoutOwnerKey(`http://127.0.0.1:8765/#view=z1.AB&owner=${key}`), "/#view=z1.AB");
+    assert.equal(O.withoutOwnerKey("http://127.0.0.1:8765/#view=z1.AB"), null);
+});
+
+test("owner store: keyed by instance id, survives a storage that refuses, forgets on clear", () => {
+    const mem = new Map();
+    const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+    const a = "a".repeat(32), b = "b".repeat(32);
+    const sa = O.createOwnerStore(storage, a);
+    sa.set("tok");
+    assert.equal(O.createOwnerStore(storage, a).get(), "tok");
+    assert.equal(O.createOwnerStore(storage, b).get(), null, "another instance's token is not this one's");
+    assert.ok([...mem.keys()].every((k) => k.endsWith(a)));
+    sa.clear();
+    assert.equal(sa.get(), null);
+    const refusing = { getItem() { throw new Error("denied"); }, setItem() { throw new Error("denied"); }, removeItem() { throw new Error("denied"); } };
+    const sr = O.createOwnerStore(refusing, a);
+    sr.set("t2");
+    assert.equal(sr.get(), "t2");
+    assert.throws(() => O.createOwnerStore(storage, "../x"), /unexpected form/);
+});

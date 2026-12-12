@@ -1,0 +1,121 @@
+/**
+ * The Agents interface, wired: the button, the panel, the polling, the owner proof, and what the user's decisions do. One instance per
+ * page, made by `startAgents` (boot.js). Nothing here decides anything for the user: every route it calls is the user's own decision
+ * (Allow, Deny, Pause, Revoke, Draw, Decline), and the agent's words are only ever passed on as text.
+ */
+import { buttonState } from './button-state.js';
+import { createPoller } from './polling.js';
+import { createPanel } from './panel.js';
+import { askAllow } from './allow-dialog.js';
+import { openUnlockDialog } from './unlock-dialog.js';
+import { dialogNote } from '../ui/card-dialog.js';
+import { agentHook } from './hooks.js';
+import { isLoopbackHost } from './connect-prompt.js';
+import { askInCard } from '../ui/card-dialog.js';
+
+const STAGE_WAIT_MS = 0;
+
+/**
+ * @param {object} env
+ * @param {object} env.api
+ * @param {object} env.button - mountAgentsButton's result
+ * @param {object|null} env.ownerStore - null when login is on and no owner token is used
+ * @param {() => {path: string, label: string}[]} env.openDatasets
+ * @param {{hostname: string}} [env.location]
+ * @param {() => number} [env.now]
+ * @param {string} env.instance
+ */
+export function createController(env) {
+    const { api, button, ownerStore, instance } = env;
+    const loc = env.location || globalThis.location;
+    const now = env.now || Date.now;
+    let latest = null;
+    let mode = 'init';
+    let stopStage = null;
+
+    const poller = createPoller({
+        read: (etag) => api.state(etag),
+        onState: (s) => apply(s),
+        onLocked: () => gotLocked(),
+        now,
+    });
+
+    async function act(grant, call, card) {
+        try { await call(api); } catch (error) {
+            if (card) dialogNote(card, error && error.code === 'locked' ? 'This page is locked.' : 'That did not work. Try again.');
+            if (error && error.code === 'locked') { gotLocked(); return; }
+        }
+        await poller.kick();
+    }
+
+    const panel = createPanel({
+        api, instance: () => instance, dataset: () => { const d = env.openDatasets()[0]; return d ? d.label : ''; },
+        act,
+        askAllowFor: async (grant) => {
+            const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {} });
+            if (answer) await act(grant, (a) => a.allow(grant.id, answer));
+        },
+        draw: (render, always) => act(null, (a) => a.consent(render.id, { always })),
+        decline: (render) => act(null, (a) => a.decline(render.id)),
+        cancel: (render) => act(null, (a) => a.cancelRender(render.id)),
+        revokeAll: async () => {
+            const host = document.querySelector('.agents-foot');
+            if (await askInCard(host, 'Revoke every agent? Their tokens stop working now.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host);
+        },
+        lock: () => lockNow(),
+        onChanged: () => poller.kick(),
+        onOpen: (open) => { button.setExpanded(open); if (open) poller.kick(); },
+    });
+
+    function apply(state) {
+        latest = state;
+        if (mode !== 'ready') {
+            mode = 'ready';
+            startStage();
+        }
+        button.show(buttonState(state, now()));
+        panel.refresh(state);
+    }
+
+    function startStage() {
+        const stage = agentHook('stage');
+        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, owner: ownerStore ? ownerStore.get() : null }) || null;
+    }
+
+    function gotLocked() {
+        if (ownerStore) ownerStore.clear();
+        mode = 'locked';
+        latest = null;
+        if (stopStage) { stopStage(); stopStage = null; }
+        panel.close();
+        // the lock icon shows only on a loopback page; elsewhere nothing is shown at all (amendment 4)
+        if (isLoopbackHost(loc.hostname)) button.lock(); else button.hide();
+    }
+
+    function lockNow() {
+        poller.stop();
+        gotLocked();
+    }
+
+    async function unlock(key) {
+        const result = await api.exchangeKey(key);
+        if (!result || typeof result.token !== 'string') throw new Error('no token');
+        ownerStore.set(result.token);
+        mode = 'init';
+        await poller.kick();
+    }
+
+    button.onOpen(() => {
+        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlock); return; }
+        if (panel.isOpen()) panel.close(); else panel.open();
+    });
+
+    return {
+        start: () => poller.kick(),
+        unlock,
+        mode: () => mode,
+        panel,
+        poller,
+        STAGE_WAIT_MS,
+    };
+}

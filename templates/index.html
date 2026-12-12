@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="{{ static_url('css/fonts.css') }}">
     <!-- External Dependencies (local for offline use) -->
     <link rel="stylesheet" href="{{ static_url('vendor/css/bootstrap.min.css') }}">
+    {% if agents_on %}<link rel="stylesheet" href="{{ static_url('css/agents.css') }}">{% endif %}
     
     <!-- DataTables CSS Files (Bootstrap 5 styling) -->
     <link rel="stylesheet" href="{{ static_url('vendor/css/dataTables.bootstrap5.min.css') }}">
@@ -529,6 +530,8 @@
     <script type="module" src="{{ url_for('static', filename='js/panels/cell-count.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/ui/select-filter.js') }}"></script>
     <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {# The agent interface exists only where the server has agent connections on: off, nothing of it is in the page. #}
+    {% if agents_on %}<script type="module" src="{{ url_for('static', filename='js/agents/boot.js') }}"></script>{% endif %}
     
     <!-- Check dependencies are properly loaded -->
     <script src="{{ static_url('js/boot-dependency-check.js') }}"></script>

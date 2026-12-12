@@ -1,0 +1,59 @@
+/**
+ * Small DOM helpers for the Agents interface. Nothing here builds markup from a string: text goes in as text nodes and `textContent`,
+ * so text an agent or a dataset chose can never become an element (the page's Agents code has no `innerHTML` at all).
+ */
+
+/**
+ * @param {string} tag
+ * @param {{class?: string, text?: string, attrs?: object, on?: object, data?: object}} [props]
+ * @param {...(Node|string|null|false)} children - strings become text nodes
+ */
+export function h(tag, props = {}, ...children) {
+    const el = document.createElement(tag);
+    if (props.class) el.className = props.class;
+    if (props.text !== undefined) el.textContent = props.text;
+    for (const [k, v] of Object.entries(props.attrs || {})) if (v !== null && v !== undefined && v !== false) el.setAttribute(k, v === true ? '' : String(v));
+    for (const [k, v] of Object.entries(props.data || {})) el.dataset[k] = String(v);
+    for (const [k, fn] of Object.entries(props.on || {})) el.addEventListener(k, fn);
+    for (const c of children) if (c !== null && c !== false && c !== undefined) el.append(c);
+    return el;
+}
+
+/** A button of the panel. `kind`: primary | secondary | danger | link. */
+export function button(label, onClick, { kind = 'secondary', focusKey = null, attrs = {} } = {}) {
+    const cls = { primary: 'btn btn-sm btn-primary', secondary: 'btn btn-sm btn-outline-secondary', danger: 'btn btn-sm btn-outline-danger', link: 'btn btn-sm btn-link' }[kind];
+    return h('button', { class: cls, text: label, attrs: { type: 'button', ...attrs }, on: { click: onClick }, data: focusKey ? { focusKey } : {} });
+}
+
+/** Empty an element. */
+export function clear(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    return el;
+}
+
+/**
+ * Replace the children of `host` with `build()`'s, keeping the keyboard focus on the control that held it: the panel is repainted
+ * when the state changes, and a focused button must not be lost with the node it was.
+ */
+export function repaint(host, build) {
+    const active = document.activeElement;
+    const key = active && host.contains(active) && active.dataset ? active.dataset.focusKey : null;
+    const nodes = build();
+    clear(host);
+    host.append(...[].concat(nodes).filter(Boolean));
+    if (key) {
+        const again = [...host.querySelectorAll('[data-focus-key]')].find((n) => n.dataset.focusKey === key);
+        if (again) again.focus({ preventScroll: true });
+    }
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+/** "14:02" for today, "11 Dec 14:02" for another day; '' for a time that does not parse. */
+export function clock(iso, now = new Date()) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (d.toDateString() === now.toDateString()) return hm;
+    return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${hm}`;
+}

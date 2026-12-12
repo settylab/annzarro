@@ -1,0 +1,70 @@
+/**
+ * "Waiting for you" (amendment 1 item 1, amendment 3 "Permissions"): what needs the user's decision now. In M2 that is an agent that
+ * has paired and awaits Allow, and a drawing that needs consent. The consent card says plainly that a drawing is a picture of the
+ * user's data that leaves this AnnZarro. Agent-written reasons are framed text. Also the drawing status line ("Drawing for Claude
+ * Code… (2 of 3)" with Cancel), unless the drawing lane's hook draws it.
+ */
+import { h, button, clock } from './dom.js';
+import { agentText, agentName } from './frame.js';
+import { agentHook } from './hooks.js';
+import { oneLine } from './connect-prompt.js';
+
+const panelWords = (p) => `${oneLine(p.type, 30)} “${oneLine(p.title, 60)}”`;
+
+function consentCard(render, ctx) {
+    const count = (render.panels || []).length || render.total || 0;
+    const always = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-always-${render.id}` } });
+    const card = h('div', { class: 'agents-card', data: { render: render.id, status: render.status } },
+        h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of ${oneLine(render.dataset, 80)} and receive the images.`),
+        h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs.' }),
+        render.why ? agentText(render.agent, render.why, { label: `Why, as ${oneLine(render.agent, 40)} wrote it` }) : null,
+        h('ul', { class: 'small mb-1' }, ...(render.panels || []).map((p) => h('li', { text: panelWords(p) }))),
+        h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })),
+        h('div', { class: 'd-flex gap-2' },
+            button('Draw', () => ctx.draw(render, always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),
+            button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}` })));
+    return card;
+}
+
+function pendingCard(grant, ctx) {
+    return h('div', { class: 'agents-card', data: { grant: grant.id } },
+        h('div', {}, agentName(grant.name), ' wants to connect.'),
+        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
+}
+
+/** The status of a drawing in progress, with Cancel, at the top of the panel. */
+export function drawingSection(state, ctx) {
+    const drawing = (state.renders || []).filter((r) => r.status === 'drawing' || r.status === 'waiting_idle');
+    if (!drawing.length) return [];
+    const mount = h('div', { class: 'agents-drawing', attrs: { role: 'status' } });
+    const hook = agentHook('drawing');
+    if (hook) { hook(mount, { renders: drawing, api: ctx.api }); return [mount]; }
+    for (const r of drawing) {
+        const total = Math.max(1, Number(r.total) || 1);
+        const where = r.current ? ` ${panelWords({ type: '', title: r.current.title }).trim()} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
+        mount.append(h('div', { class: 'd-flex align-items-center gap-2' },
+            h('span', { class: 'flex-grow-1 small' }, r.status === 'waiting_idle' ? 'Waiting until you pause' : `Drawing for ${oneLine(r.agent, 40)}…${where}`),
+            button('Cancel', () => ctx.cancel(r), { focusKey: `cancel-${r.id}` })));
+    }
+    return [mount];
+}
+
+export function waitingSection(state, ctx) {
+    const pending = (state.grants || []).filter((g) => g.status === 'pending');
+    const consent = (state.renders || []).filter((r) => r.status === 'waiting_for_user');
+    return [
+        h('h3', { class: 'agents-heading', text: 'Waiting for you' }),
+        ...(pending.length || consent.length ? [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx))] : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
+    ];
+}
+
+/** "Drawn for you": the drawing lane's hook draws the thumbnails; without it the list is text only. */
+export function drawnSection(state, ctx) {
+    const drawn = state.drawn || [];
+    if (!drawn.length && !agentHook('drawn')) return [];
+    const mount = h('div', { class: 'agents-drawn' });
+    const hook = agentHook('drawn');
+    if (hook) hook(mount, { drawn, state, api: ctx.api });
+    else for (const d of drawn) mount.append(h('div', { class: 'agents-card' }, h('div', { class: 'small text-muted', text: `${oneLine(d.dataset, 60)} · ${clock(d.at)}` }), agentText(d.agent, d.description)));
+    return [h('h3', { class: 'agents-heading', text: 'Drawn for you' }), mount];
+}

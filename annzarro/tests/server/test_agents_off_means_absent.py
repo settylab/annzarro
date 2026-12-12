@@ -100,11 +100,15 @@ def test_off_an_agent_address_is_answered_as_any_unknown_address(tmp_path):
     assert reply.status_code == 404 and reply.get_json() == client.get("/api/v1/some/unknown").get_json()
 
 
-def test_nothing_sits_behind_the_switch_in_m1(tmp_path):
-    """On, M1 still registers nothing: the switch is declared, the connection is M2's. M2 replaces this test with the real one
-    (the agent set is exactly ``/mcp`` and the pairing routes, and the page ships the Agents button)."""
-    app = make_app(tmp_path, auth=False, agent={"connections": True})
+@pytest.mark.parametrize("auth", [True, False])
+def test_on_the_page_loads_the_agent_script_and_style_and_nothing_else_of_agents(tmp_path, auth):
+    """On, the page names exactly two agent files, the module that builds the Agents button and its style sheet. The button, the lock
+    icon and the panel are built by that module (static/js/agents/), so the served HTML holds no other agent word."""
+    app = make_app(tmp_path, auth=auth, agent={"connections": True})
     assert agents.enabled(app.config) is True
-    assert agent_rules(app) == []
     _, html = _page(app)
-    assert AGENT_WORD.findall(html) == []
+    assert re.findall(r'<script type="module" src="[^"]*js/agents/boot\.js[^"]*"></script>', html)
+    assert re.findall(r'<link rel="stylesheet" href="[^"]*css/agents\.css[^"]*">', html)
+    rest = re.sub(r'<script type="module" src="[^"]*js/agents/boot\.js[^"]*"></script>|<link rel="stylesheet" href="[^"]*css/agents\.css[^"]*">', "", html)
+    assert AGENT_WORD.findall(rest) == []
+    assert "btn-agents" not in html, "the button is made by the script, never shipped in the HTML"

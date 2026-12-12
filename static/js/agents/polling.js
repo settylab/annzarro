@@ -1,0 +1,77 @@
+/**
+ * How often the page asks the server for the agents' state (amendment 1 "How the page learns of it").
+ *
+ * Every 2 seconds while one of the user's grants was used in the last 5 minutes, every 20 seconds while the user has grants, never
+ * otherwise. Nothing is held open: a held connection per tab would take a server thread each. One addition, named in the report: while
+ * a pairing code is live the page asks every 2 seconds, or the agent that pairs with it would not show up for the user to allow.
+ *
+ * `cadence` is pure. `createPoller` is the loop around it, with the clock, the timers and the request passed in so a test drives it.
+ */
+import { isActive } from './button-state.js';
+
+export const FAST_MS = 2000;
+export const SLOW_MS = 20000;
+export const BACKOFF_MAX_MS = 60000;
+
+/** @returns {number|null} milliseconds until the next request, or null for none */
+export function cadence(state, now) {
+    const grants = ((state && state.grants) || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
+    const pairing = state && state.pairing && Date.parse(state.pairing.expires) > now;
+    const busy = ((state && state.renders) || []).some((r) => r.status === 'drawing' || r.status === 'queued' || r.status === 'waiting_for_user');
+    if (pairing || busy || grants.some((g) => isActive(g, now))) return FAST_MS;
+    return grants.length ? SLOW_MS : null;
+}
+
+/**
+ * @param {object} env
+ * @param {(etag: string|null) => Promise<{status: 'changed', state: object, etag: string|null} | {status: 'unchanged'} | {status: 'locked'}>} env.read
+ * @param {(state: object) => void} env.onState
+ * @param {() => void} env.onLocked
+ * @param {() => number} [env.now]
+ * @param {(fn: Function, ms: number) => any} [env.setTimer]
+ * @param {(handle: any) => void} [env.clearTimer]
+ */
+export function createPoller({ read, onState, onLocked, now = Date.now, setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimer = (h) => globalThis.clearTimeout(h) }) {
+    let timer = null;
+    let etag = null;
+    let last = null;
+    let failures = 0;
+    let running = false;
+    let stopped = false;
+    let again = false;
+
+    const arm = (ms) => {
+        if (timer !== null) clearTimer(timer);
+        timer = ms === null || stopped ? null : setTimer(() => { timer = null; tick(); }, ms);
+    };
+
+    async function tick() {
+        if (stopped) return;
+        if (running) { again = true; return; }
+        running = true;
+        try {
+            const r = await read(etag);
+            failures = 0;
+            if (r.status === 'locked') { stopped = true; onLocked(); return; }
+            if (r.status === 'changed') { etag = r.etag; last = r.state; onState(r.state); }
+        } catch {
+            failures += 1;
+        } finally {
+            running = false;
+        }
+        if (stopped) return;
+        if (again) { again = false; return tick(); }
+        const ms = failures ? Math.min(BACKOFF_MAX_MS, SLOW_MS * 2 ** (failures - 1)) : cadence(last, now());
+        arm(ms);
+    }
+
+    return {
+        /** Ask now (the panel opened, the user decided something) and carry on at the cadence. */
+        kick: () => { stopped = false; return tick(); },
+        stop: () => { stopped = true; arm(null); },
+        /** The state the last answer held, or null. */
+        last: () => last,
+        /** Whether a next request is armed (for tests). */
+        armed: () => timer !== null,
+    };
+}
