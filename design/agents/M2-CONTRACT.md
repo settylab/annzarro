@@ -53,7 +53,7 @@ the design only): `agent.images` (A3; on/off/ask, default as A3's table), `agent
 
 **State several workers must agree on** (the server runs several worker processes) is never kept in one worker's
 memory: grants, codes and wrong-try counts in `agents.json`; nonces, unlock keys, owner-token hashes, uploaded views
-and the rate limits and wait marks (3c item 2) in the run directory (0700, files 0600, emptied at start and at a clean stop), which exists whenever agents are on;
+and the rate limits and wait marks (3c item 2, 3d item 1) in the run directory (0700, files 0600, emptied at start and at a clean stop), which exists whenever agents are on;
 all through `atomic_store`.
 
 ## 2. Guards
@@ -443,6 +443,76 @@ filter-intent M1 `420bd246` (local tip; `origin` holds `71c0863d`), bridge `e1a4
 `always_offered`; the page marks `<meta name="annzarro-agents">` and `<meta name="annzarro-stage">`; the run
 directory's `limits.json` and the decoy secret beside it.
 
+### 3d. Design queue of the fourth pass (design agent, 2026-12-11; additive)
+
+Read against server-core at its local tip `b8e4333c` (`origin` holds `1334c7b8`) and drawing at its local tip
+`27b829fa` (`origin` holds `65777e40`). Nothing of 3a, 3b, 3c or 4a is renamed. 3d adds no route, no setting and
+no field. The two security items the brief names first (the Host rule behind a declared proxy, limits for the
+server and not for each worker) are 3c items 1 and 2, and server-core has built both (`9daf7fdf`); what is left of
+them is item 1 here. The view-diff refactor and the Equal aspect row are not M2: `design-0100-view-diff.md`.
+
+**1. Waits are bounded for the server and for each user (design3 note b). CHANGE (server-core; drawing).**
+
+- What is built: one wait per grant, as a mark in `run/limits.json` (3c item 2; `limits.begin_wait`). A wait holds
+  a request thread for up to 25 seconds (`render_tools.wait_for_render` sleeps and reads the store again). The
+  server has `server.workers` × `server.threads` request threads, 16 by default. A user may hold 5 grants, so four
+  users with their agents can hold every thread; the page's own reads and its 2-second poll then
+  wait behind agents that are doing nothing. No token of another user is needed for it, only allowed grants.
+- The rule. Waiting is a favour the server grants while it has room, never a right:
+  - at most **a quarter of the request threads, and at least one**, wait at one time in the whole server (chosen:
+    4 of the default 16; the page and the compute streams keep three quarters). The number is
+    `max(1, workers × threads // 4)` from the settings the server was started with; where a server cannot know its
+    threads it is 4 (chosen);
+  - at most **2 waits for one user** at one time, whatever the number of grants (chosen: one agent drawing and one
+    more; 5 would let one user take the server's whole share);
+  - one per grant, as built.
+- Counting. The live marks of `limits.json` are the count: the mark becomes `waiting[<grant id>] = {"until": now +
+  30 s, "user": <the grant's user>}`. Taking a mark is one locked step that counts the live marks in all and of
+  this user and writes the new one only under both bounds, so two workers at the edge cannot both pass. No new
+  file and no new state; the file is emptied at every start, so the changed shape needs no migration. A mark of a
+  dead worker frees itself after 30 seconds, as built.
+- A wait that gets no room is **not an error**. It answers at once with what `get_render` would answer, and its
+  `next` (the field `render` already returns) says: "AnnZarro is busy, so this answer did not wait. Call
+  get_render in 10 seconds." The tool promises "up to 25 seconds"; zero is inside that. The second wait of one
+  grant stays the `429` of 3c: that one is the agent's own mistake.
+- Why not a refusal: a refused wait teaches an agent to retry the wait; an answer with the status gives it what it
+  asked for. Why this cannot turn into a busy loop: every call, the unwaited answer included, spends the tool
+  limit of 3c item 2 (6 a minute for the grant, counted before anything is resolved), so an agent that ignores
+  `next` is refused by the seventh call of the minute.
+- A request that is already over (`done`, `partial`, `declined`, `cancelled`, `expired`, `failed`) is answered
+  before any mark is taken: it holds no thread and uses no room.
+- Every waiting tool uses this one rule and these marks. In M2 that is `wait_for_render`; M3's
+  `wait_for_decision` takes the same mark under the same three bounds and answers the same way (section 5: "One
+  waiting tool call at a time per grant" is one mark for both tools).
+- The tool description of `wait_for_render` becomes: "Wait up to 25 seconds for a drawing request to change or
+  end. Answers at once when AnnZarro is busy; then call get_render after the pause it names."
+- **server-core:** `begin_wait(config, grant, user)` with the two bounds and the new mark; `_wait_for_render`
+  answers through the drawing module's `get_render` with the `next` text when no room is given, and before the
+  mark when the request is over. **drawing:** `wait_for_render` reads the status once before it is given a
+  thread to sleep on (the `first` it already reads), so core can answer a finished request without a mark; the
+  `next` text lives beside the one `render` returns. **bridge:** nothing; it forwards the answer.
+- Tests, each with two "workers" on one state directory, as 3c item 2's: with 2 workers × 4 threads (room for 2),
+  waits of two users are given room and a third user's wait answers inside one second with the status, the
+  `next` text and no mark; one user with three allowed grants: two wait, the third answers at once, and another
+  user's wait is still given room; 12 racing callers at room for 4 leave exactly 4 marks; a mark 31 seconds old
+  without release gives its room back; a wait that ends removes its mark (the count returns to 0 after 20
+  rounds: a leak fails here); the unwaited answer is counted (the seventh in a minute is `rate_limited`); a
+  finished request takes no mark and answers with all room taken; the second wait of one grant is still `429`;
+  with `server.threads` 1 and one worker one wait is given room. Mutants: the count taken outside the lock; the
+  bound for a user dropped; the unwaited path not spending the tool limit.
+
+**What each lane changes.**
+
+| Lane | Change |
+|---|---|
+| server-core | item 1 (`begin_wait` with the server's and the user's bound, the mark's shape, the unwaited answer, the finished request before the mark, the tool description) |
+| drawing | item 1 (the `next` text for the unwaited answer; nothing else) |
+| filter-intent | `design-0100-view-diff.md` (the card built on `openedForm`; Equal aspect in the summary; the descriptor's sentence) |
+| page, bridge | nothing |
+
+**For Q3.** 3d adds no route and no field. Internal only: the shape of a wait mark in `limits.json`. The words the
+"What will change" card gains are in `design-0100-view-diff.md` section 6.
+
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
 - Code: 8 characters from an unambiguous 32-letter alphabet (40 bits), shown `XXXX-XXXX`, 10 minutes, one use, void
@@ -484,7 +554,7 @@ design, MCP specifics): a tool's `set` is a document or the name of a stored set
 figure file, and `dataset` is a name of the user's listing. Every tool checks, at every call: grant allowed, not
 paused, dataset in the grant and still readable by the user, rate limits. `whoami` answers for any live token.
 `get_view` returns `{view, panels, dormant}`. Subset findings of `check_panel_set` and `render` are warnings and notes
-(`design-0100-filter-intent.md` section 5) and never end a request. One waiting tool call at a time per grant.
+(`design-0100-filter-intent.md` section 5) and never end a request. One waiting tool call at a time per grant. Waits are also bounded for the server and for each user, and a wait without room answers at once (3d item 1).
 
 ## 6. Client side (`annzarro/agent/bridge/`, commands under `annzarro agent …` and `annzarro mcp`)
 
