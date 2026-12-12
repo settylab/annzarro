@@ -808,3 +808,27 @@ def test_out_of_scope_calls_spend_the_rate_limit_and_are_logged_once_a_minute(wo
     limits.reset(app.config)
     call(client, token, "describe_dataset", {"dataset": "c.zarr"})
     assert len(activity.of(app.config, user, limit=1000)[0]) - after == 1, "another name is another record"
+
+
+def test_render_checks_the_dataset_is_the_grants_at_every_call_before_the_lane_is_asked(world, drawing):
+    app, page, client = world
+    token, gid = allowed(page, datasets=("a.zarr",))
+    payload, is_error = call(client, token, "render", {"dataset": "b.zarr"})
+    assert is_error and payload["error"] == "not_in_scope" and not [c for c in drawing.calls if c[0] == "render"]
+    assert not call(client, token, "render", {"dataset": "a.zarr"})[1]
+    assert [c[0] for c in drawing.calls].count("render") == 1
+
+
+def test_a_lane_that_offers_unwaited_render_and_a_first_status_is_used_for_both(world, drawing):
+    app, page, client = world
+    _queued(drawing)
+    seen = []
+    drawing.unwaited_render = lambda config, user, grant, rid, first=None: (seen.append(("unwaited", first)) or {**first, "next": "lane text"})
+    drawing.wait_for_render = lambda config, user, grant, rid, first=None: (seen.append(("wait", first)) or {"id": rid, "status": "drawing"})
+    token, gid = allowed(page)
+    assert call(client, token, "wait_for_render", {"id": "r1"})[0]["status"] == "drawing"
+    assert seen == [("wait", {"id": "r1", "status": "queued", "done": 0})]
+    app.config["workers"], app.config["threads"] = 1, 1
+    limits.begin_wait(app.config, "someone-else", "other-user")
+    assert call(client, token, "wait_for_render", {"id": "r1"})[0]["next"] == "lane text"
+    assert seen[-1][0] == "unwaited" and seen[-1][1]["status"] == "queued"

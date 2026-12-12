@@ -76,18 +76,26 @@ def _spend(ctx, cost=1):
         raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
 
 
-def _dataset(ctx, args, cost=1):
-    """The real path of the dataset an agent names. The call is counted first, so a refused name costs as much as a served one."""
-    _need_allowed(ctx)
+def _in_scope(ctx, args):
+    """The real path of the dataset the call names when it is one of the grant's and the user can still read it, else a refusal (logged at
+    most once a minute per name). Every tool that names a dataset checks this at every call."""
     name = args.get("dataset")
     if not isinstance(name, str) or not name:
         raise ToolError("bad_arguments", "dataset must be one of the names whoami lists.")
-    _spend(ctx, cost)
     real = datasets.in_grant(ctx.config, ctx.user_name, ctx.grant, name)
     if real is None:
         _log_refused(ctx, name)
         raise ToolError("not_in_scope", "That dataset is not one this agent was given. whoami lists the datasets it may use.")
     return real
+
+
+def _dataset(ctx, args, cost=1):
+    """The real path of the dataset an agent names. The call is counted first, so a refused name costs as much as a served one."""
+    _need_allowed(ctx)
+    if not isinstance(args.get("dataset"), str) or not args.get("dataset"):
+        raise ToolError("bad_arguments", "dataset must be one of the names whoami lists.")
+    _spend(ctx, cost)
+    return _in_scope(ctx, args)
 
 
 def _only(args, allowed):
@@ -321,6 +329,7 @@ _RENDER_KEYS = ("dataset", "set", "purpose", "panels", "formats", "width", "heig
 
 def _render(module, ctx, args):
     _only(args, _RENDER_KEYS)
+    _in_scope(ctx, args)          # the lane checks it again; the grant's dataset is asked at every call, here and there
     return module.render(ctx.config, ctx.user, ctx.user_name, ctx.grant, args)
 
 
@@ -350,8 +359,12 @@ def _wait_for_render(module, ctx, args):
     if taken == "own":
         raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
     if taken == "busy":
-        return {**answer, "next": BUSY_NEXT}
+        unwaited = getattr(module, "unwaited_render", None)
+        return unwaited(ctx.config, ctx.user, ctx.grant, rid, first=answer) if unwaited else {**answer, "next": BUSY_NEXT}
     try:
+        import inspect
+        if "first" in inspect.signature(module.wait_for_render).parameters:      # the status already read need not be read again
+            return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid, first=answer)
         return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid)
     finally:
         limits.end_wait(ctx.config, ctx.grant["id"])
