@@ -109,8 +109,8 @@ import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset
 import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
-import { descriptionBlock, noticeText } from './ui/change-card.js';
-import { changesOnScreen } from './app/kept-filter.js';
+import { noticeText } from './ui/change-card.js';
+import { createCardExtras } from './app/card-extras.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
 import {
@@ -746,16 +746,16 @@ const App = (function() {
         if (applied && applied.status === 'cancelled') return;
         PanelManager.updateSourcePanelSelection();
         PanelManager.ensureWelcomeFallback();
-        const where = hw.onHere;
-        const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
-        const extra = (tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '') + (noticeText(view && view.description) ? ` About it: ${noticeText(view.description)}` : '');
+        const from = host && host !== window.location.host ? `Link from ${host} opened ${hw.onHere}.` : `Link opened ${hw.onHere}.`;
+        const closed = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
+        const extra = _cards.aboutIt(view && view.description, closed);
         if (choice.notice) _showNotification(choice.notice.title, `${choice.notice.message}${extra}`, 'info');
         else _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
         _history.soon();
     }
 
-    /** "What will change" on a card: the view on screen against what would open (nothing when no dataset is open). @private */
-    const _changesFor = (datasetPath, view, panels) => changesOnScreen(datasetPath, view, panels, _keptIntent().where, SessionManager);
+    /** The description and "What will change" of the cards (ui/change-card.js, app/card-extras.js). @private */
+    const _cards = createCardExtras({ sessionManager: SessionManager, keptWhere: () => _keptIntent().where });
 
     /**
      * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
@@ -809,7 +809,7 @@ const App = (function() {
         size.className = 'open-link-size small';
         size.textContent = sizeText(assessed.size);
         host.appendChild(size);
-        host.append(descriptionBlock(view && view.description), _changesFor(datasetPath, view));
+        host.append(_cards.extras(view && view.description, datasetPath, view));
         if (assessed.heavy) {
             const why = document.createElement('div');
             why.className = 'open-link-heavy small text-warning-emphasis mt-1';
@@ -4130,7 +4130,7 @@ const App = (function() {
         stored.className = 'upload-card-note small text-muted mt-2';
         stored.textContent = currentCardTexts().notStored;      // Load opens it without storing; only Save keeps it
         host.appendChild(stored);
-        host.append(descriptionBlock(data.description), _changesFor(data.dataset, data.view, Object.values(data.panelConfigs || {})));
+        host.append(_cards.extras(data.description, data.dataset, data.view, Object.values(data.panelConfigs || {})));
         actions.update(st);
         badge.update(st);
         styleBadge.update(st);
@@ -4216,7 +4216,7 @@ const App = (function() {
                         const label = session.isAutosave ? 'the autosave'
                             : (container.dataset.setLabel || `"${session.name}"`);
                         armSetPanels(container, { panels: panelConfigs, label, dataset: session.datasetName || session.dataset || '',
-                            extras: () => { const f = descriptionBlock(session.description); f.append(_changesFor(session.dataset, session.view, panelConfigs)); return f; } });
+                            extras: () => _cards.extras(session.description, session.dataset, session.view, panelConfigs) });
                     }
                 });
             } else {
