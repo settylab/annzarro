@@ -47,7 +47,8 @@ def _serve(tmp_path, agents):
     env = dict(os.environ, ANNZARRO_HOME=str(tmp_path / "home"), ANNZARRO_HEADLESS="1", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     env.pop("ANNZARRO_CONFIG", None)
     if agents:
-        (tmp_path / "site.yaml").write_text("agent:\n  connections: true\n")
+        # some tests browse it as lab.example.org: without sign-in a server answers that name only when it is hosted and lists it
+        (tmp_path / "site.yaml").write_text("agent:\n  connections: true\nserver:\n  hosted: true\n  allowed_hosts: [lab.example.org]\n")
         env["ANNZARRO_CONFIG"] = str(tmp_path / "site.yaml")
     port = _free_port()
     proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--auth-disabled", "--host", "127.0.0.1", "--port", str(port),
