@@ -1,0 +1,141 @@
+"""The card's prediction against what opening does (design-0100-view-diff.md section 9, round trips 1 to 3).
+
+Round trip 1: a view opened, captured, and compared with the view it was opened from and with its own capture: every panel is Unchanged and no
+view row appears. Round trip 2: for each pair, read the card, open the view, and compare the panels' captured settings before and after through
+the same `openedForm` the card uses: a panel the card calls Unchanged must be equal, one it calls Changed must differ (a row that says "chosen when it
+opens" is the one exception). Round trip 3 is the closed table that a plot follows.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+
+import pytest
+
+from annzarro.tests.browser.test_what_will_change import (  # noqa: F401  (fixtures and helpers)
+    CARD, DATA, P1, P2, T1, UMAP, link, nothing_ran, open_page, paste, plot, server, table, toast, view_of)
+from annzarro.tests.browser.test_escape_titles import browser  # noqa: F401
+
+GRP = {"type": "obs", "key": "grp", "column": ""}
+T2 = "cell-table-T2"
+
+# a panel of every type, as small as the store lets it be
+NINE = {
+    "cell-plot-A": {"x": UMAP(0), "y": UMAP(1), "z": None, "color": GRP},
+    "gene-plot-B": {"z": None},
+    "cell-table-C": {"columns": [GRP]},
+    "gene-table-D": {"columns": [{"type": "var", "key": "_index", "column": ""}]},
+    "cell-grouping-E": {"partitionings": [{"source": GRP}]},
+    "cell-count-F": {"mode": "bar", "x": {"source": GRP}},
+    "gene-signature-G": {"genes": ["G1"]},
+    "gene-set-H": {},
+    "cell-gene-I": {"cellAxis": GRP, "sections": [{"gene": "G1"}]},
+}
+
+IN_PAGE = """async ({ against }) => {
+    const { diffViews } = await import('/static/js/utils/view-diff.js');
+    const { SessionManager } = await import('/static/js/session-manager.js');
+    await import('/static/js/panels/registrations.js');
+    const capture = SessionManager.captureView();
+    const out = {};
+    for (const [name, view] of [['link', against], ['capture', capture]]) {
+        const d = diffViews({ dataset: 'x', view: capture }, { dataset: 'x', view });
+        out[name] = { view: d.view, panels: d.panels.map(p => [p.id, p.status, p.changes.map(c => c.label)]), same: d.same };
+    }
+    return out;
+}"""
+
+# the settings of each panel before and after, compared through the card's own openedForm: which panel ids differ, and which only by a zoom
+SAME_OPENED = """async ({ before, after }) => {
+    const { openedForm, compareOpened } = await import('/static/js/panels/schema/opened-form.js');
+    const out = {};
+    for (const id of Object.keys(after)) {
+        const type = id.replace(/-[^-]*$/, '');
+        const found = compareOpened(type, openedForm(type, before[id] || {}, {}), openedForm(type, after[id] || {}, {}));
+        out[id] = found.keys.length > 0 || !!found.zoom;
+    }
+    return out;
+}"""
+
+
+def link_of(root, store, open_ids, panels, **extra):
+    """A link whose tiles are `open_ids` and whose settings are `panels` (an id with settings and no tile arrives closed)."""
+    import base64
+    import urllib.parse
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": i, "controlsVisible": True} for i in open_ids],
+                               "controlState": {i: True for i in open_ids}, "panelConfigs": panels}, **extra}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
+
+
+def _everything_settles(page, ids, timeout=90000):
+    for i in ids:
+        page.wait_for_selector(f".tile[data-tile-id='{i}']", timeout=timeout)
+    page.wait_for_timeout(1500)
+
+
+def test_round_trip_one_every_panel_type_opened_then_captured_is_unchanged_against_its_source_and_itself(server, browser):
+    view = view_of({pid: {"id": pid, "title": pid, **cfg} for pid, cfg in NINE.items()})
+    page, seen = open_page(browser, link(server, DATA["store"], {pid: {"id": pid, "title": pid, **cfg} for pid, cfg in NINE.items()}),
+                           ready=f".tile[data-tile-id='{next(iter(NINE))}']")
+    try:
+        _everything_settles(page, NINE)
+        got = page.evaluate(IN_PAGE, {"against": view})
+        for name in ("link", "capture"):
+            moving = [p for p in got[name]["panels"] if p[1] != "unchanged"]
+            assert not moving, f"against the {name}: {json.dumps(moving)}"
+            assert got[name]["view"] == [], f"against the {name}: {got[name]['view']}"
+    finally:
+        page.close()
+
+
+def test_round_trip_three_a_plot_that_follows_a_closed_table_with_another_filter_does_not_say_nothing_changes(server, browser):
+    closed = lambda text: {"id": T2, "title": T2, "columns": [GRP], "searchText": text}   # noqa: E731
+    follows = plot(P1, tableFilter=T2)
+    page, seen = open_page(browser, link_of(server, DATA["store"], [P1], {P1: follows, T2: closed("a")}))
+    try:
+        paste(page, link_of(server, DATA["store"], [P1], {P1: follows, T2: closed("b")}))
+        said = page.locator(f"{CARD} .change-card").text_content()
+        assert "Nothing on screen changes." not in said, said
+        assert "Follows" in said and "which changes" in said, said
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+# (name, live panels (all open), incoming: (open ids, panels), what the card must say of P1, extra incoming view fields)
+CHOOSER = {"x": UMAP(0), "y": UMAP(1), "z": None, "color": GRP, "equalAspect": True}
+PAIRS = [
+    ("probe 1: automatic size, incoming writes a size", {P1: plot(P1, autoPointSize=True)}, ([P1], {P1: plot(P1, pointSize=9)}), "changed"),
+    ("probe 2: automatic opacity, incoming writes an opacity", {P1: plot(P1, autoPointOpacity=True)}, ([P1], {P1: plot(P1, pointOpacity=0.3)}), "changed"),
+    ("probe 3: a chooser-made plot, incoming omits its axes", {P1: plot(P1, **CHOOSER)}, ([P1], {P1: {"id": P1, "title": P1, "z": None, "color": GRP}}), "unchanged"),
+    ("probe 4: a tile with no settings entry", {P1: plot(P1)}, ([P1], {}), "unchanged"),
+    ("probe 8: a zoomed plot, incoming has no viewport", {P1: plot(P1, viewport2D={"xrange": [0, 1], "yrange": [0, 1]})}, ([P1], {P1: plot(P1)}), "changed"),
+    ("pair 10: hideNaN on, incoming omits it", {P1: plot(P1, hideNaN=True)}, ([P1], {P1: plot(P1)}), "changed"),
+]
+
+
+@pytest.mark.parametrize("name,live,incoming,says", PAIRS, ids=[p[0].split(":")[0] for p in PAIRS])
+def test_round_trip_two_the_card_predicts_what_opening_does(server, browser, name, live, incoming, says):
+    open_ids, panels = incoming
+    page, seen = open_page(browser, link(server, DATA["store"], live))
+    try:
+        before = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
+        paste(page, link_of(server, DATA["store"], open_ids, panels))
+        page.wait_for_timeout(1500)                               # the card is drawn once more when the dataset's own fill arrives
+        card = page.locator(f"{CARD} .change-card")
+        moving = card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count()
+        said = "changed" if moving else "unchanged"
+        assert said == says, f"{name}: the card says {said}: {card.text_content()}"
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        page.wait_for_timeout(1500)
+        after = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
+        differs = page.evaluate(SAME_OPENED, {"before": before, "after": {P1: after.get(P1, {})}})[P1]
+        text = card.text_content() if card.count() else ""
+        if says == "unchanged":
+            assert not differs, f"{name}: called Unchanged, but opening changed it: {before.get(P1)} -> {after.get(P1)}"
+        elif "chosen when it opens" not in text:
+            assert differs, f"{name}: called Changed, but opening left it equal"
+        nothing_ran(page, seen)
+    finally:
+        page.close()
