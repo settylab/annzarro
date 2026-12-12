@@ -78,7 +78,9 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         doc = _doc()
         if filtered:
             doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
-        got = page.evaluate(DRAW, [doc, STORE])
+        opened = page.evaluate("() => new URL(location.href).searchParams.get('dataset_path')")      # the path as the page itself holds it, which is what the lane passes
+        doc["dataset"] = opened
+        got = page.evaluate(DRAW, [doc, opened])
         assert got["status"] == "success" and all(got["ok"]), (got["blocked"], got["href"], got["why"], refused, said[-8:])      # the dict names why a panel did not draw
         assert got["navigated"] and got["path"].endswith("/agent/stage"), "the frame was navigated to the stage route, with the session cookie"
         assert got["persistence"] == "off" and got["refused"] == ""
