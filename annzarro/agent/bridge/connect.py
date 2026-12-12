@@ -23,6 +23,8 @@ def normalise_code(code: str) -> str:
     return f"{plain[:4]}-{plain[4:]}"
 
 
+CODE_NOT_SENT_ON_LOOPBACK = ("The code was not sent: this connection is to plain loopback and the server cannot prove itself "
+                             "without its run file. Run this on the machine where AnnZarro runs, or use its https address.")
 LOCAL_INSTEAD = "Use `annzarro agent connect --local`: it needs no code."
 
 
@@ -42,7 +44,7 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
         if local.find_run_file(state_dir, instance) is not None:
             raise ConnectError(LOCAL_INSTEAD)
         if not mcp_stdio.PROVE_ON_LOOPBACK:  # Q8 (b): a token would never be sent from here, so no code is spent
-            raise ConnectError(mcp_stdio.NO_PROOF_ON_LOOPBACK)
+            raise ConnectError(CODE_NOT_SENT_ON_LOOPBACK)
     reach = check_reach(url, instance, proxy=proxy, ca_file=ca_file, pin=pin, env=env, keep_open=True)
     if not reach.ok:
         raise ConnectError(reach.message)

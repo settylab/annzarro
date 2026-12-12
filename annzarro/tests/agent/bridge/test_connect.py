@@ -331,7 +331,8 @@ def test_while_q8_is_b_a_code_on_plain_loopback_without_a_run_file_is_refused_be
     monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", False)
     with pytest.raises(connect.ConnectError) as e:
         connect.connect_with_code(stub.url, SHORT, CODE, "Claude", home=str(tmp_path), env=NO_ENV)
-    assert str(e.value) == mcp_stdio.NO_PROOF_ON_LOOPBACK
+    assert str(e.value) == connect.CODE_NOT_SENT_ON_LOOPBACK and str(e.value).startswith("The code was not sent: ")
+    assert "token" not in str(e.value)
     assert stub.requests == [] and not (tmp_path / "agents").exists()
     monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", True)  # Q8 (a): the same call goes through
     assert connect.connect_with_code(stub.url, SHORT, CODE, "Claude", home=str(tmp_path), env=NO_ENV)["status"] == "pending"
