@@ -31,7 +31,7 @@ from annzarro.tests.browser.test_memory_guard import STORE, _serve  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 #: CHOSEN, not derived: the largest relative difference of a plot tile's width or height between `rowRects` and the real tile, plus a margin. Never above CEILING.
-BOUND = 0.10
+BOUND = 0.03    # worst measured 0.009 (three-level set; job 13977960, controls hidden, 1440 by 900) plus 0.02, rounded up: CHOSEN
 CEILING = 0.10      # a row height taken as 900 instead of the measured room is 0.14 off and must fail
 
 SETS = ["docs/_snippets/agents/one-row.json", "docs/_snippets/agents/two-rows.json", "docs/_snippets/agents/two-by-two.json",
