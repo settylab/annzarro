@@ -5,6 +5,8 @@
  * otherwise. Nothing is held open: a held connection per tab would take a server thread each. One addition, named in the report: while
  * a pairing code is live the page asks every 2 seconds, or the agent that pairs with it would not show up for the user to allow.
  *
+ * Contract C8 adds: 2 s while the panel is open; 20 s also on an unlocked page with login off.
+ *
  * `cadence` is pure. `createPoller` is the loop around it, with the clock, the timers and the request passed in so a test drives it.
  */
 import { isActive } from './button-state.js';
@@ -15,12 +17,13 @@ const BACKOFF_MAX_MS = 60000;
 
 /** @returns {number|null} milliseconds until the next request, or null for none */
 // export-unused-ok: the cadence rule is unit-tested on its own (agents-button-poll-owner.test.mjs)
-export function cadence(state, now) {
+export function cadence(state, now, { panelOpen = false } = {}) {
     const grants = ((state && state.grants) || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
     const pairing = state && state.pairing && Date.parse(state.pairing.expires) > now;
     const busy = ((state && state.renders) || []).some((r) => r.status === 'drawing' || r.status === 'queued' || r.status === 'waiting_for_user');
-    if (pairing || busy || grants.some((g) => isActive(g, now))) return FAST_MS;
-    return grants.length ? SLOW_MS : null;
+    if (panelOpen || pairing || busy || grants.some((g) => isActive(g, now))) return FAST_MS;
+    // login off and unlocked: the page asks even with no grant yet, or an agent that paired with `--local` would never show up (contract C8)
+    return grants.length || (state && state.login === false) ? SLOW_MS : null;
 }
 
 /**
@@ -28,11 +31,12 @@ export function cadence(state, now) {
  * @param {(etag: string|null) => Promise<{status: 'changed', state: object, etag: string|null} | {status: 'unchanged'} | {status: 'locked'}>} env.read
  * @param {(state: object) => void} env.onState
  * @param {() => void} env.onLocked
+ * @param {() => {panelOpen?: boolean}} [env.context] - what the cadence also depends on
  * @param {() => number} [env.now]
  * @param {(fn: Function, ms: number) => any} [env.setTimer]
  * @param {(handle: any) => void} [env.clearTimer]
  */
-export function createPoller({ read, onState, onLocked, now = Date.now, setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimer = (h) => globalThis.clearTimeout(h) }) {
+export function createPoller({ read, onState, onLocked, context = () => ({}), now = Date.now, setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimer = (h) => globalThis.clearTimeout(h) }) {
     let timer = null;
     let etag = null;
     let last = null;
@@ -62,7 +66,7 @@ export function createPoller({ read, onState, onLocked, now = Date.now, setTimer
         }
         if (stopped) return;
         if (again) { again = false; return tick(); }
-        const ms = failures ? Math.min(BACKOFF_MAX_MS, SLOW_MS * 2 ** (failures - 1)) : cadence(last, now());
+        const ms = failures ? Math.min(BACKOFF_MAX_MS, SLOW_MS * 2 ** (failures - 1)) : cadence(last, now(), context());
         arm(ms);
     }
 

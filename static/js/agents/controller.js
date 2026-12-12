@@ -36,7 +36,9 @@ export function createController(env) {
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
     const uploader = createViewUploader({ send: (body) => api.putView(body), readDormant: countDormant });
 
+    let panelOpen = false;
     const poller = createPoller({
+        context: () => ({ panelOpen }),
         // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
         read: async (etag) => {
             const answer = await api.state(etag);
@@ -72,7 +74,7 @@ export function createController(env) {
         },
         lock: () => lockNow(),
         onChanged: () => poller.kick(),
-        onOpen: (open) => { button.setExpanded(open); if (open) poller.kick(); },
+        onOpen: (open) => { panelOpen = open; button.setExpanded(open); if (open) poller.kick(); },
     });
 
     function apply(state) {

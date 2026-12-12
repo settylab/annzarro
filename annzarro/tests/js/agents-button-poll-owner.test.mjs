@@ -86,6 +86,14 @@ test("cadence: a live pairing code and a drawing in flight ask every 2 s; an exp
     assert.equal(cadence({ grants: [grant()], renders: [{ status: "drawing" }] }, NOW), FAST_MS);
 });
 
+test("cadence (C8): 2 s while the panel is open, even with no grant; 20 s on an unlocked page with login off", () => {
+    assert.equal(cadence({ grants: [] }, NOW, { panelOpen: true }), FAST_MS);
+    assert.equal(cadence(null, NOW, { panelOpen: true }), FAST_MS);
+    assert.equal(cadence({ grants: [], login: false }, NOW), SLOW_MS);
+    assert.equal(cadence({ grants: [], login: true }, NOW), null, "with login on the page waits for a grant");
+    assert.equal(cadence({ grants: [], login: false }, NOW, { panelOpen: false }), SLOW_MS);
+});
+
 function rig(answers) {
     const timers = [];
     const seen = [];

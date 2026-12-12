@@ -422,14 +422,14 @@ def test_images_scope_is_not_offered_where_the_administrator_switched_images_off
     ctx, page = _open(browser, root, mock)
     _panel(page)
     page.wait_for_selector(".agents-row[data-grant=g1]")
-    assert page.query_selector(".agents-row select") is None and page.query_selector(".agents-row input[type=checkbox]") is None
+    assert page.query_selector(".agents-row select") is None and page.query_selector(".agents-row input[type=checkbox]:not([id^=agents-view-])") is None
     ctx.close()
     mock = AgentMock(policy={"images": "ask", "values": True})
     mock.grants = [grant("g1")]
     ctx, page = _open(browser, root, mock)
     _panel(page)
     assert page.eval_on_selector_all(".agents-row select option", "o => o.map(x => x.value)") == ["off", "ask"], "an administrator's 'ask' removes 'always'"
-    assert page.query_selector(".agents-row input[type=checkbox]") is not None
+    assert page.query_selector(".agents-row input[type=checkbox]:not([id^=agents-view-])") is not None
     ctx.close()
 
 
@@ -494,8 +494,9 @@ def _clocked(browser, mock):
 
 
 def test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_are(on_server, browser):
+    """With login on and no grant the page asks once (C8 gives login off its own 20 s, next test)."""
     root, _ = on_server
-    mock = AgentMock()
+    mock = AgentMock(login=True)
     ctx, page = _clocked(browser, mock)
     page.goto(root)
     _ready(page)
@@ -514,6 +515,20 @@ def test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_ar
         _until_count(page, mock, "GET", "state", 1 + i)
     expect_stays(lambda: len(mock.count("GET", "state")) == 4, "one request for each 20 s step, no more", page=page, seconds=0.3)
     assert any(r["headers"].get("if-none-match") for r in mock.count("GET", "state")), "the ETag is sent back"
+    ctx.close()
+
+
+def test_polling_on_an_unlocked_page_with_login_off_asks_every_20_s_even_with_no_agent(on_server, browser):
+    """C8: an agent that pairs with `--local` has no grant yet, so the page must keep asking or it never appears."""
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, page = _clocked(browser, mock)
+    page.goto(root)
+    _ready(page)
+    _until_count(page, mock, "GET", "state", 1)
+    for i in range(1, 3):
+        page.clock.run_for(21000)
+        _until_count(page, mock, "GET", "state", 1 + i)
     ctx.close()
 
 
@@ -657,6 +672,38 @@ def test_a_drawing_that_needs_consent_is_a_card_with_the_consent_words(on_server
     page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
     assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": True}
     assert mock.count("POST", "grants/g1/scope") == [], "with the tick the server sets the scope itself"
+    ctx.close()
+
+
+def test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick(on_server, browser):
+    """C6: the server ignores `always` under the cap `ask`, so the page does not offer it and sends false."""
+    root, _ = on_server
+    mock = AgentMock(policy={"images": "ask", "values": False})
+    mock.grants = [grant("g1")]
+    mock.renders = [_render()]
+    ctx, page = _open(browser, root, mock)
+    _wait_state(page, "waiting")
+    _panel(page)
+    page.wait_for_selector(".agents-card[data-render=r1]")
+    assert page.query_selector("input[id=agents-always-r1]") is None
+    page.click(".agents-card button:has-text('Draw')")
+    page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
+    assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": False}
+    ctx.close()
+
+
+def test_the_rows_view_tick_is_a_scope_of_its_own(on_server, browser):
+    """C9: after Allow the tick changes `see_view` alone, with no dataset or images in the body."""
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1", see_view=False)]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.check("#agents-view-g1")
+    page.wait_for_function("() => document.querySelector('#agents-view-g1') && document.querySelector('#agents-view-g1').checked")
+    _until_count(page, mock, "POST", "grants/g1/scope", 1)
+    assert mock.count("POST", "grants/g1/scope")[-1]["body"] == {"see_view": True}
+    assert mock.grants[0]["see_view"] is True
     ctx.close()
 
 

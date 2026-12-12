@@ -96,6 +96,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         revoke: (grant) => post(`grants/${id(grant)}/revoke`),
         pause: (grant) => post(`grants/${id(grant)}/pause`),
         resume: (grant) => post(`grants/${id(grant)}/resume`),
+        /** The row's tick after Allow: `{see_view}` alone (contract C9). */
+        seeView: (grant, seeView) => post(`grants/${id(grant)}/scope`, { see_view: !!seeView }),
         scope: (grant, { dataset, images, values }) => post(`grants/${id(grant)}/scope`, { dataset, images, ...(values === undefined ? {} : { values }) }),
         consent: (render, { always }) => post(`renders/${id(render)}/consent`, { always: !!always }),
         cancelRender: (render) => post(`renders/${id(render)}/cancel`),

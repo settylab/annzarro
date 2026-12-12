@@ -11,7 +11,7 @@ import { oneLine } from './connect-prompt.js';
 
 const panelWords = (p) => `${oneLine(p.type, 30)} “${oneLine(p.title, 60)}”`;
 
-function consentCard(render, ctx) {
+function consentCard(render, ctx, imagesCap) {
     const count = (render.panels || []).length || render.total || 0;
     const always = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-always-${render.id}` } });
     const card = h('div', { class: 'agents-card', data: { render: render.id, status: render.status } },
@@ -19,9 +19,10 @@ function consentCard(render, ctx) {
         h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs.' }),
         render.why ? agentText(render.agent, render.why, { label: `Why, as ${oneLine(render.agent, 40)} wrote it` }) : null,
         h('ul', { class: 'small mb-1' }, ...(render.panels || []).map((p) => h('li', { text: panelWords(p) }))),
-        h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })),
+        // under the administrator's cap "ask" the server ignores `always`, so the page does not offer the tick (contract C6)
+        imagesCap === 'ask' ? null : h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })),
         h('div', { class: 'd-flex gap-2' },
-            button('Draw', () => ctx.draw(render, always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),
+            button('Draw', () => ctx.draw(render, imagesCap !== 'ask' && always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),
             button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}` })));
     return card;
 }
@@ -54,7 +55,7 @@ export function waitingSection(state, ctx) {
     const consent = (state.renders || []).filter((r) => r.status === 'waiting_for_user');
     return [
         h('h3', { class: 'agents-heading', text: 'Waiting for you' }),
-        ...(pending.length || consent.length ? [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx))] : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
+        ...(pending.length || consent.length ? [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx, state.policy && state.policy.images))] : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
     ];
 }
 

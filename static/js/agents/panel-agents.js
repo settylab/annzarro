@@ -36,7 +36,11 @@ function row(grant, ctx) {
         const used = grant.last_used ? ` · last active ${clock(grant.last_used)}${grant.last_address ? ` from ${oneLine(grant.last_address, 60)}` : ''}` : ' · not used yet';
         lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}`));
         for (const d of grant.datasets || []) lines.push(scopeRow(grant, d, policy, act));
-        lines.push(h('div', { class: 'small' }, grant.see_view ? 'Can see my current view' : 'Cannot see my current view'));
+        // the row's tick after Allow: a scope of its own, `{see_view}` alone (contract C9)
+        const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });
+        tick.checked = grant.see_view === true;
+        tick.addEventListener('change', () => act(grant, (api) => api.seeView(grant.id, tick.checked), card));
+        lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
         if (grant.paused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
     }
     const actions = [];

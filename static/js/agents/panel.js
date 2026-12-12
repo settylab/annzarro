@@ -65,7 +65,7 @@ export function createPanel(ctx) {
         }
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, ctx));
-        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders], () => waitingSection(state, ctx));
+        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.policy && state.policy.images], () => waitingSection(state, ctx));
         section('agents', hosts.agents, [state.grants, state.policy], () => agentsSection(state, ctx));
         section('drawn', hosts.drawn, [state.drawn], () => drawnSection(state, ctx));
         const connectSig = JSON.stringify([state.pairing, state.policy]);

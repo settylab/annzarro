@@ -112,6 +112,8 @@ class AgentMock:
                 g["status"] = "revoked"
             elif op in ("pause", "resume"):
                 g["paused"] = op == "pause"
+            elif op == "scope" and set(body) == {"see_view"}:
+                g["see_view"] = bool(body["see_view"])
             elif op == "scope":
                 g["scopes"][body["dataset"]] = {"images": body["images"], "values": bool(body.get("values", False))}
             self.bump()
