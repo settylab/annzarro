@@ -28,12 +28,14 @@ def register_static_routes(app, api_version):
         from ..policy import csp
         from .. import csrf, permissions
         from ..core import is_logged_in
+        from ..policy import agents
         token = csrf.csrf_token() if app.config.get("auth_enabled", False) and is_logged_in() else ""
         page = render_template(
             "index.html",
             app_name=app.config.get("app_name", "AnnZarro"),
             project_description=app.config.get("project_description", "Zarr-based AnnData Visualization"),
             csrf_token=token,
+            agents_on=agents.enabled(app.config),
         )
         user = permissions.current_user()[0]
         return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True)
