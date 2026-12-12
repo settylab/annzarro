@@ -14,5 +14,6 @@ One entry per suspect: test id, commit, Slurm job, failure, `--repeat 5` result,
 | `annzarro/tests/server/test_text_index.py::test_start_crawl_runs_in_the_background_and_finishes` | af01279d | M1 final gate 13976203 task 0 | 5/5 alone (13977828) | flake under load (same family as the crawl entry above) |
 | `annzarro/tests/browser/test_rapid_settle.py::test_settle[large-reply_in_the_middle]` | af01279d | M1 final gate 13976203 shard 5 | 5/5 on af01279d (13977828) and at baseline (13977829) | flake under load (same family as LQ2) |
 
+| `annzarro/tests/browser/test_render_drift.py::test_cell_plot_large_mode_risky_sequence[subset-in-and-out]` | ef589e4d | full gate 13978025 shard 1 (wait_for_selector timeout 60 s) | 5/5 on ef589e4d (13978065) and at baseline 687ad2ce (13978066) | flake under load |
 Not flakes (reproducible on the nexus at baseline, in LAPTOP-QUEUE.md): LQ1 bundle gzip (zlib-ng), LQ2 rapid settle
 large-three_plots_in_turn (5/5 fail), LQ3 listing signatures (coarse mtime).
