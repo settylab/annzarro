@@ -174,3 +174,22 @@ def test_a_folder_of_someone_else_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "getuid", lambda: os.stat(tmp_path / "theirs").st_uid + 1)
     with pytest.raises(handoff.HandoffError, match="not a folder of yours"):
         handoff._private_folder(str(tmp_path / "theirs"))
+
+
+def test_a_hand_off_record_counts_only_while_its_link_still_points_at_this_dataset(tmp_path, monkeypatch):
+    """Review M2-bridgefix L4: re-point the link inside the hand-off folder and the server is no longer 'running' for it."""
+    dataset = make_store("v3", tmp_path, name="mine")
+    other = make_store("v3", tmp_path, name="other")
+    real = handoff._real(dataset)
+    folder = handoff._folder(real)
+    data = handoff._data_folder(folder)
+    os.makedirs(data, mode=0o700)
+    link = os.path.join(data, handoff._link_name(real))
+    os.symlink(real, link)
+    record = {"port": 4321, "data_dir": data, "host": "127.0.0.1", "pid": os.getpid()}
+    monkeypatch.setattr(handoff, "_yours", lambda state_dir: record if state_dir == folder else None)
+    found = handoff._running(str(dataset), real)
+    assert found and found["port"] == 4321 and found["own"] is False
+    os.unlink(link)
+    os.symlink(handoff._real(other), link)  # the link now holds another store
+    assert handoff._running(str(dataset), real) is None

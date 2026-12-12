@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -29,11 +30,20 @@ def write(state_dir, host: str, port: int, data_dir: str) -> Optional[Path]:
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(FILE + f".{os.getpid()}.tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as handle:
-            json.dump(body, handle)
-        os.replace(tmp, path)
+        # a random name made with O_EXCL | O_NOFOLLOW: a name another account planted (a link to one of your files, in a
+        # group-writable state directory) is never opened, let alone truncated (review M2-bridgefix M1)
+        fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + FILE + ".", suffix=".tmp")
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                json.dump(body, handle)
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
     except OSError:
         return None
     return path
