@@ -11,8 +11,9 @@ const CLAIM_HEADER = 'X-AnnZarro-Claim';
 const ID = /^[A-Za-z0-9_.-]{1,80}$/;
 
 export class DrawApiError extends Error {
-    constructor(status, code) {
+    constructor(status, code, retryAfter = null) {
         super(code || `HTTP ${status}`);
+        this.retryAfter = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null;      // seconds the server asked to wait
         this.name = 'DrawApiError';
         this.status = status;
         this.code = code || null;
@@ -33,7 +34,7 @@ export function createDrawApi({ getOwner = () => null, fetchImpl = (...a) => glo
         if (body !== undefined) init.body = JSON.stringify(body);
         const response = await csrfFetch(target, init, { fetchImpl });
         const data = await readJson(response);
-        if (!response.ok) throw new DrawApiError(response.status, data && typeof data.error === 'string' ? data.error : null);
+        if (!response.ok) throw new DrawApiError(response.status, data && typeof data.error === 'string' ? data.error : null, Number(response.headers && response.headers.get && response.headers.get('Retry-After')));
         return data;
     }
 

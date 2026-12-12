@@ -86,14 +86,15 @@
     Object.defineProperty(Navigator.prototype, 'sendBeacon', { configurable: false, writable: false, value: function () { return false; } });
     Object.defineProperty(window, 'open', { configurable: true, writable: true, value: function () { return null; } });
 
-    // a request that changes something on the server never leaves the frame (defence in depth: the user's own click is the only caller)
-    var SAVES = /\/api\/v1\/(sessions\/(save|delete|import)|dataset\/panel-sets\/(save|delete|default)|dataset\/write-flag|cache\/reset|data\/refresh|auth|admin|account|agent)(\/|$)|\/(login|logout|reauth)(\/|$)/;
+    // a request that is not a read never leaves the frame (defence in depth: the user's own click is the only caller). Everything but GET, HEAD and
+    // OPTIONS is refused except the POSTs that only read; a route added later is refused until it is listed here and in the test that walks the URL map
+    var READS = /\/api\/v1\/(data\/cell_groups|data\/gene_score|datasets\/lookup)\/?$/;
     function refusedUrl(input, init) {
         var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
         if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return '';
         var url = typeof input === 'string' ? input : (input && input.url) || String(input);
         var path = new URL(url, document.baseURI).pathname;
-        return SAVES.test(path) ? method + ' ' + path : '';
+        return READS.test(path) ? '' : method + ' ' + path;
     }
     var realFetch = window.fetch;
     Object.defineProperty(window, 'fetch', { configurable: true, writable: true, value: function (input, init) {

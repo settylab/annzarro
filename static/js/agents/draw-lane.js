@@ -14,14 +14,15 @@
 import { createStageHost } from './stage-host.js';
 import { createIdleGate } from './draw-gate.js';
 import { createDrawApi, DrawApiError } from './draw-api.js';
-import { uploadBody, browserName } from './draw-record.js';
-import { claimable, claimKind } from './draw-pick.js';
-import { CHECK_WINDOW, tileSizes, composeLayout } from './check-layout.js';
+import { claimable } from './draw-pick.js';
+import { createDrawer } from './draw-run.js';
+import { createPageGuard } from './draw-guard.js';
+import { takeTurn, releaseTurn, drawCheck } from '../utils/memory-guard-ui.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { appUrl } from '../utils/app-url.js';
 import { DatasetState } from '../utils/dataset-state.js';
+import { DataManager } from '../data-manager.js';
 
-const HEARTBEAT_MS = 10000;
 const LOOK_MS = 1000;
 
 /**
@@ -32,112 +33,25 @@ const LOOK_MS = 1000;
 export function startDrawLane({ state, owner }, deps = {}) {
     const api = deps.api || createDrawApi({ getOwner: () => owner });
     const host = deps.host || createStageHost({ appUrl, headers: () => (owner ? { 'X-AnnZarro-Owner': owner } : {}) });
+    const guard = deps.guard || createPageGuard({ takeTurn: (p) => takeTurn(p.id, p), releaseTurn, drawCheck });
     const gate = deps.gate || createIdleGate({ target: window, loads: loadsInFlight });
     const visible = deps.visible || (() => document.visibilityState === 'visible');
     const openDataset = deps.dataset || (() => { const d = DatasetState.get(); return d && d.path ? d.path : ''; });
+    const openCells = deps.cells || (() => (DataManager.getCells() || []).length);
     const version = deps.version || '';
     let stopped = false;
     let busy = false;
+    const held = new Map();      // request id -> when to try again: a refused claim is not repeated every second (the server's Retry-After, else 3 s)
     let timer = null;
 
-    async function draw(render) {
-        let claimed;
-        try {
-            claimed = await api.claim(render.id, claimKind(render, { visible: visible(), dataset: openDataset() }));
-        } catch (error) {
-            if (error instanceof DrawApiError) return;      // too early, someone else's turn, no consent yet: the next look decides
-            throw error;
-        }
-        const id = render.id;
-        const claim = claimed.claim;
-        const limits = claimed.limits;
-        let phase = 'waiting_idle';
-        let current = null;
-        let stop = false;
-        const heartbeat = async () => {
-            try {
-                const answer = await api.heartbeat(id, claim, { phase, current });
-                if (answer.stop) stop = true;
-            } catch { stop = true; }          // the lease or the request is gone
-        };
-        const beat = globalThis.setInterval(heartbeat, HEARTBEAT_MS);
-        await heartbeat();
-        try {
-            const frame = await host.open({ id, dataset: claimed.dataset });
-            if (stop) return;
-            const ids = claimed.panels.map((p) => p.id);
-            const timeoutMs = limits.plot_s * 1000;
-            const uploaded = new Set();
-            const upload = async (panel, body) => {
-                if (stop || uploaded.has(panel)) return;
-                uploaded.add(panel);
-                try { await api.upload(id, claim, panel, body); } catch (error) {
-                    if (!(error instanceof DrawApiError)) throw error;
-                    stop = true;                  // refused: the request is over or not ours any more
-                }
-            };
-            const hooks = {
-                before: async () => {
-                    phase = 'waiting_idle';
-                    if (!await gate.whenIdle(() => stop || stopped)) throw new Error('stopped');
-                    phase = 'drawing';
-                },
-                progress: async (record) => {
-                    current = null;
-                    await upload(record.panel, uploadBody(record, { browser: browserName(), version }));
-                    return !(stop || stopped);
-                },
-            };
-            const inspected = claimed.purpose === 'check' ? await checkSizes(frame, claimed, timeoutMs) : null;
-            const index = (panel) => Math.max(0, ids.indexOf(panel)) + 1;
-            const options = { ids, formats: claimed.formats, timeoutMs, asksEnd: true, scale: claimed.scale || undefined,
-                ...(claimed.purpose === 'check' ? { scale: 1 } : { width: claimed.width || undefined, height: claimed.height || undefined }) };
-            if (claimed.purpose === 'check') {
-                const images = {};
-                for (const panel of ids) {
-                    const at = inspected[panel];
-                    if (!at) { await upload(panel, uploadBody({ panel, ok: false, reason: 'The plot has no tile in a 1440 by 900 window.' })); continue; }
-                    current = { panel, index: index(panel) };
-                    await frame.run(null, { ...options, ids: [panel], width: at.width, height: at.height },
-                        { before: hooks.before, progress: async (record) => { if (record.ok && record.images && record.images.png) images[panel] = record.images.png; return hooks.progress(record); } });
-                    if (stop || stopped) break;
-                }
-                if (!stop && Object.keys(images).length) await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: await composeLayout(images, inspected) } }));
-            } else {
-                // each plot's index is told by its own heartbeat: the run's progress is per plot, so the current one is set before it starts
-                let n = 0;
-                // the set's subset is applied by open() inside the frame, which never reads or writes the user's kept filter (R6): the dormant parts
-                // stay where they are, and what did not apply comes back on each record as `subset` (utils/subset-record.js)
-                await frame.run(claimed.document, { ...options, open: { dataset: claimed.dataset } },
-                    { before: async () => { await hooks.before(); n += 1; current = { panel: ids[n - 1], index: n }; }, progress: hooks.progress });
-            }
-            if (!stop) await api.done(id, claim);
-        } catch (error) {
-            if (error && error.message !== 'stopped') console.warn('Drawing for an agent stopped:', error);
-        } finally {
-            globalThis.clearInterval(beat);
-            host.close();
-        }
-    }
-
-    /** Opens the set once, as the page would show it, to read each tile's rectangle in a 1440 by 900 window; then opens it staged for the run. */
-    async function checkSizes(frame, claimed, timeoutMs) {
-        await frame.size(CHECK_WINDOW[0], CHECK_WINDOW[1]);
-        const headless = frame.headless();
-        const opened = await headless.open(claimed.document, { dataset: claimed.dataset, timeoutMs });
-        if (opened.status !== 'success') throw new Error(opened.message || 'The set could not be opened.');
-        await headless.settled(claimed.panels.map((p) => p.id), { timeoutMs, asksEnd: true });
-        const sizes = tileSizes(headless.inspect(), claimed.panels.map((p) => p.id));
-        const staged = await headless.open(claimed.document, { dataset: claimed.dataset, staged: true, timeoutMs });
-        if (staged.status !== 'success') throw new Error(staged.message || 'The set could not be opened.');
-        return sizes;
-    }
+    const draw = createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped: () => stopped, isRefusal: (e) => e instanceof DrawApiError,
+        onRefused: (render, error) => { held.set(render.id, Date.now() + 1000 * (error.retryAfter || 3)); } });
 
     async function look() {
         timer = null;
         if (stopped) return;
         if (!busy) {
-            const next = claimable(state());
+            const next = claimable(state(), { hold: (rid) => (held.get(rid) || 0) > Date.now() });
             if (next) {
                 busy = true;
                 try { await draw(next); } catch (error) { console.warn('Drawing lane:', error); } finally { busy = false; }

@@ -4,8 +4,10 @@
 const CLAIMABLE = ['queued', 'waiting_for_browser'];
 
 /** The next request this page may claim: the oldest that needs no consent. */
-export function claimable(state) {
-    return ((state && state.renders) || []).find((r) => CLAIMABLE.includes(r.status) && !r.consent_needed) || null;
+export function claimable(state, { hold = () => false } = {}) {
+    const paused = (state && state.paused) ? null : new Set(((state && state.grants) || []).filter((g) => g.paused).map((g) => g.id));
+    if (!paused) return null;              // Pause all: nothing is claimed
+    return ((state && state.renders) || []).find((r) => CLAIMABLE.includes(r.status) && !r.consent_needed && !paused.has(r.grant) && !hold(r.id)) || null;
 }
 
 /** How this page ranks for a request: a visible tab on the same dataset first, any visible tab, then a hidden one. */

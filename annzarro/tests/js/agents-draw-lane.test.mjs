@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { claimable, claimKind, closedEntry } from '../../../static/js/agents/draw-pick.js';
 import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
-import { tileSizes, composeLayout, CHECK_WINDOW } from '../../../static/js/agents/check-layout.js';
+import { composeLayout, CHECK_WINDOW } from '../../../static/js/agents/check-layout.js';
+import { layoutRects } from '../../../static/js/agents/draw-plan.js';
+import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
+import { createDrawer } from '../../../static/js/agents/draw-run.js';
 import { subsetRecord } from '../../../static/js/utils/subset-record.js';
 
 test('a request that waits for consent is never claimed, the oldest other one is', () => {
@@ -58,9 +61,7 @@ test('the upload carries the plot facts, and images only for a plot that was dra
 });
 
 test('the check layout: each tile gets its rectangle, a plot without a tile is left out, and the canvas has the check window size', async () => {
-    const sizes = tileSizes({ a: { rect: [0, 0, 700, 450] }, b: { rect: [700, 0, 740, 450] }, c: {} }, ['a', 'b', 'c']);
-    assert.deepEqual(Object.keys(sizes), ['a', 'b']);
-    assert.deepEqual(sizes.b, { x: 700, y: 0, width: 740, height: 450 });
+    const sizes = { a: { x: 0, y: 0, width: 700, height: 450 }, b: { x: 700, y: 0, width: 740, height: 450 } };
     const calls = [];
     const canvas = { width: 0, height: 0, getContext: () => ({ fillRect: (...a) => calls.push(['fill', ...a]), drawImage: (img, ...a) => calls.push(['draw', img.src, ...a]), set fillStyle(v) { calls.push(['style', v]); } }), toDataURL: (t) => `data:${t};x` };
     const out = await composeLayout({ a: 'A', b: 'B' }, sizes, { makeCanvas: (w, h) => Object.assign(canvas, { width: w, height: h }), loadImage: async (src) => ({ src }) });
@@ -86,4 +87,91 @@ test("a drawing records what the set asked of the cells and what the page applie
   const rec = subsetRecord(asked, { subset: { ...asked }, n: 40, n_total: 300 });
   assert.deepEqual([rec.requested, rec.applied, rec.n, rec.n_total], [asked, asked, 40, 300]);
   assert.deepEqual(subsetRecord(undefined, null), { requested: null, applied: null, n: null, n_total: null });
+});
+
+test('tile sizes come from the layout tree, nothing is drawn to read them', () => {
+    const tree = [{ type: 'split', direction: 'horizontal', panes: [{ percentage: 25 }, { percentage: 75 }],
+        children: [{ type: 'tile', id: 'a' }, { type: 'split', direction: 'vertical', panes: [{ percentage: 50 }, { percentage: 50 }], children: [{ type: 'tile', id: 'b' }, { type: 'tile', id: 'c' }] }] }];
+    const rects = layoutRects(tree, 1440, 900);
+    assert.deepEqual(rects.a, { x: 0, y: 0, width: 360, height: 900 });
+    assert.deepEqual(rects.b, { x: 360, y: 0, width: 1080, height: 450 });
+    assert.deepEqual(rects.c, { x: 360, y: 450, width: 1080, height: 450 });
+    assert.deepEqual(layoutRects([{ type: 'tile', id: 'only' }], 1440, 900).only, { x: 0, y: 0, width: 1440, height: 900 });
+    assert.deepEqual(layoutRects(undefined, 1440, 900), {});
+});
+
+test('the page guard refuses a plot the page cannot hold, takes a turn first and gives it back', async () => {
+    const log = [];
+    const make = (verdict) => createPageGuard({ takeTurn: async (p) => { log.push(['take', p.id]); return 'T'; }, releaseTurn: (t) => log.push(['release', t]),
+        drawCheck: (p) => { log.push(['check', p.n]); return { verdict, why: 'This page is near its ceiling.' }; } });
+    const refused = await make('block').admit('a', 5000000);
+    assert.deepEqual([refused.ok, refused.why], [false, 'This page is near its ceiling.']);
+    assert.deepEqual(log, [['take', 'agent-a'], ['check', 5000000], ['release', 'T']], 'the turn went back at once');
+    log.length = 0;
+    const fine = await make('ok').admit('b', 10);
+    assert.equal(fine.ok, true);
+    assert.deepEqual(log, [['take', 'agent-b'], ['check', 10]], 'the turn is held through the draw');
+    fine.release();
+    assert.deepEqual(log.at(-1), ['release', 'T']);
+    const broken = createPageGuard({ takeTurn: async () => null, releaseTurn() {}, drawCheck: () => { throw new Error('guard broke'); } });
+    assert.equal((await broken.admit('c', 1)).ok, true, 'the guard is never why a plot is not drawn');
+});
+
+/** A lane over fakes: one claimed request of three plots. */
+async function laneRun({ guardRefuses = [], purpose = 'figure' } = {}) {
+    const events = [];
+    const claimed = { claim: 'tok', dataset: 'a.zarr', purpose, formats: ['png'], limits: { plot_s: 5 }, panels: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }],
+        document: { view: { layout: { hierarchy: [{ type: 'split', direction: 'horizontal', panes: [{ percentage: 34 }, { percentage: 33 }, { percentage: 33 }], children: ['p1', 'p2', 'p3'].map((id) => ({ type: 'tile', id })) }] } } } };
+    const api = { claim: async () => claimed, heartbeat: async () => ({ stop: false }), upload: async (id, claim, panel, body) => { events.push(['upload', panel, body.ok, body.reason || '']); },
+        done: async () => events.push(['done']) };
+    const frame = { headless: () => ({ open: async () => { events.push(['open-set']); return { status: 'success', subset: { requested: null, applied: null, n: 100, n_total: 100 } }; } }),
+        run: async (doc, opts, hooks) => { events.push(['run', opts.ids[0], opts.width || null]); await hooks.progress({ panel: opts.ids[0], ok: true, images: { png: 'data:image/png;base64,QQ==' } }); return {}; } };
+    const host = { open: async () => { events.push(['boot']); return frame; }, close: () => events.push(['close']) };
+    const gate = { whenIdle: async () => { events.push(['wait-idle']); return true; }, close() {} };
+    const guard = { admit: async (panel) => { events.push(['admit', panel]); return guardRefuses.includes(panel) ? { ok: false, why: 'Near the ceiling.', release() {} } : { ok: true, why: '', release: () => events.push(['release', panel]) }; } };
+    const draw = createDrawer({ api, host, gate, guard, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 100, version: '', isStopped: () => false, isRefusal: () => false, compose: async () => 'data:image/png;base64,TA==' });
+    await draw({ id: 'r1', status: 'queued' });
+    return events;
+}
+
+test('a request waits for the page to be idle before the frame boots, and every plot waits again', async () => {
+    const events = await laneRun();
+    const names = events.map((e) => e[0]);
+    assert.ok(names.indexOf('wait-idle') < names.indexOf('boot'), 'idle before the first boot');
+    assert.equal(names.filter((n) => n === 'wait-idle').length, 4, 'once for the start, once per plot');
+});
+
+test('the lane asks the page guard before each plot; a refused plot is uploaded as not drawn with the guard\'s sentence and the rest go on', async () => {
+    const events = await laneRun({ guardRefuses: ['p2'] });
+    assert.deepEqual(events.filter((e) => e[0] === 'upload'), [['upload', 'p1', true, ''], ['upload', 'p2', false, 'Near the ceiling.'], ['upload', 'p3', true, '']]);
+    assert.deepEqual(events.filter((e) => e[0] === 'run').map((e) => e[1]), ['p1', 'p3'], 'the refused plot was never drawn');
+    assert.deepEqual(events.filter((e) => e[0] === 'release').map((e) => e[1]), ['p1', 'p3'], 'every turn taken was given back');
+    assert.equal(events.at(-2)[0], 'done');
+});
+
+test('a check request sizes each plot from the layout tree and draws one at a time', async () => {
+    const events = await laneRun({ purpose: 'check' });
+    const runs = events.filter((e) => e[0] === 'run');
+    assert.deepEqual(runs.map((e) => e[1]), ['p1', 'p2', 'p3']);
+    assert.deepEqual(runs.map((e) => e[2]), [490, 475, 475], 'widths from 34, 33, 33 percent of 1440');
+    assert.deepEqual(events.filter((e) => e[0] === 'upload').map((e) => e[1]), ['p1', 'p2', 'p3', 'layout']);
+    assert.equal(events.filter((e) => e[0] === 'open-set').length, 1, 'the set was opened once, not drawn whole to read tile sizes');
+});
+
+test('a request of a paused agent is not claimed, nothing is claimed under Pause all, and a held request waits', () => {
+    const renders = [{ id: 'a', grant: 'g1', status: 'queued' }, { id: 'b', grant: 'g2', status: 'queued' }];
+    assert.equal(claimable({ renders, grants: [{ id: 'g1', paused: true }, { id: 'g2', paused: false }], paused: false }).id, 'b');
+    assert.equal(claimable({ renders, grants: [], paused: true }), null, 'Pause all');
+    assert.equal(claimable({ renders, grants: [] }, { hold: (id) => id === 'a' }).id, 'b');
+    assert.equal(claimable({ renders: [renders[0]], grants: [] }, { hold: () => true }), null);
+});
+
+test('a claim the server refused is reported with its request, so the lane waits before it looks again', async () => {
+    const seen = [];
+    class Refused extends Error { constructor() { super('too_early'); this.retryAfter = 7; } }
+    const api = { claim: async () => { throw new Refused(); } };
+    const draw = createDrawer({ api, host: {}, gate: {}, guard: {}, visible: () => true, openDataset: () => '', openCells: () => 0, version: '', isStopped: () => false,
+        isRefusal: (e) => e instanceof Refused, onRefused: (render, error) => seen.push([render.id, error.retryAfter]) });
+    await draw({ id: 'r9', status: 'queued' });
+    assert.deepEqual(seen, [['r9', 7]]);
 });
