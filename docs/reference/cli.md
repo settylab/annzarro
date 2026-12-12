@@ -139,7 +139,7 @@ can delete the old `sessions` folder. Run it with the same `--config` and {ref}`
 ```text
 annzarro panel-sets link DATASET SET [--base URL] [--config FILE]
 annzarro panel-sets save DATASET SET --name NAME [--default] [--overwrite] [--state-dir DIR]
-annzarro panel-sets open DATASET SET [--print] [--config FILE]
+annzarro panel-sets open DATASET SET [--print | --start] [--config FILE]
 ```
 
 Three ways to hand a panel set to a person, for a program or an agent that wrote it. `SET` is anything `--panel-set`
@@ -151,7 +151,7 @@ an `https://` address. What goes into a link or a dataset is cleaned as a pasted
 |---|---|---|
 | `link` | Prints `?dataset_path=…#view=…`; with `--base`, the whole address. `dataset_path` is the dataset's path inside the data directory of the configuration, else its absolute path. With `--base` the dataset must be inside that data directory (a path of your computer is never put into an address for another server); otherwise the command is refused. A link longer than the page takes (1,000,000 characters) is refused: use `save` or hand over the file. | Opening it shows the link card: **Open** or **Cancel**. |
 | `save` | Stores the set in the dataset (`uns/annzarro/panel_sets`) as **Save in dataset** does: same cleaning, limits and atomic write. A name that exists is refused unless `--overwrite`; `--default` makes it the default set. It acts as the owner of the file, so `dataset.panel_sets.write` (what a site lets its visitors do) does not apply. | Running the command on one's own file. The default set is offered when the dataset opens. |
-| `open` | Opens the link in the default browser on your running local AnnZarro when its data directory (the configuration's `server.data_dir`) holds the dataset and it answers on `server.port`; otherwise starts one on `127.0.0.1` (the configured port if free, else another) with the dataset's folder as its data directory and a state directory of its own, `<state>/hand-off`, and says how to stop it. `--print` decides and prints the address and starts and opens nothing. | The link card. |
+| `open` | Opens the link in the default browser on your running local AnnZarro: a server whose record (`server.json`) is in your own state directory, whose process is alive and yours, and whose data directory holds the dataset. A program that only answers on the port does not count. With none, nothing is started or opened: it prints the address it would use and the command, and reports `not_running` (exit status 0). `--start` starts one for this one dataset: `127.0.0.1`, **no sign-in** (other users of the computer can open the dataset while it runs), a private folder `<state>/hand-off/<id>/data` holding one link to the dataset as its data directory, stopping after 2 hours without a request (`--idle-stop 120`); a second `--start` for the dataset uses it, and the output says how to stop it (`annzarro stop --state-dir <dir>`). The started server uses none of your configuration or `ANNZARRO_*` variables; agents are off on it. `--print` prints the address (the configured port, nothing is probed) and starts and opens nothing; it cannot be combined with `--start`. | The link card. |
 
 Exit status 0, or 2 when the set or dataset cannot be used or the write is refused. From Python:
 `annzarro.agent.handoff.link`, `save` and `open`.
