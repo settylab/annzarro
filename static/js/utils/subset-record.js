@@ -21,7 +21,7 @@ export function subsetRecord(requested, reply) {
  * Whether the drawing shows other cells than the set asked for: the set asked for a filter or a balance and the page applied other ones.
  * A set with no opinion, or with `null`, asked for nothing it can miss.
  */
-export function subsetNotApplied(record) {
+export function subsetNotApplied(record) { // export-unused-ok: the Node test pins it; render_tools.py `subset_not_applied` is its port
     const asked = record && record.requested;
     if (!asked || typeof asked !== 'object') return false;
     if (!asked.where && !asked.balance) return false;

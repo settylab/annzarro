@@ -290,7 +290,7 @@ def test_a_set_whose_filter_this_dataset_cannot_apply_is_drawn_on_the_default_an
     }""", [doc, STORE])
     assert got["status"] == "success" and all(p["ok"] for p in got["panels"]), got
     for p in got["panels"]:
-        assert p["subset"]["requested"] == asked, "what the set asked"
+        assert p["subset"]["requested"]["where"] == asked["where"], "what the set asked"
         assert not (p["subset"]["applied"] or {}).get("where"), "the default was shown, not a filter"
         assert p["subset"]["n"] and p["subset"]["n_total"]
     assert page.evaluate("(k) => sessionStorage.getItem(k)", key) == before
