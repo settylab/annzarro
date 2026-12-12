@@ -10,7 +10,7 @@
  * @param {number} height
  * @returns {Object<string, {x: number, y: number, width: number, height: number}>} a rectangle for each tile
  */
-export function layoutRects(hierarchy, width, height) {
+export function layoutRects(hierarchy, width, height) { // export-unused-ok: the Node tests call it directly (the lane uses planCheck)
     const out = {};
     const place = (nodes, x, y, w, h) => {
         const list = Array.isArray(nodes) ? nodes : [];
@@ -36,7 +36,7 @@ export function layoutRects(hierarchy, width, height) {
 }
 
 /** Each plot of a set without a tree to read is drawn at this size (a quarter of the 1440 by 900 window: chosen). */
-export const FALLBACK_SIZE = [720, 450];
+const FALLBACK_SIZE = [720, 450];
 
 /**
  * The rectangle of every plot of a check request. When the layout tree holds a tile for each of them, the tree decides. Otherwise the lane does
