@@ -139,3 +139,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   error `field_missing` to the warning `subset_not_in_dataset` (the page opens such a set on the default and does not
   refuse it), and the test assertion changes with it. Agents receive the applied subset and a `dormant` count, never
   the intent's content (it can name columns and levels of datasets outside the grant).
+- 2026-12-12 **M1 review r1 routing**: check and render-output findings (H1, M1-M4, M6, M7, L1-L4) go to the
+  filter-intent M1 lane as its second package (same files); M5 (`run()` vs amendment 3 "One driver") goes to the
+  drawing lane: `asksEnd` on for the frame and `check --render`, off for `export` (its behaviour unchanged), and the
+  export's draw count renamed so it no longer collides with inspect's `drawn` facts.
