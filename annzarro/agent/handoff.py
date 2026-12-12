@@ -113,15 +113,24 @@ def link(dataset, panel_set, *, base: Optional[str] = None, config_path: Optiona
     """The link that opens ``panel_set`` on ``dataset``: ``?dataset_path=...#view=...``, or with ``base`` the whole address.
 
     Args:
-        dataset: The dataset the set is for (its path inside the configured data directory goes into the link).
+        dataset: The dataset the set is for (its path inside the configured data directory goes into the link; with
+            ``base`` it must be inside that directory).
         panel_set: A file, a name stored in the dataset, a share link or an address.
         base: The address of the server the person uses, e.g. ``https://annzarro.example.org/``.
         config_path: A configuration file, for the data directory the path is taken relative to.
 
     Raises:
-        HandoffError: The set cannot be found or read, has no view, or the link would be too long.
+        HandoffError: The set cannot be found or read, has no view, the link would be too long, or ``base`` is given
+            and the dataset is outside the configured data directory.
     """
-    return _join(base, _tail(str(dataset), panel_set, _config(config_path).get("data_dir")))
+    data_dir = _config(config_path).get("data_dir")
+    if base and not remote.is_remote_path(str(dataset)) and not _inside(str(dataset), data_dir):
+        # a link for another server must not carry a path of this machine (user name, folder layout), and it would not open there
+        raise HandoffError("With --base the dataset must be inside the data directory of the configuration (server.data_dir), "
+                           "so that the link names it by a path the server can read: a path of this computer would be "
+                           "published in the address and would not open on a remote server. Set the data directory with "
+                           "--config, or leave out --base to get a link for your own AnnZarro.")
+    return _join(base, _tail(str(dataset), panel_set, data_dir))
 
 
 def save(dataset, panel_set, name: str, *, default: bool = False, overwrite: bool = False,

@@ -99,6 +99,31 @@ def test_link_outside_the_data_directory_names_the_absolute_path(dataset, tmp_pa
     assert path.startswith("/") and path.endswith(dataset.rsplit("/", 1)[1])
 
 
+def test_link_with_base_refuses_a_dataset_outside_the_data_directory(dataset, tmp_path):
+    """Review M1-r2 L5: a local absolute path (user name, folder layout) must not land in an address made for a remote server."""
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    cfg = config_for(tmp_path, data_dir=other)
+    with pytest.raises(handoff.HandoffError, match="data directory"):
+        handoff.link(dataset, set_file(tmp_path), base="https://annzarro.example.org/", config_path=cfg)
+    # without --base the address is for this machine's own server: the absolute path stays as before
+    assert handoff.link(dataset, set_file(tmp_path), config_path=cfg).startswith("?dataset_path=")
+    # inside the data directory it works, and says only the relative path
+    text = handoff.link(dataset, set_file(tmp_path), base="https://annzarro.example.org/", config_path=config_for(tmp_path))
+    assert str(tmp_path) not in urllib.parse.unquote(text) and "/home" not in urllib.parse.unquote(text)
+
+
+def test_link_with_base_names_no_path_of_this_machine_in_any_case(dataset, tmp_path):
+    for data_dir in (None, tmp_path / "nowhere"):
+        cfg = tmp_path / "c.yaml"
+        cfg.write_text("server:\n  host: 127.0.0.1\n" + (f"  data_dir: {data_dir}\n" if data_dir else ""))
+        try:
+            text = handoff.link(dataset, set_file(tmp_path), base="https://h.example.org/", config_path=str(cfg))
+        except handoff.HandoffError:
+            continue
+        assert str(tmp_path) not in urllib.parse.unquote(text)
+
+
 def test_link_of_a_stored_set_and_of_a_set_without_a_view(tmp_path):
     stored = make_store("v2", tmp_path, sets={"fig": sample_set("Figure 2")}, default="fig")
     cfg = config_for(tmp_path)

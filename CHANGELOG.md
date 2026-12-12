@@ -34,6 +34,7 @@ with the release after it. Older releases are listed on
 - **`annzarro start --idle-stop MINUTES` (`server.idle_stop_min`).** The server stops after that many minutes without a request; the default 0 never stops it. A request to `/api/v1/health` does not count. `annzarro panel-sets open --start` uses it with 120.
 
 ### Changed
+- `annzarro panel-sets link --base URL` refuses a dataset outside the data directory of the configuration. Its address would have carried a path of your computer (your user name, your folders) to a server where it does not open. Without `--base` nothing changes.
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
 ## 0.9.2 (2026-12-11)
