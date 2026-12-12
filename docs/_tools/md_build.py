@@ -24,7 +24,7 @@ from __future__ import annotations
 import os
 import posixpath
 import re
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from docutils import nodes
 from sphinx import addnodes
@@ -287,8 +287,6 @@ def _on_doctree_resolved(app, doctree, docname):
     if app.builder.format != "html":
         return
     text = Writer(app.builder, docname).render(doctree)
-    pages: Dict[str, str] = app.__dict__.setdefault("_md_build_pages", {})
-    pages[docname] = text
     _write(os.path.join(app.outdir, docname + ".md"), text)
 
 
@@ -304,7 +302,6 @@ def _title(app, docname: str) -> str:
 def _on_build_finished(app, exception):
     if exception or app.builder.format != "html":
         return
-    pages: Dict[str, str] = app.__dict__.get("_md_build_pages", {})
     base = _base_url(app)
     lines = [f"# {app.config.llms_txt_title}", "", f"> {app.config.llms_txt_summary}", ""]
     for section, entries in app.config.llms_txt_sections:
@@ -321,10 +318,12 @@ def _on_build_finished(app, exception):
     full: List[str] = [f"# {app.config.llms_txt_title}: full text", "",
                        f"> {app.config.llms_txt_summary}", ""]
     for docname in app.config.llms_full_docs:
-        if docname not in pages:
+        if docname not in app.env.found_docs:
             logger.info("llms-full.txt: %s is not in this project; left out", docname)
             continue
-        full += [f"<!-- {base}{docname}.md -->", "", pages[docname].rstrip(), ""]
+        # read here, not collected on doctree-resolved: an incremental build resolves only the pages it rewrote
+        text = Writer(app.builder, docname).render(app.env.get_and_resolve_doctree(docname, app.builder))
+        full += [f"<!-- {base}{docname}.md -->", "", text.rstrip(), ""]
     _write(os.path.join(app.outdir, "llms-full.txt"), "\n".join(full).rstrip() + "\n")
 
 
