@@ -35,14 +35,12 @@ const HOST_UNKNOWN_SENTENCE = (host) => `Agents cannot connect to this AnnZarro 
 
 /** One short line of text that is not ours: control characters out, runs of space folded, cut to `max`. */
 export function oneLine(text, max = 100) {
-    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
     const clean = String(text ?? '').replace(/[\p{C}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim();       // every control, format (bidi, zero-width, tag, soft hyphen) and unassigned character, as the server's label does
     return clean.length > max ? `${clean.slice(0, max - 1)}\u2026` : clean;
 }
 
 /** Text that is not ours, kept as lines (a reason, a description): control and direction characters out, at most `max` characters. */
 export function cleanBlock(text, max = 300) {
-    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
     const clean = String(text ?? '').replace(/(?!\n)[\p{C}\u2028\u2029]/gu, ' ').trim();
     return clean.length > max ? `${clean.slice(0, max - 1)}\u2026` : clean;
 }

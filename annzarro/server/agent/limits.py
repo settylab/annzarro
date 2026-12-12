@@ -35,7 +35,7 @@ FILE = "limits.json"
 clock = time.time       # wall-clock time: the one clock every worker shares
 
 _lock = threading.Lock()
-_tries = {"calls": {}}
+_tries = {"calls": {}, "reads": {}}
 _unproven = collections.OrderedDict()      # key -> (window, count)
 
 
@@ -123,6 +123,15 @@ def take(config, key, cost=1) -> bool:
     if not _in_memory("calls", key, cost, PER_MINUTE, now):
         return False
     return _spend(config, "calls", key, cost, PER_MINUTE, now)
+
+
+def take_read(config, key, limit) -> bool:
+    """One figure read of grant ``key``, of ``limit`` a minute for the whole server, counted apart from the tool calls
+    (DECISIONS 2026-12-12, "Figure reads are metered on their own"). Raises Unavailable."""
+    now = clock()
+    if not _in_memory("reads", key, 1, limit, now):
+        return False
+    return _spend(config, "reads", key, 1, limit, now)
 
 
 def wait_room(config) -> int:

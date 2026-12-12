@@ -107,7 +107,7 @@ READS_PER_MINUTE = 40       # per grant, counted apart from the 6 tool calls (ch
 
 def _spend_read(ctx):
     try:
-        allowed = limits.take_address(ctx.config, f"read:{ctx.grant['id']}", READS_PER_MINUTE)
+        allowed = limits.take_read(ctx.config, ctx.grant["id"], READS_PER_MINUTE)
     except limits.Unavailable:
         allowed = False
     if not allowed:
