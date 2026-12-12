@@ -510,7 +510,10 @@ def test_a_second_tab_locks_when_the_first_locks(on_server, browser):
     ctx = _context(browser, mock)
     ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(mock.token)});")
     first = ctx.new_page()
-    first.clock.install()                    # the first tab's poll timer never fires: only the storage event can lock it
+    # the first tab's timers of a second or more never fire (Playwright's clock.install() alone lets fake time follow real time): only the storage event can lock it
+    first.add_init_script("""(() => { const st = window.setTimeout, si = window.setInterval;
+        window.setTimeout = (fn, ms, ...a) => (ms >= 1000 ? 0 : st(fn, ms, ...a));
+        window.setInterval = (fn, ms, ...a) => (ms >= 1000 ? 0 : si(fn, ms, ...a)); })();""")
     first.goto(root)
     _ready(first)
     second = ctx.new_page()
@@ -540,6 +543,22 @@ def test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all(on_se
     texts = page.eval_on_selector_all(".agents-activity-list li", "l => l.map(x => x.textContent)")
     assert any("record 8" in t for t in texts), "a8 left the tail but was seen: it stays"
     assert len(texts) == 5
+    ctx.close()
+
+
+def test_a_tail_that_shares_nothing_with_what_was_seen_fetches_what_lies_between(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    rec = lambda n: {"id": f"b{n:02d}", "at": "2026-12-11T10:00:00Z", "agent": "Claude Code", "grant": "g1", "text": f"record {n}"}
+    mock.activity = [rec(5), rec(4)]
+    mock.older_activity = [rec(15), rec(14), rec(12), rec(11)]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    mock.activity = [rec(20), rec(19)]         # nothing in common with b05, b04: records in between were missed
+    mock.bump()
+    page.wait_for_function("() => document.querySelector('.agents-activity-list').textContent.includes('record 15')", timeout=30000)
+    assert "before=b19" in [r["url"] for r in mock.requests if r["path"].startswith("activity")][-1]
     ctx.close()
 
 
@@ -737,7 +756,7 @@ def test_a_pairing_agent_appears_without_the_user_doing_anything(on_server, brow
 def _render(rid="r1", status="waiting_for_user", **over):
     base = {"id": rid, "grant": "g1", "agent": "Claude Code", "dataset": "fixture_small.zarr", "status": status, "why": "To check the composition view.",
             "panels": [{"id": "p1", "type": "cell-plot", "title": "UMAP by cell type"}, {"id": "p2", "type": "cell-count", "title": "Cells per sample"}],
-            "done": 0, "total": 2, "current": None}
+            "done": 0, "total": 2, "current": None}                  # a running render has `current` = {"panel", "title", "index"}
     base.update(over)
     return base
 
@@ -879,13 +898,14 @@ def test_the_ring_and_the_drawing_status_with_cancel(on_server, browser):
     root, _ = on_server
     mock = AgentMock()
     mock.grants = [grant("g1", last_used="2026-12-11T14:00:00Z")]
-    mock.renders = [_render(status="drawing", done=1, current={"title": "Cells per sample", "index": 2})]
+    mock.renders = [_render(status="drawing", done=1, current={"panel": "p2", "title": "Cells per sample", "index": 2})]
     ctx, page = _open(browser, root, mock)
     _wait_state(page, "drawing")
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: drawing 2 of 2 plots for Claude Code"
     assert page.get_attribute("#btn-agents", "data-ring") == "50"
     _panel(page)
     assert "Drawing for Claude Code" in page.inner_text(".agents-drawing") and "(2 of 2)" in page.inner_text(".agents-drawing")
+    assert "Cell Count Plot “Cells per sample”" in page.inner_text(".agents-drawing"), "the kind comes from the render's panel list: the server's `current` has no type"
     page.click(".agents-drawing button:has-text('Cancel')")
     page.wait_for_function("() => !document.querySelector('.agents-drawing button')")
     assert len(mock.count("POST", "renders/r1/cancel")) == 1

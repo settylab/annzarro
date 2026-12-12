@@ -21,7 +21,7 @@ function consentCard(render, ctx) {
     const card = h('div', { class: 'agents-card', data: { render: render.id, status: render.status } },
         h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of ${oneLine(render.dataset, 80)} and receive the images.`),
         h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs.' }),
-        agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map(panelWords), label: `Why, and the plots, as ${oneLine(render.agent, 40)} wrote them` }),
+        agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map(panelWords), label: render.why ? `Why, and the plots, as ${oneLine(render.agent, 40)} wrote them` : `The plots, as ${oneLine(render.agent, 40)} wrote them` }),
         alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },
             button('Draw', () => ctx.draw(render, alwaysOffered && always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),
@@ -44,7 +44,7 @@ export function drawingSection(state, ctx) {
     if (hook) { hook(mount, { renders: drawing, api: ctx.api }); return [mount]; }
     for (const r of drawing) {
         const total = Math.max(1, Number(r.total) || 1);
-        const where = r.current ? ` ${panelWords({ type: r.current.type, title: r.current.title })} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
+        const where = r.current ? ` ${panelWords({ type: r.current.type || ((r.panels || []).find((x) => x.id === r.current.panel) || {}).type, title: r.current.title })} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
         mount.append(h('div', { class: 'd-flex align-items-center gap-2' },
             h('span', { class: 'flex-grow-1 small' }, r.status === 'waiting_idle' ? 'Waiting until you pause' : `Drawing for ${oneLine(r.agent, 40)}…${where}`),
             button('Cancel', () => ctx.cancel(r), { focusKey: `cancel-${r.id}` })));

@@ -72,14 +72,17 @@ export function mountAgentsPanel(host, api, username, rows, ctx) {
         if (revoking) return;                    // a double click posts once (the second would be a 409)
         revoking = true;
         try {
-            await api.agents.revoke(row.id);
-            say(`Revoked ${oneLine(row.name, 60)} of ${who}.`);
-        } catch (e) {
-            say(`Revoke: ${(e && e.message) || 'failed'}`, 'danger');
+            try {
+                await api.agents.revoke(row.id);
+                say(`Revoked ${oneLine(row.name, 60)} of ${who}.`);
+            } catch (e) {
+                say(`Revoke: ${(e && e.message) || 'failed'}`, 'danger');
+            }
+            asking = null;
+            await ctx.onChange();
+        } finally {
+            revoking = false;
         }
-        asking = null;
-        await ctx.onChange();
-        revoking = false;
     }
 
     function draw() {
