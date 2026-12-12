@@ -1,8 +1,8 @@
 """``panel-sets check --render`` on a real server and browser (Python and CLI): tiers 0 to 2 first, then the render; the records and
 derived findings join the result; a tile that did not end ready, and a question nobody answered, are exit status 1.
 
-The fixture set is the one of test_render_check.py, cut down: a plot that is ready, a plot whose filter no cell passes (ready, with
-the finding ``empty_plot``) and a Cell-Gene Plot over a layer the dataset lacks (ends in ``error``). Needs a browser; skipped without
+The fixture set is the one of test_render_check.py, cut down: a plot that is ready, a plot whose filter leaves 10 of 200 cells (ready, with
+the finding ``mostly_hidden``) and a Cell-Gene Plot over a layer the dataset lacks (ends in ``error``). Needs a browser; skipped without
 one unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import json
@@ -25,8 +25,8 @@ FIXTURE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
 def one_set(*ids, drop_layer=True):
     cfg = {
         "cell-plot-ready": plot("cell-plot-ready", color=CAT),
-        "cell-plot-empty": plot("cell-plot-empty", color=CAT, tableFilter="cell-table-none", removeNonTableEntries=True),
-        "cell-table-none": table("cell-table-none", "zzzz-no-such"),
+        "cell-plot-few": plot("cell-plot-few", color=CAT, tableFilter="cell-table-few", removeNonTableEntries=True),
+        "cell-table-few": table("cell-table-few", "cell_019"),
         "cell-gene-nolayer": cell_gene("cell-gene-nolayer", "nolayer"),
         "gene-signature-S1": SIGNATURE,
     }
@@ -47,7 +47,7 @@ def store(tmp_path_factory):
 @pytest.fixture(scope="module")
 def ready_run(store, tmp_path_factory):
     out = tmp_path_factory.mktemp("ok")
-    return check_panel_set(store, one_set("cell-plot-ready", "cell-plot-empty", "cell-table-none"), render=str(out), window="1400x900", timeout=180), out
+    return check_panel_set(store, one_set("cell-plot-ready", "cell-plot-few", "cell-table-few"), render=str(out), window="1400x900", timeout=180), out
 
 
 @pytest.fixture(scope="module")
@@ -59,9 +59,9 @@ def failed_run(store, tmp_path_factory):
 def test_a_set_whose_tiles_all_end_ready_is_exit_0_and_the_findings_are_warnings(ready_run):
     result, out = ready_run
     assert result.tiers == [0, 1, 2, 3] and {p["panel"]: p["state"] for p in result.panels} == {
-        "cell-plot-ready": "ready", "cell-plot-empty": "ready", "cell-table-none": "ready"}
+        "cell-plot-ready": "ready", "cell-plot-few": "ready", "cell-table-few": "ready"}
     assert not result.count("error") and result.exit_code() == 0
-    assert [(f["panel"], f["level"]) for f in result.findings if f["code"] == "empty_plot"] == [("cell-plot-empty", "warning")]
+    assert [(f["panel"], f["level"]) for f in result.findings if f["code"] == "mostly_hidden"] == [("cell-plot-few", "warning")]
     assert result.exit_code(strict=True) == 1
     assert result.render["window"] == [1400, 900] and (out / "layout.png").is_file()
     assert sorted(p.name for p in out.iterdir()) == sorted(["layout.png"] + [f"{p['panel']}.png" for p in result.panels])
@@ -83,7 +83,7 @@ def test_a_tile_that_ends_in_error_is_exit_1_with_the_record_and_its_image(faile
     assert result.exit_code() == 1 and (out / "cell-gene-nolayer.png").is_file()
 
 
-def test_a_question_is_reported_without_yes_and_yes_answers_only_that(store, tmp_path):
+def test_a_question_is_reported_and_yes_does_not_answer_a_computation_that_waits_for_a_go_ahead(store, tmp_path):
     config = tmp_path / "site.yaml"
     config.write_text("limits:\n  live_update_s: 0\n  ask_first_s: 0\n")
     document = one_set("cell-plot-ready", "cell-gene-nolayer", "gene-signature-S1")
@@ -93,7 +93,8 @@ def test_a_question_is_reported_without_yes_and_yes_answers_only_that(store, tmp
     assert states["cell-gene-nolayer"] == "question" and asked.exit_code() == 1
     assert {"asks_first"} <= {f["code"] for f in asked.findings if f["panel"] == "cell-gene-nolayer"}
     answered = check_panel_set(store, document, render=str(tmp_path / "b"), timeout=180, config=str(config), yes=True)
-    assert {p["panel"]: p["state"] for p in answered.panels}["cell-gene-nolayer"] == "ready" and answered.exit_code() == 0
+    # --yes presses "Load all N cells?" and nothing else: a computation that waits for a go-ahead is still a question
+    assert {p["panel"]: p["state"] for p in answered.panels}["cell-gene-nolayer"] == "question" and answered.exit_code() == 1
 
 
 def test_the_cli_runs_the_render_and_json_carries_findings_and_records(store, tmp_path, capsys):
@@ -103,9 +104,9 @@ def test_the_cli_runs_the_render_and_json_carries_findings_and_records(store, tm
     rc = main(["panel-sets", "check", store, str(document), "--render", str(out), "--window", "1300x800", "--timeout", "180", "--json"])
     data = json.loads(capsys.readouterr().out)
     assert rc == 1 and data["ok"] is False and data["tiers"] == [0, 1, 2, 3] and data["render"]["window"] == [1300, 800]
-    assert {p["panel"]: p["state"] for p in data["panels"]} == {"cell-plot-ready": "ready", "cell-gene-nolayer": "error"}
+    assert {p["panel"]: p["state"] for p in data["panels"]} == {"cell-plot-ready": "ready", "cell-gene-nolayer": "error", "gene-signature-S1": "ready"}
     assert [f["code"] for f in data["findings"] if f["level"] == "error"] == ["panel_not_ready"]
     assert (out / "layout.png").is_file()
-    document.write_text(json.dumps(one_set("cell-plot-ready", "cell-plot-empty", "cell-table-none")))
+    document.write_text(json.dumps(one_set("cell-plot-ready", "cell-plot-few", "cell-table-few")))
     assert main(["panel-sets", "check", store, str(document), "--render", str(out), "--timeout", "180"]) == 0
-    assert "empty_plot" in capsys.readouterr().out
+    assert "mostly_hidden" in capsys.readouterr().out
