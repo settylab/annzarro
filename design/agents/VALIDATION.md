@@ -17,3 +17,5 @@ this file collects the items that need the operator's confirmation as they arise
   view is kept in `<state_dir>/run/view-<hash>.json` (0600) for at most 30 minutes, so that every server worker answers
   `get_view` the same. The server operator can see that view (amendment 1's residual risk, restated).
 - **Agents never receive the filter intent's dormant parts**, only the applied subset and a count (design-0100-filter-intent).
+- **Allow covers one dataset per grant in M2** (design agent, M2-CONTRACT 3b): an agent allowed on one dataset must
+  be allowed again for another; widening the dialog is an M3 decision.
