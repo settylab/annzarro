@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from flask import current_app, g, jsonify, request, send_file
 
+from annzarro.server import atomic_store
 from . import activity, grants, guard, render_linkage, renders, state as state_module, store
 from annzarro.server.policy import agents as settings
 
@@ -55,6 +56,16 @@ def _paused_of(config, user):
 def _fresh_paused(gid):
     """The pause as the grants say now (read again for each call): the check made inside the locked write, after a long body has been read."""
     return _paused_of(_config(), _user())(gid)
+
+
+def stop_drawings(config, user):
+    """End the user's claimed drawings of every grant that is now stopped. Called by the routes that stop an agent (Pause, Pause all, Revoke), after
+    their own write: the stop is then in the render store before the answer, so the page does not start the next plot's upload. A lock that is
+    not given in time is not an error here: the grants write has committed, and the next heartbeat or poll sweeps."""
+    try:
+        renders.stop_paused(config, user, _paused_of(config, user))
+    except atomic_store.LockTimeout:
+        pass
 
 
 def _stop_paused():
@@ -160,8 +171,11 @@ def done(rid):
         req = renders.done(_config(), _user(), rid, request.headers.get(CLAIM_HEADER), paused_of=_fresh_paused)
         sizes = {p: {f: i["bytes"] for f, i in (r.get("images") or {}).items()} for p, r in req["results"].items()}
         good = sum(1 for r in req["results"].values() if r["ok"])
-        _event(req, 'AnnZarro drew {n} plots of {dataset} for "{agent}" (images sent).', "agent.render_done", bytes=req["bytes"], sizes=sizes,
-               drawn=good, status=req["status"])
+        if req["status"] == "cancelled":      # a Pause before the end: nothing was finished, so nothing is said to be drawn
+            _event(req, 'Drawing for "{agent}" stopped: you paused it.', "agent.render_stopped", status=req["status"])
+        else:
+            _event(req, 'AnnZarro drew {n} plots of {dataset} for "{agent}" (images sent).', "agent.render_done", bytes=req["bytes"], sizes=sizes,
+                   drawn=good, status=req["status"])
         return jsonify({"request": _shown(req)})
     return _answer(run)
 

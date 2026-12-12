@@ -829,10 +829,13 @@ def test_a_pause_that_comes_just_before_done_ends_the_request_as_cancelled_not_a
     gid = env.record(rid)["grant"]
     env.put(rid, token, "cell-plot-a", env.ok(png()))
     real = render_routes._stop_paused
-    monkeypatch.setattr(render_routes, "_stop_paused", lambda: (env.page.post(f"grants/{gid}/pause"), None)[1])      # the sweep at the start saw no pause yet
+    monkeypatch.setattr(render_routes, "_stop_paused", lambda: (store.update(env.app.config, lambda d: d["grants"][gid].update(paused=True)), None)[1])      # the sweep at the start saw no pause yet; it lands after it
     reply = env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
     monkeypatch.setattr(render_routes, "_stop_paused", real)
     assert env.record(rid)["status"] == "cancelled" and reply.get_json()["request"]["status"] == "cancelled"
+    said = [r for r in env.page.get("activity").get_json()["records"] if r.get("grant") == gid]
+    assert not [r for r in said if "drew" in r["text"]], "a Pause at done is not recorded as plots drawn and sent"
+    assert any(r["text"].endswith("stopped: you paused it.") for r in said)
 
 
 def _upload_is_refused_and_the_claim_ends(env, rid, token):
@@ -869,3 +872,32 @@ def test_a_heartbeat_with_a_number_that_is_not_one_does_not_fail(env):
     for index in ("two", None, [1], 1e30, True):
         beat = env.page.post(f"renders/{rid}/heartbeat", {"phase": "drawing", "current": {"panel": "cell-plot-a", "index": index}}, headers={CLAIM: token})
         assert beat.status_code == 200 and beat.get_json()["request"]["current"]["index"] == 0, index
+
+
+@pytest.mark.parametrize("how", ["pause", "pause-all", "revoke", "revoke-all"])
+def test_a_decision_that_stops_an_agent_ends_its_claimed_drawing_before_it_answers(env, how):
+    rid, token = claimed(env)
+    gid = env.record(rid)["grant"]
+    path = {"pause": f"grants/{gid}/pause", "pause-all": "pause-all", "revoke": f"grants/{gid}/revoke", "revoke-all": "revoke-all"}[how]
+    assert env.page.post(path, {"paused": True} if how == "pause-all" else {}).status_code == 200
+    got = env.record(rid)
+    assert got["status"] == "cancelled", "no heartbeat and no poll came between: the stop is already in the render store"
+    assert env.cancel_count(gid) == 0, "it is not a Cancel by the user"
+
+
+def test_a_resume_all_does_not_touch_a_claimed_drawing(env):
+    rid, token = claimed(env)
+    assert env.page.post("pause-all", {"paused": False}).status_code == 200
+    assert env.record(rid)["status"] == "claimed"
+
+
+def test_a_render_store_that_is_locked_does_not_fail_a_pause(env, monkeypatch):
+    from annzarro.server import atomic_store
+    rid, token = claimed(env)
+    gid = env.record(rid)["grant"]
+
+    def locked(*a, **k):
+        raise atomic_store.LockTimeout("busy")
+    monkeypatch.setattr(renders, "stop_paused", locked)
+    assert env.page.post(f"grants/{gid}/pause").status_code == 200, "the grants write committed: the heartbeat sweep finishes the job"
+    assert store.read(env.app.config)["grants"][gid]["paused"] is True

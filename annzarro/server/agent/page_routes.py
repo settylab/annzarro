@@ -111,14 +111,23 @@ def deny(gid):
     return _decide("deny", lambda data: grants.deny(data, _user(), gid, grants.clock()), 'You denied "{name}".')
 
 
+def _stop_drawings():
+    """After a decision that stops an agent: its claimed drawings end now (render_routes.stop_drawings)."""
+    from . import render_routes
+    render_routes.stop_drawings(_config(), _user())
+
+
 def revoke(gid):
     reply = _decide("revoke", lambda data: grants.revoke(data, _user(), gid), 'You revoked "{name}".')
     views.drop(_user())
+    _stop_drawings()
     return reply
 
 
 def pause(gid):
-    return _decide("pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".')
+    reply = _decide("pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".')
+    _stop_drawings()
+    return reply
 
 
 def resume(gid):
@@ -145,6 +154,8 @@ def pause_all():
     if not isinstance(paused, bool):
         return guard.refuse("bad_paused", 400)
     store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
+    if paused:
+        _stop_drawings()
     activity.record(_config(), user=_user(), text="You paused all agents." if paused else "You resumed all agents.",
                     action="agent.pause_all" if paused else "agent.resume_all", address=request.remote_addr)
     return jsonify({"paused": paused})
@@ -161,6 +172,7 @@ def revoke_all():
         return ended
     ended = store.update(_config(), run)
     views.drop(_user())
+    _stop_drawings()
     activity.record(_config(), user=_user(), text=f"You revoked all agents ({len(ended)}).", action="agent.revoke_all",
                     address=request.remote_addr, detail={"grants": ended})
     return jsonify({"revoked": len(ended)})
