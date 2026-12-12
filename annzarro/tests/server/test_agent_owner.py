@@ -429,3 +429,86 @@ def test_a_process_that_merely_imported_gunicorn_is_not_a_gunicorn_server(tmp_pa
     assert run_of(second)["secret"] != secret
     monkeypatch.setattr(sys, "argv", ["/venv/bin/gunicorn", "app:app"])
     assert owner.under_gunicorn() is True
+
+
+# ---- M2-CONTRACT 3b: Lock and the owner's records ------------------------------------------------------------------------------
+
+def _tokens_on_disk(app):
+    return (tmp_run(app) / "owner-tokens.json").read_text()
+
+
+def tmp_run(app):
+    return owner.run_dir(app.config)
+
+
+def test_after_lock_the_same_token_gets_locked_on_every_page_route_and_a_second_token_still_works(tmp_path):
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    other = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    reply = client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
+    assert (reply.status_code, reply.get_json()) == (200, {"locked": True})
+    pages = [r for r in agent_rules(app) if guard_kind(app, r) == "page"]
+    assert len(pages) >= 2
+    for r in pages:
+        for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
+            dead = getattr(client, method.lower())(concrete(r), headers={owner.HEADER: token})
+            assert (dead.status_code, dead.get_json()) == (403, {"error": "locked"}), (r.rule, method)
+    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 200
+    # a second worker reads the same file: the dead token's hash is not in it, the live one's is
+    disk = _tokens_on_disk(app)
+    assert owner._digest(token) not in disk and owner._digest(other) in disk
+    assert token not in disk and other not in disk, "only hashes are stored"
+
+
+def test_lock_without_a_token_with_a_wrong_one_a_cookie_a_bearer_and_over_plain_http_beyond_loopback(tmp_path):
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    good = agent_helpers.owner_headers(app)
+    assert client.delete("/api/v1/agent/owner").status_code == 403
+    assert client.delete("/api/v1/agent/owner", headers={owner.HEADER: "azown_" + "x" * 43}).get_json() == {"error": "locked"}
+    cookie = app.test_client()
+    cookie.set_cookie("X-AnnZarro-Owner", good[owner.HEADER])
+    assert cookie.delete("/api/v1/agent/owner").get_json() == {"error": "locked"}
+    assert client.delete("/api/v1/agent/owner", headers={**good, "Authorization": "Bearer azagt_" + "A" * 43}).get_json() == {"error": "bearer_not_accepted"}
+    remote = client.delete("/api/v1/agent/owner", headers=good, environ_base={"REMOTE_ADDR": "203.0.113.7"})
+    assert (remote.status_code, remote.get_json()) == (403, {"error": "insecure_transport"})
+    assert client.get("/api/v1/agent/_probe_page", headers=good).status_code == 200, "none of those ended the token"
+
+
+def test_lock_is_absent_with_login_on_and_with_agents_off(tmp_path):
+    on = make_agent_app(tmp_path / "a", auth=True)
+    assert not [r for r in on.url_map.iter_rules() if r.rule == "/api/v1/agent/owner"]
+    off = make_agent_app(tmp_path / "b", auth=False, agent={"connections": False})
+    assert not [r for r in off.url_map.iter_rules() if r.rule == "/api/v1/agent/owner"]
+
+
+def test_unlock_and_lock_each_write_an_activity_and_an_audit_record_and_hold_no_key_or_token(tmp_path):
+    import json
+    from annzarro.server.admin import audit, state_dir
+    from annzarro.server.agent import activity
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    key = unlock_key(client, app)
+    token = client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).get_json()["token"]
+    client.post("/api/v1/agent/owner", json={"key": "0" * 32}, headers=PAGE_OK)          # a refused key is counted, not logged
+    client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
+    rows, _ = activity.of(app.config, "owner")
+    assert [r["text"] for r in rows] == ["You locked a page.", "You unlocked a page."]
+    lines = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"))]
+    mine = [l for l in lines if l["action"].startswith("agent.owner_")]
+    assert [l["action"] for l in mine] == ["agent.owner_unlock", "agent.owner_lock"] and all(l["addr"] for l in mine)
+    assert audit.verify(state_dir(app.config))["ok"]
+    blob = open(activity.path(app.config)).read() + open(os.path.join(state_dir(app.config), "audit.jsonl")).read()
+    assert key not in blob and token not in blob and owner._digest(token) not in blob
+
+
+def test_lock_drops_the_owners_uploaded_view(tmp_path):
+    from annzarro.server.agent import views
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    other = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    assert views.put(app.config, "owner", {"store": "a"}, None)
+    client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
+    assert views.get(app.config, "owner") is None, "another unlocked page sends its view again at its next poll"

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
-from . import guard, owner, app_state
+from . import activity, grants, guard, owner, views, app_state
 
 
 def _json_object():
@@ -39,12 +39,16 @@ def exchange():
         return reply
     if outcome != "ok":
         return guard.refuse("invalid_key", 403)
+    activity.record(current_app.config, user=grants.OWNER, text="You unlocked a page.", action="agent.owner_unlock",
+                    address=request.remote_addr)       # never the key or the token
     return jsonify({"token": value, "instance": app_state().instance})
 
 
 def lock():
     """Lock: the token this request carries ends at once (a copy of it is as dead as the page's)."""
     owner.revoke_token(current_app.config, request.headers.get(owner.HEADER))
+    views.drop(current_app.config, grants.OWNER)      # a page that is locked uploads no more
+    activity.record(current_app.config, user=grants.OWNER, text="You locked a page.", action="agent.owner_lock", address=request.remote_addr)
     return jsonify({"locked": True})
 
 

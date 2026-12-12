@@ -793,3 +793,53 @@ def test_agent_connections_is_a_read_only_row_of_the_settings_payload_with_its_v
     reply = admin.client.put("/api/v1/admin/policy", data=json.dumps({"agent.connections": not on}), headers=unsafe_headers(admin.client))
     assert reply.status_code == 409 and reply.get_json()["reason"] == "config_scope"
     assert app.config["agent"]["connections"] is on
+
+
+def test_activity_is_kept_per_user_not_as_one_budget_for_everyone(tmp_path, monkeypatch):
+    """3b: a busy user cannot push another user's records out."""
+    monkeypatch.setattr(activity, "KEEP", 20)
+    app = make_world(tmp_path, auth=True)
+    for n in range(3):
+        activity.record(app.config, user="user:bob", text=f"bob {n}", action="agent.test")
+    for n in range(35):
+        activity.record(app.config, user="user:alice", text=f"alice {n}", action="agent.test")
+    alice, _ = activity.of(app.config, "user:alice", limit=100)
+    bob, _ = activity.of(app.config, "user:bob", limit=100)
+    assert len(alice) == 20 and alice[0]["text"] == "alice 34" and alice[-1]["text"] == "alice 15", "the newest twenty"
+    assert [r["text"] for r in bob] == ["bob 2", "bob 1", "bob 0"], "bob keeps all his own"
+
+
+def test_activity_pages_of_fifty_and_the_cursor_is_null_at_the_end(world):
+    app, page = world
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    for n in range(120):
+        activity.record(app.config, user=user, text=f"event {n}", action="agent.test")
+    sizes, cursor, seen = [], None, []
+    while True:
+        reply = page.get("activity" + (f"?before={cursor}" if cursor else "")).get_json()
+        sizes.append(len(reply["records"]))
+        seen += [r["text"] for r in reply["records"]]
+        cursor = reply["before"]
+        if cursor is None:
+            break
+    assert sizes == [50, 50, 20] and seen == [f"event {n}" for n in range(119, -1, -1)]
+
+
+def test_pause_all_and_a_grants_own_pause_are_independent(world):
+    app, page = world
+    t1, g1 = allowed(page, name="one")
+    t2, g2 = allowed(page, name="two")
+    page.post(f"grants/{g1}/pause")
+    page.post("pause-all")
+    rows = {g["id"]: g for g in page.get("state").get_json()["grants"]}
+    assert rows[g1]["paused"] and rows[g2]["paused"]
+    page.post("pause-all", {"paused": False})
+    rows = {g["id"]: g for g in page.get("state").get_json()["grants"]}
+    assert rows[g1]["paused"] is True, "Resume all does not undo a pause the user gave one agent"
+    assert rows[g2]["paused"] is False
+    page.post(f"grants/{g2}/pause")
+    page.post(f"grants/{g2}/resume")
+    assert page.get("state").get_json()["paused"] is False
+    page.post("pause-all")
+    page.post(f"grants/{g2}/resume")
+    assert {g["id"]: g["paused"] for g in page.get("state").get_json()["grants"]}[g2] is True, "a grant's Resume does not lift Pause all"

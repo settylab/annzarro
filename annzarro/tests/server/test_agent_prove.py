@@ -194,3 +194,17 @@ def test_the_administrator_routes_exist_only_where_agents_are_on(tmp_path):
     off = make_agent_app(tmp_path / "b", auth=True, agent={"connections": False})
     assert [r.rule for r in on.url_map.iter_rules() if r.rule.startswith("/api/v1/admin/agents")]
     assert not [r for r in off.url_map.iter_rules() if r.rule.startswith("/api/v1/admin/agents")]
+
+
+def test_the_administrators_list_is_ordered_oldest_first_and_paused_means_the_grants_or_its_users_pause_all(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    alice, bob, root = Page(app, "alice"), Page(app, "bob"), Page(app, "root")
+    _, first = alice.pair(name="first")
+    _, second = bob.pair(name="second")
+    _, third = alice.pair(name="third")
+    bob.post("pause-all")
+    alice.post(f"grants/{third}/pause")
+    rows = root.client.get("/api/v1/admin/agents").get_json()["agents"]
+    assert [r["id"] for r in rows] == [first, second, third]
+    assert [r["paused"] for r in rows] == [False, True, True]
+    assert set(rows[0]) == {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "see_view", "scopes", "paused", "expires", "user"}
