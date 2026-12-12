@@ -270,6 +270,24 @@ export function dormantOf(where, { has, levels }) {
 }
 
 /**
+ * Whether the subset `applied` (what the server answered with: the spec in its canonical form) is what a document's `requested` spec asked for.
+ * The one comparison of the two: the spec is put through the same `canonicalSubset` (values sorted and de-duplicated, numbers as text on a text
+ * column, an empty `where` dropped) and compared on the keys the document wrote, so a spelling is not a difference; the server adds the keys the
+ * document left out (the seed, the part). A spec the page would refuse was not applied. A document that asks for nothing (no object) is
+ * satisfied by anything. Python mirrors it (`filter_intent.same_subset`), held to this by annzarro/tests/data/subset_match_vectors.json.
+ * @param {*} requested - the document's `subset`
+ * @param {?Object} applied - the canonical spec in effect (null: every cell)
+ * @returns {boolean}
+ */
+export function sameSubset(requested, applied) { // export-unused-ok: the one comparison; held by the shared vectors (Node), imported by the drawing lane
+    if (!requested || typeof requested !== 'object' || Array.isArray(requested)) return true;
+    if (!applied || typeof applied !== 'object') return false;
+    let canonical;
+    try { canonical = canonicalSubset(requested) || {}; } catch { return false; }
+    return Object.keys(requested).every((key) => JSON.stringify(canonical[key] ?? null) === JSON.stringify(applied[key] ?? null));
+}
+
+/**
  * The filter the user applied with the dormant parts they left in it: a dormant text condition joins the applied one on the same column and
  * operator (its values added), any other dormant condition is added whole. Pure; the result is not canonical (cleanIntent makes it so).
  * @param {Object[]|undefined} where - the filter applied

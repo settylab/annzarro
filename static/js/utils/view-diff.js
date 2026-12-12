@@ -9,7 +9,9 @@
  *     counts:  {new, changed, unchanged, closed, arrivesClosed},
  *     same:    boolean }                        nothing at all differs
  *
- * `before` and `after` are `{dataset?: string, view?: Object|null, panels?: Array}`: the view is a normalised view (the page's capture, a
+ * `before` and `after` are `{dataset?: string, view?: Object|null, panels?: Array}` (`before.dormant`: what the user's kept filter holds for other
+ * datasets, from `findDormant`; `after.origin`: `'view'` (a link, a set, a session) or `'proposal'` (an agent's), which decides what the card
+ * says of those kept parts): the view is a normalised view (the page's capture, a
  * link's, a saved set's); `panels` gives a panel list directly (`{id, type, title, config}`) where only the legacy `panelConfigs` of a
  * set is known. A panel is the same panel when its id is the same: a view opened from a link of one's own work keeps its tile ids, and an
  * unrelated view shares none, so all of its panels are New and all of the open ones Closed by this. That is true, and it is what Load does.
@@ -23,6 +25,9 @@
 import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
+import { describeCondition } from './subset.js';
+import { savedFormOf } from './saved-form.js';
+import { savedLayout } from './layout-tree.js';
 
 /** The words a panel's status is shown with. */
 export const STATUS_WORDS = Object.freeze({ new: 'New', changed: 'Changed', unchanged: 'Unchanged', closed: 'Closed by this' });
@@ -37,6 +42,31 @@ function canon(value) {
 }
 
 const same = (a, b) => canon(a) === canon(b);
+
+/** A value in the form a person means it: numbers as text ("0" is 0), an empty text or null as absent. */
+function loose(value) {
+    if (Array.isArray(value)) return value.map(loose);
+    if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, loose(v)]));
+    }
+    return typeof value === 'number' ? String(value) : value;
+}
+
+/**
+ * Whether the open panel's `live` value says what the incoming `wanted` one says: an object is compared on the keys `wanted` writes (a live panel
+ * keeps state of its own inside a setting, such as the `history` of a source; a link is silent about it and claims nothing), a list element by
+ * element, anything else as `loose` text. Only for comparing a live panel with an incoming one, never for what is written.
+ */
+function covers(live, wanted) {
+    if (wanted && typeof wanted === 'object' && !Array.isArray(wanted)) {
+        if (!live || typeof live !== 'object' || Array.isArray(live)) return !Object.keys(loose(wanted)).length;
+        return Object.keys(wanted).every(k => covers(live[k], wanted[k]));
+    }
+    if (Array.isArray(wanted)) return Array.isArray(live) && live.length === wanted.length && wanted.every((w, i) => covers(live[i], w));
+    return same(loose(live ?? null), loose(wanted ?? null));
+}
+
+const sameLoose = covers;
 
 /** The settings of a panel that count for a comparison: all but the marker of "closed". */
 function settingsOf(config) {
@@ -68,18 +98,39 @@ function focusText(value) {
     return named !== undefined && named !== null ? String(named) : 'a cell';
 }
 
+/** The conditions of a filter as words: the first three, then "and n more". */
+function conditionsText(where) {
+    const list = (Array.isArray(where) ? where : []).filter(c => c && typeof c === 'object');
+    if (!list.length) return '';
+    const shown = list.slice(0, 3).map(describeCondition).join('; ');
+    return list.length > 3 ? `${shown} and ${list.length - 3} more` : shown;
+}
+
 /** A short text for a subset: null shows every cell. */
 function subsetText(subset) {
     if (subset === null) return 'every cell';
     if (subset === undefined) return 'the default';
     if (typeof subset !== 'object') return String(subset);
     const parts = [Number.isFinite(subset.n) ? `${Number(subset.n).toLocaleString('en-US')} cells` : 'a subset of cells'];
-    if (subset.where) parts.push('filtered');
+    const where = conditionsText(subset.where);
+    if (where) parts.push(`filtered by ${where}`);
+    else if (subset.where) parts.push('filtered');
     if (subset.balance) parts.push('balanced');
     return parts.join(', ');
 }
 
+/** True when a subset sets a filter (a condition or a balance column). */
+const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array.isArray(subset.where) && subset.where.length > 0) || !!subset.balance);
+
 const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
+
+/** The arrangement of a view's layout: which panels sit in which splits, in order. Sizes and the strips are the window's and the user's, not the arrangement. */
+function layoutOf(view) {
+    const hierarchy = view && view.layout && view.layout.hierarchy;
+    // the tile selector is the page's own, not a panel; sizes follow the screen
+    const shape = (node) => (node && node.type === 'split' ? [node.direction, (node.children || []).map(shape).filter(x => x !== null)] : (node && node.id) || null);
+    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null) : null;
+}
 
 function viewChanges(before, after) {
     const out = [];
@@ -91,7 +142,19 @@ function viewChanges(before, after) {
         if (!same(was[key] ?? null, will[key] ?? null)) out.push({ key, label, old: focusText(was[key]), new: focusText(will[key]) });
     }
     if (after.view && 'subset' in after.view && !same(before.view ? before.view.subset : undefined, after.view.subset)) {
-        out.push({ key: 'subset', label: 'Cells shown', old: subsetText(before.view ? before.view.subset : undefined), new: subsetText(after.view.subset) });
+        const old = subsetText(before.view ? before.view.subset : undefined);
+        const now = subsetText(after.view.subset);
+        // the same words for two different filters (the same count of cells): say so on the new side (review r2 L7)
+        out.push({ key: 'subset', label: 'Cells shown', old, new: old === now ? `${now} (different cells)` : now });
+    }
+    const was2 = layoutOf(before.view);
+    const will2 = layoutOf(after.view);
+    if (was2 && will2 && !same(was2, will2)) out.push({ key: 'layout', label: 'Layout: arrangement changed', old: null, new: null });
+    // the user's kept filter holds parts for other datasets: an incoming filter replaces them (a view) or leaves them (a proposal)
+    const kept = Array.isArray(before.dormant) ? before.dormant.length : 0;
+    if (kept && after.view && setsFilter(after.view.subset)) {
+        out.push({ key: 'filter-kept', label: 'Kept for other datasets', old: `${kept} condition${kept === 1 ? '' : 's'}`,
+            new: after.origin === 'proposal' ? 'kept' : "replaced by this view's filter" });
     }
     return out;
 }
@@ -117,8 +180,18 @@ function changed(was, will, titles) {
     const a = settingsOf(was.config), b = settingsOf(will.config);
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }));
     if (rows.length) return [...out, ...rows];
-    // no row names a difference: the panel is Unchanged. A setting no summary shows is not claimed as a change: a live panel carries runtime
-    // state that a link or set does not, so comparing raw settings would call identical views Changed
+    // no summary row names a difference: compare what the incoming panel itself writes against the saved form of the open one (declared keys,
+    // no transient state, a default read as absent), so a setting the summaries reduce to a count or leave out is still said, by its schema
+    // name and without its value (design D1; review r2 M3). A key the incoming panel is silent about claims nothing.
+    const before = savedFormOf(was.type, a);
+    const after = savedFormOf(will.type, b);
+    if (before && after) {
+        const keys = Object.keys(after).filter(k => k in b && k in before && !sameLoose(before[k], after[k])).sort();
+        if (keys.length) {
+            const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
+            out.push({ label: `Other settings: ${named}`, old: null, new: null });
+        }
+    }
     return out;
 }
 

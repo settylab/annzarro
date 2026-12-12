@@ -39,7 +39,7 @@ def test_one_panel_type_carries_the_document_grammar_and_the_limits_it_needs():
     assert {"document", "limits", "dataRef", "commonKeys"} <= set(one)
     keys = one["panelTypes"]["cell-plot"]["keys"]
     assert keys["colorScale"]["kind"] == "enum" and "Viridis" in keys["colorScale"]["values"]
-    assert keys["tableFilter"] == {**keys["tableFilter"], "kind": "panelRef", "panelType": "cell-table"}
+    assert keys["tableFilter"] == {**keys["tableFilter"], "kind": "panelRef", "panelTypes": ["cell-table"]}   # review M3: the one encoding is a list
     # the Plot Options, from the registry: a dotted key, a kind, a default
     options = {o["key"]: o for o in one["panelTypes"]["cell-plot"]["look"]["options"]}
     assert options["fontSize"]["kind"] == "number" and options["fontSize"]["min"] == 8
@@ -117,3 +117,12 @@ def test_the_schema_file_ships_in_the_wheel():
     assert '"js/**/*.json"' in setup
     shipped = paths.frontend_dir("static").joinpath(*schema_module.SCHEMA_RELPATH)
     assert shipped.is_file() and shipped.parent.joinpath("panel-types.json").is_file()
+
+
+def test_markdown_names_every_type_a_panel_reference_takes():
+    """Review L1: a panel reference reads `id of a `gene-table` or `gene-signature` panel`, not one type or a list's repr."""
+    from annzarro.agent.schema import panel_schema_markdown
+    text = panel_schema_markdown("gene-plot")
+    assert "id of a `gene-table` or `gene-signature` panel" in text
+    assert "['" not in text and "None" not in text.split("tableFilter")[1].split("\n")[0]
+    assert "id of a `cell-table` panel" in panel_schema_markdown("cell-plot")

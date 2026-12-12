@@ -1,0 +1,30 @@
+/**
+ * "What will change" on the cards that open a view here (Open link…, Load): the view on screen against what would open, and what the user's kept
+ * filter holds for other datasets (design-0100-filter-intent, F3: a view with a filter of its own replaces it, and the card says so).
+ */
+import { DataManager } from '../data-manager.js';
+import { SessionManager } from '../session-manager.js';
+import { findDormant } from '../subset-levels.js';
+import { changesFor } from '../ui/change-card.js';
+
+/** The obs columns of the open dataset as the subset dialog lists them (`_index` is not a column of the filter). */
+async function columnsOfOpen() {
+    const structure = await DataManager.getDatasetStructure(DataManager.getCurrentDataset());
+    const info = (structure.obs && structure.obs.columns_info) || {};
+    return ((structure.obs && structure.obs.columns) || []).filter(name => name !== '_index')
+        .map(name => ({ name, nCategories: info[name] && typeof info[name].n_categories === 'number' ? info[name].n_categories : null }));
+}
+
+/**
+ * @param {string} datasetPath - the dataset the view opens
+ * @param {?Object} view - the view that would open
+ * @param {Array} [panels] - the panels of a set with no layout
+ * @param {?Object[]} keptWhere - the kept filter's conditions (the intent's `where`)
+ * @returns {DocumentFragment}
+ */
+export function changesOnScreen(datasetPath, view, panels, keptWhere) {
+    const open = DataManager.getCurrentDataset();
+    const dormant = Array.isArray(keptWhere) && keptWhere.length ? async () => findDormant(keptWhere, await columnsOfOpen()) : undefined;
+    return changesFor(open ? { dataset: open, view: SessionManager.captureView(), dormant } : null,
+        { dataset: datasetPath, view, origin: 'view', panels: view && view.layout ? undefined : panels });
+}

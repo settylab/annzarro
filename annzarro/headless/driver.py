@@ -304,6 +304,10 @@ class Driver:
         """``{id: record}`` of what each tile states (``annzarroHeadless.inspect``): every open tile, in layout order, when ``ids`` is None."""
         return self._eval(_js("inspect", list(ids) if ids else None), 60) or {}
 
+    def subset(self) -> Dict[str, Any]:
+        """``{applied, n, n_total}``: the subset spec the page applied (None: every cell) and the cell counts (``annzarroHeadless.subset``)."""
+        return self._eval(_js("subset"), 60) or {}
+
     def reveal(self, panel_id: Optional[str] = None) -> Optional[List[int]]:
         """Scroll a tile into the window; ``[x, y, width, height]`` of the part in view (None if none). Without an id: scroll back to the top."""
         return self._eval(_js("reveal", panel_id), 60)

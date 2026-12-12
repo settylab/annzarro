@@ -106,13 +106,24 @@ function changesBlock(diff) {
 }
 
 /**
- * "What will change" for opening `after` where `before` is open. Nothing is drawn when nothing is open (`before` null).
- * @param {?{dataset?: string, view?: Object, panels?: Array}} before - what is on screen
+ * "What will change" for opening `after` where `before` is open. Nothing is drawn when nothing is open (`before` null). `before.dormant` is
+ * what the user's kept filter holds for other datasets, as a list or as a function that gives it (a promise or a list): the card is drawn
+ * at once and drawn again, with the "Kept for other datasets" row, when the answer is in (review M1-fim1 M2).
+ * @param {?{dataset?: string, view?: Object, panels?: Array, dormant?: Array|Function}} before - what is on screen
  * @param {{dataset?: string, view?: ?Object, panels?: Array}} after - what would open
  * @returns {DocumentFragment}
  */
 export function changesFor(before, after) {
     const out = document.createDocumentFragment();
-    if (before) out.appendChild(changesBlock(diffViews(before, after)));
+    if (!before) return out;
+    const later = typeof before.dormant === 'function' ? before.dormant : null;
+    const draw = (dormant) => changesBlock(diffViews({ ...before, dormant }, after));
+    const block = draw(Array.isArray(before.dormant) ? before.dormant : undefined);
+    out.appendChild(block);
+    if (later) {
+        Promise.resolve().then(later).then((list) => {
+            if (Array.isArray(list) && list.length && block.parentNode) block.replaceWith(draw(list));
+        }).catch(() => { /* the row is an addition: without it the card still says what changes */ });
+    }
     return out;
 }
