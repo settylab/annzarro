@@ -332,14 +332,25 @@ def _cancel_render(module, ctx, args):
     return module.cancel_render(ctx.config, ctx.user, ctx.grant, _id_of(args))
 
 
+FINAL = ("done", "partial", "declined", "cancelled", "expired", "failed")
+BUSY_NEXT = "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
+
+
 def _wait_for_render(module, ctx, args):
+    """Waiting is a favour the server grants while it has room (3d). A request that is already over is answered before any mark is taken;
+    a wait with no room is answered at once with what ``get_render`` says (not an error); a second wait of one grant is the agent's mistake."""
     rid = _id_of(args)
+    answer = module.get_render(ctx.config, ctx.user, ctx.grant, rid)
+    if answer.get("status") in FINAL:
+        return answer
     try:
-        free = limits.begin_wait(ctx.config, ctx.grant["id"])      # one wait per grant for the whole server
+        taken = limits.begin_wait(ctx.config, ctx.grant["id"], ctx.user)
     except limits.Unavailable:
-        free = False
-    if not free:
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429) from None
+    if taken == "own":
         raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
+    if taken == "busy":
+        return {**answer, "next": BUSY_NEXT}
     try:
         return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid)
     finally:
@@ -364,7 +375,7 @@ def register_drawing():
              ("dataset",))
     register("get_render", _drawing(_get_render), "The state of a drawing request and, when done, its figures as references.",
              {"id": {"type": "string"}}, ("id",))
-    register("wait_for_render", _drawing(_wait_for_render), "Wait up to 25 seconds for a drawing request to change or end.",
+    register("wait_for_render", _drawing(_wait_for_render), "Wait up to 25 seconds for a drawing request to change or end. Answers at once when AnnZarro is busy; then call get_render after the pause it names.",
              {"id": {"type": "string"}}, ("id",))
     register("cancel_render", _drawing(_cancel_render), "Cancel a drawing request of this agent.", {"id": {"type": "string"}}, ("id",))
     return True

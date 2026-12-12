@@ -23,6 +23,8 @@ from annzarro.server import atomic_store
 PER_MINUTE = 6          # calls per agent and minute (amendment 1, limits)
 STATS_COST = 3          # ``describe_dataset`` with ``stats`` reads columns: it spends this many calls
 WINDOW_S = 60
+WAITS_PER_USER = 2
+DEFAULT_WAIT_ROOM = 4
 WAIT_MARK_S = 30        # the 25 of a wait and a margin: frees a mark whose worker died
 MAX_ADDRESSES = 2000
 FILE = "limits.json"
@@ -108,8 +110,30 @@ def take_address(config, key, limit) -> bool:
     return _spend(config, "address", key, 1, limit, now)
 
 
-def begin_wait(config, grant) -> bool:
-    """Mark ``grant`` as waiting for a drawing; False when a live mark exists (a wait in any worker). The mark frees itself after 30 seconds."""
+def wait_room(config) -> int:
+    """How many waits the whole server gives at one time: a quarter of its request threads, and at least one (3d). Where the server cannot
+    know its threads it is 4."""
+    try:
+        workers, threads = int(config.get("workers") or 0), int(config.get("threads") or 0)
+    except (TypeError, ValueError):
+        return DEFAULT_WAIT_ROOM
+    return max(1, workers * threads // 4) if workers > 0 and threads > 0 else DEFAULT_WAIT_ROOM
+
+
+def _live_marks(marks, now):
+    """``{grant: user}`` of the marks still alive. A mark is ``{"until", "user"}``; a stamp from beyond a window ahead is not alive."""
+    live = {}
+    for grant, mark in marks.items():
+        until = mark.get("until") if isinstance(mark, dict) else None
+        if isinstance(until, (int, float)) and now < until <= now + WAIT_MARK_S + WINDOW_S:
+            live[grant] = mark.get("user")
+    return live
+
+
+def begin_wait(config, grant, user) -> str:
+    """Take the mark of a wait, in one locked step that counts the live marks in all and of this user (3d): ``"given"`` (the caller may
+    wait, and ends it with :func:`end_wait`), ``"own"`` (this grant already waits: the agent's own mistake), or ``"busy"`` (no room: the
+    caller answers at once). A mark frees itself after 30 seconds. Raises Unavailable."""
     path, now = _path(config), clock()
     try:
         with atomic_store.locked(path):
@@ -119,16 +143,15 @@ def begin_wait(config, grant) -> bool:
                 data = {}
             data = data if isinstance(data, dict) else {}
             marks = data.get("waiting") if isinstance(data.get("waiting"), dict) else {}
-            data["waiting"] = marks
-            until = marks.get(grant)
-            if isinstance(until, (int, float)) and now < until <= now + WAIT_MARK_S + WINDOW_S:
-                return False
-            marks[grant] = now + WAIT_MARK_S
-            for stale in [k for k, v in marks.items() if not isinstance(v, (int, float)) or v <= now]:
-                del marks[stale]
-            marks[grant] = now + WAIT_MARK_S
+            live = _live_marks(marks, now)
+            if grant in live:
+                return "own"
+            if len(live) >= wait_room(config) or sum(1 for u in live.values() if u == user) >= WAITS_PER_USER:
+                return "busy"
+            data["waiting"] = {g: marks[g] for g in live}
+            data["waiting"][grant] = {"until": now + WAIT_MARK_S, "user": user}
             atomic_store.write_json(path, data, durable=False)
-            return True
+            return "given"
     except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
         raise Unavailable() from None
 

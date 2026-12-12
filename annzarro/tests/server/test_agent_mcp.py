@@ -661,14 +661,67 @@ def test_a_check_image_travels_with_the_answer_as_image_content_and_not_in_its_t
     assert "_inline" not in result["content"][0]["text"] and "_inline" not in result["structuredContent"]
 
 
-def test_only_one_wait_at_a_time_per_grant(world, drawing):
+def _queued(drawing):
+    drawing.get_render = lambda config, user, grant, rid: {"id": rid, "status": "queued", "done": 0}
+
+
+def test_a_second_wait_of_one_grant_is_still_429(world, drawing):
     app, page, client = world
+    _queued(drawing)
     token, gid = allowed(page)
-    assert limits.begin_wait(app.config, gid) is True          # a wait of another worker holds the mark
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    assert limits.begin_wait(app.config, gid, user) == "given"          # a wait of this grant in another worker holds the mark
     assert call(client, token, "wait_for_render", {"id": "r1"}).status_code == 429
     limits.end_wait(app.config, gid)
     assert call(client, token, "wait_for_render", {"id": "r1"})[1] is False
-    assert limits.begin_wait(app.config, gid) is True, "released after a wait"
+    assert limits.begin_wait(app.config, gid, user) == "given", "released after a wait"
+
+
+def test_a_wait_with_no_room_answers_at_once_with_the_status_and_next_and_takes_no_mark(world, drawing):
+    import time
+    app, page, client = world
+    _queued(drawing)
+    app.config["workers"], app.config["threads"] = 1, 1
+    token, gid = allowed(page)
+    assert limits.begin_wait(app.config, "someone-else", "other-user") == "given"        # the one room is taken
+    started = time.monotonic()
+    payload, is_error = call(client, token, "wait_for_render", {"id": "r1"})
+    assert time.monotonic() - started < 1 and not is_error
+    assert payload == {"id": "r1", "status": "queued", "done": 0, "next": "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."}
+    assert gid not in json.loads((owner_run(app) / limits.FILE).read_text())["waiting"]
+
+
+def test_the_unwaited_answer_spends_the_tool_limit(world, drawing):
+    app, page, client = world
+    _queued(drawing)
+    app.config["workers"], app.config["threads"] = 1, 1
+    token, gid = allowed(page)
+    limits.begin_wait(app.config, "someone-else", "other-user")
+    for _ in range(limits.PER_MINUTE):
+        assert call(client, token, "wait_for_render", {"id": "r1"})[0]["next"]
+    assert call(client, token, "wait_for_render", {"id": "r1"}).status_code == 429, "an agent that ignores `next` is refused at the seventh"
+
+
+def test_a_finished_request_is_answered_before_any_mark_is_taken(world, drawing):
+    app, page, client = world
+    app.config["workers"], app.config["threads"] = 1, 1
+    token, gid = allowed(page)
+    limits.begin_wait(app.config, "someone-else", "other-user")
+    payload, is_error = call(client, token, "wait_for_render", {"id": "r1"})          # the stub's request is "done"
+    assert not is_error and payload["status"] == "done" and "next" not in payload
+    assert gid not in json.loads((owner_run(app) / limits.FILE).read_text())["waiting"]
+
+
+def test_the_wait_tool_describes_the_busy_answer(world, drawing):
+    app, page, client = world
+    listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
+    assert listed["wait_for_render"]["description"] == ("Wait up to 25 seconds for a drawing request to change or end. "
+                                                        "Answers at once when AnnZarro is busy; then call get_render after the pause it names.")
+
+
+def owner_run(app):
+    from annzarro.server.agent import owner
+    return owner.run_dir(app.config)
 
 
 def test_resources_read_serves_a_drawing_to_an_allowed_unpaused_agent_only(world, drawing):

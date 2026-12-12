@@ -61,17 +61,75 @@ def test_the_31st_prove_and_the_31st_local_hello_are_refused_whichever_worker_ta
     assert client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code == 429
 
 
-def test_a_wait_in_one_worker_makes_a_wait_in_another_refused_and_a_dead_workers_mark_frees_itself(tmp_path, monkeypatch):
+def _marks(app):
+    data = json.loads(_file(app).read_text()) if _file(app).exists() else {}
+    return data.get("waiting", {})
+
+
+def test_the_servers_room_for_waits_is_a_quarter_of_its_threads_and_at_least_one():
+    assert [limits.wait_room(c) for c in ({"workers": 4, "threads": 4}, {"workers": 2, "threads": 4}, {"workers": 1, "threads": 1},
+                                           {"workers": 1, "threads": 3}, {}, {"workers": None, "threads": 4}, {"workers": "x", "threads": 4})] == [4, 2, 1, 1, 4, 4, 4]
+
+
+def test_a_wait_in_one_worker_makes_a_second_wait_of_the_grant_in_another_own_and_a_dead_workers_mark_frees_itself(tmp_path, monkeypatch):
     app = make_world(tmp_path)
-    assert limits.begin_wait(app.config, "g1") is True
+    assert limits.begin_wait(app.config, "g1", "u1") == "given"
     _worker()
-    assert limits.begin_wait(app.config, "g1") is False, "a second wait in any worker"
-    assert limits.begin_wait(app.config, "g2") is True, "per grant"
+    assert limits.begin_wait(app.config, "g1", "u1") == "own", "a second wait of one grant, in any worker"
+    assert limits.begin_wait(app.config, "g2", "u2") == "given", "per grant"
+    assert _marks(app)["g1"]["user"] == "u1" and set(_marks(app)["g1"]) == {"until", "user"}
     real = limits.clock
     monkeypatch.setattr(limits, "clock", lambda: real() + 31)
-    assert limits.begin_wait(app.config, "g1") is True, "the mark of a worker that died ends after 30 seconds"
+    assert limits.begin_wait(app.config, "g1", "u1") == "given", "the mark of a worker that died ends after 30 seconds"
     limits.end_wait(app.config, "g1")
-    assert limits.begin_wait(app.config, "g1") is True, "a wait that ended frees its mark at once"
+    assert limits.begin_wait(app.config, "g1", "u1") == "given", "a wait that ended frees its mark at once"
+
+
+def test_with_room_for_two_two_users_wait_and_a_third_users_wait_is_busy_and_leaves_no_mark(tmp_path):
+    app = make_world(tmp_path, workers=2, threads=4)
+    assert [limits.begin_wait(app.config, g, u) for g, u in (("g1", "u1"), ("g2", "u2"))] == ["given", "given"]
+    _worker()
+    assert limits.begin_wait(app.config, "g3", "u3") == "busy" and set(_marks(app)) == {"g1", "g2"}
+
+
+def test_one_user_with_three_grants_waits_twice_and_another_user_is_still_given_room(tmp_path):
+    app = make_world(tmp_path, workers=4, threads=4)
+    assert [limits.begin_wait(app.config, g, "u1") for g in ("g1", "g2", "g3")] == ["given", "given", "busy"]
+    assert limits.begin_wait(app.config, "g4", "u2") == "given"
+
+
+def test_twelve_racing_waits_at_room_for_four_leave_exactly_four_marks(tmp_path):
+    app = make_world(tmp_path, workers=4, threads=4)
+    results, gate = [], threading.Barrier(12)
+
+    def caller(n):
+        gate.wait()
+        results.append(limits.begin_wait(app.config, f"g{n}", f"u{n}"))
+    threads = [threading.Thread(target=caller, args=(n,)) for n in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["busy"] * 8 + ["given"] * 4 and len(_marks(app)) == 4
+
+
+def test_a_mark_31_seconds_old_gives_its_room_back_and_a_wait_that_ends_removes_its_mark(tmp_path, monkeypatch):
+    app = make_world(tmp_path, workers=1, threads=1)
+    assert limits.begin_wait(app.config, "g1", "u1") == "given" and limits.begin_wait(app.config, "g2", "u2") == "busy"
+    real = limits.clock
+    monkeypatch.setattr(limits, "clock", lambda: real() + 31)
+    assert limits.begin_wait(app.config, "g2", "u2") == "given"
+    monkeypatch.undo()
+    for _ in range(20):                 # a leak of marks fails here
+        limits.end_wait(app.config, "g2")
+        assert limits.begin_wait(app.config, "g2", "u2") == "given"
+    limits.end_wait(app.config, "g2")
+    assert [g for g in _marks(app) if g != "g1"] == []
+
+
+def test_one_worker_with_one_thread_still_gives_one_wait(tmp_path):
+    app = make_world(tmp_path, workers=1, threads=1)
+    assert limits.begin_wait(app.config, "g1", "u1") == "given" and limits.begin_wait(app.config, "g2", "u2") == "busy"
 
 
 def test_twelve_racing_callers_at_a_limit_of_six_pass_exactly_six(tmp_path):
@@ -105,7 +163,7 @@ def test_a_stamp_from_the_future_does_not_refuse(tmp_path):
     future = limits.clock() + 10 * 3600
     atomic_store.write_json(str(_file(app)), {"calls": {"g": [[future, 1]] * 6}, "address": {}, "waiting": {"g": future}})
     assert limits.take(app.config, "g") is True, "a clock set back locks nobody out"
-    assert limits.begin_wait(app.config, "g") is True
+    assert limits.begin_wait(app.config, "g", "u") == "given"
 
 
 def test_fifty_out_of_scope_calls_leave_one_record_and_the_seventh_is_rate_limited(tmp_path):
