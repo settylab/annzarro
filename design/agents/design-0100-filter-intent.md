@@ -118,8 +118,9 @@ export function intentAfterProposal(intent, pruned, dataset) {
 **`annzarro/agent/filter_intent.py`** (M1 fix lane): `dormant_of(where, has, levels) -> list`, a line-for-line port of
 `dormantOf` (`TEXT_OPS`, `isGroup`, `columnsOf` included). `levels(col)` returns the complete set of level texts, or
 `None` when the facts do not hold every level (then values count as present, the JS rule). A value is compared as the
-JS `String(v)` gives it: `1` and `1.0` are `"1"`, `true` is `"true"`; the vectors pin this. `has` must answer for
-`_index` as the dialog's column list does (to verify in `subset-levels.js`; `check.py` treats it as present today).
+JS `String(v)` gives it: `1` and `1.0` are `"1"`, `true` is `"true"`; the vectors pin this. `has` answers true for
+`_index` on both sides: it is in every dataset and the server applies it, so it is never dormant, although the
+dialog offers no such column (settled 2026-12-11, M2-CONTRACT 3c item 3; the page's `findDormant` changes).
 Python needs no `merge_dormant`: the server never holds an intent (R1).
 
 **Shared vectors** (the `layout_form.py` pattern): `annzarro/tests/js/filter-intent-vectors.test.mjs` computes
