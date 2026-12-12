@@ -7,6 +7,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import os
 import subprocess
 import sys
+import urllib.parse
 
 import pytest
 
@@ -60,7 +61,7 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
     page.on("console", lambda m: said.append(m.text[:200]) if m.type in ("error", "warning") else None)
     page.on("response", lambda r: refused.append(f"{r.status} {r.request.method} {r.url.split('/api/')[-1][:60]}") if r.status >= 400 else None)
     try:
-        page.goto(signed_in_server + "/")
+        page.goto(signed_in_server + "/?dataset_path=" + urllib.parse.quote(STORE, safe="/"))
         page.wait_for_selector("#username")
         page.fill("#username", "alice")
         page.fill("#password", "alice-pw")
