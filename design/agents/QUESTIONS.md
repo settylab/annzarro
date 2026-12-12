@@ -12,3 +12,15 @@ parked (HANDOVER section 5).
 (MCP tool names, where they exist) and `annzarro.agent.handoff.link / save / open`; nothing is added to the top-level
 `annzarro` namespace or `annzarro.__all__` (fewer public names until confirmed).
 **If answered otherwise:** renames inside `annzarro.agent` plus the docs page; no data format changes.
+
+## Q2 (2026-12-11, M1) Story figures in the docs build
+
+Part 3 says each story "is checked and rendered in the docs build, and its `layout.png` is the figure on the page, so a
+story that stops drawing breaks the build". The docs build (Read the Docs) has no browser, the repository forbids
+tracked figures (`test_repo_hygiene`), and screenshots live in `settylab/annzarro-docs-assets`, which the nexus may
+not push to. Parked: it touches where docs figures live and the docs-assets workflow.
+**Meanwhile:** the docs build runs `check` tiers 0 to 2 on every story (a broken story fails the build); a browser test
+on the nexus gate renders every story with `check --render` and fails on any panel not `ready`; a docs tool writes
+the five `layout.png` files, which the laptop publishes to the docs-assets repo and pins in `docs/assets.lock`
+(LAPTOP-QUEUE). The page shows the figure once it is published.
+**If answered otherwise** (e.g. a browser in the docs build): move the render step into the build; the tool stays.

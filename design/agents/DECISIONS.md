@@ -95,3 +95,16 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   agent routes must outrank it, and `hello` must be a real 404 when off (amendment 4).
 - 2026-12-11 **Route-reach classification**: `/mcp` and below, or an endpoint in blueprint `agent`, is the agent set;
   all else is rest. M1 asserts the agent set empty and that a bearer header changes no answer of any rest GET route.
+- 2026-12-11 **check tier decisions** (schema lane): messages carry no document or dataset text (ids, keys, names only
+  in `panel`, `path`, `value`, cleaned to 100 characters); nearest-key hint by `difflib` over schema keys; `null` is
+  accepted everywhere ("not set"); `hierarchy_not_normal` and `panes_sum` are warnings (the page rescales); obsm
+  columns are checked by position only; at most 25 findings per code, then `findings_truncated`; `--write` writes the
+  `clean_set` normal form with Plot Options at default dropped, and nothing when there are errors; names are read
+  only for axes up to 3,000,000 entries (`names_not_checked` beyond).
+- 2026-12-11 **Docs set `paper/scale-every-cell-zoom.json`: stray unread key `zoom_range_xy` removed** (`viewport2D`
+  already holds it). Why: the schema corpus test flags it as unknown, correctly. Alternative: declare a key the app
+  never reads (rejected).
+- 2026-12-11 **M1 finishing lanes**: check-render (wire `check --render`, walker-vs-page parity test), dedupe + set
+  cards (no constant typed twice; description and "What will change" on the "sets in this dataset" cards), docs second
+  pass (generated format reference, stubs, stories checked and rendered). Why: the three gaps left by wave 1 against
+  the design's M1 contents.
