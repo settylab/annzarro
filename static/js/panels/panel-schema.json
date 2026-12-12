@@ -3084,6 +3084,7 @@
         "autoUpdate": {
           "kind": "boolean",
           "doc": "Refresh the sections when the source changes (after the first Run).",
+          "owner": "user",
           "default": false
         },
         "consent": {
@@ -3091,6 +3092,7 @@
           "doc": "The services the user agreed to for one selection; applies to that selection only. Never write it: consent is the user’s to give.",
           "transient": true,
           "nullable": true,
+          "owner": "user",
           "keys": {
             "selection": {
               "kind": "string",

@@ -14,7 +14,8 @@
  *   panelRef   { panelTypes: [type, ...], nullable? }        the id of another panel of one of those types in the same set (always a list)
  *   factor     { ... }                                       a column the data is grouped or coloured by (a categorical or binned dataRef)
  * Any spec may carry `default` (a value, or a function for a default the page decides at run time, with `defaultNote`
- * saying what it depends on), `nullable`, `transient` (a key a panel saves but an author never writes: viewports) and
+ * saying what it depends on), `nullable`, `transient` (a key a panel saves but an author never writes: viewports),
+ * `owner: 'user'` (a key only the user gives: it is dropped from every set an agent brings) and
  * `since` (the first version that knows it). `default` is what the panel assumes when the key is absent.
  */
 

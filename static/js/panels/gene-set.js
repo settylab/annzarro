@@ -35,6 +35,7 @@ import {
 } from './gene-set-utilities/state.js';
 import { createRunner } from './gene-set-utilities/runner.js';
 import { createConsent } from './gene-set-utilities/consent.js';
+import { inStage, stageError } from './gene-set-utilities/fetch-policy.js';
 import { Policy, geneSetPolicy } from '../policy.js';
 import { TableResolver, describeUnresolved } from '../utils/table-resolver.js';
 import './table-utilities/table-background.js';
@@ -760,6 +761,11 @@ const GeneSetPanel = (function() {
             paintAll();
             if (!toFetch.length) return;
             if (policy() === 'off' || offline()) { paintAll(); return; }
+            if (inStage()) {      // an agent's drawing is made without external results, and the section says so
+                toFetch.forEach(t => refuse(t.adapter, t.key, stageError().toJSON()));
+                paintAll();
+                return;
+            }
             const consent = makeConsent();
             const requestsOf = (t) => hostsOf(t.adapter, t.input).map(host => ({ host, persistable: !t.adapter.privacy, adapter: t.adapter, input: t.input }));
             // the user said "Never" to a service: its sections say so, and are not sent

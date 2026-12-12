@@ -71,7 +71,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             const check = claimed.purpose === 'check';
             // the set is applied once, staged: every plot waits closed and is opened one at a time. The frame never reads or writes the user's kept
             // filter (R6): the dormant parts stay where they are, and what did not apply comes back on each record as `subset` (utils/subset-record.js)
-            const opened = await frame.headless().open(claimed.document, { dataset: claimed.dataset, staged: true, timeoutMs });
+            const opened = await frame.headless().open(claimed.document, { dataset: claimed.dataset, staged: true, only: ids, timeoutMs });
             if (opened.status !== 'success') {
                 for (const panel of ids) await upload(panel, uploadBody({ panel, ok: false, state: opened.status || 'error', reason: opened.message || 'The set could not be opened.' }));
                 if (!stop) await api.done(id, claim);

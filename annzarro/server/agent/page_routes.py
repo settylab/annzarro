@@ -109,11 +109,13 @@ def allow(gid):
 
 
 def deny(gid):
-    return _decide("deny", lambda data: grants.deny(data, _user(), gid, grants.clock()), 'You denied "{name}".')
+    reply = _decide("deny", lambda data: grants.deny(data, _user(), gid, grants.clock()), 'You denied "{name}".')
+    _stop_drawings()
+    return reply
 
 
 def _stop_drawings():
-    """After a decision that stops an agent: its claimed drawings end now (render_routes.stop_drawings)."""
+    """After a decision that stops an agent or changes a scope: its drawings end or ask again now (render_routes.stop_drawings)."""
     from . import render_routes
     render_routes.stop_drawings(_config(), _user())
 
@@ -152,8 +154,10 @@ def scope(gid):
     if images is None and values is None:
         return guard.refuse("nothing_to_set", 400)
     cap, values_on = settings.setting(_config(), "agent.images"), settings.setting(_config(), "agent.values")
-    return _decide("scope", lambda data: grants.set_scope(data, _user(), gid, dataset, images, values, images_cap=cap, values_on=values_on),
-                   'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
+    reply = _decide("scope", lambda data: grants.set_scope(data, _user(), gid, dataset, images, values, images_cap=cap, values_on=values_on),
+                    'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
+    _stop_drawings()
+    return reply
 
 
 # ---- all agents ------------------------------------------------------------------------------------------------------------

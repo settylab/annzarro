@@ -62,6 +62,26 @@ def panel_schema(panel_type: Optional[str] = None) -> Dict[str, Any]:
     return copy.deepcopy(out)
 
 
+def user_owned_keys() -> frozenset:
+    """The panel keys the schema marks ``owner: "user"``: what is the user's to give (a consent, a standing auto-update), and so is never
+    taken from a set an agent brings."""
+    return frozenset(name for entry in _load()["panelTypes"].values() for name, spec in entry["keys"].items() if spec.get("owner") == "user")
+
+
+def drop_user_keys(document: Any) -> Any:
+    """A copy of ``document`` without the user's own keys, at every depth and in every shape of set (a view's, a legacy
+    ``panelConfigs``, a closed panel's)."""
+    owned = user_owned_keys()
+
+    def walk(value):
+        if isinstance(value, dict):
+            return {k: walk(v) for k, v in value.items() if k not in owned}
+        if isinstance(value, list):
+            return [walk(v) for v in value]
+        return value
+    return walk(document)
+
+
 # ---------------------------------------------------------------- Markdown: a compact text for a model's context
 
 def _cell(text: Any) -> str:

@@ -1,8 +1,7 @@
 """What an uploaded drawing is, by its bytes (amendment 3, limits: "type checked by content, size read from the image header").
 
 ``sniff(data)`` returns ``(format, width, height)`` for PNG, JPEG, WEBP and SVG, or None. It reads headers only: no image is decoded, no
-library is given the bytes, and an SVG is looked at as text (it is never parsed as XML, and it is refused when it carries anything that
-runs). The name a page gave the image, and the content type it claimed, are not looked at.
+library is given the bytes, and an SVG is parsed and held to a list of what a drawing of ours contains (svg_check.py). The name a page gave the image, and the content type it claimed, are not looked at.
 """
 from __future__ import annotations
 
@@ -10,20 +9,15 @@ import re
 import struct
 from typing import Optional, Tuple
 
+from . import svg_check
+
 #: the longest side of an image (the export's limit)
 MAX_SIDE = 8192
 FORMATS = ("png", "jpeg", "webp", "svg")
 MIME = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml"}
 EXT = {"png": "png", "jpeg": "jpg", "webp": "webp", "svg": "svg"}
 
-_SVG_START = re.compile(rb"^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*(?:<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]", re.S | re.I)
-#: anything in an SVG that runs or reaches out; a drawing of ours has none
-_SVG_ACTIVE = re.compile(rb"<\s*script|<\s*foreignObject|<\s*iframe|<\s*embed|<\s*object|\son[a-z]+\s*=|javascript:|<!ENTITY"
-                         rb"|<\s*(?:set|animate\w*)\b|image-set"
-                         rb"|style\s*=\s*[\"'][^\"']*\\|<\s*style[^>]*>[^<]*\\"      # a CSS escape inside a style can spell any of the above
-                         rb"|@import|url\(\s*[\"']?\s*(?!#|data:image/)|href\s*=\s*[\"']\s*(?!#|data:image/)", re.I)
-_LENGTH = re.compile(rb"""\b(width|height)\s*=\s*["']\s*([0-9.]+)\s*(?:px)?\s*["']""")
-_VIEWBOX = re.compile(rb"""viewBox\s*=\s*["']\s*[-0-9.eE]+[ ,]+[-0-9.eE]+[ ,]+([0-9.eE]+)[ ,]+([0-9.eE]+)\s*["']""")
+_NUMBER = re.compile(r"\s*([0-9]+(?:\.[0-9]+)?)\s*(?:px)?\s*")
 
 
 def _png(data: bytes) -> Optional[Tuple[int, int]]:
@@ -76,21 +70,14 @@ def _webp(data: bytes) -> Optional[Tuple[int, int]]:
 
 
 def _svg(data: bytes) -> Optional[Tuple[int, int]]:
-    head = data[:4096]
-    if not _SVG_START.match(head) or _SVG_ACTIVE.search(data):
+    root = svg_check.root_attributes(data)
+    if root is None:
         return None
-    tag = head[head.lower().index(b"<svg"):]
-    tag = tag[:tag.index(b">")] if b">" in tag else tag
-    sizes = {k.decode(): float(v) for k, v in _LENGTH.findall(tag) if re.fullmatch(rb"[0-9]+(\.[0-9]+)?", v)}
-    if "width" in sizes and "height" in sizes:
-        return int(sizes["width"]), int(sizes["height"])
-    box = _VIEWBOX.search(tag)
-    if box:
-        try:
-            return int(float(box.group(1))), int(float(box.group(2)))
-        except ValueError:
-            return None
-    return None
+    sizes = [_NUMBER.fullmatch(root.get(k, "")) for k in ("width", "height")]
+    if all(sizes):
+        return int(float(sizes[0].group(1))), int(float(sizes[1].group(1)))
+    box = root.get("viewBox", "").replace(",", " ").split()
+    return (int(float(box[2])), int(float(box[3]))) if len(box) == 4 else None
 
 
 def sniff(data: bytes) -> Optional[Tuple[str, int, int]]:
@@ -98,7 +85,7 @@ def sniff(data: bytes) -> Optional[Tuple[str, int, int]]:
     for name, read in (("png", _png), ("jpeg", _jpeg), ("webp", _webp), ("svg", _svg)):
         try:
             size = read(data)
-        except (struct.error, ValueError, IndexError):
+        except (struct.error, ValueError, IndexError, OverflowError):
             size = None
         if size:
             return name, int(size[0]), int(size[1])

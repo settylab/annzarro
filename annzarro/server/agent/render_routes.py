@@ -42,34 +42,18 @@ def _grant(data, req):
     return data["grants"].get(req["grant"])
 
 
-def _paused_of(config, user):
-    """A function: is this grant stopped for the user now (its own Pause, Pause all, revoked or lapsed)?"""
-    data = store.read(config)
-    off = bool(data["paused"].get(user))
-
-    def stopped(gid):
-        grant = data["grants"].get(gid)
-        return bool(off or not grant or grant["paused"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock()))
-    return stopped
-
-
-def _fresh_paused(gid):
-    """The pause as the grants say now (read again for each call): the check made inside the locked write, after a long body has been read."""
-    return _paused_of(_config(), _user())(gid)
-
-
 def stop_drawings(config, user):
-    """End the user's claimed drawings of every grant that is now stopped. Called by the routes that stop an agent (Pause, Pause all, Revoke), after
-    their own write: the stop is then in the render store before the answer, so the page does not start the next plot's upload. A lock that is
-    not given in time is not an error here: the grants write has committed, and the next heartbeat or poll sweeps."""
+    """End or re-ask what the user's decision just stopped. Called by the routes that stop an agent (Pause, Pause all, Revoke, Deny, the end
+    of a session) or change a scope, after their own write, so the agent hears at once. A lock that is not given in time is not an error
+    here: the grants write has committed, and the next heartbeat or poll does it."""
     try:
-        renders.stop_paused(config, user, _paused_of(config, user))
+        renders.stop_paused(config, user)
     except atomic_store.LockTimeout:
         pass
 
 
 def _stop_paused():
-    renders.stop_paused(_config(), _user(), _paused_of(_config(), _user()))
+    renders.stop_paused(_config(), _user())
 
 
 def _answer(call):
@@ -131,11 +115,9 @@ def cancel(rid):
 def claim(rid):
     def run():
         body = _body()
-        data = store.read(_config())
-        req = renders.find(renders.read(_config()), _user(), rid)
-        grant = _grant(data, req)
-        paused = bool(not grant or grant["paused"] or data["paused"].get(_user()) or grant["status"] != "allowed" or not grants.live(grant, grants.clock()))
-        return jsonify(renders.claim(_config(), _user(), rid, body.get("kind"), paused))
+        renders.find(renders.read(_config()), _user(), rid)      # someone else's is not found, whatever the body says
+        _stop_paused()
+        return jsonify(renders.claim(_config(), _user(), rid, body.get("kind")))
     return _answer(run)
 
 
@@ -158,9 +140,9 @@ def put_panel(rid, panel):
         if grant is None or grant["status"] != "allowed":
             raise renders.RenderError("not_allowed", 403)
         req = renders.put_panel(_config(), _user(), rid, request.headers.get(CLAIM_HEADER), panel, _body(limit), grant,
-                                renders.limits(_config())["values"], paused_of=_fresh_paused)
-        if req["status"] == "cancelled" and panel not in req["results"]:
-            raise renders.RenderError("paused", 409)      # the Pause came while the upload was being read; nothing of it was kept
+                                renders.limits(_config())["values"])
+        if req["status"] != "claimed" and panel not in req["results"]:
+            raise renders.RenderError("paused", 409)      # the stop came while the upload was being read; nothing of it was kept
         return jsonify({"request": _shown(req)})
     return _answer(run)
 
@@ -168,11 +150,12 @@ def put_panel(rid, panel):
 def done(rid):
     def run():
         _stop_paused()
-        req = renders.done(_config(), _user(), rid, request.headers.get(CLAIM_HEADER), paused_of=_fresh_paused)
+        req = renders.done(_config(), _user(), rid, request.headers.get(CLAIM_HEADER))
         sizes = {p: {f: i["bytes"] for f, i in (r.get("images") or {}).items()} for p, r in req["results"].items()}
         good = sum(1 for r in req["results"].values() if r["ok"])
-        if req["status"] == "cancelled":      # a Pause before the end: nothing was finished, so nothing is said to be drawn
-            _event(req, 'Drawing for "{agent}" stopped: you paused it.', "agent.render_stopped", status=req["status"])
+        if req["status"] not in ("done", "partial", "failed"):      # stopped before the end: nothing was finished, so nothing is said to be drawn
+            _event(req, 'Drawing for "{agent}" stopped: you paused it.' if "paused" in req["why"] else 'Drawing for "{agent}" stopped before it was finished.',
+                   "agent.render_stopped", status=req["status"])
         else:
             _event(req, 'AnnZarro drew {n} plots of {dataset} for "{agent}" (images sent).', "agent.render_done", bytes=req["bytes"], sizes=sizes,
                    drawn=good, status=req["status"])
@@ -182,9 +165,16 @@ def done(rid):
 
 # ---- reading ------------------------------------------------------------------------------------------------------------------------
 
+def _need_readable(req):
+    """The user's own reading is stopped by one thing only: a dataset they can no longer read (not by a stopped grant or Images off)."""
+    if renders.may_draw(_config(), {"id": req["grant"], "user": req["user"]}, req["dataset"]).code == "unreadable":
+        raise renders.RenderError("not_in_scope", 403)
+
+
 def get_one(rid):
     def run():
         req = renders.find(renders.read(_config()), _user(), rid)
+        _need_readable(req)
         document = renders.document_of(_config(), rid) if req["status"] in ("done", "partial") else None
         return jsonify({**_shown(req), "panels_detail": [render_linkage.of_panel(req, p["id"], document) for p in req["panels"]
                                                         if (req["results"].get(p["id"]) or {}).get("ok")]})
@@ -194,6 +184,7 @@ def get_one(rid):
 def get_image(rid, panel, fmt):
     def run():
         req = renders.find(renders.read(_config()), _user(), rid)
+        _need_readable(req)
         path, mime = renders.image_path(_config(), req, panel, fmt)
         reply = send_file(str(path), mimetype=mime, conditional=False, as_attachment=request.args.get("download") == "1",
                           download_name=f"{panel}.{fmt}")
@@ -205,7 +196,7 @@ def get_image(rid, panel, fmt):
 # ---- GET state ------------------------------------------------------------------------------------------------------------------------
 
 def _renders_for(config, user):
-    renders.stop_paused(config, user, _paused_of(config, user))      # the state a page polls shows a paused agent's drawing as ended at once
+    renders.stop_paused(config, user)      # the state a page polls shows a paused agent's drawing as ended at once
     data = renders.read(config)
     mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
     # the "always" tick is offered only where the site lets a user choose "on" (agent.images "on"; under "ask" every drawing asks)
@@ -217,7 +208,9 @@ def _drawn_for(config, user):
     data = renders.read(config)
     root = request.script_root or ""
     done = sorted((r for r in data["requests"].values() if r["user"] == user and r["status"] in ("done", "partial", "cancelled", "failed")
-                   and any(x["ok"] for x in r["results"].values())), key=lambda r: -r["ended_ts"])[:DRAWN_SHOWN]
+                   and any(x["ok"] for x in r["results"].values())
+                   and renders.may_draw(config, {"id": r["grant"], "user": user}, r["dataset"]).code != "unreadable"),
+                  key=lambda r: -r["ended_ts"])[:DRAWN_SHOWN]
     out = []
     for r in done:
         panels = []

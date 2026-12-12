@@ -36,6 +36,7 @@ def register_static_routes(app, api_version):
             project_description=app.config.get("project_description", "Zarr-based AnnData Visualization"),
             csrf_token=token,
             stage=stage,
+            stage_csp=csp.STAGE_POLICY,
             agents_on=agents.enabled(app.config),
         )
         user = permissions.current_user()[0]

@@ -55,6 +55,13 @@ def connect_src(engine: Optional[PolicyEngine], user: Optional[str] = None) -> s
 APP_PAGE_SOURCES = "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 
 
+#: the agents' stage document calls nobody but this server (M2 contract 3h item 5). ``'self'`` for code, ``data:`` and ``blob:`` for the
+#: images Plotly and the export make, inline styles as the page has them. Sent as a header and, because with login off the page hands the
+#: document to the frame as ``srcdoc`` (no header reaches it), as a ``<meta>`` of the document too. ``frame-ancestors`` is header-only.
+STAGE_POLICY = ("default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'")
+
+
 def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str] = None,
           external: bool = True, app_page: bool = False, framed_by_self: bool = False) -> Response:
     """Put the CSP on an HTML document's response. ``external`` False (the login
@@ -65,6 +72,8 @@ def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str
     policy = connect_src(engine if external else None, user)
     page_sources = APP_PAGE_SOURCES.replace("frame-ancestors 'none'", "frame-ancestors 'self'") if framed_by_self else APP_PAGE_SOURCES
     response.headers["Content-Security-Policy"] = f"{policy}; {page_sources}" if app_page else policy
+    if framed_by_self:
+        response.headers["Content-Security-Policy"] = f"{STAGE_POLICY}; frame-ancestors 'self'"
     response.headers["Cache-Control"] = "no-store"
     vary = response.headers.get("Vary")
     if "cookie" not in (vary or "").lower():

@@ -30,6 +30,7 @@ class ToolRefusal(Exception):
 
 
 SENTENCES = {
+    "not_in_scope": "That dataset is not one of the datasets the user allowed.",
     "images_not_offered": "This server does not let agents receive drawings.",
     "values_scope_needed": "SVG carries exact coordinates and needs the Values scope, which the user has not given for this dataset.",
     "too_many_requests": "This agent has a drawing running and one waiting. Wait for one to finish.",
@@ -107,11 +108,22 @@ NEXT_NO_LAYOUT = ("This set has no layout the page could read, so each plot was 
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
 
 
+def _need_may_draw(config, grant, req):
+    """Nothing of a drawing is given to an agent that may not draw its dataset now (3h item 5)."""
+    verdict = renders.may_draw(config, grant, req["dataset"])
+    if verdict.answer == "no":
+        code = "not_in_scope" if verdict.code == "unreadable" else verdict.code
+        raise ToolRefusal(code, verdict.why, 403)
+
+
 def get_render(config, user, grant, rid) -> dict:
     try:
+        renders.find(renders.read(config), user, rid, grant["id"])
+        renders.stop_paused(config, user)
         req = renders.find(renders.read(config), user, rid, grant["id"])
     except renders.RenderError as error:
         raise _refuse(error) from None
+    _need_may_draw(config, grant, req)
     out = renders.shown(config, req)
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
         document = renders.document_of(config, rid) if req["status"] in ("done", "partial") else None
@@ -181,12 +193,17 @@ def read_resource(config, user, grant, uri):
     fmt = next((f for f, e in render_images.EXT.items() if e == ext), None)
     try:
         req = renders.find(renders.read(config), user, rid, grant["id"])
+        _need_may_draw(config, grant, req)
         if fmt is None:
             raise renders.RenderError("not_found", 404)
         path, mime = renders.image_path(config, req, panel, fmt)
+        data = path.read_bytes()
+        renders.hand_out(config, grant["id"], len(data))
     except renders.RenderError as error:
         raise _refuse(error) from None
-    return mime, path.read_bytes()
+    except OSError:
+        raise ToolRefusal("not_found", "No such drawing.", 404) from None
+    return mime, data
 
 
 def inline_image(config, user, grant, item):
