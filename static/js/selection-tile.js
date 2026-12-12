@@ -19,8 +19,7 @@ import { escapeHtml } from './utils/escape-html.js';
 import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
 import { createPopover } from './ui/popover.js';
 import { summaryOf } from './utils/panel-summary.js';
-import './panels/summaries/index.js';
-import './panels/saved-forms.js';
+import './panels/registrations.js';
 
 export class SelectionTile {
     /**
