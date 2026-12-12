@@ -77,10 +77,21 @@ def link_of(root, store, open_ids, panels, **extra):
     return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
 
 
+def _settled(page):
+    """The page has drawn what an open built: nothing is in flight and no plot is still being made."""
+    page.wait_for_load_state("networkidle")
+    page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
+
+
+def _the_card_has_its_second_drawing(page):
+    """The card is drawn at once and once more when the dataset's own fill arrives: after that no row says "chosen when it opens" (the pairs here are on the open dataset)."""
+    page.wait_for_function("() => { const c = document.querySelector('#open-link-card .change-card'); return !!c && !c.textContent.includes('chosen when it opens'); }", timeout=30000)
+
+
 def _everything_settles(page, ids, timeout=90000):
     for i in ids:
         page.wait_for_selector(f".tile[data-tile-id='{i}']", timeout=timeout)
-    page.wait_for_timeout(1500)
+    _settled(page)
 
 
 def test_round_trip_one_every_panel_type_opened_then_captured_is_unchanged_against_its_source_and_itself(server, browser):
@@ -133,14 +144,14 @@ def test_round_trip_two_the_card_predicts_what_opening_does(server, browser, nam
     try:
         before = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
         paste(page, link_of(server, DATA["store"], open_ids, panels))
-        page.wait_for_timeout(1500)                               # the card is drawn once more when the dataset's own fill arrives
+        _the_card_has_its_second_drawing(page)
         card = page.locator(f"{CARD} .change-card")
         moving = card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count()
         said = "changed" if moving else "unchanged"
         assert said == says, f"{name}: the card says {said}: {card.text_content()}"
         page.click("#open-link-open")
         toast(page, "Link opened")
-        page.wait_for_timeout(1500)
+        _settled(page)
         after = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
         differs = page.evaluate(SAME_OPENED, {"before": before, "after": {P1: after.get(P1, {})}})[P1]
         why = json.dumps(differs)
@@ -175,7 +186,7 @@ def test_pair_eleven_another_arrangement_and_other_shares_is_one_layout_row_and_
         assert card.locator("li[data-status='changed']").count() == 0, card.text_content()
         page.click("#open-link-open")
         toast(page, "Link opened")
-        page.wait_for_timeout(1500)
+        _settled(page)
         after = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
         differs = page.evaluate(SAME_OPENED, {"before": before, "after": {i: after.get(i, {}) for i in panels}})
         assert not any(differs.values()), differs
@@ -191,7 +202,7 @@ def test_pair_seven_a_focus_the_link_writes_as_null_says_nothing_and_opening_kee
         assert "Focused gene" not in page.locator(f"{CARD} .change-card").text_content()
         page.click("#open-link-open")
         toast(page, "Link opened")
-        page.wait_for_timeout(1000)
+        _settled(page)
         focus = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().constants.focusedGene")
         assert focus == "G1", focus
         nothing_ran(page, seen)
@@ -246,7 +257,7 @@ def test_pair_thirteen_a_gene_set_following_t1_against_a_link_that_omits_the_key
         assert card.locator(f"li[data-status='changed'][data-panel-id='{GS}']").count() == 0, card.text_content()
         page.click("#open-link-open")
         toast(page, "Link opened")
-        page.wait_for_timeout(1500)
+        _settled(page)
         assert _tables_of(page, [GS])[GS] == "gene-table-T1"
         nothing_ran(page, seen)
     finally:
@@ -263,7 +274,7 @@ def test_pair_fourteen_the_link_lists_t2_before_t1_so_the_gene_set_changes_its_i
         assert changed.count() == 1 and "Input table" in changed.inner_text(), page.locator(f"{CARD} .change-card").text_content()
         page.click("#open-link-open")
         toast(page, "Link opened")
-        page.wait_for_timeout(1500)
+        _settled(page)
         assert _tables_of(page, [GS])[GS] == "gene-table-T2"
         nothing_ran(page, seen)
     finally:
@@ -279,7 +290,7 @@ def test_pair_fifteen_a_table_the_open_closes_is_picked_by_the_gene_set_the_link
         assert card.locator(f"li[data-status='new'][data-panel-id='{GS}']").count() == 1, card.text_content()
         page.click("#open-link-open")
         toast(page, "Link opened")
-        page.wait_for_timeout(1500)
+        _settled(page)
         assert _tables_of(page, [GS])[GS] == "gene-table-T9"
         paste(page, incoming)
         assert "Nothing on screen changes." in page.locator(f"{CARD} .change-card").text_content()

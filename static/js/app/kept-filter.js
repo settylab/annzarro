@@ -3,6 +3,7 @@
  * filter holds for other datasets (design-0100-filter-intent, F3: a view with a filter of its own replaces it, and the card says so).
  */
 import { DataManager } from '../data-manager.js';
+import { PanelManager } from '../panel-manager.js';
 import { findDormant } from '../subset-levels.js';
 import { changesFor } from '../ui/change-card.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
@@ -20,7 +21,7 @@ async function columnsOfOpen() {
 
 /** The tables and signatures in the order the page registered them (the registry's order, which a capture does not keep): gene tables, signatures, cell tables. */
 function sourceOrder() {
-    const pm = window.PanelManager;
+    const pm = PanelManager;
     return pm ? ['gene-table', 'gene-signature', 'cell-table'].flatMap(type => pm.getPanelsByType(type).map(p => p.getId())) : undefined;
 }
 

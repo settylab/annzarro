@@ -48,6 +48,7 @@ export function positionalColumn(axis, columns) {
   return columns[idx] || columns[0];
 }
 
+// export-unused-ok: held by the Node tests (fillFromDataset is the page's way in)
 /**
  * What an axis row settles on for `reference` (absent, `{}`, or a type with no usable key): the type the dataset offers, the first key its menu lists, the
  * column by position. Only the dataset's own x/y types are completed (obs, var, obsm, varm); a provider's source comes back as it was, and a key the
