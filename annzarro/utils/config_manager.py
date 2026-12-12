@@ -136,6 +136,7 @@ class ConfigManager:
         "port": ("server", "port"),
         "data_dir": ("server", "data_dir"),
         "state_dir": ("server", "state_dir"),
+        "idle_stop": ("server", "idle_stop_min"),
     }
 
     # Security levels

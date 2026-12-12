@@ -4,7 +4,7 @@
  * Only while one allowed, unpaused grant has the user's tick does the page send anything: its view (the one it already writes into the
  * address) and the per-panel records `annzarroHeadless.inspect()` makes, as `PUT view`. No tick, no request: `viewSharing` is the one
  * test of that, and the uploader asks it before every send. A panel with no record yet is sent as null. A request goes only when what
- * would be sent changed.
+ * would be sent changed, or the server says it holds none (`state.view_held` false, contract 3e item 3), or the last send is old.
  */
 import { parseDeepLinkLocation, decodeViewPayload, collectTileIds } from '../utils/deeplink.js';
 
@@ -45,29 +45,40 @@ const RESEND_MS = 10 * 60 * 1000;
  * @param {() => Promise<object|null>} [env.readView] - the view in the address, decoded
  * @param {() => Promise<object[]|null>} [env.readRecords] - inspect() of every open tile
  * @param {() => number} [env.now] - the clock (a test passes its own)
+ * @param {() => boolean} [env.isLocked] - whether this page is locked: a locked page sends nothing, whatever the server holds
  * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
-export function createViewUploader({ send, readDormant, readView = defaultReadView, readRecords = defaultReadRecords, now = Date.now }) {
+export function createViewUploader({ send, readDormant, readView = defaultReadView, readRecords = defaultReadRecords, now = Date.now, isLocked = () => false }) {
     let last = null;
+    let heldAnswer = null;
     let lastAt = 0;
     let busy = false;
     return {
-        /** Called with each state answer: sends when sharing is on and the view changed; forgets what it sent when sharing is off. */
+        /**
+         * Called with each state answer: sends when sharing is on and the view changed, the last send is old, or the server says it holds
+         * none (`view_held` false: Lock elsewhere, Pause all, a restart); forgets what it sent when sharing is off. One send per answer.
+         */
         async onState(state) {
-            if (!viewSharing(state)) { last = null; lastAt = 0; return false; }
-            if (busy) return false;
+            if (!viewSharing(state)) { last = null; lastAt = 0; heldAnswer = null; return false; }
+            if (busy || isLocked()) return false;
             busy = true;
             try {
                 const view = await readView();
                 if (!view) return false;
                 const body = viewBody(view, panelIdsOf(view), await readRecords(), await readDormant());
                 const sig = JSON.stringify(body);
-                if (sig === last && now() - lastAt < RESEND_MS) return false;
+                // `=== false`: a server that does not say (an older one) never triggers it. One send per answer: the same answer offered again
+                // (an unchanged poll) is not read as "still none held" while the send it caused may be on its way.
+                const noneHeld = state.view_held === false && heldAnswer !== state;
+                if (sig === last && now() - lastAt < RESEND_MS && !noneHeld) return false;
+                if (isLocked()) return false;
+                if (noneHeld) heldAnswer = state;
                 await send(body);
                 last = sig;
                 lastAt = now();
                 return true;
             } catch {
+                heldAnswer = null;
                 return false;
             } finally {
                 busy = false;

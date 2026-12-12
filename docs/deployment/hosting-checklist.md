@@ -37,6 +37,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   above. Keep the admin list short, or lock admins in too with `server.arbitrary_paths: none`.
 - **Threaded workers.** The bundled gunicorn configuration, which `annzarro serve` runs, uses
   `gthread` (`server.threads`, default 4); keep it if you start gunicorn with your own options.
+- **The server does not stop itself.** `server.idle_stop_min` is `0` (the default): a server that people use stays up. A value above 0 ends `annzarro start` after that many minutes without a request, which `annzarro panel-sets open --start` uses (120) for the short-lived, sign-in-free server it starts for one dataset; never set it on a hosted server.
 - **Stores read-only for the service account** (the recommended state). Nothing under the data
   directory is written; panel sets go to `<state_dir>/panel-sets/`. If `annzarro paths` shows panel
   sets in `<data_dir>/sessions` (legacy), run `annzarro panel-sets migrate` first.

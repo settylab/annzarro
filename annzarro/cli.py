@@ -129,6 +129,8 @@ def start_server(args: argparse.Namespace) -> int:
     detach_args = []
     if getattr(args, 'state_dir', None):
         detach_args += ['--state-dir', os.path.abspath(os.path.expanduser(args.state_dir))]
+    if getattr(args, 'idle_stop', None) is not None:
+        detach_args += ['--idle-stop', str(args.idle_stop)]
     if args.config:
         detach_args += ['--config', os.path.abspath(os.path.expanduser(args.config))]
     if getattr(args, 'development', False):
@@ -234,6 +236,8 @@ def stop_server(args: argparse.Namespace) -> int:
     except psutil.NoSuchProcess:
         pass
     pid_file.unlink(missing_ok=True)
+    from annzarro.utils import server_record
+    server_record.remove(pid_file.parent)
     logger.info("Server stopped successfully")
     return 0
 
@@ -1056,6 +1060,8 @@ def main(argv: List[str] = None) -> int:
     overrides.add_argument('--port', type=int, help="Port to bind to (server.port)")
     overrides.add_argument('--data-dir', help="Data directory (server.data_dir)")
     overrides.add_argument('--state-dir', help="Directory annzarro writes to: users, logs, caches (server.state_dir)")
+    overrides.add_argument('--idle-stop', type=float, metavar='MINUTES',
+                           help="Stop the server after this many minutes without a request (server.idle_stop_min; 0 = never)")
     overrides.add_argument(
         '--allow-dataset-writes', action='store_true',
         help="Let users save panel sets inside the datasets (server.dataset_panel_sets.write: all) for this run. Off by "

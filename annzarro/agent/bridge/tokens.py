@@ -38,6 +38,7 @@ def save(record: dict, home: Optional[str] = None) -> Path:
         os.chmod(path.parent, 0o700)
     except OSError:
         pass
+    _check_dir(path.parent)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".tmp-", suffix=".json")
     try:
         os.fchmod(fd, 0o600)
@@ -53,6 +54,18 @@ def save(record: dict, home: Optional[str] = None) -> Path:
     return path
 
 
+def _check_dir(directory: Path) -> None:
+    """The token directory must be this user's and no wider than 0700; otherwise a token is neither written nor read.
+
+    ``~/.annzarro`` can be group-writable (umask 007), so another account may have made ``agents/`` first, and could
+    then delete or replace entries (review M1-r2 L4).
+    """
+    st = directory.stat()
+    if st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise TokenFileError(f"The token directory {directory} is not private to you (mode {oct(st.st_mode & 0o777)}); "
+                             f"it holds secrets, so it is not used. Make it yours with mode 0700, or move it away.")
+
+
 def _check_mode(path: Path) -> None:
     st = path.stat()
     if st.st_mode & 0o077 or st.st_uid != os.getuid():
@@ -63,6 +76,7 @@ def _check_mode(path: Path) -> None:
 def load(instance: str, home: Optional[str] = None) -> dict:
     path = token_path(instance, home)
     try:
+        _check_dir(path.parent)
         _check_mode(path)
         rec = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:

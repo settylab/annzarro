@@ -127,6 +127,17 @@ function serverPortOf(facts) {
     return facts.serverPort;
 }
 
+/**
+ * The scheme of the address the server itself answers on, as the loopback rows write it (contract 3e item 1). The scheme comes from the server's
+ * `reach.https`, never from the browser's own address; a server that terminates TLS needs the pinned fingerprint, because no certificate
+ * names 127.0.0.1, so `https` without a well-formed one is refused like any other malformed value.
+ */
+function serverSchemeOf(facts) {
+    if (facts.https !== true) return 'http';
+    checked(facts.certSha256, PIN_SHAPE, 'the certificate fingerprint');
+    return 'https';
+}
+
 const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serverPort && String(facts.browserPort) !== String(facts.serverPort)));
 
 /**
@@ -193,12 +204,13 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
             : 'This address is local to my computer, where you run too.';
         break;
     case 'loopback_server_other_user':
-        url = `http://127.0.0.1:${serverPortOf(facts)}${prefix}`;
+        url = `${serverSchemeOf(facts)}://127.0.0.1:${serverPortOf(facts)}${prefix}`;
         paragraph = `You run on the machine where AnnZarro runs (${machine || 'the machine where AnnZarro runs'}), under another account than mine. Use its own address there, not the one in my browser.`;
         break;
     case 'loopback_elsewhere': {
+        const scheme = serverSchemeOf(facts);
         paragraph = `This address works only on my computer; AnnZarro runs on ${machine || 'another machine'}. You need a tunnel of your own, for example `
-            + `\`ssh -N -L <port>:127.0.0.1:${serverPortOf(facts)} <user>@${machine || '<machine>'}\` with a free port of yours as \`<port>\`, then use \`http://127.0.0.1:<port>${prefix}\`. `
+            + `\`ssh -N -L <port>:127.0.0.1:${serverPortOf(facts)} <user>@${machine || '<machine>'}\` with a free port of yours as \`<port>\`, then use \`${scheme}://127.0.0.1:<port>${prefix}\`. `
             + 'If you are a cloud service and cannot open a tunnel, say so: you can instead write a panel set file for me to open.';
         break;
     }

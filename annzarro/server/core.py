@@ -52,6 +52,7 @@ DEFAULT_CONFIG = {
     "log_format": "text",  # "json" = one JSON object per line on stderr (jsonlog.py)
     "metrics_enabled": False,  # True = Prometheus /metrics for the networks in metrics_allow (metrics.py)
     "abandon_on_disconnect": True,  # False = reads run to the end after the browser has gone (client_gone.py)
+    "idle_stop_min": 0,  # minutes without a request after which `annzarro start` stops the server; 0 = never (idle_stop.py)
     "update_check": True,  # True = the admin Health page may ask PyPI for a newer version (update_check.py)
     "auth_enabled": False,
     "user_file": "users.json",

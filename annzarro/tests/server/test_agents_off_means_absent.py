@@ -75,14 +75,39 @@ def test_off_the_served_page_has_no_agent_ui(tmp_path, auth):
     assert sources and [s for s in sources if re.search(r"agent|mcp", s, re.I)] == []
 
 
+AGENT_FILE = re.compile(r"agent|mcp|(^|/)run(/|$)", re.I)
+
+
+def _agent_files(tmp_path):
+    """Agent-looking files under the data tree and under the state directory (where the run file of design A4 lives)."""
+    from annzarro.utils import paths
+    state = paths.user_state_dir()
+    return ([p for p in _tree(tmp_path) if AGENT_FILE.search(p)],
+            [p for p in _tree(state) if AGENT_FILE.search(p)])
+
+
 def test_off_nothing_is_written_for_agents(tmp_path):
+    from annzarro.utils import paths
     app = make_app(tmp_path)
     client, _ = _page(app)
     for path in ("/api/v1/config", "/api/v1/policy/effective", "/api/v1/auth/me"):
         client.get(path)
-    written = _tree(tmp_path)
-    assert written, "the app wrote its own files, so the walk saw something"
-    assert [p for p in written if re.search(r"agent|mcp|(^|/)run(/|$)", p, re.I)] == []
+    assert _tree(tmp_path), "the app wrote its own files, so the walk saw something"
+    assert os.path.isdir(paths.user_state_dir()), "the state directory exists, so the walk below is not vacuous"
+    assert _agent_files(tmp_path) == ([], [])
+
+
+def test_the_walk_sees_a_run_file_planted_in_the_state_directory(tmp_path):
+    """Negative control: the state directory is a different temporary directory from tmp_path, and a run file written
+    there while the switch is off must be caught by the walk."""
+    from annzarro.utils import paths
+    make_app(tmp_path)
+    run = os.path.join(paths.user_state_dir(), "run")
+    os.makedirs(run, exist_ok=True)
+    with open(os.path.join(run, "agent-x.json"), "w") as fh:
+        fh.write("{}")
+    data_side, state_side = _agent_files(tmp_path)
+    assert data_side == [] and state_side == ["run", os.path.join("run", "agent-x.json")]
 
 
 def test_off_an_agent_address_is_answered_as_any_unknown_address(tmp_path):

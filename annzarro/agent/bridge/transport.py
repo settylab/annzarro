@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
 import os
+import re
+import select
 import socket
 import ssl
 import urllib.parse
@@ -40,6 +43,10 @@ class NameFailed(StepError):
 
 class ConnectionFailed(StepError):
     step = "connection"
+
+
+class ConnectionClosed(ConnectionFailed):
+    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself."""
 
 
 class ProxyFailed(StepError):
@@ -303,11 +310,27 @@ def normalise_pin(value: str) -> str:
     return pin
 
 
+def make_pinned_context() -> ssl.SSLContext:
+    """The context of a connection that is trusted by its pin alone (``--cert-sha256``; DECISIONS 2026-12-12, Q12 (a)).
+
+    Chain and host name are not checked here: the leaf certificate's SHA-256 is the whole decision, and
+    :func:`wrap_tls` compares it before a byte of any request is written. Only the holder of that certificate's key
+    completes the handshake. This is not an ``--insecure`` mode: it exists only for a connection that carries a pin,
+    and no code path reaches it without one.
+    """
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
 def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: Optional[str]) -> ssl.SSLSocket:
-    """TLS over ``sock``. With ``pin`` the leaf certificate must match it as well as verify (a pin narrows trust)."""
+    """TLS over ``sock``. With ``pin`` the leaf certificate's SHA-256 alone decides; without it, verification is full."""
+    if pin is not None:
+        return _wrap_pinned(sock, target, pin)
     ctx = make_context(ca_file)
     try:
-        tls = ctx.wrap_socket(sock, server_hostname=target.host)
+        return ctx.wrap_socket(sock, server_hostname=target.host)
     except ssl.SSLCertVerificationError as e:
         sock.close()
         raise TlsFailed(
@@ -316,19 +339,47 @@ def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: O
             f"the fingerprint from the Connect text (`--cert-sha256`).") from None
     except (ssl.SSLError, OSError) as e:
         sock.close()
-        raise TlsFailed(f"`{target.host}` did not complete a TLS handshake ({_reason(e)}). Check that the address "
-                        f"is https:// only where the server speaks TLS.") from None
-    if pin is not None:
-        der = tls.getpeercert(binary_form=True) or b""
-        if fingerprint(der) != pin:
-            tls.close()
-            raise PinChanged(
-                f"The certificate of `{target.host}` is not the pinned one (SHA-256 {fingerprint(der)[:16]}…, "
-                f"pinned {pin[:16]}…). The server's certificate changed, or this is another server. Nothing was sent.")
+        raise TlsFailed(_handshake_failure(target, e)) from None
+
+
+def _handshake_failure(target: Target, e: BaseException) -> str:
+    return (f"`{target.host}` did not complete a TLS handshake ({_reason(e)}). Check that the address "
+            f"is https:// only where the server speaks TLS.")
+
+
+def _wrap_pinned(sock: socket.socket, target: Target, pin: str) -> ssl.SSLSocket:
+    try:
+        tls = make_pinned_context().wrap_socket(sock, server_hostname=target.host)
+    except (ssl.SSLError, OSError) as e:
+        sock.close()
+        raise TlsFailed(_handshake_failure(target, e)) from None
+    der = tls.getpeercert(binary_form=True) or b""
+    if not hmac.compare_digest(fingerprint(der), pin):
+        tls.close()
+        raise PinChanged(
+            f"The certificate of `{target.host}` is not the pinned one (SHA-256 {fingerprint(der)[:16]}…, "
+            f"pinned {pin[:16]}…). The server's certificate changed, or this is another server. Nothing was sent.")
     return tls
 
 
 # ------------------------------------------------------------------------------------------------ requests
+
+_CODE_WORD = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_HOST_SHOWN = re.compile(r"[^a-z0-9.:\-]")
+
+
+def error_word(value) -> Optional[str]:
+    """A server's ``error`` field as it may appear in a sentence for an agent: a short snake_case code, else nothing.
+
+    Text a server chose never enters guidance (the original design's Security section, review M1-r2 L2).
+    """
+    return value if isinstance(value, str) and _CODE_WORD.match(value) else None
+
+
+def shown_host(host: str) -> str:
+    """A host taken from an answer, reduced to the characters a host name has, and cut."""
+    clean = _HOST_SHOWN.sub("", (host or "").lower())[:80]
+    return clean or "another host"
 
 @dataclass
 class Answer:
@@ -345,11 +396,19 @@ class Answer:
 
 
 class Connection:
-    """A connection made by the four steps. ``request`` never follows a redirect: a redirect is an answer to report."""
+    """A connection made by the four steps.
+
+    ``request`` never follows a redirect (a redirect is an answer to report) and **never reopens** a connection: a
+    closed one raises :class:`ConnectionClosed`, and the caller opens a new one through its own proof (amendment 5:
+    every connection repeats the proof, nothing reconnects silently).
+    """
 
     def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
                  pin: Optional[str] = None, env=None):
         self.target = parse_url(url)
+        if self.target.scheme == "http" and (ca_file or pin):
+            raise ValueError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
+                             "this address is plain http://, where neither would be used.")
         self.proxy = parse_proxy(proxy) if proxy else proxy_from_environment(self.target, env)
         self.ca_file = ca_file
         self.pin = normalise_pin(pin) if pin else None
@@ -366,6 +425,25 @@ class Connection:
         self._conn = conn
         return self
 
+    @property
+    def is_open(self) -> bool:
+        return self._conn is not None
+
+    def is_alive(self) -> bool:
+        """Open, and not closed by the far end while idle (a server ends a kept-alive connection after a quiet spell).
+
+        A connection nothing was sent on that is readable has been ended (end of stream) or is saying something
+        unasked: either way it is not reused. The caller then opens a new one through its own proof, before any byte
+        of its next message is written, so nothing is ever sent twice (review M2-bridgefix-2 N1).
+        """
+        if self._conn is None or self._conn.sock is None:
+            return False
+        try:
+            readable, _, _ = select.select([self._conn.sock], [], [], 0)
+        except (OSError, ValueError):
+            return False
+        return not readable
+
     def close(self) -> None:
         if self._conn is not None:
             self._conn.close()
@@ -380,7 +458,7 @@ class Connection:
     def request(self, method: str, path: str, body: Optional[bytes] = None, headers: Optional[dict] = None) -> Answer:
         """``path`` is below the URL's prefix, e.g. ``/api/v1/agent/hello``."""
         if self._conn is None:
-            self.open()
+            raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` is closed.")
         hdrs = {"Accept": "application/json", "User-Agent": "annzarro-agent-bridge"}
         hdrs.update(headers or {})
         if body is not None:
@@ -391,7 +469,7 @@ class Connection:
             data = resp.read(MAX_BODY + 1)
         except (OSError, http.client.HTTPException) as e:
             self.close()
-            raise ConnectionFailed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).") from None
+            raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).") from None
         if len(data) > MAX_BODY:
             self.close()
             raise ConnectionFailed("The answer was larger than the 8 MiB the bridge accepts.")

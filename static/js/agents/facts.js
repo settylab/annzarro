@@ -29,6 +29,7 @@ export function reachFacts(loc, root, policy, instance, desktopFlag) {
         serverPort: Number.isInteger(reach.server_port) ? reach.server_port : null,
         prefix: typeof reach.prefix === 'string' ? reach.prefix : '',
         instance,
+        https: reach.https === true,
         certSha256: reach.cert_sha256 || null,
         machine: reach.machine || null,
         inJob: hints.includes('job') || hints.includes('ssh'),

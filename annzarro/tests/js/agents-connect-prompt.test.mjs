@@ -256,3 +256,45 @@ test("facts: hostUnknown only for a network address, host_known false and no pub
     assert.equal(f(loop, { reach: { host_known: false } }), false, "loopback and tunnel cases are unchanged");
     assert.equal(f(net, { reach: { host_known: false } }, true), false);
 });
+
+test("a server that terminates TLS: the loopback address is https with the pin on the line and both commands (3e item 1)", () => {
+    const pin = "ab".repeat(32);
+    for (const where of ["server_other_user", "elsewhere"]) {
+        const r = make({ ...local, https: true, certSha256: pin }, { where });
+        assert.equal(r.kind, "prompt", where);
+        assert.match(r.text, new RegExp(`^Certificate SHA-256: ${pin}$`, "m"), where);
+        assert.equal((r.text.match(new RegExp(` --cert-sha256 ${pin}`, "g")) || []).length, 2, where);
+        assert.doesNotMatch(r.text, /http:\/\/127\.0\.0\.1/, where);
+    }
+    const other = make({ ...local, https: true, certSha256: pin, prefix: "/lab" }, { where: "server_other_user" });
+    assert.match(other.text, /^Address: https:\/\/127\.0\.0\.1:8765\/lab$/m);
+    assert.match(other.text, /annzarro agent connect https:\/\/127\.0\.0\.1:8765\/lab --instance \w+ --code K7QF-2MXD --cert-sha256/);
+    assert.match(make({ ...local, https: true, certSha256: pin }, { where: "elsewhere" }).text, /then use `https:\/\/127\.0\.0\.1:<port>`/);
+});
+
+test("the scheme is the server's, never the browser's: an https page of a server without TLS still writes http (3e item 1)", () => {
+    const tunnelled = { ...local, browserAddress: "https://localhost:9000", https: false };
+    const r = make(tunnelled, { where: "server_other_user" });
+    assert.match(r.text, /^Address: http:\/\/127\.0\.0\.1:8765$/m);
+    assert.doesNotMatch(r.text, /Certificate SHA-256|--cert-sha256/);
+    assert.match(make(tunnelled, { where: "elsewhere" }).text, /then use `http:\/\/127\.0\.0\.1:<port>`/);
+});
+
+test("https without a well-formed fingerprint is refused, never written as a plain address (3e item 1)", () => {
+    for (const certSha256 of [null, undefined, "", "ab".repeat(31), "ab".repeat(33), "zz".repeat(32), `${"ab".repeat(31)}$(`]) {
+        for (const where of ["server_other_user", "elsewhere"]) {
+            assert.throws(() => make({ ...local, https: true, certSha256 }, { where }), /certificate fingerprint/, `${where} ${certSha256}`);
+        }
+    }
+    assert.equal(make({ ...local, https: false, certSha256: null }, { where: "server_other_user" }).kind, "prompt");
+});
+
+test("facts: https is the server's reach.https only, true exactly (3e item 1)", async () => {
+    const { reachFacts } = await import("../../../static/js/agents/facts.js");
+    const loop = { origin: "https://localhost:8765", hostname: "localhost", protocol: "https:", port: "8765" };
+    const f = (reach) => reachFacts(loop, "", { reach }, INSTANCE, false).https;
+    assert.equal(f({ https: true }), true);
+    assert.equal(f({ https: false }), false);
+    assert.equal(f({}), false);
+    assert.equal(f({ https: "true" }), false, "only the boolean counts");
+});

@@ -9,9 +9,12 @@
     so it does not consult ``dataset.panel_sets.write``, which says what a site lets its visitors do. A name that is
     taken is refused unless ``overwrite``.
 ``open``
-    Open the link in the default browser, on the person's running local AnnZarro when its data directory holds the
-    dataset, else on one it starts (loopback only, its own state directory, the dataset's folder as data directory).
-    The link card is the consent. ``print_only`` decides the address and prints it: nothing is started or opened.
+    Open the link in the default browser, on the person's running local AnnZarro (a server whose record is in their own
+    state directory, process alive and theirs, data directory holding the dataset). With none, nothing is started:
+    ``server`` is ``not_running`` and the note gives the address and the command. Only ``start`` (the person's word)
+    starts one, for that one dataset: loopback, no sign-in, a private folder under ``<state>/hand-off/`` holding one link
+    to the dataset as its data directory, a stop after two hours without use. The link card is the consent.
+    ``print_only`` decides the address and prints it: nothing is started, opened or probed.
 
 ``SET`` is anything ``--panel-set`` of ``annzarro export`` takes: a file, a name in the dataset, a share link or an
 address. What goes into a link or a dataset is passed through ``clean_set``, which drops the places a set names (the
@@ -19,9 +22,11 @@ store's path and name), so a set written by an agent cannot leak a path into a l
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -78,7 +83,7 @@ def _dataset_path(dataset: str, data_dir: Optional[str]) -> str:
     return real
 
 
-def _tail(dataset: str, panel_set, data_dir: Optional[str]) -> str:
+def _tail(dataset: str, panel_set, data_dir: Optional[str], dataset_path: Optional[str] = None) -> str:
     document = _resolved(dataset, panel_set)
     try:
         cleaned = dataset_panel_sets.clean_set(document, "set")
@@ -91,7 +96,7 @@ def _tail(dataset: str, panel_set, data_dir: Optional[str]) -> str:
     if cleaned.get("description") and not view.get("description"):
         # the link carries the words in the view, the only place it has for them (design D2a): the set's own text is the authoring form
         view = {**view, "description": cleaned["description"]}
-    tail = ("?" + urllib.parse.urlencode({"dataset_path": _dataset_path(dataset, data_dir)})
+    tail = ("?" + urllib.parse.urlencode({"dataset_path": dataset_path if dataset_path is not None else _dataset_path(dataset, data_dir)})
             + "#view=" + encode_view_payload(view))
     if len(tail) > MAX_LINK_CHARS:
         raise HandoffError(f"The link would be {len(tail):,} characters; the page takes {MAX_LINK_CHARS:,}. "
@@ -113,15 +118,24 @@ def link(dataset, panel_set, *, base: Optional[str] = None, config_path: Optiona
     """The link that opens ``panel_set`` on ``dataset``: ``?dataset_path=...#view=...``, or with ``base`` the whole address.
 
     Args:
-        dataset: The dataset the set is for (its path inside the configured data directory goes into the link).
+        dataset: The dataset the set is for (its path inside the configured data directory goes into the link; with
+            ``base`` it must be inside that directory).
         panel_set: A file, a name stored in the dataset, a share link or an address.
         base: The address of the server the person uses, e.g. ``https://annzarro.example.org/``.
         config_path: A configuration file, for the data directory the path is taken relative to.
 
     Raises:
-        HandoffError: The set cannot be found or read, has no view, or the link would be too long.
+        HandoffError: The set cannot be found or read, has no view, the link would be too long, or ``base`` is given
+            and the dataset is outside the configured data directory.
     """
-    return _join(base, _tail(str(dataset), panel_set, _config(config_path).get("data_dir")))
+    data_dir = _config(config_path).get("data_dir")
+    if base and not remote.is_remote_path(str(dataset)) and not _inside(str(dataset), data_dir):
+        # a link for another server must not carry a path of this machine (user name, folder layout), and it would not open there
+        raise HandoffError("With --base the dataset must be inside the data directory of the configuration (server.data_dir), "
+                           "so that the link names it by a path the server can read: a path of this computer would be "
+                           "published in the address and would not open on a remote server. Set the data directory with "
+                           "--config, or leave out --base to get a link for your own AnnZarro.")
+    return _join(base, _tail(str(dataset), panel_set, data_dir))
 
 
 def save(dataset, panel_set, name: str, *, default: bool = False, overwrite: bool = False,
@@ -150,12 +164,18 @@ def save(dataset, panel_set, name: str, *, default: bool = False, overwrite: boo
 
 # ---- open ------------------------------------------------------------------------------------
 
+#: Minutes without a request after which a hand-off server stops (a chosen value, not measured).
+IDLE_STOP_MIN = 120
+HAND_OFF = "hand-off"
+WILDCARD = ("0.0.0.0", "::", "")
+
+
 def _probe_host(host: str) -> str:
-    return "127.0.0.1" if host in ("", "0.0.0.0", "::") else host
+    return "127.0.0.1" if host in WILDCARD else host
 
 
 def _healthy(host: str, port: int) -> bool:
-    """Whether an AnnZarro answers its health probe on the loopback ``host:port``."""
+    """Whether an AnnZarro answers its health probe on the loopback ``host:port``. Never enough to call it yours."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(f"http://{_probe_host(host)}:{port}{HEALTH}", timeout=2) as response:
@@ -189,60 +209,166 @@ def _inside(path: str, data_dir: Optional[str]) -> bool:
     return real.startswith(root.rstrip(os.sep) + os.sep)
 
 
-def _state_dir() -> str:
+def _real(dataset: str) -> str:
+    return os.path.realpath(os.path.abspath(os.path.expanduser(dataset)))
+
+
+def _folder(real: str) -> str:
+    """The folder of the hand-off server of one dataset: ``<state>/hand-off/<id>``; its own state directory."""
     from annzarro.utils import paths
-    return str(paths.user_state_dir() / "hand-off")
+    return str(paths.user_state_dir() / HAND_OFF / hashlib.sha256(real.encode("utf-8", "surrogateescape")).hexdigest()[:16])
 
 
-def _start(dataset: str, port: int, config_path: Optional[str]) -> None:
-    folder = os.path.dirname(os.path.realpath(os.path.abspath(os.path.expanduser(dataset))))
+def _data_folder(folder: str) -> str:
+    return os.path.join(folder, "data")
+
+
+def _link_name(real: str) -> str:
+    return os.path.basename(real.rstrip(os.sep)) or "dataset"
+
+
+def _yours(state_dir: str) -> Optional[Dict[str, Any]]:
+    """The server of yours that runs from ``state_dir``, or ``None``.
+
+    Yours means: its record is in your own state directory (a file of yours), its process is alive and is yours, it is the
+    process that listens on the recorded port, and it answers there. A health answer alone never counts: another user's
+    AnnZarro, or any program, can give it. (With agents on and login off, the run file would be a stronger proof: open.)
+    """
+    from annzarro.utils import server_record
+    record = server_record.read(state_dir)
+    if record is None or not server_record.process_is_mine(record["pid"]):
+        return None
+    if server_record.listens_on(record["pid"], record["port"]) is False:
+        return None
+    if record["host"] not in LOOPBACK + WILDCARD or not _healthy(record["host"], record["port"]):
+        return None
+    return record
+
+
+def _running(dataset: str, real: Optional[str]) -> Optional[Dict[str, Any]]:
+    """``{"port", "data_dir", "dataset_path", "own"}`` of your running server that holds ``dataset``, else ``None``."""
+    from annzarro.utils import paths
+    if real is None:
+        return None
+    record = _yours(str(paths.user_state_dir()))
+    if record is not None and _inside(dataset, record["data_dir"]):
+        return {"port": record["port"], "data_dir": record["data_dir"], "dataset_path": None, "own": True}
+    folder = _folder(real)
+    record = _yours(folder)
+    link = os.path.join(_data_folder(folder), _link_name(real))
+    if (record is not None and os.path.realpath(record["data_dir"]) == os.path.realpath(_data_folder(folder))
+            and os.path.islink(link) and os.path.realpath(link) == real):
+        return {"port": record["port"], "data_dir": record["data_dir"], "dataset_path": _link_name(real), "own": False}
+    return None
+
+
+def _private_folder(path: str) -> None:
+    """Create ``path`` (and its parents below ``hand-off``) as a folder of yours, mode 0700, or refuse."""
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    st = os.lstat(path)
+    if not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+        raise HandoffError(f"{path} is not a folder of yours; remove it or move your state directory (--state-dir).")
+    if st.st_mode & 0o077:
+        os.chmod(path, 0o700)
+
+
+def _child_environment(real: str) -> Dict[str, str]:
+    """What the hand-off server runs with: none of your configuration, and the limits set where nothing can undo them.
+
+    Environment values rank above every configuration file, so a site file or a user file cannot widen it. All other
+    ``ANNZARRO_*`` variables are left out (a variable such as ``ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE`` would
+    reach a server that has no sign-in), and the user configuration file is made unfindable.
+    """
+    keep = ("ANNZARRO_EXIT_WITH_PARENT", "ANNZARRO_HEADLESS")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_") or k in keep}
+    folder = _folder(real)
+    env.update({
+        "ANNZARRO_SERVER_ARBITRARY_PATHS": "none",            # nothing but the data directory and the one allowed path
+        "ANNZARRO_SERVER_ALLOWED_DIRS": real,                 # the dataset itself, not its folder
+        "ANNZARRO_SERVER_IDLE_STOP_MIN": str(IDLE_STOP_MIN),
+        "ANNZARRO_AGENT_CONNECTIONS": "false",
+        "XDG_CONFIG_HOME": os.path.join(folder, "no-user-config"),
+    })
+    return env
+
+
+def _start(dataset: str, port: int) -> Dict[str, Any]:
+    """Start the one-dataset server of ``dataset`` (loopback, no sign-in, ends after ``IDLE_STOP_MIN``); its record."""
+    real = _real(dataset)
+    if "," in real:
+        raise HandoffError("A dataset whose path holds a comma cannot be handed over by a started server; "
+                           "start your own AnnZarro with that folder as its data directory.")
+    folder, data = _folder(real), _data_folder(_folder(real))
+    for path in (os.path.dirname(folder), folder, data):
+        _private_folder(path)
+    link = os.path.join(data, _link_name(real))
+    if os.path.islink(link) and os.path.realpath(link) != real:
+        os.unlink(link)
+    if not os.path.lexists(link):
+        os.symlink(real, link)
     command = [sys.executable, "-m", "annzarro.cli", "start", "--detach", "--no-browser", "--host", "127.0.0.1",
-               "--port", str(port), "--data-dir", folder, "--state-dir", _state_dir()]
-    if config_path:
-        command += ["--config", os.path.abspath(os.path.expanduser(config_path))]
+               "--port", str(port), "--data-dir", data, "--state-dir", folder, "--idle-stop", str(IDLE_STOP_MIN)]
     result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                            timeout=START_TIMEOUT_S, check=False)
+                            env=_child_environment(real), cwd=folder, timeout=START_TIMEOUT_S, check=False)
     if result.returncode != 0:
         raise HandoffError("AnnZarro could not be started: " + result.stderr.decode("utf-8", "replace").strip()[-300:])
     deadline = time.monotonic() + START_TIMEOUT_S
     while time.monotonic() < deadline:
-        if _healthy("127.0.0.1", port):
-            return
+        found = _running(dataset, real)
+        if found:
+            return found
         time.sleep(0.5)
     raise HandoffError(f"AnnZarro was started on port {port} but did not answer within {START_TIMEOUT_S:.0f} seconds.")
 
 
-def open_in_browser(dataset, panel_set, *, print_only: bool = False, config_path: Optional[str] = None) -> Dict[str, Any]:
+def open_in_browser(dataset, panel_set, *, print_only: bool = False, start: bool = False,
+                    config_path: Optional[str] = None) -> Dict[str, Any]:
     """Open ``panel_set`` on ``dataset`` in the default browser; ``{"url", "server", "browser_opened", "note"}``.
 
-    ``server`` is ``running`` (the person's own AnnZarro, whose data directory holds the dataset), ``started`` (one
-    this call started, on loopback, with the dataset's folder as data directory and a state directory of its own,
-    ``<state>/hand-off``; stop it with ``annzarro stop --state-dir`` of that folder) or, with ``print_only``,
-    ``would_start``. ``print_only`` starts and opens nothing.
+    ``server`` is
+
+    * ``running``: your own AnnZarro holds the dataset (see ``_yours``: its record is in your state directory, the process
+      is alive and yours), or the one-dataset server an earlier ``start`` made and that still runs;
+    * ``not_running``: none is, and ``start`` was not given. Nothing is started and no window opens; ``url`` is the
+      address that would be used and ``note`` says how to go on;
+    * ``started`` (only with ``start``): this call started one on ``127.0.0.1`` for this one dataset, with no sign-in,
+      a private folder under ``<state>/hand-off/`` that holds one link to the dataset as its data directory, and a stop
+      after ``IDLE_STOP_MIN`` minutes without use;
+    * ``would_start`` (``print_only``): what ``start`` would do. Nothing is started, opened or probed.
     """
     dataset = str(dataset)
     server = _config(config_path)
-    host, configured_port, data_dir = server.get("host") or "127.0.0.1", int(server.get("port") or 8000), server.get("data_dir")
-    running = host in LOOPBACK + ("0.0.0.0", "::", "") and _inside(dataset, data_dir) and _healthy(host, configured_port)
-    if running:
-        state, port, root = "running", configured_port, data_dir
-        shown_host = _probe_host(host)
-    else:
-        state, port = ("would_start" if print_only else "started"), _pick_port("127.0.0.1", configured_port)
-        root = os.path.dirname(os.path.realpath(os.path.abspath(os.path.expanduser(dataset)))) if not remote.is_remote_path(dataset) else None
-        shown_host = "127.0.0.1"
-    if root is None:
+    configured_port = int(server.get("port") or 8000)
+    if remote.is_remote_path(dataset):
         raise HandoffError("A remote dataset cannot be opened from here: give the link (--base) of the server that holds it.")
-    url = _join(f"http://{shown_host}:{port}/", _tail(dataset, panel_set, root))
-    note = {"running": "Your running AnnZarro holds this dataset.",
-            "would_start": f"No AnnZarro that holds this dataset is running: one would be started on 127.0.0.1:{port}, "
-                           "with the dataset's folder as its data directory.",
-            "started": f"Started AnnZarro on 127.0.0.1:{port} with the dataset's folder as its data directory; "
-                       f"stop it with: annzarro stop --state-dir {_state_dir()}"}[state]
-    if state == "started":
-        _start(dataset, port, config_path)
+    real = _real(dataset)
+    found = _running(dataset, real)
+    if found:
+        state, port = "running", found["port"]
+        path = found["dataset_path"] if found["dataset_path"] is not None else _dataset_path(dataset, found["data_dir"])
+        note = ("Your running AnnZarro holds this dataset." if found["own"] else
+                "The AnnZarro started earlier for this one dataset is still running. It has no sign-in: other users of this "
+                f"machine can open it and see the dataset. It stops after {IDLE_STOP_MIN // 60} hours without use, or now with: "
+                f"annzarro stop --state-dir {_folder(real)}")
+    else:
+        state = "would_start" if print_only else ("started" if start else "not_running")
+        port, path = configured_port, _link_name(real)
+        command = "annzarro panel-sets open DATASET SET --start"
+        note = {"would_start": f"No AnnZarro of yours that holds this dataset is running. With --start one would be started on "
+                               f"127.0.0.1:{port} for this one dataset, without sign-in.",
+                "not_running": f"No AnnZarro of yours that holds this dataset is running, so nothing was opened. Start yours with "
+                               f"this dataset in its data directory, or have one started for this one dataset (no sign-in, "
+                               f"stops after {IDLE_STOP_MIN // 60} hours without use) with: {command}. The address it would use is above.",
+                "started": ""}[state]
+        if state == "started":
+            began = _start(dataset, _pick_port("127.0.0.1", configured_port))
+            port = began["port"]
+            note = (f"Started AnnZarro on 127.0.0.1:{port} for this one dataset. It has no sign-in: other users of this machine "
+                    f"can open it and see the dataset. It stops after {IDLE_STOP_MIN // 60} hours without use, or now with: "
+                    f"annzarro stop --state-dir {_folder(real)}")
+    url = _join(f"http://127.0.0.1:{port}/", _tail(dataset, panel_set, None, dataset_path=path))
     opened = False
-    if not print_only:
+    if state in ("running", "started") and not print_only:
         import webbrowser
         opened = bool(webbrowser.open(url))
     return {"url": url, "server": state, "browser_opened": opened, "note": note}
@@ -280,12 +406,18 @@ def add_parsers(sub, overrides=None) -> None:
                    help="The server's state directory (server.state_dir), so the write takes the same lock as the server")
     p.set_defaults(func=_save_command)
     p = sub.add_parser("open", help="Open a panel set on a dataset in the default browser",
-                       description="Use your running local AnnZarro if its data directory holds DATASET, else start one "
-                                   "(loopback only), and open the link in the default browser. The link card asks you to "
-                                   "Open or Cancel. --print only prints the address.")
+                       description="Open the link in the default browser on your running local AnnZarro, when its data "
+                                   "directory holds DATASET. Without one, nothing is started: the address it would use and the "
+                                   "command to go on are printed (exit 0). With --start, one is started for this one dataset "
+                                   "(loopback, no sign-in, stops after 2 hours without use). The link card asks you to Open or "
+                                   "Cancel. --print only prints the address.")
     common(p)
-    p.add_argument("--print", dest="print_only", action="store_true",
-                   help="Print the address that would be opened; start and open nothing")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--print", dest="print_only", action="store_true",
+                      help="Print the address that would be opened; start and open nothing")
+    mode.add_argument("--start", action="store_true",
+                      help="Start an AnnZarro for this one dataset when none of yours holds it (127.0.0.1, no sign-in, "
+                           "stops after 2 hours without use). Only with the user's word")
     p.set_defaults(func=_open_command)
 
 
@@ -314,7 +446,8 @@ def _save_command(args) -> int:
 
 def _open_command(args) -> int:
     try:
-        out = open_in_browser(args.dataset, args.panel_set, print_only=args.print_only, config_path=args.config)
+        out = open_in_browser(args.dataset, args.panel_set, print_only=args.print_only, start=args.start,
+                              config_path=args.config)
     except ExportError as exc:
         print(f"annzarro panel-sets open: {exc}", file=sys.stderr)
         return 2
@@ -323,6 +456,6 @@ def _open_command(args) -> int:
         return 2
     print(out["url"])
     print(out["note"], file=sys.stderr)
-    if not args.print_only and not out["browser_opened"]:
+    if out["server"] in ("running", "started") and not out["browser_opened"]:
         print("No browser could be opened; use the address above.", file=sys.stderr)
     return 0

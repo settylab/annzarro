@@ -36,6 +36,19 @@ def normalise_instance(value: str) -> str:
     return v
 
 
+PLAIN_HTTP_MESSAGE = ("This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS or an SSH "
+                      "tunnel.")
+
+
+def unknown_host_message(host: str) -> str:
+    """The sentence for ``pairing: "unknown_host"`` and for a ``403 unknown_host`` (M2-CONTRACT 3c item 1).
+
+    ``host`` is the bridge's own argument (the host of the address it was given), never text from an answer.
+    """
+    return (f"AnnZarro does not accept agents under the name {transport.shown_host(host)}. Use the address from the "
+            f"Connect text; if this is that address, the site's administrator has to set agent.public_url.")
+
+
 def _short(instance: str) -> str:
     return instance[:4] + "…"
 
@@ -43,7 +56,7 @@ def _short(instance: str) -> str:
 def _classify_answer(conn: Connection, ans: transport.Answer, url: str) -> Optional[Reach]:
     """The AnnZarro step: is what answered at ``hello`` AnnZarro with an agent interface?"""
     if 300 <= ans.status < 400:
-        host = urllib.parse.urlsplit(urllib.parse.urljoin(url + HELLO_PATH, ans.location or "")).hostname or "another host"
+        host = transport.shown_host(urllib.parse.urlsplit(urllib.parse.urljoin(url + HELLO_PATH, ans.location or "")).hostname or "")
         return Reach(False, "annzarro",
                      f"`{url}` answered, but not as AnnZarro: a sign-in page of `{host}`. Something in front of "
                      f"AnnZarro asks for its own sign-in; an agent cannot pass it. Ask the administrator to let "
@@ -94,9 +107,11 @@ def check_reach(url: str, instance: str, proxy: Optional[str] = None, ca_file: O
     if pairing == "insecure":
         conn.close()
         return Reach(False, "pairing",
-                     "This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS or an SSH "
-                     "tunnel.", instance=actual, hello=hello)
-    if pairing != "open":
+                     PLAIN_HTTP_MESSAGE, instance=actual, hello=hello)
+    if pairing == "unknown_host":
+        conn.close()
+        return Reach(False, "pairing", unknown_host_message(conn.target.host), instance=actual, hello=hello)
+    if pairing != "open":  # only "open" sends a code or a token
         conn.close()
         return Reach(False, "pairing", "Agent connections are not enabled on this AnnZarro.", instance=actual,
                      hello=hello)

@@ -19,7 +19,7 @@ Start the server in the foreground, served by waitress with HTTP keep-alive (a p
 ```text
 annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DIR]
                [--state-dir STATE_DIR] [--auth-disabled] [--detach] [--development] [--venv-path VENV_PATH]
-               [--no-browser]
+               [--no-browser] [--idle-stop MINUTES]
 ```
 
 | Option | Meaning |
@@ -30,6 +30,7 @@ annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DI
 | `--state-dir DIR` | State directory (`server.state_dir`, default `~/.annzarro`): where the log, PID file, users file and caches go. Better kept outside the data directories: inside one, the server logs a warning at start-up and leaves the folder out of dataset listings. |
 | `--allow-dataset-writes` | Turn on `dataset.panel_sets.write` (`server.dataset_panel_sets.write: all`) for this run: users may save panel sets inside the datasets ({ref}`in-dataset-panel-sets`). A warning is printed at start. Without login only. `annzarro serve` has it too. |
 | `--no-dataset-refresh` | Turn the **Refresh dataset** button off for this run (`server.dataset_refresh: off`): it is not shown to anyone and the request is refused ({ref}`admin-dataset-refresh`). `annzarro serve` has it too. |
+| `--idle-stop MINUTES` | Stop the server after this many minutes without a request (`server.idle_stop_min`, default 0: never). A request to `/api/v1/health` does not count. `annzarro panel-sets open --start` starts its one-dataset server with 120. |
 | `--auth-disabled` | Login off, even on a network address. There a `SECURITY` warning is logged and the header shows "No login". |
 | `--no-browser` | Do not open a browser. Also implied by the environment variable `ANNZARRO_HEADLESS`. |
 | `--detach` | Start the server in the background and write its PID to `<state dir>/server.pid` (`~/.annzarro/server.pid` by default), mode 0600. |
@@ -38,7 +39,7 @@ annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DI
 | `--venv-path PATH` | Accepted for the desktop app's launcher; has no effect. |
 
 (cli-override-flags)=
-The **override flags** are `--config`, `--host`, `--port`, `--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh` and `--auth-disabled`: the options above that change the configuration for one run. `annzarro paths`, `annzarro panel-sets migrate` and the `annzarro config` subcommands take the same set, so they show what `annzarro start` with those flags would use.
+The **override flags** are `--config`, `--host`, `--port`, `--data-dir`, `--state-dir`, `--allow-dataset-writes`, `--no-dataset-refresh`, `--idle-stop` and `--auth-disabled`: the options above that change the configuration for one run. `annzarro paths`, `annzarro panel-sets migrate` and the `annzarro config` subcommands take the same set, so they show what `annzarro start` with those flags would use.
 
 Without `--development` the server uses the `production` defaults. Examples:
 
@@ -138,7 +139,7 @@ can delete the old `sessions` folder. Run it with the same `--config` and {ref}`
 ```text
 annzarro panel-sets link DATASET SET [--base URL] [--config FILE]
 annzarro panel-sets save DATASET SET --name NAME [--default] [--overwrite] [--state-dir DIR]
-annzarro panel-sets open DATASET SET [--print] [--config FILE]
+annzarro panel-sets open DATASET SET [--print | --start] [--config FILE]
 ```
 
 Three ways to hand a panel set to a person, for a program or an agent that wrote it. `SET` is anything `--panel-set`
@@ -148,12 +149,41 @@ an `https://` address. What goes into a link or a dataset is cleaned as a pasted
 
 | Command | What it does | What the person decides |
 |---|---|---|
-| `link` | Prints `?dataset_path=…#view=…`; with `--base`, the whole address. `dataset_path` is the dataset's path inside the data directory of the configuration, else its absolute path. A link longer than the page takes (1,000,000 characters) is refused: use `save` or hand over the file. | Opening it shows the link card: **Open** or **Cancel**. |
+| `link` | Prints `?dataset_path=…#view=…`; with `--base`, the whole address. `dataset_path` is the dataset's path inside the data directory of the configuration, else its absolute path. With `--base` the dataset must be inside that data directory (a path of your computer is never put into an address for another server); otherwise the command is refused. A link longer than the page takes (1,000,000 characters) is refused: use `save` or hand over the file. | Opening it shows the link card: **Open** or **Cancel**. |
 | `save` | Stores the set in the dataset (`uns/annzarro/panel_sets`) as **Save in dataset** does: same cleaning, limits and atomic write. A name that exists is refused unless `--overwrite`; `--default` makes it the default set. It acts as the owner of the file, so `dataset.panel_sets.write` (what a site lets its visitors do) does not apply. | Running the command on one's own file. The default set is offered when the dataset opens. |
-| `open` | Opens the link in the default browser on your running local AnnZarro when its data directory (the configuration's `server.data_dir`) holds the dataset and it answers on `server.port`; otherwise starts one on `127.0.0.1` (the configured port if free, else another) with the dataset's folder as its data directory and a state directory of its own, `<state>/hand-off`, and says how to stop it. `--print` decides and prints the address and starts and opens nothing. | The link card. |
+| `open` | Opens the link in the default browser on your running local AnnZarro: a server whose record (`server.json`) is in your own state directory, whose process is alive and yours, and whose data directory holds the dataset. A program that only answers on the port does not count. With none, nothing is started or opened: it prints the address it would use and the command, and reports `not_running` (exit status 0). `--start` starts one for this one dataset: `127.0.0.1`, **no sign-in** (other users of the computer can open the dataset while it runs), a private folder `<state>/hand-off/<id>/data` holding one link to the dataset as its data directory, stopping after 2 hours without a request (`--idle-stop 120`); a second `--start` for the dataset uses it, and the output says how to stop it (`annzarro stop --state-dir <dir>`). The started server uses none of your configuration or `ANNZARRO_*` variables; agents are off on it. `--print` prints the address (the configured port, nothing is probed) and starts and opens nothing; it cannot be combined with `--start`. | The link card. |
 
 Exit status 0, or 2 when the set or dataset cannot be used or the write is refused. From Python:
 `annzarro.agent.handoff.link`, `save` and `open`.
+
+## `annzarro agent` and `annzarro mcp`
+
+```text
+annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 HEX]
+annzarro agent connect URL --instance ID --code CODE [--name N] [--proxy P] [--ca FILE | --cert-sha256 HEX]
+annzarro agent connect --local [--instance ID] [--name N] [--state-dir DIR]
+annzarro agent unlock [--instance ID] [--state-dir DIR]
+annzarro mcp --connect URL [--instance ID] [--proxy P] [--state-dir DIR]
+```
+
+The agent's side of a connection, for a program that talks to AnnZarro on a person's behalf. `check` says which hop
+to a server fails and sends no code and no secret. `connect` pairs and saves a token (mode 0600) in
+`~/.annzarro/agents/`; the person then presses **Allow** in AnnZarro. `--local` pairs with an AnnZarro you started on
+this computer without a code, after the server and you have proved to each other that you share the run file.
+`unlock` prints the one-time key for the Agents panel. `mcp --connect` is a stdio MCP server that forwards to
+`URL/mcp` with the saved token.
+
+- `--instance` is the instance id from the Connect text: give all 32 hexadecimal characters. 8 or more are accepted
+  (for `--local` and `unlock` as a prefix of a running server's id), with a warning that a short id is a weak check.
+- `--cert-sha256` is the fingerprint of the server's certificate. It alone decides: the chain and the host name are
+  not checked, and the fingerprint is compared before anything is sent. There is no option that turns certificate
+  checking off.
+- A token is sent only on a connection whose far end proved, on that connection, that it is the AnnZarro the token
+  belongs to: by its certificate (HTTPS), or by the run file where you can read it (plain loopback). Plain loopback
+  without a readable run file, and plain HTTP beyond this computer, send no token. A connection that ended is never
+  reopened silently; the next one proves itself again.
+- `connect` with a code is refused, before anything is sent, on plain HTTP beyond this computer or through a proxy, and on plain loopback: where the run file is readable use `--local`; where it is not, the saved token could not be used (no token goes over plain loopback without a run file), so no code is spent and the command says "The code was not sent" and why: run it on the machine where AnnZarro runs, or use the https address. A pin (`--cert-sha256`) or `--ca` with an `http://` address is refused.
+- The default name shown to the person is `AnnZarro bridge`; `--name` changes it.
 
 ## `annzarro user`
 

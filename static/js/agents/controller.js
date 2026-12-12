@@ -34,7 +34,7 @@ export function createController(env) {
     let mode = 'init';
     let stopStage = null;
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
-    const uploader = createViewUploader({ send: (body) => api.putView(body), readDormant: countDormant, now });
+    const uploader = createViewUploader({ send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked' });
 
     let panelOpen = false;
     const poller = createPoller({
