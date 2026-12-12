@@ -91,12 +91,21 @@ show the dialog. On a large dataset the steps are the same.
 5. **Sampling**: **Uniform**, or **Balanced across** an obs column. Balanced sampling gives each
    group of that column an equal share where the group sizes allow; a group smaller than its share
    is taken whole and the rest is spread over the others. Here, **Balanced across Age** takes
-   1,000 cells from each of Mid, Old and Young.
+   1,000 cells from each of Mid, Old and Young. With **All** chosen the select is switched off and reads
+   "Uniform (every cell is shown)", since every cell passing the filter is shown and there is nothing to balance; the column you
+   had chosen comes back when you pick a number of cells again.
 6. **Filter**: click **Add condition** and choose an obs column, an
-   operator and a value. Text columns offer "is one of" and "is not one of" (values comma
+   operator and a value; the keyboard focus moves to the new row's column. The operators fit the column: a text
+   or category column offers "is one of" and "is not one of" (values comma
    separated), and "contains", "does not contain", "starts with", "does not start with", "ends with",
-   "does not end with", "is empty" and "is not empty" (one piece of text, upper and lower case
-   alike, as in a cell table); numeric columns offer >, ≥, <, ≤, =, ≠ and "between". Conditions
+   "does not end with" (one piece of text, upper and lower case
+   alike, as in a cell table); a numeric column offers >, ≥, <, ≤, =, ≠ and "between"; "is empty" and "is not empty" fit both. A
+   condition that arrives with another operator (from a link, a cell table or a dataset switch) keeps it. Changing the column
+   empties the values of the old one; changing the operator keeps them when both take the same kind of value.
+   A condition that is not finished (no value yet, or one bound of "between") is said in grey under the form ("Choose at least one value for
+   cell_type") and keeps **Apply** off; it is not an error. In a value box, Enter applies the dialog
+   when **Apply** is ready. **Clear filter** (from two conditions on) removes every condition, and **Reset** brings back the filter the dialog opened
+   with. Conditions
    are joined by AND. A cell with a missing value passes no "is one of", "is not one of" or
    number condition; for the text conditions it counts as empty text, as it does in a cell table, so
    it passes "is empty" and every "does not ..." condition. Here, `n_genes_by_counts ≥ 1000`.
@@ -111,7 +120,7 @@ show the dialog. On a large dataset the steps are the same.
    categorical column the server tests each category once and then makes one pass over the codes, so
    a text filter on 95 million cells costs about as much as "is one of".
 7. The preview line under the form says how many cells will be shown, how many pass the filter
-   and, for balanced sampling, how many are taken per group. It warns when the subset is so large
+   and, for balanced sampling, how many are taken per group (the first four groups, then "and n more"; hover the line for all of them). It warns when the subset is so large
    that drawing it can make the browser slow.
 8. Click **Apply**. Every panel reloads with the subset's cells.
 
