@@ -4,7 +4,7 @@ import { claimable, claimKind, closedEntry } from '../../../static/js/agents/dra
 import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { composeLayout } from '../../../static/js/agents/check-layout.js';
-import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE } from '../../../static/js/agents/draw-plan.js';
+import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN } from '../../../static/js/agents/draw-plan.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/draw-kinds.js';
@@ -100,12 +100,12 @@ test("a drawing records what the set asked of the cells and what the page applie
 test('tile sizes come from the layout tree, nothing is drawn to read them', () => {
     const tree = [{ type: 'split', direction: 'horizontal', panes: [{ percentage: 25 }, { percentage: 75 }],
         children: [{ type: 'tile', id: 'a' }, { type: 'split', direction: 'vertical', panes: [{ percentage: 50 }, { percentage: 50 }], children: [{ type: 'tile', id: 'b' }, { type: 'tile', id: 'c' }] }] }];
-    const rects = layoutRects(tree, 1440, 900);
+    const rects = layoutRects(tree, 1440, 900).rects;
     assert.deepEqual(rects.a, { x: 0, y: 0, width: 360, height: 900 });
     assert.deepEqual(rects.b, { x: 360, y: 0, width: 1080, height: 450 });
     assert.deepEqual(rects.c, { x: 360, y: 450, width: 1080, height: 450 });
-    assert.deepEqual(layoutRects([{ type: 'tile', id: 'only' }], 1440, 900).only, { x: 0, y: 0, width: 1440, height: 900 });
-    assert.deepEqual(layoutRects(undefined, 1440, 900), {});
+    assert.deepEqual(layoutRects([{ type: 'tile', id: 'only' }], 1440, 900).rects.only, { x: 0, y: 0, width: 1440, height: 900 });
+    assert.deepEqual(layoutRects(undefined, 1440, 900).rects, {});
 });
 
 test('the page guard refuses a plot the page cannot hold, takes a turn first and gives it back', async () => {
@@ -245,7 +245,7 @@ test('layoutRects: inside a row, shares that do not sum to 100, a missing pane e
         [split('horizontal', [50, 50], [split('vertical', [25, 75], [tile('a'), tile('b')]), split('vertical', [50, 50], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])])],
     ];
     for (const hierarchy of cases) {
-        const rects = layoutRects(hierarchy, 1440, 900);
+        const rects = layoutRects(hierarchy, 1440, 900).rects;
         const list = Object.values(rects);
         assert.ok(list.length >= 2);
         for (const r of list) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 1441 && r.y + r.height <= 901, JSON.stringify(r));
@@ -253,7 +253,7 @@ test('layoutRects: inside a row, shares that do not sum to 100, a missing pane e
         const area = list.reduce((a, r) => a + r.width * r.height, 0);
         assert.ok(Math.abs(area - 1440 * 900) < 1440 * 900 * 0.01, `the tiles cover the window (${area})`);
     }
-    const missing = layoutRects(cases[1], 1440, 900);
+    const missing = layoutRects(cases[1], 1440, 900).rects;
     assert.equal(missing.a.height + missing.b.height, 900, 'the tile without a pane entry takes what is left');
 });
 
@@ -316,4 +316,25 @@ test('the lane draws each plot of a set with no layout at 720 by 450 and uploads
     await draw({ id: 'q', status: 'queued' });
     assert.deepEqual(events.filter((e) => e[0] === 'run').map((e) => [e[2], e[3]]), [[720, 450], [720, 450], [720, 450]]);
     assert.deepEqual(events.filter((e) => e[0] === 'upload' && e[1] === 'layout'), [['upload', 'layout', 3]]);
+});
+
+test('a plot tile has a floor: a vertical split pane under it takes the floor and the others share the rest; the row grows to the sum of floors', () => {
+    const plots = new Set(['a', 'b', 'c', 'd', 'e']);
+    const nest = split('horizontal', [30, 70], [tile('a'), split('vertical', [35, 65], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])]);
+    const { rects } = rowRects([nest], CHECK_ROOM, plots);
+    assert.equal(PLOT_TILE_MIN, 337);
+    assert.deepEqual([rects.c.height, rects.d.height, rects.e.height], [337, 453, 453], 'c is 35 percent of 790 = 277: under the floor, so it takes 337 and d/e the rest');
+    assert.equal(rects.a.height, 790, 'the row stays at the room when the floors fit');
+    const none = rowRects([nest], CHECK_ROOM, new Set()).rects;
+    assert.deepEqual([none.c.height, none.d.height], [277, 514], 'without a floor: 3f\'s answer, unchanged');
+    const stack = (shares, ids) => split('horizontal', [50, 50], [tile('side'), split('vertical', shares, ids.map(tile))]);
+    const all = rowRects([stack([50, 50], ['a', 'b'])], [1440, 400], new Set(['a', 'b'])).rects;
+    assert.deepEqual([all.a.height, all.b.height], [337, 337], 'every share under the floor: the row grows to the sum and each takes its floor');
+    assert.equal(rowRects([stack([50, 50], ['a', 'b'])], [1440, 400], new Set(['a', 'b'])).total, 674);
+    const mixed = rowRects([stack([50, 50], ['a', 't'])], [1440, 700], new Set(['a'])).rects;
+    assert.deepEqual([mixed.a.height, mixed.t.height], [350, 350], 'a tile that is not a plot has no floor: the shares stand when the plot is above its own');
+    const squeezed = rowRects([stack([30, 70], ['a', 't'])], [1440, 700], new Set(['a'])).rects;
+    assert.deepEqual([squeezed.a.height, squeezed.t.height], [337, 363], 'the plot under its floor takes it; the table gets what is left');
+    const wide = rowRects([split('horizontal', [50, 50], [tile('a'), split('vertical', [50, 50], [tile('b'), tile('c')])])], [1440, 400], new Set(['a', 'b', 'c']));
+    assert.equal(wide.total, 674, 'a horizontal split takes the largest floor of its children: here the vertical split\'s sum');
 });

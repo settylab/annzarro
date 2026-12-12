@@ -98,9 +98,9 @@ NOT_APPLIED = {"level": "warning", "code": "subset_not_applied",
 
 NEXT_AFTER_RENDER = "Call wait_for_render or get_render with this id."
 #: one sentence for the description of ``render`` (M2-CONTRACT 3e item 5)
-CHECK_SIZE_NOTE = ("Check images are drawn at the size of each plot's tile in a 1440 by 900 window. A row with no saved height is as tall as the window "
-                   "shows, so a set of several rows is taller than the window and scrolls, as it does for the user. In the browser the plot itself is "
-                   "a little smaller: the tile's header and its controls take part of the tile.")
+CHECK_SIZE_NOTE = ("Check images are drawn at the size the layout gives each plot's tile in a 1440 by 900 window. A row with no saved height is as tall as the window "
+                   "shows, so a set of several rows is taller than the window and scrolls, as it does for the user. In the browser a tile's header "
+                   "and open controls take part of the tile, and a row too short for its open controls grows.")
 NEXT_SCALED = "layout.png was taller than 8192 pixels and was scaled down as a whole; the plot images are at full size."
 NEXT_NO_LAYOUT = ("This set has no layout the page could read, so each plot was drawn at 720 by 450 and layout.png sets them two to a row: "
                   "these are not the sizes of the user's window.")
