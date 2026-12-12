@@ -56,8 +56,20 @@ def test_a_bearer_token_is_refused_on_a_page_route_whatever_else_is_sent(tmp_pat
     headers = owner_headers(app)
     reply = app.test_client().get("/api/v1/agent/_probe_page", headers={**headers, "Authorization": f"Bearer {BEARER}"})
     assert reply.status_code == 403 and reply.get_json() == {"error": "bearer_not_accepted"}
-    reply = app.test_client().get("/api/v1/agent/_probe_page", headers={"Authorization": "Basic Zm9vOmJhcg=="})
-    assert reply.get_json() == {"error": "bearer_not_accepted"}
+    for scheme in ("bearer", "BEARER abc", "Bearer"):       # the scheme is matched whatever its case, token or none
+        reply = app.test_client().get("/api/v1/agent/_probe_page", headers={**headers, "Authorization": scheme})
+        assert reply.get_json() == {"error": "bearer_not_accepted"}, scheme
+
+
+def test_other_authorization_schemes_are_ignored_on_a_page_route_so_a_basic_auth_proxy_still_works(tmp_path):
+    """C2: a proxy in front that uses HTTP Basic sends it on every request; the Agents panel must work behind it (login off and on)."""
+    for auth in (False, True):
+        app = make_agent_app(tmp_path / str(auth), auth=auth, probes=True)
+        client = login(app, "alice") if auth else app.test_client()
+        headers = {} if auth else owner_headers(app)
+        reply = client.get("/api/v1/agent/_probe_page", headers={**headers, "Authorization": "Basic Zm9vOmJhcg=="})
+        assert reply.status_code == 200, auth
+        assert app.test_client().get("/api/v1/agent/hello", headers={"Authorization": "Basic Zm9vOmJhcg=="}).status_code == 200
 
 
 # ---- page_guard, login on: the session and its forgery check ---------------------------------------------------------------
@@ -130,31 +142,97 @@ def test_agent_route_refuses_a_request_a_browser_made(tmp_path, header):
     assert reply.status_code == 403 and reply.get_json() == {"error": "browser_request"}
 
 
-@pytest.mark.parametrize("host", ["evil.example", "127.0.0.1.evil.example", "localhost.evil.example", "10.0.0.5:8765", "[::2]:80"])
-def test_agent_route_refuses_a_host_that_is_not_the_servers_own(tmp_path, host):
-    """DNS rebinding: a name that resolves to loopback but is not one of ours."""
-    reply = make_agent_app(tmp_path, probes=True).test_client().get(
-        "/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}", "Host": host})
-    assert reply.status_code == 403 and reply.get_json() == {"error": "browser_request"}
+@pytest.mark.parametrize("host", ["evil.example", "127.0.0.1.evil.example", "localhost.evil.example", "xn--lab.example", ""])
+def test_agent_route_refuses_a_name_that_is_not_the_servers_own_as_unknown_host(tmp_path, host):
+    """DNS rebinding needs a name the attacker controls and that resolves to us: refused, and the answer names the real cause (C3)."""
+    app = make_agent_app(tmp_path, probes=True)
+    reply = app.test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}", "Host": host})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "unknown_host"}
 
 
-@pytest.mark.parametrize("host", ["localhost", "localhost:8765", "127.0.0.1", "127.0.0.1:9", "[::1]:8765", "LOCALHOST"])
-def test_agent_route_accepts_the_loopback_names_of_a_server_on_loopback(tmp_path, host):
+@pytest.mark.parametrize("host", ["10.0.0.5:8765", "[::2]:80", "192.0.2.9", "[2001:db8::1]:443"])
+def test_agent_route_takes_any_ip_literal_because_an_address_is_not_a_rebinding_name(tmp_path, host):
     app = make_agent_app(tmp_path, probes=True)
     reply = app.test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}", "Host": host})
     assert reply.status_code == 200
 
 
-def test_agent_route_knows_the_configured_host_and_the_public_url_and_not_loopback_names_of_a_public_server(tmp_path):
-    lab_app = make_agent_app(tmp_path / "a", probes=True, host="lab.example.org")
-    auth = {"Authorization": f"Bearer {make_token(lab_app)[0]}"}
-    lab = lab_app.test_client()
-    assert lab.get("/mcp/_probe", headers=auth, environ_base=REMOTE_TLS, base_url="https://lab.example.org").status_code == 200
-    assert lab.get("/mcp/_probe", headers=auth, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 403
-    proxied = make_agent_app(tmp_path / "b", probes=True, host="127.0.0.1", agent={"connections": True, "public_url": "https://az.example.org/x"})
-    auth = {"Authorization": f"Bearer {make_token(proxied)[0]}"}
-    assert proxied.test_client().get("/mcp/_probe", headers={**auth, "Host": "az.example.org"}).status_code == 200
-    assert proxied.test_client().get("/mcp/_probe", headers={**auth, "Host": "other.example.org"}).status_code == 403
+@pytest.mark.parametrize("host", ["localhost", "localhost:8765", "127.0.0.1", "127.0.0.1:9", "[::1]:8765", "LOCALHOST"])
+def test_agent_route_accepts_the_loopback_names(tmp_path, host):
+    app = make_agent_app(tmp_path, probes=True)
+    reply = app.test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}", "Host": host})
+    assert reply.status_code == 200
+
+
+def test_agent_route_knows_the_configured_name_the_machine_the_public_url_and_a_declared_proxys_forwarded_host(tmp_path, monkeypatch):
+    from annzarro.server.agent import guard as guard_module
+    monkeypatch.setattr(guard_module, "_MACHINE", {"node7", "node7.lab.example"})
+
+    def status(app, host, **extra):
+        token = make_token(app)[0]
+        return app.test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {token}", "Host": host, **extra},
+                                     environ_base=REMOTE_TLS, base_url=f"https://{host}").status_code
+    lab = make_agent_app(tmp_path / "a", probes=True, host="lab.example.org")
+    assert status(lab, "lab.example.org") == 200, "the configured host, when it is a name"
+    assert status(lab, "node7") == 200 and status(lab, "NODE7.lab.example:8765") == 200, "the machine's own names, port ignored"
+    assert status(lab, "other.example.org") == 403
+    wild = make_agent_app(tmp_path / "w", probes=True, host="0.0.0.0")
+    assert status(wild, "0.0.0.0") == 200 and status(wild, "evil.example") == 403, "a wildcard bind is not a name that is ours"
+    public = make_agent_app(tmp_path / "b", probes=True, host="127.0.0.1", agent={"connections": True, "public_url": "https://az.example.org/x"})
+    assert status(public, "az.example.org") == 200 and status(public, "other.example.org") == 403
+    plain = make_agent_app(tmp_path / "c", probes=True)
+    assert status(plain, "front.example.org", **{"X-Forwarded-Host": "front.example.org"}) == 403, "undeclared: nothing is forwarded to trust"
+    proxied = make_agent_app(tmp_path / "d", probes=True, proxy_count=1)
+    assert status(proxied, "front.example.org", **{"X-Forwarded-Host": "front.example.org"}) == 200
+    assert status(proxied, "front.example.org") == 403, "a declared proxy that forwards no host leaves the Host rules"
+
+
+# ---- the transport rule, an undeclared proxy (C4) ---------------------------------------------------------------------------
+
+PROXY_HEADERS = [{"X-Forwarded-For": "203.0.113.7"}, {"X-Forwarded-Proto": "http"}, {"X-Forwarded-Host": "x.example"}, {"Forwarded": "for=203.0.113.7"}]
+
+
+@pytest.mark.parametrize("header", PROXY_HEADERS)
+def test_an_undeclared_proxy_makes_the_request_not_loopback_for_every_token_route(tmp_path, header):
+    app = make_agent_app(tmp_path, probes=True)
+    good = {"Authorization": f"Bearer {make_token(app)[0]}"}
+    assert app.test_client().get("/mcp/_probe", headers=good).status_code == 200
+    reply = app.test_client().get("/mcp/_probe", headers={**good, **header})
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"})
+    assert app.test_client().get("/api/v1/agent/hello", headers=header).get_json()["pairing"] == "insecure"
+
+
+def test_a_declared_proxy_or_https_is_not_an_undeclared_proxy(tmp_path):
+    declared = make_agent_app(tmp_path / "a", probes=True, proxy_count=1)
+    good = {"Authorization": f"Bearer {make_token(declared)[0]}"}
+    assert declared.test_client().get("/mcp/_probe", headers={**good, "X-Forwarded-For": "127.0.0.1"}).status_code == 200, "a client the proxy saw on loopback"
+    assert declared.test_client().get("/mcp/_probe", headers={**good, "X-Forwarded-For": "203.0.113.7"}).status_code == 403, "a remote one is remote"
+    plain = make_agent_app(tmp_path / "b", probes=True)
+    good = {"Authorization": f"Bearer {make_token(plain)[0]}"}
+    assert plain.test_client().get("/mcp/_probe", headers={**good, "X-Forwarded-For": "203.0.113.7"}, base_url="https://localhost").status_code == 200
+
+
+@pytest.mark.parametrize("header", PROXY_HEADERS)
+def test_the_owner_header_and_the_owner_routes_are_refused_over_plain_http_beyond_loopback(tmp_path, header):
+    """C4(b): an owner token can Allow, so it is held to the rule an agent token is."""
+    app = make_agent_app(tmp_path, probes=True)
+    headers = owner_headers(app)
+    assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers).status_code == 200
+    reply = app.test_client().get("/api/v1/agent/_probe_page", headers={**headers, **header})
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"})
+    remote = app.test_client().get("/api/v1/agent/_probe_page", headers=headers, environ_base=REMOTE)
+    assert (remote.status_code, remote.get_json()) == (403, {"error": "insecure_transport"})
+    assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 200
+    for route in ("owner", "local/hello", "local/unlock", "local/connect", "_probe_proof"):
+        reply = app.test_client().post(f"/api/v1/agent/{route}", json={}, headers=header)
+        assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"}), route
+        reply = app.test_client().post(f"/api/v1/agent/{route}", json={}, environ_base=REMOTE)
+        assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"}), route
+
+
+def test_login_on_the_session_routes_do_not_need_the_transport_rule(tmp_path):
+    app = make_agent_app(tmp_path, auth=True, probes=True)
+    assert login(app, "alice").get("/api/v1/agent/_probe_page", headers={"X-Forwarded-For": "203.0.113.7"}).status_code == 200
 
 
 def test_agent_route_refuses_plain_http_from_beyond_loopback_and_takes_https(tmp_path):

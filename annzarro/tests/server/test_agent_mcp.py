@@ -22,8 +22,10 @@ def _fresh_limits():
     limits.reset()
 
 
-def rpc(client, method, params=None, token=None, rid=1, **kw):
+def rpc(client, method, params=None, token=None, rid=1, session=None, **kw):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if session:
+        headers["Mcp-Session-Id"] = session
     headers.update(kw.pop("headers", {}))
     body = {"jsonrpc": "2.0", "id": rid, "method": method}
     if params is not None:
@@ -31,9 +33,17 @@ def rpc(client, method, params=None, token=None, rid=1, **kw):
     return client.post("/mcp", json=body, headers=headers, **kw)
 
 
-def call(client, token, name, arguments=None, **kw):
+def new_session(client):
+    """What an MCP client does first: ``initialize``, and keep the ``Mcp-Session-Id`` header of the answer."""
+    reply = rpc(client, "initialize", {"protocolVersion": "2025-06-18"})
+    session = reply.headers["Mcp-Session-Id"]
+    assert session.startswith("azmcp_") and len(session) == 6 + 43
+    return session
+
+
+def call(client, token, name, arguments=None, session=None, **kw):
     """The tool's own answer: ``(payload, is_error)``; HTTP-level refusals are returned as the response."""
-    reply = rpc(client, "tools/call", {"name": name, "arguments": arguments or {}}, token, **kw)
+    reply = rpc(client, "tools/call", {"name": name, "arguments": arguments or {}}, token, session=session, **kw)
     if reply.status_code != 200:
         return reply
     result = reply.get_json()["result"]
@@ -122,35 +132,95 @@ def test_a_wrong_token_is_refused_even_for_pair(world):
 def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
-    payload, is_error = call(client, None, "pair", {"code": code, "name": "Claude Code"})
-    assert not is_error and payload["status"] == "pending" and payload["token"].startswith("azagt_") and set(payload) == {"token", "grant", "status", "note"}
+    session = new_session(client)
+    reply = rpc(client, "tools/call", {"name": "pair", "arguments": {"code": code, "name": "Claude Code"}}, session=session)
+    assert "azagt_" not in reply.get_data(as_text=True) and session not in reply.get_data(as_text=True), "no secret in a tool result (C1)"
+    payload, is_error = reply.get_json()["result"]["structuredContent"], reply.get_json()["result"]["isError"]
+    assert not is_error and payload["status"] == "pending" and set(payload) == {"grant", "status", "note"}
     grant = page.get("state").get_json()["grants"][0]
     assert grant["id"] == payload["grant"] and grant["status"] == "pending"
     from datetime import datetime, timezone
     left = (datetime.fromisoformat(grant["expires"]) - datetime.now(timezone.utc)).total_seconds()
     assert 0 < left <= grants.SESSION_HOURS * 3600 + 5
-    who, is_error = call(client, payload["token"], "whoami")
+    who, is_error = call(client, None, "whoami", session=session)
     assert not is_error and who["status"] == "pending" and who["datasets"] == []
+    assert call(client, None, "whoami", session=new_session(client)).status_code == 401, "another session is not this grant"
 
 
 def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
+    session = new_session(client)
     for n in range(5):
-        payload, is_error = call(client, None, "pair", {"code": "AAAA-AAA" + "ABCDE"[n], "name": "x"})
+        payload, is_error = call(client, None, "pair", {"code": "AAAA-AAA" + "ABCDE"[n], "name": "x"}, session=session)
         assert is_error and payload["error"] == "invalid_code"
-    payload, is_error = call(client, None, "pair", {"code": code, "name": "x"})
+    payload, is_error = call(client, None, "pair", {"code": code, "name": "x"}, session=session)
     assert is_error and payload["error"] == "invalid_code", "five wrong tries void the live code"
     assert app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"}).status_code == 403
 
 
-def test_the_pair_tool_needs_a_name_and_spends_a_code_once(world):
+def test_the_pair_tool_needs_a_name_a_session_and_spends_a_code_once(world):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
-    payload, is_error = call(client, None, "pair", {"code": code, "name": "  "})
-    assert is_error and payload["error"] == "name_required"
-    assert not call(client, None, "pair", {"code": code, "name": "ok"})[1]
-    assert call(client, None, "pair", {"code": code, "name": "again"})[0]["error"] == "invalid_code"
+    session = new_session(client)
+    assert call(client, None, "pair", {"code": code, "name": "ok"})[0]["error"] == "session_required", "no Mcp-Session-Id: nothing to bind to"
+    assert call(client, None, "pair", {"code": code, "name": "  "}, session=session)[0]["error"] == "name_required"
+    assert not call(client, None, "pair", {"code": code, "name": "ok"}, session=session)[1]
+    assert call(client, None, "pair", {"code": code, "name": "again"}, session=new_session(client))[0]["error"] == "invalid_code"
+    assert call(client, None, "pair", {"code": code, "name": "again"}, session=session)[0]["error"] == "already_paired"
+
+
+def test_a_session_grant_has_no_token_stores_only_the_hash_of_the_session_id_and_ends_with_delete(world):
+    app, page, client = world
+    code = page.post("pairing").get_json()["code"]
+    session = new_session(client)
+    payload, _ = call(client, None, "pair", {"code": code, "name": "Claude Code"}, session=session)
+    gid = payload["grant"]
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]})
+    assert open(store.path(app.config)).read().count(session) == 0 and grants.token_hash(session) in open(store.path(app.config)).read()
+    assert call(client, None, "describe_dataset", {"dataset": "a.zarr"}, session=session)[1] is False
+    assert call(client, None, "whoami", session="azmcp_" + "A" * 43).status_code == 401, "an unbound session id is nothing"
+    assert call(client, None, "whoami", session="azmcp_short").status_code == 401
+    assert call(client, None, "whoami", session=session.replace("azmcp_", "azagt_")).status_code == 401, "the prefix is part of the secret"
+    assert client.delete("/mcp").status_code == 401, "no header: nothing to end"
+    assert client.delete("/mcp", headers={"Mcp-Session-Id": "azmcp_" + "B" * 43}).status_code == 401
+    ended = client.delete("/mcp", headers={"Mcp-Session-Id": session})
+    assert ended.status_code == 204
+    assert call(client, None, "whoami", session=session).status_code == 401, "the grant is dead at once"
+    assert [g["status"] for g in page.get("state").get_json()["grants"]] == ["revoked"]
+    assert any("ended its session" in r["text"] for r in page.get("activity").get_json()["records"])
+
+
+def test_a_session_id_reaches_mcp_and_nothing_else_and_a_bearer_token_is_not_a_session_id(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    session = new_session(client)
+    code = page.post("pairing").get_json()["code"]
+    call(client, None, "pair", {"code": code, "name": "S"}, session=session)
+    headers = {"Mcp-Session-Id": session}
+    for method, path in (("get", "state"), ("post", "pairing"), ("get", "activity"), ("put", "view"), ("post", "pause-all")):
+        reply = getattr(client, method)(f"/api/v1/agent/{path}", headers=headers, json={})
+        assert reply.status_code in (401, 403, 404, 405), path
+        assert reply.get_json() is None or reply.get_json().get("error") in ("login_required", "locked", "unauthorized", None), path
+    assert rpc(client, "tools/list", token=token, session=session).status_code == 200
+    assert call(client, None, "whoami", session=token).status_code == 401, "a token in the session header is refused"
+
+
+def test_a_session_grant_ends_within_twelve_hours(world, monkeypatch):
+    app, page, client = world
+    session = new_session(client)
+    call(client, None, "pair", {"code": page.post("pairing").get_json()["code"], "name": "S"}, session=session)
+    assert call(client, None, "whoami", session=session)[1] is False
+    real = grants.clock
+    monkeypatch.setattr(grants, "clock", lambda: real() + 12 * 3600 + 60)
+    assert call(client, None, "whoami", session=session).status_code == 401
+
+
+def test_every_initialize_makes_a_new_session_id_and_stores_nothing(world):
+    app, page, client = world
+    before = store.stamp(app.config)
+    ids = {new_session(client) for _ in range(5)}
+    assert len(ids) == 5 and store.stamp(app.config) == before
 
 
 def test_a_pending_agent_may_ask_who_it_is_and_nothing_else(world):
@@ -343,7 +413,7 @@ def test_resolve_set_maps_only_the_three_allowed_forms(tmp_path):
 def test_get_view_needs_the_tick_and_returns_exactly_what_the_page_sent(world):
     app, page, client = world
     user = grants.user_key("alice" if app.config["auth_enabled"] else None)
-    views.drop(user)
+    views.drop(app.config, user)
     token, gid = allowed(page)
     payload, is_error = call(client, token, "get_view")
     assert is_error and payload["error"] == "not_in_scope"
@@ -411,7 +481,7 @@ def test_mcp_refuses_a_browser_a_foreign_host_and_plain_remote_http_before_it_re
     app, page, client = world
     token, gid = allowed(page)
     for headers, kwargs, error in (({"Origin": OTHER_SITE}, {}, "browser_request"), ({"Sec-Fetch-Site": "cross-site"}, {}, "browser_request"),
-                                   ({"Host": "evil.example"}, {}, "browser_request"),
+                                   ({"Host": "evil.example"}, {}, "unknown_host"),
                                    ({}, {"environ_base": {"REMOTE_ADDR": "203.0.113.7"}}, "insecure_transport")):
         reply = rpc(client, "ping", token=token, headers=headers, **kwargs)
         assert (reply.status_code, reply.get_json()) == (403, {"error": error}), headers

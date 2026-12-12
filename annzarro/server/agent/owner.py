@@ -197,8 +197,43 @@ def start_run(config, instance):
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
+VIEWS_MARK = "views.pid"
+
+
+def start_views(config):
+    """The run directory for kept views (login on or off): it exists, is checked, and holds no view of an earlier run. Once per start,
+    like the run file (a recycled gunicorn worker must not empty it). Returns the problem that leaves agent features off, or None."""
+    problem = prepare_run_dir(config)
+    if problem:
+        return problem
+    from . import views
+    mark = run_dir(config) / VIEWS_MARK
+    try:
+        same = under_gunicorn() and mark.read_text().strip() == str(owner_pid())
+    except OSError:
+        same = False
+    if not same:
+        views.drop_all(config)
+        atomic_store.write_json(str(mark), {"pid": owner_pid()}, mode=0o600) if False else mark.write_text(str(owner_pid()))
+        os.chmod(mark, 0o600)
+        if owner_pid() == os.getpid():
+            atexit.register(stop_views, config)
+    return None
+
+
+def stop_views(config) -> None:
+    """A clean stop: no view stays on disk."""
+    from . import views
+    views.drop_all(config)
+    try:
+        os.unlink(run_dir(config) / VIEWS_MARK)
+    except OSError:
+        pass
+
+
 def stop_run(config, instance) -> None:
     """A clean stop: the run file and every token go. A crash leaves the file, whose secret belongs to no running server."""
+    stop_views(config)
     path = run_file(config, instance)
     try:
         current = json.loads(path.read_text(encoding="utf-8"))

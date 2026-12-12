@@ -69,8 +69,8 @@ def test_state_reach_says_what_the_server_knows(tmp_path, monkeypatch):
     reach = Page(app).get("state", base_url="http://localhost/az").get_json()["policy"]["reach"]
     assert reach["server_port"] == 9123 and reach["proxy"] == "declared" and reach["prefix"] == "/az"
     assert reach["hints"] == ["job", "ssh"] and reach["https"] is False and reach["cert_sha256"] is None
-    plain = make_world(tmp_path / "p", auth=False)
-    assert Page(plain).get("state", headers={"X-Forwarded-For": "192.0.2.5"}).get_json()["policy"]["reach"]["proxy"] == "undeclared"
+    plain = make_world(tmp_path / "p", auth=True)
+    assert Page(plain, "alice").get("state", headers={"X-Forwarded-For": "192.0.2.5"}).get_json()["policy"]["reach"]["proxy"] == "undeclared"
 
 
 def test_state_policy_follows_the_settings(tmp_path):
@@ -311,7 +311,7 @@ def test_allow_makes_a_pending_grant_allowed_with_the_ticked_datasets(world):
     grant = reply.get_json()
     assert reply.status_code == 200 and set(grant) == GRANT_KEYS
     assert (grant["status"], grant["datasets"], grant["see_view"]) == ("allowed", ["a.zarr", "b.zarr"], True)
-    assert grant["scopes"] == {"a.zarr": {"images": "off", "values": False}, "b.zarr": {"images": "off", "values": False}}
+    assert grant["scopes"] == {"a.zarr": {"images": "ask", "values": False}, "b.zarr": {"images": "ask", "values": False}}, "C6: ask is the default"
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).get_json() == {"error": "not_pending"}
 
 
@@ -481,10 +481,10 @@ def test_a_pending_grant_stays_pending_without_the_users_decision_whatever_the_a
 
 # ---- the view --------------------------------------------------------------------------------------------------------------
 
-def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active_and_only_in_memory(world):
+def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active(world):
     app, page = world
     user = grants.user_key(None if not app.config["auth_enabled"] else "alice")
-    views.drop(user)
+    views.drop(app.config, user)
     body = {"view": {"store": "a.zarr", "focus": "x"}, "panels": {"p1": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
     assert page.put("view", body).status_code == 409
     token, gid = page.pair()
@@ -494,17 +494,19 @@ def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active_and_only_in
     token, gid = page.pair(name="seer")
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
     assert page.put("view", body).status_code == 200
-    assert views.get(user) == {**body, "dormant": 0}
+    assert views.get(app.config, user) == {**body, "dormant": 0}
     marker = "SECRET-VIEW-MARKER"
     page.put("view", {"view": {"store": marker}, "panels": None})
     for dirpath, _, names in os.walk(app.config["state_dir"]):
         for name in names:
+            if name.startswith("view-"):
+                continue                     # the one place a view is kept (C5); every other file must not hold it
             assert marker not in open(os.path.join(dirpath, name), errors="ignore").read(), f"{name} holds the view"
     page.post(f"grants/{gid}/pause")
     assert page.put("view", body).status_code == 409, "paused"
     page.post(f"grants/{gid}/resume")
     page.post(f"grants/{gid}/revoke")
-    assert views.get(user) is None, "revoking drops it"
+    assert views.get(app.config, user) is None, "revoking drops it"
 
 
 @pytest.mark.parametrize("body", [None, {}, {"view": []}, {"view": "x"}, {"view": {}, "panels": []}, {"view": {}, "panels": "x"}])
@@ -658,9 +660,136 @@ def test_the_view_upload_carries_a_count_of_dormant_filter_parts_and_nothing_els
     base = {"view": {"store": "a.zarr"}, "panels": None}
     assert page.put("view", {**base, "dormant": 2}).status_code == 200
     user = grants.user_key("alice" if app.config["auth_enabled"] else None)
-    assert views.get(user)["dormant"] == 2
+    assert views.get(app.config, user)["dormant"] == 2
     for extra in ({"intent": {"where": []}}, {"dormantParts": ["col"]}, {"dormant": "2"}, {"dormant": -1}, {"dormant": True}, {"dormant": 1.5},
                   {"dormant": 10001}, {"dormant": [1]}):
         assert page.put("view", {**base, **extra}).status_code == 400, extra
-    assert views.get(user)["dormant"] == 2, "a refused upload changes nothing"
-    assert page.put("view", base).status_code == 200 and views.get(user)["dormant"] == 0
+    assert views.get(app.config, user)["dormant"] == 2, "a refused upload changes nothing"
+    assert page.put("view", base).status_code == 200 and views.get(app.config, user)["dormant"] == 0
+
+
+def _view_files(app):
+    return sorted(p for p in (os.path.dirname(store.path(app.config)) and __import__("pathlib").Path(app.config["state_dir"], "run")).glob("view-*.json"))
+
+
+def _with_view(world, **allow):
+    app, page = world
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    assert page.put("view", {"view": {"store": "a.zarr"}, "panels": None, "dormant": 1}).status_code == 200
+    return app, page, gid, grants.user_key("alice" if app.config["auth_enabled"] else None)
+
+
+def test_the_view_lives_in_the_run_directory_as_a_private_file_every_worker_reads(world):
+    """C5: the server runs several worker processes; a view in one worker's memory is answered from whichever worker the agent reaches."""
+    app, page, gid, user = _with_view(world)
+    [path] = _view_files(app)
+    assert re.fullmatch(r"view-[0-9a-f]{16}\.json", path.name) and path.parent.name == "run"
+    import hashlib
+    assert path.name == f"view-{hashlib.sha256(user.encode()).hexdigest()[:16]}.json"
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600 and stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
+    assert json.load(open(path))["view"] == {"store": "a.zarr"}
+    # a different process reads what this one wrote: nothing is held in this module's memory
+    assert not [v for v in vars(views).values() if isinstance(v, dict) and v and "view" in str(v)[:200]]
+    assert views.get(app.config, user)["dormant"] == 1
+
+
+def test_the_view_is_dropped_after_thirty_minutes(world, monkeypatch):
+    app, page, gid, user = _with_view(world)
+    real = views.time.time
+    monkeypatch.setattr(views.time, "time", lambda: real() + views.TTL_S - 5)
+    assert views.get(app.config, user) is not None
+    monkeypatch.setattr(views.time, "time", lambda: real() + views.TTL_S + 5)
+    assert views.get(app.config, user) is None and _view_files(app) == [], "and the file goes with it"
+
+
+def test_the_view_is_dropped_when_the_tick_is_cleared_at_revoke_at_pause_all_and_at_revoke_all(world):
+    app, page, gid, user = _with_view(world)
+    assert page.post(f"grants/{gid}/scope", {"see_view": False}).status_code == 200 and _view_files(app) == []
+    assert page.put("view", {"view": {}, "panels": None}).status_code == 409, "the tick is off"
+    assert page.post(f"grants/{gid}/scope", {"see_view": True}).status_code == 200
+    page.put("view", {"view": {}, "panels": None})
+    assert _view_files(app)
+    page.post("pause-all")
+    assert _view_files(app) == []
+    page.post("pause-all", {"paused": False})
+    page.put("view", {"view": {}, "panels": None})
+    assert _view_files(app)
+    page.post(f"grants/{gid}/revoke")
+    assert _view_files(app) == []
+    app2, page2, gid2, user2 = _with_view(world)
+    page2.post("revoke-all")
+    assert _view_files(app2) == []
+
+
+def test_the_view_is_dropped_at_a_start_and_a_stop_and_a_restart_does_not_resurrect_it(tmp_path):
+    from annzarro.server.agent import owner
+    app = make_world(tmp_path, auth=False)
+    page = Page(app)
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    page.put("view", {"view": {"store": "a.zarr"}, "panels": None})
+    assert _view_files(app)
+    owner.stop_views(app.config)
+    assert _view_files(app) == []
+    page.put("view", {"view": {"store": "a.zarr"}, "panels": None})
+    make_world(tmp_path, auth=False)          # a second start of a server on the same state directory
+    assert _view_files(app) == []
+
+
+def test_a_recycled_worker_of_one_gunicorn_start_does_not_empty_the_views(tmp_path, monkeypatch):
+    from annzarro.server.agent import owner
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    app = make_world(tmp_path, auth=True)
+    page = Page(app, "alice")
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    page.put("view", {"view": {"store": "a.zarr"}, "panels": None})
+    make_world(tmp_path, auth=True)           # a new worker of the same master
+    assert _view_files(app), "the view survives"
+
+
+def test_a_view_file_of_another_user_or_a_damaged_one_is_not_served(world):
+    app, page, gid, user = _with_view(world)
+    [path] = _view_files(app)
+    body = json.load(open(path))
+    body["user"] = "user:someone-else"
+    path.write_text(json.dumps(body))
+    assert views.get(app.config, user) is None
+    path.write_text("{not json")
+    assert views.get(app.config, user) is None
+
+
+def test_scope_with_see_view_alone_changes_only_the_tick(world):
+    app, page = world
+    token, gid = allowed(page)
+    assert page.get("state").get_json()["grants"][0]["see_view"] is False
+    reply = page.post(f"grants/{gid}/scope", {"see_view": True})
+    assert reply.status_code == 200 and reply.get_json()["see_view"] is True and reply.get_json()["scopes"]["a.zarr"]["images"] == "ask"
+    for bad in ({"see_view": "yes"}, {"see_view": True, "images": "on"}, {"see_view": True, "extra": 1}):
+        assert page.post(f"grants/{gid}/scope", bad).status_code == 400, bad
+    pending, pending_id = page.pair(name="p")
+    assert page.post(f"grants/{pending_id}/scope", {"see_view": True}).status_code == 409, "an allowed agent only"
+
+
+@pytest.mark.parametrize("cap,default", [("on", "ask"), ("ask", "ask"), ("off", "off")])
+def test_a_dataset_starts_at_ask_and_never_above_the_admins_cap(tmp_path, cap, default):
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "images": cap})
+    token, gid = allowed(Page(app))
+    assert Page(app).get("state").get_json()["grants"][0]["scopes"]["a.zarr"]["images"] == default
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_agent_connections_is_a_read_only_row_of_the_settings_payload_with_its_value(tmp_path, on):
+    """D3: an administrator must be able to see whether agents are on without reading a file; the key stays a restart-only config key."""
+    app = make_world(tmp_path, auth=True, agent={"connections": on})
+    admin = Page(app, "root")
+    keys = {k["name"]: k for k in admin.client.get("/api/v1/admin/policy").get_json()["keys"]}
+    row = keys["agent.connections"]
+    assert (row["value"], row["scope"], row["restart"], row["config_file_setting"]) == (on, "config", True, True)
+    assert row["config_value"] is on and row["label"] == "Agent connections"
+    assert {"agent.images", "agent.values", "agent.public_url", "agent.reach_note"} <= set(keys)
+    from annzarro.tests.server.admin_helpers import unsafe_headers
+    reply = admin.client.put("/api/v1/admin/policy", data=json.dumps({"agent.connections": not on}), headers=unsafe_headers(admin.client))
+    assert reply.status_code == 409 and reply.get_json()["reason"] == "config_scope"
+    assert app.config["agent"]["connections"] is on

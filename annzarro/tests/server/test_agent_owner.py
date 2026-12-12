@@ -69,9 +69,10 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
     assert record["url"] == "http://127.0.0.1:8765" and record["port"] == 8765 and record["pid"] == os.getpid()
 
 
-def test_login_on_has_no_run_file_no_run_directory_and_no_owner_routes(tmp_path):
+def test_login_on_has_a_run_directory_for_kept_views_but_no_run_file_no_handshake_and_no_owner_routes(tmp_path):
     app = make_agent_app(tmp_path, auth=True)
-    assert not (tmp_path / "state" / "run").exists()
+    assert sorted(p.name for p in (tmp_path / "state" / "run").iterdir()) == ["views.pid"]
+    assert stat.S_IMODE(os.stat(tmp_path / "state" / "run").st_mode) == 0o700
     from annzarro.tests.server.test_route_reach import DOCUMENTED
     assert {r.rule for r in agent_rules(app)} == DOCUMENTED
 

@@ -103,7 +103,8 @@ def allow(gid):
     see_view = body.get("see_view", False)
     if not isinstance(see_view, bool):
         return guard.refuse("bad_see_view", 400)
-    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock()),
+    cap = settings.setting(_config(), "agent.images")
+    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap),
                    'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
 
 
@@ -113,7 +114,7 @@ def deny(gid):
 
 def revoke(gid):
     reply = _decide("revoke", lambda data: grants.revoke(data, _user(), gid), 'You revoked "{name}".')
-    views.drop(_user())
+    views.drop(_config(), _user())
     return reply
 
 
@@ -127,6 +128,14 @@ def resume(gid):
 
 def scope(gid):
     body = _body()
+    if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
+        if set(body) != {"see_view"}:
+            return guard.refuse("bad_scope", 400)
+        reply = _decide("scope", lambda data: grants.set_see_view(data, _user(), gid, body["see_view"]),
+                        'You changed what "{name}" may receive.', {"see_view": body["see_view"]})
+        if reply.status_code == 200 and body["see_view"] is False:
+            views.drop(_config(), _user())          # the tick is cleared: the view goes now
+        return reply
     dataset = body.get("dataset")
     if not isinstance(dataset, str):
         return guard.refuse("bad_dataset", 400)
@@ -145,6 +154,8 @@ def pause_all():
     if not isinstance(paused, bool):
         return guard.refuse("bad_paused", 400)
     store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
+    if paused:
+        views.drop(_config(), _user())       # a paused agent has no view to look at, and none is kept for later
     activity.record(_config(), user=_user(), text="You paused all agents." if paused else "You resumed all agents.",
                     action="agent.pause_all" if paused else "agent.resume_all", address=request.remote_addr)
     return jsonify({"paused": paused})
@@ -160,7 +171,7 @@ def revoke_all():
                 ended.append(grant["id"])
         return ended
     ended = store.update(_config(), run)
-    views.drop(_user())
+    views.drop(_config(), _user())
     activity.record(_config(), user=_user(), text=f"You revoked all agents ({len(ended)}).", action="agent.revoke_all",
                     address=request.remote_addr, detail={"grants": ended})
     return jsonify({"revoked": len(ended)})
@@ -181,7 +192,7 @@ def put_view():
         return guard.refuse("bad_view", 400)       # nothing else of the page's state (above all the user's filter intent) is kept
     if isinstance(dormant, bool) or not isinstance(dormant, int) or not 0 <= dormant <= 10000:
         return guard.refuse("bad_view", 400)
-    if not views.put(_user(), view, panels, dormant):
+    if not views.put(_config(), _user(), view, panels, dormant):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})
 

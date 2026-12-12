@@ -31,15 +31,15 @@ class ToolError(Exception):
 class Context:
     """Who is calling: ``grant`` (a copy; None before pairing), ``paused`` (the user paused all agents), and the app's ``config``."""
 
-    def __init__(self, config, grant, user_paused, address):
-        self.config, self.grant, self.user_paused, self.address = config, grant, user_paused, address
+    def __init__(self, config, grant, user_paused, address, session=None):
+        self.config, self.grant, self.user_paused, self.address, self.session = config, grant, user_paused, address, session
         self.user = grant["user"] if grant else None
         self.user_name = self.user[5:] if self.user and self.user.startswith("user:") else None
 
 
 def _need_allowed(ctx):
     if ctx.grant is None:
-        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+        raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     if ctx.grant["status"] != "allowed":
         raise ToolError("not_allowed", "The user has not allowed this agent yet. They do that in the Agents panel of AnnZarro.")
     if ctx.grant["paused"] or ctx.user_paused:
@@ -110,22 +110,26 @@ def pair(ctx, args):
     name = grants.clean_name(args.get("name")) if isinstance(args.get("name"), str) else ""
     if not name:
         raise ToolError("name_required", "name must say what the agent is, for the user to see.")
-    failure, grant, token = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True)
+    if ctx.session is None:
+        raise ToolError("session_required", "This request carries no Mcp-Session-Id. Send initialize first and keep its Mcp-Session-Id header.")
+    if ctx.grant is not None:
+        raise ToolError("already_paired", "This session is already paired.")
+    failure, grant, _ = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True, secret=ctx.session)
     if failure:
         raise ToolError(failure, "The code is not valid." if failure != "rate_limited" else "Too many wrong codes. Wait a minute.",
                         429 if failure == "rate_limited" else None)
     activity.record(ctx.config, user=grant["user"], text=activity.phrase('"{name}" asked to connect.', name=grant["name"]),
                     action="agent.pair", grant=grant["id"], agent=grant["name"], via="agent", address=ctx.address, detail={"how": "mcp"})
-    return {"token": token, "grant": grant["id"], "status": "pending",
-            "note": "Send this token as 'Authorization: Bearer <token>' on every later request. It ends within 12 hours. "
-                    "The user must allow this agent in the Agents panel before any other tool works."}
+    return {"grant": grant["id"], "status": "pending",
+            "note": "This session is paired for at most 12 hours. The user must allow this agent in the Agents panel before any other "
+                    "tool works."}
 
 
 def whoami(ctx, args):
     _only(args, ())
     grant = ctx.grant
     if grant is None:
-        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+        raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
             "datasets": list(grant["datasets"]), "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "level": "ask", "expires": grants.iso(grant["expires_ts"])}
@@ -150,7 +154,7 @@ def describe_dataset(ctx, args):
 def panel_schema(ctx, args):
     _only(args, ("panel_type",))
     if ctx.grant is None:
-        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+        raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     _need_allowed(ctx)
     if not limits.take(ctx.grant["id"]):
         raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
@@ -199,7 +203,7 @@ def get_view(ctx, args):
         raise ToolError("not_in_scope", "The user did not let this agent see their view.")
     if not limits.take(ctx.grant["id"]):
         raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
-    found = views.get(ctx.user)
+    found = views.get(ctx.config, ctx.user)
     _log(ctx, "looked at the view of", None)
     return {"view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."} if found is None else found
 
@@ -253,7 +257,7 @@ def call(ctx, name, args):
     if not isinstance(args, dict):
         raise ToolError("bad_arguments", "arguments must be an object.")
     if name != "pair" and ctx.grant is None:
-        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+        raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     try:
         return entry[0](ctx, args)
     except ToolError:

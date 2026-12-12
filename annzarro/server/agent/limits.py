@@ -13,6 +13,7 @@ WINDOW_S = 60
 clock = time.monotonic
 _lock = threading.Lock()
 _calls = {}
+_address = {}
 
 
 def take(key, cost=1):
@@ -31,6 +32,23 @@ def take(key, cost=1):
         return True
 
 
+def take_address(key, limit):
+    """One call of ``key`` (an address and a route) of ``limit`` a minute; False when the minute is spent. Per process, like :func:`take`."""
+    now = clock()
+    with _lock:
+        calls = [t for t in _address.get(key, []) if t > now - WINDOW_S]
+        if len(calls) >= limit:
+            _address[key] = calls
+            return False
+        calls.append(now)
+        _address[key] = calls
+        if len(_address) > 2000:
+            for stale in [k for k, v in _address.items() if not v or v[-1] <= now - WINDOW_S]:
+                del _address[stale]
+        return True
+
+
 def reset():
     with _lock:
         _calls.clear()
+        _address.clear()

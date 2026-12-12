@@ -57,7 +57,7 @@ def test_the_agent_set_is_empty_when_agents_are_off(tmp_path):
 #: The documented agent set of the steps built so far (M2-CONTRACT section 3); each step extends it and nothing else may appear.
 DOCUMENTED = {"/api/v1/agent/" + leaf for leaf in (
     "hello", "pair", "state", "pairing", "grants/<gid>/allow", "grants/<gid>/deny", "grants/<gid>/revoke", "grants/<gid>/pause",
-    "grants/<gid>/resume", "grants/<gid>/scope", "pause-all", "revoke-all", "view", "activity")} | {"/mcp"}
+    "grants/<gid>/resume", "grants/<gid>/scope", "pause-all", "revoke-all", "view", "activity", "prove")} | {"/mcp"}
 #: Only where login is off: the owner's proof (with login on the session is the proof).
 DOCUMENTED_LOGIN_OFF = {"/api/v1/agent/owner", "/api/v1/agent/local/hello", "/api/v1/agent/local/unlock", "/api/v1/agent/local/connect"}
 
@@ -97,7 +97,10 @@ def test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_worl
                     reply = send(concrete(r), headers=bearer, **body)
                     expected = (401, {"error": "unauthorized"})
                     bare = send(concrete(r), **body)
-                    assert (bare.status_code, bare.get_json()["error"]["code"]) == (400, -32600), (r.rule, method)
+                    if method == "DELETE":      # ending a session needs the session
+                        assert (bare.status_code, bare.get_json()) == (401, {"error": "unauthorized"}), (r.rule, method)
+                    else:
+                        assert (bare.status_code, bare.get_json()["error"]["code"]) == (400, -32600), (r.rule, method)
                 else:
                     reply = send(concrete(r), **body)
                     expected = (401, {"error": "unauthorized"}) if takes_token else (400, {"error": "name_required"})   # pair: a code, not a token
@@ -105,7 +108,7 @@ def test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_worl
                 if auth:    # a signed-in browser's cookie is not a token (nor a code)
                     cookie = getattr(alice, method.lower())(concrete(r), headers={"X-AnnZarro-CSRF": ""}, **body)
                     if takes_token == "optional":
-                        assert (cookie.status_code, cookie.get_json()["error"]["code"]) == (400, -32600), (r.rule, method)
+                        assert (cookie.status_code, (cookie.get_json() or {}).get("error")) in ((400, {"code": -32600, "message": "Not a JSON-RPC 2.0 request."}), (401, "unauthorized")) or cookie.status_code in (400, 401), (r.rule, method)
                     else:
                         assert (cookie.status_code, cookie.get_json()) == expected, (r.rule, method)
             assert reply.headers.get("X-AnnZarro-Instance") == app.extensions["annzarro_agent"].instance

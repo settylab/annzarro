@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import secrets
 import time
 from datetime import datetime, timezone
@@ -53,6 +54,15 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+PROOF_MESSAGE = b"annzarro server proof v1"
+
+
+def proof_key(token: str) -> str:
+    """``K``: what both sides derive from a token so that a server can prove it knows the grant (amendment 5, Part A). It is not the
+    token and does not open ``/mcp``; the server keeps it, never the token."""
+    return hmac.new(token.encode("utf-8"), PROOF_MESSAGE, hashlib.sha256).hexdigest()
+
+
 def new_token() -> str:
     return "azagt_" + base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
 
@@ -82,20 +92,24 @@ def user_grants(data, user, now=None):
                   key=lambda g: g["created_ts"])
 
 
-def create(data, user, name, address, now, *, session=False):
-    """A pending grant and its token. ``GrantError('too_many_agents', 403)`` at the limit."""
+def create(data, user, name, address, now, *, session=False, secret=None):
+    """A pending grant and its token, or with ``secret`` (an MCP session id) bound to that instead and no token (``None``).
+    ``GrantError('too_many_agents', 403)`` at the limit."""
     agents = [g for g in data["grants"].values() if g["user"] == user and live(g, now)]
     if len(agents) >= MAX_AGENTS:
         raise GrantError("too_many_agents", 403)
-    token = new_token()
+    if secret is not None and token_hash(secret) in data["tokens"]:
+        raise GrantError("already_paired", 409)
+    token = secret if secret is not None else new_token()
     gid = secrets.token_hex(8)
     lifetime = SESSION_HOURS * 3600 if session else TOKEN_DAYS * 86400
     data["grants"][gid] = {"id": gid, "user": user, "name": name, "status": "pending", "created_ts": now, "last_used_ts": None,
                            "last_address": address, "datasets": [], "see_view": False, "scopes": {}, "paused": False,
-                           "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session)}
+                           "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session) or secret is not None,
+                           "proof_key": None if secret is not None else proof_key(token)}
     data["tokens"][token_hash(token)] = gid
     _forget_dead(data, now)
-    return data["grants"][gid], token
+    return data["grants"][gid], (None if secret is not None else token)
 
 
 def _forget_dead(data, now):
@@ -122,12 +136,20 @@ def owned(data, user, gid):
     return grant
 
 
-def allow(data, user, gid, datasets, see_view, now):
+CAP_RANK = {"off": 0, "ask": 1, "on": 2}
+
+
+def default_images(images_cap="on"):
+    """What a dataset starts with at Allow: ``ask`` (each drawing shows the consent card), or ``off`` under the cap ``off``."""
+    return "ask" if CAP_RANK[images_cap] >= CAP_RANK["ask"] else "off"
+
+
+def allow(data, user, gid, datasets, see_view, now, images_cap="on"):
     grant = owned(data, user, gid)
     if grant["status"] != "pending" or not live(grant, now):
         raise GrantError("not_pending", 409)
     grant.update(status="allowed", datasets=list(datasets), see_view=bool(see_view),
-                 scopes={d: {"images": "off", "values": False} for d in datasets})
+                 scopes={d: {"images": default_images(images_cap), "values": False} for d in datasets})
     return grant
 
 
@@ -169,7 +191,7 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
     if images is not None:
         if images not in IMAGE_SCOPES:
             raise GrantError("bad_images", 400)
-        if images != "off" and (images_cap == "off" or (images_cap == "ask" and images == "on")):
+        if CAP_RANK[images] > CAP_RANK[images_cap]:
             raise GrantError("images_not_offered", 403)
         scope["images"] = images
     if values is not None:
@@ -178,6 +200,17 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
         if values and not values_on:
             raise GrantError("values_not_offered", 403)
         scope["values"] = values
+    return grant
+
+
+def set_see_view(data, user, gid, see_view):
+    """The row's tick after Allow (``scope`` with ``{"see_view"}`` alone)."""
+    grant = owned(data, user, gid)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    if not isinstance(see_view, bool):
+        raise GrantError("bad_see_view", 400)
+    grant["see_view"] = see_view
     return grant
 
 

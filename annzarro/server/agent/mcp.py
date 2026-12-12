@@ -3,7 +3,9 @@
 business (``guard.agent_guard(token="optional")``, ``tools.call``)."""
 from __future__ import annotations
 
+import base64
 import json
+import secrets
 
 from flask import current_app, g, jsonify, make_response, request
 
@@ -37,7 +39,7 @@ def _context():
     grant = g.get("agent_grant")
     if grant is not None:
         paused = bool(store.read(current_app.config)["paused"].get(grant["user"], False))
-    return tools.Context(current_app.config, grant, paused, request.remote_addr or "")
+    return tools.Context(current_app.config, grant, paused, request.remote_addr or "", session=g.get("agent_session"))
 
 
 def handle():
@@ -64,8 +66,11 @@ def handle():
         return _result(rid, {})
     if method == "initialize":
         wanted = params.get("protocolVersion")
-        return _result(rid, {"protocolVersion": wanted if wanted in PROTOCOLS else PROTOCOLS[0], "capabilities": {"tools": {"listChanged": False}},
+        reply = _result(rid, {"protocolVersion": wanted if wanted in PROTOCOLS else PROTOCOLS[0], "capabilities": {"tools": {"listChanged": False}},
                              "serverInfo": {"name": "annzarro", "version": __version__}, "instructions": INSTRUCTIONS})
+        # a session id the server does not store: ``pair`` binds a grant to its hash, so no token ever has to reach the conversation
+        reply.headers["Mcp-Session-Id"] = "azmcp_" + base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
+        return reply
     if method == "tools/list":
         return _result(rid, {"tools": tools.listing()})
     if method == "tools/call":
@@ -84,5 +89,31 @@ def handle():
     return _error(rid, -32601, "Method not found.")
 
 
+def end_session():
+    """``DELETE /mcp`` with the session id: the grant bound to it ends (the user sees it as revoked, with a record)."""
+    grant, sid = g.get("agent_grant"), g.get("agent_session")
+    if grant is None or sid is None:
+        return guard.refuse("unauthorized", 401)
+
+    def run(data):
+        from . import grants
+        found = grants.find(data, sid, grants.clock())
+        if found is None:
+            return None
+        found["status"] = "revoked"
+        data["tokens"].pop(found["token_hash"], None)
+        return dict(found)
+    ended = store.update(current_app.config, run)
+    if ended is None:
+        return guard.refuse("unauthorized", 401)
+    from . import activity, views
+    activity.record(current_app.config, user=ended["user"], text=activity.phrase('"{name}" ended its session.', name=ended["name"]),
+                    action="agent.session_end", grant=ended["id"], agent=ended["name"], via="agent", address=request.remote_addr)
+    views.drop(current_app.config, ended["user"])
+    return make_response("", 204)
+
+
 def add_to(bp):
-    bp.add_url_rule("/mcp", "mcp", guard.agent_guard(handle, token="optional"), methods=["POST"])
+    guarded = guard.agent_guard(handle, token="optional")
+    bp.add_url_rule("/mcp", "mcp", guarded, methods=["POST"])
+    bp.add_url_rule("/mcp", "mcp_end", guard.agent_guard(end_session, token="optional"), methods=["DELETE"])
