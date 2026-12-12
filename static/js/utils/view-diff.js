@@ -141,20 +141,23 @@ function viewChanges(before, after) {
     return out;
 }
 
-/** The differences between two summaries, row by row: inputs, then settings. */
+/** The differences between two summaries, row by row: inputs, then settings. Each carries the `keys` of the row that says it. */
 function summaryChanges(was, will) {
     const out = [];
     for (const [kind, absent] of [['inputs', 'none'], ['settings', 'default']]) {
-        const old = new Map(was[kind].map(r => [r.label, String(r.value)]));
-        const now = new Map(will[kind].map(r => [r.label, String(r.value)]));
+        const old = new Map(was[kind].map(r => [r.label, r]));
+        const now = new Map(will[kind].map(r => [r.label, r]));
         for (const label of [...now.keys(), ...[...old.keys()].filter(k => !now.has(k))]) {
-            const a = old.has(label) ? old.get(label) : absent;
-            const b = now.has(label) ? now.get(label) : absent;
-            if (a !== b) out.push({ label, old: a, new: b });
+            const a = old.has(label) ? String(old.get(label).value) : absent;
+            const b = now.has(label) ? String(now.get(label).value) : absent;
+            if (a !== b) out.push({ label, old: a, new: b, keys: (now.get(label) || old.get(label)).keys || [] });
         }
     }
     return out;
 }
+
+/** What a key the page chooses from the dataset is called on the card. */
+const CHOSEN_LABELS = Object.freeze({ x: 'X', y: 'Y', z: 'Z', color: 'Color by', equalAspect: 'Equal aspect' });
 
 /** The words of a key that no summary row accounts for, as "Other settings: a, b and n more". */
 function otherSettings(keys) {
@@ -173,18 +176,17 @@ function changed(was, will, titles, env) {
     const a = openedForm(was.type, was.config, env.old);
     const b = openedForm(will.type, will.config, env.new);
     if (!a || !b) return out;
-    const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }));
     const found = compareOpened(will.type, a, b);
-    out.push(...rows);
-    // TODO(design gap 3, view-diff 4: summary rows declare {label, keys}): until the rows name their keys, "Other settings" is said only
-    // when no summary row differs, as before; it then names every differing key of the opened forms.
-    if (!rows.length) {
-        const keys = found.keys.filter(k => classOf(will.type, k) !== 'K9');
-        const chosen = keys.filter(k => found.chosen.includes(k));
-        const named = keys.filter(k => !chosen.includes(k));
-        for (const k of chosen) out.push({ label: `${k.toUpperCase()}: chosen when it opens`, old: null, new: null });
-        if (named.length) out.push(otherSettings(named));
-    }
+    // a key the page chooses when it opens is not a difference to show in numbers: the card says so in words (the summary rows of it go)
+    const chosen = found.chosen;
+    const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
+        .filter(r => !r.keys.some(k => chosen.includes(k)));
+    out.push(...rows.map(({ label, old, new: now }) => ({ label, old, new: now })));
+    for (const k of chosen) out.push({ label: `${CHOSEN_LABELS[k] || k}: chosen when it opens`, old: null, new: null });
+    // every other differing key is named, unless a differing summary row says it (a row without `keys` accounts for nothing: it errs to naming twice)
+    const said = new Set(rows.flatMap(r => r.keys));
+    const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9');
+    if (others.length) out.push(otherSettings(others));
     if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });
     return out;
 }
