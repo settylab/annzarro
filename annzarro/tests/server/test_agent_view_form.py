@@ -161,3 +161,9 @@ def test_the_server_keeps_the_normal_form_never_the_upload(seeing):
     _assert_clean({"view": kept["view"], "panels": kept["panels"]})
     assert kept["view"]["layout"]["panelConfigs"]["cell-plot-1"]["title"].startswith("ignore")
     assert views.get(app.config, grants.OWNER, lambda name: name)["panels"] == kept["panels"]
+
+
+@pytest.mark.parametrize("store", ["/home/someone/data/a.zarr", {"url": "x"}, [{"type": "cell-plot", "title": "/home/someone"}]])
+def test_where_the_store_is_is_never_kept_whatever_shape_it_has(store):
+    view, _ = view_form.normal({"v": 1, "store": store, "intent": store}, None)
+    assert view == {"v": 1}
