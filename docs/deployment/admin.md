@@ -547,6 +547,15 @@ exists, and a restart reads every dataset again. What nothing detects, whatever 
 4. Remote stores (`s3://`, `gs://`, `http(s)://`): there is no fingerprint at all.
 5. File systems whose modification times are wrong or coarse.
 
+(admin-agent-connections)=
+### Agent connections
+
+[`agent.connections`]{#policy-agent-connections}: `false` (the default) or `true`, set as `agent.connections` in the
+configuration file. Off, the server has no agent address (no route is registered, so there is nothing to refuse), the page
+carries no Agents button, lock icon or agent script, and nothing is written for agents in the state directory. The switch is read
+when the server starts, so a change needs a restart, and the Settings page shows it read-only. Nothing sits behind it in this
+release: later releases add what an agent may do, each part behind this switch. Leave it off on a public site.
+
 ### Outbound hosts
 
 Gene Set Analysis is the one panel that sends gene ids to other servers ({doc}`../user-guide/gene-set`).

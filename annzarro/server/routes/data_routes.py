@@ -26,6 +26,7 @@ from ...core import read_guard
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
+from ...core import dataset_panel_sets
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
 from .. import http_cache
 from . import compute_stream, dataset_folders, dataset_lookup
@@ -2558,6 +2559,13 @@ def register_data_routes(app, api_version):
         the set to this write. Raises session_quota.QuotaRefused, which the
         error handler answers 409.
         """
+        if isinstance(session_data, dict) and "description" in session_data:
+            # the set's words: text only, cut (design 0.10.0); nothing else of the document is touched here
+            kept = dataset_panel_sets.clean_description(session_data["description"])
+            if kept:
+                session_data["description"] = kept
+            else:
+                del session_data["description"]
         body = json.dumps(session_data, indent=2)
         owner, _ = permissions.current_user()
         session_quota.check(app.config, sessions_dir, file_path, owner, len(body.encode("utf-8")))

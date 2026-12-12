@@ -56,6 +56,10 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   ({ref}`admin-dataset-refresh`; `server.dataset_refresh`) is `all` by default: every user can make
   the server reread a dataset from disk. `admins` keeps the button for administrators, `off` hides it
   for everyone. AnnZarro's own checks for changed files keep running either way.
+- **Agent connections are off, or you mean them.** `agent.connections`
+  ({ref}`admin-agent-connections`; `agent.connections` in the YAML) is `false` by default: the server has no agent
+  address, the page shows no Agents button, and nothing is stored for agents. It is read at start, so check the
+  running server's configuration, not the file you meant to deploy. Keep it off on a public site.
 - **Remote stores.** Either `remote_stores: deny`, or a `remote_allowlist` of the exact
   bucket or URL prefixes you serve. Never `allow` without an allowlist on a shared server (the
   server logs a warning if you do). Admins can change the state in the browser under Admin > Data

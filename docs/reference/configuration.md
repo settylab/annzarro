@@ -264,6 +264,14 @@ ui:
 `server.cross_origin_isolation: auto` lets Chromium measure the page's memory, and the guard
 then corrects its estimate with the measured total ("measured" in the subset dialog).
 
+## `agent`
+
+AI agent connections ({ref}`admin-agent-connections`). Read once, when the server starts.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `connections` | `false` | Whether agents may connect to this server (policy key `agent.connections`, {ref}`agent.connections <policy-agent-connections>`). Off, the server has no agent route at all (none is registered, rather than refused), the page shows no Agents button and no agent script, and nothing is written for agents in the state directory. A change needs a restart: there is no admin control for it. Nothing sits behind it in this release. |
+
 ## `integrations`
 
 The external services the Gene Set Analysis panel asks ({doc}`../user-guide/gene-set`). Public:

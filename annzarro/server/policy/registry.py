@@ -155,7 +155,7 @@ REGISTRY = Registry()
 DECLARING_MODULES = ("annzarro.server.limits", "annzarro.core.remote", "annzarro.server.policy.panels",
                      "annzarro.server.site", "annzarro.server.text_index", "annzarro.server.paste_focus",
                      "annzarro.server.dataset_sets_policy", "annzarro.server.display",
-                     "annzarro.server.refresh_policy")
+                     "annzarro.server.refresh_policy", "annzarro.server.policy.agents")
 
 
 def load_declarations() -> None:
