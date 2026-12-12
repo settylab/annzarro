@@ -150,6 +150,12 @@ class CheckResult:
 # ------------------------------------------------------------------------------------------------ the document
 
 _PANEL_ID = re.compile(r"^[\w.:-]+$")
+_POSITION = re.compile(r"[0-9]+")        # ASCII digits only, as the page's /^\d+$/ (str.isdigit also takes superscripts and other scripts)
+
+
+def _position_of(text: str) -> int:
+    """The position a digit string names; one too long to be a position is past every dimension."""
+    return int(text) if len(text) <= 18 else 10 ** 18
 
 
 def panel_type_of(tile_id: Any) -> str:
@@ -560,11 +566,13 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
             if slot in ("obsm", "varm"):
                 column = ref.get("column")
                 shape = items[key].get("shape")
-                # a column is a position, or the name of a column of a labelled matrix (names are not looked up here)
-                if _is_number(column) and (isinstance(column, int) or math.isfinite(column)) and shape and len(shape) > 1 \
-                        and not 0 <= int(column) < int(shape[1]):
+                # a column is a position (a number, or digits as text, as the page reads them: /^\d+$/) or the name of a column of a labelled
+                # matrix (names are not looked up here)
+                text_position = isinstance(column, str) and _POSITION.fullmatch(column) is not None
+                numeric = _is_number(column) and (isinstance(column, int) or math.isfinite(column))
+                if (numeric or text_position) and shape and len(shape) > 1 and not 0 <= (int(column) if numeric else _position_of(column)) < int(shape[1]):
                     say("error", "dimension_missing", f"The entry has {shape[1]} dimensions, counted from 0.", "column", value=column, has_value=True)
-                elif isinstance(column, str) and column and not column.isdigit():
+                elif isinstance(column, str) and column and not text_position:
                     say("note", "column_name_not_checked", "A column of this entry given by name is not looked up (only a position is checked).", "column",
                         value=column, has_value=True, hint="Look at the render to see whether the page found it.")
             elif ref.get("locked") is True and ref.get("column"):
@@ -634,7 +642,9 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
     obs_cols = facts.columns("obs")
     known = facts.columns_complete("obs")
     # an incomplete column list cannot say a column is missing (as the old error was not raised then)
-    has = (lambda col: not known or (isinstance(col, str) and col in obs_cols))
+    # `_index` is a column the server applies (it lists it in obs_columns), so it is present here. Whether it is dormant for the kept filter (the
+    # subset dialog hides it) is an open question for the design agent (review M1-fim1 M1); filter_intent gets the same answer until it is settled.
+    has = (lambda col: not known or (isinstance(col, str) and (col == "_index" or col in obs_cols)))
     levels = _levels_of(facts)
     not_applied = False
 
@@ -655,7 +665,7 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
                     if isinstance(c.get(logic), list):
                         walk(c[logic], where_path + (i, logic))
             elif not has(c.get("col")):
-                missing(where_path + (i, "col"), c.get("col"))
+                missing(where_path + (i,), c.get("col"))
 
     if balance is not None and not has(balance):
         missing(("balance",), balance)

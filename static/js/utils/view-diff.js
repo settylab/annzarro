@@ -43,6 +43,18 @@ function canon(value) {
 
 const same = (a, b) => canon(a) === canon(b);
 
+/** A value in the form a person means it: numbers as text ("0" is 0), and an empty text or null inside an object as absent (a live panel fills
+ * `column: ""` where a link leaves it out). Only for comparing a live panel with an incoming one, never for what is written. */
+function loose(value) {
+    if (Array.isArray(value)) return value.map(loose);
+    if (value && typeof value === 'object') {
+        return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, loose(v)]));
+    }
+    return typeof value === 'number' ? String(value) : value;
+}
+
+const sameLoose = (a, b) => same(loose(a), loose(b));
+
 /** The settings of a panel that count for a comparison: all but the marker of "closed". */
 function settingsOf(config) {
     const out = {};
@@ -99,10 +111,11 @@ const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array
 
 const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
 
-/** The saved normal form of a view's layout, or null when it holds none. */
+/** The arrangement of a view's layout: which panels sit in which splits, in order. Sizes and the strips are the window's and the user's, not the arrangement. */
 function layoutOf(view) {
     const hierarchy = view && view.layout && view.layout.hierarchy;
-    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))) : null;
+    const shape = (node) => (node && node.type === 'split' ? [node.direction, (node.children || []).map(shape)] : (node && node.id) || (node && node.type) || null);
+    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape) : null;
 }
 
 function viewChanges(before, after) {
@@ -118,7 +131,7 @@ function viewChanges(before, after) {
         const old = subsetText(before.view ? before.view.subset : undefined);
         const now = subsetText(after.view.subset);
         // the same words for two different filters (the same count of cells): say so on the new side (review r2 L7)
-        out.push({ key: 'subset', label: 'Cells shown', old, new: old === now ? `${now} (a different filter)` : now });
+        out.push({ key: 'subset', label: 'Cells shown', old, new: old === now ? `${now} (different cells)` : now });
     }
     const was2 = layoutOf(before.view);
     const will2 = layoutOf(after.view);
@@ -153,12 +166,13 @@ function changed(was, will, titles) {
     const a = settingsOf(was.config), b = settingsOf(will.config);
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }));
     if (rows.length) return [...out, ...rows];
-    // no summary row names a difference: compare the saved forms (declared keys, no transient state, no defaults), so a setting the summaries
-    // reduce to a count or leave out is still said, by its schema name and without its value (design D1; review r2 M3)
+    // no summary row names a difference: compare what the incoming panel itself writes against the saved form of the open one (declared keys,
+    // no transient state, a default read as absent), so a setting the summaries reduce to a count or leave out is still said, by its schema
+    // name and without its value (design D1; review r2 M3). A key the incoming panel is silent about claims nothing.
     const before = savedFormOf(was.type, a);
     const after = savedFormOf(will.type, b);
     if (before && after) {
-        const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => !same(before[k] ?? null, after[k] ?? null)).sort();
+        const keys = Object.keys(after).filter(k => k in b && k in before && !sameLoose(before[k], after[k])).sort();
         if (keys.length) {
             const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
             out.push({ label: `Other settings: ${named}`, old: null, new: null });

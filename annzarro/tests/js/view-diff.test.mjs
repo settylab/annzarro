@@ -246,5 +246,5 @@ test("two filters with the same words and the same count say so on the new side"
   assert.match(subsetRow(a, b).new, /batch/);
   const c = side(view({ subset: { n: 1000, balance: "x", seed: 1 } }));
   const d = side(view({ subset: { n: 1000, balance: "y", seed: 2 } }));
-  assert.equal(subsetRow(c, d).new, "1,000 cells, balanced (a different filter)");
+  assert.equal(subsetRow(c, d).new, "1,000 cells, balanced (different cells)");
 });

@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
+from annzarro.core.subset import SubsetError, parse_spec
 
 __all__ = ["render_check", "parse_window", "findings_of", "join_render", "subset_record", "subset_not_applied", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS"]
 
@@ -104,14 +105,21 @@ def subset_record(document: Dict[str, Any], shown: Dict[str, Any]) -> Dict[str, 
 
 
 def subset_not_applied(record: Dict[str, Any]) -> bool:
-    """True when the set asked for a subset (an object) and the page applied something else: every key the set wrote must be what the
-    server applied (it adds the ones the set left out: the seed, the part)."""
+    """True when the set asked for a subset (an object) and the page applied something else. The server answers with the spec's canonical form
+    (values sorted and de-duplicated, numbers as text on a text column, an empty ``where`` dropped), so the set's own spec is put through the same
+    ``parse_spec(...).canonical()`` and compared key by key on the keys the set wrote (the server adds the ones it left out: the seed, the part).
+    A spec the server would refuse did not apply."""
     requested, applied = record.get("requested"), record.get("applied")
     if not isinstance(requested, dict):
         return False
     if not isinstance(applied, dict):
         return True
-    return not all(key in applied and _same_json(applied[key], value) for key, value in requested.items())
+    try:
+        spec = parse_spec(requested)
+    except SubsetError:
+        return True
+    canonical = spec.canonical() if spec is not None else {}
+    return not all(_same_json(canonical.get(key), applied.get(key)) for key in requested)
 
 
 def findings_of(record: Dict[str, Any], window: Tuple[int, int]) -> List[str]:
@@ -265,7 +273,7 @@ def join_render(result: Any, rendered: Dict[str, Any]) -> None:
     from annzarro.agent.check import finding, pointer
     result.panels = [_cleaned(record) for record in rendered.get("panels") or []]
     result.tiers.append(3)
-    result.render = {k: rendered.get(k) for k in ("window", "layout", "browser", "seconds", "subset")}
+    result.render = {k: (_cleaned(rendered.get(k)) if k == "subset" else rendered.get(k)) for k in ("window", "layout", "browser", "seconds", "subset")}
     if isinstance(rendered.get("subset"), dict) and subset_not_applied(rendered["subset"]):
         level, code, message, hint = SUBSET_FINDING
         result.add(finding(level, code, message, path=pointer("view", "subset"), hint=hint))

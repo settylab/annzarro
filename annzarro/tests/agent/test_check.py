@@ -197,6 +197,8 @@ NEGATIVE = [
     ("subset sets a filter", with_subset({"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}), "note", "subset_sets_filter"),
     ("non-finite column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("inf")}), "error", "wrong_type"),
     ("NaN column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("nan")}), "error", "wrong_type"),
+    ("a position written as text is checked (review L1)", plot(x={"type": "obsm", "key": "X_umap", "column": "5"}), "error", "dimension_missing"),
+    ("a very long digit string is past every dimension", plot(x={"type": "obsm", "key": "X_umap", "column": "9" * 5000}), "error", "dimension_missing"),
     ("huge whole column", plot(x={"type": "obsm", "key": "X_umap", "column": 10 ** 400}), "error", "dimension_missing"),
     ("cell-gene layer missing (review M4)", doc({"cell-gene-a": {"id": "cell-gene-a", "color": {"stat": "mean", "layer": "nolayer"}}}), "error", "field_missing"),
     ("cell-gene size layer missing", doc({"cell-gene-a": {"id": "cell-gene-a", "size": {"stat": "fraction_of_cells", "layer": "nolayer"}}}), "error", "field_missing"),
@@ -313,8 +315,22 @@ def test_subset_findings_never_error_and_carry_the_column_and_a_hint(facts):
     got = _subset_codes({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}, facts)
     miss = next(f for f in got if f["code"] == "subset_not_in_dataset")
     assert miss["level"] == "warning" and miss["value"] == "cell_typ" and "cell_type" in miss["hint"]
-    assert miss["path"] == "/view/subset/where/0/col" and "cell_typ" not in miss["message"]
+    assert miss["path"] == "/view/subset/where/0" and "cell_typ" not in miss["message"]
     assert not any(f["level"] == "error" for f in found(with_subset({"where": [{"col": "ghost", "op": "==", "value": 1}]}), facts)[0])
+
+
+def test_only_ascii_digits_are_a_position(facts):
+    """Review L1: the page reads /^\\d+$/; `str.isdigit` also accepts superscripts and other scripts, which are names."""
+    for name in ("\u00b2", "\u0663"):
+        codes_ = codes(plot(x={"type": "obsm", "key": "X_umap", "column": name}), facts)
+        assert ("note", "column_name_not_checked") in codes_ and not any(c == "dimension_missing" for _, c in codes_)
+
+
+def test_a_condition_on_the_index_is_a_column_the_server_applies(facts):
+    """Review M1-fim1 M1: the server lists `_index` among the obs columns and applies it, so it is not "missing" and the default is not forced."""
+    for subset in ({"where": [{"col": "_index", "op": "in", "values": ["c1"]}]}, {"balance": "_index"}):
+        assert not [f for f in _subset_codes(subset, facts) if f["code"] == "subset_not_in_dataset"]
+    assert not [f for f in found(with_subset({"where": [{"col": "_index", "op": "in", "values": ["c1"]}]}), facts)[0] if f["code"] == "subset_not_in_dataset"]
 
 
 def test_gone_values_are_listed_at_most_20_and_cleaned(facts):
@@ -421,6 +437,27 @@ def test_subset_not_applied(requested, applied, expected):
     assert render.subset_not_applied({"requested": requested, "applied": applied}) is expected
 
 
+@pytest.mark.parametrize("requested", [
+    {"n": 50, "where": [{"col": "cell_type", "op": "in", "values": ["Kupffer", "Hepatocyte"]}]},     # the server sorts the values
+    {"n": 50, "where": [{"col": "leiden", "op": "in", "values": [2, 1, 1]}]},                       # numbers become text; repeats go
+    {"n": 50, "where": []},                                                                         # an empty where is dropped
+    {"n": 50, "seed": 3, "balance": "cell_type"},
+])
+def test_a_subset_the_page_applied_exactly_is_not_flagged_whatever_its_spelling(requested):
+    """Review M1-fim1 H2: `applied` is the server's canonical form, so the set's own spec is compared in that form (applied is made by canonical())."""
+    from annzarro.agent import render
+    from annzarro.core.subset import parse_spec
+    applied = parse_spec(requested).canonical()
+    assert render.subset_not_applied({"requested": requested, "applied": applied}) is False
+    other = dict(applied, n=51)
+    assert render.subset_not_applied({"requested": requested, "applied": other}) is True
+
+
+def test_a_subset_the_server_would_refuse_is_not_applied():
+    from annzarro.agent import render
+    assert render.subset_not_applied({"requested": {"n": 5, "bogus": 1}, "applied": {"n": 5, "seed": 0}}) is True
+
+
 def test_the_subset_record_holds_the_sets_own_words_only():
     from annzarro.agent import render
     got = render.subset_record({"view": {"subset": {"n": 5}}}, {"applied": None, "n": 9, "n_total": 9, "intent": "never"})
@@ -464,6 +501,12 @@ def test_render_records_are_cleaned_and_cut_and_stems_are_unique():
     record = result.panels[0]
     assert "\x1b" not in record["title"] and len(record["title"]) <= 200 and len(record["inputs"][0]["value"]) <= 200
     assert "\n" not in record["notices"][0]["text"] and record["image"] == "out/a.png"
+    # review L4: the subset record of the render is the set's own text, cleaned and cut like the rest
+    again = CheckResult()
+    render.join_render(again, {"panels": [], "window": [1, 1], "subset": {"requested": {"n": 5, "where": [{"col": "a\x1b[2J" + long, "op": "in", "values": [long]}]},
+                                                                           "applied": None, "n": None, "n_total": 3}})
+    shown = again.render["subset"]["requested"]["where"][0]
+    assert "\x1b" not in shown["col"] and len(shown["col"]) <= 200 and len(shown["values"][0]) <= 200
     used = set()
     stems = [render.unique_stem(s, used) for s in ("cell-plot-a-b", "cell-plot-a-b-2", "cell-plot-a-b-2", "Cell-Plot-A-B")]
     assert len(set(x.lower() for x in stems)) == 4, stems
