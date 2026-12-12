@@ -483,30 +483,34 @@ def test_escape_closes_the_panel_and_gives_the_focus_back_to_the_button(on_serve
     ctx.close()
 
 
+def _clocked(browser, mock):
+    ctx = _context(browser, mock)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
+    page = ctx.new_page()
+    page.clock.install()
+    return ctx, page
+
+
 def test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_are(on_server, browser):
     root, _ = on_server
     mock = AgentMock()
-    ctx = _context(browser, mock)
-    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
-    page = ctx.new_page()
-    page.clock.install()
+    ctx, page = _clocked(browser, mock)
     page.goto(root)
     _ready(page)
-    page.clock.run_for(90000)
-    assert len(mock.count("GET", "state")) == 1, "no grants: nothing more is asked"
+    for _ in range(4):                       # 84 s of the page's clock, a step at a time so each answer lands before the next timer
+        page.clock.run_for(21000)
+        expect_stays(lambda: len(mock.count("GET", "state")) == 1, "no agents: the page must not ask again, so there is no event to wait for", page=page, seconds=0.3)
     ctx.close()
     mock = AgentMock()
     mock.grants = [grant("g1")]
-    ctx = _context(browser, mock)
-    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
-    page = ctx.new_page()
-    page.clock.install()
+    ctx, page = _clocked(browser, mock)
     page.goto(root)
     _ready(page)
-    before = len(mock.count("GET", "state"))
-    page.clock.run_for(61000)
-    _until_count(page, mock, "GET", "state", before + 3)
-    assert 3 <= len(mock.count("GET", "state")) - before <= 4
+    _until_count(page, mock, "GET", "state", 1)
+    for i in range(1, 4):
+        page.clock.run_for(21000)
+        _until_count(page, mock, "GET", "state", 1 + i)
+    expect_stays(lambda: len(mock.count("GET", "state")) == 4, "one request for each 20 s step, no more", page=page, seconds=0.3)
     assert any(r["headers"].get("if-none-match") for r in mock.count("GET", "state")), "the ETag is sent back"
     ctx.close()
 
