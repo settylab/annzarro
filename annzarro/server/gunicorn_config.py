@@ -111,6 +111,6 @@ def on_exit(server):
         from annzarro.server.policy import agents as agent_switch
         if agent_switch.enabled(_annzarro) and not _annzarro.get("auth_enabled", False):
             from annzarro.server.agent import instance, owner
-            owner.stop_run(_annzarro, instance.instance_id(_annzarro))
+            owner.stop_run(_annzarro, instance.instance_id(_annzarro), pid=server.pid)
     except Exception:
         pass

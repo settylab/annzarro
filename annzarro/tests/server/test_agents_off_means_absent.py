@@ -117,9 +117,9 @@ def test_on_the_agent_set_is_registered_and_off_it_is_not(tmp_path, auth):
     assert "agent" in on.blueprints and "agent" not in off.blueprints
 
 
-def test_on_with_login_the_instance_id_is_the_only_file_made_before_a_page_asks_for_more(tmp_path):
+def test_on_with_login_only_the_instance_id_and_the_empty_run_directory_exist_before_a_page_asks_for_more(tmp_path):
     make_app(tmp_path, auth=True, agent={"connections": True}, state_dir=str(tmp_path / "state"))
-    assert _tree(tmp_path / "state") == ["instance-id"]
+    assert _tree(tmp_path / "state") == ["instance-id", "run", "run/views.pid"]
 
 
 def test_on_without_login_the_run_folder_holds_the_run_file_and_nothing_else_of_the_owner_is_in_the_page(tmp_path):

@@ -27,25 +27,29 @@ def _announce(user, grant, how):
                     detail={"how": how})
 
 
+def redeem(config, code, name, address, *, session=False, secret=None):
+    """Spend ``code`` and make a pending grant of the user it belongs to: ``(None, grant, token)`` or ``(reason, None, None)`` with
+    ``reason`` one of ``rate_limited``, ``invalid_code`` and ``too_many_agents``. The one place the HTTP route and the MCP ``pair`` tool
+    both go through, so the code's limits cannot differ between them."""
+    def run(data):
+        now = grants.clock()
+        user, failure = pairing.redeem(data, code, address, now)
+        if failure:
+            return failure, None, None       # returned, not raised: the wrong try must be written
+        grant, token = grants.create(data, user, name, address, now, session=session, secret=secret)
+        return None, dict(grant), token
+    try:
+        return store.update(config, run)
+    except grants.GrantError as error:
+        return error.code, None, None
+
+
 def pair():
     body = _body()
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
     if not name:
         return guard.refuse("name_required", 400)
-    config = current_app.config
-    address = request.remote_addr or ""
-
-    def run(data):
-        now = grants.clock()
-        user, failure = pairing.redeem(data, body.get("code"), address, now)
-        if failure:
-            return failure, None, None       # returned, not raised: the wrong try must be written
-        grant, token = grants.create(data, user, name, address, now)
-        return None, dict(grant), token
-    try:
-        failure, grant, token = store.update(config, run)
-    except grants.GrantError as error:
-        return guard.refuse(error.code, error.status)
+    failure, grant, token = redeem(current_app.config, body.get("code"), name, request.remote_addr or "")
     if failure:
         return guard.refuse(failure, 429 if failure == "rate_limited" else 403)
     _announce(grant["user"], grant, "code")

@@ -23,6 +23,15 @@ LOCAL = "/api/v1/agent/local"
 PAGE_OK = {"Origin": "http://localhost"}
 
 
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    """The limits are in this process's memory: a test starts with an empty minute (``local/hello`` allows 30 a minute per address)."""
+    from annzarro.server.agent import limits
+    limits.reset()
+    yield
+    limits.reset()
+
+
 def run_of(app):
     instance = app.extensions["annzarro_agent"].instance
     return json.loads((state_dir_of(app_dir(app)) / "run" / f"agent-{instance}.json").read_text())
@@ -57,7 +66,8 @@ def unlock_key(client, app):
 
 # ---- the run file ----------------------------------------------------------------------------------------------------------
 
-def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_fields(tmp_path):
+def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_fields(tmp_path, monkeypatch):
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: False)      # a plain start: the owner is this process, not a gunicorn master's pid
     app = make_agent_app(tmp_path, auth=False, host="127.0.0.1", port=8765)
     run_dir = tmp_path / "state" / "run"
     assert stat.S_IMODE(run_dir.stat().st_mode) == 0o700
@@ -69,9 +79,10 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
     assert record["url"] == "http://127.0.0.1:8765" and record["port"] == 8765 and record["pid"] == os.getpid()
 
 
-def test_login_on_has_no_run_file_no_run_directory_and_no_owner_routes(tmp_path):
+def test_login_on_has_a_run_directory_for_kept_views_but_no_run_file_no_handshake_and_no_owner_routes(tmp_path):
     app = make_agent_app(tmp_path, auth=True)
-    assert not (tmp_path / "state" / "run").exists()
+    assert sorted(p.name for p in (tmp_path / "state" / "run").iterdir()) == ["views.pid"]
+    assert stat.S_IMODE(os.stat(tmp_path / "state" / "run").st_mode) == 0o700
     from annzarro.tests.server.test_route_reach import DOCUMENTED
     assert {r.rule for r in agent_rules(app)} == DOCUMENTED
 
@@ -122,7 +133,8 @@ def test_the_run_file_goes_at_a_clean_stop_and_a_crash_leaves_a_dead_secret(tmp_
     assert path.exists() and again.extensions["annzarro_agent"].instance == instance
 
 
-def test_a_second_start_invalidates_the_first_secret_and_every_token_and_key(tmp_path):
+def test_a_second_start_invalidates_the_first_secret_and_every_token_and_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: False)      # a plain start, whatever else this process has imported or been called as
     first = make_agent_app(tmp_path, auth=False)
     secret = run_of(first)["secret"]
     token = owner.issue_token(first.config)
@@ -374,13 +386,15 @@ def test_the_page_routes_are_refused_without_proof_with_a_wrong_one_and_with_a_c
                 assert (reply.status_code, reply.get_json()) == (403, {"error": "locked"}), (r.rule, method, how)
 
 
-def test_the_unlock_fragment_for_start_opens_a_working_key_and_only_where_there_is_a_run_file(tmp_path):
+def test_the_unlock_file_for_start_holds_a_working_key_and_only_where_there_is_a_run_file(tmp_path):
+    import re
     app = make_agent_app(tmp_path, auth=False)
-    fragment = owner.unlock_fragment(app.config)
-    assert fragment.startswith("#owner=") and len(fragment) == len("#owner=") + 32
-    assert owner.exchange_key(app.config, fragment[7:], "127.0.0.1")[0] == "ok"
+    path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
+    keys = re.findall(r"#owner=([0-9a-f]{32})", path.read_text())
+    assert len(keys) == 2 and keys[0] == keys[1], "the refresh and the link"
+    assert owner.exchange_key(app.config, keys[0], "127.0.0.1")[0] == "ok"
     login = make_agent_app(tmp_path / "login", auth=True)
-    assert owner.unlock_fragment(login.config) == ""
+    assert owner.unlock_file(login.config, "http://127.0.0.1:8765/") is None
 
 
 def test_agents_flag_turns_the_switch_on(tmp_path):
@@ -413,3 +427,230 @@ def test_concurrent_exchanges_of_one_key_give_one_token(tmp_path):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert sorted(results) == [200, 403, 403, 403, 403, 403]
+
+
+def test_a_process_that_merely_imported_gunicorn_is_not_a_gunicorn_server(tmp_path, monkeypatch):
+    """The gate's first run of step 2 failed on this: another test in the same worker had imported ``gunicorn.arbiter``, so a second start
+    in the same process was taken for another worker of one start and reused the first's secret."""
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, "gunicorn.arbiter", types.ModuleType("gunicorn.arbiter"))
+    assert owner.under_gunicorn() is False
+    first = make_agent_app(tmp_path, auth=False)
+    secret = run_of(first)["secret"]
+    second = make_agent_app(tmp_path, auth=False)
+    assert run_of(second)["secret"] != secret
+    monkeypatch.setattr(sys, "argv", ["/venv/bin/gunicorn", "app:app"])
+    assert owner.under_gunicorn() is False, "the module and the program name are not enough: no Arbiter has been made"
+    monkeypatch.delenv("SERVER_SOFTWARE", raising=False)
+    monkeypatch.setenv("SERVER_SOFTWARE", "gunicorn/23.0.0")           # what Arbiter.__init__ sets in the master, inherited by its workers
+    assert owner.under_gunicorn() is True
+
+
+def test_a_plain_server_started_from_a_path_with_gunicorn_in_it_is_not_a_gunicorn_server(monkeypatch):
+    """An install under ``/opt/gunicorn-env/`` with the module imported and some other server's software name must not pass."""
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, "gunicorn.arbiter", types.ModuleType("gunicorn.arbiter"))
+    monkeypatch.setattr(sys, "argv", ["/opt/gunicorn-env/bin/annzarro", "start"])
+    for software in ("", "Werkzeug/3.0", "waitress"):
+        monkeypatch.setenv("SERVER_SOFTWARE", software)
+        assert owner.under_gunicorn() is False, software
+    monkeypatch.setenv("SERVER_SOFTWARE", "gunicorn/23.0.0")
+    assert owner.under_gunicorn() is True, "only the marker an Arbiter sets, in a program that is gunicorn, in a process that has the module"
+
+
+# ---- M2-CONTRACT 3b: Lock and the owner's records ------------------------------------------------------------------------------
+
+def _tokens_on_disk(app):
+    return (tmp_run(app) / "owner-tokens.json").read_text()
+
+
+def tmp_run(app):
+    return owner.run_dir(app.config)
+
+
+def test_after_lock_the_same_token_gets_locked_on_every_page_route_and_a_second_token_still_works(tmp_path):
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    other = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    reply = client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
+    assert (reply.status_code, reply.get_json()) == (200, {"locked": True})
+    pages = [r for r in agent_rules(app) if guard_kind(app, r) == "page"]
+    assert len(pages) >= 2
+    for r in pages:
+        for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
+            dead = getattr(client, method.lower())(concrete(r), headers={owner.HEADER: token})
+            assert (dead.status_code, dead.get_json()) == (403, {"error": "locked"}), (r.rule, method)
+    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 200
+    # a second worker reads the same file: the dead token's hash is not in it, the live one's is
+    disk = _tokens_on_disk(app)
+    assert owner._digest(token) not in disk and owner._digest(other) in disk
+    assert token not in disk and other not in disk, "only hashes are stored"
+
+
+def test_lock_without_a_token_with_a_wrong_one_a_cookie_a_bearer_and_over_plain_http_beyond_loopback(tmp_path):
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    good = agent_helpers.owner_headers(app)
+    assert client.delete("/api/v1/agent/owner").status_code == 403
+    assert client.delete("/api/v1/agent/owner", headers={owner.HEADER: "azown_" + "x" * 43}).get_json() == {"error": "locked"}
+    cookie = app.test_client()
+    cookie.set_cookie("X-AnnZarro-Owner", good[owner.HEADER])
+    assert cookie.delete("/api/v1/agent/owner").get_json() == {"error": "locked"}
+    assert client.delete("/api/v1/agent/owner", headers={**good, "Authorization": "Bearer azagt_" + "A" * 43}).get_json() == {"error": "bearer_not_accepted"}
+    remote = client.delete("/api/v1/agent/owner", headers=good, environ_base={"REMOTE_ADDR": "203.0.113.7"})
+    assert (remote.status_code, remote.get_json()) == (403, {"error": "insecure_transport"})
+    assert client.get("/api/v1/agent/_probe_page", headers=good).status_code == 200, "none of those ended the token"
+
+
+def test_lock_is_absent_with_login_on_and_with_agents_off(tmp_path):
+    on = make_agent_app(tmp_path / "a", auth=True)
+    assert not [r for r in on.url_map.iter_rules() if r.rule == "/api/v1/agent/owner"]
+    off = make_agent_app(tmp_path / "b", auth=False, agent={"connections": False})
+    assert not [r for r in off.url_map.iter_rules() if r.rule == "/api/v1/agent/owner"]
+
+
+def test_unlock_and_lock_each_write_an_activity_and_an_audit_record_and_hold_no_key_or_token(tmp_path):
+    import json
+    from annzarro.server.admin import audit, state_dir
+    from annzarro.server.agent import activity
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    key = unlock_key(client, app)
+    token = client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).get_json()["token"]
+    client.post("/api/v1/agent/owner", json={"key": "0" * 32}, headers=PAGE_OK)          # a refused key is counted, not logged
+    client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
+    rows, _ = activity.of(app.config, "owner")
+    assert [r["text"] for r in rows] == ["You locked a page.", "You unlocked a page."]
+    lines = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"))]
+    mine = [l for l in lines if l["action"].startswith("agent.owner_")]
+    assert [l["action"] for l in mine] == ["agent.owner_unlock", "agent.owner_lock"] and all(l["addr"] for l in mine)
+    assert audit.verify(state_dir(app.config))["ok"]
+    blob = open(activity.path(app.config)).read() + open(os.path.join(state_dir(app.config), "audit.jsonl")).read()
+    assert key not in blob and token not in blob and owner._digest(token) not in blob
+
+
+def test_lock_drops_the_owners_uploaded_view(tmp_path):
+    from annzarro.server.agent import views
+    app = make_agent_app(tmp_path, auth=False, probes=True)
+    client = app.test_client()
+    token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    other = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    assert views.put(app.config, "owner", {"store": "a"}, None)
+    client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
+    assert views.get(app.config, "owner") is None, "another unlocked page sends its view again at its next poll"
+
+
+# ---- review M1: the one-time key reaches the browser and no log ----------------------------------------------------------------
+
+@pytest.fixture
+def server_log():
+    """Everything the server module logs, whatever the logging configuration of the test run."""
+    import logging
+    from annzarro.server import server as server_module
+    records = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+    handler, log = Keep(level=logging.DEBUG), server_module.logger
+    before = (log.level, log.disabled)
+    log.addHandler(handler)
+    log.setLevel(logging.DEBUG)
+    log.disabled = False
+    yield records
+    log.removeHandler(handler)
+    log.setLevel(before[0])
+    log.disabled = before[1]
+
+
+def _open(app, monkeypatch, result=False, raises=None):
+    import webbrowser
+    from annzarro.server import server as server_module
+    opened = []
+
+    def fake(url):
+        opened.append(url)
+        if raises:
+            raise raises
+        return result
+    monkeypatch.setattr(webbrowser, "open", fake)
+    server_module.open_in_browser(app, {}, "http", 8765, wait=0)
+    return opened
+
+
+def test_the_browser_is_given_a_file_and_never_the_key(tmp_path, server_log, monkeypatch, capsys):
+    app = make_agent_app(tmp_path, auth=False)
+    opened = _open(app, monkeypatch, result=True)
+    assert len(opened) == 1 and opened[0].startswith("file://") and "#owner" not in opened[0] and "owner=" not in opened[0]
+    path = tmp_path / "state" / "run"
+    files = [p for p in path.iterdir() if p.name.startswith("open-")]
+    assert len(files) == 1 and opened[0] == files[0].resolve().as_uri()
+    assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
+    text = files[0].read_text()
+    import re
+    keys = re.findall(r"#owner=([0-9a-f]{32})", text)
+    assert len(keys) == 2 and keys[0] == keys[1] and 'name="referrer" content="no-referrer"' in text and "<script" not in text
+    assert 'http-equiv="refresh"' in text and "http://127.0.0.1:8765/#owner=" in text
+    log = "\n".join(server_log) + capsys.readouterr().err
+    assert keys[0] not in log and "#owner=" not in log, "no log holds it"
+    assert "Opening browser to http://127.0.0.1:8765/" in "\n".join(server_log)
+    assert owner.exchange_key(app.config, keys[0], "127.0.0.1")[0] == "ok", "the key in the file works"
+    assert not files[0].exists(), "and the file is gone once the key is spent"
+
+
+def test_the_file_is_gone_after_its_five_minutes(tmp_path, monkeypatch):
+    app = make_agent_app(tmp_path, auth=False)
+    path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
+    assert path.exists()
+    owner.remove_open_files(app.config, older_than=owner.KEY_TTL_S)
+    assert path.exists(), "not yet"
+    real = owner._now
+    monkeypatch.setattr(owner, "_now", lambda: real() + owner.KEY_TTL_S + 1)
+    owner.exchange_key(app.config, "0" * 32, "127.0.0.1")          # any use of the keys sweeps the old files
+    assert not path.exists()
+
+
+def test_files_of_an_earlier_run_go_at_the_next_start_and_at_stop(tmp_path):
+    app = make_agent_app(tmp_path, auth=False)
+    path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
+    owner.stop_views(app.config)
+    assert not path.exists()
+    stale = owner.run_dir(app.config) / "open-0123456789abcdef.html"
+    stale.write_text("x")
+    make_agent_app(tmp_path, auth=False)
+    assert not stale.exists()
+
+
+def test_a_run_directory_that_refuses_the_write_gives_the_plain_address_the_sentence_and_no_key(tmp_path, server_log, monkeypatch, capsys):
+    app = make_agent_app(tmp_path, auth=False)
+    real = os.open
+
+    def refuse(path, flags, *a, **k):
+        if os.path.basename(str(path)).startswith("open-"):
+            raise PermissionError("read-only")
+        return real(path, flags, *a, **k)
+    monkeypatch.setattr(os, "open", refuse)
+    opened = _open(app, monkeypatch, result=True)
+    assert opened == ["http://127.0.0.1:8765/"]
+    assert owner.LOCKED_SENTENCE in capsys.readouterr().out
+    data = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())
+    assert data["keys"] == {}, "no key exists"
+
+
+def test_a_browser_that_does_not_open_the_file_leaves_no_file_and_no_key(tmp_path, server_log, monkeypatch, capsys):
+    app = make_agent_app(tmp_path, auth=False)
+    for kwargs in ({"result": False}, {"raises": RuntimeError("no display")}):
+        _open(app, monkeypatch, **kwargs)
+        assert not [p for p in owner.run_dir(app.config).iterdir() if p.name.startswith("open-")]
+        assert json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())["keys"] == {}
+    assert owner.LOCKED_SENTENCE in capsys.readouterr().out
+    assert not any("#owner=" in line or "azown" in line for line in server_log)
+
+
+def test_login_on_opens_the_plain_address_and_makes_no_file(tmp_path, monkeypatch, capsys):
+    app = make_agent_app(tmp_path, auth=True)
+    assert _open(app, monkeypatch, result=True) == ["http://127.0.0.1:8765/"]
+    assert owner.LOCKED_SENTENCE not in capsys.readouterr().out

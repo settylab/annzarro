@@ -61,12 +61,15 @@ def register(app, config) -> None:
     With login off the run file is needed (owner proof): if the state directory is not safe to hold it, the server logs why and starts
     with agent features off (nothing is registered or written). It never repairs the permissions."""
     login_off = not config.get("auth_enabled", False)
-    if login_off:
-        problem = owner.permission_problem(config)
-        if problem:
-            logger.warning("Agent features are off: %s.", problem)
-            return
+    problem = owner.permission_problem(config)     # the run directory exists whenever agents are on (kept views live there), login on too
+    if problem:
+        logger.warning("Agent features are off: %s.", problem)
+        return
     instance = instance_id(config)
+    problem = owner.start_views(config)
+    if problem:
+        logger.warning("Agent features are off: %s.", problem)
+        return
     if login_off:
         problem = owner.start_run(config, instance)
         if problem:
@@ -78,16 +81,24 @@ def register(app, config) -> None:
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
     from . import stage
     stage.add_to(bp)
-    from . import page_routes, pair, render_routes
+    from . import mcp, page_routes, pair, prove, render_routes
     render_routes.add_to(bp)
     page_routes.add_to(bp)
     pair.add_to(bp)
+    mcp.add_to(bp)
+    prove.add_to(bp)
     if login_off:
         from . import owner_routes
         owner_routes.add_to(bp)
         pair.add_local(bp)
     app.register_blueprint(bp)
+    from . import admin_routes
+    admin_routes.add_to(app)
     # Flask runs after-request hooks last-registered first. This one must run after every other (CORS adds its headers in one that is
     # registered before it), so it goes to the front of the list.
     app.after_request_funcs.setdefault(None, []).insert(0, _finish)
     logger.info("Agent connections are on (instance %s).", app.extensions["annzarro_agent"].instance[:8])
+    from annzarro.server.policy import agents as agent_settings
+    if config.get("proxy_count", 0) and not agent_settings.setting(config, "agent.public_url"):
+        logger.info("Agents: behind the declared proxy, agents can connect by this machine's name or an IP address only. "
+                    "Set agent.public_url to the address agents should use.")

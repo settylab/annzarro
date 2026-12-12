@@ -36,7 +36,7 @@ def phrase(template: str, **values) -> str:
     return label(template.format(**{k: label(v, 100) for k, v in values.items()}), TEXT_CHARS)
 
 
-def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok"):
+def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok", actor=None):
     """Write one event to the activity file and the audit log. ``user`` is the user key (``owner`` or ``user:<name>``)."""
     directory = state_dir(config)
     if not directory.exists():
@@ -47,9 +47,11 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
         seq = data["next"] = data.get("next", 0) + 1
         rows.append({"id": str(seq), "seq": seq, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "agent": agent,
                      "grant": grant, "user": user, "text": text})
-        del rows[:-KEEP]
+        mine = [i for i, r in enumerate(rows) if r["user"] == user]       # 1,000 records per user, not one budget for everyone
+        for i in reversed(mine[:-KEEP]):
+            del rows[i]
     atomic_store.update_json(path(config), add, default={"records": [], "next": 0})
-    actor = user[5:] if user.startswith("user:") else user
+    actor = actor or (user[5:] if user.startswith("user:") else user)
     audit.append(admin_dir(config, create=True), actor=actor, addr=address, via=via if via != "agent" else f"agent:{grant}",
                  action=action, target=grant, detail=detail or {}, outcome=outcome, max_mb=audit_max_mb(config))
 

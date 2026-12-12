@@ -11,7 +11,7 @@ import json
 from flask import request
 
 from annzarro.server.policy import agents as settings
-from . import activity, grants, owner, pairing, reach, store
+from . import activity, grants, owner, pairing, reach, store, views
 from .instance import instance_id
 
 PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: []}
@@ -32,7 +32,8 @@ def etag(config, user, instance) -> str:
     now = grants.clock()
     data = store.read(config)
     parts = [store.stamp(config), activity.stamp(config), instance, user, pairing.current(data, user, now) is not None,
-             sum(1 for g in grants.user_grants(data, user, now) if grants.live(g, now)), data["paused"].get(user, False)]
+             sum(1 for g in grants.user_grants(data, user, now) if grants.live(g, now)), data["paused"].get(user, False),
+             views.held(config, user)]
     parts += [stamp(config) for stamp in STAMPS]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 
@@ -48,6 +49,7 @@ def build(config, user, instance) -> dict:
     return {
         "policy": {"images": settings.setting(config, "agent.images"), "values": settings.setting(config, "agent.values"),
                    "public_url": public_url or None, "reach_note": note or None, "reach": reach.facts(config, local_connect=local)},
+        "view_held": views.held(config, user),         # false: the page that has a seeing grant sends its view again
         "login": not _login_off(config),
         "owner_warning": _login_off(config) and not reach.desktop(),
         "grants": [grants.public(g, paused) for g in grants.user_grants(data, user, now)],

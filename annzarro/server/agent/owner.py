@@ -143,7 +143,13 @@ _EMPTY = {"nonces": {}, "keys": {}, "attempts": {}}
 
 
 def under_gunicorn() -> bool:
-    return "gunicorn.arbiter" in sys.modules
+    """Whether this process is a gunicorn master or worker: the arbiter module is loaded *and* the program is gunicorn (a test runner
+    or tool that merely imported it is not, and treating it as one would reuse another start's secret). Three things must hold: the arbiter
+    module is loaded, the program is gunicorn, and ``SERVER_SOFTWARE`` says ``gunicorn/<version>``, which gunicorn's own ``Arbiter.__init__``
+    sets in the master before it forks workers or loads a preloaded app. A plain server (``annzarro start``, waitress, the development
+    server) never constructs an Arbiter, so a path with "gunicorn" in it plus an imported module is not enough."""
+    return ("gunicorn.arbiter" in sys.modules and "gunicorn" in (sys.argv[0] if sys.argv else "")
+            and os.environ.get("SERVER_SOFTWARE", "").startswith("gunicorn/"))
 
 
 def owner_pid() -> int:
@@ -195,12 +201,53 @@ def start_run(config, instance):
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
-def stop_run(config, instance) -> None:
-    """A clean stop: the run file and every token go. A crash leaves the file, whose secret belongs to no running server."""
+VIEWS_MARK = "views.pid"
+
+
+def start_views(config):
+    """The run directory for kept views (login on or off): it exists, is checked, and holds no view of an earlier run. Once per start,
+    like the run file (a recycled gunicorn worker must not empty it). Returns the problem that leaves agent features off, or None."""
+    problem = prepare_run_dir(config)
+    if problem:
+        return problem
+    from . import limits, views
+    mark = run_dir(config) / VIEWS_MARK
+    try:
+        same = under_gunicorn() and mark.read_text().strip() == str(owner_pid())
+    except OSError:
+        same = False
+    if not same:
+        views.drop_all(config)
+        limits.clear(config)        # the counts and the decoy secret belong to one start
+        remove_open_files(config)   # and so do the files that opened a page of an earlier run
+        mark.write_text(str(owner_pid()))
+        os.chmod(mark, 0o600)
+        if owner_pid() == os.getpid():
+            atexit.register(stop_views, config)
+    return None
+
+
+def stop_views(config) -> None:
+    """A clean stop: no view stays on disk."""
+    from . import limits, views
+    views.drop_all(config)
+    limits.clear(config)
+    remove_open_files(config)
+    try:
+        os.unlink(run_dir(config) / VIEWS_MARK)
+    except OSError:
+        pass
+
+
+def stop_run(config, instance, pid=None) -> None:
+    """A clean stop: the run file and every token go. A crash leaves the file, whose secret belongs to no running server.
+    ``pid`` is the owner the run file names, for the caller that knows it: a gunicorn master is the owner, but ``owner_pid()`` there
+    is its parent's pid (it answers for workers)."""
+    stop_views(config)
     path = run_file(config, instance)
     try:
         current = json.loads(path.read_text(encoding="utf-8"))
-        if current.get("pid") != owner_pid():
+        if current.get("pid") != (owner_pid() if pid is None else pid):
             return       # a newer start owns it
         os.unlink(path)
     except (OSError, ValueError):
@@ -330,15 +377,67 @@ def exchange_key(config, key, address):
             return "ok", None
         data["attempts"][address] = tries + [now]
         return "invalid", None
+    remove_open_files(config, older_than=KEY_TTL_S)          # a file whose five minutes are over
     state, wait = _handshake(config, attempt)
     if state == "ok":
+        remove_open_files(config)                              # the key is spent: the file that carried it has no use
         return "ok", issue_token(config)
     return state, wait
 
 
-def unlock_fragment(config) -> str:
-    """``#owner=<key>`` for the address ``annzarro start`` opens, or '' when this server has no run file."""
+OPEN_PREFIX = "open-"
+LOCKED_SENTENCE = "This page opens locked. Run `annzarro agent unlock` and paste the key into the page."
+
+
+def _open_files(config):
+    try:
+        return [p for p in run_dir(config).iterdir() if p.name.startswith(OPEN_PREFIX) and p.name.endswith(".html")]
+    except OSError:
+        return []
+
+
+def remove_open_files(config, older_than=None) -> None:
+    """Remove the files ``annzarro start`` made for the browser: all of them, or those older than ``older_than`` seconds."""
+    for path in _open_files(config):
+        try:
+            if older_than is None or _now() - path.stat().st_mtime > older_than:
+                os.unlink(path)
+        except OSError:
+            pass
+
+
+def _forget_key(config, key) -> None:
+    _handshake(config, lambda data: data["keys"].pop(_digest(key), None))
+
+
+def unlock_file(config, address):
+    """The file the browser is opened on (M2-CONTRACT 3e, 2): ``<run dir>/open-<16 hex>.html``, created exclusively, 0600, a fixed page that
+    sends the browser on to ``<address>#owner=<key>``. The key is never an argument of any program: the browser is given the file. The file
+    goes when the key is spent, after its 5 minutes, at stop and at the next start. Returns its path, or None where no key can be made
+    for the browser (no run file, a run directory that refuses the write): then no key exists."""
+    from html import escape
     from .instance import instance_id
     if read_run(config, instance_id(config)) is None:
-        return ""
-    return "#owner=" + make_unlock_key(config)[0]
+        return None
+    key, _ = make_unlock_key(config)
+    target = escape(f"{address}#owner={key}", quote=True)
+    page = ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            f'<meta http-equiv="refresh" content="0; url={target}"><title>AnnZarro</title></head>'
+            f'<body><p><a href="{target}">Open AnnZarro</a></p></body></html>')
+    path = run_dir(config) / f"{OPEN_PREFIX}{secrets.token_hex(8)}.html"
+    try:
+        descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(page)
+    except OSError:
+        _forget_key(config, key)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return None
+    import threading
+    timer = threading.Timer(KEY_TTL_S + 1, remove_open_files, args=(config, KEY_TTL_S))
+    timer.daemon = True
+    timer.start()
+    return path
