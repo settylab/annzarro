@@ -64,7 +64,7 @@ const RESEND_MS = 10 * 60 * 1000;
  * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
 export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, isLocked = () => false }) {
-    if (typeof readView !== 'function' || typeof readDataset !== 'function') throw new Error('a wrong view is worse than no upload: the applied view and the open dataset are required');
+    if (typeof readView !== 'function' || typeof readDataset !== 'function') throw new Error('a wrong view is worse than none: the applied view and the open dataset are required');
     let last = null;
     let heldAnswer = null;
     let lastAt = 0;

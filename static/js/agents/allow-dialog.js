@@ -24,7 +24,7 @@ export function askAllow({ grant, datasets, policy, grants = [], now = new Date(
         const body = [
             h('p', {}, agentName(grant.name), ' wants to connect.'),
             h('dl', { class: 'agents-came small mb-2' },
-                h('dt', { text: 'From' }), h('dd', { class: 'mb-0', text: fromWords(grant.last_address) || 'an address the server did not record' }),
+                h('dt', { text: 'From' }), h('dd', { class: 'mb-0', text: fromWords(grant.last_address) || 'no address was recorded' }),
                 ...(howWords(grant, now) ? [h('dt', { text: 'How' }), h('dd', { class: 'mb-0', text: howWords(grant, now) })] : []),
                 h('dt', { text: 'When' }), h('dd', { class: 'mb-0', text: clock(grant.created, now) || 'now' })),
             ...(other ? [h('p', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other, now)}. This is another one.`)] : []),
