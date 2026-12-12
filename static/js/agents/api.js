@@ -63,6 +63,13 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
 
     return {
         instance: () => instance,
+        /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
+        async me() {
+            try {
+                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                return response.ok ? await readJson(response) : null;
+            } catch { return null; }
+        },
         /** `hello`: no proof, nothing secret. null when the route is absent (agents off). */
         async hello() {
             const response = await call('GET', 'hello');

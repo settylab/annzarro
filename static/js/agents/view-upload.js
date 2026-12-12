@@ -15,9 +15,13 @@ export function viewSharing(state) {
     return (state.grants || []).some((g) => g.status === 'allowed' && g.see_view === true && !g.paused);
 }
 
-/** The body of `PUT view` from a view and the panel records (`inspect()`'s object keyed by panel id, or null when the page cannot say). */
+/**
+ * The body of `PUT view` from a view, the panel records (`inspect()`'s object keyed by panel id, or null when the page cannot say) and
+ * `dormant`: how many parts of the user's kept filter this dataset lacks. Only that count goes: never the parts themselves (filter-intent design, M2).
+ */
 // export-unused-ok: the body's shape is unit-tested on its own
-export function viewBody(view, ids, records) {
+export function viewBody(view, ids, records, dormant) {
+    if (!Number.isInteger(dormant) || dormant < 0) throw new Error('the dormant count is a whole number');
     // inspect() answers an object keyed by panel id; a list of records is read the same way
     const byId = Array.isArray(records) ? Object.fromEntries(records.filter(Boolean).map((r) => [r.panel, r])) : (records || {});
     const panels = {};
@@ -25,7 +29,7 @@ export function viewBody(view, ids, records) {
         const r = byId[id];
         panels[id] = r ? { state: r.state ?? null, message: r.message ?? null, coverage: r.coverage ?? null, notices: r.notices ?? [] } : null;
     }
-    return { view, panels: ids.length ? panels : null };
+    return { view, panels: ids.length ? panels : null, dormant };
 }
 
 /** The panel ids a view names, in layout order (the one definition the page's restore uses). */
@@ -37,8 +41,9 @@ export const panelIdsOf = (view) => (view && view.layout && Array.isArray(view.l
  * @param {(body: object) => Promise<void>} env.send
  * @param {() => Promise<object|null>} [env.readView] - the view in the address, decoded
  * @param {() => Promise<object[]|null>} [env.readRecords] - inspect() of every open tile
+ * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
-export function createViewUploader({ send, readView = defaultReadView, readRecords = defaultReadRecords }) {
+export function createViewUploader({ send, readDormant, readView = defaultReadView, readRecords = defaultReadRecords }) {
     let last = null;
     let busy = false;
     return {
@@ -50,7 +55,7 @@ export function createViewUploader({ send, readView = defaultReadView, readRecor
             try {
                 const view = await readView();
                 if (!view) return false;
-                const body = viewBody(view, panelIdsOf(view), await readRecords());
+                const body = viewBody(view, panelIdsOf(view), await readRecords(), await readDormant());
                 const sig = JSON.stringify(body);
                 if (sig === last) return false;
                 await send(body);

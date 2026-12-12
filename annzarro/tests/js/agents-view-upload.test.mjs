@@ -19,23 +19,24 @@ test("sharing needs an allowed, unpaused grant with the tick, and agents not pau
 test("the body is the view and one record per panel, null where a panel has none yet", () => {
     const ids = panelIdsOf(view);
     assert.deepEqual(ids, ["cell-plot-1", "cell-count-2"]);
-    const body = viewBody(view, ids, [{ panel: "cell-plot-1", state: "ready", message: "", coverage: { shown: 3 }, notices: [], rect: [0, 0, 1, 1], inputs: [{ label: "secret" }] }]);
-    assert.deepEqual(Object.keys(body), ["view", "panels"]);
+    const body = viewBody(view, ids, [{ panel: "cell-plot-1", state: "ready", message: "", coverage: { shown: 3 }, notices: [], rect: [0, 0, 1, 1], inputs: [{ label: "secret" }] }], 2);
+    assert.deepEqual(Object.keys(body), ["view", "panels", "dormant"]);
+    assert.equal(body.dormant, 2);
     assert.deepEqual(body.panels["cell-plot-1"], { state: "ready", message: "", coverage: { shown: 3 }, notices: [] });
     assert.equal(body.panels["cell-count-2"], null);
-    assert.equal(viewBody(view, [], null).panels, null);
-    const keyed = viewBody(view, ids, { "cell-count-2": { panel: "cell-count-2", state: "pending", message: "waiting" } });
+    assert.equal(viewBody(view, [], null, 0).panels, null);
+    const keyed = viewBody(view, ids, { "cell-count-2": { panel: "cell-count-2", state: "pending", message: "waiting" } }, 0);
     assert.deepEqual(keyed.panels, { "cell-plot-1": null, "cell-count-2": { state: "pending", message: "waiting", coverage: null, notices: [] } });
 });
 
 function uploader(sent, view = { v: 1 }) {
-    return createViewUploader({ send: async (b) => { sent.push(b); }, readView: async () => view, readRecords: async () => [] });
+    return createViewUploader({ send: async (b) => { sent.push(b); }, readView: async () => view, readRecords: async () => [], readDormant: async () => 0 });
 }
 
 test("with no tick nothing is read and nothing is sent", async () => {
     const sent = [];
     let read = 0;
-    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => { read++; return { v: 1 }; }, readRecords: async () => [] });
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => { read++; return { v: 1 }; }, readRecords: async () => [], readDormant: async () => 0 });
     assert.equal(await u.onState({ grants: [g({ see_view: false })] }), false);
     assert.equal(await u.onState({ grants: [] }), false);
     assert.deepEqual([sent.length, read], [0, 0]);
@@ -55,7 +56,27 @@ test("with the tick it sends once per change, and again after sharing was off", 
 
 test("a failed send is not remembered as sent", async () => {
     let n = 0;
-    const u = createViewUploader({ send: async () => { if (++n === 1) throw new Error("net"); }, readView: async () => ({ v: 1 }), readRecords: async () => [] });
+    const u = createViewUploader({ send: async () => { if (++n === 1) throw new Error("net"); }, readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => 0 });
     assert.equal(await u.onState({ grants: [g()] }), false);
     assert.equal(await u.onState({ grants: [g()] }), true);
+});
+
+test("the dormant count is a whole number; the parts of the filter are never in the body", () => {
+    for (const bad of [undefined, null, -1, 1.5, "2", [{ col: "gone" }]]) assert.throws(() => viewBody(view, [], null, bad));
+    const body = JSON.stringify(viewBody({ v: 1 }, [], null, 3));
+    assert.ok(body.endsWith(',"dormant":3}'));
+});
+
+test("a count that cannot be made sends nothing", async () => {
+    const sent = [];
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => { throw new Error("no structure"); } });
+    assert.equal(await u.onState({ grants: [g()] }), false);
+    assert.equal(sent.length, 0);
+});
+
+test("the count travels in the body", async () => {
+    const sent = [];
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => 2 });
+    await u.onState({ grants: [g()] });
+    assert.equal(sent[0].dormant, 2);
 });

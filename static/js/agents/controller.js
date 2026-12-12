@@ -13,6 +13,7 @@ import { agentHook } from './hooks.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader } from './view-upload.js';
+import { createDormantCounter } from './dormant.js';
 
 
 /**
@@ -32,10 +33,16 @@ export function createController(env) {
     let latest = null;
     let mode = 'init';
     let stopStage = null;
-    const uploader = createViewUploader({ send: (body) => api.putView(body) });
+    const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
+    const uploader = createViewUploader({ send: (body) => api.putView(body), readDormant: countDormant });
 
     const poller = createPoller({
-        read: (etag) => api.state(etag),
+        // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
+        read: async (etag) => {
+            const answer = await api.state(etag);
+            if (answer.status === 'unchanged' && latest) uploader.onState(latest);
+            return answer;
+        },
         onState: (s) => apply(s),
         onLocked: () => gotLocked(),
         now,

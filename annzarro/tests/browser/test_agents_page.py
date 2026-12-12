@@ -730,9 +730,31 @@ def test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick(on_server, 
     _until_count(page, mock, "PUT", "view", 1)
     sent = mock.count("PUT", "view")
     assert sent, "with the tick the page sends its view"
-    assert set(sent[0]["body"]) == {"view", "panels"}
+    assert set(sent[0]["body"]) == {"view", "panels", "dormant"} and sent[0]["body"]["dormant"] == 0
     assert sent[0]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
     assert "cell-plot-K" in sent[0]["body"]["panels"]
+    ctx.close()
+
+
+def test_the_upload_counts_the_kept_filters_dormant_parts_and_never_names_them(on_server, browser):
+    """The user's filter keeps a column this dataset lacks and a level it lacks: the agent learns `dormant: 2` and nothing of either."""
+    root, _ = on_server
+    mock = AgentMock()
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mock.grants = [grant("g1", see_view=True, last_used=now)]
+    intent = {"where": [{"col": "cell_type", "op": "in", "values": ["Endothelial", "GhostLevelZ"]}, {"col": "ghost_column_q", "op": "in", "values": ["ZetaValue"]}]}
+    ctx = _context(browser, mock)
+    ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(mock.token)});"
+                        f"sessionStorage.setItem('annzarro.subsetSize:' + location.origin + '|local', {json.dumps(json.dumps(intent))});")
+    page = ctx.new_page()
+    page.goto(root + _link().replace("gone.zarr", "fixture_small.zarr"))
+    _ready(page)
+    _until_count(page, mock, "PUT", "view", 1)
+    body = mock.count("PUT", "view")[-1]["body"]
+    assert body["dormant"] == 2
+    text = json.dumps(body)
+    for secret in ("GhostLevelZ", "ghost_column_q", "ZetaValue"):
+        assert secret not in text, f"{secret} must stay in the page"
     ctx.close()
 
 
