@@ -127,3 +127,6 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   `key_required`. The parity test now asserts the same verdict for these. Limit (open, M1 report): the page also
   rejects a `top_level` factor whose source is unusable; the walker checks only that a factor is present (tier 2 checks
   that a data reference exists, not whether the page can use it as this factor).
+- 2026-12-11 **M2 contract** (`design/agents/M2-CONTRACT.md`): module layout, guard rules, JSON shapes, the M2 tool
+  list and lane split, fixed before the M2 lanes start so they build against one set of names. Adds no behaviour to
+  amendments 1 to 4; route names the design does not give are parked (Q3).

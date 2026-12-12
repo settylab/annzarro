@@ -24,3 +24,13 @@ on the nexus gate renders every story with `check --render` and fails on any pan
 the five `layout.png` files, which the laptop publishes to the docs-assets repo and pins in `docs/assets.lock`
 (LAPTOP-QUEUE). The page shows the figure once it is published.
 **If answered otherwise** (e.g. a browser in the docs build): move the render step into the build; the tool stays.
+
+## Q3 (2026-12-11, M2) Page-route names the design does not give
+
+Amendment 1 names `grants/<id>/allow | deny | revoke | level | pause`; amendment 4 names `local/hello` and `owner`.
+The design's UI and flows also need: `grants/<id>/resume`, `grants/<id>/scope` (the per-dataset Images and Values
+scopes of amendment 3), `pause-all` and `revoke-all` (the panel foot of amendment 1), and the two A4 requests that
+carry the client's proof, named `local/unlock` (make an unlock key) and `local/connect` (start a pending grant without
+a code). These are page-only or proof-only routes behind the same guards; none widens what an agent can reach.
+**Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
+**If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
