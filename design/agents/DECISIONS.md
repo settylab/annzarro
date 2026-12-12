@@ -134,3 +134,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   `--proxy` always is; `--local` connects to `127.0.0.1:<port>` and never through a proxy. `--instance` takes 8 to 32
   hex characters. The default grant name is "agent of <user>". PySocks and `cryptography` join the `test` extra (the
   SOCKS and test-CA tests); PySocks alone is the `socks` extra.
+- 2026-12-12 **Filter intent across agent surfaces**: design-0100-filter-intent.md (Fable design agent) is the design;
+  its M1 work package changes merged behaviour on purpose: a subset column missing from the dataset goes from the
+  error `field_missing` to the warning `subset_not_in_dataset` (the page opens such a set on the default and does not
+  refuse it), and the test assertion changes with it. Agents receive the applied subset and a `dormant` count, never
+  the intent's content (it can name columns and levels of datasets outside the grant).
