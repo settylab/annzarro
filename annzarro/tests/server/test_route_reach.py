@@ -56,12 +56,14 @@ def test_the_agent_set_is_empty_when_agents_are_off(tmp_path):
 
 #: The documented agent set of the steps built so far (M2-CONTRACT section 3); each step extends it and nothing else may appear.
 DOCUMENTED = {"/api/v1/agent/hello"}
+#: Only where login is off: the owner's proof (with login on the session is the proof).
+DOCUMENTED_LOGIN_OFF = {"/api/v1/agent/owner", "/api/v1/agent/local/hello", "/api/v1/agent/local/unlock"}
 
 
 @pytest.mark.parametrize("auth", [True, False])
 def test_the_agent_set_on_is_exactly_the_documented_one(tmp_path, auth):
     app = make_agent_app(tmp_path, auth=auth)
-    assert {r.rule for r in agent_rules(app)} == DOCUMENTED
+    assert {r.rule for r in agent_rules(app)} == DOCUMENTED | (set() if auth else DOCUMENTED_LOGIN_OFF)
     assert all(r.endpoint.startswith("agent.") for r in agent_rules(app))
 
 

@@ -14,8 +14,9 @@ OTHER_SITE = "https://evil.example"
 
 def state_dir_of(tmp_path):
     path = tmp_path / "state"
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(path, 0o700)
+    if not path.exists():
+        path.mkdir(mode=0o700, parents=True)
+        os.chmod(path, 0o700)
     return path
 
 

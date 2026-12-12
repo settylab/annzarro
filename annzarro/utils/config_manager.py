@@ -440,6 +440,10 @@ class ConfigManager:
             self._set_override(["auth", "enabled"], False, "cli:--auth-disabled")
             applied.append("--auth-disabled")
 
+        if getattr(args, "agents", False):
+            self._set_override(["agent", "connections"], True, "cli:--agents")
+            applied.append("--agents")
+
         if getattr(args, "allow_dataset_writes", False):
             self._set_override(["server", "dataset_panel_sets", "write"], "all", "cli:--allow-dataset-writes")
             applied.append("--allow-dataset-writes")

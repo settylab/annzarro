@@ -111,11 +111,21 @@ def test_on_the_agent_set_is_registered_and_off_it_is_not(tmp_path, auth):
     (tmp_path / "on").mkdir(), (tmp_path / "off").mkdir()
     on = make_app(tmp_path / "on", auth=auth, agent={"connections": True}, state_dir=str(tmp_path / "on" / "state"))
     off = make_app(tmp_path / "off", auth=auth, state_dir=str(tmp_path / "off" / "state"))
-    assert {r.rule for r in agent_rules(on)} == {"/api/v1/agent/hello"}
+    from annzarro.tests.server.test_route_reach import DOCUMENTED, DOCUMENTED_LOGIN_OFF
+    assert {r.rule for r in agent_rules(on)} == DOCUMENTED | (set() if auth else DOCUMENTED_LOGIN_OFF)
     assert agent_rules(off) == []
     assert "agent" in on.blueprints and "agent" not in off.blueprints
 
 
-def test_on_the_instance_id_is_the_only_file_made_before_a_page_asks_for_more(tmp_path):
-    make_app(tmp_path, auth=False, agent={"connections": True}, state_dir=str(tmp_path / "state"))
+def test_on_with_login_the_instance_id_is_the_only_file_made_before_a_page_asks_for_more(tmp_path):
+    make_app(tmp_path, auth=True, agent={"connections": True}, state_dir=str(tmp_path / "state"))
     assert _tree(tmp_path / "state") == ["instance-id"]
+
+
+def test_on_without_login_the_run_folder_holds_the_run_file_and_nothing_else_of_the_owner_is_in_the_page(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir(mode=0o700)
+    app = make_app(tmp_path, auth=False, agent={"connections": True}, state_dir=str(state))
+    names = _tree(state)
+    assert "instance-id" in names and "run" in names
+    assert [n for n in names if n.startswith("run/")] and all(n.startswith("run/") or n in ("instance-id", "run") for n in names)

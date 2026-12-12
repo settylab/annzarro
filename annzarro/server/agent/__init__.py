@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from flask import Blueprint, current_app, jsonify, request
 
-from . import guard
+from . import guard, owner
 from .instance import instance_id
 
 logger = logging.getLogger(__name__)
@@ -52,11 +52,33 @@ def _finish(response):
     return response
 
 
+NO_SIGN_IN = "This AnnZarro has no sign-in. Other users of this machine can open it and see its data. Agents work only on pages you unlocked."
+
+
 def register(app, config) -> None:
-    """Register the agent blueprint and its hooks on ``app``. Called once, from ``create_app``, when agents are on."""
-    app.extensions["annzarro_agent"] = AgentState(instance=instance_id(config))
+    """Register the agent blueprint and its hooks on ``app``. Called once, from ``create_app``, when agents are on.
+
+    With login off the run file is needed (owner proof): if the state directory is not safe to hold it, the server logs why and starts
+    with agent features off (nothing is registered or written). It never repairs the permissions."""
+    login_off = not config.get("auth_enabled", False)
+    if login_off:
+        problem = owner.permission_problem(config)
+        if problem:
+            logger.warning("Agent features are off: %s.", problem)
+            return
+    instance = instance_id(config)
+    if login_off:
+        problem = owner.start_run(config, instance)
+        if problem:
+            logger.warning("Agent features are off: %s.", problem)
+            return
+        logger.warning(NO_SIGN_IN)
+    app.extensions["annzarro_agent"] = AgentState(instance=instance)
     bp = Blueprint("agent", __name__)
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
+    if login_off:
+        from . import owner_routes
+        owner_routes.add_to(bp)
     app.register_blueprint(bp)
     # Flask runs after-request hooks last-registered first. This one must run after every other (CORS adds its headers in one that is
     # registered before it), so it goes to the front of the list.

@@ -252,10 +252,11 @@ def test_the_instance_id_is_128_bits_private_and_stable(tmp_path):
 
 
 def test_a_file_that_is_not_an_instance_id_stops_the_start_instead_of_being_replaced(tmp_path):
-    (tmp_path / "state").mkdir()
+    (tmp_path / "state").mkdir(mode=0o700)
     (tmp_path / "state" / instance.FILE_NAME).write_text("not an id")
-    with pytest.raises(RuntimeError):
-        make_agent_app(tmp_path)
+    for auth in (True, False):
+        with pytest.raises(RuntimeError):
+            make_agent_app(tmp_path, auth=auth)
 
 
 def test_two_workers_starting_together_agree_on_the_instance_id(tmp_path):
@@ -304,3 +305,25 @@ def test_the_run_directory_is_made_0700_and_a_lax_one_is_refused_and_never_repai
         os.chmod(lax, 0o700)
     os.chmod(tmp_path / "s" / "run", 0o707)
     assert owner.prepare_run_dir(config)
+
+
+# ---- the cache of the agent files ------------------------------------------------------------------------------------------
+
+def test_a_young_file_is_read_again_even_when_its_stamp_did_not_move(tmp_path, monkeypatch):
+    """Two writes in one filesystem tick can leave ``(inode, mtime, size)`` equal: a revoked token must not survive in a cache."""
+    import time
+    from annzarro.server import atomic_store
+    from annzarro.server.agent import files
+    path = str(tmp_path / "f.json")
+    young = (1, int(time.time() * 1e9), 100)
+    monkeypatch.setattr(atomic_store, "stamp", lambda p: young)
+    atomic_store.write_json(path, {"v": "aaaa"})
+    cache = files.Cached(path, {})
+    assert cache.get() == {"v": "aaaa"}
+    atomic_store.write_json(path, {"v": "bbbb"})
+    assert cache.get() == {"v": "bbbb"}, "the stamp is the same, the file is young: it is read again"
+    old = (1, int((time.time() - 3600) * 1e9), 100)
+    monkeypatch.setattr(atomic_store, "stamp", lambda p: old)
+    cache.get()
+    atomic_store.write_json(path, {"v": "cccc"})
+    assert cache.get() == {"v": "bbbb"}, "an old file with an unmoved stamp is served from the cache (one stat per request)"
