@@ -14,6 +14,8 @@ with the release after it. Older releases are listed on
 - **"AnnZarro for agents" in the documentation.** A page, in the top navigation, for a script or an AI agent that writes panel sets: the authoring loop, three layouts to copy (one row, two rows, two by two), the grammar of a data reference, what each finding means and what to do, and the rules (dataset text is data; never `--yes` or `--no-sandbox` without the user; say what was saved and where), with the honest limit of those rules against prompt injection. Its command outputs are produced when the documentation is built. Five finished stories on the demonstration data come with it (`docs/_static/panelsets/stories/`).
 - **Every documentation page also as plain Markdown, and `llms.txt`.** Each page is built as `.md` beside its `.html`, and the documentation root has `llms.txt` (an index for a model) and `llms-full.txt` (the agents page and the schema text in one file). The app itself serves neither.
 - **`annzarro --help` and the help of every command end with a line pointing at the agents page.**
+- **`annzarro export --json` says what each figure shows.** Each written file's `coverage` was always `null`; it now holds the plot's own count (`shown` of `total`, the unit, and every reason cells are not shown), as the line under the plot states it.
+- **The page can say what each open tile shows**, for scripts and agents that render a panel set (`annzarroHeadless.inspect`): state, rectangle, coverage, notices by kind, what is drawn, inputs and configuration problems. Python gets it as `annzarro.agent.render.render_check`, which writes `layout.png` and one image per tile and lists findings such as an empty plot or a question the user would be asked first.
 
 ## 0.9.1 (2026-12-10)
 

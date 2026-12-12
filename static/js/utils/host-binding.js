@@ -152,6 +152,8 @@ export function createPainter({ now = () => Date.now(), setTimer = (fn, ms) => s
         const notice = withBar(st, shownEntry, t);
         // an axis that cannot be drawn: nothing truthful can be shown, so the plot area says it, as a placeholder
         paint(host, notice, { overlay: !axisEntry && !(notice && notice.tagOnly) });
+        // why the shown notice is what it is (the source's own reason, 'too_many_levels'): the page's reader asks for kinds, never words
+        if (host.dataset) { if (notice && shownEntry && shownEntry.snap && shownEntry.snap.reason) host.dataset.sourceReason = shownEntry.snap.reason; else delete host.dataset.sourceReason; }
         // the panel's tick, in its strip, whatever the host says now
         seen.add(host);
         unasked(host, policy.get(panelIdOf(host)));

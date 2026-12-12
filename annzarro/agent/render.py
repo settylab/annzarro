@@ -1,0 +1,189 @@
+"""``panel-sets check --render``: open a panel set once, as the user gets it after **Open**, and say what each tile shows.
+
+``render_check`` is the user's own code path, not a second renderer: it starts a private AnnZarro server on the dataset, drives the
+Chrome, Chromium or Edge that is already installed (the machinery of :mod:`annzarro.export`), applies the set unstaged at a window the
+caller sets, with every panel computing whether in view or not, and waits until every tile is final. Then it writes
+
+* ``layout.png``: the whole window, as the user sees it;
+* ``<panel id>.png``: one image per open tile, cut from the same page (a DevTools screenshot with a clip; a tile below the fold is scrolled
+  into the window first, and ``image_rect`` is the part captured), so a tile that shows
+  "Filter not applied yet", a refusal or an empty plot has an image too;
+
+and returns one record per tile: its end state and the app's own words, the rectangle, what the status strip says it shows
+(``coverage``), the notices by kind, what is drawn (points, traces, ranges), the inputs and the normaliser's problems (the page's
+``annzarroHeadless.inspect``), and the derived ``findings`` an agent need not work out for itself:
+
+``empty_plot``      nothing is shown (0 of the cells, or 0 points drawn)
+``mostly_hidden``   under 10% of the cells are shown
+``too_many_levels`` a factor is over the level limit (the source's own reason, or the legend's hidden levels)
+``asks_first``      the user would be asked first ("Load all?", a computation that waits for a go-ahead)
+``not_in_view``     the tile is not wholly inside the window, so a user would have to scroll
+``single_colour``   a colour scale of zero width: every point has the same colour
+
+Nothing is answered for the user: a question is reported with the app's words (``yes`` presses "Load all", as ``export --yes`` does).
+There are no staged, export-size images here: that is ``annzarro export``.
+"""
+from __future__ import annotations
+
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+
+from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
+
+__all__ = ["render_check", "parse_window", "findings_of", "FINDINGS", "DEFAULT_WINDOW"]
+
+DEFAULT_WINDOW = "1440x900"
+#: The derived findings, in the order a record lists them.
+FINDINGS = ("empty_plot", "mostly_hidden", "too_many_levels", "asks_first", "not_in_view", "single_colour")
+#: Below this share of the cells shown, a plot is "mostly hidden".
+MOSTLY_HIDDEN_BELOW = 0.10
+#: Source states (utils/source-notices.js) and strip tags that mean the user would be asked first.
+_ASKS = ("ask", "awaiting")
+
+
+def parse_window(window: Union[str, Tuple[int, int], List[int], None]) -> Tuple[int, int]:
+    """``"1440x900"`` or ``(1440, 900)`` as a window size.
+
+    Raises:
+        InputError: Not two whole numbers from 320 to 8192.
+    """
+    if window is None:
+        window = DEFAULT_WINDOW
+    if isinstance(window, str):
+        found = re.fullmatch(r"\s*(\d+)\s*[xX*,]\s*(\d+)\s*", window)
+        parts = (int(found.group(1)), int(found.group(2))) if found else None
+    else:
+        parts = tuple(window) if len(window) == 2 and all(isinstance(n, int) and not isinstance(n, bool) for n in window) else None
+    if not parts or not all(320 <= n <= 8192 for n in parts):
+        raise InputError(f"--window takes WIDTHxHEIGHT in pixels, from 320 to 8192 (for example 1440x900), not {window!r}.")
+    return int(parts[0]), int(parts[1])
+
+
+def findings_of(record: Dict[str, Any], window: Tuple[int, int]) -> List[str]:
+    """The derived findings of one tile's record (see the module's header), from its facts alone."""
+    out: List[str] = []
+    state = record.get("state")
+    coverage = record.get("coverage") or {}
+    drawn = record.get("drawn") or {}
+    shown, total = coverage.get("shown"), coverage.get("total")
+    notices = record.get("notices") or []
+    if state not in ("error", "question", "cancelled", "timeout", "missing") and (shown == 0 or drawn.get("points") == 0):
+        out.append("empty_plot")
+    if state == "ready" and isinstance(shown, (int, float)) and isinstance(total, (int, float)) and total > 0 \
+            and 0 < shown / total < MOSTLY_HIDDEN_BELOW:
+        out.append("mostly_hidden")
+    if any(n.get("reason") == "too_many_levels" or n.get("kind") in ("too_many_levels", "levels") for n in notices):
+        out.append("too_many_levels")
+    if state == "question" or any(n.get("origin") == "source" and n.get("kind") in _ASKS for n in notices):
+        out.append("asks_first")
+    rect = record.get("rect") or [0, 0, 0, 0]
+    if rect[2] > 0 and rect[3] > 0 and (rect[0] < 0 or rect[1] < 0 or rect[0] + rect[2] > window[0] or rect[1] + rect[3] > window[1]):
+        out.append("not_in_view")
+    low_high = drawn.get("color_range")
+    if low_high and low_high[0] == low_high[1]:
+        out.append("single_colour")
+    return out
+
+
+def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir: Union[str, "os.PathLike[str]"],
+                 window: Union[str, Tuple[int, int]] = DEFAULT_WINDOW, yes: bool = False, *, timeout: float = 600,
+                 browser: Optional[str] = None, gpu: bool = False, sandbox: bool = True, config: Optional[str] = None,
+                 verbose: bool = False, log: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
+    """Open ``document`` (a panel set) on ``dataset`` once, at ``window``, and write ``layout.png`` and one image per open tile to ``out_dir``.
+
+    Args:
+        dataset: A ``.zarr`` directory or ``.h5ad`` file.
+        document: The panel set: the document as a dict, or anything :func:`annzarro.headless.sources.resolve_panel_set` reads.
+        out_dir: Where the images go (made if absent); files of the same names are replaced.
+        window: ``"WIDTHxHEIGHT"`` (default 1440x900), the browser window the set opens in.
+        yes: Answer yes to "Load all N cells?" questions, as ``annzarro export --yes`` does. Nothing else is answered.
+        timeout: Seconds the page may take to apply the set and to settle.
+        browser, gpu, sandbox, config, verbose, log: As in :func:`annzarro.export.export_panels`.
+
+    Returns:
+        ``{"window": [w, h], "layout": path, "panels": [record], "findings": [{"panel", "finding"}], "browser": {...}, "seconds": s}``;
+        a record is ``{panel, type, title, state, message, image, image_rect, rect, coverage, notices, drawn, inputs, problems, findings, seconds}``.
+
+    Raises:
+        InputError: No such dataset or set, or a set the page cannot apply.
+        NoBrowserError: No browser found, or it did not start.
+        ExportTimeout: A deadline passed.
+    """
+    from annzarro import export
+    from annzarro.headless import browsers, panels as P
+    from annzarro.headless.driver import Driver
+    from annzarro.headless.sources import resolve_panel_set
+
+    log = log or (lambda text: None)
+    size = parse_window(window)
+    store_path = Path(dataset).expanduser()
+    if not store_path.exists():
+        raise InputError(f"{dataset}: no such dataset")
+    resolved = resolve_panel_set(document, str(store_path))
+    for note in resolved.notes:
+        log(f"Note: {note}")
+    program = export.find_browser(browser)
+    if program is None:
+        raise NoBrowserError(browsers.no_browser_message())
+    out = Path(out_dir).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    started = time.time()
+
+    data_dir = export._serving_dir(store_path)
+    dataset_path = str(data_dir / store_path.name) if data_dir != store_path.resolve().parent else str(store_path.resolve())
+    result: Dict[str, Any] = {"window": list(size), "layout": "", "panels": [], "findings": [], "browser": {}}
+    with export.LocalServer(data_dir, verbose=verbose, config=config) as server:
+        export.store_fingerprint(server, dataset_path, timeout)
+        with Driver(program, server.root, server.token, timeout=timeout, deadline=timeout * 4 + 120, gpu=gpu, sandbox=sandbox,
+                    log=log, base_window=size) as driver:
+            result["browser"] = {"product": driver.product, "name": program.name}
+            driver.load(dataset_path)
+            # the set as the user gets it after Open: applied once, unstaged; a store that differs is the check's business, not a reason not to look
+            opened = driver.open_set(resolved.document, dataset_path, allow_other_store=True, yes=yes)
+            result["browser"]["webgl"] = opened.webgl.get("renderer", "")
+            if opened.status not in ("success", "question"):
+                raise InputError(f"The panel set could not be applied: {opened.message or opened.status}")
+            tiles = list(driver.inspect())
+            timed_out = ""
+            try:
+                driver.settle(tiles, asks_end=True)
+            except ExportTimeout as exc:
+                timed_out = str(exc)             # a tile that never settles is a record, not the end of the check
+                log(f"Note: {exc}")
+            records = driver.inspect(tiles)
+            layout = out / "layout.png"
+            export._write_atomic(layout, driver.screenshot())
+            result["layout"] = str(layout)
+            names: Dict[str, int] = {}
+            for index, panel_id in enumerate(tiles, 1):
+                began = time.time()
+                record = dict(records.get(panel_id) or {"panel": panel_id, "state": "missing"})
+                record["state"] = {"pending": "timeout"}.get(record.get("state"), record.get("state"))
+                if record["state"] == "timeout" and timed_out and not record.get("message"):
+                    record["message"] = timed_out
+                stem = P.slug(panel_id) or "panel"
+                names[stem.lower()] = names.get(stem.lower(), 0) + 1
+                if names[stem.lower()] > 1:
+                    stem = f"{stem}-{names[stem.lower()]}"
+                rect = record.get("rect") or [0, 0, 0, 0]
+                record["image"], record["image_rect"] = None, None
+                # the part of the tile that is in the window once it is scrolled to: all of it unless it is taller than the window
+                shown = driver.reveal(panel_id) if rect[2] > 0 and rect[3] > 0 else None
+                if shown:
+                    path = out / f"{stem}.png"
+                    export._write_atomic(path, driver.screenshot(tuple(shown)))
+                    record["image"], record["image_rect"] = str(path), shown
+                record["findings"] = findings_of(record, size)
+                record["seconds"] = round(time.time() - began, 2)
+                result["panels"].append(record)
+                result["findings"] += [{"panel": panel_id, "finding": f} for f in record["findings"]]
+                log(f"[{index}/{len(tiles)}] {panel_id} ... {record['state']}" + (f" ({', '.join(record['findings'])})" if record["findings"] else ""))
+            driver.reveal(None)
+            if verbose:
+                for text in driver.page_errors():
+                    log(f"page error: {text}")
+    result["seconds"] = round(time.time() - started, 2)
+    return result

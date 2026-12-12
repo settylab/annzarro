@@ -1,5 +1,5 @@
 """AnnZarro for AI agents: functions of the same names as the ``annzarro`` commands an agent runs in a shell."""
-_LAZY = {"describe_dataset": "annzarro.agent.describe"}
+_LAZY = {"describe_dataset": "annzarro.agent.describe", "render_check": "annzarro.agent.render"}
 
 
 def __getattr__(name):

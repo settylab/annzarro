@@ -14,13 +14,14 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from annzarro.headless import browsers, cdp
 from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
 
-__all__ = ["Driver", "OpenResult", "image_bytes", "image_size", "HOOK_WAIT_S"]
+__all__ = ["Driver", "OpenResult", "RunResult", "image_bytes", "image_size", "HOOK_WAIT_S"]
 
 VIEWPORT = {"width": 1600, "height": 1000}
 #: How long the page gets to define ``window.annzarroHeadless`` after it has been asked for.
@@ -35,6 +36,58 @@ class OpenResult:
     webgl: Dict[str, Any] = field(default_factory=dict)
     waiting: List[Dict[str, Any]] = field(default_factory=list)
     plots: List[Dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class RunResult:
+    """What ``annzarroHeadless.run`` answered: one record per plot it finished (the images went to ``progress``)."""
+
+    panels: List[Dict[str, Any]] = field(default_factory=list)
+
+
+#: The page's two calls into this process, as promises: ``window.__azCall`` is a DevTools binding, and the answer to
+#: each call is ``window.__azReply(id, keepGoing)``. Installed by :meth:`Driver.run`, never by the page's own code.
+_HOOKS = ("(() => { const waits = new Map(); let n = 0; "
+          "const call = (kind, args) => new Promise((resolve) => { const id = ++n; waits.set(id, resolve); "
+          "window.__azCall(JSON.stringify({id, kind, args})); }); "
+          "window.__azReply = (id, more) => { const w = waits.get(id); if (w) { waits.delete(id); w(more); } }; "
+          "return {resize: (w, h) => call('resize', [w, h]), progress: (r) => call('progress', [r])}; })()")
+
+
+class _PageCalls(threading.Thread):
+    """Serves the calls a running page makes to the driver (a window to resize, a finished plot to take) one at a time."""
+
+    def __init__(self, page: "cdp.Page", resize, progress):
+        super().__init__(name="page-calls", daemon=True)
+        self.page, self.resize, self.progress = page, resize, progress
+        self.halt = threading.Event()
+        self.error: Optional[BaseException] = None
+
+    def run(self) -> None:
+        while not self.halt.is_set():
+            params = self.page.client.take_event("Runtime.bindingCalled", 0.05, self.page.session)
+            if params is None or params.get("name") != "__azCall":
+                continue
+            more = True
+            try:
+                call = json.loads(params.get("payload") or "{}")
+                if self.error is None:
+                    if call.get("kind") == "resize":
+                        self.resize(*call["args"])
+                    elif call.get("kind") == "progress":
+                        more = self.progress(call["args"][0]) is not False
+                else:
+                    more = False
+            except BaseException as exc:             # reported by the caller once the page has stopped
+                self.error, more = exc, False
+            try:
+                self.page.evaluate(f"window.__azReply({int(call.get('id', 0))}, {json.dumps(more)})", timeout=30)
+            except cdp.CdpError:
+                return
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(5)
 
 
 def _waiting_text(waiting: List[Dict[str, Any]], fallback: str = "") -> str:
@@ -171,13 +224,16 @@ class Driver:
                                 + _waiting_text(result.waiting, result.message) + ").")
         return result
 
-    def settle(self, ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    def settle(self, ids: List[str], asks_end: bool = False) -> Dict[str, Dict[str, Any]]:
         """``{id: {state, message, coverage?}}`` once the figures of ``ids`` are final.
+
+        ``asks_end``: a computation that waits for the user's go-ahead ends its panel as ``question`` (nothing answers it).
 
         Raises:
             ExportTimeout: Not final within the timeout; the message says which panel was still doing what.
         """
-        answer = self._eval(_js("settled", ids, {"timeoutMs": int(self.timeout * 1000)}), self.timeout + 30) or {}
+        options = {"timeoutMs": int(self.timeout * 1000), **({"asksEnd": True} if asks_end else {})}
+        answer = self._eval(_js("settled", ids, options), self.timeout + 30) or {}
         if not answer.get("ok"):
             raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s ("
                                 + _waiting_text(answer.get("waiting") or []) + ").")
@@ -211,6 +267,63 @@ class Driver:
     def clear_cache(self) -> Dict[str, Any]:
         """Empty the page's data cache; returns the bytes it held before and after."""
         return self._eval(_js("clearCache"), 60) or {}
+
+    def run(self, ids: List[str], formats: List[str], overrides: Dict[str, Any], progress=None) -> RunResult:
+        """Every plot of ``ids`` in turn, on the page (``annzarroHeadless.run``): size, stage, settle, export, unstage.
+
+        The window is resized as each plot needs it. ``progress(record)`` is called once for each plot, as soon as it is
+        finished and closed again, with the page's record (``panel``, ``ok``, ``state``, ``message``, ``reason``,
+        ``coverage``, ``images`` as the page makes them, ``drawn``, ``why``, ``seconds``); return False to stop the run.
+        An exception in it stops the run and is raised here.
+
+        Raises:
+            ExportTimeout: A plot was not final, or the page not quiet after closing one, within the timeout.
+        """
+        assert self.page is not None
+        self.page.call("Runtime.addBinding", {"name": "__azCall"})
+        calls = _PageCalls(self.page, self.set_window, progress or (lambda record: True))
+        calls.start()
+        options = {"ids": list(ids), "formats": list(formats), "timeoutMs": int(self.timeout * 1000), **overrides}
+        try:
+            answer = self._eval(f"window.annzarroHeadless.run(null, {json.dumps(options)}, {_HOOKS})",
+                                self.timeout * (len(ids) + 2) + 60) or {}
+        finally:
+            calls.stop()
+        if calls.error is not None:
+            raise calls.error
+        stopped = answer.get("timeout")
+        if stopped:
+            waiting = _waiting_text(stopped.get("waiting") or [])
+            if stopped.get("phase") == "unstage":
+                raise ExportTimeout(f"The page did not go quiet within {self.timeout:.0f} s after {stopped.get('panel')} was closed ("
+                                    + waiting + ").")
+            raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s (" + waiting + ").")
+        return RunResult(answer.get("panels") or [])
+
+    def inspect(self, ids: Optional[List[str]] = None) -> Dict[str, Dict[str, Any]]:
+        """``{id: record}`` of what each tile states (``annzarroHeadless.inspect``): every open tile, in layout order, when ``ids`` is None."""
+        return self._eval(_js("inspect", list(ids) if ids else None), 60) or {}
+
+    def reveal(self, panel_id: Optional[str] = None) -> Optional[List[int]]:
+        """Scroll a tile into the window; ``[x, y, width, height]`` of the part in view (None if none). Without an id: scroll back to the top."""
+        return self._eval(_js("reveal", panel_id), 60)
+
+    def screenshot(self, clip: Optional[tuple] = None) -> bytes:
+        """The page as the browser paints it, as PNG bytes: the window, or the ``(x, y, width, height)`` rectangle of the page (CSS pixels, scale 1)."""
+        assert self.page is not None
+        params: Dict[str, Any] = {"format": "png", "fromSurface": True}
+        if clip is not None:
+            params["clip"] = {"x": clip[0], "y": clip[1], "width": clip[2], "height": clip[3], "scale": 1}
+            params["captureBeyondViewport"] = True
+        try:
+            result = self.page.call("Page.captureScreenshot", params, timeout=60)
+        except cdp.CdpClosed as exc:
+            raise NoBrowserError("The browser closed unexpectedly.") from exc
+        except cdp.CdpTimeout as exc:
+            raise ExportTimeout("The browser did not answer a screenshot within 60 s and was stopped.") from exc
+        except cdp.CdpError as exc:
+            raise ExportError(f"The screenshot failed: {exc}") from exc
+        return base64.b64decode(result.get("data") or "")
 
     def reopen(self, panel_id: str) -> None:
         answer = self._eval(_js("reopen", panel_id), 60) or {}
