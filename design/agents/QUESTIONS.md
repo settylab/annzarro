@@ -78,3 +78,11 @@ A server started by `panel-sets open --start` has no sign-in, so other users of 
 dataset for up to two hours. Choices: (a) accept with the note and the single-dataset limit (recommended;
 **meanwhile**); (b) never start on a machine with other users (not reliably detectable); (c) a later "private server"
 mode with every route behind the owner key, a design of its own.
+
+## Q10 (2026-12-12, DECISIONS-review D2(b), design agent) `description` in the share-link format
+
+A share link's view may now carry the set's top-level `description` (one optional plain-text field; `link` and
+`open` copy it there; it is the only place a link carries the text). The link format is main's contract, so the
+laptop should see this before more is built on it. **Meanwhile:** kept, since an older page ignores an unknown key
+(to verify: 0.9.2's `normalizeView` drops it without refusing the link). **If answered otherwise:** the field is
+removed and the link card shows no description.
