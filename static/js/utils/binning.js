@@ -31,9 +31,9 @@ export const BINS_MAX = 1000;
 // export-unused-ok: G9b shows the default bin count of the method chosen
 export const DEFAULT_BINS = Object.freeze({ equal_count: 4, equal_width: 10, log: 10 });
 
-const DEFAULT_METHOD = 'equal_count';
-const OUTSIDE = ['clamp', 'exclude'];
-const EDGES_FROM = ['shown', 'all'];
+export const DEFAULT_METHOD = 'equal_count';
+export const OUTSIDE = ['clamp', 'exclude'];
+export const EDGES_FROM = ['shown', 'all'];
 const KNOWN = ['method', 'bins', 'thresholds', 'zero_bin', 'range', 'outside', 'edges_from'];
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 

@@ -47,8 +47,8 @@ export const SHARE_BASES = Object.freeze(['all', 'x', 'split', 'row', 'column', 
 /** How a Color by's bars sit: stacked, side by side, overlaid (translucent, over each other) or as shares of 100%. */
 // export-unused-ok: the controls offer the arrangements
 export const ARRANGEMENTS = Object.freeze(['stack', 'dodge', 'overlay', 'fill']);
-const VALUE_KINDS = Object.freeze(['count', 'share', 'measure', 'top_level']);
-const SET_OPS = Object.freeze(['>', '>=', '<', '<=']);
+export const VALUE_KINDS = Object.freeze(['count', 'share', 'measure', 'top_level']);
+export const SET_OPS = Object.freeze(['>', '>=', '<', '<=']);
 
 const DEFAULT_MODE = 'bar';
 const DEFAULT_ARRANGEMENT = 'stack';
@@ -328,7 +328,7 @@ function normalizeColor(raw, bad) {
 }
 
 /** How a binned axis is drawn: each bin at its index, all one width ('even'), or at its values ('value'). */
-const BIN_SPACINGS = Object.freeze(['even', 'value']);
+export const BIN_SPACINGS = Object.freeze(['even', 'value']);
 
 /** `{x?, y?}` of the stored spacings; a value that is not one is reported and left out. */
 function normalizeBinSpacing(raw, bad) {

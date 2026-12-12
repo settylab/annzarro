@@ -1,8 +1,9 @@
 import { list, string, object, number, enumOf } from './vocabulary.js';
+import { GENE_BUILT_IN_TYPES } from '../../utils/source-registry.js';
 import { tableKeys } from './table-common.js';
 import { METHODS, DEFAULT_CLIP, DEFAULT_BINS, DEFAULT_CONTROLS, BINS_RANGE, CONTROLS_RANGE, MAX_SEED } from '../../utils/signature-options.js';
 
-const COLUMN_SLOTS = Object.freeze(['var', 'varm', 'varp', 'layer']);
+const COLUMN_SLOTS = GENE_BUILT_IN_TYPES;
 
 /** How this table's gene score is computed (a gene table stores only what differs from the defaults). */
 const SCORE_OPTIONS = object('How the table\'s gene score is computed; stored only when not at the defaults. The genes are never stored: they are the rows passing the filter.', {

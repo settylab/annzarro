@@ -4,30 +4,29 @@
  * retired `offered`, `layers`, `keep` and a group's `off` (moved to `visible`). Hand-written; read by the schema generator.
  */
 import { string, number, boolean, enumOf, list, object, factor } from './vocabulary.js';
-import { BINNING_METHODS, BINS_MIN, BINS_MAX, DEFAULT_BINS } from '../../utils/binning.js';
+import { SCORE_TYPE } from '../../utils/score-source.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
+import { BINNING_METHODS, BINS_MIN, BINS_MAX, DEFAULT_BINS, DEFAULT_METHOD, EDGES_FROM } from '../../utils/binning.js';
+import { SMALL_MODES, REST_VALUES } from '../../utils/cell-grouping.js';
+import { KNOWN_RULES } from '../../utils/order-schema.js';
+import { MODES as VISIBLE_MODES } from '../../utils/group-visible.js';
+import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
+import { TABLE_TYPE } from '../../utils/grouping-entry.js';
 
-// Not exported by their modules (retyped): utils/cell-grouping.js:63-65 SMALL_MODES, DEFAULT_SMALL, DEFAULT_SEPARATOR;
-// utils/binning.js:34-36 DEFAULT_METHOD, OUTSIDE, EDGES_FROM; utils/order-schema.js:26 KNOWN_RULES;
-// utils/group-visible.js:18 MODES; utils/cell-grouping.js:193-196 the two `rest` values.
-const SMALL_MODES = ['keep', 'collect', 'hide'];
-const REST = ['other', 'exclude'];
-const EDGES_FROM = ['shown', 'all'];
-const ORDER_RULES = ['size', 'name'];
-const VISIBLE_MODES = ['except', 'only'];
-const SOURCE_TYPES = ['obs', 'obsm', 'obsp', 'layer', 'table', 'gene-score', 'cell-group'];
+const SOURCE_TYPES = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupType()];
 
 const groupKey = list('A group key: the level ids of the group, one per factor, in factor order (for example ["c:T cell"]).', string('A level id, such as "c:T cell", "bin:0", "@other", "@na" or "@zero".'));
 
 const source = factor('The column or value the factor is made from: {type, key, column?, layer?}. type obs: an obs column (key); obsm: one dimension of an embedding (key, column); obsp: a cell-cell graph row (key, column = the cell); layer: one gene (column) read from a layer (key); table: a Cell Table panel id (key) as in/out of its filter; gene-score: a Gene Signature or Gene Table panel id (key) scored with a method (column) read from a layer (layer); cell-group: another Cell Grouping panel id (key).', { slots: SOURCE_TYPES, role: 'group-by' });
 
 const binning = object('How a numeric source is cut into bins. A field at its default is left out when stored.', {
-    method: enumOf('How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).', BINNING_METHODS, { default: 'equal_count' }),
+    method: enumOf('How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).', BINNING_METHODS, { default: DEFAULT_METHOD }),
     bins: number('Number of bins for equal_count (default 4), equal_width (10) or log (10).', { integer: true, min: BINS_MIN, max: BINS_MAX, defaultNote: `${Object.entries(DEFAULT_BINS).map(([m, n]) => `${m} ${n}`).join(', ')}` }),
     thresholds: list('For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).', number('One edge.')),
     zero_bin: boolean('Put exact zeros in their own first bin (level @zero). Ignored for categories.', { default: false }),
     range: list('For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.', number('A bound, or null for automatic.', { nullable: true })),
     outside: enumOf('What happens to values beyond the range: clamp them into the end bins. A grouping does not accept exclude (it is dropped with a problem).', ['clamp'], { default: 'clamp' }),
-    edges_from: enumOf('Compute the edges from the cells shown or from all cells. Not for manual.', EDGES_FROM, { default: 'shown' })
+    edges_from: enumOf('Compute the edges from the cells shown or from all cells. Not for manual.', EDGES_FROM, { default: EDGES_FROM[0] })
 });
 
 const factorColors = object('How the factor is coloured; the colours of the groups are drawn from these.', {
@@ -41,12 +40,12 @@ const partitioning = object('One factor of the grouping: a source cut into level
     ticked: list('Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.', string('A level id.')),
     fixed: boolean('True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.', { default: false }),
     levels: list('An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.', string('A level id.')),
-    rest: enumOf('What the levels that are not kept become: other (one group @other) or exclude (their cells are left out).', REST, { default: 'other' }),
+    rest: enumOf('What the levels that are not kept become: other (one group @other) or exclude (their cells are left out).', REST_VALUES, { default: 'other' }),
     labels: object('Level id to the display name the user gave that level.', {}, { open: true }),
     binning,
     colors: factorColors,
     order: object('The order of this factor’s levels, a rule only. Not allowed on a binned factor (its bins are ascending).', {
-        by: enumOf('The rule: size (by cell count) or name. A rule this build does not know is kept and read as the default order.', ORDER_RULES),
+        by: enumOf('The rule: size (by cell count) or name. A rule this build does not know is kept and read as the default order.', KNOWN_RULES),
         reverse: boolean('Reverse the rule. Written only when true.', { default: false })
     })
 });
@@ -84,7 +83,7 @@ export const descriptor = {
             keys: list('Group keys.', groupKey)
         }),
         order: object('The order of the final groups, a display field (not in the hash).', {
-            by: enumOf('The rule: size or name. A rule this build does not know is kept and read as the default order.', ORDER_RULES),
+            by: enumOf('The rule: size or name. A rule this build does not know is kept and read as the default order.', KNOWN_RULES),
             reverse: boolean('Reverse the rule. Written only when true.', { default: false }),
             mode: enumOf('manual: the anchors apply; absent: the rule alone and the anchors are inactive. Dropped when there is no anchor.', ['manual']),
             anchors: list('Groups the user moved or froze; every other group follows the rule. One anchor per group key (the last wins).', object('One anchor.', {

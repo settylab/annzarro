@@ -493,7 +493,7 @@ export function countReferences(config) {
     return out;
 }
 
-const LABEL_KINDS = Object.freeze(['none', 'count', 'share', 'percent', 'measure']);
+export const LABEL_KINDS = Object.freeze(['none', 'count', 'share', 'percent', 'measure']);
 /** What a Venn prints in each region: the count and the share (the default, and what a link without the field drew), either, either as a percent ("22.8%") or nothing. */
 export const VENN_LABEL_KINDS = Object.freeze(['both', 'countPercent', 'count', 'share', 'percent', 'none']);
 
@@ -510,7 +510,7 @@ function vennOptions(config) {
     };
 }
 /** The bandwidth adjust a density takes (CNT-10). */
-const ADJUST = Object.freeze({ min: 0.1, max: 10 });
+export const ADJUST = Object.freeze({ min: 0.1, max: 10 });
 
 /** A typed bandwidth adjust: a number from 0.1 to 10, or empty for 1; else the sentence that says so. */
 export function parseAdjust(text) {

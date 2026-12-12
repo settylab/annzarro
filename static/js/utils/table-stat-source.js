@@ -37,7 +37,8 @@ import { openMethodsOf } from './threshold-line.js';
 import * as M from './group-stat-model.js';
 
 /** The type of the source this module provides: what a consumer's setting names. */
-const TYPE = 'table-stat';
+export const TABLE_STAT_TYPE = 'table-stat';
+const TYPE = TABLE_STAT_TYPE;
 
 /** The panel type whose panels are Cell Tables. */
 const TABLE_PANEL = 'cell-table';

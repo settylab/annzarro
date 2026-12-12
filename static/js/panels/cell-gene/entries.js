@@ -5,7 +5,7 @@
 
 export { axisWithLevels } from '../../utils/plot-levels.js';   // the cell axis's cleaning lives with the rest of the level rules; sections.js reads it here
 
-const ROWS = Object.freeze(['genes', 'set', 'both']);
+export const ROWS = Object.freeze(['genes', 'set', 'both']);
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
 

@@ -44,7 +44,8 @@ const W = VOCABULARY.word;
 const PL = VOCABULARY.plural;
 
 /** The type of the source this module provides: what a consumer's setting names. */
-const TYPE = 'group-stat';
+export const GROUP_STAT_TYPE = 'group-stat';
+const TYPE = GROUP_STAT_TYPE;
 
 /** The panel type whose panels are groupings. */
 const GROUPING_PANEL = 'cell-grouping';
