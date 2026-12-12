@@ -110,8 +110,7 @@ import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { noticeText } from './ui/change-card.js';
-import { createCardExtras } from './app/card-extras.js';
-import { registerSourceOrder } from './app/kept-filter.js';
+import { createCardExtras, registerSourceOrder } from './app/card-extras.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
 import {

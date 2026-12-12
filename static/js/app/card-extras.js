@@ -7,6 +7,7 @@
  *   cards.aboutIt(description, lead)                      `lead` (default '') and " About it: <text>", for the end of a notice
  */
 import { changesOnScreen } from './kept-filter.js';
+export { registerSourceOrder } from './kept-filter.js';   // main.js wires the page's panel order through this module too
 import { descriptionBlock, noticeText } from '../ui/change-card.js';
 
 /**
