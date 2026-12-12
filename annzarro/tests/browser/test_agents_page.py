@@ -1236,6 +1236,7 @@ def test_a_link_the_user_cancelled_asks_again_on_a_reload_or_back_and_is_never_u
     page.wait_for_selector("#open-link-modal.show", timeout=60000)
     page.click("#open-link-cancel")
     page.wait_for_selector("#open-link-modal.show", state="hidden")
+    page.wait_for_function("() => !!sessionStorage.getItem('annzarro.declinedLinks')")     # the answer has been taken (the card's hide transition is over)
     if how == "reload":
         page.reload()
     else:
