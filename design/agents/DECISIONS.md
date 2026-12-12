@@ -143,3 +143,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   filter-intent M1 lane as its second package (same files); M5 (`run()` vs amendment 3 "One driver") goes to the
   drawing lane: `asksEnd` on for the frame and `check --render`, off for `export` (its behaviour unchanged), and the
   export's draw count renamed so it no longer collides with inspect's `drawn` facts.
+- 2026-12-12 **M1 review r2 routing**: H1 (a saved token is sent on loopback after only the public instance check) and
+  M5 (`panel-sets open` starts a detached login-off server on the dataset's parent folder) are design gaps on the trust
+  model: sent to the Fable design agent. Meanwhile the conservative rule: no token is sent on loopback without the A4
+  handshake proof on that connection. The remaining r2 findings (M1-M4, L1-L9) are implementation fixes for a fix
+  lane once an implementer slot is free.
