@@ -106,6 +106,8 @@ export function startDrawLane({ state, owner }, deps = {}) {
             } else {
                 // each plot's index is told by its own heartbeat: the run's progress is per plot, so the current one is set before it starts
                 let n = 0;
+                // TODO(filter intent): run() applies the set's subset here. It must keep what the dataset lacks (subset-carry.js dormantOf/mergeDormant);
+                // wait for design-0100-filter-intent.md before changing how the subset is applied.
                 await frame.run(claimed.document, { ...options, open: { dataset: claimed.dataset } },
                     { before: async () => { await hooks.before(); n += 1; current = { panel: ids[n - 1], index: n }; }, progress: hooks.progress });
             }
