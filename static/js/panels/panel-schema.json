@@ -5178,6 +5178,14 @@
           "kind": "object",
           "doc": "What a bar height or a color shows instead of the plain count (absent: the count; hist2d, heatmap and upset color by it).",
           "open": true,
+          "requires": [
+            {
+              "when": {
+                "kind": "top_level"
+              },
+              "key": "factor"
+            }
+          ],
           "keys": {
             "kind": {
               "kind": "enum",
@@ -5260,7 +5268,8 @@
         "height": {
           "kind": "string",
           "doc": "3D only: what the bars' height shows. \"count\", \"share:<base>\" (base one of all, x, split, row, column, total) or \"stat:<statistic>\" (a statistic of MEASURE_STATS); absent is the same as the color.",
-          "nullable": true
+          "nullable": true,
+          "pattern": "^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore|pct_above))$"
         },
         "view": {
           "kind": "enum",

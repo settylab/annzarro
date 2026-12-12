@@ -8,7 +8,7 @@
 import { string, number, boolean, enumOf, list, object, dataRef, factor } from './vocabulary.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { COUNT_MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS, VALUE_KINDS, SET_OPS, BIN_SPACINGS } from '../../utils/count-plot-model.js';
+import { HEIGHT_CHOICE, COUNT_MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS, VALUE_KINDS, SET_OPS, BIN_SPACINGS } from '../../utils/count-plot-model.js';
 import { VENN_LABEL_KINDS, LABEL_KINDS, ADJUST } from '../cell-count/controls-model.js';
 import { UPSET, TOP_MAX, UPSET_SORTS } from '../../utils/set-plot-model.js';
 import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
@@ -56,14 +56,14 @@ export const descriptor = {
             kind: enumOf('count: the cell count; share: a fraction of a base; measure: the statistic in `measure`; top_level: the most frequent level of `factor` (hist2d and heatmap).', VALUE_KINDS),
             of: enumOf('For kind share: what the share is of (all cells, the x level, the split level, the row, the column or the total).', SHARE_BASES, { default: 'all' }),
             factor: input('factor', 'For kind top_level: the column whose most frequent level colors each rectangle.')
-        }, { open: true }),
+        }, { open: true, requires: [{ when: { kind: 'top_level' }, key: 'factor' }] }),
         measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
             source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure' }),
             stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS),
             above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.')
         }, { open: true, nullable: true }),
         height: string('3D only: what the bars\' height shows. "count", "share:<base>" (base one of all, x, split, row, column, total) or "stat:<statistic>" ' +
-            '(a statistic of MEASURE_STATS); absent is the same as the color.', { nullable: true }),
+            '(a statistic of MEASURE_STATS); absent is the same as the color.', { nullable: true, pattern: HEIGHT_CHOICE.source }),
         view: enumOf('"3d" draws bars, a heatmap or a 2D histogram as a 3D scene; absent is the flat 2D view.', ['3d']),
         camera: object('The 3D camera as Plotly stores it; saved when the user turns the scene. Not authored.', {
             eye: object('Camera position.', { x: number('x'), y: number('y'), z: number('z') }),

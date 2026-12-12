@@ -152,3 +152,29 @@ def test_cli_exit_status_4_on_a_deadline(calls, files, tmp_path, capsys):
 def test_the_window_and_timeout_reach_the_render(calls, files, tmp_path, capsys):
     run([STORE, str(files[0]), "--render", str(tmp_path), "--window", "1000x700", "--yes", "--timeout", "30"], capsys)
     assert [(c["window"], c["yes"], c["timeout"]) for c in calls] == [("1000x700", True, 30.0)]
+
+
+# ---- the page is never stricter than the walker: the two cases that were (Cell Count `height` and a top_level `value`)
+
+def _count(**cfg):
+    return {"name": "t", "view": {"v": 1, "layout": {"v": 1, "controlState": {}, "hierarchy": [{"type": "tile", "id": "cell-count-a"}],
+                                                      "panelConfigs": {"cell-count-a": {"id": "cell-count-a", **cfg}}}}}
+
+
+def _codes(document):
+    return {(f["level"], f["code"]) for f in ck.check_document(document).findings}
+
+
+def test_a_height_that_is_not_in_the_format_the_page_reads_is_an_error():
+    assert ("error", "bad_format") in _codes(_count(height="text"))
+    assert ("error", "bad_format") in _codes(_count(height="share:everything"))
+    for good in ("count", "share:row", "stat:mean", "stat:pct_above"):
+        assert not _codes(_count(height=good)), good
+    assert not _codes(_count(height=None))
+
+
+def test_a_top_level_value_without_a_factor_is_an_error_and_with_one_is_clean():
+    assert ("error", "key_required") in _codes(_count(value={"kind": "top_level"}))
+    assert ("error", "key_required") in _codes(_count(value={"kind": "top_level", "factor": None}))
+    assert not _codes(_count(value={"kind": "top_level", "factor": {"source": {"type": "obs", "key": "cell_type"}}}))
+    assert not _codes(_count(value={"kind": "count"}))

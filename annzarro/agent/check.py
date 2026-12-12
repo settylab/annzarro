@@ -342,6 +342,9 @@ class _Walker:
             if isinstance(value, str):
                 if spec.get("maxLength") and len(value) > spec["maxLength"]:
                     self.say("warning", "too_long", f"Longer than {spec['maxLength']} characters.", *parts)
+                if spec.get("pattern") and not re.fullmatch(spec["pattern"], value):
+                    self.say("error", "bad_format", "The text is not in the format this key reads (see the key's description in the schema).", *parts,
+                             value=value, hint=f"The format is the expression {spec['pattern']}")
             elif not (("number" in accepts and _is_number(value)) or ("list" in accepts and isinstance(value, list))):
                 self.wrong(spec, value, parts, "text")
         elif kind == "number":
@@ -375,6 +378,10 @@ class _Walker:
                 self.wrong(spec, value, parts, "an object")
                 return
             keys = spec.get("keys") or {}
+            for rule in spec.get("requires") or []:
+                if all(value.get(k) == v for k, v in rule["when"].items()) and value.get(rule["key"]) is None:
+                    when = ", ".join(f"{k} is {json.dumps(v)}" for k, v in rule["when"].items())
+                    self.say("error", "key_required", f"When {when}, the key `{rule['key']}` is needed.", *parts, rule["key"])
             if spec.get("open") or not keys:
                 for k, inner in value.items():
                     if k in keys:

@@ -17,8 +17,9 @@ U     warning ``unknown_key``      keeps the key, no problem (a normaliser keeps
 K     error                        key kept as it was, no problem: the key is read by other code (Plot Options, the plot), not by
                                    the normaliser. The schema is stricter.
 R     error                        value replaced or dropped, no problem (silent repair). The schema is stricter.
-S     clean                        problem: the page is stricter than the schema (a format the schema cannot say, or a need of
-                                   one key for another)
+S     (none)                       the page is never stricter than the walker: `check` passing a set the page refuses is the
+                                   failure the check exists to catch. Two such cases were closed by the schema (Cell Count `height`
+                                   has a `pattern`, `value` has `requires` a `factor` for `top_level`).
 ====  ===========================  ========================================================================================
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -48,9 +49,6 @@ KEPT = {
 }
 #: Class R: the keys the normaliser replaces or drops without saying so.
 REPAIRED = {"cell-count": set(), "cell-gene": {"color", "size", "version", "valueRefOff"}}
-#: Class S: a valid config the page reports. `height` is text of a format ("count", "share:<base>", "stat:<statistic>") the schema
-#: describes in words only; `value.kind` top_level needs `value.factor`, which no single-key rule of the schema says.
-PAGE_STRICTER = {("cell-count", "height='text'"), ("cell-count", "value.kind='top_level'")}
 
 NORMALISE = """async (items) => {
     const { normalizeCountPlot } = await import('/static/js/utils/count-plot-model.js');
@@ -115,27 +113,28 @@ def test_the_generated_configs_cover_every_panel_type_and_every_kind_of_slip(ver
 
 
 def test_a_valid_config_is_clean_in_both(verdicts):
-    seen = set()
     for item, findings, page in verdicts:
         if item["expect"] != "valid":
             continue
         assert not level(findings, "error") and not level(findings, "warning"), (item["id"], findings)
-        if (item["ptype"], item["id"]) in PAGE_STRICTER:
-            seen.add((item["ptype"], item["id"]))
-            assert page["problems"], f"{item['id']} no longer differs: remove it from PAGE_STRICTER"
-        else:
-            assert page["problems"] == [], (item["ptype"], item["id"], page["problems"])
-    assert seen == PAGE_STRICTER
+        assert page["problems"] == [], (item["ptype"], item["id"], page["problems"])
 
 
 def test_what_the_page_reports_the_walker_reports_as_an_error(verdicts):
-    """The one direction that may never fail: a config the page complains about is not clean in the walker."""
+    """The direction that may never fail: a config the page complains about is an error of the walker (the page is never stricter)."""
     both = 0
     for item, findings, page in verdicts:
-        if page["problems"] and (item["ptype"], item["id"]) not in PAGE_STRICTER:
+        if page["problems"]:
             assert level(findings, "error"), (item["ptype"], item["id"], page["problems"])
             both += 1
     assert both >= 50, both        # the comparison is not vacuous
+
+
+def test_the_two_cross_key_and_format_rules_give_the_same_verdict_in_both(verdicts):
+    """Cell Count `height` (a format) and `value.kind` top_level (needs a factor): the walker and the page agree, valid and not."""
+    ids = {"height:bad_format": True, "height='count'": False, "value.requires0:missing": True, "value.requires0:satisfied": False}
+    got = {i["id"]: (level(f, "error"), bool(p["problems"])) for i, f, p in verdicts if i["ptype"] == "cell-count" and i["id"] in ids}
+    assert got == {k: (v, v) for k, v in ids.items()}, got
 
 
 def test_a_value_out_of_range_or_of_the_wrong_type_is_a_walker_error_and_the_page_differs_only_in_a_documented_class(verdicts):
