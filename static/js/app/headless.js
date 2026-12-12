@@ -213,7 +213,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         if (timer !== null) clearTimeout(timer);
         notifySettle();
         // what the set asked of the subset and what the page applied (the /data/subset reply in effect), for a drawing that says so
-        return { ...result, ...(sp ? { plots: stagedPlots } : {}), subset: subsetRecord(whole.subset, DataManager.getSubsetReply()), webgl: webglInfo() };
+        return { ...result, ...(sp ? { plots: stagedPlots } : {}), subset: subsetRecord(whole.view && whole.view.subset, DataManager.getSubsetReply()), webgl: webglInfo() };
     }
 
     async function settled(ids, { timeoutMs = 0, asksEnd = false } = {}) {
