@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 
+from annzarro.agent.describe import label
+
 from annzarro.core.remote import is_remote_path
 from annzarro.server import access, confinement
 
@@ -51,3 +53,21 @@ def in_grant(config, user_name, grant, text):
         if resolve(config, user_name, named) == real:
             return real
     return None
+
+
+def missing_set(real, document):
+    """The names (labels) of the sets the dataset stores when ``document`` asks for one it does not have (``dataset:NAME``, or the
+    default where there is none); None when the set is there, is a document, or the listing cannot be read (the check then says so).
+    A name the dataset's maker chose is answered as a whole value, never inside a sentence (M2-CONTRACT 3h item 6, C2)."""
+    if document is not None and not (isinstance(document, str) and document.startswith("dataset:")):
+        return None
+    from annzarro.headless.errors import InputError
+    from annzarro.headless.sources import list_panel_sets
+    try:
+        sets = list_panel_sets(real)
+    except InputError:
+        return None
+    wanted = None if document is None else document[len("dataset:"):]
+    there = any(s["default"] for s in sets) if wanted is None else any(wanted in (s["key"], s["name"]) for s in sets)
+    return None if there else [label(s["name"]) for s in sets][:100]
+

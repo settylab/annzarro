@@ -409,7 +409,7 @@ def test_a_missing_stored_set_is_an_error_without_a_path_and_a_file_of_that_name
     (tmp_path / "data" / "secret").write_text("{}")
     monkeypatch.chdir(tmp_path / "data")
     payload, is_error = call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": "secret"})
-    assert is_error and payload["error"] == "cannot_check" and str(tmp_path) not in json.dumps(payload)
+    assert is_error and payload["error"] == "set_not_found" and payload["sets"] == [] and str(tmp_path) not in json.dumps(payload)
 
 
 def test_resolve_set_maps_only_the_three_allowed_forms(tmp_path):
@@ -564,12 +564,10 @@ def test_an_unknown_tool_and_bad_arguments(world):
     assert call(client, token, "whoami", {"x": 1})[0]["error"] == "bad_arguments"
 
 
-def test_a_failure_message_never_carries_a_server_path(tmp_path):
-    app = make_world(tmp_path, auth=False)
-    real = os.path.realpath(tmp_path / "data" / "a.zarr")
-    ctx = tools.Context(app.config, None, False, "127.0.0.1")
-    text = tools.safe_message(f"cannot open {real}/obs and {tmp_path}/data/b.zarr/x\nnext line", ctx, real)
-    assert str(tmp_path) not in text and "a.zarr/obs" in text and "\n" not in text
+def test_a_tool_that_cannot_read_says_so_in_our_words_only(tmp_path):
+    """A reader's message quotes paths and names; none of it is passed on (3h item 6)."""
+    assert (tools.CANNOT_READ, tools.CANNOT_CHECK) == ("The dataset cannot be read.", "The panel set or the dataset cannot be read.")
+    assert not hasattr(tools, "safe_message")
 
 
 # ---- the seams of the drawing lane, held against a stand-in for its ``render_tools`` (the real module is held at the end of this file) ----------

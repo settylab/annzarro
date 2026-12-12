@@ -226,7 +226,7 @@ def _numeric(reader, path: str, entity: str, name: str, n: int) -> Optional[np.n
 
 
 def _column_stats(reader, path: str, entity: str, column: Dict[str, Any], n: int) -> Dict[str, Any]:
-    out: Dict[str, Any] = {"name": column["name"], "kind": column["kind"]}
+    out: Dict[str, Any] = {"name": label(column["name"]), "kind": column["kind"]}
     if n > STATS_MAX_ROWS:
         return {**out, "not_read": "too_many_rows"}
     kind = column["kind"]
@@ -273,7 +273,7 @@ def _stats(path: str, structure: Dict[str, Any], raw_names: Dict[str, List[str]]
             try:
                 columns.append(_column_stats(reader, path, entity, {**column, "_raw_name": raw}, rows or 0))
             except Exception as exc:
-                columns.append({"name": column["name"], "kind": column["kind"], "not_read": "read_failed",
+                columns.append({"name": label(column["name"]), "kind": column["kind"], "not_read": "read_failed",
                                 "error": type(exc).__name__})
         out[axis] = columns
     out["seconds"] = round(time.monotonic() - start, 3)

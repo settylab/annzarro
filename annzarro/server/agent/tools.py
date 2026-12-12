@@ -36,6 +36,7 @@ class Context:
         self.config, self.grant, self.user_paused, self.address, self.session = config, grant, user_paused, address, session
         self.user = grant["user"] if grant else None
         self.user_name = self.user[5:] if self.user and self.user.startswith("user:") else None
+        self.dataset = None          # the grant's own name of the dataset this call named
 
 
 def _need_allowed(ctx):
@@ -61,10 +62,11 @@ def _log_refused(ctx, name):
         for stale in [k for k, t in _REFUSED.items() if now - t >= REFUSED_LOG_S]:
             del _REFUSED[stale]
     _REFUSED[key] = now
-    activity.record(ctx.config, user=ctx.user, text=activity.phrase('"{agent}" asked for a dataset it was not given: {dataset}.',
-                                                                    agent=ctx.grant["name"], dataset=name),
+    # the name is what the agent wrote: it goes into a detail of its own, never into the sentence
+    activity.record(ctx.config, user=ctx.user, text=activity.phrase('"{agent}" asked for a dataset it was not given.',
+                                                                    agent=ctx.grant["name"]),
                     action="agent.out_of_scope", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
-                    detail={"dataset": name[:100]}, outcome="refused")
+                    detail={"dataset": label(name)}, outcome="refused")
 
 
 def _spend(ctx, cost=1):
@@ -83,11 +85,12 @@ def _in_scope(ctx, args):
     name = args.get("dataset")
     if not isinstance(name, str) or not name:
         raise ToolError("bad_arguments", "dataset must be one of the names whoami lists.")
-    real = datasets.in_grant(ctx.config, ctx.user_name, ctx.grant, name)
-    if real is None:
+    given = datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, name)
+    if given is None:
         _log_refused(ctx, name)
         raise ToolError("not_in_scope", "That dataset is not one this agent was given. whoami lists the datasets it may use.")
-    return real
+    ctx.dataset = given          # what records and answers name it by
+    return datasets.resolve(ctx.config, ctx.user_name, given)
 
 
 def _begin(ctx, cost=1):
@@ -106,7 +109,8 @@ def _dataset(ctx, args):
 def _only(args, allowed):
     unknown = sorted(set(args) - set(allowed))
     if unknown:
-        raise ToolError("bad_arguments", f"Unknown argument: {label(unknown[0], 40)}.")
+        raise ToolError("bad_arguments", "An argument is not one of this tool's; see its input schema.",
+                        data={"argument": label(unknown[0], 40)})
 
 
 def _typed(args, name, kind, default=None):
@@ -116,15 +120,10 @@ def _typed(args, name, kind, default=None):
     return value
 
 
-def safe_message(text, ctx, real=None):
-    """A failure message with the server's paths replaced by the dataset's own name."""
-    out = str(text)
-    if real:
-        out = out.replace(real, os.path.basename(real.rstrip("/")))
-    base = ctx.config.get("data_dir")
-    if base:
-        out = out.replace(os.path.realpath(base) + os.sep, "").replace(str(base) + os.sep, "")
-    return label(out, 400)
+#: A reader's or a source's own message quotes names the dataset's maker chose, so the agent is told one of these instead
+CANNOT_READ = "The dataset cannot be read."
+CANNOT_CHECK = "The panel set or the dataset cannot be read."
+NO_SUCH_SET = "The dataset stores no such panel set; `sets` lists the ones it has."
 
 
 def resolve_set(config, user_name, dataset_path, value):
@@ -186,9 +185,9 @@ def describe_dataset(ctx, args):
     from annzarro.agent.describe import DescribeError
     try:
         result = describe(real, stats=stats)
-    except DescribeError as error:
-        raise ToolError("cannot_read", safe_message(error, ctx, real)) from None
-    _log(ctx, "described", args["dataset"])
+    except DescribeError:
+        raise ToolError("cannot_read", CANNOT_READ) from None
+    _log(ctx, "described", ctx.dataset)
     return result
 
 
@@ -196,10 +195,14 @@ def panel_schema(ctx, args):
     _begin(ctx)
     _only(args, ("panel_type",))
     from annzarro.agent import panel_schema as schema, SchemaError
+    wanted = _typed(args, "panel_type", str)
     try:
-        return schema(_typed(args, "panel_type", str))
-    except SchemaError as error:
-        raise ToolError("unknown_panel_type", label(str(error), 200)) from None
+        return schema(wanted)
+    except SchemaError:
+        if wanted is None:
+            raise ToolError("cannot_read", "The panel schema cannot be read on this server.") from None
+        raise ToolError("unknown_panel_type", "There is no panel type of that name; `panel_types` lists them.",
+                        data={"panel_types": sorted(schema()["panelTypes"])}) from None
 
 
 def list_panel_sets(ctx, args):
@@ -210,9 +213,9 @@ def list_panel_sets(ctx, args):
     from annzarro.headless.sources import list_panel_sets as listing
     try:
         sets = listing(real)
-    except InputError as error:
-        raise ToolError("cannot_read", safe_message(error, ctx, real)) from None
-    _log(ctx, "listed the panel sets of", args["dataset"])
+    except InputError:
+        raise ToolError("cannot_read", CANNOT_READ) from None
+    _log(ctx, "listed the panel sets of", ctx.dataset)
     return {"sets": [{**{k: label(v) if isinstance(v, str) else v for k, v in entry.items()}} for entry in sets]}
 
 
@@ -221,13 +224,16 @@ def check_panel_set(ctx, args):
     _only(args, ("dataset", "set"))
     real = _dataset(ctx, args)
     source = resolve_set(ctx.config, ctx.user_name, real, args.get("set"))
+    missing = datasets.missing_set(real, source)
+    if missing is not None:
+        raise ToolError("set_not_found", NO_SUCH_SET, data={"sets": missing})
     from annzarro.agent import check_panel_set as check
     from annzarro.headless.errors import InputError
     try:
         result = check(real, source)
-    except InputError as error:
-        raise ToolError("cannot_check", safe_message(error, ctx, real)) from None
-    _log(ctx, "checked a panel set of", args["dataset"])
+    except InputError:
+        raise ToolError("cannot_check", CANNOT_CHECK) from None
+    _log(ctx, "checked a panel set of", ctx.dataset)
     return result.as_dict()
 
 
@@ -318,7 +324,9 @@ def _drawing(function):
         try:
             return function(render_tools, ctx, args)
         except render_tools.ToolRefusal as refusal:
-            raise ToolError(refusal.code, refusal.message, 429 if refusal.status == 429 else None) from None
+            raise ToolError(refusal.code, refusal.message, 429 if refusal.status == 429 else None,
+                            retry_after=getattr(refusal, "extra", {}).get("retry_after"),
+                            data={k: v for k, v in getattr(refusal, "extra", {}).items() if k == "sets"}) from None
     return tool
 
 
