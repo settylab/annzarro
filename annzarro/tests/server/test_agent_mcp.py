@@ -901,3 +901,28 @@ def test_the_render_tool_tells_the_agent_what_size_a_check_is_drawn_at(world):
     app, page, client = world
     listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
     assert render_tools.CHECK_SIZE_NOTE in listed["render"]["description"]
+
+
+def test_a_check_goes_through_the_real_lane_and_its_images_travel_with_the_answer_as_image_content(world):
+    from annzarro.tests.server.test_agent_renders import CLAIM, document, png, uri
+    app, page, client = world
+    token, gid = allowed(page)
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    made, error = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a", "cell-plot-b"), "purpose": "check", "reason": "To check the composition."})
+    assert not error and "id" in made, made
+    rid = made["id"]
+    assert page.post(f"renders/{rid}/consent", {"always": False}).status_code == 200
+    claim = page.post(f"renders/{rid}/claim", {"kind": "same"}).get_json()["claim"]
+    drawn = {"cell-plot-a": png(64, 48, 150), "cell-plot-b": png(64, 48, 250), "layout": png(128, 48, 300)}
+    for panel, data in drawn.items():
+        body = {"ok": True, "state": "ready", "images": {"png": uri(data)}, "seconds": 1.0, "browser": "Chrome/1"}
+        assert page.put(f"renders/{rid}/panels/{panel}", body, headers={CLAIM: claim}).status_code == 200, panel
+    assert page.post(f"renders/{rid}/done", {}, headers={CLAIM: claim}).status_code == 200
+    reply = rpc(client, "tools/call", {"name": "get_render", "arguments": {"id": rid}}, token).get_json()["result"]
+    images = [c for c in reply["content"] if c["type"] == "image"]
+    assert not reply["isError"] and "_inline" not in reply["structuredContent"], "the transport's own field does not reach the agent"
+    assert sorted(base64.b64decode(c["data"]) for c in images) == sorted(drawn.values()), "each plot and the layout travel as image content, byte for byte"
+    assert all(c["mimeType"] == "image/png" for c in images) and reply["structuredContent"]["layout"]["uri"] == f"annzarro-render://{rid}/layout.png"
+    # a figure request of the same set carries references only
+    other, _ = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
+    assert "id" in other, other
