@@ -198,6 +198,9 @@ NEGATIVE = [
     ("non-finite column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("inf")}), "error", "wrong_type"),
     ("NaN column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("nan")}), "error", "wrong_type"),
     ("huge whole column", plot(x={"type": "obsm", "key": "X_umap", "column": 10 ** 400}), "error", "dimension_missing"),
+    ("cell-gene layer missing (review M4)", doc({"cell-gene-a": {"id": "cell-gene-a", "color": {"stat": "mean", "layer": "nolayer"}}}), "error", "field_missing"),
+    ("cell-gene size layer missing", doc({"cell-gene-a": {"id": "cell-gene-a", "size": {"stat": "fraction_of_cells", "layer": "nolayer"}}}), "error", "field_missing"),
+    ("cell-gene section gene missing", doc({"cell-gene-a": {"id": "cell-gene-a", "sections": [{"gene": "NO_SUCH_GENE"}]}}), "error", "name_missing"),
     ("numeric without binning", doc({"cell-count-a": {"mode": "bar", "x": {"source": {"type": "obs", "key": "total_counts"}}}}), "warning", "numeric_without_binning"),
 ]
 
@@ -432,3 +435,35 @@ def test_a_gene_plot_may_filter_by_a_gene_signature_and_a_cell_plot_may_not_name
     wrong = doc({"gene-plot-a": {"id": "gene-plot-a", "tableFilter": "cell-plot-b"}, "cell-plot-b": {"id": "cell-plot-b"}})
     got = [f for f in found(wrong, facts)[0] if f["code"] == "reference_wrong_type"]
     assert got and got[0]["allowed"] == ["gene-table", "gene-signature"]
+
+
+def test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean(facts):
+    ok = doc({"cell-gene-a": {"id": "cell-gene-a", "color": {"stat": "mean", "layer": "X"}, "size": {"stat": "count", "layer": "nolayer"},
+                              "sections": [{"gene": "GENE001"}]}})
+    assert not [f for f in found(ok, facts)[0] if f["level"] == "error"]
+
+
+def test_a_tile_id_with_control_characters_is_an_error_and_never_reaches_a_render(facts):
+    """Review M6: the id `cell-plot-<ESC>[2Jx<LF>FAKE` passed tier 0 (its prefix is a type) and was written raw to the terminal by --render."""
+    hostile = "cell-plot-\x1b[2Jx\nFAKE"
+    result = check_document(doc({hostile: {"id": hostile}}), facts)
+    errors = [f for f in result.findings if f["level"] == "error"]
+    assert [f["code"] for f in errors] == ["bad_panel_id"]
+    assert "\x1b" not in json.dumps(result.as_dict(), ensure_ascii=False)
+    assert "\x1b" not in errors[0]["value"] and "\n" not in errors[0]["value"]
+    assert not [f for f in check_document(doc({"cell-plot-a.b:c_d": {}}), facts).findings if f["code"] == "bad_panel_id"]
+
+
+def test_render_records_are_cleaned_and_cut_and_stems_are_unique():
+    from annzarro.agent import render
+    from annzarro.agent.check import CheckResult
+    result = CheckResult()
+    long = "x" * 5000
+    render.join_render(result, {"panels": [{"panel": "cell-plot-a", "state": "ready", "title": "T\x1b[2J" + long, "image": "out/a.png",
+                                            "inputs": [{"label": "Color by", "value": long}], "notices": [{"text": "a\nb"}]}], "window": [1, 1]})
+    record = result.panels[0]
+    assert "\x1b" not in record["title"] and len(record["title"]) <= 200 and len(record["inputs"][0]["value"]) <= 200
+    assert "\n" not in record["notices"][0]["text"] and record["image"] == "out/a.png"
+    used = set()
+    stems = [render.unique_stem(s, used) for s in ("cell-plot-a-b", "cell-plot-a-b-2", "cell-plot-a-b-2", "Cell-Plot-A-B")]
+    assert len(set(x.lower() for x in stems)) == 4, stems

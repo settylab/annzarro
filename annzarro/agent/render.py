@@ -77,6 +77,17 @@ def parse_window(window: Union[str, Tuple[int, int], List[int], None]) -> Tuple[
     return int(parts[0]), int(parts[1])
 
 
+def unique_stem(stem: str, used: set) -> str:
+    """``stem``, or ``stem-2``, ``stem-3``... the first whose lower-case form is not in ``used`` (which it joins). Ids that slug alike
+    (``a.b``, ``a-b``) and an id that already ends in ``-2`` must never share an image (review L2)."""
+    name, n = stem, 1
+    while name.lower() in used:
+        n += 1
+        name = f"{stem}-{n}"
+    used.add(name.lower())
+    return name
+
+
 def _same_json(a: Any, b: Any) -> bool:
     return json.dumps(a, sort_keys=True, separators=(",", ":")) == json.dumps(b, sort_keys=True, separators=(",", ":"))
 
@@ -200,17 +211,14 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
             layout = out / "layout.png"
             export._write_atomic(layout, driver.screenshot())
             result["layout"] = str(layout)
-            names: Dict[str, int] = {}
+            used: set = set()
             for index, panel_id in enumerate(tiles, 1):
                 began = time.time()
                 record = dict(records.get(panel_id) or {"panel": panel_id, "state": "missing"})
                 record["state"] = {"pending": "timeout"}.get(record.get("state"), record.get("state"))
                 if record["state"] == "timeout" and timed_out and not record.get("message"):
                     record["message"] = timed_out
-                stem = P.slug(panel_id) or "panel"
-                names[stem.lower()] = names.get(stem.lower(), 0) + 1
-                if names[stem.lower()] > 1:
-                    stem = f"{stem}-{names[stem.lower()]}"
+                stem = unique_stem(P.slug(panel_id) or "panel", used)
                 rect = record.get("rect") or [0, 0, 0, 0]
                 record["image"], record["image_rect"] = None, None
                 # the part of the tile that is in the window once it is scrolled to: all of it unless it is taller than the window
@@ -223,13 +231,28 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
                 record["seconds"] = round(time.time() - began, 2)
                 result["panels"].append(record)
                 result["findings"] += [{"panel": panel_id, "finding": f} for f in record["findings"]]
-                log(f"[{index}/{len(tiles)}] {panel_id} ... {record['state']}" + (f" ({', '.join(record['findings'])})" if record["findings"] else ""))
+                log(f"[{index}/{len(tiles)}] {_cleaned(panel_id)} ... {record['state']}" + (f" ({', '.join(record['findings'])})" if record["findings"] else ""))
             driver.reveal(None)
             if verbose:
                 for text in driver.page_errors():
                     log(f"page error: {text}")
     result["seconds"] = round(time.time() - started, 2)
     return result
+
+
+def _cleaned(value: Any, key: str = "") -> Any:
+    """A record of the page with every string leaf cleaned (control characters out) and cut (review M6): titles, messages, labels and notice
+    texts are the dataset's and the document's words. The image paths are ours and stay as they are."""
+    from annzarro.agent.check import clean
+    if key in ("image", "layout"):
+        return value
+    if isinstance(value, str):
+        return clean(value, 500 if key in ("message", "text", "headline") else 200)
+    if isinstance(value, dict):
+        return {k: _cleaned(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_cleaned(v, key) for v in value]
+    return value
 
 
 def join_render(result: Any, rendered: Dict[str, Any]) -> None:
@@ -240,7 +263,7 @@ def join_render(result: Any, rendered: Dict[str, Any]) -> None:
     ``message``, never in a finding's). ``result.render`` keeps the window, the layout image and the browser.
     """
     from annzarro.agent.check import finding, pointer
-    result.panels = list(rendered.get("panels") or [])
+    result.panels = [_cleaned(record) for record in rendered.get("panels") or []]
     result.tiers.append(3)
     result.render = {k: rendered.get(k) for k in ("window", "layout", "browser", "seconds", "subset")}
     if isinstance(rendered.get("subset"), dict) and subset_not_applied(rendered["subset"]):

@@ -572,6 +572,24 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                         "column", value=ref["column"], has_value=True)
 
 
+def _check_cell_gene(walker: _Walker, facts: DatasetFacts, cfg: Dict[str, Any]) -> None:
+    """The Cell-Gene Plot's own names against the dataset (review M4): the layer its Color and Size statistics read (absent is X; "count"
+    reads none) and the genes it names one by one in `sections`. The descriptor holds them as plain strings, so tier 1 cannot know they are names."""
+    layers = facts.slot("layers")
+    complete = facts.slot_complete("layers")
+    for key in ("color", "size"):
+        stat = cfg.get(key)
+        layer = stat.get("layer") if isinstance(stat, dict) else None
+        if isinstance(layer, str) and layer not in ("", "X") and stat.get("stat") != "count" and layer not in layers and complete:
+            walker.say("error", "field_missing", "This dataset has no such `layer` entry.", key, "layer", value=layer, has_value=True,
+                       allowed=sorted(layers)[:MAX_ALLOWED], hint="`allowed` lists the entries of this slot.")
+    genes = facts.names("genes")
+    for i, section in enumerate(cfg.get("sections") if isinstance(cfg.get("sections"), list) else []):
+        gene = section.get("gene") if isinstance(section, dict) else None
+        if genes is not None and isinstance(gene, str) and gene and gene not in genes:
+            walker.say("error", "name_missing", "A section names a gene this dataset does not have.", "sections", i, "gene", value=gene, has_value=True)
+
+
 def _has_binning(walker: _Walker, item: Dict[str, Any], cfg: Dict[str, Any], mode: Optional[str]) -> bool:
     """Whether a numeric factor is fine as it is: it carries `binning`, or the plot reads numbers there (histograms, densities)."""
     parts = item["parts"]
@@ -655,6 +673,8 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
     limits = schema.get("limits", {})
     for panel_id, ptype, cfg, walker in panels:
         _check_refs(walker, facts, limits, cfg, add)
+        if ptype == "cell-gene":
+            _check_cell_gene(walker, facts, cfg)
     constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
     for key, entity in (("focusedGene", "genes"), ("focusedCell", "cells")):
         name = constants.get(key)
@@ -867,6 +887,10 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
         base = config_base + (pid,)
         cfg = configs.get(pid)
         open_tile = pid in seen
+        if not isinstance(pid, str) or not _PANEL_ID.fullmatch(pid):
+            add(finding("error", "bad_panel_id", "A panel id is letters, digits and `. : _ -` only.", panel=pid, path=pointer(*base), value=pid, has_value=True,
+                        hint="A tile id is `<panel type>-<unique>`, for example `cell-plot-a`."))
+            continue
         if ptype not in types:
             reserved = ptype in ("gene-count", "group-stat")
             add(finding("error", "unknown_panel_type", ("This panel type is reserved and not available." if reserved else "The id's prefix is not a panel type."),

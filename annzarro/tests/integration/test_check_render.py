@@ -50,10 +50,20 @@ def ready_run(store, tmp_path_factory):
     return check_panel_set(store, one_set("cell-plot-ready", "cell-plot-few", "cell-table-few"), render=str(out), window="1400x900", timeout=180), out
 
 
+def blind_to_layers(monkeypatch):
+    """Tier 2 now refuses a Cell-Gene Plot over a layer the dataset lacks (review M4), so a set that ends a tile in `error` on the page is
+    reached by a check that cannot list the layers (as for a store whose layer list is cut): the render then finds out."""
+    from annzarro.agent.check import DatasetFacts
+    original = DatasetFacts.slot_complete
+    monkeypatch.setattr(DatasetFacts, "slot_complete", lambda self, name: False if name == "layers" else original(self, name))
+
+
 @pytest.fixture(scope="module")
 def failed_run(store, tmp_path_factory):
     out = tmp_path_factory.mktemp("failed")
-    return check_panel_set(store, one_set("cell-plot-ready", "cell-gene-nolayer", "gene-signature-S1"), render=str(out), timeout=180), out
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        blind_to_layers(monkeypatch)
+        return check_panel_set(store, one_set("cell-plot-ready", "cell-gene-nolayer", "gene-signature-S1"), render=str(out), timeout=180), out
 
 
 def test_a_set_whose_tiles_all_end_ready_is_exit_0_and_the_findings_are_warnings(ready_run):
@@ -97,8 +107,9 @@ def test_a_question_is_reported_and_yes_does_not_answer_a_computation_that_waits
     assert {p["panel"]: p["state"] for p in answered.panels}["cell-gene-nolayer"] == "question" and answered.exit_code() == 1
 
 
-def test_the_cli_runs_the_render_and_json_carries_findings_and_records(store, tmp_path, capsys):
+def test_the_cli_runs_the_render_and_json_carries_findings_and_records(store, tmp_path, capsys, monkeypatch):
     from annzarro.cli import main
+    blind_to_layers(monkeypatch)
     document, out = tmp_path / "set.json", tmp_path / "out"
     document.write_text(json.dumps(one_set("cell-plot-ready", "cell-gene-nolayer", "gene-signature-S1")))
     rc = main(["panel-sets", "check", store, str(document), "--render", str(out), "--window", "1300x800", "--timeout", "180", "--json"])
@@ -138,3 +149,9 @@ def test_a_subset_the_page_applied_has_a_record_and_no_finding(store, tmp_path):
     assert "subset_not_applied" not in {f["code"] for f in result.findings}
     silent = check_panel_set(store, one_set("cell-plot-ready"), render=str(tmp_path / "s"), timeout=180)
     assert silent.render["subset"]["requested"] == "default" and "subset_not_applied" not in {f["code"] for f in silent.findings}
+
+
+def test_a_layer_the_dataset_lacks_stops_before_the_browser_when_the_check_can_see_the_layers(store, tmp_path):
+    """Review M4: with the layer list in hand, `nolayer` is the tier 2 error `field_missing`, so no render starts."""
+    result = check_panel_set(store, one_set("cell-plot-ready", "cell-gene-nolayer", "gene-signature-S1"), render=str(tmp_path / "x"), timeout=180)
+    assert [f["code"] for f in result.findings if f["level"] == "error"] == ["field_missing"] and result.tiers == [0, 1, 2] and not result.panels

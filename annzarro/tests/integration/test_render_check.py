@@ -151,7 +151,8 @@ def test_a_plot_that_is_ready_says_what_it_shows(runs):
     assert r["notices"] == [] and r["problems"] == [] and real(r) == []
     assert r["drawn"]["mode"] == "normal" and r["drawn"]["legend_entries"] == 3 and r["drawn"]["points"] >= 200
     assert r["drawn"]["x_range"][0] < r["drawn"]["x_range"][1] and r["drawn"]["color_range"] is None
-    assert {"label": "Color by", "value": "cell_type", "missing": False} in r["inputs"] or any(i["label"] == "Color by" for i in r["inputs"])
+    colour = [i for i in r["inputs"] if i["label"] == "Color by"]
+    assert len(colour) == 1 and colour[0]["value"] == "cell_type" and not colour[0].get("missing"), r["inputs"]      # review L4: the value, exactly
 
 
 def test_a_filter_that_hides_most_cells_is_mostly_hidden_and_one_cell_has_a_colour_scale_of_no_width(runs):
