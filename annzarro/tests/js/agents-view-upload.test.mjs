@@ -98,3 +98,93 @@ test("an unchanged view is sent again before the server forgets it (30 minutes, 
     await u.onState(on);
     assert.equal(sent.length, 3, "and at once after sharing was off");
 });
+
+// 3e item 3: the server says it holds no view (`state.view_held` false); the clock is injected.
+function held(sent, over = {}) {
+    let t = 0;
+    const clock = { set: (v) => { t = v; } };
+    const u = createViewUploader({ send: async (b) => { sent.push(b); }, readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => 0, now: () => t, ...over });
+    return { u, clock };
+}
+const answer = (over = {}) => ({ grants: [g()], view_held: false, ...over });
+
+test("view_held false with the tick: one send per answer, though the view is unchanged and young", async () => {
+    const sent = [];
+    const { u } = held(sent);
+    const first = answer();
+    assert.equal(await u.onState(first), true);
+    assert.equal(await u.onState(first), false, "the same answer offered again (an unchanged poll) sends nothing more");
+    assert.equal(sent.length, 1);
+    assert.equal(await u.onState(answer()), true, "a new answer that still says none is held: the send did not land, send again");
+    assert.equal(await u.onState(answer({ view_held: true })), false);
+    assert.equal(sent.length, 2);
+    assert.equal(await u.onState(answer()), true, "held, then gone again (Lock elsewhere, a restart)");
+    assert.equal(sent.length, 3);
+});
+
+test("view_held true and an unchanged view under 10 minutes sends nothing; absent view_held never triggers", async () => {
+    const sent = [];
+    const { u, clock } = held(sent);
+    assert.equal(await u.onState(answer({ view_held: true })), true, "the first send");
+    clock.set(9 * 60 * 1000);
+    assert.equal(await u.onState(answer({ view_held: true })), false);
+    assert.equal(await u.onState({ grants: [g()] }), false, "an older server that does not say");
+    assert.equal(sent.length, 1);
+    clock.set(11 * 60 * 1000);
+    assert.equal(await u.onState(answer({ view_held: true })), true, "the 10-minute renewal stays");
+    assert.equal(sent.length, 2);
+});
+
+test("view_held false without the tick sends nothing, and nothing is read", async () => {
+    const sent = [];
+    let read = 0;
+    const { u } = held(sent, { readView: async () => { read++; return { v: 1 }; } });
+    for (const grants of [[g({ see_view: false })], [g({ paused: true })], [g({ status: "pending" })], []]) {
+        assert.equal(await u.onState({ grants, view_held: false }), false);
+    }
+    assert.equal(await u.onState({ paused: true, grants: [g()], view_held: false }), false);
+    assert.deepEqual([sent.length, read], [0, 0]);
+});
+
+test("a send still in flight blocks another, whatever the answers say", async () => {
+    const sent = [];
+    let release;
+    // only the first send hangs: a second one (the fault) resolves, so the fault shows as a count, not as a hang
+    const { u } = held(sent, { send: (b) => new Promise((resolve) => { sent.push(b); if (sent.length === 1) release = resolve; else resolve(); }) });
+    const first = u.onState(answer());
+    await new Promise((r) => setImmediate(r));
+    assert.equal(sent.length, 1);
+    assert.equal(await u.onState(answer()), false, "in flight");
+    assert.equal(await u.onState(answer()), false, "still in flight");
+    assert.equal(sent.length, 1);
+    release();
+    assert.equal(await first, true);
+    assert.equal(await u.onState(answer()), true, "after it ended, a new answer that says none held sends again");
+    assert.equal(sent.length, 2);
+});
+
+test("a locked page sends nothing, even when view_held is false; one that locks during the read does not send either", async () => {
+    const sent = [];
+    let locked = true;
+    const { u } = held(sent, { isLocked: () => locked });
+    assert.equal(await u.onState(answer()), false);
+    assert.equal(sent.length, 0);
+    locked = false;
+    let lockDuringRead = false;
+    const { u: v } = held(sent, { isLocked: () => locked, readDormant: async () => { if (lockDuringRead) locked = true; return 0; } });
+    lockDuringRead = true;
+    assert.equal(await v.onState(answer()), false, "locked between the check and the send");
+    assert.equal(sent.length, 0);
+    locked = false;
+    lockDuringRead = false;
+    assert.equal(await v.onState(answer()), true);
+});
+
+test("a failed send does not hide the answer: the same answer may try again", async () => {
+    let n = 0;
+    const sent = [];
+    const { u } = held(sent, { send: async (b) => { if (++n === 1) throw new Error("net"); sent.push(b); } });
+    const a = answer();
+    assert.equal(await u.onState(a), false);
+    assert.equal(await u.onState(a), true);
+});
