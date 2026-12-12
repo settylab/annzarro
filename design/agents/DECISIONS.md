@@ -74,3 +74,24 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   build (rejected: size, build time).
 - 2026-12-11 **docs: `:stub:` blocks** for `schema`, `check` and `check --render` on the agents page until those lanes
   land; all stubs are removed before M1 is called done.
+- 2026-12-11 **view-diff: panels matched by id only**; an unrelated view shows all New and the open ones Closed by
+  this. Alternative: pair by type and title (rejected: guesses).
+- 2026-12-11 **view-diff: a panel's changes come from its summary (`summarizeConfig`) only.** Why: a raw-config
+  compare called identical live views Changed (runtime state in configs). Alternative: raw compare (rejected: false
+  alarms teach users to ignore the card). Limit: a setting the summary does not list is not shown as changed.
+- 2026-12-11 **view-diff: a view silent about focus or subset claims nothing**; the same store by relative and
+  absolute path is not a dataset change.
+- 2026-12-11 **A share link's view may carry `description`** (optional, plain text, cleaned to 2,000 characters in
+  `normalizeView` / `_view_of`). Why: the design shows the description on the link card, and a link carries only a
+  view. Alternative: description only in set files (rejected: the link card could never show it). To confirm at
+  validation (VALIDATION.md): it adds one optional text field to the link format.
+- 2026-12-11 **Description notices are cut at 300 characters** (cards show all of it).
+- 2026-12-11 **`agent.connections`: configuration scope, needs a restart, not shown in the admin UI**, because routes
+  are registered at start and a live switch could not mean "absent". `--agents` comes with M2.
+- 2026-12-11 **Saved-set "what will change" lives in the existing strip pop-over**; the "sets in this dataset"
+  section cards are not wired in M1 (follow-up, STATUS).
+- 2026-12-11 **Off-means-absent test**: no `agent`/`mcp` word in the served page, no agent/mcp/run path in the state
+  tree, no agent route in the URL map. Note for M2: unknown paths answer with the SPA fallback (200 page), so the M2
+  agent routes must outrank it, and `hello` must be a real 404 when off (amendment 4).
+- 2026-12-11 **Route-reach classification**: `/mcp` and below, or an endpoint in blueprint `agent`, is the agent set;
+  all else is rest. M1 asserts the agent set empty and that a bearer header changes no answer of any rest GET route.
