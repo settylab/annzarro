@@ -1,3 +1,5 @@
+import { settingsOf } from './schema/settings.js';
+import { descriptor } from './schema/cell-plot.js';
 import { readsTableSource, isTableSetting } from '../utils/cell-table-source.js';
 import { THEME_EVENT } from '../utils/theme.js';
 import { legacyFont } from '../utils/fonts.js';
@@ -12,7 +14,6 @@ import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
 import { updatePlotElements, updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
 import { followSessionDefault } from './plot-utilities/plot-aesthetics-menu.js';
 import { PanelManager } from '../panel-manager.js';
-import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
 import { setupAxisSelector, focusedOptionLabel, relabelObspItem } from './plot-utilities/panel-ui-update.js';
@@ -49,31 +50,12 @@ const CellPlotPanel = (function() {
         let _isFirstLoad = true;
         
         // Initialize settings with initial default options
+        // the defaults are the descriptor's (panels/schema/cell-plot.js): one place for the code and the schema
         const _settings = {
             x: undefined,
             y: undefined,
             z: undefined, // undefined will try to set this, null will force 2d
-            color: { type: 'none', key: '', column: '' }, // Start with no coloring
-            pointSize: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5,
-            pointOpacity: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7,
-            autoPointSize: true,      // size and opacity follow the points per plot area
-            autoPointOpacity: true,   // until set (utils/point-style.js)
-            colorScale: (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland',
-            categoryPalette: 'uns', // Default to using colors from uns if available
-            colorMin: null,
-            colorMax: null,
-            colorReversed: false,
-            hoverInfo: [{ type: 'obs', key: '_index' }],
-            subsettedCells: null,
-            hideNonSubset: false,
-            showGrid: true,    // Show grid lines by default
-            flipX: false,      // axis directions (Plot Options, Axes): a view setting, not a style
-            flipY: false,
-            drawMode: 'auto',        // 'normal': a normal plot above the large-plot threshold, up to the server's ceiling (plot-utilities/large-plot-controls.js drawPathFor)
-            lockColorRange: false,  // Don't lock color range by default
-            highlightFocusedCell: true, // Highlight focused cell by default
-            exportWidth: 1200,      // Default export width in pixels
-            exportHeight: 800       // Default export height in pixels
+            ...settingsOf(descriptor)
         };
         
         

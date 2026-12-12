@@ -1,7 +1,8 @@
-"""``annzarro panel-sets migrate``: copy panel sets from ``<data_dir>/sessions`` to the state directory.
+"""``annzarro panel-sets``: manage panel sets (where they are kept, and what one may contain).
 
     annzarro panel-sets migrate --dry-run
     annzarro panel-sets migrate --config /etc/annzarro/site.yaml
+    annzarro panel-sets schema [TYPE] [--json | --markdown]
 
 Panel sets used to live in ``<data_dir>/sessions``. An install that still has them there keeps
 using that folder until you run this. The command copies every panel set to
@@ -13,6 +14,7 @@ same files as already copied. Once the new folder holds panel sets, the server u
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from annzarro.server import panel_sets
@@ -31,6 +33,38 @@ def add_parser(subparsers, overrides) -> None:
                          help="Configuration environment (default production)")
     migrate.add_argument("--dry-run", action="store_true", help="Report what would be copied; write nothing")
     migrate.set_defaults(func=panel_sets_command)
+    schema = sub.add_parser("schema", help="Print what a panel set may contain: every panel type, key, allowed value, default and limit",
+                            description=SCHEMA_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    schema.add_argument("panel_type", metavar="TYPE", nargs="?",
+                        help="One panel type (for example cell-plot); without it, the document format and every type")
+    form = schema.add_mutually_exclusive_group()
+    form.add_argument("--json", action="store_true", help="Print JSON (the default)")
+    form.add_argument("--markdown", action="store_true", help="Print compact Markdown, for a model's context")
+    schema.set_defaults(func=schema_command)
+
+
+SCHEMA_HELP = """Print the panel schema: what a panel set may contain.
+
+    annzarro panel-sets schema                  # the document format and every panel type, as JSON
+    annzarro panel-sets schema cell-plot        # one panel type
+    annzarro panel-sets schema --markdown       # compact text for a model's context
+
+Reads the schema file that ships with AnnZarro; needs no dataset, server or browser. Exit status: 0 printed, 2 not a
+panel type (or no schema file)."""
+
+
+def schema_command(args: argparse.Namespace) -> int:
+    from annzarro.agent import panel_schema, panel_schema_markdown, SchemaError
+    try:
+        if args.markdown:
+            text = panel_schema_markdown(args.panel_type)
+        else:
+            text = json.dumps(panel_schema(args.panel_type), indent=2, ensure_ascii=False) + "\n"
+    except SchemaError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 2
+    sys.stdout.write(text)
+    return 0
 
 
 def panel_sets_command(args: argparse.Namespace) -> int:

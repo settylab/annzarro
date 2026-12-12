@@ -1,0 +1,118 @@
+/**
+ * The descriptor of the Cell Count Plot (`cell-count`): the keys of its saved configuration
+ * (`layout.panelConfigs[<tile id>]`, the output of the panel's `getConfig()`) that are its own. The look (fonts, grid, legend, margins,
+ * 3D labels, Points, 3D section) is the shared Plot Options registry's: `look: 'cell-count'` (cell-count/options.js registers the
+ * panel's fields). Values are read from utils/count-plot-model.js `normalizeCountPlot`, cell-count/controls-model.js `drawOptions`
+ * and utils/set-plot-model.js `upsetOptions`; defaults are what those assume when the key is absent.
+ */
+import { string, number, boolean, enumOf, list, object, dataRef, factor } from './vocabulary.js';
+import { COUNT_MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS } from '../../utils/count-plot-model.js';
+import { VENN_LABEL_KINDS } from '../cell-count/controls-model.js';
+import '../cell-count/options.js';   // registers the panel's own Plot Options fields, so fieldsOf('cell-count') works
+
+// Retyped (not exported where they live; see the report): count-plot-model.js:50 VALUE_KINDS, :51 SET_OPS, :331 BIN_SPACINGS;
+// cell-count/controls-model.js:496 LABEL_KINDS, :513 ADJUST; utils/set-plot-model.js:36-37 UPSET and TOP_MAX.
+const VALUE_KINDS = ['count', 'share', 'measure', 'top_level'];
+const SET_OPS = ['>', '>=', '<', '<='];
+const BIN_SPACINGS = ['even', 'value'];
+const LABEL_KINDS = ['none', 'count', 'share', 'percent', 'measure'];
+const UPSET_SORTS = ['size', 'degree'];
+
+/** The source types a number or a column of the dataset may come from (utils/source-registry.js; `key` of a panel source is a panel id). */
+const DATA_SLOTS = ['obs', 'obsm', 'obsp', 'layer', 'table', 'gene-score', 'cell-group'];
+
+const input = (role, doc) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, ` +
+    'levels?/ticked?/unticked?/fixed? (which levels are kept), rest? (\'other\' by default, or \'exclude\'), labels? ({levelId: text}), ' +
+    'binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside?}; a numeric column is binned), ' +
+    'colors? ({palette?, overrides?})}. `source` is {type: \'obs\', key: <column>}, or {type: \'cell-group\', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.',
+    { slots: DATA_SLOTS, role });
+
+export const descriptor = {
+    type: 'cell-count',
+    label: 'Cell Count Plot',
+    summary: 'Counts cells over one to three columns of the dataset (or over sets of cells) and draws the counts as bars, a histogram, a 2D histogram, ' +
+        'a density, a pie, a heatmap, a Venn diagram or an UpSet plot; a Color by splits the counts by another column, and a statistic of a measure can replace the counts.',
+    look: 'cell-count',
+    keys: {
+        version: number('Version of this configuration format; the normalizer writes 1 and returns a newer one untouched.', { integer: true, min: 1, default: 1 }),
+        title: string('Panel title shown in the tile header.'),
+        mode: enumOf('How the counts are drawn. Which inputs a mode reads: bar and pie read x (and bar a split); histogram and density read a numeric x (and a split); ' +
+            'hist2d and density2d read numeric x and y (and a split); heatmap reads x and y; venn and upset read sets.', COUNT_MODES, { default: 'bar' }),
+        x: input('x', 'The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap).'),
+        y: input('y', 'The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density).'),
+        split: input('split', 'The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored.'),
+        arrangement: enumOf('How the levels of a Color by sit in a bar or histogram: stacked, side by side (dodge), overlaid and translucent, or as shares of 100% (fill). ' +
+            'A histogram reads dodge as overlay and a bar reads overlay as dodge.', ARRANGEMENTS, { default: 'stack' }),
+        sets: list('The sets of cells a Venn (up to 3) or an UpSet plot (up to 16) compares.',
+            object('One set: a source column and which of its values are members.', {
+                source: dataRef('Where the membership is read from: a categorical or boolean obs column, a gene on a layer with a threshold, a neighbor graph, a Cell Grouping panel or a table panel.',
+                    DATA_SLOTS, { role: 'set' }),
+                member: object('Which cells are in the set; exactly one of levels, op with value, or group.', {
+                    levels: list('Level ids of the column that are members (ids as written by the panel, such as "c:HSPC").', string('A level id.')),
+                    op: enumOf('Comparison of a numeric source with `value` (members are the cells that satisfy it).', SET_OPS),
+                    value: number('The number `op` compares with.'),
+                    group: list('Group ids of a Cell Grouping that are members.', string('A group id.'))
+                }, { open: true }),
+                color: string('Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.', { nullable: true })
+            }, { open: true }), { maxItems: 16, default: [] }),
+        value: object('What a bar height or a color shows instead of the plain count (absent: the count; hist2d, heatmap and upset color by it).', {
+            kind: enumOf('count: the cell count; share: a fraction of a base; measure: the statistic in `measure`; top_level: the most frequent level of `factor` (hist2d and heatmap).', VALUE_KINDS),
+            of: enumOf('For kind share: what the share is of (all cells, the x level, the split level, the row, the column or the total).', SHARE_BASES, { default: 'all' }),
+            factor: input('factor', 'For kind top_level: the column whose most frequent level colors each rectangle.')
+        }, { open: true }),
+        measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
+            source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure' }),
+            stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS),
+            above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.')
+        }, { open: true, nullable: true }),
+        height: string('3D only: what the bars\' height shows. "count", "share:<base>" (base one of all, x, split, row, column, total) or "stat:<statistic>" ' +
+            '(a statistic of MEASURE_STATS); absent is the same as the color.', { nullable: true }),
+        view: enumOf('"3d" draws bars, a heatmap or a 2D histogram as a 3D scene; absent is the flat 2D view.', ['3d']),
+        camera: object('The 3D camera as Plotly stores it; saved when the user turns the scene. Not authored.', {
+            eye: object('Camera position.', { x: number('x'), y: number('y'), z: number('z') }),
+            center: object('Point looked at.', { x: number('x'), y: number('y'), z: number('z') }),
+            up: object('Up direction.', { x: number('x'), y: number('y'), z: number('z') })
+        }, { transient: true }),
+        color: object('The colors of the plot: a continuous scale for numbers and densities, a palette for the levels of a Color by.', {
+            map: string('Name of the continuous color scale (a Plotly or app scale name such as Viridis); absent is Viridis.'),
+            reverse: boolean('Flip the color scale.', { default: false }),
+            min: number('Fixed low end of the color scale; absent is automatic.'),
+            max: number('Fixed high end of the color scale; absent is automatic.'),
+            center: number('Fixed midpoint of a diverging color scale; absent is automatic.'),
+            palette: string('Name of the discrete palette that colors the levels of a Color by.'),
+            slices: enumOf('A pie whose slices are bins of a number: "levels" colors them with the palette; absent or "continuous" uses the color scale.', ['continuous', 'levels'])
+        }, { open: true }),
+        binSpacing: object('How a binned axis is drawn: each bin at its index with one width ("even") or at its values ("value"). Absent: value for equal-width bins, even otherwise.', {
+            x: enumOf('Spacing of the x bins.', BIN_SPACINGS),
+            y: enumOf('Spacing of the y bins.', BIN_SPACINGS)
+        }),
+        labels: enumOf('What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). "measure" needs a `measure`.', LABEL_KINDS, { default: 'none' }),
+        reverse: boolean('Reverse the order of the categories (bar, pie) or of a heatmap\'s color scale.', { default: false }),
+        sort: enumOf('Order of the categories or intersections. Bar and pie: "height" orders by height, absent keeps the level order. UpSet: "size" (the default when absent) or "degree".',
+            ['height', ...UPSET_SORTS]),
+        horizontal: boolean('Bar and histogram: draw the bars horizontally.', { default: false }),
+        log: boolean('Bar and histogram: logarithmic count axis.', { default: false }),
+        ring: boolean('Pie: draw a ring (donut).', { default: false }),
+        names: boolean('Pie: print the slice names on the slices.', { default: false }),
+        fade: boolean('Density: fade by density.', { default: false }),
+        adjust: number('Density and 2D density: multiplier of the smoothing bandwidth.', { min: 0.1, max: 10, default: 1 }),
+        scale: enumOf('Density: "level" scales each level\'s curve to the same height, "size" keeps their relative sizes.', ['level', 'size'], { default: 'level' }),
+        layers: object('2D density: which layers are drawn; at least one is true. Absent: filled isolines, plus isolines when there is a Color by.', {
+            image: boolean('An opacity image of the density.', { default: false }),
+            lines: boolean('Isolines.', { default: false }),
+            fill: boolean('Filled isolines in bands.', { default: false }),
+            points: boolean('Each cell as a point (its size, opacity and fade are the Points section of the Plot Options).', { default: false })
+        }),
+        style: enumOf('Legacy 2D density style of old links, read when `layers` is absent: "image" is the image layer, "contours" is isolines (filled when there is no Color by). Prefer `layers`.',
+            ['image', 'contours']),
+        vennLabels: enumOf('Venn: what each region prints.', VENN_LABEL_KINDS, { default: 'both' }),
+        vennNames: boolean('Venn: print the set names on the circles; stored only as false.', { default: true }),
+        vennArea: boolean('Venn: make the circle areas follow the counts; stored only as true.', { default: false }),
+        top: number('UpSet: show at most this many intersections.', { integer: true, min: 1, max: 65535, default: 40 }),
+        minSize: number('UpSet: hide intersections with fewer cells than this.', { integer: true, min: 0, default: 0 }),
+        id: string('The panel\'s own id, copied into the stored configuration by the panel manager; the panel ignores it. Not authored.', { transient: true }),
+        viewport2D: object('The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.', {}, { open: true, transient: true }),
+        controlsVisible: boolean('Whether the panel\'s control strip is shown.', { transient: true })
+    },
+    normalizer: { name: 'normalizeCountPlot', file: 'static/js/utils/count-plot-model.js' }
+};

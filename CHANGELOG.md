@@ -8,6 +8,12 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **`annzarro panel-sets schema` says what a panel set may contain.** It prints every panel type with each configuration key, its allowed values, default and range, the Plot Options of the plots, the data references each axis takes, the layout and subset grammar and the limits an author can hit, as JSON or (`--markdown`) as compact text for a model's context; `annzarro panel-sets schema cell-plot` prints one type. It needs no dataset, server or browser. From Python: `annzarro.agent.panel_schema()`. The file behind it (`panel-schema.json`) is generated from the panels' own definitions, ships with AnnZarro and is checked against them by the tests, so it cannot drift.
+
+### Changed
+- The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
