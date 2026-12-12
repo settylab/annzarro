@@ -129,6 +129,21 @@ def test_a_claimed_drawing_stops_at_its_next_upload(w, monkeypatch):
     assert w.record(rid)["status"] in ("declined", "cancelled") and w.record(rid)["results"] == {}
 
 
+@pytest.mark.parametrize("step", ["upload", "done"])
+def test_an_upload_and_the_end_ask_too_when_no_route_saw_the_switch(w, monkeypatch, step):
+    """The page's routes end what may not run before they act; the store's own two functions ask as well."""
+    token, gid = w.agent()
+    rid = w.render(token)["id"]
+    _, body = w.claim(rid)
+    monkeypatch.setitem(w.app.config, "agent", {"connections": True, "images": "off"})
+    image = {"ok": True, "state": "ready", "images": {"png": uri(png())}, "seconds": 1.0, "browser": "Chrome/1"}
+    if step == "upload":
+        renders.put_panel(w.app.config, w.key, rid, body["claim"], "cell-plot-a", image, {"id": gid}, True)
+    else:
+        renders.done(w.app.config, w.key, rid, body["claim"])
+    assert w.record(rid)["status"] in ("declined", "cancelled") and w.record(rid)["results"] == {}
+
+
 def test_ask_after_on_shows_a_card_for_what_was_queued_and_keeps_what_was_drawn(w):
     token, gid = w.agent()
     drawn = w.render(token)["id"]
