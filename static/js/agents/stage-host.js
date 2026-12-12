@@ -104,11 +104,16 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
         }
         return {
             window: () => there.contentWindow,
+            /** The frame's page API (app/headless.js), for the lane's own opening of a set. */
+            headless: () => there.contentWindow.annzarroHeadless,
+            size,
             /** app/headless.js `run` in the frame; its `resize` is the frame's size. */
-            run: async (document, options = {}, hooks = {}) => {
+            run: async (document, options = {}, { before = null, ...hooks } = {}) => {
                 touch();
+                // `before` runs ahead of each plot (the lane's idle gate); the frame is then sized for it
+                const resize = async (width, height) => { if (before) await before(); await size(width, height); };
                 try {
-                    return await there.contentWindow.annzarroHeadless.run(document, options, { resize: size, ...hooks });
+                    return await there.contentWindow.annzarroHeadless.run(document, options, { ...hooks, resize });
                 } finally {
                     touch();
                 }

@@ -1,0 +1,26 @@
+/**
+ * What the lane uploads for one plot (the PUT body of `renders/<id>/panels/<panel>`), made from a record of `annzarroHeadless.run`:
+ * the facts the page reports about the plot and, when it was drawn, its images. Pure: tested in Node.
+ */
+
+/** The browser that drew, as the recipe names it ("Chrome/131.0.6778.86"); '' when it cannot be told. */
+export function browserName(userAgent = globalThis.navigator ? globalThis.navigator.userAgent : '') {
+    const found = /(Edg|Chrome|Firefox|Version)\/([\d.]+)/.exec(userAgent || '');
+    if (!found) return '';
+    const name = found[1] === 'Edg' ? 'Edge' : found[1] === 'Version' ? 'Safari' : found[1];
+    return `${name}/${found[2]}`;
+}
+
+/**
+ * @param {object} record - one entry of run()'s `panels`
+ * @param {object} [env] - {browser, version}
+ */
+export function uploadBody(record, { browser = browserName(), version = '' } = {}) {
+    const body = {
+        ok: !!record.ok, state: record.state || '', message: record.message || '', reason: record.reason || '', seconds: record.seconds || 0,
+        coverage: record.coverage || null, drawn: record.drawn || null, why: record.why ? String(record.why) : '',
+        browser, annzarro: version,
+    };
+    if (record.ok && record.images) body.images = { ...record.images };
+    return body;
+}
