@@ -21,5 +21,5 @@ export function fillDrawing(mount, { renders, api }) {
         }
     };
     paint();
-    const off = onChange(() => { if (mount.isConnected) paint(); else off(); });
+    const off = onChange(() => { if (document.body.contains(mount)) paint(); else off(); });
 }

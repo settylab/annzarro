@@ -56,6 +56,8 @@ DRAW = """async ([doc, store]) => {
 def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched(browser, signed_in_server):
     context = browser.new_context(viewport={"width": 1500, "height": 1000})
     page = context.new_page()
+    refused = []
+    page.on("response", lambda r: refused.append(f"{r.status} {r.request.method} {r.url.split('/api/')[-1][:60]}") if r.status >= 400 else None)
     try:
         page.goto(signed_in_server + "/")
         page.wait_for_selector("#username")
@@ -70,7 +72,7 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         doc = _doc()
         doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
         got = page.evaluate(DRAW, [doc, STORE])
-        assert got["status"] == "success" and all(got["ok"]), got      # the dict names why a panel did not draw
+        assert got["status"] == "success" and all(got["ok"]), (got, refused)      # the dict names why a panel did not draw
         assert got["navigated"] and got["path"].endswith("/agent/stage"), "the frame was navigated to the stage route, with the session cookie"
         assert got["persistence"] == "off" and got["refused"] == ""
         after = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).sort(), Object.entries(localStorage).sort()])")
