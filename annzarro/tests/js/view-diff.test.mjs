@@ -307,7 +307,34 @@ test("a size the page computes is no setting while auto is on, and is one once a
   assert.equal(rowsFor(auto({ pointSize: 3.2, autoPointSize: false }), auto({ pointSize: 6.1, autoPointSize: false })).same, false);
 });
 
-test("a table's filter spelled otherwise from the default is no difference to the saved-form compare (the summary says filters)", () => {
-  const tableOf = (config) => diffViews(side(view({ open: { "cell-table-1": config } })), side(view({ open: { "cell-table-1": { title: "T" } } })));
-  assert.equal(tableOf({ title: "T", searchBuilderConfig: {} }).same, true);
+const tableDiff = (live, incoming) => diffViews(side(view({ open: { "cell-table-1": { title: "T", ...live } } })), side(view({ open: { "cell-table-1": { title: "T", ...incoming } } })));
+const crit = (value, logic = "AND") => ({ logic, criteria: [{ condition: "=", data: "leiden", origData: "leiden", type: "string", value: [value] }] });
+
+test("a table's filter that keeps its number of conditions is still a change (review M1-fim1-3 H1)", () => {
+  for (const [live, incoming] of [[crit("3"), crit("5")], [crit("3", "OR"), crit("3", "AND")]]) {
+    const d = tableDiff({ searchBuilderConfig: live }, { searchBuilderConfig: incoming });
+    assert.equal(d.same, false);
+    assert.deepEqual(d.panels[0].changes.map(c => c.label), ["Other settings: searchBuilderConfig"]);
+  }
+  assert.equal(tableDiff({ searchBuilderConfig: crit("3") }, { searchBuilderConfig: crit("3") }).same, true);
+});
+
+test("an empty table filter is the default in every spelling", () => {
+  const empty = [undefined, null, {}, { logic: "AND" }, { criteria: [] }, { logic: "OR", criteria: [] }];
+  for (const a of empty) for (const b of empty) assert.equal(tableDiff(a === undefined ? {} : { searchBuilderConfig: a }, b === undefined ? {} : { searchBuilderConfig: b }).same, true, `${JSON.stringify(a)} ${JSON.stringify(b)}`);
+});
+
+test("the settings of a data reference that the incoming panel omits are changes: log scale and its floor, layer, locked", () => {
+  const ref = (extra) => plot({ color: { type: "obsp", key: "connectivities", column: "c1", ...extra } });
+  const wanted = { ...sparse(), color: { type: "obsp", key: "connectivities", column: "c1" } };
+  for (const extra of [{ log: true }, { log: true, logFloor: 0.01 }, { locked: true }, { layer: "magic" }]) assert.equal(rowsFor(ref(extra), wanted).same, false, JSON.stringify(extra));
+  assert.equal(rowsFor(ref({}), wanted).same, true);
+});
+
+test("the settings list of a data reference is the schema's, less its source, labels and app-written keys", async () => {
+  const { DATA_REF_KEYS } = await import("../../../static/js/panels/schema/vocabulary.js");
+  const view = readSource().match(/REFERENCE_SETTINGS = Object.freeze\((\[[^\]]*\])\)/)[1];
+  const listed = JSON.parse(view.replace(/'/g, '"')).sort();
+  const settings = Object.keys(DATA_REF_KEYS).filter(k => !["type", "key", "column", "label", "labelFull", "groupWas"].includes(k) && !DATA_REF_KEYS[k].transient).sort();
+  assert.deepEqual(listed, settings);
 });

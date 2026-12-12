@@ -15,7 +15,7 @@ export function tableKeys(columnSlots) {
         searchBuilderConfig: object('The filter, as the DataTables SearchBuilder writes it: `{logic: "AND" | "OR", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.', {
             logic: string('How the criteria join: AND or OR.'),
             criteria: list('The conditions and groups.', object('One condition or group.', {}, { open: true }))
-        }, { default: () => ({ criteria: [] }), defaultNote: 'no filter', summarised: true }),
+        }, { default: () => ({ criteria: [] }), defaultNote: 'no filter' }),
         searchText: string('The search box\'s text.', { default: '' }),
         searchRegex: boolean('The search box reads its text as a regular expression.', { default: false }),
         searchSmart: boolean('The search box matches words in any order.', { default: true }),

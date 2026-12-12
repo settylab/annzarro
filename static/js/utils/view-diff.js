@@ -52,18 +52,19 @@ function loose(value) {
     return typeof value === 'number' ? String(value) : value;
 }
 
-/** The flags a data reference may carry beyond its source: an omitted one reads as off (the page opens the reference without it). */
-const REFERENCE_FLAGS = ['log', 'locked'];
+/** The settings a data reference may carry beyond its source (panels/schema/vocabulary.js DATA_REF_KEYS, held to it by a Node test): omitted, one reads as off or unset, as the page opens the reference without it. */
+const REFERENCE_SETTINGS = Object.freeze(['locked', 'log', 'logFloor', 'layer', 'stat']);
+const unset = (v) => (v === undefined || v === null || v === false || v === '' ? null : v);
 
 /**
  * Whether the open panel's `live` value says what the incoming `wanted` one says: an object is compared on the keys `wanted` writes (a live panel
- * keeps state of its own inside a setting, such as the `history` of a source), plus the flags of a data reference, which read as off when omitted; a list
+ * keeps state of its own inside a setting, such as the `history` of a source), plus the settings of a data reference, which read as unset when omitted; a list
  * element by element; anything else as `loose` text. Only for comparing a live panel with an incoming one, never for what is written.
  */
 function covers(live, wanted) {
     if (wanted && typeof wanted === 'object' && !Array.isArray(wanted)) {
         if (!live || typeof live !== 'object' || Array.isArray(live)) return !Object.keys(loose(wanted)).length;
-        if (typeof wanted.type === 'string' && REFERENCE_FLAGS.some(k => !!live[k] !== !!wanted[k])) return false;
+        if (typeof wanted.type === 'string' && REFERENCE_SETTINGS.some(k => !same(unset(live[k]), unset(wanted[k])))) return false;
         return Object.keys(wanted).every(k => covers(live[k], wanted[k]));
     }
     if (Array.isArray(wanted)) return Array.isArray(live) && live.length === wanted.length && wanted.every((w, i) => covers(live[i], w));
