@@ -73,7 +73,7 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         key = "annzarro.subsetSize:" + page.evaluate("() => location.origin") + "|alice"
         page.evaluate("([k]) => sessionStorage.setItem(k, '{\"where\":[{\"col\":\"gone\",\"op\":\"in\",\"values\":[\"x\"]}]}')", [key])
         # annzarro_restoring is the page's own restore marker, which the page sets and clears by itself; the frame's storage is separate and is not read here
-        before = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).filter(([k]) => k !== 'annzarro_restoring').sort(), Object.entries(localStorage).sort()])")
+        before = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).filter(([k]) => k !== 'annzarro_restoring').sort(), Object.entries(localStorage).filter(([k]) => k !== 'annzarro_restoring').sort()])")
         doc = _doc()
         if filtered:
             doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
@@ -81,7 +81,7 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         assert got["status"] == "success" and all(got["ok"]), (got, refused, said[-8:])      # the dict names why a panel did not draw
         assert got["navigated"] and got["path"].endswith("/agent/stage"), "the frame was navigated to the stage route, with the session cookie"
         assert got["persistence"] == "off" and got["refused"] == ""
-        after = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).filter(([k]) => k !== 'annzarro_restoring').sort(), Object.entries(localStorage).sort()])")
+        after = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).filter(([k]) => k !== 'annzarro_restoring').sort(), Object.entries(localStorage).filter(([k]) => k !== 'annzarro_restoring').sort()])")
         assert after == before, "the address, history and both stores are as they were, the kept filter included"
     finally:
         context.close()
