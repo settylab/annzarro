@@ -7,7 +7,7 @@ import { startDrawLane } from './draw-lane.js';
 import { createDrawApi } from './draw-api.js';
 import { fillDrawn } from './drawn-section.js';
 
-export function registerDrawLane() {
+export function registerDrawLane() { // export-unused-ok: the page lane's boot.js calls it at merge
     let owner = null;
     setAgentHook('stage', (env) => { owner = env.owner || null; return startDrawLane({ state: env.state, owner }); });
     // the thumbnails are fetched with the same headers as every agent call (the owner header with login off)

@@ -3,7 +3,7 @@
  * load in flight, and the check is made again before every plot. Input during a plot does not interrupt it (a draw is one task); the lane
  * then waits for the next quiet moment. The clock, the load count and the timers are passed in so the rule is tested without a browser.
  */
-export const QUIET_MS = 2000;
+export const QUIET_MS = 2000; // export-unused-ok: the idle-gate test measures against it
 const INPUTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'input'];
 
 /**
