@@ -241,6 +241,7 @@ export function diffViews(before, after) {
         panels.push({ id: p.id, type: p.type, title: p.title || p.id, status, changes });
     };
     const differing = new Set();            // ids whose settings differ (for what follows them)
+    const viaFollow = new Set();            // ids that differ only because they follow one that does
     if (b.styleOnly) {
         // a set that is only a style opens no panel: each open plot on Default of a type the table changes shows its look rows
         for (const p of was.filter(isOpen)) {
@@ -273,12 +274,12 @@ export function diffViews(before, after) {
         for (const entry of panels) {
             if (entry.status === 'new' || entry.status === 'closed') continue;
             const p = incoming.get(entry.id);
-            const target = p && followsOf(p).find(id => differing.has(id) && !(isOpen(byId.get(id) || { config: { _closed: true } }) && incoming.get(id) && isOpen(incoming.get(id))));
+            const target = p && followsOf(p).find(id => differing.has(id) && (viaFollow.has(id) || !(isOpen(byId.get(id) || { config: { _closed: true } }) && incoming.get(id) && isOpen(incoming.get(id)))));
             if (!target || entry.changes.some(c => c.key === 'follows')) continue;
             const t = incoming.get(target) || byId.get(target);
             entry.changes.push({ key: 'follows', label: `Follows ${(t && (t.title || t.id)) || target}, which changes`, old: null, new: null });
             if (entry.status === 'unchanged') { entry.status = 'changed'; counts.unchanged -= 1; counts.changed += 1; }
-            if (!differing.has(entry.id)) { differing.add(entry.id); moved2 = true; }
+            if (!differing.has(entry.id)) { differing.add(entry.id); viaFollow.add(entry.id); moved2 = true; }
         }
     }
     for (const p of was) {
