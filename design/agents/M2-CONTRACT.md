@@ -662,6 +662,7 @@ keeps an approximation from becoming a second model nobody checks:
 
 Read at `dominik/v0100-agents` `1ac520da` and the drawing lane's `82177a65`. One item. It **replaces the first two
 bullets of 3e item 5** (what the rectangle is, the browser test); the rest of item 5 stands. No route, no field.
+*(2026-12-12, seventh pass: 3g amends the docs sentence, the browser test and steps 2 and 3 below.)*
 
 **1. What a check's tile sizes are (drawing lane; 3e item 5 measured false).** The lane measured `layoutRects`
 against the real page: widths nearly agree, heights differ by 0.14 to 0.54, and one set comes out in another order
@@ -734,6 +735,84 @@ tree reading on the lane's description without reading the page's layout code; t
 **For Q3.** 3f adds no route and no field. Internal names only: the constant `CHECK_ROOM` (`draw-plan.js`), and,
 if step 2 needs it, one exported pure function in `utils/layout-tree.js` for a row's default height (the lane
 names it; `initialPanelHeight` keeps its name and behaviour).
+
+### 3g. Design queue of the seventh pass (design agent, 2026-12-12; additive)
+
+Read at the drawing lane's `6533112d` and the view-diff lane's `b1e05b40`, and **run in a browser** (job 13977920:
+the page at `b1e05b40`, whose layout code and stylesheet are the drawing lane's but for the three lines that moved
+`defaultRowHeight`; Chromium, 1440 wide, windows 900 and 1300 high, each set with its controls shown and hidden).
+Two items, both amending 3f item 1. The view-diff lane's three items are `design-0100-view-diff.md` section 12.
+No route, no field.
+
+**1. A saved row height is applied; it is a minimum, and open controls can outgrow it (drawing lane, D1).**
+The page sets the saved height on open: the row of `layout-shapes` carries `--panel-height: 500px`, and with the
+tiles' controls hidden the row and its three plot tiles are **exactly 500** high, in both windows. The 791 the lane
+measured is not the room (it is 791 in a 1300-high window too, where the room is 1190). It is the content: tile
+header 51, controls 454 in a pane 430 wide, the plot's minimum 260, the status line 24, borders 2. The stylesheet
+says so on purpose (`.tile-container > .panel-wrapper { min-height: max(360px, var(--panel-height)) }`, "the row
+grows past it"; `.plot-container { min-height: 260px }`, "the tile scrolls instead" of a plot squeezed to nothing).
+**Not a page bug; nothing to fix.** Measured heights of the controls block of a Cell Plot by pane width: 284
+(1005 and 1440 wide), 337 (601 to 718), 422 (573), 454 (400 to 431). A single full-width plot with a saved 500 is
+621 high with its controls open, a pair 674.
+
+- **The plan does not follow the controls.** Their height is wrapped DOM (fonts, the pane's width, which controls
+  a plot has): no function of the page gives it without building the tile, and a table of measured heights would
+  be the second model the view-diff design exists to end. 3f already put "a row that grows past its height
+  because its content needs more" outside the promise; D1 is that case, and the test, not the plan, was wrong to
+  measure it.
+- **What `check` promises is the tile as the layout gives it, which is the tile with its controls hidden.** With
+  controls open and enough height the tile is the same size (the controls take room from the plot); only a row
+  too short for its controls grows. The sentence of 3f becomes: "Check images are drawn at the size the layout
+  gives each plot's tile in a 1440 by 900 window. A row with no saved height is as tall as the window shows, so a
+  set of several rows is taller than the window and scrolls, as it does for the user. In the browser a tile's
+  header and open controls take part of the tile, and a row too short for its open controls grows." It replaces
+  3f's sentence in `CHECK_SIZE_NOTE` and `docs/agents.md`. `next` gains nothing: controls are open by default, so
+  a note per call would be on nearly every answer and say nothing.
+- **Browser test:** `test_check_layout_sizes.py` opens every set **with the controls of every tile hidden**
+  (`controlsVisible: false` on tiles and panes, `controlState` false; one helper in the test, applied to a copy
+  of the set) and holds 3f's three assertions unchanged, `BOUND` at most 0.10. One assertion more, on
+  `layout-shapes` as saved (controls shown): its first row's `--panel-height` is `500px` and the row is **at
+  least** 500 high. That is the page's side of this item: a saved height is applied and is a floor.
+
+**2. A plot tile has a minimum height, and the plan has it (drawing lane, D2).** With controls hidden the
+three-level set still differs: tile `c` (35 % of a vertical split in a row of 790) is 337 high, not 277, and
+`d` / `e` get the rest, 449. 337 is the least a plot tile can be: header 51, the plot's 260, status 24, borders 2.
+In a 1300-high window the row is 1000, `c` is 349 (its share) and `d` / `e` 647: the floor only acts where a share
+falls under it. With controls shown the same row is 1416 (`c` 621, `d` / `e` 791): item 1, outside the promise.
+
+- **Add the minimum to the plan.** It is the stylesheet's (the 260) plus laid-out chrome, so it cannot be called
+  from the page's code; it is treated as `CHECK_ROOM` is: **one measured constant, held by the browser test.**
+  `PLOT_TILE_MIN = 337` in `draw-plan.js`, labelled measured (this probe; the lane measures again). The 260 alone
+  is not exported from anywhere and is not copied apart from it.
+- **The rule (amends 3f step 2 and 3).** `floor(node)`: a plot tile `PLOT_TILE_MIN`; any other tile or a chooser
+  0; a `horizontal` split the largest of its children; a `vertical` split the sum of its children. A row is
+  `max(360, height or the room's default, floor(row))` tall. Inside a `vertical` split of height `H`: each pane
+  gets its share of `H`; a pane under its floor takes the floor, and the others divide what is left by their
+  shares (repeat until none is under; when the floors exceed `H` the split is their sum, which the row's own rule
+  has already made room for). `horizontal` splits divide the width as before: no minimum width is modelled.
+  Handles (4 px) are not modelled; the bound covers them (449 against a planned 453).
+- **Outside the promise, in the docs sentence's terms and held to order only in the test:** a row whose vertical
+  split holds a tile that is not a plot (a table's minimum is its own: a table tile with hidden controls measured
+  500, so the rows of `layout-shapes`' stack saved at 240 and 400 are 500, not 360). `check` draws plots; their
+  tiles in such a row are held to order, like table tiles. If the lane finds that a plot kind `check` draws has
+  another minimum (Cell-Gene, Cell Count were not measured here), `PLOT_TILE_MIN` becomes a small table by type
+  and the lane says so in its report; that is not a design change.
+- **Browser test, added to item 1's:** (4) in the three-level set with controls hidden, tile `c` is
+  `PLOT_TILE_MIN` high within 2 px (the constant's own check, as assertion 1 is `CHECK_ROOM`'s). The three-level
+  set and `layout-shapes` are then inside assertion 3: expected about 0.01 and 0.00 from this probe's numbers.
+- **Node tests:** a vertical split with one share under the floor (that pane at the floor, the rest by share);
+  all shares under it (the row grows to the sum); none under it (3f's answer unchanged); a vertical split inside a
+  horizontal one (the row takes the larger floor); a non-plot tile has no floor.
+- **Mutants:** the floor removed (assertion 3 fails on the three-level set, 0.18); the floor applied to
+  `horizontal` splits as a sum; the taken height not given back to the other panes (`d` / `e` 514, fails); the
+  helper that hides the controls removed from the test (`layout-shapes` fails at 0.37: the test would be
+  measuring item 1 again).
+- **Lane:** drawing, both items. Nothing changes for the page, the server or the bridge.
+
+**For Q3.** 3g adds no route and no field. Internal names only: the constant `PLOT_TILE_MIN` (`draw-plan.js`),
+and from `design-0100-view-diff.md` section 12 the functions `completeAxis` (`dataset-fill.js`) and
+`settleSource` (`gene-set-utilities/state.js`, and the plots' rule beside `fillFromDataset`) and the card input
+`before.sourceOrder`. The docs sentence of `check` changes as item 1 gives it.
 
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
