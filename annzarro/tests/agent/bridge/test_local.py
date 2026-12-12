@@ -7,19 +7,7 @@ import pytest
 
 from annzarro.agent.bridge import connect, local, tokens
 from annzarro.cli import main
-from annzarro.tests.agent.bridge.stub import INSTANCE, OTHER_INSTANCE, SECRET, StubAnnZarro
-
-
-def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o600, dir_mode=0o700, url=None):
-    run = state / "run"
-    run.mkdir(parents=True, exist_ok=True)
-    os.chmod(run, dir_mode)
-    path = run / f"agent-{instance}.json"
-    path.write_text(json.dumps({"instance": instance, "url": url or f"http://127.0.0.1:{stub.port}", "port": stub.port,
-                                "pid": os.getpid() if pid is None else pid, "started": "2030-01-01T00:00:00Z",
-                                "secret": secret.hex()}))
-    os.chmod(path, mode)
-    return path
+from annzarro.tests.agent.bridge.stub import INSTANCE, OTHER_INSTANCE, SECRET, StubAnnZarro, write_run
 
 
 @pytest.fixture
@@ -208,3 +196,99 @@ def test_cli_without_a_run_file_fails_with_the_message_and_sends_nothing(stub, t
     assert main(["agent", "unlock", "--state-dir", str(empty)]) == 1
     assert "started by another user, or its run file cannot be read" in capsys.readouterr().err
     assert stub.requests == []
+
+
+# ------------------------------------------------------------------------------ --instance by prefix (3c item 5, D4)
+
+SECOND = "b2" + "0" * 30
+
+
+def two_servers(state):
+    a = StubAnnZarro()
+    b = StubAnnZarro(instance=SECOND)
+    write_run(state, a)
+    write_run(state, b, instance=SECOND)
+    return a, b
+
+
+def test_the_full_id_and_an_eight_character_prefix_pick_the_second_of_two_live_servers(state):
+    a, b = two_servers(state)
+    try:
+        assert connect.unlock(str(state), instance=SECOND)["key"]
+        assert connect.unlock(str(state), instance=SECOND[:8])["key"]
+        assert a.requests == []
+        assert connect.connect_local(str(state), "Claude", instance=SECOND[:8], home=str(state))["instance"] == SECOND
+        assert all(p.startswith("/api/v1/agent/local/") for p in a.paths()) and a.requests == []
+    finally:
+        a.stop()
+        b.stop()
+
+
+@pytest.mark.parametrize("given", ["3f9c21ab6d0e4c57a1b2c3d4e5f60718"[:2] + "9" * 6, "cc" * 4, "b2" + "1" * 6])
+def test_an_id_of_neither_server_stops_with_the_sentence_and_sends_nothing(state, given):
+    a, b = two_servers(state)
+    try:
+        for fn in (lambda: connect.unlock(str(state), instance=given),
+                   lambda: connect.connect_local(str(state), "x", instance=given, home=str(state))):
+            with pytest.raises(local.LocalError) as e:
+                fn()
+            assert str(e.value) == f"No AnnZarro of yours with the instance {given} is running here."
+        assert a.requests == [] and b.requests == []
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_a_prefix_of_both_servers_is_ambiguous_and_sends_nothing(state):
+    a = StubAnnZarro()
+    b = StubAnnZarro(instance=INSTANCE[:10] + "f" * 22)
+    write_run(state, a)
+    write_run(state, b, instance=INSTANCE[:10] + "f" * 22)
+    try:
+        with pytest.raises(local.LocalError, match="No AnnZarro of yours with the instance 3f9c21ab is running here"):
+            connect.unlock(str(state), instance=INSTANCE[:8])
+        assert a.requests == [] and b.requests == []
+    finally:
+        a.stop()
+        b.stop()
+
+
+@pytest.mark.parametrize("bad", ["3f9c21", "xyz12345", "3f" * 17])
+def test_an_instance_of_the_wrong_shape_is_refused_before_anything_is_sent(stub, state, bad):
+    write_run(state, stub)
+    with pytest.raises(ValueError):
+        connect.unlock(str(state), instance=bad)
+    assert stub.requests == []
+
+
+def test_cli_unlock_and_connect_local_take_the_prefix(stub, state, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("ANNZARRO_AGENT_HOME", str(tmp_path / "home"))
+    write_run(state, stub)
+    assert main(["agent", "unlock", "--state-dir", str(state), "--instance", INSTANCE[:8]]) == 0
+    assert main(["agent", "connect", "--local", "--state-dir", str(state), "--instance", INSTANCE[:8]]) == 0
+    assert main(["agent", "connect", "--local", "--state-dir", str(state), "--instance", "cc" * 4]) == 1
+    assert "No AnnZarro of yours with the instance cccccccc is running here." in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------------- every new connection proves itself again
+
+def test_a_connection_the_server_closed_is_proved_again_before_the_client_proof_goes_out(stub, state):
+    write_run(state, stub)
+    session = local.LocalSession(local.read_run_file(str(state)))
+    session.verify_server()
+    session.conn.close()  # as a server that closes after each answer does
+    assert session.unlock_key()["key"]
+    assert stub.paths() == ["/api/v1/agent/local/hello", "/api/v1/agent/local/hello", "/api/v1/agent/local/unlock"]
+    session.close()
+
+
+def test_a_squatter_on_the_port_after_a_close_gets_no_client_proof(stub, state):
+    write_run(state, stub)
+    session = local.LocalSession(local.read_run_file(str(state)))
+    session.verify_server()
+    session.conn.close()
+    stub.secret = None  # the program now answering holds no secret
+    with pytest.raises(local.LocalError, match="not the AnnZarro that wrote the file"):
+        session.unlock_key()
+    assert "/api/v1/agent/local/unlock" not in stub.paths()
+    session.close()

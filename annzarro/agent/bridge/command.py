@@ -11,7 +11,6 @@ There is no option that turns certificate checking off, and there never will be.
 from __future__ import annotations
 
 import argparse
-import getpass
 import os
 import sys
 
@@ -21,11 +20,16 @@ EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for ht
               "honoured. A SOCKS proxy (socks5h://host:port) needs the extra annzarro[socks].")
 
 
+DEFAULT_NAME = "AnnZarro bridge"  # no account name: it is sent to the server and shown in its grant list (D5)
+SHORT_ID = "A short instance id is a weak check; use the full 32 characters from the Connect text."
+
+
 def _default_name() -> str:
-    try:
-        return f"agent of {getpass.getuser()}"[:60]
-    except Exception:  # no user database entry (a container): a plain name
-        return "agent"
+    return DEFAULT_NAME
+
+
+def _short_id_note(instance) -> str:
+    return " " + SHORT_ID if instance and len(instance.strip()) < 32 else ""
 
 
 def _state_dir(args) -> str:
@@ -37,12 +41,21 @@ def _state_dir(args) -> str:
     return str(manager.config["server"]["state_dir"])
 
 
+def _state_dir_or_none(args):
+    """The state directory where it can be found; None where it cannot (an agent on another computer has no run file)."""
+    try:
+        return _state_dir(args)
+    except Exception:  # no configuration to read, an unreadable file: the run file simply is not there for this agent
+        return None
+
+
 def _tls_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--proxy", help="Proxy to reach the server through, e.g. socks5h://127.0.0.1:1080. " + EXTRA_HELP)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--ca", metavar="FILE", help="Certificate authority file that signed the server's certificate")
-    group.add_argument("--cert-sha256", metavar="HEX", help="SHA-256 fingerprint of the server's certificate (a pin; "
-                       "the certificate must also verify)")
+    group.add_argument("--cert-sha256", metavar="HEX", help="SHA-256 fingerprint of the server's certificate, from the "
+                       "Connect text. It alone decides: the certificate's chain and host name are not checked, and the "
+                       "fingerprint is compared before anything is sent")
 
 
 def _where_args(parser: argparse.ArgumentParser) -> None:
@@ -57,13 +70,13 @@ def add_parsers(subparsers) -> None:
 
     chk = sub.add_parser("check", help="Say which hop to an AnnZarro fails (sends no code and no secret)")
     chk.add_argument("url")
-    chk.add_argument("--instance", required=True, help="The instance id (at least its first 8 characters) from the Connect text")
+    chk.add_argument("--instance", required=True, help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
     _tls_args(chk)
     chk.set_defaults(func=cmd_check)
 
     con = sub.add_parser("connect", help="Pair with an AnnZarro and save the token (mode 0600)")
     con.add_argument("url", nargs="?")
-    con.add_argument("--instance", help="The instance id (at least its first 8 characters) from the Connect text")
+    con.add_argument("--instance", help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
     con.add_argument("--code", help="The one-time pairing code (XXXX-XXXX)")
     con.add_argument("--local", action="store_true",
                      help="Connect to an AnnZarro you started on this computer, without a code (the owner still presses Allow)")
@@ -73,7 +86,7 @@ def add_parsers(subparsers) -> None:
     con.set_defaults(func=cmd_connect)
 
     unl = sub.add_parser("unlock", help="Print a one-time key that unlocks the Agents panel in a page of the AnnZarro you started")
-    unl.add_argument("--instance", help="Which running AnnZarro, if you started more than one")
+    unl.add_argument("--instance", help="Which running AnnZarro: its instance id or the first 8 or more characters")
     _where_args(unl)
     unl.set_defaults(func=cmd_unlock)
 
@@ -81,6 +94,7 @@ def add_parsers(subparsers) -> None:
     mcp.add_argument("--connect", required=True, metavar="URL", help="The address saved by `annzarro agent connect`")
     mcp.add_argument("--instance", help="Which saved connection, if more than one has this address")
     mcp.add_argument("--proxy", help="Proxy to reach the server through. " + EXTRA_HELP)
+    _where_args(mcp)
     mcp.set_defaults(func=cmd_mcp)
 
 
@@ -95,7 +109,7 @@ def cmd_check(args) -> int:
     except ValueError as e:
         return _fail(str(e), 2)
     if res.ok:
-        print(res.message)
+        print(res.message + _short_id_note(args.instance))
         return 0
     return _fail(f"[{res.step}] {res.message}")
 
@@ -111,11 +125,11 @@ def cmd_connect(args) -> int:
             if not (args.url and args.instance and args.code):
                 return _fail("connect needs URL, --instance and --code (or --local).", 2)
             out = connect.connect_with_code(args.url, args.instance, args.code, name, proxy=args.proxy,
-                                            ca_file=args.ca, pin=args.cert_sha256)
+                                            ca_file=args.ca, pin=args.cert_sha256, state_dir=_state_dir_or_none(args))
     except (ValueError, connect.ConnectError, local.LocalError, tokens.TokenFileError, transport.StepError) as e:
         return _fail(getattr(e, "message", None) or str(e))
     print(f"Connected as '{name}' to instance {out['instance'][:8]}. The connection is {out['status']}: the user must "
-          f"press Allow in AnnZarro. Token saved in {out['path']}.")
+          f"press Allow in AnnZarro. Token saved in {out['path']}.{_short_id_note(args.instance)}")
     return 0
 
 
@@ -130,6 +144,6 @@ def cmd_unlock(args) -> int:
 
 def cmd_mcp(args) -> int:
     try:
-        return mcp_stdio.run(args.connect, instance=args.instance, proxy=args.proxy)
+        return mcp_stdio.run(args.connect, instance=args.instance, proxy=args.proxy, state_dir=_state_dir_or_none(args))
     except tokens.TokenFileError as e:
         return _fail(str(e))

@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from annzarro.agent.bridge import transport
+from annzarro.agent.bridge.reach import normalise_instance
 from annzarro.agent.bridge.transport import Connection, StepError
 
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
@@ -65,29 +66,30 @@ def _pid_alive(pid) -> bool:
 def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     """The run file of the server this user started in ``state_dir``.
 
-    Refuses a file or directory not owned by this user, or open to group or others. Without ``instance`` there must
-    be exactly one file whose process is alive.
+    Refuses a file or directory not owned by this user, or open to group or others. Only a file whose process is
+    alive counts (a crash leaves one behind, and a stale port is never dialled). ``instance`` is the id or its first
+    8 to 32 hexadecimal characters (DECISIONS-review D4, M2-CONTRACT 3c item 5): a prefix that fits no live run file,
+    or more than one, stops with one sentence and nothing is sent. Without ``instance`` there must be exactly one.
     """
+    prefix = normalise_instance(instance) if instance else None
     run = Path(state_dir).expanduser() / "run"
     try:
         _private(run, True)
-        names = sorted(p for p in run.glob("agent-*.json"))
-        if instance:
-            names = [p for p in names if p.name == f"agent-{instance}.json"]
         found = []
-        for p in names:
+        for p in sorted(run.glob("agent-*.json")):
             _private(p, False)
             data = json.loads(p.read_text(encoding="utf-8"))
             ok = (isinstance(data, dict) and _INSTANCE.match(str(data.get("instance", "")))
                   and p.name == f"agent-{data['instance']}.json" and _HEX64.match(str(data.get("secret", "")))
                   and isinstance(data.get("port"), int))
-            if not ok:
+            if not ok or not _pid_alive(data.get("pid")):
                 continue
-            if instance is None and not _pid_alive(data.get("pid")):
-                continue  # a file left by a crash is dead
-            found.append((p, data))
+            if prefix is None or data["instance"].startswith(prefix):
+                found.append((p, data))
     except (OSError, ValueError):
         raise LocalError(NOT_READABLE) from None
+    if prefix is not None and len(found) != 1:
+        raise LocalError(f"No AnnZarro of yours with the instance {prefix} is running here.")
     if not found:
         raise LocalError(NOT_READABLE)
     if len(found) > 1:
@@ -104,6 +106,16 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     return RunFile(p, data["instance"], url.rstrip("/"), bytes.fromhex(data["secret"]))
 
 
+def find_run_file(state_dir: Optional[str], instance: str) -> Optional[RunFile]:
+    """The live run file of this user's server whose id starts with ``instance``, or None (nothing readable, no match)."""
+    if not state_dir:
+        return None
+    try:
+        return read_run_file(state_dir, instance)
+    except (LocalError, ValueError):
+        return None
+
+
 class LocalSession:
     """One verified conversation with the local server."""
 
@@ -111,6 +123,7 @@ class LocalSession:
         self.run = run
         self.conn = Connection(run.url, proxy=None, ca_file=ca_file, pin=pin, env={})  # never through a proxy
         self.server_nonce: Optional[str] = None
+        self._verified_once = False
 
     def close(self) -> None:
         self.conn.close()
@@ -125,9 +138,16 @@ class LocalSession:
         return self.conn.request("POST", path, json.dumps(body).encode("utf-8"))
 
     def verify_server(self) -> None:
-        """Steps 1 and 2. Raises LocalError unless the server proved it holds the secret."""
+        """Steps 1 and 2, on a connection opened here. Raises LocalError unless the server proved it holds the secret.
+
+        Every new connection repeats the proof (amendment 5): a connection that ended is never reused or reopened
+        by itself.
+        """
         cn = secrets.token_hex(16)
+        self.conn.close()
+        self.server_nonce = None
         try:
+            self.conn.open()
             ans = self._post("/api/v1/agent/local/hello", {"nonce": cn})
         except StepError as e:
             raise LocalError(f"Nothing answers for the AnnZarro that wrote the run file: {e.message}") from None
@@ -141,8 +161,13 @@ class LocalSession:
             self.conn.close()
             raise LocalError(NOT_THE_SERVER)
         self.server_nonce = sn
+        self._verified_once = True
 
     def _client_request(self, path: str, purpose: str, extra: Optional[dict] = None) -> dict:
+        if not self.conn.is_open:  # the server closed the connection after its proof: a new one proves itself again
+            if not self._verified_once:
+                raise LocalError(NOT_THE_SERVER)
+            self.verify_server()
         if self.server_nonce is None:
             raise LocalError(NOT_THE_SERVER)  # never send a client proof to an unverified server
         sn, self.server_nonce = self.server_nonce, None  # single use
@@ -154,8 +179,8 @@ class LocalSession:
             raise LocalError(e.message) from None
         data = ans.json()
         if ans.status != 200 or not isinstance(data, dict):
-            err = data.get("error") if isinstance(data, dict) else None
-            raise LocalError(f"The server refused the request ({ans.status}{': ' + str(err) if err else ''}).")
+            err = transport.error_word(data.get("error")) if isinstance(data, dict) else None
+            raise LocalError(f"The server refused the request ({ans.status}{': ' + err if err else ''}).")
         return data
 
     def unlock_key(self) -> dict:

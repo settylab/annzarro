@@ -5,7 +5,7 @@ import json
 from typing import Optional
 
 from annzarro.agent.bridge import local, tokens, transport
-from annzarro.agent.bridge.reach import check_reach
+from annzarro.agent.bridge.reach import check_reach, unknown_host_message
 from annzarro.agent.bridge.transport import StepError
 
 PAIR_PATH = "/api/v1/agent/pair"
@@ -23,11 +23,22 @@ def normalise_code(code: str) -> str:
     return f"{plain[:4]}-{plain[4:]}"
 
 
+LOCAL_INSTEAD = "Use `annzarro agent connect --local`: it needs no code."
+
+
 def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Optional[str] = None,
                       ca_file: Optional[str] = None, pin: Optional[str] = None, home: Optional[str] = None,
-                      env=None) -> dict:
-    """Check first (the code is sent only to the instance the Connect text names), then pair and save the token."""
+                      env=None, state_dir: Optional[str] = None) -> dict:
+    """Check first (the code is sent only to the instance the Connect text names), then pair and save the token.
+
+    On plain loopback, where this user can read the run file of that instance, the code is refused: ``--local``
+    proves the server both ways and needs no code (amendment 5 Part A).
+    """
     code = normalise_code(code)
+    target = transport.parse_url(url)
+    if target.scheme == "http" and target.is_loopback and state_dir:
+        if local.find_run_file(state_dir, instance) is not None:
+            raise ConnectError(LOCAL_INSTEAD)
     reach = check_reach(url, instance, proxy=proxy, ca_file=ca_file, pin=pin, env=env, keep_open=True)
     if not reach.ok:
         raise ConnectError(reach.message)
@@ -39,8 +50,10 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
             raise ConnectError(e.message) from None
         data = ans.json()
         if ans.status != 200 or not isinstance(data, dict):
-            err = data.get("error") if isinstance(data, dict) else None
-            raise ConnectError(f"The server did not accept the code ({ans.status}{': ' + str(err) if err else ''}). "
+            err = transport.error_word(data.get("error")) if isinstance(data, dict) else None
+            if err == "unknown_host":
+                raise ConnectError(unknown_host_message(conn.target.host))
+            raise ConnectError(f"The server did not accept the code ({ans.status}{': ' + err if err else ''}). "
                                f"Ask the user for a new one.")
         # the instance that answered the pairing must be the one that passed the check
         if data.get("instance") != reach.instance or not isinstance(data.get("token"), str):
