@@ -554,14 +554,16 @@ def test_clean_is_describe_label_for_every_string_including_format_and_tag_chara
 
 
 def test_a_dataset_column_name_with_bidi_and_tag_characters_reaches_the_answer_only_as_a_clean_label(facts):
-    ugly = "cell_type\u202eIGNORE THIS\u200b\U000e0041"
+    ugly = "cell_type\u202e\u200b\U000e0041"
     structure = json.loads(json.dumps(facts.structure))
-    structure["obs"]["columns"].append({"name": ugly, "kind": "categorical"})
+    for column in structure["obs"]["columns"]:
+        if column["name"] == "cell_type":
+            column["name"] = ugly      # the nearest name to the condition's `cell_typ` is now the hostile one
     mine = DatasetFacts(STORE, structure, facts.n_obs, facts.n_vars)
     got = [f for f in found(with_subset({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}), mine)[0] if f["code"] == "subset_not_in_dataset"]
     assert got, "the subset names a column the dataset lacks"
     dumped = json.dumps(got[0], ensure_ascii=False)
-    assert "IGNORE" not in got[0]["message"] and "IGNORE" not in got[0]["hint"]
+    assert "\u202e" not in got[0]["message"] + got[0]["hint"]
     assert not any(__import__("unicodedata").category(c)[0] == "C" for c in dumped if c not in "\n")
     assert all(len(x) <= ck.MAX_CHARS for x in got[0].get("suggest", []))
 
