@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.3 (2026-12-12)
+
 ### Fixed
 - **Switching datasets with several plots open no longer refuses the last plot with "too many WebGL canvases".** Plots being redrawn were counted twice against the browser's limit of 16.
 
