@@ -239,6 +239,7 @@ def test_locked_page_shows_only_a_lock_and_unlocks_with_a_pasted_key(on_server, 
     assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") == OWNER_TOKEN
     page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'idle'")
     assert mock.count("GET", "state")[-1]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
+    assert page.evaluate("document.cookie") == "" and ctx.cookies() == [], "the owner token is never a cookie"
     ctx.close()
 
 
@@ -266,6 +267,7 @@ def test_the_key_in_the_address_is_spent_once_and_removed_from_the_address(on_se
     assert len(mock.count("POST", "owner")) == 1
     assert mock.count("POST", "owner")[0]["body"] == {"key": OWNER_KEY}
     assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") == OWNER_TOKEN
+    assert page.evaluate("document.cookie") == "" and ctx.cookies() == []
     ctx.close()
 
 
