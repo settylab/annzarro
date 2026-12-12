@@ -69,7 +69,7 @@ site's defaults, and on nothing the open panel holds. That is one function:
 
     openedForm(type, config, env) -> the settings the panel has once it is built from `config`
 
-`env` is `{ siteDefaults, sessionStyle(type), fill(type, config) | null }`. **The panels build themselves with this
+`env` is `{ siteDefaults, sessionStyle(type), fill(type, config) | null }` (how each side's `env` is made: section 11). **The panels build themselves with this
 function**: the constructor's steps that are pure today (`settingsOf(descriptor)`, `Object.assign`,
 `restoreColorRange`, `legacyFont`, `shownHoverInfo`, the Default look, `initAutoPointStyle`, the empty table filter)
 move into it per type, and the constructor calls it. The card calls the same function. There is then no second
@@ -93,8 +93,8 @@ exist (`default`, `transient`, kind `dataRef` / `panelRef`), else by a short tab
 | K1 | setting with a fixed default | `hideNaN`, `flipX`, `colorReversed` | the written value, else the default | by value |
 | K2 | setting whose default the site or the session gives | `colorScale`, `pointSize`'s default | `defaultOf(spec)` in this page | by value |
 | K3 | value that follows a switch | `pointSize` under `autoPointSize`, `pointOpacity` | the switch as `initAutoPointStyle` sets it (**off when the value is written and the switch is not**); the value only while the switch is off | the switch; the value while off |
-| K4 | filled from the dataset when omitted | `x`, `y`, `z`, `equalAspect` when both axes were filled | written: as written. Omitted: `fill`'s answer, or the mark *decided at the open* when `fill` is null | by value; the mark differs from any live value and reads "chosen when it opens" |
-| K5 | data reference | `x`, `color`, `hoverInfo[]` | `type`, `key`, `column` and the declared settings of a reference (`locked`, `log`, `logFloor`, `layer`, `stat`, hidden levels), omitted ones unset; `history`, `label`, `labelFull`, `groupWas` dropped | field by field, numbers as text |
+| K4 | filled from the dataset when omitted | `x`, `y`, `z`, `color`, `equalAspect` when both axes were filled (section 11.1) | written: as written. Omitted: `fill`'s answer, or the mark *decided at the open* when `fill` is null | by value; the mark differs from any live value and reads "chosen when it opens" |
+| K5 | data reference | `x`, `color`, `hoverInfo[]` | `type`, `key`, `column` and the declared settings of a reference (`locked`, `log`, `logFloor`, `layer`, `stat`, hidden levels), omitted ones unset; `history`, `label`, `labelFull`, `groupWas`, `auto` dropped | field by field, numbers as text |
 | K6 | several spellings of one meaning | an empty `searchBuilderConfig`; colour bounds with `colorRangeUnits`; a hover entry no picker lists | one spelling, made by the function the panel itself uses | by value |
 | K7 | look under the Default style | every look key while `styleDefault` is true | the session's default look; written look keys are not read | by value after that |
 | K8 | reference to a panel | `tableFilter`, a section's `source` | the id | the id, **and** section 5's rule |
@@ -176,7 +176,7 @@ any single K1 to K9 key is never `same`.
 **Round trips (browser; these are the ones that failed in the reviews, kept and extended).**
 1. For each of the five story sets and one set per panel type: open it, capture, diff the capture against the set
    and against the capture: every panel Unchanged, no view row, in both.
-2. The prediction test: for 12 chosen pairs (the section 1 probes among them) the card is read, the view is opened,
+2. The prediction test: for 12 chosen pairs (the nine section 1 probes and the three of section 11.4) the card is read, the view is opened,
    and the test compares `captureView()` before and after panel by panel through `sameOpened`. A panel the card
    called Unchanged must be equal; a panel it called Changed must differ, except rows that say "chosen when it
    opens". This is the test that would have caught all four reviews' findings, since it asks the page.
@@ -204,3 +204,132 @@ report with the matrix row that replaces it.
   (`restoreClosedPanels`) was read from its caller only.
 - Python's `check` has its own account of what a set opens as; holding it to `openedForm` through shared vectors,
   as the subset code is held, is the natural next step and is not part of this change.
+
+## 11. Answers to the build (fifth pass, 2026-12-12)
+
+Asked by the lane building this note (`nexus/v0100-view-diff`). Read at `dominik/v0100-agents` `00dfa763`. Where
+this section and an earlier one differ, this one holds.
+
+### 11.1 K4 `fill`: who fetches, and when the card is drawn again
+
+**The page fetches; the card never does; the card is drawn at once and once more.** The same way the card already
+gets the kept filter's dormant parts (`changesFor`, `before.dormant` as a function).
+
+- `changesOnScreen` (`app/kept-filter.js`) passes `before.structure`: a function that returns
+  `DataManager.getDatasetStructure(open)`, **only when the incoming dataset is the open one**; otherwise it is
+  absent. The open dataset's structure is in the data manager's cache (every open panel was built from it), so
+  this asks the server nothing in practice. `view-diff.js` and `opened-form.js` stay without imports of the data
+  manager.
+- `changesFor` draws at once with `fill: null`: K4 rows read "chosen when it opens". When the structure arrives and
+  the block is still in the document, it draws again with `fill` made from it, replacing the block (one
+  `replaceWith`, as for `dormant`; both answers are awaited together so that the card is replaced once, not twice).
+  A structure that does not arrive (rejected, or the card closed first) leaves the first drawing, which is true.
+  Not "redraw if cached": there is no synchronous read of the cache and none is added.
+- The card's buttons do not wait for the second drawing. Nothing the user can press depends on it.
+- **`fill` is the page's own code, not a copy.** `trySetDefaultAxes` and `trySetDefaultColor` of
+  `panel-ui-make.js` become one pure exported function beside `chooseDefaultAxes` in `panel-ui-update.js`:
+
+      fillFromDataset(plotType, settings, datasetStructure) -> the keys it sets, as an object (never mutates)
+
+  with today's rules unchanged: `x` filled when absent or without `type`, `y` the same; `equalAspect: true` only
+  for a cell plot when both were filled, `equalAspect` is undefined and both come from one `obsm` key; `z` when the
+  dataset gives a third column and `z` is undefined (a written `null` stays); `color` when absent or of type
+  `none`, to `highly_variable` (gene plot) or `leiden`, `louvain`, the first column containing `cluster` (cell
+  plot), with `auto: true`; an `auto` colour whose column the dataset lacks is dropped first and chosen again.
+  `panel-ui-make.js` assigns the result to its settings; `env.fill(type, config)` is
+  `fillFromDataset(kindOf(type), config, structure)`. Only `cell-plot` and `gene-plot` have a fill; for the other
+  seven types `fill` answers `{}`.
+- **`color` is K4** (the fourth pass missed it): a plot that omits `color` gets one from the dataset. Without this
+  the card says `Color by: leiden → none` of a plot that keeps its colour. `auto` is a mark of who chose the colour,
+  not of what is drawn: it is dropped from the compared reference (K5).
+- With `fill: null`, an omitted `color` reads "chosen when it opens" like an axis. A dataset where `fill` chooses
+  nothing for a key (`chooseDefaultAxes` null; no clustering column) leaves that key unset in the opened form: a
+  real value, compared as such.
+
+Tests (lane filter-intent / view-diff). Node: `fillFromDataset` on structures with an embedding of two and of three
+columns, with none (annotation columns), with nothing usable, plus colour (present, `none`, `auto` with the column missing), and that it does not mutate; the
+matrix's K4 rows with and without `fill`. Browser: probe 3 extended with `color` omitted: the card's first drawing
+has "chosen when it opens", its second has the plot Unchanged, and opening changes nothing; with the structure
+request made to fail (route intercepted), the first drawing stays and no error is shown. Mutants: the second
+drawing removed (the browser case stays at "chosen when it opens"); `panel-ui-make.js` keeping its own copy of the
+rule (a Node test reads its imports and fails when `trySetDefaultAxes` or `trySetDefaultColor` is defined there).
+
+### 11.2 K7 `env.sessionStyle(type)`: the incoming look
+
+The lane's reading is right in form (a pure function over a table of styles) and **wrong in one case**: the table
+of the incoming side is not "the view's `sessionStyles`, else the page's". It is what `_adoptViewStyle` will set,
+which `viewStyleChange(view)` already says:
+
+| Incoming view | The session default after the open | Incoming table |
+|---|---|---|
+| carries `sessionStyles` (non-empty after `cleanSessionStyles`) | replaced by them | those |
+| carries none, has a plot with `styleDefault: true` | **cleared** | `{}` (the built-in look) |
+| carries none, no plot on Default | left alone | the page's |
+
+So: `incomingTable = (viewStyleChange(view) || { styles: liveTable }).styles`, `liveTable =
+storableSessionStyles() || {}`, read once when the card is made and passed in (`before.sessionStyles`;
+`view-diff.js` does not import the module's state). The second row is the one the reading misses: a link from a
+sender without a default look resets the receiver's, and every plot on Default here changes.
+
+`session-style.js` gains the pure forms, and its stateful functions become their callers with `_styles`:
+
+    effectiveStyleOf(table, type, base)     // cell-plot, gene-plot: STYLE_KEYS over builtinStyle()
+    followLookOf(table, config, type)       // cell-gene, cell-count (LOOK_TYPES): adoptLook by path
+
+Two families, two functions: `effectiveStyle` alone is wrong for the LOOK_TYPES, whose look is kept by path
+(`look.fontSize`) and applied by `followLook`. `openedForm` for a panel with `styleDefault: true` uses the one of
+its type; `env.sessionStyle(type)` is `table[type] || null`. The `base` of `effectiveStyleOf` is the built-in
+look, `builtinStyle()` of `plot-aesthetics-menu.js`. That module reads `window.Config` and builds the menu, so
+`opened-form.js` does not import it: the page passes the built-in look in `env.siteDefaults.style` (one call of
+`builtinStyle()` when the card is made) and the Node tests pass a fixture.
+
+The view row "Default plot look" appears when `viewStyleChange(view)` is not null and its cleaned styles differ
+from `liveTable` (JSON of the cleaned tables). A panel of the live side on Default is read under `liveTable`, of
+the incoming side under `incomingTable`, so its rows name the look keys that differ.
+
+A set that is **only a style** (`isStyleOnly`, loaded by `main.js` without touching the panels): the card has the
+view row and, for each open plot on Default of a type the table changes, Changed with its look rows; no panel is
+Closed by this. `changesOnScreen` passes `styleOnly: true` and section 3's table is not applied. (Read from
+`main.js:1638`; not run.)
+
+Tests. Node: the three rows of the table above, each for one STYLE_KEYS type and one LOOK_TYPES type; the stateful
+functions give the same answers as before (their existing tests unchanged). Browser: pair 12 of section 11.4.
+Mutants: `incomingTable` taken as `view.sessionStyles || liveTable` (row 2 fails); `effectiveStyleOf` used for
+`cell-gene` (the LOOK_TYPES case fails).
+
+### 11.3 Section 4's `{label, keys}`: the summarizers' return shape
+
+The lane's reading holds: **`keys` is an optional field of a row**, nothing else in the shape changes.
+
+    inputs / settings rows: { label, value, missing?, keys?: string[] }
+
+- `keys` are top-level names of the type's configuration (`['x']`, `['colorMin', 'colorMax', 'colorRangeUnits']`,
+  `['autoPointSize', 'pointSize']`). `normalize` keeps the field. `size` rows and `short` carry none: they are not
+  compared.
+- A row without `keys` accounts for nothing: a differing key under it is also named in "Other settings". That errs
+  to naming twice, never to silence, so a summarizer written later without `keys` cannot make a false Unchanged.
+- The six summarizer functions behind the nine types give `keys` on every `inputs` and `settings` row they make.
+- A key is taken off "Other settings" only by a row that **differs**. A row whose text is equal while one of its
+  keys differs (a count) leaves that key to "Other settings": M1-fim1-3 H1.
+- The panel's own card and the lists that show summaries ignore `keys`: no text on screen changes.
+
+Tests (Node): over the matrix's configurations, every `inputs` and `settings` row of the nine types has a
+non-empty `keys` and each is a declared key of the type; every K1 to K9 key with a summary row is in some row's
+`keys` (else the card would name it twice: the test lists the offenders); the rendered text of
+`panel-summary.test.mjs` is unchanged. Mutant: a row's `keys` emptied: the matrix shows the key under "Other
+settings" as well, and the "named once" assertion fails.
+
+### 11.4 Round trip 2: the twelve pairs
+
+The nine probes of section 1 (probe 3 with `color` omitted too, 11.1), and:
+
+| | Pair | The card | After the open |
+|---|---|---|---|
+| 10 | a plot with `hideNaN` on; incoming omits the key | Changed, the row names it | the panel differs (M1-fim1-2 H1, through the page) |
+| 11 | the same panels in another arrangement **and** with other tile shares | "Layout: arrangement changed", every panel Unchanged, no row for the shares | every panel equal (M1-r2 L7, M1-fim1 H1) |
+| 12 | two cell plots, one on Default and one with its own look; incoming carries no `sessionStyles`, the page has a default look set | view row "Default plot look"; the Default plot Changed with its look rows; the other Unchanged | the first differs, the second is equal (11.2, row 2 of its table) |
+
+In the browser the incoming view is for the open dataset, so `fill` arrives and no row says "chosen when it opens"
+on the second drawing: round trip 2 reads the card **after** the second drawing, and its exception for such rows
+applies only to the Node cases with `fill: null`.
+

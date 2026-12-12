@@ -42,6 +42,9 @@ field `reach.host_known`, the render field `always_offered`, the page marks `<me
 M2-CONTRACT 3d (fourth design pass) adds no route and no field: a wait that gets no room answers at once through
 the existing `next` field. `design-0100-view-diff.md` adds fixed words to the "What will change" card: "chosen when
 it opens", "Zoom: reset", "Zoom: changed", "Follows <title>, which changes" and the view row "Default plot look".
+The fifth design pass (view-diff section 11) adds no word to the card and no route: internal names only, the
+functions `fillFromDataset` (`panel-ui-update.js`), `effectiveStyleOf` and `followLookOf` (`session-style.js`), the
+optional `keys` of a summary row, and the card inputs `before.structure`, `before.sessionStyles` and `styleOnly`.
 **Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
 **If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
 
