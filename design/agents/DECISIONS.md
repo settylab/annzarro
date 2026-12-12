@@ -216,3 +216,9 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   lanes are already in. The drawing lane's remaining Pause window (a Pause committed during the in-lock image write) is
   accepted per review M2-draw-3: the plot was fully received before the Pause; L1 makes pause, pause-all and revoke call
   `renders.stop_paused`. One shared lock was rejected: a Pause would then wait behind a 32 MiB write.
+- 2026-12-12 **The render check's sizes follow the page's rows (M2-CONTRACT 3f)**, replacing 3e item 5's
+  share-of-the-window reading, which the drawing lane's browser measurement disproved (heights off by 14 to 54%).
+  Rows stack at their saved height, else the page's initial panel height for the measured room, never under 360; the
+  browser test holds plot tiles to a measured bound of at most 0.10, and a set above it returns to design. If
+  `initialPanelHeight` cannot be imported in Node, it moves to `utils/layout-tree.js` as an exported pure function that
+  `layout-dom.js` calls, with no change of behaviour (integrator's call: allowed, as one function moved, not copied).
