@@ -83,6 +83,9 @@ def _check():
         header = environ.get("werkzeug.proxy_fix.orig", {}).get("HTTP_HOST", header)
     if allowed_host(config, header):
         return None
+    if "annzarro_agent" in current_app.extensions:
+        from annzarro.server.agent.guard import spend_exposed
+        spend_exposed()            # a secret that crossed the network in clear is spent, whatever name it was sent to (3h, L2)
     response = jsonify({"error": "unknown_host"})
     response.status_code = 403
     response.headers["Cache-Control"] = "no-store"

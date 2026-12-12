@@ -114,6 +114,17 @@ def test_an_unlock_key_sent_unprotected_opens_nothing(tmp_path):
     assert client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).status_code == 403
 
 
+def test_a_key_sent_unprotected_to_a_name_the_server_refuses_is_spent_all_the_same(tmp_path):
+    """The Host rule answers first; the key has crossed the network by then (red-team p08)."""
+    app = make_agent_app(tmp_path, host="0.0.0.0")
+    with app.app_context():
+        assert owner.prepare_run_dir(app.config) is None
+        key, _ = owner.make_unlock_key(app.config)
+    client = app.test_client()
+    reply = client.post("/api/v1/agent/owner", json={"key": key}, environ_base=FAR, headers={"Host": "attacker.example:8000"})
+    assert reply.get_json() == {"error": "unknown_host"}
+    assert client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).status_code == 403
+
 def test_over_tls_nothing_is_spent(tmp_path):
     app = make_world(tmp_path)
     token, gid = allowed(Page(app))
