@@ -136,3 +136,21 @@ conservative default, with `prove` built so that (a) is a switch of one conditio
 that one dataset for up to two hours. Choices: (a) accept with the note and the single-dataset limit (recommended
 for laptops; meanwhile); (b) never start on a machine with other users (it cannot be detected reliably); (c) a later
 "private server" mode that puts every route behind the owner key, a design of its own.
+
+## Correction 1 (2026-12-12, design agent, after the M2 red-team pass)
+
+Part A's table says for the `--local` row: "No relay is possible, by amendment 4's argument: the run file names
+the live server's port, which nobody else can hold." Amendment 4's argument was wrong (its Correction 1). The row
+now reads: *the address is taken from the run file as an IP literal and dialled exactly; a relay is excluded
+because that address is one the server's listener holds, and for no other reason.* "The address taken from the run
+file" never meant its port with `127.0.0.1` put in front, which is what was built.
+
+Part A's residual risks gain the page-side relay of amendment 4's Correction 1 (a stale tunnel after a restart).
+The rule "A token goes only to a server that proved itself" is unchanged; what changed is the statement of what
+the proof is worth: it identifies the server at an address nobody else can hold, and it is worth nothing in front
+of a relay.
+
+The sentence "Allow only after your agent says it is waiting for you" was to be in the Allow dialog and on the
+agents page and is in neither. M2-CONTRACT 3h item 8 puts it there, with the address, the way the agent came and
+the time, which amendment 1 already required of the dialog.
+

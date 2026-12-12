@@ -83,6 +83,7 @@ names, answering with a copied instance id. So the local handshake is a proof in
 
 A relay gains nothing: while the real server runs, no other user can listen on its port, and when it does not run
 there is nothing to relay to.
+*(2026-12-12: this paragraph is wrong as written. See Correction 1 at the end of this file.)*
 
 The two things the proof buys, and nothing more:
 
@@ -242,3 +243,66 @@ other half and cannot be left out.
 5. **Owner token in page storage and a header, never a cookie.** Recommended: yes.
 6. **Should the hosting checklist also warn about sign-in cookies on shared hosts without HTTPS** (found while
    reasoning about ports)? Recommended: yes, as a separate small docs task.
+
+## Correction 1 (2026-12-12, design agent, after the M2 red-team pass: findings M1, M2, M3)
+
+**What was wrong.** "The run file" above ends: "A relay gains nothing: while the real server runs, no other user
+can listen on its port, and when it does not run there is nothing to relay to." Both halves are false as general
+statements, and amendment 5 leaned on them ("No relay is possible, by amendment 4's argument").
+
+1. *The proof does not protect what follows it.* The two-way proof shows that the party answering the handshake
+   knows the secret. It says nothing about the connection. A program that sits between client and server passes
+   the handshake through untouched and then reads everything sent after it in the clear: the agent's token, the
+   unlock key. So the proof never was what kept a relay out.
+2. *What kept a relay out was one fact about addresses, and it holds for one address only:* nobody else can
+   listen on the address **the server's own listener holds**. "Its port" is not that. A server bound to a node's
+   address, or to `::` with IPv6 only, does not hold `127.0.0.1:P`; a server bound to `127.0.0.2` does not either.
+   The design never said which address a client dials. The code dialled `127.0.0.1` in the bridge (M1) and in the
+   address `annzarro start` opens (M2), whatever the listener held. Another local user could listen there and
+   relay.
+3. *"When it does not run there is nothing to relay to" forgets the restart.* A server that comes back on another
+   port leaves the old port free while the user's tunnel still points at it. Whoever takes the old port relays to
+   the new one; the user unlocks again through the page they have open, and the key crosses the relay (M3).
+
+**The sentence, as it now stands.** *A client sends a secret only to an address that the server's listener holds,
+taken as a literal from the run file. While the server runs, nobody else can listen there, so nobody stands
+between. On any other address, the same port included, the proof protects nothing.*
+
+**The rules that make it true** (M2-CONTRACT 3h item 3 has them with their tests):
+
+- With agents on and login off the server holds **both loopback addresses of its port**, `127.0.0.1:P` and
+  `[::1]:P` where the family exists, besides what `--host` names. If it cannot, it starts with agent features off
+  and says which address is taken.
+- The run file's `url` is an address the listener holds, as an IP literal; with TLS, the listener's own address
+  with scheme `https` and the certificate's fingerprint beside it.
+- The bridge dials exactly that address. It never puts `127.0.0.1` in place of another address and never changes
+  the scheme. A run file that names anything else is refused and nothing is sent.
+- `annzarro start` opens the address of the run file, and makes no unlock key when there is none.
+- To verify per platform: that a second user cannot bind a loopback address beside the server's listener (Linux:
+  a listening wildcard socket excludes it; macOS and Windows may allow a more specific bind, which is why the
+  server binds the loopback addresses itself). The two-identity test of "Tests" above is extended to this.
+
+**The page's side has no such rule, and cannot have one.** The browser dials whatever address the user typed or
+the tunnel gave it, and there is no run file in a browser. A relay in front of the page serves the page, so
+whatever the page does with a key, the relay can do. For M3 the design can only make the risk visible where the
+user can act:
+
+- `annzarro agent unlock` prints the port the server listens on and says: "Paste the key only into a page that
+  reaches that port. Through an SSH tunnel: the tunnel must end at 127.0.0.1:<port>; after a restart of AnnZarro,
+  make the tunnel again first." The lock dialog carries the same sentence.
+- A start that finds the port it used last time held by another program says so, on the terminal and in the log.
+- With login off, **Lock ends every owner token**, not only the one of the page that pressed it. This revises
+  "The token ends when the server stops, or with Lock in the panel": Lock is now the user's remedy after any
+  doubt, and it must reach a copied token.
+
+**Residual risks, added to the table above.**
+
+| Risk | Why it remains |
+|---|---|
+| A relay in front of the user's page (a stale tunnel after a restart, a port taken while AnnZarro was down): another user of the node reads the unlock key or the owner token and acts as the owner until Lock or the next restart | plain HTTP on loopback gives the browser no way to know which program answers; the cure is sign-in, HTTPS, or checking the tunnel's port against what `agent unlock` prints |
+| A platform where another user can bind a loopback address beside the server's listener | not known to exist once the server binds both loopback addresses itself; the two-identity test is the evidence per platform |
+
+**Tests, added.** The bridge sends nothing when the run file names an address that is not a loopback literal (or
+an `https` address with its fingerprint). For `--host` a node address, `::`, `127.0.0.2` and `localhost`: the run
+file and the opening address name one address, and a second bind of it fails. A start with `127.0.0.1:P` taken
+leaves agent features off. Lock in one page ends a token held by another.
