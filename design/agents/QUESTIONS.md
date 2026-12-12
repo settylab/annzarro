@@ -31,7 +31,10 @@ Amendment 1 names `grants/<id>/allow | deny | revoke | level | pause`; amendment
 The design's UI and flows also need: `grants/<id>/resume`, `grants/<id>/scope` (the per-dataset Images and Values
 scopes of amendment 3), `pause-all` and `revoke-all` (the panel foot of amendment 1), and the two A4 requests that
 carry the client's proof, named `local/unlock` (make an unlock key) and `local/connect` (start a pending grant without
-a code), and `renders/<id>/consent` (records the user's Draw on amendment 3's consent card; a claim is never consent). These are page-only or proof-only routes behind the same guards; none widens what an agent can reach.
+a code), `renders/<id>/consent` (records the user's Draw on amendment 3's consent card; a claim is never consent), and the
+`POST /api/v1/agent/prove` of amendment 5, the
+administrator's `GET /api/v1/admin/agents` and `POST /api/v1/admin/agents/<id>/revoke` (M2-CONTRACT C9, amendment 1's
+"grants of all users on the Users page (revoke only)"). These are page-only or proof-only routes behind the same guards; none widens what an agent can reach.
 **Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
 **If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
 
@@ -59,3 +62,27 @@ Should a view's subset be applied as a carried spec (pruned, with the loss sente
 
 Not designed in 0.10.0 (F4). If `main` adds one, `intentAfterProposal` follows through the shared helpers.
 **Meanwhile:** nothing to do.
+
+## Q8 (2026-12-12, amendment 5 Part A; text by the design agent) Saved tokens on plain loopback
+
+A token is now sent only after the server proves itself: by the run file where the agent runs as the user on
+AnnZarro's machine, else by a key both sides derive from the token (`prove`). The second leaves one hole: someone with
+an account on both ends of an SSH tunnel that is down can relay the proof and read the token. Choices: (a) accept it,
+stated in the docs (recommended: it keeps the tunnel recipe, and HTTPS or `--local` close it); (b) refuse tokens on
+plain loopback without a run file, so an agent on the browser's computer cannot use a tunnel and must run on
+AnnZarro's machine. **Meanwhile: (b).** (`prove` is built so that allowing (a) is one condition.)
+
+## Q9 (2026-12-12, amendment 5 Part B; text by the design agent) `panel-sets open --start` without sign-in
+
+A server started by `panel-sets open --start` has no sign-in, so other users of a shared machine can open that one
+dataset for up to two hours. Choices: (a) accept with the note and the single-dataset limit (recommended;
+**meanwhile**); (b) never start on a machine with other users (not reliably detectable); (c) a later "private server"
+mode with every route behind the owner key, a design of its own.
+
+## Q10 (2026-12-12, DECISIONS-review D2(b), design agent) `description` in the share-link format
+
+A share link's view may now carry the set's top-level `description` (one optional plain-text field; `link` and
+`open` copy it there; it is the only place a link carries the text). The link format is main's contract, so the
+laptop should see this before more is built on it. **Meanwhile:** kept, since an older page ignores an unknown key
+(to verify: 0.9.2's `normalizeView` drops it without refusing the link). **If answered otherwise:** the field is
+removed and the link card shows no description.
