@@ -57,7 +57,7 @@ def test_the_agent_set_is_empty_when_agents_are_off(tmp_path):
 #: The documented agent set of the steps built so far (M2-CONTRACT section 3); each step extends it and nothing else may appear.
 DOCUMENTED = {"/api/v1/agent/" + leaf for leaf in (
     "hello", "pair", "state", "pairing", "grants/<gid>/allow", "grants/<gid>/deny", "grants/<gid>/revoke", "grants/<gid>/pause",
-    "grants/<gid>/resume", "grants/<gid>/scope", "pause-all", "revoke-all", "view", "activity")}
+    "grants/<gid>/resume", "grants/<gid>/scope", "pause-all", "revoke-all", "view", "activity")} | {"/mcp"}
 #: Only where login is off: the owner's proof (with login on the session is the proof).
 DOCUMENTED_LOGIN_OFF = {"/api/v1/agent/owner", "/api/v1/agent/local/hello", "/api/v1/agent/local/unlock", "/api/v1/agent/local/connect"}
 
@@ -92,13 +92,22 @@ def test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_worl
                 reply = send(concrete(r), **body)
                 assert reply.status_code == (401 if auth else 403), (r.rule, method)
             if kind == "agent":
-                reply = send(concrete(r), **body)
                 takes_token = getattr(app.view_functions[r.endpoint], "_annzarro_agent_token")
-                expected = (401, {"error": "unauthorized"}) if takes_token else (400, {"error": "name_required"})   # pair: a code, not a token
+                if takes_token == "optional":       # /mcp: a request without a token is a JSON-RPC one; a wrong token is refused
+                    reply = send(concrete(r), headers=bearer, **body)
+                    expected = (401, {"error": "unauthorized"})
+                    bare = send(concrete(r), **body)
+                    assert (bare.status_code, bare.get_json()["error"]["code"]) == (400, -32600), (r.rule, method)
+                else:
+                    reply = send(concrete(r), **body)
+                    expected = (401, {"error": "unauthorized"}) if takes_token else (400, {"error": "name_required"})   # pair: a code, not a token
                 assert (reply.status_code, reply.get_json()) == expected, (r.rule, method)
                 if auth:    # a signed-in browser's cookie is not a token (nor a code)
                     cookie = getattr(alice, method.lower())(concrete(r), headers={"X-AnnZarro-CSRF": ""}, **body)
-                    assert (cookie.status_code, cookie.get_json()) == expected, (r.rule, method)
+                    if takes_token == "optional":
+                        assert (cookie.status_code, cookie.get_json()["error"]["code"]) == (400, -32600), (r.rule, method)
+                    else:
+                        assert (cookie.status_code, cookie.get_json()) == expected, (r.rule, method)
             assert reply.headers.get("X-AnnZarro-Instance") == app.extensions["annzarro_agent"].instance
     assert kinds == {"page", "agent", "open", "proof"}, "the walk saw a rule of each guard"
 

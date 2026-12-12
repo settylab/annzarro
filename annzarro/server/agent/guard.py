@@ -87,7 +87,8 @@ def _no_cookies():
 
 
 def agent_guard(view=None, *, token=True):
-    """Guard ``view`` as an agent-side route. ``token=False`` is for ``pair`` (a one-time code in the body instead of a bearer)."""
+    """Guard ``view`` as an agent-side route. ``token=False`` is for ``pair`` (a one-time code in the body instead of a bearer);
+    ``token="optional"`` is for ``/mcp``, where a request without one reaches only what needs none, and a bad one is still refused."""
     def decorate(fn):
         @wraps(fn)
         def guarded(*args, **kwargs):
@@ -99,7 +100,10 @@ def agent_guard(view=None, *, token=True):
             if not _transport_ok():
                 return refuse("insecure_transport", 403)
             _no_cookies()
-            if token:
+            g.agent_grant = None
+            if token == "optional" and "Authorization" not in request.headers:
+                pass                       # /mcp: ``initialize``, ``tools/list`` and the ``pair`` tool need no token; every other tool does
+            elif token:
                 match = BEARER.match(request.headers.get("Authorization", ""))
                 if not match:
                     return refuse("unauthorized", 401)

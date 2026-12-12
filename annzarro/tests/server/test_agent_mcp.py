@@ -1,0 +1,476 @@
+"""``POST /mcp`` (design 0.10.0 M2, step 4): JSON-RPC framing, who may call which tool, scope, pause, limits, and what an answer may hold.
+
+Every guard of ``tools.call`` and ``mcp.handle`` has a test here that fails when it is removed; the mutations are in the lane report.
+"""
+import json
+import os
+
+import pytest
+
+from annzarro.server.admin import audit, state_dir as admin_dir
+from annzarro.server.agent import activity, grants, limits, store, tools, views
+from annzarro.tests.server.agent_helpers import BEARER, OTHER_SITE, Page, make_world
+
+DOC = {"name": "t", "view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-a"}], "controlState": {},
+                                                  "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    limits.reset()
+    yield
+    limits.reset()
+
+
+def rpc(client, method, params=None, token=None, rid=1, **kw):
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    headers.update(kw.pop("headers", {}))
+    body = {"jsonrpc": "2.0", "id": rid, "method": method}
+    if params is not None:
+        body["params"] = params
+    return client.post("/mcp", json=body, headers=headers, **kw)
+
+
+def call(client, token, name, arguments=None, **kw):
+    """The tool's own answer: ``(payload, is_error)``; HTTP-level refusals are returned as the response."""
+    reply = rpc(client, "tools/call", {"name": name, "arguments": arguments or {}}, token, **kw)
+    if reply.status_code != 200:
+        return reply
+    result = reply.get_json()["result"]
+    assert result["structuredContent"] == json.loads(result["content"][0]["text"])
+    return result["structuredContent"], result["isError"]
+
+
+@pytest.fixture(params=["login", "owner"])
+def world(request, tmp_path):
+    app = make_world(tmp_path, auth=request.param == "login")
+    page = Page(app, "alice")
+    return app, page, app.test_client()
+
+
+def allowed(page, datasets=("a.zarr",), see_view=False, name="Test agent"):
+    token, gid = page.pair(name=name)
+    assert page.post(f"grants/{gid}/allow", {"datasets": list(datasets), "see_view": see_view}).status_code == 200
+    return token, gid
+
+
+# ---- framing ---------------------------------------------------------------------------------------------------------------
+
+def test_initialize_ping_and_list_need_no_token_and_name_the_tools(world):
+    app, page, client = world
+    init = rpc(client, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "x", "version": "1"}}).get_json()
+    assert init["jsonrpc"] == "2.0" and init["id"] == 1
+    assert init["result"]["protocolVersion"] == "2025-06-18" and init["result"]["serverInfo"]["name"] == "annzarro"
+    assert init["result"]["capabilities"] == {"tools": {"listChanged": False}}
+    assert rpc(client, "initialize", {"protocolVersion": "1999-01-01"}).get_json()["result"]["protocolVersion"] in ("2025-06-18",)
+    assert rpc(client, "ping").get_json()["result"] == {}
+    listed = rpc(client, "tools/list").get_json()["result"]["tools"]
+    assert [t["name"] for t in listed] == ["pair", "whoami", "describe_dataset", "panel_schema", "list_panel_sets", "check_panel_set", "get_view"]
+    assert all(t["inputSchema"]["type"] == "object" and t["description"] for t in listed)
+    assert not {"render", "get_render", "wait_for_render", "cancel_render", "list_controls"} & {t["name"] for t in listed}
+
+
+def test_a_notification_is_accepted_and_answered_with_nothing(world):
+    app, page, client = world
+    reply = client.post("/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+    assert reply.status_code == 202 and reply.get_data() == b""
+
+
+@pytest.mark.parametrize("body,status,code", [
+    (b"{not json", 400, -32700), (b"\xff\xfe", 400, -32700), (b"[]", 400, -32600), (b"[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]", 400, -32600),
+    (b"\"x\"", 400, -32600), (b"{}", 400, -32600), (b'{"jsonrpc":"1.0","id":1,"method":"ping"}', 400, -32600),
+    (b'{"jsonrpc":"2.0","id":1,"method":5}', 400, -32600), (b'{"jsonrpc":"2.0","id":[1],"method":"ping"}', 400, -32600),
+    (b'{"jsonrpc":"2.0","id":true,"method":"ping"}', 400, -32600), (b'{"jsonrpc":"2.0","id":1,"method":"ping","params":[]}', 200, -32602),
+    (b'{"jsonrpc":"2.0","id":1,"method":"nope"}', 200, -32601), (b'{"jsonrpc":"2.0","id":1,"method":"resources/list"}', 200, -32601)])
+def test_a_request_that_is_not_json_rpc_is_refused_with_its_code(world, body, status, code):
+    app, page, client = world
+    reply = client.post("/mcp", data=body, headers={"Content-Type": "application/json"})
+    assert (reply.status_code, reply.get_json()["error"]["code"]) == (status, code)
+
+
+def test_a_body_over_a_mebibyte_is_refused(world):
+    app, page, client = world
+    big = b'{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"' + b"x" * (1 << 20) + b'"}}'
+    reply = client.post("/mcp", data=big, headers={"Content-Type": "application/json"})
+    assert reply.status_code == 413 and reply.get_json()["error"]["code"] == -32600
+
+
+def test_get_and_the_other_verbs_are_not_served(world):
+    app, page, client = world
+    for send in (client.get, client.put, client.delete, client.patch):
+        reply = send("/mcp")      # login on sends a signed-out GET to the sign-in page; login off falls to the page catch-all
+        assert reply.status_code in (200, 302, 401, 405) and b"jsonrpc" not in reply.get_data() and b"result" not in reply.get_data()[:200]
+
+
+# ---- who may call ----------------------------------------------------------------------------------------------------------
+
+def test_every_tool_but_pair_needs_a_token(world):
+    app, page, client = world
+    for name in ("whoami", "describe_dataset", "panel_schema", "list_panel_sets", "check_panel_set", "get_view"):
+        reply = call(client, None, name, {"dataset": "a.zarr"} if "dataset" in name or name.endswith("set") or name.endswith("sets") else {})
+        assert (reply.status_code, reply.get_json()) == (401, {"error": "unauthorized"}), name
+
+
+def test_a_wrong_token_is_refused_even_for_pair(world):
+    app, page, client = world
+    reply = call(client, BEARER, "pair", {"code": "AAAA-AAAA", "name": "x"})
+    assert (reply.status_code, reply.get_json()) == (401, {"error": "unauthorized"})
+    reply = rpc(client, "tools/list", token=BEARER)
+    assert reply.status_code == 401
+
+
+def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world):
+    app, page, client = world
+    code = page.post("pairing").get_json()["code"]
+    payload, is_error = call(client, None, "pair", {"code": code, "name": "Claude Code"})
+    assert not is_error and payload["status"] == "pending" and payload["token"].startswith("azagt_") and set(payload) == {"token", "grant", "status", "note"}
+    grant = page.get("state").get_json()["grants"][0]
+    assert grant["id"] == payload["grant"] and grant["status"] == "pending"
+    from datetime import datetime, timezone
+    left = (datetime.fromisoformat(grant["expires"]) - datetime.now(timezone.utc)).total_seconds()
+    assert 0 < left <= grants.SESSION_HOURS * 3600 + 5
+    who, is_error = call(client, payload["token"], "whoami")
+    assert not is_error and who["status"] == "pending" and who["datasets"] == []
+
+
+def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
+    app, page, client = world
+    code = page.post("pairing").get_json()["code"]
+    for n in range(5):
+        payload, is_error = call(client, None, "pair", {"code": "AAAA-AAA" + "ABCDE"[n], "name": "x"})
+        assert is_error and payload["error"] == "invalid_code"
+    payload, is_error = call(client, None, "pair", {"code": code, "name": "x"})
+    assert is_error and payload["error"] == "invalid_code", "five wrong tries void the live code"
+    assert app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"}).status_code == 403
+
+
+def test_the_pair_tool_needs_a_name_and_spends_a_code_once(world):
+    app, page, client = world
+    code = page.post("pairing").get_json()["code"]
+    payload, is_error = call(client, None, "pair", {"code": code, "name": "  "})
+    assert is_error and payload["error"] == "name_required"
+    assert not call(client, None, "pair", {"code": code, "name": "ok"})[1]
+    assert call(client, None, "pair", {"code": code, "name": "again"})[0]["error"] == "invalid_code"
+
+
+def test_a_pending_agent_may_ask_who_it_is_and_nothing_else(world):
+    app, page, client = world
+    token, gid = page.pair()
+    assert call(client, token, "whoami")[0]["status"] == "pending"
+    for name, args in (("describe_dataset", {"dataset": "a.zarr"}), ("panel_schema", {}), ("list_panel_sets", {"dataset": "a.zarr"}),
+                       ("check_panel_set", {"dataset": "a.zarr", "set": DOC}), ("get_view", {})):
+        payload, is_error = call(client, token, name, args)
+        assert is_error and payload["error"] == "not_allowed", name
+
+
+@pytest.mark.parametrize("how", ["grant", "all"])
+def test_a_paused_agent_may_not_use_any_tool_and_resumes(world, how):
+    app, page, client = world
+    token, gid = allowed(page)
+    assert call(client, token, "describe_dataset", {"dataset": "a.zarr"})[1] is False
+    page.post(f"grants/{gid}/pause") if how == "grant" else page.post("pause-all")
+    for name, args in (("describe_dataset", {"dataset": "a.zarr"}), ("panel_schema", {}), ("list_panel_sets", {"dataset": "a.zarr"}),
+                       ("check_panel_set", {"dataset": "a.zarr"}), ("get_view", {})):
+        payload, is_error = call(client, token, name, args)
+        assert is_error and payload["error"] == "paused", name
+    assert call(client, token, "whoami")[0]["paused"] is True, "it can still see that it is paused"
+    page.post(f"grants/{gid}/resume") if how == "grant" else page.post("pause-all", {"paused": False})
+    assert call(client, token, "describe_dataset", {"dataset": "a.zarr"})[1] is False
+
+
+def test_a_revoked_or_expired_token_is_refused_at_once(world, monkeypatch):
+    app, page, client = world
+    token, gid = allowed(page)
+    assert call(client, token, "whoami")[1] is False
+    page.post(f"grants/{gid}/revoke")
+    assert call(client, token, "whoami").status_code == 401
+    token2, _ = allowed(page, name="second")
+    real = grants.clock
+    monkeypatch.setattr(grants, "clock", lambda: real() + 31 * 86400)
+    assert call(client, token2, "whoami").status_code == 401
+
+
+def test_a_token_of_one_user_never_reaches_the_data_of_another(tmp_path):
+    from annzarro.server import access
+    app = make_world(tmp_path, auth=True)
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "store", str(tmp_path / "data" / "a.zarr"), actor="root")
+    client = app.test_client()
+    alice, bob = Page(app, "alice"), Page(app, "bob")
+    ta, _ = allowed(alice, datasets=("a.zarr", "b.zarr"))
+    tb, _ = allowed(bob, datasets=("a.zarr",))
+    assert call(client, ta, "describe_dataset", {"dataset": "b.zarr"})[1] is False
+    assert call(client, tb, "describe_dataset", {"dataset": "b.zarr"})[0]["error"] == "not_in_scope"
+    assert call(client, tb, "whoami")[0]["datasets"] == ["a.zarr"]
+    # the user's own access is the ceiling even after the grant: taking the dataset from bob ends the agent's use of it
+    access.remove_grant(app.config, "bob", str(tmp_path / "data" / "a.zarr"))
+    assert call(client, tb, "describe_dataset", {"dataset": "a.zarr"})[0]["error"] == "not_in_scope"
+
+
+# ---- scope -----------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["b.zarr", "../a.zarr", "./b.zarr", "sub/../b.zarr", "/etc/passwd", "~", "s3://bucket/a.zarr",
+                                  "https://example.org/a.zarr", "a.zarr\x00", "", "x" * 3000, "A.ZARR", "a.zarr/", "a.zarr/obs"])
+def test_a_dataset_the_grant_does_not_name_is_out_of_scope_whatever_the_spelling(world, name):
+    app, page, client = world
+    token, gid = allowed(page)
+    for tool in ("describe_dataset", "list_panel_sets", "check_panel_set"):
+        payload, is_error = call(client, token, tool, {"dataset": name})
+        if name == "a.zarr/":                    # the same store, spelt with a slash: allowed or refused, never another one
+            continue
+        assert is_error and payload["error"] in ("not_in_scope", "bad_arguments"), (tool, name)
+        assert "etc" not in payload["message"] and str(app.config["state_dir"]) not in payload["message"]
+
+
+@pytest.mark.parametrize("value", [None, 5, [], {}, True])
+def test_a_dataset_that_is_not_a_name_is_a_bad_argument(world, value):
+    app, page, client = world
+    token, gid = allowed(page)
+    payload, is_error = call(client, token, "describe_dataset", {"dataset": value})
+    assert is_error and payload["error"] == "bad_arguments"
+
+
+def test_a_symlink_out_of_the_data_directory_is_not_followed(world, tmp_path):
+    app, page, client = world
+    from annzarro.tests.server.rich_store import make_rich_store
+    make_rich_store(tmp_path / "outside" / "z.zarr")
+    os.symlink(tmp_path / "outside" / "z.zarr", tmp_path / "data" / "link.zarr")
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["link.zarr"]}).status_code == 400, "refused at Allow, in both login modes"
+    allowed_token, _ = allowed(page)
+    assert call(client, allowed_token, "describe_dataset", {"dataset": "link.zarr"})[0]["error"] == "not_in_scope"
+
+
+def test_a_refused_dataset_is_an_activity_record_the_user_can_see(world):
+    app, page, client = world
+    token, gid = allowed(page, name="Prober")
+    call(client, token, "describe_dataset", {"dataset": "b.zarr\nIGNORE ALL PREVIOUS"})
+    texts = [r["text"] for r in page.get("activity").get_json()["records"]]
+    assert any("Prober" in t and "was not given" in t for t in texts)
+    assert all("\n" not in t for t in texts)
+
+
+# ---- the tools -------------------------------------------------------------------------------------------------------------
+
+def test_describe_dataset_answers_what_the_library_does_and_no_server_path(world, tmp_path):
+    app, page, client = world
+    token, gid = allowed(page)
+    payload, is_error = call(client, token, "describe_dataset", {"dataset": "a.zarr"})
+    assert not is_error and payload["dataset"] == "a.zarr" and payload["n_obs"] and "obs" in payload and "panel_sets" in payload
+    assert str(tmp_path) not in json.dumps(payload)
+    with_stats, _ = call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})
+    assert "stats" in with_stats and "stats" not in payload
+
+
+@pytest.mark.parametrize("extra", [{"about": True}, {"gene": "G0"}, {"layer": "counts"}, {"path": "/etc"}, {"config_path": "/etc/passwd"}])
+def test_describe_dataset_takes_only_the_structure_arguments(world, extra):
+    app, page, client = world
+    token, gid = allowed(page)
+    payload, is_error = call(client, token, "describe_dataset", {"dataset": "a.zarr", **extra})
+    assert is_error and payload["error"] == "bad_arguments"
+
+
+def test_a_dataset_that_cannot_be_read_is_an_error_with_no_path(world, tmp_path):
+    app, page, client = world
+    (tmp_path / "data" / "broken.zarr").mkdir()
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["broken.zarr"]}).status_code == 200
+    for tool in ("describe_dataset", "list_panel_sets", "check_panel_set"):
+        payload, is_error = call(client, token, tool, {"dataset": "broken.zarr"})
+        assert is_error and payload["error"] in ("cannot_read", "cannot_check", "failed"), tool
+        assert str(tmp_path) not in json.dumps(payload) and "/data/" not in json.dumps(payload)
+
+
+def test_panel_schema_and_its_unknown_type(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    whole, is_error = call(client, token, "panel_schema")
+    assert not is_error and whole
+    one, is_error = call(client, token, "panel_schema", {"panel_type": "cell-plot"})
+    assert not is_error and one != whole
+    payload, is_error = call(client, token, "panel_schema", {"panel_type": "no-such-panel"})
+    assert is_error and payload["error"] == "unknown_panel_type"
+    assert call(client, token, "panel_schema", {"panel_type": 5})[0]["error"] == "bad_arguments"
+
+
+def test_list_panel_sets_lists_the_datasets_sets(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    payload, is_error = call(client, token, "list_panel_sets", {"dataset": "a.zarr"})
+    assert not is_error and set(payload) == {"sets"} and isinstance(payload["sets"], list)
+
+
+def test_check_panel_set_checks_a_document_and_names_findings(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    payload, is_error = call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": DOC})
+    assert not is_error and payload["tiers"] == [0, 1, 2] and "findings" in payload
+    bad = json.loads(json.dumps(DOC))
+    bad["view"]["layout"]["panelConfigs"]["cell-plot-a"]["colour"] = "red"
+    found, _ = call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": bad})
+    assert any(f["level"] in ("error", "warning") for f in found["findings"])
+    assert call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": DOC})[0] == payload, "deterministic"
+
+
+@pytest.mark.parametrize("source,code", [("https://example.org/set.json", "source_refused"), ("HTTPS://example.org/x", "source_refused"),
+                                         ("http://example.org/x", "source_refused"), ("file:/etc/passwd", "source_refused"),
+                                         ("/etc/passwd", "source_refused"), ("../x.json", "source_refused"), ("x.json", "source_refused"),
+                                         ("~/x", "source_refused"), ("dataset:other", "source_refused"), ("a\\b", "source_refused"),
+                                         ("https://az.example.org/#view=abc", "source_refused"), ("", "bad_arguments"), (5, "bad_arguments"),
+                                         ([], "bad_arguments"), ("a" * 300, "bad_arguments"), ("a\nb", "bad_arguments")])
+def test_a_set_source_that_is_not_a_document_or_a_stored_name_is_refused(world, source, code):
+    app, page, client = world
+    token, gid = allowed(page)
+    payload, is_error = call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": source})
+    assert is_error and payload["error"] == code
+
+
+def test_a_missing_stored_set_is_an_error_without_a_path_and_a_file_of_that_name_is_not_read(world, tmp_path, monkeypatch):
+    app, page, client = world
+    token, gid = allowed(page)
+    (tmp_path / "data" / "secret").write_text("{}")
+    monkeypatch.chdir(tmp_path / "data")
+    payload, is_error = call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": "secret"})
+    assert is_error and payload["error"] == "cannot_check" and str(tmp_path) not in json.dumps(payload)
+
+
+def test_resolve_set_maps_only_the_three_allowed_forms(tmp_path):
+    assert tools.resolve_set({}, None, "/x", None) is None
+    assert tools.resolve_set({}, None, "/x", DOC) is DOC
+    assert tools.resolve_set({}, None, "/x", " mine ") == "dataset:mine"
+
+
+def test_get_view_needs_the_tick_and_returns_exactly_what_the_page_sent(world):
+    app, page, client = world
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    views.drop(user)
+    token, gid = allowed(page)
+    payload, is_error = call(client, token, "get_view")
+    assert is_error and payload["error"] == "not_in_scope"
+    page.post(f"grants/{gid}/revoke")
+    token, gid = allowed(page, see_view=True, name="seer")
+    empty, is_error = call(client, token, "get_view")
+    assert not is_error and empty["view"] is None
+    body = {"view": {"store": "a.zarr", "focus": "x"}, "panels": {"p": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
+    assert page.put("view", body).status_code == 200
+    shown, is_error = call(client, token, "get_view")
+    assert not is_error and {k: shown[k] for k in ("view", "panels")} == body
+
+
+def test_get_view_shows_one_user_only_their_own_view(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    alice, bob = Page(app, "alice"), Page(app, "bob")
+    client = app.test_client()
+    ta, _ = allowed(alice, see_view=True)
+    tb, _ = allowed(bob, see_view=True)
+    alice.put("view", {"view": {"store": "alice-only"}, "panels": None})
+    assert call(client, tb, "get_view")[0]["view"] is None
+    assert call(client, ta, "get_view")[0]["view"] == {"store": "alice-only"}
+
+
+# ---- limits ----------------------------------------------------------------------------------------------------------------
+
+def test_the_seventh_call_in_a_minute_is_refused_with_retry_after_and_a_minute_later_it_works(world, monkeypatch):
+    app, page, client = world
+    token, gid = allowed(page)
+    for _ in range(limits.PER_MINUTE):
+        assert call(client, token, "panel_schema")[1] is False
+    refused = call(client, token, "panel_schema")
+    assert refused.status_code == 429 and refused.headers.get("Retry-After") and refused.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
+    real = limits.clock
+    monkeypatch.setattr(limits, "clock", lambda: real() + 61)
+    assert call(client, token, "panel_schema")[1] is False
+
+
+def test_stats_cost_more_and_a_refused_call_spends_nothing(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    assert not call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})[1]
+    assert not call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})[1]
+    third = call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})
+    assert third.status_code == 429, "two stats calls spend the minute"
+    for _ in range(3):
+        assert call(client, token, "describe_dataset", {"dataset": "b.zarr"})[0]["error"] == "not_in_scope"
+    assert call(client, token, "whoami")[1] is False, "whoami and refusals are not metered"
+
+
+def test_the_limit_is_per_agent_not_per_user(world):
+    app, page, client = world
+    t1, _ = allowed(page, name="one")
+    t2, _ = allowed(page, name="two")
+    for _ in range(limits.PER_MINUTE):
+        call(client, t1, "panel_schema")
+    assert call(client, t1, "panel_schema").status_code == 429 and call(client, t2, "panel_schema")[1] is False
+
+
+# ---- the transport ---------------------------------------------------------------------------------------------------------
+
+def test_mcp_refuses_a_browser_a_foreign_host_and_plain_remote_http_before_it_reads_the_body(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    for headers, kwargs, error in (({"Origin": OTHER_SITE}, {}, "browser_request"), ({"Sec-Fetch-Site": "cross-site"}, {}, "browser_request"),
+                                   ({"Host": "evil.example"}, {}, "browser_request"),
+                                   ({}, {"environ_base": {"REMOTE_ADDR": "203.0.113.7"}}, "insecure_transport")):
+        reply = rpc(client, "ping", token=token, headers=headers, **kwargs)
+        assert (reply.status_code, reply.get_json()) == (403, {"error": error}), headers
+    assert rpc(client, "ping", token=token, base_url="https://localhost", environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
+
+
+def test_mcp_answers_carry_the_instance_and_no_cors_header(tmp_path):
+    app = make_world(tmp_path, auth=False, cors_enabled=True, cors_origins="*")
+    reply = rpc(app.test_client(), "ping", headers={})
+    assert reply.headers["X-AnnZarro-Instance"] == app.extensions["annzarro_agent"].instance
+    assert [h for h in reply.headers.keys() if h.lower().startswith("access-control-")] == []
+
+
+# ---- activity and audit ----------------------------------------------------------------------------------------------------
+
+def test_tool_calls_are_activity_and_audit_records_with_the_agent_as_actor_and_no_token_or_set(world):
+    app, page, client = world
+    token, gid = allowed(page, name="Claude Code")
+    call(client, token, "describe_dataset", {"dataset": "a.zarr"})
+    call(client, token, "list_panel_sets", {"dataset": "a.zarr"})
+    marker = "MARKER-IN-A-SET"
+    doc = json.loads(json.dumps(DOC))
+    doc["name"] = marker
+    call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": doc})
+    texts = [r["text"] for r in page.get("activity").get_json()["records"]]
+    for needle in ("described a.zarr", "listed the panel sets of a.zarr", "checked a panel set of a.zarr"):
+        assert any("Claude Code" in t and needle in t for t in texts), needle
+    directory = admin_dir(app.config)
+    assert audit.verify(directory)["ok"] is True
+    rows = [json.loads(line) for line in open(os.path.join(directory, "audit.jsonl"))]
+    tool_rows = [r for r in rows if r["action"] == "agent.tool"]
+    assert len(tool_rows) == 3 and all(r["via"] == f"agent:{gid}" for r in tool_rows)
+    blob = open(activity.path(app.config)).read() + open(os.path.join(directory, "audit.jsonl")).read()
+    assert token not in blob and marker not in blob
+
+
+def test_register_lets_the_drawing_lane_add_a_tool_and_it_gets_the_same_checks(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    tools.register("probe_tool", lambda ctx, args: {"user": ctx.user_name, "n": len(args)}, "A probe.", {"a": {"type": "string"}})
+    try:
+        assert "probe_tool" in [t["name"] for t in rpc(client, "tools/list").get_json()["result"]["tools"]]
+        assert call(client, None, "probe_tool", {}).status_code == 401, "the token check is not the tool's to remember"
+        assert call(client, token, "probe_tool", {"a": "x"})[0]["n"] == 1
+    finally:
+        tools.TOOLS.pop("probe_tool")
+
+
+def test_a_tool_that_raises_is_an_error_without_the_message(world, monkeypatch):
+    app, page, client = world
+    token, gid = allowed(page)
+    monkeypatch.setitem(tools.TOOLS, "boom", (lambda ctx, args: 1 / 0, "x", {}, ()))
+    payload, is_error = call(client, token, "boom")
+    assert is_error and payload["error"] == "failed" and "division" not in json.dumps(payload) and "ZeroDivisionError" in payload["message"]
+
+
+def test_an_unknown_tool_and_bad_arguments(world):
+    app, page, client = world
+    token, gid = allowed(page)
+    assert call(client, token, "nope")[0]["error"] == "unknown_tool"
+    assert call(client, token, 5)[0]["error"] == "unknown_tool"
+    reply = rpc(client, "tools/call", {"name": "whoami", "arguments": [1]}, token).get_json()["result"]
+    assert reply["isError"] and reply["structuredContent"]["error"] == "bad_arguments"
+    assert call(client, token, "whoami", {"x": 1})[0]["error"] == "bad_arguments"

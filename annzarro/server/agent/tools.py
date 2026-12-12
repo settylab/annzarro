@@ -1,0 +1,260 @@
+"""The tools of ``POST /mcp`` (M2-CONTRACT section 5, without the drawing tools): a thin layer over :mod:`annzarro.agent`, which holds
+what each one computes. This module decides only whether a call may run (grant, pause, dataset in scope, rate) and how its answer is
+cleaned; it never opens a dataset the grant does not name and never a path an agent chose.
+
+Text that comes from a dataset reaches an agent only in value positions of the answers ``annzarro.agent`` builds (it cleans and cuts
+every label); a failure message is rewritten so that no server path is in it.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+
+from annzarro.agent.describe import label
+
+from . import activity, datasets, grants, limits, pair as pairing_tool, views
+
+logger = logging.getLogger(__name__)
+
+MAX_SET_NAME = 200
+
+
+class ToolError(Exception):
+    """A refusal or a failure the agent should read: ``code`` is stable, ``message`` is for the model."""
+
+    def __init__(self, code, message, status=None):
+        super().__init__(code)
+        self.code, self.message, self.status = code, message, status
+
+
+class Context:
+    """Who is calling: ``grant`` (a copy; None before pairing), ``paused`` (the user paused all agents), and the app's ``config``."""
+
+    def __init__(self, config, grant, user_paused, address):
+        self.config, self.grant, self.user_paused, self.address = config, grant, user_paused, address
+        self.user = grant["user"] if grant else None
+        self.user_name = self.user[5:] if self.user and self.user.startswith("user:") else None
+
+
+def _need_allowed(ctx):
+    if ctx.grant is None:
+        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+    if ctx.grant["status"] != "allowed":
+        raise ToolError("not_allowed", "The user has not allowed this agent yet. They do that in the Agents panel of AnnZarro.")
+    if ctx.grant["paused"] or ctx.user_paused:
+        raise ToolError("paused", "The user has paused this agent. Wait; do not retry in a loop.")
+
+
+def _dataset(ctx, args):
+    _need_allowed(ctx)
+    name = args.get("dataset")
+    if not isinstance(name, str) or not name:
+        raise ToolError("bad_arguments", "dataset must be one of the names whoami lists.")
+    real = datasets.in_grant(ctx.config, ctx.user_name, ctx.grant, name)
+    if real is None:
+        activity.record(ctx.config, user=ctx.user, text=activity.phrase('"{agent}" asked for a dataset it was not given: {dataset}.',
+                                                                       agent=ctx.grant["name"], dataset=name),
+                        action="agent.out_of_scope", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
+                        detail={"dataset": name[:100]}, outcome="refused")
+        raise ToolError("not_in_scope", "That dataset is not one this agent was given. whoami lists the datasets it may use.")
+    return real
+
+
+def _only(args, allowed):
+    unknown = sorted(set(args) - set(allowed))
+    if unknown:
+        raise ToolError("bad_arguments", f"Unknown argument: {label(unknown[0], 40)}.")
+
+
+def _typed(args, name, kind, default=None):
+    value = args.get(name, default)
+    if value is not None and not isinstance(value, kind):
+        raise ToolError("bad_arguments", f"{name} must be {kind.__name__}.")
+    return value
+
+
+def safe_message(text, ctx, real=None):
+    """A failure message with the server's paths replaced by the dataset's own name."""
+    out = str(text)
+    if real:
+        out = out.replace(real, os.path.basename(real.rstrip("/")))
+    base = ctx.config.get("data_dir")
+    if base:
+        out = out.replace(os.path.realpath(base) + os.sep, "").replace(str(base) + os.sep, "")
+    return label(out, 400)
+
+
+def resolve_set(config, user_name, dataset_path, value):
+    """What to pass to ``check_panel_set`` for the agent's ``set`` argument: None (the dataset's default set), the document itself (an
+    object), or ``dataset:<name>`` for a set stored in that dataset. Never a file path, share link or address: an agent does not choose
+    what the server reads, and ``https://`` sources are refused (M2-CONTRACT section 5)."""
+    if value is None or isinstance(value, dict):
+        return value
+    if not isinstance(value, str):
+        raise ToolError("bad_arguments", "set must be a panel set document (an object) or the name of a set stored in the dataset.")
+    text = value.strip()
+    if not text or len(text) > MAX_SET_NAME or any(ord(c) < 32 for c in text):
+        raise ToolError("bad_arguments", "set must be a panel set document (an object) or the name of a set stored in the dataset.")
+    if re.match(r"^https?:", text, re.I):
+        raise ToolError("source_refused", "https:// sources are not read by this server. Pass the document itself.")
+    if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", text) or "/" in text or "\\" in text or text.lower().endswith(".json") or text.startswith((".", "~")):
+        raise ToolError("source_refused", "Only the name of a set stored in the dataset, or the document itself, is accepted.")
+    return "dataset:" + text
+
+
+# ---- the tools -------------------------------------------------------------------------------------------------------------
+
+def pair(ctx, args):
+    _only(args, ("code", "name"))
+    name = grants.clean_name(args.get("name")) if isinstance(args.get("name"), str) else ""
+    if not name:
+        raise ToolError("name_required", "name must say what the agent is, for the user to see.")
+    failure, grant, token = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True)
+    if failure:
+        raise ToolError(failure, "The code is not valid." if failure != "rate_limited" else "Too many wrong codes. Wait a minute.",
+                        429 if failure == "rate_limited" else None)
+    activity.record(ctx.config, user=grant["user"], text=activity.phrase('"{name}" asked to connect.', name=grant["name"]),
+                    action="agent.pair", grant=grant["id"], agent=grant["name"], via="agent", address=ctx.address, detail={"how": "mcp"})
+    return {"token": token, "grant": grant["id"], "status": "pending",
+            "note": "Send this token as 'Authorization: Bearer <token>' on every later request. It ends within 12 hours. "
+                    "The user must allow this agent in the Agents panel before any other tool works."}
+
+
+def whoami(ctx, args):
+    _only(args, ())
+    grant = ctx.grant
+    if grant is None:
+        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+    return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
+            "datasets": list(grant["datasets"]), "see_view": bool(grant["see_view"]),
+            "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "level": "ask", "expires": grants.iso(grant["expires_ts"])}
+
+
+def describe_dataset(ctx, args):
+    _only(args, ("dataset", "stats"))
+    real = _dataset(ctx, args)
+    stats = bool(_typed(args, "stats", bool, False))
+    if not limits.take(ctx.grant["id"], limits.STATS_COST if stats else 1):
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    from annzarro.agent import describe_dataset as describe
+    from annzarro.agent.describe import DescribeError
+    try:
+        result = describe(real, stats=stats)
+    except DescribeError as error:
+        raise ToolError("cannot_read", safe_message(error, ctx, real)) from None
+    _log(ctx, "described", args["dataset"])
+    return result
+
+
+def panel_schema(ctx, args):
+    _only(args, ("panel_type",))
+    if ctx.grant is None:
+        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+    _need_allowed(ctx)
+    if not limits.take(ctx.grant["id"]):
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    from annzarro.agent import panel_schema as schema, SchemaError
+    try:
+        return schema(_typed(args, "panel_type", str))
+    except SchemaError as error:
+        raise ToolError("unknown_panel_type", label(str(error), 200)) from None
+
+
+def list_panel_sets(ctx, args):
+    _only(args, ("dataset",))
+    real = _dataset(ctx, args)
+    if not limits.take(ctx.grant["id"]):
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    from annzarro.headless.errors import InputError
+    from annzarro.headless.sources import list_panel_sets as listing
+    try:
+        sets = listing(real)
+    except InputError as error:
+        raise ToolError("cannot_read", safe_message(error, ctx, real)) from None
+    _log(ctx, "listed the panel sets of", args["dataset"])
+    return {"sets": [{**{k: label(v) if isinstance(v, str) else v for k, v in entry.items()}} for entry in sets]}
+
+
+def check_panel_set(ctx, args):
+    _only(args, ("dataset", "set"))
+    real = _dataset(ctx, args)
+    source = resolve_set(ctx.config, ctx.user_name, real, args.get("set"))
+    if not limits.take(ctx.grant["id"]):
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    from annzarro.agent import check_panel_set as check
+    from annzarro.headless.errors import InputError
+    try:
+        result = check(real, source)
+    except InputError as error:
+        raise ToolError("cannot_check", safe_message(error, ctx, real)) from None
+    _log(ctx, "checked a panel set of", args["dataset"])
+    return result.as_dict()
+
+
+def get_view(ctx, args):
+    _only(args, ())
+    _need_allowed(ctx)
+    if not ctx.grant["see_view"]:
+        raise ToolError("not_in_scope", "The user did not let this agent see their view.")
+    if not limits.take(ctx.grant["id"]):
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    found = views.get(ctx.user)
+    _log(ctx, "looked at the view of", None)
+    return {"view": None, "panels": None, "note": "The page has not sent its view yet."} if found is None else found
+
+
+def _log(ctx, what, dataset):
+    text = activity.phrase('"{agent}" {what} {dataset}.', agent=ctx.grant["name"], what=what, dataset=dataset) if dataset else \
+        activity.phrase('"{agent}" {what} the user.', agent=ctx.grant["name"], what=what)
+    activity.record(ctx.config, user=ctx.user, text=text, action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"],
+                    via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
+
+
+DATASET = {"type": "string", "description": "One of the dataset names that whoami lists."}
+TOOLS = {
+    "pair": (pair, "Connect with the one-time code the user made in AnnZarro's Agents panel. Returns a token for later requests; the "
+                   "user still has to allow this agent.",
+             {"code": {"type": "string", "description": "The code, XXXX-XXXX."}, "name": {"type": "string", "description": "What you are, e.g. Claude Code."}},
+             ("code", "name")),
+    "whoami": (whoami, "Who this token is, whether the user has allowed it, and which datasets it may use.", {}, ()),
+    "describe_dataset": (describe_dataset, "What a dataset holds, from its metadata: size, matrices, tables, embeddings, panel sets and the "
+                                           "limits a panel set must respect. stats adds per-column statistics.",
+                         {"dataset": DATASET, "stats": {"type": "boolean"}}, ("dataset",)),
+    "panel_schema": (panel_schema, "Every panel type, its configuration keys, allowed values, defaults and limits.",
+                     {"panel_type": {"type": "string"}}, ()),
+    "list_panel_sets": (list_panel_sets, "The panel sets stored in a dataset.", {"dataset": DATASET}, ("dataset",)),
+    "check_panel_set": (check_panel_set, "Check a panel set (the document itself, or the name of a stored set; none means the dataset's "
+                                         "default) against the schema and the dataset. Nothing is drawn.",
+                        {"dataset": DATASET, "set": {"description": "A panel set document (object) or the name of a stored set."}}, ("dataset",)),
+    "get_view": (get_view, "The view the user has open right now (only when they ticked that agents may see it).", {}, ()),
+}
+
+
+def listing():
+    """``tools/list``: the tools this build has. (The drawing lane registers its own with :func:`register`.)"""
+    return [{"name": name, "description": description,
+             "inputSchema": {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}}
+            for name, (_, description, properties, required) in TOOLS.items()]
+
+
+def register(name, function, description, properties, required=()):
+    """Add a tool (the drawing lane's ``render`` and its companions); the handler takes ``(Context, arguments)``."""
+    TOOLS[name] = (function, description, properties, tuple(required))
+
+
+def call(ctx, name, args):
+    entry = TOOLS.get(name) if isinstance(name, str) else None
+    if entry is None:
+        raise ToolError("unknown_tool", "No such tool.")
+    if not isinstance(args, dict):
+        raise ToolError("bad_arguments", "arguments must be an object.")
+    if name != "pair" and ctx.grant is None:
+        raise ToolError("unauthorized", "This tool needs the token that pair returned.", 401)
+    try:
+        return entry[0](ctx, args)
+    except ToolError:
+        raise
+    except Exception as error:
+        logger.exception("agent tool %s failed", name)
+        raise ToolError("failed", f"The tool failed ({type(error).__name__}).") from None

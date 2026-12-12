@@ -23,7 +23,7 @@ def resolve(config, user_name, text):
     real = os.path.realpath(os.path.join(base, os.path.expanduser(text)))
     if not os.path.exists(real):
         return None
-    if confinement.is_confined(config) and not confinement.is_inside(real, confinement.allowed_roots(config)):
+    if not confinement.is_inside(real, confinement.allowed_roots(config)):      # always: even where the server itself is not confined
         return None
     if user_name is not None and not access.may_read(user_name, real):
         return None
