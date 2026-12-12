@@ -208,12 +208,15 @@ def test_off_the_page_loads_no_agent_script_and_sends_no_agent_request(off_serve
 
 
 def test_on_but_the_server_has_no_agent_interface_shows_nothing(on_server, browser):
-    """hello answers 404 (the real server has none registered): the page shows no button and no lock."""
+    """hello answers 404 (a proxy in front that hides the routes): the page shows no button and no lock."""
     root, _ = on_server
-    ctx = browser.new_context()
+    mock = AgentMock()
+    mock.hello_missing = True
+    ctx = _context(browser, mock)
     page = ctx.new_page()
     page.goto(root)
     page.wait_for_function("() => document.querySelector('.app-title') !== null")
+    _until_count(page, mock, "GET", "hello", 1)
     expect_stays(lambda: page.query_selector("#btn-agents") is None, "hello answered 404: no button is ever built, so there is no event to wait for", page=page, seconds=1.0)
     ctx.close()
 
@@ -283,13 +286,12 @@ def test_a_wrong_key_in_the_address_leaves_the_page_locked_and_the_address_clean
     ctx.close()
 
 
-def test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token(on_server, browser):
-    root, _ = on_server
-    mock = AgentMock()
+def test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token(tls_server, browser):
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port})
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.check("input[name=agents-q-where][value=here]")
-    page.click("#agents-make-code")
+    _make_a_code(page)
     page.wait_for_selector(".agents-prompt")
     assert mock.requests, "the page talked to the agent routes"
     agent_requests = [r for r in mock.requests if r["path"] not in ("hello", "owner")]
@@ -644,12 +646,19 @@ def test_polling_on_an_unlocked_page_with_login_off_asks_every_20_s_even_with_no
 
 # ---------------------------------------------------------------------------------------------------------------- Connect
 
+def _make_a_code(page):
+    """A code is made where agents may reach the address (a network name; plain loopback makes none while Q8 is (b), 3h item 8)."""
+    page.check("input[name=agents-q-reach][value=yes]")
+    page.click("#agents-make-code")
+
+
 def _prompt(page):
     page.wait_for_selector(".agents-prompt")
     return page.inner_text(".agents-prompt")
 
 
-def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_writes_the_route(on_server, browser):
+def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_makes_no_code_the_bridge_would_refuse(on_server, browser):
+    """3h item 8 (M14) while Q8 is (b): the three plain-loopback answers make no code and print no command; the texts say what works."""
     root, port = on_server
     mock = AgentMock(reach={"server_port": port})
     ctx, page = _open(browser, root, mock)
@@ -657,16 +666,19 @@ def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_writes_the_rou
     assert "Where does your agent run?" in page.inner_text(".agents-connect")
     assert page.is_disabled("#agents-make-code"), "no code before the question is answered"
     assert mock.count("POST", "pairing") == []
-    page.check("input[name=agents-q-where][value=server_other_user]")
-    page.click("#agents-make-code")
-    text = _prompt(page)
-    assert f"Address: http://127.0.0.1:{port}" in text and "Instance: 3f9c21ab6d0e4c57a1b2c3d4e5f60718" in text and "K7QF-2MXD" in text
-    assert "under another account" in text
-    assert "This code is not a password. It works once, and you still have to allow the agent here." in page.inner_text(".agents-connect")
+    for where, sentence in (("server_other_user", "An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS."),
+                            ("here", "An agent on this computer cannot use the tunnel yet. Run the agent on the machine where AnnZarro runs (`annzarro agent connect --local`), or reach AnnZarro over HTTPS."),
+                            ("elsewhere", "An agent on another computer cannot connect over this address yet")):
+        page.check(f"input[name=agents-q-where][value={where}]")
+        text = _prompt(page)
+        assert sentence in text
+        assert "K7QF" not in text and "--code" not in text and "Address:" not in text and "/mcp" not in text and "Without the annzarro package" not in text
+        assert page.query_selector("#agents-make-code") is None, "no code to make"
+    assert mock.count("POST", "pairing") == []
     # the answer is kept in this browser for the next time
     page.reload()
     _panel(page)
-    assert page.is_checked("input[name=agents-q-where][value=server_other_user]")
+    assert page.is_checked("input[name=agents-q-where][value=elsewhere]")
     ctx.close()
 
 
@@ -724,13 +736,12 @@ def test_connect_over_plain_http_beyond_loopback_makes_no_code(on_server, browse
     ctx.close()
 
 
-def test_a_live_code_can_be_cancelled_and_shows_a_countdown(on_server, browser):
-    root, _ = on_server
-    mock = AgentMock()
+def test_a_live_code_can_be_cancelled_and_shows_a_countdown(tls_server, browser):
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port})
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.check("input[name=agents-q-where][value=here]")
-    page.click("#agents-make-code")
+    _make_a_code(page)
     _prompt(page)
     page.wait_for_function("() => document.querySelector('#agents-countdown').textContent.startsWith('valid')")
     page.click("button:has-text('Cancel code')")
@@ -739,14 +750,13 @@ def test_a_live_code_can_be_cancelled_and_shows_a_countdown(on_server, browser):
     ctx.close()
 
 
-def test_a_pairing_agent_appears_without_the_user_doing_anything(on_server, browser):
+def test_a_pairing_agent_appears_without_the_user_doing_anything(tls_server, browser):
     """While a code is live the page asks every 2 s, so the agent that paired shows up in Waiting for you."""
-    root, _ = on_server
-    mock = AgentMock()
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port})
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.check("input[name=agents-q-where][value=here]")
-    page.click("#agents-make-code")
+    _make_a_code(page)
     _prompt(page)
     mock.grants.append(grant("g9", name="Fresh", status="pending", datasets=[], scopes={}))
     mock.bump()
@@ -1142,13 +1152,13 @@ def test_the_button_does_not_push_the_header_past_the_window(on_server, browser)
     ctx.close()
 
 
-def test_a_server_value_of_the_wrong_form_gives_no_connect_text_and_does_not_break_the_panel(on_server, browser):
-    root, _ = on_server
-    mock = AgentMock(reach={"prefix": "/a b;rm -rf ~"})
+def test_a_server_value_of_the_wrong_form_gives_no_connect_text_and_does_not_break_the_panel(tls_server, browser):
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port, "prefix": "/a b;rm -rf ~"})
     mock.grants = [grant("g1")]
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.check("input[name=agents-q-where][value=server_other_user]")
+    page.check("input[name=agents-q-reach][value=yes]")
     page.wait_for_selector(".agents-connect [role=alert]")
     assert "cannot use safely" in page.inner_text(".agents-connect")
     assert page.query_selector(".agents-prompt") is None
@@ -1193,13 +1203,12 @@ def test_a_link_in_the_address_is_never_uploaded_as_the_users_view_while_its_car
     ctx.close()
 
 
-def test_the_pairing_code_is_shown_once_and_after_a_reload_the_panel_says_so(on_server, browser):
-    root, port = on_server
+def test_the_pairing_code_is_shown_once_and_after_a_reload_the_panel_says_so(tls_server, browser):
+    root, port = tls_server
     mock = AgentMock(reach={"server_port": port})
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.check("input[name=agents-q-where][value=server_other_user]")
-    page.click("#agents-make-code")
+    _make_a_code(page)
     assert "K7QF-2MXD" in _prompt(page), "the page that made the code shows it"
     assert "K7QF" not in json.dumps(mock.state()), "and the state the server answers has none"
     page.reload()

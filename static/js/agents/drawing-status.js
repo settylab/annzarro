@@ -4,7 +4,7 @@
  * route: it opens this page's idle gate for that request (draw-held.js), and the server learns of it from the next heartbeat. A second tab has the
  * text and no button, because it cannot open another tab's gate.
  */
-import { h, button } from './dom.js';
+import { h, button, framed } from './dom.js';
 import { holds, drawNow, onChange } from './draw-held.js';
 import { statusRows } from './draw-rows.js';
 
@@ -21,7 +21,7 @@ export function fillDrawing(mount, { renders, api, cancel }) {
             const actions = [];
             if (row.drawNow) actions.push(button('Draw now', (e) => { e.currentTarget.disabled = true; drawNow(row.id); }, { kind: 'primary', focusKey: `draw-now-${row.id}` }));
             actions.push(button('Cancel', () => (cancel ? cancel(render) : api.cancelRender(render)), { focusKey: `cancel-${row.id}` }));
-            mount.append(h('div', { class: 'd-flex align-items-center gap-2' }, h('span', { class: 'flex-grow-1 small', text: row.text }), ...actions));
+            mount.append(h('div', { class: 'd-flex align-items-center gap-2' }, h('span', { class: 'flex-grow-1 small' }, ...(row.agent === undefined ? [row.text] : [row.lead, framed(row.agent), row.tail])), ...actions));
         }
     };
     paint();

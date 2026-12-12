@@ -83,6 +83,8 @@ class AgentMock:
             return 403, {"error": "bearer_not_accepted"}, {}
         if path == "hello" and getattr(self, "hello_fail", False):
             return 500, {"error": "starting"}, {}
+        if path == "hello" and getattr(self, "hello_missing", False):
+            return 404, {"error": "not_found"}, {}
         if path == "hello":
             return 200, {"annzarro": True, "instance": INSTANCE, "mcp": "/mcp", "pairing": "open", "protocol": 1}, {}
         if path == "owner" and method == "POST":

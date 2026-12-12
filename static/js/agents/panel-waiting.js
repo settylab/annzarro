@@ -22,7 +22,7 @@ function consentCard(render, ctx) {
     const card = h('div', { class: 'agents-card', data: { render: render.id, status: render.status } },
         h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of ${oneLine(render.dataset, 80)} and receive the images.`),
         h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs.' }),
-        agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map(panelWords), label: render.why ? `Why, and the plots, as ${quoted(render.agent)} wrote them` : `The plots, as ${quoted(render.agent)} wrote them` }),
+        agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: render.why ? `Why, and the plots, as ${quoted(render.agent)} wrote them` : `The plots, as ${quoted(render.agent)} wrote them` }),
         alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },
             button('Draw', () => ctx.draw(render, alwaysOffered && always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),

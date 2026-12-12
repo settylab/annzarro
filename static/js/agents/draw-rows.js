@@ -3,8 +3,8 @@
  * agent text: collapsed to one line and cut here, and shown only as text by the caller.
  */
 import { kindLabel } from './panel-kinds.js';
+import { quoted } from './dom.js';
 
-const clip = (text, max) => { const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 
 /**
  * @param {object[]} renders
@@ -14,11 +14,11 @@ const clip = (text, max) => { const t = String(text == null ? '' : text).replace
 export function statusRows(renders, holding) {
     return (renders || []).filter((r) => r.status === 'drawing' || r.status === 'waiting_idle').map((r) => {
         const total = Math.max(1, Number(r.total) || 1);
-        const title = r.current ? clip(r.current.title, 60) : '';
+        const title = r.current && r.current.title ? quoted(r.current.title) : '';
         const type = r.current && (r.current.type || ((r.panels || []).find((p) => p.id === r.current.panel) || {}).type);
-        const where = r.current ? ` ${kindLabel(type)}${title ? ` “${title}”` : ''} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
+        const where = r.current ? ` ${kindLabel(type)}${title ? ` ${title}` : ''} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
         return r.status === 'waiting_idle'
             ? { id: r.id, text: 'Waiting until you pause', drawNow: !!holding(r.id) }
-            : { id: r.id, text: `Drawing for ${clip(r.agent, 40)}…${where}`, drawNow: false };
+            : { id: r.id, text: `Drawing for ${quoted(r.agent)}…${where}`, drawNow: false, lead: 'Drawing for ', agent: r.agent, tail: `…${where}` };
     });
 }
