@@ -7,7 +7,7 @@ them grows; M2-CONTRACT 3g item 1). The test holds:
 2. for every pair of tiles, the plan and `getBoundingClientRect` agree on the order along x and along y (table tiles included);
 3. for every plot tile, width and height are within BOUND of the real tile. BOUND is CHOSEN (the measured worst case plus a margin), and may not exceed 0.10: a set above it
    goes back to the design, the bound is not raised. Table tiles are held to order only (their height is their content's);
-4. PLOT_TILE_MIN is the height of the least plot tile (the 5 percent pane of a vertical split) within 2 px, for each kind of plot a check draws;
+4. PLOT_TILE_MIN (a table by kind of plot) is the height of the least plot tile (the 5 percent pane of a vertical split) within 2 px, for each kind of plot a check draws;
 5. layout-shapes as saved (controls shown): its first row carries --panel-height 500px and is at least 500 high (the page applies a saved height, and it is a floor).
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -87,7 +87,7 @@ def server(tmp_path_factory):
 
 
 MEASURE = """async ([doc, store, plots]) => {
-    const { rowRects, CHECK_ROOM, PLOT_TILE_MIN } = await import('/static/js/agents/draw-plan.js');
+    const { rowRects, CHECK_ROOM } = await import('/static/js/agents/draw-plan.js');
     const hierarchy = ((doc.view || {}).layout || {}).hierarchy || ((doc.layout || {}).hierarchy) || [];
     const opened = await window.annzarroHeadless.open({ ...doc, dataset: store }, { dataset: store, timeoutMs: 60000, answerYes: true }).catch((e) => ({ status: String(e) }));
     await new Promise((r) => setTimeout(r, 1500));
@@ -100,7 +100,7 @@ MEASURE = """async ([doc, store, plots]) => {
         const el = document.querySelector('.tile[data-tile-id="' + id + '"]');
         if (el) { const r = el.getBoundingClientRect(); real[id] = { x: r.x - origin.x, y: r.y - origin.y + container.scrollTop, width: r.width, height: r.height }; }
     }
-    return { status: opened.status, planned, real, window: [window.innerWidth, window.innerHeight], room: [container.clientWidth, container.clientHeight], CHECK_ROOM, PLOT_TILE_MIN };
+    return { status: opened.status, planned, real, window: [window.innerWidth, window.innerHeight], room: [container.clientWidth, container.clientHeight], CHECK_ROOM };
 }"""
 
 
@@ -188,11 +188,11 @@ def test_the_least_plot_tile_is_PLOT_TILE_MIN_for_each_kind_a_check_draws(browse
         page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}")
         page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
         got = page.evaluate("""async ([doc, store, kind]) => {
-            const { PLOT_TILE_MIN } = await import('/static/js/agents/draw-plan.js');
+            const { plotTileMin } = await import('/static/js/agents/draw-plan.js');
             await window.annzarroHeadless.open({ ...doc, dataset: store }, { dataset: store, timeoutMs: 60000, answerYes: true }).catch(() => null);
             await new Promise((r) => setTimeout(r, 1500));
             const el = document.querySelector('.tile[data-tile-id="' + kind + '"]');
-            return { PLOT_TILE_MIN, height: el ? el.getBoundingClientRect().height : null };
+            return { PLOT_TILE_MIN: plotTileMin(kind), height: el ? el.getBoundingClientRect().height : null };
         }""", [doc, STORE, kind])
     finally:
         context.close()

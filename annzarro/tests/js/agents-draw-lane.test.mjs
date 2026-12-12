@@ -4,7 +4,7 @@ import { claimable, claimKind, closedEntry } from '../../../static/js/agents/dra
 import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { composeLayout } from '../../../static/js/agents/check-layout.js';
-import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN } from '../../../static/js/agents/draw-plan.js';
+import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN, plotTileMin } from '../../../static/js/agents/draw-plan.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/draw-kinds.js';
@@ -322,7 +322,10 @@ test('a plot tile has a floor: a vertical split pane under it takes the floor an
     const plots = new Set(['a', 'b', 'c', 'd', 'e']);
     const nest = split('horizontal', [30, 70], [tile('a'), split('vertical', [35, 65], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])]);
     const { rects } = rowRects([nest], CHECK_ROOM, plots);
-    assert.equal(PLOT_TILE_MIN, 337);
+    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene-plot': 300 });
+    assert.equal(plotTileMin('cell-count-x'), 300);
+    assert.equal(plotTileMin('cell-gene-plot-x'), 300);
+    assert.equal(plotTileMin('mystery-x'), 337, 'a kind not measured has the Cell Plot\'s');
     assert.deepEqual([rects.c.height, rects.d.height, rects.e.height], [337, 453, 453], 'c is 35 percent of 790 = 277: under the floor, so it takes 337 and d/e the rest');
     assert.equal(rects.a.height, 790, 'the row stays at the room when the floors fit');
     const none = rowRects([nest], CHECK_ROOM, new Set()).rects;

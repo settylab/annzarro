@@ -17,10 +17,16 @@ import { savedLayout, defaultRowHeight, MIN_ROW } from '../utils/layout-tree.js'
 // export-unused-ok: the browser test of the tile sizes reads it
 export const CHECK_ROOM = [1440, 790];
 /**
- * The least height of a plot tile, px, MEASURED (M2-CONTRACT 3g item 2: tile header 51, the plot's 260, status line 24, borders 2), held by the browser
- * test. It comes from the stylesheet and laid-out chrome, so the page's code cannot give it. A table tile has no floor here (its minimum is its content's).
+ * The least height of a plot tile, px, by the kind of plot (the tile id without its last dash segment), MEASURED (M2-CONTRACT 3g item 2; held by the browser test):
+ * a Cell Plot's is 337 (tile header 51, the plot's 260, status line 24, borders 2), Cell Count's and Cell-Gene's 300 (no status line of that height). It comes from
+ * the stylesheet and laid-out chrome, so the page's code cannot give it. A kind not listed has the Cell Plot's; a table tile has no floor (its minimum is its content's).
  */
-export const PLOT_TILE_MIN = 337;
+// export-unused-ok: the Node tests read it
+export const PLOT_TILE_MIN = { 'cell-plot': 337, 'cell-count': 300, 'cell-gene-plot': 300 };
+const DEFAULT_TILE_MIN = 337;
+/** The floor of a plot tile by its id. */
+// export-unused-ok: the browser test holds each measured value
+export const plotTileMin = (id) => PLOT_TILE_MIN[String(id).split('-').slice(0, -1).join('-')] || DEFAULT_TILE_MIN;
 /** A row taller than this is drawn at this (the upload's limit). */
 // export-unused-ok: the Node tests read it
 export const MAX_SIDE = 8192;
@@ -93,7 +99,7 @@ export function rowRects(hierarchy, [width, height] = CHECK_ROOM, plots = new Se
     let y = 0;
     for (const row of savedLayout(Array.isArray(hierarchy) ? hierarchy : [])) {
         if (row.type === 'selector') continue;
-        const floorOf = (id) => (plots.has(id) ? PLOT_TILE_MIN : 0);
+        const floorOf = (id) => (plots.has(id) ? plotTileMin(id) : 0);
         const first = layoutRects([row], width, 0, floorOf);
         const high = Math.min(MAX_SIDE, Math.max(MIN_ROW, row.height > 0 ? row.height : defaultRowHeight(height), first.floorOfNode(row)));
         for (const [id, r] of Object.entries(layoutRects([row], width, high, floorOf).rects)) rects[id] = { ...r, y: r.y + y };
