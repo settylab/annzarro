@@ -3,7 +3,7 @@
  * what a saved view would keep of it, by the schema's own account: the declared keys, without those the schema marks `transient` (runtime
  * state a live panel carries and a saved one does not) and without the values at their schema default. view-diff.js compares two saved
  * forms when the panel summaries agree, so "Unchanged" is never said of a setting no summary shows.
- * Registered by panels/summaries/index.js, as the summaries are; a type with none has no saved form (nothing is claimed of it).
+ * Registered by panels/saved-forms.js, imported beside panels/summaries/index.js; a type with none has no saved form (nothing is claimed of it).
  */
 const registry = new Map();
 

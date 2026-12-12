@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diffViews, changeText, STATUS_WORDS } from "../../../static/js/utils/view-diff.js";
 import "../../../static/js/panels/summaries/index.js";
+import "../../../static/js/panels/saved-forms.js";
 import { registerPanelSummary } from "../../../static/js/utils/panel-summary.js";
 import { registerSavedForm } from "../../../static/js/utils/saved-form.js";
 

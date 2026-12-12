@@ -20,6 +20,7 @@ import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTE
 import { createPopover } from './ui/popover.js';
 import { summaryOf } from './utils/panel-summary.js';
 import './panels/summaries/index.js';
+import './panels/saved-forms.js';
 
 export class SelectionTile {
     /**

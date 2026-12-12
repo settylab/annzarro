@@ -25,6 +25,7 @@ import { settledVerdict } from '../utils/headless-ready.js';
 import { stripStateOf } from '../utils/panel-surface.js';
 import { summarizeConfig } from '../utils/panel-summary.js';
 import '../panels/summaries/index.js';
+import '../panels/saved-forms.js';
 import { normalizeCountPlot } from '../utils/count-plot-model.js';
 import { normalizeCellGene } from '../panels/cell-gene/sections.js';
 import { normalizeGrouping } from '../utils/cell-grouping.js';
