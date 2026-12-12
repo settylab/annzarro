@@ -49,3 +49,15 @@ def test_the_tool_writes_the_figures_and_a_manifest(out_dir):
     assert story_figures.main([STORE, str(out_dir / "tool"), "--only", name]) == 0
     assert (out_dir / "tool" / name / "layout.png").exists()
     assert (out_dir / "tool" / "manifest.json").exists()
+
+
+@pytest.mark.parametrize("name", story_figures.story_names())
+def test_check_render_passes_each_story(name, out_dir):
+    """The whole of ``panel-sets check STORE STORY --render DIR``: tiers 0 to 3, no error, exit status 0, the images written."""
+    from annzarro.agent.check import check_panel_set
+    result = check_panel_set(STORE, str(story_figures.STORIES / f"{name}.json"), render=str(out_dir / "check" / name), timeout=600)
+    assert result.tiers == [0, 1, 2, 3]
+    assert [f for f in result.findings if f["level"] == "error"] == [], result.findings
+    assert result.exit_code() == 0
+    assert (out_dir / "check" / name / "layout.png").stat().st_size > 5000
+    assert all(p["state"] == "ready" for p in result.panels)

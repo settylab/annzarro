@@ -177,13 +177,15 @@ The codes you will meet most often:
 | `panes_sum`, `panes_mismatch` | warning | a split's percentages do not sum to 100, or there are not as many as children | the page rescales them; write what you mean |
 | `hierarchy_not_normal` | warning | a split holds a split of its own direction, or a stacked split is a row; the page rearranges it on opening | write the normal form, or let `--write` do it |
 | `unknown_panel_type`, `duplicate_tile`, `tile_without_config` | error, error, warning | the id's prefix is not a panel type, an id appears twice, a tile has no configuration (the panel opens with its defaults) | fix the id, or write the configuration |
+| `bad_format` | error | a text key does not match the format it reads (the hint names the expression) | write the text in that format |
+| `key_required` | error | a key that another key's value makes necessary is missing (`message` names it) | add the key |
 | `names_not_checked` | note | the dataset has more cells or genes than the check reads names for (3 million), so names in the set are not looked up | say so when you report |
 
 The exit status is 0 when there is no error, 1 when there is at least one, and 2 when the input is unusable (no such
 dataset, a set that is not found or is not a panel set, a file that cannot be written). With `--strict`, warnings count as
 errors. `--write FILE` writes the set in normal form, as the app would save it, when there is no error (the JSON then
-says where in `written`, otherwise `null`); use it to start from a clean file. With `--render` (below), 3 means no
-browser was found and 4 that a deadline passed.
+says where in `written`, otherwise `null`); use it to start from a clean file. With `--render` (below), 1 also covers a tile
+that did not end ready, 3 means no browser was found and 4 that a deadline passed.
 
 Fix errors first, and fix warnings you can explain to yourself. Do not "fix" a finding by deleting the setting that
 caused it unless the setting was not needed. A `note` is information; do not act on it unless it contradicts your
@@ -191,30 +193,52 @@ intention.
 
 ### 4. Look at the render
 
-```{agent-command} panel-sets check data.zarr story.json --render out/ --json
-:copy: one-row.json=story.json
-:stub: the render lane
+```console
+$ annzarro panel-sets check data.zarr story.json --render out/ --json
 ```
 
-% TODO(integrator): remove `:stub:` once `check --render` lands.
+(The build of this page has no browser, so this command is described, not run.) `--render DIR` is the fourth tier. It
+starts only when tiers 0 to 2 found no error, because a set that cannot open is not worth a browser. It then applies the
+set once in the real app, in a headless browser (the Chrome, Chromium or Edge already on the computer), at a window of
+`--window WxH` (default 1440x900), and writes `DIR/layout.png` (the page as the user gets it after **Open**) and one
+`DIR/<panel id>.png` per open panel. `--timeout SECONDS` bounds how long the page may take (default 600). Nothing is
+answered for the user: a "Load all N cells?" question is reported as asked, unless you pass `--yes`, which is the user's
+to give ({ref}`rule 2 <agents-rules>`).
 
-`--render DIR` applies the set once in the real app, in a headless browser (the Chrome, Chromium or Edge already on
-the computer), and writes `DIR/layout.png` (the page as the user gets it after **Open**) and one `DIR/<panel id>.png`
-per open panel. In the JSON each panel has a `state`, and derived findings so that you need not interpret an image:
+The JSON is the same document as before, with `tiers` ending in `3`, a `render` object (`window`, `layout`, `browser`,
+`seconds`) and a `panels` list with one record per open tile:
 
-| Finding | Meaning | What to do |
-|---|---|---|
-| `empty_plot` | the panel shows 0 cells or values | the filter, subset or reference selects nothing: loosen it, or pick another column |
-| `mostly_hidden` | under 10 % of the cells are shown | the plot draws a fraction; say so in the description, or relax the filter |
-| `too_many_levels` | a categorical axis or colour has more levels than the plot can show | group the levels (a Cell Grouping), use a coarser column, or say that the plot is a sample |
-| `asks_first` | the user would be asked "Load all?" before this panel draws | choose a smaller subset or another panel; do not answer the question for the user |
-| `not_in_view` | a tile is below the fold at the default window | put the key panel first, or use fewer rows |
-| `single_colour` | a colour range of zero width: every point has the same colour | the column is constant, or the range is locked wrongly; choose another column or fix `colorMin` and `colorMax` |
+```text
+{
+  "panel": "cell-plot-a", "type": "cell-plot", "title": "...",
+  "state": "ready",                    # ready, error, refused, question, cancelled, nodata, timeout or missing
+  "message": "",                       # the app's own words: read it when the state is not ready
+  "image": "out/cell-plot-a.png", "image_rect": [x, y, w, h], "rect": [x, y, w, h],
+  "coverage": {"shown": 5200, "total": 8090, ...},   # what the strip under the plot says is drawn
+  "notices": [...], "drawn": {"points": 5200, ...},  # notices by kind; what is drawn
+  "inputs": {...}, "problems": [...],                # what the tile read, and what its normaliser objected to
+  "findings": ["mostly_hidden"], "seconds": 1.2
+}
+```
 
-A panel that did not end `ready` makes the exit status 1. A tile's own `message` is the app's words ("Filter not
-applied yet", a refusal, "no data"): read it. If you can look at images, open `layout.png` and check that the panel the
-question depends on is visible and legible; if you cannot, rely on the findings and `coverage` (cells shown against
-the total) and say that you did not look.
+Each derived finding is also a finding of the check, with the panel and `path` of the tile, so that you need not
+interpret an image:
+
+| Finding | Level | Meaning | What to do |
+|---|---|---|---|
+| `empty_plot` | warning | the panel shows 0 cells or values | the filter, subset or reference selects nothing: loosen it, or pick another column |
+| `mostly_hidden` | warning | under 10 % of the cells are shown | the plot draws a fraction; say so in the description, or relax the filter |
+| `too_many_levels` | warning | a categorical axis or colour has more levels than the plot can show | group the levels (a Cell Grouping), use a coarser column, or say that the plot is a sample |
+| `asks_first` | warning | the user would be asked "Load all?" before this panel draws | choose a smaller subset or another panel; do not answer the question for the user |
+| `not_in_view` | note | a tile is not wholly inside the window, so the user would scroll | put the key panel first, or use fewer rows |
+| `single_colour` | warning | a colour range of zero width: every point has the same colour | the column is constant, or the range is locked wrongly; choose another column or fix `colorMin` and `colorMax` |
+| `panel_not_ready` | error | the tile did not end `ready`; its end state is in `value` | read the record's `message`, then act on the state: `refused` and `question` are the app declining or asking, `nodata` and `missing` a tile with nothing to show or not open |
+
+A panel that did not end `ready` therefore makes the exit status 1. Exit status 3 means no browser was found (or it did not
+start) and 4 that a deadline passed; neither is a verdict on your set. A tile's own `message` is the app's
+words ("Filter not applied yet", a refusal, "no data"): read it. If you can look at images, open `layout.png` and check
+that the panel the question depends on is visible and legible; if you cannot, rely on the findings and `coverage` (cells
+shown against the total) and say that you did not look.
 
 ### 5. Hand it over
 
