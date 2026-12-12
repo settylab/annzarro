@@ -551,10 +551,41 @@ exists, and a restart reads every dataset again. What nothing detects, whatever 
 ### Agent connections
 
 [`agent.connections`]{#policy-agent-connections}: `false` (the default) or `true`, set as `agent.connections` in the
-configuration file. Off, the server has no agent address (no route is registered, so there is nothing to refuse), the page
-carries no Agents button, lock icon or agent script, and nothing is written for agents in the state directory. The switch is read
-when the server starts, so a change needs a restart, and the Settings page shows it read-only. Nothing sits behind it in this
-release: later releases add what an agent may do, each part behind this switch. Leave it off on a public site.
+configuration file, or for one run with `annzarro start --agents`. Off, the server has no agent address (no route is registered,
+so there is nothing to refuse), the page carries no Agents button, lock icon or agent script, and nothing is written for agents in
+the state directory. The switch is read when the server starts, so a change needs a restart, and the Settings page shows it
+read-only. Leave it off on a public site.
+
+On, an agent can do something only for a user who has allowed it in AnnZarro. The server checks who that user is in one of three
+ways, and the address a request comes from never counts, loopback included:
+
+- **Login on:** the signed-in user, with the same forgery check as every other change.
+- **Login off:** the *owner*: a page unlocked with a one-time key. `annzarro start --agents` opens the browser at an address that
+  carries the key (in the fragment, which no log sees); later, `annzarro agent unlock` on the machine where AnnZarro runs, as the user
+  who started it, prints a new one to paste into the page. The proof that the requester is that operating-system user is a per-run
+  secret in `<state_dir>/run/`, a folder only that user may read. If the state directory or `run/` belongs to someone else or is open to
+  group or others, the server logs why (and the `chmod 700` that fixes it) and starts with agent features **off**; it never repairs
+  permissions.
+- **The desktop app:** its own window.
+
+A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to
+the machine, not the port on it). On a shared machine use login. The Agents panel says so while login is off.
+
+The settings below are read at start, like the switch.
+
+| Key | Meaning |
+|---|---|
+| [`agent.images`]{#policy-agent-images} | `on`, `ask` or `off` (default `on`): what a user may give an agent in the way of drawings of a dataset. `ask` removes "always"; `off` sends none. |
+| [`agent.values`]{#policy-agent-values} | `false` (default) or `true`: whether a user may let an agent receive SVG drawings (exact coordinates). |
+| [`agent.renders_per_hour`]{#policy-agent-renders-per-hour} | Drawing requests per agent and hour (default 20; plots three times as many). |
+| [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
+| [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |
+| [`agent.render_keep_min`]{#policy-agent-render-keep-min} | Minutes drawings are kept (default 30). |
+| [`agent.public_url`]{#policy-agent-public-url} | The address agents should use, when it differs from the browser's. Its host is also accepted as the server's own name. Set it behind a proxy. |
+| [`agent.reach_note`]{#policy-agent-reach-note} | One line for the text a user hands to an agent. |
+
+A proxy in front that asks for its own sign-in must let `<prefix>/mcp` and `<prefix>/api/v1/agent/` through: these authenticate
+themselves.
 
 ### Outbound hosts
 

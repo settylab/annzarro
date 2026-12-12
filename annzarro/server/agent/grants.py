@@ -1,0 +1,185 @@
+"""Grants and tokens (amendment 1 "Who is who", amendment 3 scopes). Pure operations on the store's dict, so that a route can compose
+several in one locked update; ``store.update`` is where they run.
+
+A grant ties one agent to one user. The user key is ``user:<name>`` where login is on and ``owner`` where it is off (one agent user).
+Only the SHA-256 of a token is stored. A token opens ``/mcp`` only; the user's decisions are made by page routes only.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import secrets
+import time
+from datetime import datetime, timezone
+
+from annzarro.agent.describe import label
+
+#: At most this many agents per user (amendment 1, limits).
+MAX_AGENTS = 5
+TOKEN_DAYS = 30           # absolute lifetime (amendment 1, question 12)
+IDLE_DAYS = 7             # unused for this long ends it
+SESSION_HOURS = 12        # a grant made by the bare ``pair`` tool (it has no MCP session to end with, so this cap is its end)
+TOUCH_S = 30              # "last used" is written at most this often per grant
+NAME_CHARS = 60
+STATUSES = ("pending", "allowed", "denied", "revoked")
+IMAGE_SCOPES = ("off", "ask", "on")
+OWNER = "owner"
+
+clock = time.time          # tests move the clock here
+
+
+class GrantError(Exception):
+    """A refusal with a code (an ``error`` string of the API) and an HTTP status."""
+
+    def __init__(self, code, status=400):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+def user_key(name) -> str:
+    return OWNER if name is None else f"user:{name}"
+
+
+def iso(when):
+    return None if when is None else datetime.fromtimestamp(when, timezone.utc).isoformat()
+
+
+def clean_name(text) -> str:
+    """The name an agent gave itself: one line, at most ``NAME_CHARS`` characters, control and format characters gone."""
+    return label(text, NAME_CHARS)
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def new_token() -> str:
+    return "azagt_" + base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
+
+
+def live(grant, now) -> bool:
+    """Whether the grant's token may still be used: not ended, not past its lifetime, not idle too long."""
+    if grant["status"] not in ("pending", "allowed"):
+        return False
+    if now >= grant["expires_ts"]:
+        return False
+    return now < (grant.get("last_used_ts") or grant["created_ts"]) + IDLE_DAYS * 86400
+
+
+def public(grant, user_paused=False) -> dict:
+    """The grant as the page sees it (M2-CONTRACT section 3a): no token hash, no internal clocks."""
+    return {"id": grant["id"], "name": grant["name"], "status": grant["status"], "created": iso(grant["created_ts"]),
+            "last_used": iso(grant.get("last_used_ts")), "last_address": grant.get("last_address"),
+            "datasets": list(grant["datasets"]), "level": "ask", "see_view": bool(grant["see_view"]),
+            "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "paused": bool(grant["paused"] or user_paused),
+            "expires": iso(grant["expires_ts"])}
+
+
+def user_grants(data, user, now=None):
+    """The user's grants that are still of interest: live ones, and ended ones for a day (so the panel can say what happened)."""
+    now = clock() if now is None else now
+    return sorted((g for g in data["grants"].values() if g["user"] == user and (live(g, now) or now < g["expires_ts"] + 86400)),
+                  key=lambda g: g["created_ts"])
+
+
+def create(data, user, name, address, now, *, session=False):
+    """A pending grant and its token. ``GrantError('too_many_agents', 403)`` at the limit."""
+    agents = [g for g in data["grants"].values() if g["user"] == user and live(g, now)]
+    if len(agents) >= MAX_AGENTS:
+        raise GrantError("too_many_agents", 403)
+    token = new_token()
+    gid = secrets.token_hex(8)
+    lifetime = SESSION_HOURS * 3600 if session else TOKEN_DAYS * 86400
+    data["grants"][gid] = {"id": gid, "user": user, "name": name, "status": "pending", "created_ts": now, "last_used_ts": None,
+                           "last_address": address, "datasets": [], "see_view": False, "scopes": {}, "paused": False,
+                           "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session)}
+    data["tokens"][token_hash(token)] = gid
+    _forget_dead(data, now)
+    return data["grants"][gid], token
+
+
+def _forget_dead(data, now):
+    """Drop grants a week past their end, and token index entries of ended grants."""
+    for gid in [g for g, v in data["grants"].items() if now > v["expires_ts"] + 7 * 86400]:
+        data["tokens"].pop(data["grants"][gid]["token_hash"], None)
+        del data["grants"][gid]
+    for h in [h for h, gid in data["tokens"].items() if gid not in data["grants"] or data["grants"][gid]["status"] in ("denied", "revoked")]:
+        del data["tokens"][h]
+
+
+def find(data, token, now):
+    """The live grant a bearer token belongs to, or None."""
+    gid = data["tokens"].get(token_hash(token))
+    grant = data["grants"].get(gid) if gid else None
+    return grant if grant is not None and live(grant, now) else None
+
+
+def owned(data, user, gid):
+    """The user's own grant ``gid``; anyone else's is as if it did not exist (404)."""
+    grant = data["grants"].get(gid) if isinstance(gid, str) else None
+    if grant is None or grant["user"] != user:
+        raise GrantError("not_found", 404)
+    return grant
+
+
+def allow(data, user, gid, datasets, see_view, now):
+    grant = owned(data, user, gid)
+    if grant["status"] != "pending" or not live(grant, now):
+        raise GrantError("not_pending", 409)
+    grant.update(status="allowed", datasets=list(datasets), see_view=bool(see_view),
+                 scopes={d: {"images": "off", "values": False} for d in datasets})
+    return grant
+
+
+def deny(data, user, gid, now):
+    grant = owned(data, user, gid)
+    if grant["status"] != "pending":
+        raise GrantError("not_pending", 409)
+    grant["status"] = "denied"
+    data["tokens"].pop(grant["token_hash"], None)
+    return grant
+
+
+def revoke(data, user, gid):
+    grant = owned(data, user, gid)
+    if grant["status"] in ("denied", "revoked"):
+        raise GrantError("already_ended", 409)
+    grant["status"] = "revoked"
+    data["tokens"].pop(grant["token_hash"], None)
+    return grant
+
+
+def set_paused(data, user, gid, paused):
+    grant = owned(data, user, gid)
+    if grant["status"] not in ("pending", "allowed"):
+        raise GrantError("already_ended", 409)
+    grant["paused"] = bool(paused)
+    return grant
+
+
+def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False):
+    """The user's choice for one dataset of an allowed grant. ``images_cap`` is ``agent.images`` (``on`` lets the user choose any,
+    ``ask`` refuses ``on``, ``off`` refuses all but ``off``); ``values`` can be turned on only where ``agent.values`` is on."""
+    grant = owned(data, user, gid)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    if dataset not in grant["scopes"]:
+        raise GrantError("dataset_not_in_grant", 404)
+    scope = grant["scopes"][dataset]
+    if images is not None:
+        if images not in IMAGE_SCOPES:
+            raise GrantError("bad_images", 400)
+        if images != "off" and (images_cap == "off" or (images_cap == "ask" and images == "on")):
+            raise GrantError("images_not_offered", 403)
+        scope["images"] = images
+    if values is not None:
+        if not isinstance(values, bool):
+            raise GrantError("bad_values", 400)
+        if values and not values_on:
+            raise GrantError("values_not_offered", 403)
+        scope["values"] = values
+    return grant
+
+
+def touch(grant, address, now):
+    grant["last_used_ts"], grant["last_address"] = now, address

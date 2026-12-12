@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
-from . import guard, owner, state
+from . import guard, owner, app_state
 
 
 def _json_object():
@@ -17,7 +17,7 @@ def _json_object():
 
 
 def local_hello():
-    outcome = owner.hello(current_app.config, state().instance, _json_object().get("nonce"))
+    outcome = owner.hello(current_app.config, app_state().instance, _json_object().get("nonce"))
     if isinstance(outcome, str):
         return guard.refuse(outcome, 404 if outcome == "no_run_file" else 400)
     return jsonify(outcome)
@@ -25,7 +25,7 @@ def local_hello():
 
 def local_unlock():
     body = _json_object()
-    if not owner.client_proof_ok(current_app.config, state().instance, body.get("nonce"), body.get("proof"), "unlock"):
+    if not owner.client_proof_ok(current_app.config, app_state().instance, body.get("nonce"), body.get("proof"), "unlock"):
         return guard.refuse("bad_proof", 403)
     key, expires = owner.make_unlock_key(current_app.config)
     return jsonify({"key": key, "expires": expires})
@@ -39,7 +39,7 @@ def exchange():
         return reply
     if outcome != "ok":
         return guard.refuse("invalid_key", 403)
-    return jsonify({"token": value, "instance": state().instance})
+    return jsonify({"token": value, "instance": app_state().instance})
 
 
 def lock():

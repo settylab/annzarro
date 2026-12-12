@@ -10,7 +10,7 @@ import pytest
 
 from annzarro.server.agent import guard, instance, owner
 from annzarro.tests.server.admin_helpers import csrf_of, login, unsafe_headers
-from annzarro.tests.server.agent_helpers import BEARER, OTHER_SITE, make_agent_app, owner_headers
+from annzarro.tests.server.agent_helpers import BEARER, OTHER_SITE, make_agent_app, make_token, owner_headers
 
 REMOTE = {"REMOTE_ADDR": "203.0.113.7"}
 REMOTE_TLS = {"REMOTE_ADDR": "203.0.113.7"}      # with base_url="https://..."
@@ -108,11 +108,18 @@ def test_agent_route_needs_a_well_formed_bearer_token(tmp_path, header):
 
 
 def test_agent_route_takes_the_bearer_token_from_the_header_only(tmp_path):
-    client = make_agent_app(tmp_path, probes=True).test_client()
-    assert client.get(f"/mcp/_probe?token={BEARER}&access_token={BEARER}").status_code == 401
-    assert client.post("/mcp/_probe", json={"token": BEARER}).status_code == 401
-    reply = client.get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}"})
-    assert reply.status_code == 200 and reply.get_json()["bearer"] == BEARER
+    app = make_agent_app(tmp_path, probes=True)
+    token, gid = make_token(app)
+    client = app.test_client()
+    assert client.get(f"/mcp/_probe?token={token}&access_token={token}").status_code == 401
+    assert client.post("/mcp/_probe", json={"token": token}).status_code == 401
+    reply = client.get("/mcp/_probe", headers={"Authorization": f"Bearer {token}"})
+    assert reply.status_code == 200 and reply.get_json()["bearer"] == token and reply.get_json()["grant"] == gid
+
+
+def test_agent_route_refuses_a_well_formed_token_that_belongs_to_no_grant(tmp_path):
+    reply = make_agent_app(tmp_path, probes=True).test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}"})
+    assert reply.status_code == 401 and reply.get_json() == {"error": "unauthorized"}
 
 
 @pytest.mark.parametrize("header", [{"Origin": OTHER_SITE}, {"Origin": "http://localhost"}, {"Origin": "null"},
@@ -133,24 +140,27 @@ def test_agent_route_refuses_a_host_that_is_not_the_servers_own(tmp_path, host):
 
 @pytest.mark.parametrize("host", ["localhost", "localhost:8765", "127.0.0.1", "127.0.0.1:9", "[::1]:8765", "LOCALHOST"])
 def test_agent_route_accepts_the_loopback_names_of_a_server_on_loopback(tmp_path, host):
-    reply = make_agent_app(tmp_path, probes=True).test_client().get(
-        "/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}", "Host": host})
+    app = make_agent_app(tmp_path, probes=True)
+    reply = app.test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}", "Host": host})
     assert reply.status_code == 200
 
 
 def test_agent_route_knows_the_configured_host_and_the_public_url_and_not_loopback_names_of_a_public_server(tmp_path):
-    auth = {"Authorization": f"Bearer {BEARER}"}
-    lab = make_agent_app(tmp_path / "a", probes=True, host="lab.example.org").test_client()
+    lab_app = make_agent_app(tmp_path / "a", probes=True, host="lab.example.org")
+    auth = {"Authorization": f"Bearer {make_token(lab_app)[0]}"}
+    lab = lab_app.test_client()
     assert lab.get("/mcp/_probe", headers=auth, environ_base=REMOTE_TLS, base_url="https://lab.example.org").status_code == 200
     assert lab.get("/mcp/_probe", headers=auth, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 403
     proxied = make_agent_app(tmp_path / "b", probes=True, host="127.0.0.1", agent={"connections": True, "public_url": "https://az.example.org/x"})
+    auth = {"Authorization": f"Bearer {make_token(proxied)[0]}"}
     assert proxied.test_client().get("/mcp/_probe", headers={**auth, "Host": "az.example.org"}).status_code == 200
     assert proxied.test_client().get("/mcp/_probe", headers={**auth, "Host": "other.example.org"}).status_code == 403
 
 
 def test_agent_route_refuses_plain_http_from_beyond_loopback_and_takes_https(tmp_path):
-    client = make_agent_app(tmp_path, probes=True).test_client()
-    headers = {"Authorization": f"Bearer {BEARER}"}
+    app = make_agent_app(tmp_path, probes=True)
+    client = app.test_client()
+    headers = {"Authorization": f"Bearer {make_token(app)[0]}"}
     reply = client.get("/mcp/_probe", headers=headers, environ_base=REMOTE)
     assert reply.status_code == 403 and reply.get_json() == {"error": "insecure_transport"}
     assert client.get("/mcp/_probe", headers=headers, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 200
@@ -162,7 +172,7 @@ def test_agent_route_ignores_cookies_and_the_forgery_check(tmp_path):
     CSRF refusal for the missing page token)."""
     app = make_agent_app(tmp_path, auth=True, probes=True)
     alice = login(app, "alice")
-    headers = {"Authorization": f"Bearer {BEARER}"}
+    headers = {"Authorization": f"Bearer {make_token(app, 'alice')[0]}"}
     reply = alice.get("/mcp/_probe", headers=headers)
     assert reply.status_code == 200 and reply.get_json()["session_user"] is None
     reply = alice.post("/mcp/_probe", json={}, headers={**headers, "X-AnnZarro-CSRF": ""})   # the test client would add a token
@@ -175,8 +185,9 @@ def test_every_agent_answer_carries_the_instance_id_and_no_cors_header(tmp_path)
     app = make_agent_app(tmp_path, probes=True, cors_enabled=True, cors_origins="*")
     instance_id = app.extensions["annzarro_agent"].instance
     client = app.test_client()
-    replies = [client.get("/mcp/_probe"), client.get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}", "Origin": OTHER_SITE}),
-               client.get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}"}),
+    good = {"Authorization": f"Bearer {make_token(app)[0]}"}
+    replies = [client.get("/mcp/_probe"), client.get("/mcp/_probe", headers={**good, "Origin": OTHER_SITE}),
+               client.get("/mcp/_probe", headers=good), client.get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}"}),
                client.get("/mcp/_probe", environ_base=REMOTE), client.get("/api/v1/agent/_probe_page"),
                client.get("/api/v1/agent/hello", headers={"Origin": OTHER_SITE})]
     for reply in replies:

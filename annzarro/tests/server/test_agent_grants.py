@@ -1,0 +1,648 @@
+"""Grants, tokens, pairing codes, the page routes, state, activity and audit (design 0.10.0 M2, step 3; amendments 1 and 3).
+
+Every test is written to fail when the rule it names is removed; the mutations that show it are in the lane report.
+"""
+import json
+import os
+import re
+import stat
+from datetime import datetime, timezone
+
+import pytest
+
+from annzarro.server.admin import audit, state_dir as admin_dir
+from annzarro.server.agent import activity, grants, owner, pairing, store, views
+from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_token, make_world
+
+CODE = re.compile(r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
+STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused"}
+GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "see_view", "scopes", "paused", "expires"}
+REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect"}
+
+
+@pytest.fixture(params=["login", "owner"])
+def world(request, tmp_path):
+    """The same behaviour with login on (alice, with the session) and with login off (the owner, with an owner token)."""
+    app = make_world(tmp_path, auth=request.param == "login")
+    return app, Page(app, "alice")
+
+
+def allowed(page, **kw):
+    """Pair, then allow dataset a.zarr: ``(token, grant id)``."""
+    token, gid = page.pair(**kw)
+    reply = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False})
+    assert reply.status_code == 200, reply.get_data()
+    return token, gid
+
+
+# ---- the state -------------------------------------------------------------------------------------------------------------
+
+def test_state_has_the_documented_shape_before_any_code_exists(world):
+    app, page = world
+    reply = page.get("state")
+    assert reply.status_code == 200 and reply.headers["ETag"] and reply.headers["Cache-Control"] == "no-cache"
+    body = reply.get_json()
+    assert set(body) == STATE_KEYS
+    assert body["grants"] == [] and body["pairing"] is None and body["renders"] == [] and body["drawn"] == [] and body["paused"] is False
+    assert body["login"] is bool(app.config["auth_enabled"]) and body["owner_warning"] is (not app.config["auth_enabled"])
+    policy = body["policy"]
+    assert set(policy) == {"images", "values", "public_url", "reach_note", "reach"}
+    assert (policy["images"], policy["values"], policy["public_url"], policy["reach_note"]) == ("on", False, None, None)
+    assert set(policy["reach"]) == REACH_KEYS
+    assert policy["reach"]["local_connect"] is (not app.config["auth_enabled"]) and policy["reach"]["listen_loopback"] is True
+
+
+def test_state_machine_name_is_shown_only_where_status_would_show_it(tmp_path):
+    login = make_world(tmp_path / "a", auth=True)
+    assert Page(login, "alice").get("state").get_json()["policy"]["reach"]["machine"] is None, "a user who is not an admin"
+    assert Page(login, "root").get("state").get_json()["policy"]["reach"]["machine"], "an administrator"
+    off = make_world(tmp_path / "b", auth=False)
+    assert Page(off).get("state").get_json()["policy"]["reach"]["machine"], "no login, loopback"
+    wide = make_world(tmp_path / "c", auth=False, host="0.0.0.0")
+    assert Page(wide).get("state").get_json()["policy"]["reach"]["machine"] is None, "no login, not loopback only"
+
+
+def test_state_reach_says_what_the_server_knows(tmp_path, monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "1234567")
+    monkeypatch.setenv("SSH_CONNECTION", "192.0.2.1 5 192.0.2.2 22")
+    app = make_world(tmp_path, auth=False, port=9123, proxy_count=1, url_prefix="/az")
+    reach = Page(app).get("state", base_url="http://localhost/az").get_json()["policy"]["reach"]
+    assert reach["server_port"] == 9123 and reach["proxy"] == "declared" and reach["prefix"] == "/az"
+    assert reach["hints"] == ["job", "ssh"] and reach["https"] is False and reach["cert_sha256"] is None
+    plain = make_world(tmp_path / "p", auth=False)
+    assert Page(plain).get("state", headers={"X-Forwarded-For": "192.0.2.5"}).get_json()["policy"]["reach"]["proxy"] == "undeclared"
+
+
+def test_state_policy_follows_the_settings(tmp_path):
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "images": "ask", "values": True, "reach_note": "Use the VPN.",
+                                                  "public_url": "https://lab.example.org/az"})
+    policy = Page(app).get("state").get_json()["policy"]
+    assert (policy["images"], policy["values"], policy["reach_note"], policy["public_url"]) == ("ask", True, "Use the VPN.", "https://lab.example.org/az")
+
+
+def test_state_answers_304_from_the_stamps_and_does_not_build_the_body(world, monkeypatch):
+    from annzarro.server.agent import state as state_module
+    app, page = world
+    first = page.get("state")
+    tag = first.headers["ETag"]
+    monkeypatch.setattr(state_module, "build", lambda *a, **k: pytest.fail("the body was built for a 304"))
+    again = page.get("state", headers={"If-None-Match": tag})
+    assert again.status_code == 304 and again.get_data() == b"" and again.headers["ETag"] == tag
+    monkeypatch.undo()
+    page.post("pairing")
+    changed = page.get("state", headers={"If-None-Match": tag})
+    assert changed.status_code == 200 and changed.headers["ETag"] != tag
+
+
+def test_state_tag_changes_with_every_kind_of_change(world):
+    app, page = world
+    tags = [page.get("state").headers["ETag"]]
+    token, gid = page.pair()
+    tags.append(page.get("state").headers["ETag"])
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]})
+    tags.append(page.get("state").headers["ETag"])
+    page.post(f"grants/{gid}/pause")
+    tags.append(page.get("state").headers["ETag"])
+    page.post("pause-all", {"paused": True})
+    tags.append(page.get("state").headers["ETag"])
+    assert len(set(tags)) == len(tags)
+
+
+def test_state_shows_only_the_requesters_own_grants_pairing_and_activity(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    alice, bob = Page(app, "alice"), Page(app, "bob")
+    token, gid = alice.pair(name="Alice's agent")
+    code = alice.post("pairing").get_json()
+    seen = bob.get("state").get_json()
+    assert seen["grants"] == [] and seen["pairing"] is None and seen["activity_tail"] == []
+    mine = alice.get("state").get_json()
+    assert [g["id"] for g in mine["grants"]] == [gid] and mine["pairing"]["code"] == code["code"]
+    assert mine["activity_tail"] and all("Alice" in r["text"] or "pairing" in r["text"] for r in mine["activity_tail"])
+
+
+# ---- pairing codes ---------------------------------------------------------------------------------------------------------
+
+def test_a_code_is_eight_unambiguous_characters_and_lives_ten_minutes(world):
+    app, page = world
+    made = page.post("pairing").get_json()
+    assert CODE.match(made["code"]) and set(made) == {"code", "expires"}
+    left = (datetime.fromisoformat(made["expires"]) - datetime.now(timezone.utc)).total_seconds()
+    assert 590 < left <= 600
+    assert page.get("state").get_json()["pairing"] == made
+    assert len(pairing.ALPHABET) == 32 and not set("IO01") & set(pairing.ALPHABET)
+
+
+def test_one_live_code_per_user_and_the_new_one_voids_the_old(world):
+    app, page = world
+    first = page.post("pairing").get_json()["code"]
+    second = page.post("pairing").get_json()["code"]
+    assert first != second
+    client = app.test_client()
+    assert client.post("/api/v1/agent/pair", json={"code": first, "name": "x"}).status_code == 403
+    assert client.post("/api/v1/agent/pair", json={"code": second, "name": "x"}).status_code == 200
+
+
+def test_a_code_works_once(world):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    client = app.test_client()
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "one"}).status_code == 200
+    again = client.post("/api/v1/agent/pair", json={"code": code, "name": "two"})
+    assert again.status_code == 403 and again.get_json() == {"error": "invalid_code"}
+
+
+def test_a_code_is_read_without_dash_and_in_any_case(world):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    reply = app.test_client().post("/api/v1/agent/pair", json={"code": code.replace("-", "").lower(), "name": "x"})
+    assert reply.status_code == 200
+
+
+def test_a_code_expires_after_ten_minutes(world, monkeypatch):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    real = grants.clock
+    monkeypatch.setattr(grants, "clock", lambda: real() + pairing.TTL_S + 1)
+    assert app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"}).status_code == 403
+    assert page.get("state").get_json()["pairing"] is None
+
+
+def test_five_wrong_tries_void_the_code_even_for_the_right_one(world):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    client = app.test_client()
+    for n in range(pairing.MAX_WRONG):
+        assert client.post("/api/v1/agent/pair", json={"code": "AAAA-AAA" + "ABCDE"[n], "name": "x"}).status_code == 403
+    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "invalid_code"}
+    assert page.get("state").get_json()["pairing"] is None
+
+
+def test_wrong_tries_are_limited_per_address(world):
+    app, page = world
+    client = app.test_client()
+    here, there = {"REMOTE_ADDR": "127.0.0.1"}, {"REMOTE_ADDR": "127.0.0.9"}
+    for n in range(pairing.ADDRESS_TRIES):
+        client.post("/api/v1/agent/pair", json={"code": "not a code", "name": "x"}, environ_base=here)
+    code = page.post("pairing").get_json()["code"]
+    limited = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=here)
+    assert limited.status_code == 429 and limited.get_json() == {"error": "rate_limited"}
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=there).status_code == 200
+
+
+@pytest.mark.parametrize("code", [None, "", 5, [], {}, "X" * 5000, "AAAA-AAAA-AAAA", "0000-0000", "IIII-OOOO", "../../etc"])
+def test_a_malformed_code_is_refused(world, code):
+    app, page = world
+    page.post("pairing")
+    reply = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "invalid_code"}
+
+
+def test_pair_needs_a_name_and_cleans_it(world):
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    for bad in (None, "", "   ", "\x00\x07", 5, ["x"]):
+        assert client.post("/api/v1/agent/pair", json={"code": code, "name": bad}).status_code == 400, bad
+    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "Claude\x1b[2J‮\nCode " + "x" * 200})
+    assert reply.status_code == 200
+    name = page.get("state").get_json()["grants"][0]["name"]
+    assert len(name) <= grants.NAME_CHARS and "\x1b" not in name and "‮" not in name and "\n" not in name and name.startswith("Claude")
+
+
+def test_pair_answers_with_a_token_and_a_pending_grant(world):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    body = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "Claude Code"}).get_json()
+    assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
+    assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
+    grant = page.get("state").get_json()["grants"][0]
+    assert set(grant) == GRANT_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
+    assert grant["datasets"] == [] and grant["level"] == "ask" and grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
+
+
+def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(world):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    client = app.test_client()
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, headers={"Origin": OTHER_SITE}).get_json() == {"error": "browser_request"}
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"},
+                       base_url="https://localhost").status_code == 200, "and none of those refusals spent the code"
+
+
+def test_a_code_made_by_one_user_makes_a_grant_of_that_user_only(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    alice, bob = Page(app, "alice"), Page(app, "bob")
+    token, gid = alice.pair()
+    assert bob.get("state").get_json()["grants"] == []
+    assert alice.get("state").get_json()["grants"][0]["id"] == gid
+
+
+def test_at_most_five_agents_per_user_and_a_refused_pairing_keeps_its_code(world):
+    app, page = world
+    ids = [page.pair(name=f"agent {n}")[1] for n in range(grants.MAX_AGENTS)]
+    code = page.post("pairing").get_json()["code"]
+    reply = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "one too many"})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "too_many_agents"}
+    page.post(f"grants/{ids[0]}/revoke")
+    assert app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "now fits"}).status_code == 200
+
+
+# ---- tokens ----------------------------------------------------------------------------------------------------------------
+
+def test_only_the_hash_of_a_token_is_stored_in_a_private_file(world):
+    app, page = world
+    token, gid = page.pair()
+    path = store.path(app.config)
+    text = open(path).read()
+    assert token not in text and token[6:] not in text and grants.token_hash(token) in text
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    activity_text = open(activity.path(app.config)).read() + open(os.path.join(admin_dir(app.config), "audit.jsonl")).read()
+    assert token not in activity_text
+
+
+def test_a_token_works_until_thirty_days_or_seven_unused(world, monkeypatch):
+    from annzarro.server.agent import tokens
+    app, page = world
+    token, gid = page.pair()
+    start = grants.clock()
+    day = 86400
+    check = lambda at: (monkeypatch.setattr(grants, "clock", lambda: start + at), tokens.authenticate(app.config, token, "127.0.0.1"))[1]
+    assert check(0) and check(6 * day) and check(12 * day) and check(18 * day) and check(24 * day) and check(29 * day), "use keeps it alive"
+    assert check(30 * day + 1) is None, "thirty days is the end however it is used"
+    token2, _ = page.pair(name="idle")
+    base = grants.clock()
+    monkeypatch.setattr(grants, "clock", lambda: base + 7 * day + 5)
+    assert tokens.authenticate(app.config, token2, "127.0.0.1") is None, "unused for seven days"
+
+
+def test_a_token_records_its_last_use_and_address_and_does_not_write_on_every_request(world):
+    from annzarro.server.agent import tokens
+    app, page = world
+    token, gid = page.pair()
+    assert tokens.authenticate(app.config, token, "192.0.2.4")["last_address"] == "192.0.2.4"
+    grant = page.get("state").get_json()["grants"][0]
+    assert grant["last_address"] == "192.0.2.4" and grant["last_used"]
+    before = store.stamp(app.config)
+    tokens.authenticate(app.config, token, "192.0.2.4")
+    assert store.stamp(app.config) == before, "a second use within the throttle writes nothing"
+
+
+@pytest.mark.parametrize("end", ["revoke", "deny"])
+def test_a_denied_or_revoked_token_is_dead_at_once(world, end):
+    from annzarro.server.agent import tokens
+    app, page = world
+    token, gid = page.pair()
+    if end == "revoke":
+        page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]})
+    assert tokens.authenticate(app.config, token, "127.0.0.1")
+    assert page.post(f"grants/{gid}/{end}").status_code == 200
+    assert tokens.authenticate(app.config, token, "127.0.0.1") is None
+    assert page.post(f"grants/{gid}/{end}").status_code == 409, "ended is ended"
+
+
+# ---- the user's decisions --------------------------------------------------------------------------------------------------
+
+def test_allow_makes_a_pending_grant_allowed_with_the_ticked_datasets(world):
+    app, page = world
+    token, gid = page.pair()
+    reply = page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr", "a.zarr"], "see_view": True})
+    grant = reply.get_json()
+    assert reply.status_code == 200 and set(grant) == GRANT_KEYS
+    assert (grant["status"], grant["datasets"], grant["see_view"]) == ("allowed", ["a.zarr", "b.zarr"], True)
+    assert grant["scopes"] == {"a.zarr": {"images": "off", "values": False}, "b.zarr": {"images": "off", "values": False}}
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).get_json() == {"error": "not_pending"}
+
+
+@pytest.mark.parametrize("datasets", [None, [], "a.zarr", [5], ["a.zarr", None], ["nope.zarr"], ["../outside.zarr"], ["/nonexistent-dir"], ["s3://bucket/x.zarr"],
+                                      ["https://example.org/x.zarr"], ["a.zarr\x00"], [""], ["x" * 2000], ])
+def test_allow_refuses_a_dataset_list_that_is_not_the_users_to_give(world, datasets):
+    app, page = world
+    token, gid = page.pair()
+    reply = page.post(f"grants/{gid}/allow", {"datasets": datasets})
+    assert reply.status_code == 400 and reply.get_json() == {"error": "bad_datasets"}
+    assert page.get("state").get_json()["grants"][0]["status"] == "pending"
+
+
+def test_allow_refuses_more_than_fifty_datasets(world):
+    app, page = world
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": [f"d{n}" for n in range(51)]}).status_code == 400
+
+
+def test_allow_needs_a_boolean_for_see_view(world):
+    app, page = world
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": "yes"}).status_code == 400
+
+
+def test_an_agent_never_gets_more_than_the_user_a_restricted_user_keeps_their_grants(tmp_path):
+    from annzarro.server import access
+    app = make_world(tmp_path, auth=True)
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "store", str(tmp_path / "data" / "a.zarr"), actor="root")
+    bob = Page(app, "bob")
+    token, gid = bob.pair()
+    assert bob.post(f"grants/{gid}/allow", {"datasets": ["b.zarr"]}).status_code == 400, "b.zarr is not in bob's grants"
+    assert bob.post(f"grants/{gid}/allow", {"datasets": ["a.zarr", "b.zarr"]}).status_code == 400
+    assert bob.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
+
+
+def test_a_server_that_confines_paths_gives_agents_nothing_outside_its_data_directories(tmp_path):
+    from annzarro.tests.server.rich_store import make_rich_store
+    make_rich_store(tmp_path / "outside" / "z.zarr")
+    app = make_world(tmp_path, auth=True)
+    admin = Page(app, "root")
+    token, gid = admin.pair()
+    assert admin.post(f"grants/{gid}/allow", {"datasets": [str(tmp_path / "outside" / "z.zarr")]}).status_code == 400, "not even for an admin"
+
+
+def test_deny_pause_resume_and_their_reach(world):
+    app, page = world
+    token, gid = allowed(page)
+    assert page.post(f"grants/{gid}/pause").get_json()["paused"] is True
+    assert page.get("state").get_json()["grants"][0]["paused"] is True
+    assert page.post(f"grants/{gid}/resume").get_json()["paused"] is False
+    assert page.post(f"grants/{gid}/deny").status_code == 409, "an allowed agent is revoked, not denied"
+    assert page.post(f"grants/{gid}/revoke").get_json()["status"] == "revoked"
+    assert page.post(f"grants/{gid}/pause").status_code == 409
+
+
+def test_pause_all_marks_every_grant_and_resume_clears_it(world):
+    app, page = world
+    allowed(page, name="one"), allowed(page, name="two")
+    assert page.post("pause-all").get_json() == {"paused": True}
+    state = page.get("state").get_json()
+    assert state["paused"] is True and all(g["paused"] for g in state["grants"])
+    assert page.post("pause-all", {"paused": False}).get_json() == {"paused": False}
+    state = page.get("state").get_json()
+    assert state["paused"] is False and not any(g["paused"] for g in state["grants"])
+    assert page.post("pause-all", {"paused": "yes"}).status_code == 400
+
+
+def test_revoke_all_ends_every_live_grant_and_their_tokens(world):
+    from annzarro.server.agent import tokens
+    app, page = world
+    t1, _ = allowed(page, name="one")
+    t2, _ = page.pair(name="two")
+    assert page.post("revoke-all").get_json() == {"revoked": 2}
+    assert tokens.authenticate(app.config, t1, "x") is None and tokens.authenticate(app.config, t2, "x") is None
+    assert {g["status"] for g in page.get("state").get_json()["grants"]} == {"revoked"}
+
+
+def test_scope_sets_images_and_values_per_dataset_within_the_admins_limits(tmp_path):
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "values": True})
+    page = Page(app)
+    token, gid = allowed(page)
+    reply = page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "on", "values": True})
+    assert reply.status_code == 200 and reply.get_json()["scopes"] == {"a.zarr": {"images": "on", "values": True}}
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).get_json()["scopes"]["a.zarr"] == {"images": "ask", "values": True}
+    for body, code in (({"dataset": "b.zarr", "images": "on"}, 404), ({"dataset": "a.zarr", "images": "always"}, 400),
+                       ({"dataset": "a.zarr", "values": "yes"}, 400), ({"dataset": "a.zarr"}, 400), ({"images": "on"}, 400),
+                       ({"dataset": 5, "images": "on"}, 400)):
+        assert page.post(f"grants/{gid}/scope", body).status_code == code, body
+
+
+@pytest.mark.parametrize("cap,images,ok", [("on", "on", True), ("ask", "on", False), ("ask", "ask", True), ("off", "ask", False),
+                                           ("off", "on", False), ("off", "off", True)])
+def test_the_admins_image_setting_limits_what_the_user_may_give(tmp_path, cap, images, ok):
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "images": cap})
+    page = Page(app)
+    token, gid = allowed(page)
+    reply = page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": images})
+    assert reply.status_code == (200 if ok else 403)
+
+
+def test_values_cannot_be_given_unless_the_admin_offers_them(world):
+    app, page = world
+    token, gid = allowed(page)
+    reply = page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": True})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "values_not_offered"}
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": False}).status_code == 200
+
+
+def test_scope_needs_an_allowed_grant(world):
+    app, page = world
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 409
+
+
+def test_set_scope_is_callable_by_the_drawing_lane(world):
+    """Drawing consent with 'always' sets Images to on for a dataset (M2-CONTRACT 3a): the lane calls ``grants.set_scope``."""
+    app, page = world
+    token, gid = allowed(page)
+
+    def run(data):
+        grants.set_scope(data, grants.user_key(page.user if app.config["auth_enabled"] else None), gid, "a.zarr", images="on")
+        return dict(data["grants"][gid])
+    assert store.update(app.config, run)["scopes"]["a.zarr"]["images"] == "on"
+
+
+def test_another_users_grant_is_not_found_for_every_decision(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    alice, bob = Page(app, "alice"), Page(app, "bob")
+    token, gid = allowed(alice)
+    for action, body in (("allow", {"datasets": ["a.zarr"]}), ("deny", {}), ("revoke", {}), ("pause", {}), ("resume", {}),
+                         ("scope", {"dataset": "a.zarr", "images": "on"})):
+        reply = bob.post(f"grants/{gid}/{action}", body)
+        assert (reply.status_code, reply.get_json()) == (404, {"error": "not_found"}), action
+    assert alice.get("state").get_json()["grants"][0]["status"] == "allowed"
+    assert bob.post("grants/nope/revoke").status_code == 404 and bob.post("grants/%00/revoke").status_code == 404
+    bob.post("revoke-all"), bob.post("pause-all")
+    state = alice.get("state").get_json()
+    assert state["grants"][0]["status"] == "allowed" and state["paused"] is False
+
+
+def test_login_on_the_decisions_need_the_forgery_check(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    alice = Page(app, "alice")
+    token, gid = alice.pair()
+    for headers in ({"X-AnnZarro-CSRF": ""}, {"X-AnnZarro-CSRF": "wrong"}, {"Origin": OTHER_SITE}):
+        assert alice.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}, headers=headers).status_code == 403, headers
+    assert alice.get("state").get_json()["grants"][0]["status"] == "pending"
+
+
+def test_a_pending_grant_stays_pending_without_the_users_decision_whatever_the_agent_does(world):
+    from annzarro.server.agent import tokens
+    app, page = world
+    token, gid = page.pair()
+    client = app.test_client()
+    bearer = {"Authorization": f"Bearer {token}"}
+    for method, path in (("get", "state"), ("post", f"grants/{gid}/allow"), ("post", f"grants/{gid}/scope"), ("post", "pairing"),
+                         ("delete", "pairing"), ("post", f"grants/{gid}/revoke"), ("post", "pause-all"), ("post", "revoke-all"),
+                         ("put", "view"), ("get", "activity")):
+        reply = getattr(client, method)(f"/api/v1/agent/{path}", headers=bearer, json={"datasets": ["a.zarr"]} if method != "get" else None)
+        assert (reply.status_code, reply.get_json()) == (403, {"error": "bearer_not_accepted"}), path
+    assert page.get("state").get_json()["grants"][0]["status"] == "pending"
+
+
+# ---- the view --------------------------------------------------------------------------------------------------------------
+
+def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active_and_only_in_memory(world):
+    app, page = world
+    user = grants.user_key(None if not app.config["auth_enabled"] else "alice")
+    views.drop(user)
+    body = {"view": {"store": "a.zarr", "focus": "x"}, "panels": {"p1": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
+    assert page.put("view", body).status_code == 409
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False})
+    assert page.put("view", body).status_code == 409, "allowed without the tick"
+    page.post(f"grants/{gid}/revoke")
+    token, gid = page.pair(name="seer")
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    assert page.put("view", body).status_code == 200
+    assert views.get(user) == body
+    marker = "SECRET-VIEW-MARKER"
+    page.put("view", {"view": {"store": marker}, "panels": None})
+    for dirpath, _, names in os.walk(app.config["state_dir"]):
+        for name in names:
+            assert marker not in open(os.path.join(dirpath, name), errors="ignore").read(), f"{name} holds the view"
+    page.post(f"grants/{gid}/pause")
+    assert page.put("view", body).status_code == 409, "paused"
+    page.post(f"grants/{gid}/resume")
+    page.post(f"grants/{gid}/revoke")
+    assert views.get(user) is None, "revoking drops it"
+
+
+@pytest.mark.parametrize("body", [None, {}, {"view": []}, {"view": "x"}, {"view": {}, "panels": []}, {"view": {}, "panels": "x"}])
+def test_the_view_must_be_an_object(world, body):
+    app, page = world
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    assert page.put("view", body).status_code == 400
+
+
+def test_a_view_over_a_mebibyte_is_refused(world):
+    app, page = world
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    assert page.put("view", {"view": {"blob": "x" * (views.MAX_BYTES + 1)}, "panels": None}).status_code == 413
+
+
+# ---- activity and audit ----------------------------------------------------------------------------------------------------
+
+def test_every_decision_is_an_activity_record_and_an_audit_record(world):
+    app, page = world
+    token, gid = page.pair(name="Claude Code")
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"})
+    page.post(f"grants/{gid}/pause"), page.post(f"grants/{gid}/resume"), page.post(f"grants/{gid}/revoke")
+    page.post("pairing"), page.delete("pairing"), page.post("pause-all"), page.post("revoke-all")
+    rows = page.get("activity").get_json()["records"]
+    texts = [r["text"] for r in rows]
+    for needle in ('"Claude Code" asked to connect', 'You allowed "Claude Code"', "changed what", "You paused", "You resumed", "You revoked",
+                   "made a pairing code", "voided the pairing code", "paused all agents", "revoked all agents"):
+        assert any(needle in t for t in texts), needle
+    assert [r["id"] for r in rows] == sorted([r["id"] for r in rows], key=int, reverse=True), "newest first"
+    assert all(set(r) == {"id", "at", "agent", "grant", "text"} for r in rows)
+    directory = admin_dir(app.config)
+    assert audit.verify(directory)["ok"] is True
+    lines = [json.loads(l) for l in open(os.path.join(directory, "audit.jsonl"))]
+    actions = {l["action"]: l for l in lines}
+    assert {"agent.pair", "agent.allow", "agent.scope", "agent.pause", "agent.resume", "agent.revoke", "agent.pairing_made",
+            "agent.pairing_voided", "agent.pause_all", "agent.revoke_all"} <= set(actions)
+    assert actions["agent.pair"]["via"] == f"agent:{gid}" and actions["agent.pair"]["target"] == gid
+    assert actions["agent.allow"]["via"] == "web" and actions["agent.allow"]["target"] == gid
+    assert actions["agent.allow"]["actor"] == ("alice" if app.config["auth_enabled"] else "owner")
+    for line in lines:
+        assert token not in json.dumps(line)
+
+
+def test_the_audit_and_activity_never_hold_a_code_or_a_key(world):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"})
+    blob = open(activity.path(app.config)).read() + open(os.path.join(admin_dir(app.config), "audit.jsonl")).read()
+    assert code not in blob and code.replace("-", "") not in blob
+
+
+def test_activity_pages_filters_and_is_the_users_own(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    alice, bob = Page(app, "alice"), Page(app, "bob")
+    ids = [alice.pair(name=f"agent {n}")[1] for n in range(3)]
+    bob.pair(name="bobs")
+    for _ in range(30):
+        alice.post("pairing")
+    everything = []
+    cursor = None
+    while True:
+        reply = alice.get("activity" + (f"?before={cursor}" if cursor else "")).get_json()
+        assert len(reply["records"]) <= activity.PAGE
+        everything += reply["records"]
+        cursor = reply["before"]
+        if cursor is None:
+            break
+    assert len(everything) == 3 + 30 + 3 and len({r["id"] for r in everything}) == len(everything)
+    assert all("bobs" not in r["text"] for r in everything), "never another user's records"
+    mine = alice.get(f"activity?agent={ids[1]}").get_json()["records"]
+    assert mine and all(r["grant"] == ids[1] for r in mine)
+    assert alice.get("activity?before=notanumber").status_code == 400
+
+
+def test_agent_chosen_text_in_a_record_is_cleaned_and_cut(world):
+    app, page = world
+    token, gid = page.pair(name="Evil\n\x1b[31m‮ agent " + "z" * 100)
+    text = page.get("activity").get_json()["records"][0]["text"]
+    assert "\n" not in text and "\x1b" not in text and "‮" not in text and len(text) <= activity.TEXT_CHARS
+
+
+# ---- the connect --local half ----------------------------------------------------------------------------------------------
+
+def test_local_connect_makes_a_pending_grant_of_the_owner_and_is_bound_to_its_purpose(tmp_path):
+    from annzarro.tests.server.test_agent_owner import handshake, run_of, LOCAL
+    app = make_world(tmp_path, auth=False)
+    client = app.test_client()
+    body = handshake(client, app, purpose="connect")
+    reply = client.post(f"{LOCAL}/connect", json={**body, "name": "Local Claude"})
+    assert reply.status_code == 200
+    answer = reply.get_json()
+    assert set(answer) == {"token", "grant", "instance", "status"} and answer["status"] == "pending"
+    page = Page(app)
+    grant = page.get("state").get_json()["grants"][0]
+    assert (grant["id"], grant["name"], grant["status"]) == (answer["grant"], "Local Claude", "pending"), "still needs Allow"
+    assert client.post(f"{LOCAL}/connect", json={**body, "name": "again"}).status_code == 403, "a proof works once"
+    # the proofs are not interchangeable
+    assert client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="unlock"), "name": "x"}).status_code == 403
+    assert client.post(f"{LOCAL}/unlock", json=handshake(client, app, purpose="connect")).status_code == 403
+
+
+def test_local_connect_cannot_allow_scope_or_read(tmp_path):
+    from annzarro.tests.server.test_agent_owner import handshake, LOCAL
+    app = make_world(tmp_path, auth=False)
+    client = app.test_client()
+    token = client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="connect"), "name": "x"}).get_json()["token"]
+    for method, path in (("get", "state"), ("post", "pairing"), ("post", "pause-all"), ("post", "revoke-all"), ("put", "view")):
+        reply = getattr(client, method)(f"/api/v1/agent/{path}", headers={"Authorization": f"Bearer {token}"})
+        assert reply.status_code == 403, path
+    assert Page(app).get("state").get_json()["grants"][0]["status"] == "pending"
+
+
+def test_local_connect_needs_the_proof_a_name_is_optional(tmp_path):
+    from annzarro.tests.server.test_agent_owner import handshake, LOCAL
+    app = make_world(tmp_path, auth=False)
+    client = app.test_client()
+    assert client.post(f"{LOCAL}/connect", json={}).status_code == 403
+    assert client.post(f"{LOCAL}/connect", json={"nonce": "a" * 32, "proof": "b" * 64}).status_code == 403
+    reply = client.post(f"{LOCAL}/connect", json=handshake(client, app, purpose="connect"))
+    assert reply.status_code == 200 and Page(app).get("state").get_json()["grants"][0]["name"] == "Local agent"
+
+
+# ---- settings --------------------------------------------------------------------------------------------------------------
+
+def test_the_settings_are_declared_with_their_defaults_and_read_validated(tmp_path):
+    from annzarro.server.policy import REGISTRY, load_declarations
+    from annzarro.server.policy import agents
+    load_declarations()
+    defaults = {"agent.images": "on", "agent.values": False, "agent.renders_per_hour": 20, "agent.render_plot_s": 120,
+                "agent.render_max_mb": 8, "agent.render_keep_min": 30, "agent.public_url": "", "agent.reach_note": ""}
+    for name, default in defaults.items():
+        key = REGISTRY.get(name)
+        assert key.default == default and key.scope == "config" and key.restart and key.client is False and key.description and key.label, name
+        assert agents.setting({}, name) == default
+    assert agents.setting({"agent": {"images": "ask"}}, "agent.images") == "ask"
+    for name, bad in (("agent.images", "always"), ("agent.values", "yes"), ("agent.renders_per_hour", 0), ("agent.render_plot_s", -1),
+                      ("agent.render_max_mb", 1000), ("agent.public_url", "ftp://x"), ("agent.public_url", "https://u:p@x.org"),
+                      ("agent.public_url", "https://x.org/?q=1"), ("agent.reach_note", "two\nlines")):
+        assert agents.setting({"agent": {name.split(".")[1]: bad}}, name) == defaults[name], (name, bad)
+    assert "Nothing sits behind it" not in REGISTRY.get("agent.connections").description

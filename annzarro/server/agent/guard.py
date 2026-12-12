@@ -55,13 +55,13 @@ def _host_of(text):
 def own_names(config) -> set:
     """The names this server answers to: the configured host, the host of ``agent.public_url`` and, when it listens on loopback (or on
     every address, which includes it), the loopback names. A name a proxy forwards is covered by ``agent.public_url``."""
-    from annzarro.server.policy import config_lookup
+    from annzarro.server.policy import agents as agent_settings
     names = set()
     host = _host_of(str(config.get("host") or ""))
     if host and host not in WILDCARDS:
         names.add(host)
-    found, public = config_lookup(config, "agent.public_url")
-    if found and isinstance(public, str) and _host_of(public):
+    public = agent_settings.setting(config, "agent.public_url")
+    if public and _host_of(public):
         names.add(_host_of(public))
     if host in LOOPBACK_NAMES or host in WILDCARDS or is_loopback(host):
         names.update(LOOPBACK_NAMES)
@@ -104,7 +104,12 @@ def agent_guard(view=None, *, token=True):
                 if not match:
                     return refuse("unauthorized", 401)
                 g.agent_bearer = match.group(1)
+                from . import tokens
+                g.agent_grant = tokens.authenticate(current_app.config, g.agent_bearer, request.remote_addr or "")
+                if g.agent_grant is None:
+                    return refuse("unauthorized", 401)
             return fn(*args, **kwargs)
+        guarded._annzarro_agent_token = token
         return _mark(guarded, "agent")
     return decorate(view) if view is not None else decorate
 
