@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **Undo takes the cell filter off again.** After you filtered the cells for the first time, **Undo** said "Undone: change the cells shown" but kept the filter. It now shows every cell again, and **Redo** brings the filter back.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
