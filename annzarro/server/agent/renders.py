@@ -15,6 +15,7 @@ without it (tests/server/test_agent_renders*.py).
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -523,7 +524,6 @@ _B64 = re.compile(r"^data:[a-z/+.-]+;base64,", re.I)
 
 
 def _decode(fmt, raw, cap):
-    import base64
     if fmt not in render_images.FORMATS or not isinstance(raw, str):
         raise RenderError("bad_image")
     if len(raw) > cap * 4 // 3 + 1024:

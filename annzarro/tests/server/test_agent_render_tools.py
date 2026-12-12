@@ -1,0 +1,160 @@
+"""The agent's side of the drawing lane: ``render``, ``get_render``, ``wait_for_render``, ``cancel_render`` and the figure resource read
+(annzarro/server/agent/render_tools.py). The MCP transport that carries them is server-core's; these are the functions it calls."""
+import pytest
+
+from annzarro.server.agent import activity, grants, render_tools, renders, store
+from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.test_agent_renders import CLAIM, Env, claimed, consented, document, finish, png
+
+
+class FakeChecked:
+    def __init__(self, doc, ok=True):
+        self.document, self._ok = doc, ok
+
+    def as_dict(self):
+        return {"ok": self._ok, "findings": [] if self._ok else [{"level": "error", "code": "x", "message": "bad"}]}
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    app = make_world(tmp_path, auth=False)
+    e = Env(app, Page(app))
+    monkeypatch.setattr(renders, "clock", lambda: e.now)
+    monkeypatch.setattr(grants, "clock", lambda: e.now)
+    monkeypatch.setattr(render_tools, "resolve_set", lambda config, user, real, value: value)
+    with app.app_context():
+        yield e
+
+
+def call(e, gid, **args):
+    args = {"dataset": "a.zarr", "set": document(), "reason": "To look.", **args}
+    return render_tools.render(e.app.config, e.user, None, e.grant(gid), args)
+
+
+def test_a_set_with_errors_is_answered_with_its_findings_and_nothing_is_queued(world):
+    gid = world.agent()
+    out = call(world, gid, set=document("zzz-plot-a"))
+    assert out["status"] == "invalid" and out["findings"] and all(f["level"] == "error" for f in out["findings"])
+    assert renders.read(world.app.config)["requests"] == {}
+
+
+def test_a_dataset_outside_the_grant_is_refused(world):
+    gid = world.agent()
+    with pytest.raises(render_tools.ToolRefusal) as refused:
+        call(world, gid, dataset="b.zarr")
+    assert refused.value.code == "dataset_not_in_grant" and refused.value.status == 403
+    with pytest.raises(render_tools.ToolRefusal):
+        call(world, gid, dataset="../../etc")
+    assert renders.read(world.app.config)["requests"] == {}
+
+
+def test_a_valid_set_is_queued_with_the_check_s_cleaned_document_and_recorded(world, monkeypatch):
+    import annzarro.agent.check as check
+    cleaned = document("cell-plot-a")
+    monkeypatch.setattr(check, "check_panel_set", lambda real, doc: FakeChecked(cleaned))
+    gid = world.agent()
+    out = call(world, gid, set="whatever")
+    assert out["status"] == "waiting_for_user" and out["total"] == 1 and out["agent"] == "Agent 1"
+    assert renders.document_of(world.app.config, out["id"]) == cleaned, "the cleaned document is what is stored and drawn"
+    rows = activity.of(world.app.config, world.user)[0]
+    assert any('asked to draw 1 plots of a.zarr' in r["text"] for r in rows)
+
+
+def test_limits_reach_the_agent_as_a_refusal_with_the_seconds_to_wait(world, monkeypatch):
+    import annzarro.agent.check as check
+    monkeypatch.setattr(check, "check_panel_set", lambda real, doc: FakeChecked(doc))
+    gid = world.agent()
+    call(world, gid)
+    with pytest.raises(render_tools.ToolRefusal) as refused:
+        call(world, gid)
+    assert refused.value.status == 429 and refused.value.extra["retry_after"] > 0 and "waiting" in refused.value.message
+
+
+def test_an_agent_reads_only_its_own_drawings_and_gets_references_not_bytes(world):
+    gid, other = world.agent(), world.agent()
+    rid, token = claimed(world)    # a third agent's request, claimed
+    mine = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="figure", panels=None,
+                          formats=None, width=800, height=600, scale=2, reason="r")
+    with pytest.raises(render_tools.ToolRefusal) as refused:
+        render_tools.get_render(world.app.config, world.user, world.grant(other), mine["id"])
+    assert refused.value.status == 404
+    with pytest.raises(render_tools.ToolRefusal):
+        render_tools.cancel_render(world.app.config, world.user, world.grant(other), mine["id"])
+    got = render_tools.get_render(world.app.config, world.user, world.grant(gid), mine["id"])
+    assert got["status"] == "waiting_for_user" and "results" not in got
+
+
+def test_a_finished_drawing_carries_its_code_linkage_and_a_reference_per_image(world):
+    rid, token = claimed(world)
+    finish(world, rid, token)
+    gid = world.record(rid)["grant"]
+    got = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)
+    first = got["results"][0]
+    assert got["status"] == "done" and first["panel"] == "cell-plot-a" and first["state"] == "ready"
+    assert first["panel_set"]["sha256"] == world.record(rid)["sha256"] and first["panel_set"]["document"]["name"] == "story"
+    assert first["recipe"] == "embedded" and "export_panels" in first["python"] and first["cli"] == "annzarro export a.zarr --from cell-plot-a.png"
+    assert first["drawn_by"]["for"] == "Agent 1"
+    assert first["images"] == [{"format": "png", "bytes": len(png()), "uri": f"annzarro-render://{rid}/cell-plot-a.png"}]
+    assert "image_data" not in str(got) and "base64" not in str(got), "no image bytes in the answer"
+    assert "_inline" not in got, "a figure is a reference; only a check travels inline"
+
+
+def test_a_check_drawing_offers_its_images_inline_and_its_layout(world):
+    gid = world.agent()
+    made = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="check", panels=None,
+                          formats=None, width=None, height=None, scale=None, reason="r")
+    world.page.post(f"renders/{made['id']}/consent")
+    _, token = world.claim(made["id"])
+    for p in ("cell-plot-a", "cell-plot-b", "layout"):
+        assert world.put(made["id"], token, p, world.ok(png())).status_code == 200, p
+    world.page.post(f"renders/{made['id']}/done", {}, headers={CLAIM: token})
+    got = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
+    assert [i["panel"] for i in got["_inline"]] == ["cell-plot-a", "cell-plot-b", "layout"]
+    assert got["layout"] == {"uri": f"annzarro-render://{made['id']}/layout.png"} and got["total"] == 2 and got["done"] == 2
+    assert render_tools.inline_image(world.app.config, world.user, world.grant(gid), got["_inline"][0])["mimeType"] == "image/png"
+
+
+def test_a_figure_is_read_through_its_reference_by_its_own_grant_only(world):
+    rid, token = claimed(world)
+    finish(world, rid, token)
+    gid = world.record(rid)["grant"]
+    other = world.agent()
+    mime, data = render_tools.read_resource(world.app.config, world.user, world.grant(gid), f"annzarro-render://{rid}/cell-plot-a.png")
+    assert mime == "image/png" and data == png()
+    for who, uri in ((other, f"annzarro-render://{rid}/cell-plot-a.png"), (gid, f"annzarro-render://{rid}/cell-plot-a.jpg"),
+                     (gid, f"annzarro-render://{rid}/../../agents.json"), (gid, f"annzarro-render://{rid}/cell-plot-a"), (gid, "file:///etc/passwd"),
+                     (gid, "annzarro-render://zz/a.png"), (gid, 5)):
+        with pytest.raises(render_tools.ToolRefusal) as refused:
+            render_tools.read_resource(world.app.config, world.user, world.grant(who), uri)
+        assert refused.value.status == 404, uri
+
+
+def test_wait_for_render_returns_at_a_change_or_after_twenty_five_seconds(world):
+    gid = world.agent()
+    made = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="figure", panels=None,
+                          formats=None, width=None, height=None, scale=None, reason="r")
+    clock = {"t": 0.0}
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock["t"] += seconds
+    out = render_tools.wait_for_render(world.app.config, world.user, world.grant(gid), made["id"], clock=lambda: clock["t"], sleep=sleep)
+    assert out["status"] == "waiting_for_user" and 24 <= sum(slept) <= 26, "nothing changed: it gave up at the limit"
+    slept.clear()
+
+    def sleep_then_consent(seconds):
+        slept.append(seconds)
+        world.page.post(f"renders/{made['id']}/consent")
+    out = render_tools.wait_for_render(world.app.config, world.user, world.grant(gid), made["id"], clock=lambda: 0.0, sleep=sleep_then_consent)
+    assert out["status"] != "waiting_for_user" and len(slept) == 1, "it came back at the change"
+    world.end(made["id"])
+    assert render_tools.wait_for_render(world.app.config, world.user, world.grant(gid), made["id"], sleep=lambda s: pytest.fail("a finished one does not wait"))["status"] == "cancelled"
+
+
+def test_the_agent_can_cancel_its_own_drawing(world):
+    rid, token = claimed(world)
+    gid = world.record(rid)["grant"]
+    assert render_tools.cancel_render(world.app.config, world.user, world.grant(gid), rid)["status"] == "cancelled"
+    beat = world.page.post(f"renders/{rid}/heartbeat", {}, headers={CLAIM: token})
+    assert beat.get_json()["stop"] is True

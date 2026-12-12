@@ -98,11 +98,12 @@ def get_render(config, user, grant, rid) -> dict:
                 for f in (got.get("images") or {}):
                     inline.append({"panel": p["id"], "format": f, "mime": render_images.MIME[f], "uri": f"{URI_PREFIX}{rid}/{p['id']}.{render_images.EXT[f]}"})
         out["results"] = figures
-        if inline:
+        if inline and req["purpose"] == "check":
             out["_inline"] = inline
         layout = req["results"].get("layout")
         if layout and layout.get("images"):
             out["layout"] = {"uri": f"{URI_PREFIX}{rid}/layout.png"}
+            inline.append({"panel": "layout", "format": "png", "mime": "image/png", "uri": out["layout"]["uri"]})
     return out
 
 

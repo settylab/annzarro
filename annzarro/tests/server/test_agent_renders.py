@@ -341,11 +341,11 @@ def test_one_plot_may_take_the_plot_limit_and_a_request_five_of_them(env):
 
 def test_waiting_for_a_browser_or_for_the_user_ends_after_ten_minutes(env):
     rid = env.make(env.agent())["id"]
-    env.now += renders.WAIT_S + 1
+    env.now += 601
     shown = env.page.get(f"renders/{rid}").get_json()
     assert shown["status"] == "expired" and "did not answer" in shown["status_why"]
     rid2 = consented(env, env.agent())
-    env.now += renders.WAIT_S + 1
+    env.now += 601
     assert "No AnnZarro page of this user was open." == env.page.get(f"renders/{rid2}").get_json()["status_why"]
     assert env.page.get(f"renders/{rid2}").get_json()["status"] == "expired"
 
@@ -631,3 +631,14 @@ def test_the_audit_log_and_activity_say_what_was_drawn_and_never_hold_an_image(e
     done = [json.loads(line[line.index("{"):]) for line in text.splitlines() if '"agent.render_done"' in line]
     assert done and done[-1]["detail"]["bytes"] == 2 * len(data) and done[-1]["detail"]["sha256"] == env.record(rid)["sha256"]
     assert done[-1]["detail"]["panels"] == ["cell-plot-a", "cell-plot-b"]
+
+
+def test_an_oversized_image_is_refused_before_it_is_decoded(env, monkeypatch):
+    rid, token = claimed(env)
+    class Refuses:
+        def __getattr__(self, name):
+            pytest.fail("decoded a body far over the limit")
+    monkeypatch.setattr(renders, "base64", Refuses())
+    huge = "A" * (8 * 1024 * 1024 * 4 // 3 + 4096)
+    reply = env.put(rid, token, "cell-plot-a", {"ok": True, "images": {"png": huge}})
+    assert reply.status_code == 413 and reply.get_json()["error"] == "image_too_large"
