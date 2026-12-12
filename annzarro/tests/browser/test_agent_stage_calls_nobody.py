@@ -68,10 +68,15 @@ def stage(browser, agents):
         context.close()
 
 
-def test_a_gene_set_with_a_consent_in_the_frame_sends_nothing(stage):
-    """The whole set opened (no `only`): the gene-set panel is there, has its genes and its consent, and calls nobody."""
+@pytest.mark.parametrize("consented", [True, False], ids=["consent", "no-consent"])
+def test_a_gene_set_in_the_frame_says_why_and_sends_nothing(stage, consented):
+    """The whole set opened (no `only`): the gene-set panel is there with its genes, with a consent or without one, and calls nobody.
+    Without one it says why, where in a user's tab it would ask."""
     page, services = stage
-    opened = page.evaluate(OPEN, [_hostile(page), STORE, None])
+    doc = _hostile(page)
+    if not consented:
+        del doc["view"]["layout"]["panelConfigs"]["gene-set-G"]["consent"]
+    opened = page.evaluate(OPEN, [doc, STORE, None])
     assert opened["status"] == "success", opened
     page.wait_for_function("() => { const p = window.__frame.window().PanelManager.getPanel('gene-set-G'); return !!p; }", timeout=60000)
     page.wait_for_function("() => /while AnnZarro draws for an agent/.test(window.__frame.window().document.body.innerText)", timeout=60000)
