@@ -266,3 +266,75 @@ test("a source that really differs is still a change, history or not", () => {
   const link = view({ open: { "cell-plot-1": { x: umap(0), y: umap(1), color: { type: "obs", key: "other", column: "" } } } });
   assert.equal(diffViews(side(live), side(link)).same, false);
 });
+
+test("Layout: arrangement changed names only the same panels arranged otherwise, not panels that come or go", () => {
+  const tiles = (...ids) => ids.map(id => ({ type: "tile", id }));
+  const two = (hierarchy) => ({ ...view({ open: { "cell-plot-1": plot(), "cell-table-2": { title: "T" } } }), layout: { v: 1, hierarchy, controlState: {},
+    panelConfigs: { "cell-plot-1": plot(), "cell-table-2": { title: "T" } } } });
+  const rows = (a, b) => diffViews(side(two(a)), side(two(b))).view.map(r => r.label);
+  assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-table-2", "cell-plot-1")), ["Layout: arrangement changed"]);
+  assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-plot-1", "cell-table-2")), []);
+  assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-plot-1")), [], "a panel that goes is Closed by this, not a layout change");
+});
+
+// ---- a setting the incoming panel omits is reset to its default on open (review M1-fim1-2 H1): the card must say so
+const sparse = () => ({ x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } });
+const rowsFor = (livePlot, incoming) => diffViews(side(view({ open: { "cell-plot-1": livePlot } })), side(view({ open: { "cell-plot-1": incoming } })));
+
+test("an omitted setting the open panel has changed reads Other settings: <key>, for every kind of setting", () => {
+  for (const key of ["hideNaN", "hideOutliers", "enableZoom", "showHoverInfo", "sortByColor", "centeringActive", "removeNonTableEntries"]) {
+    const away = { hideNaN: true, hideOutliers: true, enableZoom: false, showHoverInfo: false, sortByColor: false, centeringActive: true, removeNonTableEntries: true }[key];
+    const d = rowsFor(plot({ [key]: away }), sparse());
+    assert.equal(d.same, false, key);
+    const labels = d.panels[0].changes.map(c => c.label);
+    assert.deepEqual(labels, [`Other settings: ${key}`]);
+  }
+  const hide = rowsFor(plot({ hideNaN: true }), sparse());
+  assert.deepEqual(hide.panels[0].changes.map(c => c.label), ["Other settings: hideNaN"]);
+});
+
+test("the log scale of a data reference that the incoming panel omits is a change", () => {
+  const live = plot({ color: { type: "obsp", key: "connectivities", column: "c1", log: true } });
+  const wanted = { ...sparse(), color: { type: "obsp", key: "connectivities", column: "c1" } };
+  const d = rowsFor(live, wanted);
+  assert.equal(d.same, false);
+  assert.deepEqual(rowsFor(plot({ color: { type: "obsp", key: "connectivities", column: "c1" } }), wanted).same, true);
+});
+
+test("a size the page computes is no setting while auto is on, and is one once auto is off", () => {
+  const auto = (extra) => plot({ x: umap(0), y: umap(1), autoPointSize: true, ...extra });
+  assert.equal(rowsFor(auto({ pointSize: 3.2 }), auto({ pointSize: 6.1 })).same, true);
+  assert.equal(rowsFor(auto({ pointSize: 3.2, autoPointSize: false }), auto({ pointSize: 6.1, autoPointSize: false })).same, false);
+});
+
+const tableDiff = (live, incoming) => diffViews(side(view({ open: { "cell-table-1": { title: "T", ...live } } })), side(view({ open: { "cell-table-1": { title: "T", ...incoming } } })));
+const crit = (value, logic = "AND") => ({ logic, criteria: [{ condition: "=", data: "leiden", origData: "leiden", type: "string", value: [value] }] });
+
+test("a table's filter that keeps its number of conditions is still a change (review M1-fim1-3 H1)", () => {
+  for (const [live, incoming] of [[crit("3"), crit("5")], [crit("3", "OR"), crit("3", "AND")]]) {
+    const d = tableDiff({ searchBuilderConfig: live }, { searchBuilderConfig: incoming });
+    assert.equal(d.same, false);
+    assert.deepEqual(d.panels[0].changes.map(c => c.label), ["Other settings: searchBuilderConfig"]);
+  }
+  assert.equal(tableDiff({ searchBuilderConfig: crit("3") }, { searchBuilderConfig: crit("3") }).same, true);
+});
+
+test("an empty table filter is the default in every spelling", () => {
+  const empty = [undefined, null, {}, { logic: "AND" }, { criteria: [] }, { logic: "OR", criteria: [] }];
+  for (const a of empty) for (const b of empty) assert.equal(tableDiff(a === undefined ? {} : { searchBuilderConfig: a }, b === undefined ? {} : { searchBuilderConfig: b }).same, true, `${JSON.stringify(a)} ${JSON.stringify(b)}`);
+});
+
+test("the settings of a data reference that the incoming panel omits are changes: log scale and its floor, layer, locked", () => {
+  const ref = (extra) => plot({ color: { type: "obsp", key: "connectivities", column: "c1", ...extra } });
+  const wanted = { ...sparse(), color: { type: "obsp", key: "connectivities", column: "c1" } };
+  for (const extra of [{ log: true }, { log: true, logFloor: 0.01 }, { locked: true }, { layer: "magic" }]) assert.equal(rowsFor(ref(extra), wanted).same, false, JSON.stringify(extra));
+  assert.equal(rowsFor(ref({}), wanted).same, true);
+});
+
+test("the settings list of a data reference is the schema's, less its source, labels and app-written keys", async () => {
+  const { DATA_REF_KEYS } = await import("../../../static/js/panels/schema/vocabulary.js");
+  const view = readSource().match(/REFERENCE_SETTINGS = Object.freeze\((\[[^\]]*\])\)/)[1];
+  const listed = JSON.parse(view.replace(/'/g, '"')).sort();
+  const settings = Object.keys(DATA_REF_KEYS).filter(k => !["type", "key", "column", "label", "labelFull", "groupWas"].includes(k) && !DATA_REF_KEYS[k].transient).sort();
+  assert.deepEqual(listed, settings);
+});

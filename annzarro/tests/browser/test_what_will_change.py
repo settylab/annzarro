@@ -175,6 +175,19 @@ def test_a_view_opened_from_its_own_capture_changes_nothing(server, browser):
         page.close()
 
 
+def test_a_setting_the_incoming_view_omits_is_reset_and_the_card_says_so(server, browser):
+    """Review M1-fim1-2 H1: opening a view builds the panel again from the defaults, so a setting the link leaves out is reset; the card says Changed."""
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1, hideNaN=True)}))
+    try:
+        paste(page, link(server, DATA["store"], {P1: plot(P1)}))
+        changed = page.locator(f"{CARD} .change-card li[data-status='changed']")
+        assert changed.count() == 1 and changed.get_attribute("data-panel-id") == P1
+        assert "Other settings: hideNaN" in changed.inner_text(), changed.inner_text()
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
 def test_the_card_says_when_a_links_filter_replaces_what_the_user_keeps_for_other_datasets(server, browser):
     """Review M1-fim1 M2 (design F3, Q-FI-1): the user's kept filter has a condition on a column this dataset lacks; a link that sets a filter of its
     own drops it, and the card says so before the link is opened."""
@@ -265,6 +278,29 @@ def test_a_saved_sets_panel_list_has_the_words_and_what_will_change(server, brow
             assert page.locator(f"{POP} img, {POP} script").count() == 0
             page.keyboard.press("Escape")
             page.wait_for_selector(POP, state="detached", timeout=10000)
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_a_saved_sets_panel_list_says_what_its_filter_replaces_of_the_kept_one(server, browser):
+    """Review M1-fim1 M2: the saved-set strip's pop-over says it too, as the Open link… and Load cards do."""
+    DATA["sets"].mkdir(exist_ok=True)
+    (DATA["sets"] / "filtered.json").write_text(json.dumps(_set("filtered", {P1: plot(P1)}) | {"view": view_of({P1: plot(P1)}, subset={"n": 50, "where": [{"col": "grp", "op": "in", "values": ["a"]}]})}))
+    page, seen = open_page(browser, f"{server}/?dataset_path={urllib.parse.quote(DATA['store'], safe='/')}", ".panel-type-option[data-type='cell-plot']")
+    try:
+        page.evaluate("""async () => {
+            const c = await import('/static/js/utils/subset-carry.js');
+            c.saveSubsetIntent(window.sessionStorage, window.location.origin, 'local',
+                { where: [{ col: 'batch_elsewhere', op: 'in', values: ['x'] }] });
+        }""")
+        strip = SETS_STRIP.format(name="filtered")
+        page.wait_for_selector(strip, timeout=30000)
+        page.click(f"{strip} > i[data-panel-index='0']")
+        page.wait_for_selector(POP)
+        row = page.locator(f"{POP} .change-card li", has_text="Kept for other datasets")
+        row.wait_for(timeout=20000)
+        assert "replaced by this view" in row.inner_text(), row.inner_text()
         nothing_ran(page, seen)
     finally:
         page.close()

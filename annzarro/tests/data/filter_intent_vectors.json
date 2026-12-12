@@ -775,6 +775,50 @@
   ]
  },
  {
+  "name": "the cell names are in every dataset (M2-CONTRACT 3c)",
+  "where": [
+   {
+    "col": "_index",
+    "op": "in",
+    "values": [
+     "c1",
+     "c2"
+    ]
+   },
+   {
+    "col": "ghost",
+    "op": ">",
+    "value": 1
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "ghost",
+    "op": ">",
+    "value": 1
+   }
+  ]
+ },
+ {
   "name": "several parts at once",
   "where": [
    {

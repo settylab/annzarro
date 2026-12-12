@@ -1,0 +1,119 @@
+/**
+ * The page's calls to the agent routes (M2 contract, section 3; every route is under `<root>/api/v1/agent/`).
+ *
+ * Page routes take the session (login on) or the owner token in the header `X-AnnZarro-Owner` (login off), never a bearer token and
+ * never a cookie of ours: this module sets no `Authorization` header and stores nothing in a cookie. Every call that changes state goes
+ * through `csrfFetch`, which adds the CSRF token. A `403 {"error": "locked"}` is raised as an `AgentApiError` with `code: 'locked'`.
+ */
+import { appUrl } from '../utils/app-url.js';
+import { csrfFetch } from '../utils/csrf.js';
+import { readJson } from '../utils/load-scope.js';
+import { OWNER_HEADER } from './owner.js';
+
+const INSTANCE_HEADER = 'X-AnnZarro-Instance';
+const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
+
+class AgentApiError extends Error {
+    constructor(status, code, message) {
+        super(message || code || `HTTP ${status}`);
+        this.name = 'AgentApiError';
+        this.status = status;
+        this.code = code || null;
+    }
+}
+
+/**
+ * @param {object} [env]
+ * @param {Function} [env.fetchImpl] - defaults to the page's fetch
+ * @param {() => string|null} [env.getOwner] - the owner token, or null
+ * @param {(path: string) => string} [env.url] - turns `/api/v1/agent/...` into this page's address
+ */
+export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, url = appUrl } = {}) {
+    let instance = null;
+
+    function headers(extra = {}) {
+        const owner = getOwner();
+        return { Accept: 'application/json', ...extra, ...(owner ? { [OWNER_HEADER]: owner } : {}) };
+    }
+
+    async function call(method, path, body, extra = {}) {
+        const init = { method, credentials: 'same-origin', cache: 'no-store', headers: headers({ ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra }) };
+        if (body !== undefined) init.body = JSON.stringify(body);
+        const target = url(`/api/v1/agent/${path}`);
+        const response = method === 'GET' ? await fetchImpl(target, init) : await csrfFetch(target, init, { fetchImpl });
+        const seen = response.headers && response.headers.get ? response.headers.get(INSTANCE_HEADER) : null;
+        if (seen) instance = seen;
+        return response;
+    }
+
+    async function json(response) {
+        const data = await readJson(response);
+        if (!response.ok) {
+            const code = data && typeof data.error === 'string' ? data.error : null;
+            throw new AgentApiError(response.status, code, data && typeof data.message === 'string' ? data.message : null);
+        }
+        return data;
+    }
+
+    const post = async (path, body = {}) => json(await call('POST', path, body));
+    const id = (value) => {
+        if (!ID_SHAPE.test(String(value))) throw new Error('agent id has an unexpected form');
+        return encodeURIComponent(value);
+    };
+
+    return {
+        instance: () => instance,
+        /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
+        async me() {
+            try {
+                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                return response.ok ? await readJson(response) : null;
+            } catch { return null; }
+        },
+        /** `hello`: no proof, nothing secret. null when the route is absent (agents off). */
+        async hello() {
+            const response = await call('GET', 'hello');
+            if (response.status === 404) return null;
+            return json(response);
+        },
+        /** The state answer, with the ETag sent back; `unchanged` on 304. */
+        async state(etag) {
+            const response = await call('GET', 'state', undefined, etag ? { 'If-None-Match': etag } : {});
+            if (response.status === 304) return { status: 'unchanged' };
+            if (response.status === 403) {
+                const data = await readJson(response);
+                if (data && data.error === 'locked') return { status: 'locked' };
+                throw new AgentApiError(403, data && data.error);
+            }
+            return { status: 'changed', state: await json(response), etag: response.headers.get('ETag') };
+        },
+        /** Trade an unlock key for an owner token (login off). */
+        exchangeKey: (key) => post('owner', { key }),
+        /** Lock (contract 3b): ends the token this request carries, on the server. */
+        async lockOwner() { await json(await call('DELETE', 'owner')); },
+        makePairing: () => post('pairing'),
+        async voidPairing() { await json(await call('DELETE', 'pairing')); },
+        allow: (grant, { datasets, seeView }) => post(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView }),
+        deny: (grant) => post(`grants/${id(grant)}/deny`),
+        revoke: (grant) => post(`grants/${id(grant)}/revoke`),
+        pause: (grant) => post(`grants/${id(grant)}/pause`),
+        resume: (grant) => post(`grants/${id(grant)}/resume`),
+        /** The row's tick after Allow: `{see_view}` alone (contract C9). */
+        seeView: (grant, seeView) => post(`grants/${id(grant)}/scope`, { see_view: !!seeView }),
+        scope: (grant, { dataset, images, values }) => post(`grants/${id(grant)}/scope`, { dataset, images, ...(values === undefined ? {} : { values }) }),
+        consent: (render, { always }) => post(`renders/${id(render)}/consent`, { always: !!always }),
+        cancelRender: (render) => post(`renders/${id(render)}/cancel`),
+        decline: (render) => post(`renders/${id(render)}/decline`),
+        /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
+        putView: async (body) => { await json(await call('PUT', 'view', body)); },
+        /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */
+        pauseAll: (paused = true) => post('pause-all', { paused: !!paused }),
+        revokeAll: () => post('revoke-all'),
+        activity: ({ agent, before } = {}) => {
+            const q = new URLSearchParams();
+            if (agent) q.set('agent', agent);
+            if (before) q.set('before', before);
+            return call('GET', `activity${q.toString() ? `?${q}` : ''}`).then(json);
+        },
+    };
+}

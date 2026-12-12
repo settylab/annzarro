@@ -243,7 +243,7 @@ def _cleaned(value: Any, key: str = "") -> Any:
     if key in ("image", "layout"):
         return value
     if isinstance(value, str):
-        return clean(value, 500 if key in ("message", "text", "headline") else 200)
+        return clean(value)                      # MAX_CHARS (100), the design's cut for a document or dataset string
     if isinstance(value, dict):
         return {k: _cleaned(v, k) for k, v in value.items()}
     if isinstance(value, list):

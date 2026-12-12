@@ -1,0 +1,100 @@
+// "Let this agent see my current view": nothing is sent unless an allowed, unpaused grant has the tick; the body is the contract's.
+// Run: `node --test annzarro/tests/js/agents-view-upload.test.mjs`.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const { viewSharing, viewBody, panelIdsOf, createViewUploader } = await import("../../../static/js/agents/view-upload.js");
+
+const g = (over = {}) => ({ id: "g", status: "allowed", see_view: true, paused: false, ...over });
+const view = { v: 1, layout: { v: 1, hierarchy: [{ type: "split", children: [{ type: "tile", id: "cell-plot-1" }, { type: "tile", id: "cell-count-2" }] }] } };
+
+test("sharing needs an allowed, unpaused grant with the tick, and agents not paused", () => {
+    assert.equal(viewSharing({ grants: [g()] }), true);
+    for (const state of [null, {}, { grants: [] }, { grants: [g({ see_view: false })] }, { grants: [g({ status: "pending" })] }, { grants: [g({ status: "revoked" })] },
+        { grants: [g({ paused: true })] }, { paused: true, grants: [g()] }, { grants: [g({ see_view: "yes" })] }]) {
+        assert.equal(viewSharing(state), false, JSON.stringify(state));
+    }
+});
+
+test("the body is the view and one record per panel, null where a panel has none yet", () => {
+    const ids = panelIdsOf(view);
+    assert.deepEqual(ids, ["cell-plot-1", "cell-count-2"]);
+    const body = viewBody(view, ids, [{ panel: "cell-plot-1", state: "ready", message: "", coverage: { shown: 3 }, notices: [], rect: [0, 0, 1, 1], inputs: [{ label: "secret" }] }], 2);
+    assert.deepEqual(Object.keys(body), ["view", "panels", "dormant"]);
+    assert.equal(body.dormant, 2);
+    assert.deepEqual(body.panels["cell-plot-1"], { state: "ready", message: "", coverage: { shown: 3 }, notices: [] });
+    assert.equal(body.panels["cell-count-2"], null);
+    assert.equal(viewBody(view, [], null, 0).panels, null);
+    const keyed = viewBody(view, ids, { "cell-count-2": { panel: "cell-count-2", state: "pending", message: "waiting" } }, 0);
+    assert.deepEqual(keyed.panels, { "cell-plot-1": null, "cell-count-2": { state: "pending", message: "waiting", coverage: null, notices: [] } });
+});
+
+function uploader(sent, view = { v: 1 }) {
+    return createViewUploader({ send: async (b) => { sent.push(b); }, readView: async () => view, readRecords: async () => [], readDormant: async () => 0 });
+}
+
+test("with no tick nothing is read and nothing is sent", async () => {
+    const sent = [];
+    let read = 0;
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => { read++; return { v: 1 }; }, readRecords: async () => [], readDormant: async () => 0 });
+    assert.equal(await u.onState({ grants: [g({ see_view: false })] }), false);
+    assert.equal(await u.onState({ grants: [] }), false);
+    assert.deepEqual([sent.length, read], [0, 0]);
+});
+
+test("with the tick it sends once per change, and again after sharing was off", async () => {
+    const sent = [];
+    const u = uploader(sent);
+    const on = { grants: [g()] };
+    assert.equal(await u.onState(on), true);
+    assert.equal(await u.onState(on), false);
+    assert.equal(sent.length, 1);
+    await u.onState({ grants: [g({ paused: true })] });
+    assert.equal(await u.onState(on), true, "it forgot what it sent while sharing was off");
+    assert.equal(sent.length, 2);
+});
+
+test("a failed send is not remembered as sent", async () => {
+    let n = 0;
+    const u = createViewUploader({ send: async () => { if (++n === 1) throw new Error("net"); }, readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => 0 });
+    assert.equal(await u.onState({ grants: [g()] }), false);
+    assert.equal(await u.onState({ grants: [g()] }), true);
+});
+
+test("the dormant count is a whole number; the parts of the filter are never in the body", () => {
+    for (const bad of [undefined, null, -1, 1.5, "2", [{ col: "gone" }]]) assert.throws(() => viewBody(view, [], null, bad));
+    const body = JSON.stringify(viewBody({ v: 1 }, [], null, 3));
+    assert.ok(body.endsWith(',"dormant":3}'));
+});
+
+test("a count that cannot be made sends nothing", async () => {
+    const sent = [];
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => { throw new Error("no structure"); } });
+    assert.equal(await u.onState({ grants: [g()] }), false);
+    assert.equal(sent.length, 0);
+});
+
+test("the count travels in the body", async () => {
+    const sent = [];
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => 2 });
+    await u.onState({ grants: [g()] });
+    assert.equal(sent[0].dormant, 2);
+});
+
+test("an unchanged view is sent again before the server forgets it (30 minutes, C5)", async () => {
+    let t = 0;
+    const sent = [];
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => 0, now: () => t });
+    const on = { grants: [g()] };
+    await u.onState(on);
+    t = 9 * 60 * 1000;
+    await u.onState(on);
+    assert.equal(sent.length, 1, "not yet: nothing changed");
+    t = 11 * 60 * 1000;
+    await u.onState(on);
+    assert.equal(sent.length, 2, "the view is renewed before the 30 minutes run out");
+    t = 22 * 60 * 1000;
+    await u.onState({ grants: [g({ paused: true })] });
+    await u.onState(on);
+    assert.equal(sent.length, 3, "and at once after sharing was off");
+});

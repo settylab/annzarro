@@ -3,7 +3,6 @@
  * filter holds for other datasets (design-0100-filter-intent, F3: a view with a filter of its own replaces it, and the card says so).
  */
 import { DataManager } from '../data-manager.js';
-import { SessionManager } from '../session-manager.js';
 import { findDormant } from '../subset-levels.js';
 import { changesFor } from '../ui/change-card.js';
 
@@ -20,11 +19,12 @@ async function columnsOfOpen() {
  * @param {?Object} view - the view that would open
  * @param {Array} [panels] - the panels of a set with no layout
  * @param {?Object[]} keptWhere - the kept filter's conditions (the intent's `where`)
+ * @param {{captureView: Function}} sessionManager - the session manager (given, so that this module loads without the page)
  * @returns {DocumentFragment}
  */
-export function changesOnScreen(datasetPath, view, panels, keptWhere) {
+export function changesOnScreen(datasetPath, view, panels, keptWhere, sessionManager) {
     const open = DataManager.getCurrentDataset();
     const dormant = Array.isArray(keptWhere) && keptWhere.length ? async () => findDormant(keptWhere, await columnsOfOpen()) : undefined;
-    return changesFor(open ? { dataset: open, view: SessionManager.captureView(), dormant } : null,
+    return changesFor(open ? { dataset: open, view: sessionManager.captureView(), dormant } : null,
         { dataset: datasetPath, view, origin: 'view', panels: view && view.layout ? undefined : panels });
 }

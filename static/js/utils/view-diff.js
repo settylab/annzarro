@@ -52,14 +52,19 @@ function loose(value) {
     return typeof value === 'number' ? String(value) : value;
 }
 
+/** The settings a data reference may carry beyond its source (panels/schema/vocabulary.js DATA_REF_KEYS, held to it by a Node test): omitted, one reads as off or unset, as the page opens the reference without it. */
+const REFERENCE_SETTINGS = Object.freeze(['locked', 'log', 'logFloor', 'layer', 'stat']);
+const unset = (v) => (v === undefined || v === null || v === false || v === '' ? null : v);
+
 /**
  * Whether the open panel's `live` value says what the incoming `wanted` one says: an object is compared on the keys `wanted` writes (a live panel
- * keeps state of its own inside a setting, such as the `history` of a source; a link is silent about it and claims nothing), a list element by
- * element, anything else as `loose` text. Only for comparing a live panel with an incoming one, never for what is written.
+ * keeps state of its own inside a setting, such as the `history` of a source), plus the settings of a data reference, which read as unset when omitted; a list
+ * element by element; anything else as `loose` text. Only for comparing a live panel with an incoming one, never for what is written.
  */
 function covers(live, wanted) {
     if (wanted && typeof wanted === 'object' && !Array.isArray(wanted)) {
         if (!live || typeof live !== 'object' || Array.isArray(live)) return !Object.keys(loose(wanted)).length;
+        if (typeof wanted.type === 'string' && REFERENCE_SETTINGS.some(k => !same(unset(live[k]), unset(wanted[k])))) return false;
         return Object.keys(wanted).every(k => covers(live[k], wanted[k]));
     }
     if (Array.isArray(wanted)) return Array.isArray(live) && live.length === wanted.length && wanted.every((w, i) => covers(live[i], w));
@@ -124,12 +129,18 @@ const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array
 
 const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
 
-/** The arrangement of a view's layout: which panels sit in which splits, in order. Sizes and the strips are the window's and the user's, not the arrangement. */
+/** The arrangement of a view's layout, `{shape, ids}`: which panels sit in which splits, in order, and the panels. Sizes follow the screen and the tile selector is the page's own, so neither counts. */
 function layoutOf(view) {
     const hierarchy = view && view.layout && view.layout.hierarchy;
-    // the tile selector is the page's own, not a panel; sizes follow the screen
-    const shape = (node) => (node && node.type === 'split' ? [node.direction, (node.children || []).map(shape).filter(x => x !== null)] : (node && node.id) || null);
-    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null) : null;
+    if (!Array.isArray(hierarchy)) return null;
+    const ids = [];
+    const shape = (node) => {
+        if (node && node.type === 'split') return [node.direction, (node.children || []).map(shape).filter(x => x !== null)];
+        if (node && node.id) { ids.push(node.id); return node.id; }
+        return null;
+    };
+    const out = savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null);
+    return { shape: out, ids: ids.sort() };
 }
 
 function viewChanges(before, after) {
@@ -149,7 +160,8 @@ function viewChanges(before, after) {
     }
     const was2 = layoutOf(before.view);
     const will2 = layoutOf(after.view);
-    if (was2 && will2 && !same(was2, will2)) out.push({ key: 'layout', label: 'Layout: arrangement changed', old: null, new: null });
+    // only the same panels arranged otherwise: panels that come or go are already New or Closed by this
+    if (was2 && will2 && same(was2.ids, will2.ids) && !same(was2.shape, will2.shape)) out.push({ key: 'layout', label: 'Layout: arrangement changed', old: null, new: null });
     // the user's kept filter holds parts for other datasets: an incoming filter replaces them (a view) or leaves them (a proposal)
     const kept = Array.isArray(before.dormant) ? before.dormant.length : 0;
     if (kept && after.view && setsFilter(after.view.subset)) {
@@ -180,13 +192,14 @@ function changed(was, will, titles) {
     const a = settingsOf(was.config), b = settingsOf(will.config);
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }));
     if (rows.length) return [...out, ...rows];
-    // no summary row names a difference: compare what the incoming panel itself writes against the saved form of the open one (declared keys,
-    // no transient state, a default read as absent), so a setting the summaries reduce to a count or leave out is still said, by its schema
-    // name and without its value (design D1; review r2 M3). A key the incoming panel is silent about claims nothing.
+    // no summary row names a difference: compare the saved forms (declared keys, no transient state, every key at its schema default when not
+    // written), because opening a view builds the panel again from the defaults: a setting the incoming panel omits is reset to its default, and
+    // that is a change when the open panel has it otherwise (design D1; review r2 M3, re-review H1). A key with no default that the incoming panel
+    // omits (the axes the panel fills itself) is not in its saved form.
     const before = savedFormOf(was.type, a);
     const after = savedFormOf(will.type, b);
     if (before && after) {
-        const keys = Object.keys(after).filter(k => k in b && k in before && !sameLoose(before[k], after[k])).sort();
+        const keys = Object.keys(after).filter(k => !sameLoose(before[k], after[k])).sort();
         if (keys.length) {
             const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
             out.push({ label: `Other settings: ${named}`, old: null, new: null });

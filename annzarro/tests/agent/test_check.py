@@ -305,6 +305,7 @@ def _subset_codes(subset, facts):
     ("in with values all present", {"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}, ["subset_sets_filter"]),
     ("balance on a missing column", {"n": 10, "balance": "ghost"}, ["subset_sets_filter", "subset_not_in_dataset"]),
     ("a group naming a missing column", {"where": [{"all": [{"col": "ghost", "op": "==", "value": 1}]}]}, ["subset_sets_filter", "subset_not_in_dataset"]),
+    ("a condition on the cell names raises no missing-column finding (M2-CONTRACT 3c)", {"where": [{"col": "_index", "op": "in", "values": ["c1", "gone"]}]}, ["subset_sets_filter"]),
     ("in with gone values", {"where": [{"col": "leiden", "op": "not_in", "values": ["9", 4, 2.0]}]}, ["subset_sets_filter", "subset_values_not_in_dataset"]),
 ])
 def test_subset_findings(facts, name, subset, expected):
@@ -324,6 +325,13 @@ def test_only_ascii_digits_are_a_position(facts):
     for name in ("\u00b2", "\u0663"):
         codes_ = codes(plot(x={"type": "obsm", "key": "X_umap", "column": name}), facts)
         assert ("note", "column_name_not_checked") in codes_ and not any(c == "dimension_missing" for _, c in codes_)
+
+
+def test_a_condition_on_the_cell_names_is_counted_as_applied(facts):
+    """M2-CONTRACT 3c: `effective` holds the `_index` condition: 2,000,000 cells and `n: 1,500,000` open as large, not as the default."""
+    big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
+    got = codes(with_subset({"n": 1_500_000, "where": [{"col": "_index", "op": "in", "values": ["c1"]}]}), big)
+    assert ("note", "default_subset") not in got and {("warning", "large_plot_mode"), ("warning", "asks_first")} <= got
 
 
 def test_a_condition_on_the_index_is_a_column_the_server_applies(facts):
@@ -497,16 +505,16 @@ def test_render_records_are_cleaned_and_cut_and_stems_are_unique():
     result = CheckResult()
     long = "x" * 5000
     render.join_render(result, {"panels": [{"panel": "cell-plot-a", "state": "ready", "title": "T\x1b[2J" + long, "image": "out/a.png",
-                                            "inputs": [{"label": "Color by", "value": long}], "notices": [{"text": "a\nb"}]}], "window": [1, 1]})
+                                            "inputs": [{"label": "Color by", "value": long}], "notices": [{"text": "a\nb" + long}]}], "window": [1, 1]})
     record = result.panels[0]
-    assert "\x1b" not in record["title"] and len(record["title"]) <= 200 and len(record["inputs"][0]["value"]) <= 200
+    assert "\x1b" not in record["title"] and len(record["title"]) <= 100 and len(record["inputs"][0]["value"]) <= 100 and len(record["notices"][0]["text"]) <= 100
     assert "\n" not in record["notices"][0]["text"] and record["image"] == "out/a.png"
     # review L4: the subset record of the render is the set's own text, cleaned and cut like the rest
     again = CheckResult()
     render.join_render(again, {"panels": [], "window": [1, 1], "subset": {"requested": {"n": 5, "where": [{"col": "a\x1b[2J" + long, "op": "in", "values": [long]}]},
                                                                            "applied": None, "n": None, "n_total": 3}})
     shown = again.render["subset"]["requested"]["where"][0]
-    assert "\x1b" not in shown["col"] and len(shown["col"]) <= 200 and len(shown["values"][0]) <= 200
+    assert "\x1b" not in shown["col"] and len(shown["col"]) <= 100 and len(shown["values"][0]) <= 100
     used = set()
     stems = [render.unique_stem(s, used) for s in ("cell-plot-a-b", "cell-plot-a-b-2", "cell-plot-a-b-2", "Cell-Plot-A-B")]
     assert len(set(x.lower() for x in stems)) == 4, stems

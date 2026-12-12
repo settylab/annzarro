@@ -642,8 +642,7 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
     obs_cols = facts.columns("obs")
     known = facts.columns_complete("obs")
     # an incomplete column list cannot say a column is missing (as the old error was not raised then)
-    # `_index` is a column the server applies (it lists it in obs_columns), so it is present here. Whether it is dormant for the kept filter (the
-    # subset dialog hides it) is an open question for the design agent (review M1-fim1 M1); filter_intent gets the same answer until it is settled.
+    # `_index` (the cell names) is present in every dataset and applied by the server; never dormant either (design/agents/M2-CONTRACT.md 3c)
     has = (lambda col: not known or (isinstance(col, str) and (col == "_index" or col in obs_cols)))
     levels = _levels_of(facts)
     not_applied = False

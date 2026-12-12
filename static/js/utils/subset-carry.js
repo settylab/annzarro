@@ -29,6 +29,9 @@
 
 import { canonicalSubset, describeCondition } from './subset.js';
 
+/** The obs column of the cell names: in every dataset. */
+const CELL_NAMES = '_index';
+
 export const SUBSET_SIZE_KEY_PREFIX = 'annzarro.subsetSize:';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -260,9 +263,10 @@ const columnsOf = (c) => (isGroup(c) ? (c.any || c.all).flatMap(columnsOf) : [c.
 export function dormantOf(where, { has, levels }) {
     const out = [];
     for (const c of where || []) {
-        if (columnsOf(c).some((col) => !has(col))) { out.push(c); continue; }
+        // `_index` (the cell names) is in every dataset and the server applies it: never dormant, its levels never listed (M2-CONTRACT 3c)
+        if (columnsOf(c).some((col) => col !== CELL_NAMES && !has(col))) { out.push(c); continue; }
         if (isGroup(c) || !TEXT_OPS.has(c.op)) continue;
-        const known = levels(c.col);
+        const known = c.col === CELL_NAMES ? null : levels(c.col);
         const gone = known ? (c.values || []).filter((v) => !known.has(String(v))) : [];
         if (gone.length) out.push({ col: c.col, op: c.op, values: gone });
     }

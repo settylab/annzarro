@@ -2,7 +2,7 @@
 
 Off: no agent route in the URL map (none registered, not merely refused), no Agents button or any agent word in the served
 page, no run file or agent folder in the state directory. M1 declares the switch with nothing behind it, so the same holds when it is
-switched on: that assertion (``test_nothing_sits_behind_the_switch_in_m1``) is the one M2 replaces when the connection exists.
+switched on: that assertion was the one M2 replaced when the connection came: the page then loads exactly the agent script and style (``test_on_the_page_loads_the_agent_script_and_style_and_nothing_else_of_agents``).
 """
 import os
 import re
@@ -129,3 +129,29 @@ def test_on_without_login_the_run_folder_holds_the_run_file_and_nothing_else_of_
     names = _tree(state)
     assert "instance-id" in names and "run" in names
     assert [n for n in names if n.startswith("run/")] and all(n.startswith("run/") or n in ("instance-id", "run") for n in names)
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_on_the_page_loads_the_agent_script_and_style_and_nothing_else_of_agents(tmp_path, auth):
+    """On, the page names exactly two agent files, the module that builds the Agents button and its style sheet. The button, the lock
+    icon and the panel are built by that module (static/js/agents/), so the served HTML holds no other agent word."""
+    app = make_app(tmp_path, auth=auth, agent={"connections": True})
+    assert agents.enabled(app.config) is True
+    _, html = _page(app)
+    assert re.findall(r'<script type="module" src="[^"]*js/agents/boot\.js[^"]*"></script>', html)
+    assert re.findall(r'<link rel="stylesheet" href="[^"]*css/agents\.css[^"]*">', html)
+    rest = re.sub(r'<script type="module" src="[^"]*js/agents/boot\.js[^"]*"></script>|<link rel="stylesheet" href="[^"]*css/agents\.css[^"]*">', "", html)
+    assert AGENT_WORD.findall(rest) == []
+    assert "btn-agents" not in html, "the button is made by the script, never shipped in the HTML"
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_admin_page_says_it_has_agents_only_when_they_are_on(tmp_path, on):
+    """The Users page asks for the agents only where the page says there are some (a probe of an absent route is a 404 in every
+    console). Off, the admin page holds no agent word at all."""
+    from annzarro.tests.server.admin_helpers import ADMIN, login, make_app as admin_app
+    app = admin_app(tmp_path, agent={"connections": on})
+    html = login(app, ADMIN).get("/admin").get_data(as_text=True)
+    assert ('name="annzarro-agents"' in html) is on
+    if not on:
+        assert AGENT_WORD.findall(html) == []
