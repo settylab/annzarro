@@ -3,7 +3,6 @@
  * filter holds for other datasets (design-0100-filter-intent, F3: a view with a filter of its own replaces it, and the card says so).
  */
 import { DataManager } from '../data-manager.js';
-import { PanelManager } from '../panel-manager.js';
 import { findDormant } from '../subset-levels.js';
 import { changesFor } from '../ui/change-card.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
@@ -19,11 +18,10 @@ async function columnsOfOpen() {
         .map(name => ({ name, nCategories: info[name] && typeof info[name].n_categories === 'number' ? info[name].n_categories : null }));
 }
 
-/** The tables and signatures in the order the page registered them (the registry's order, which a capture does not keep): gene tables, signatures, cell tables. */
-function sourceOrder() {
-    const pm = PanelManager;
-    return pm ? ['gene-table', 'gene-signature', 'cell-table'].flatMap(type => pm.getPanelsByType(type).map(p => p.getId())) : undefined;
-}
+let _sourceOrder = () => undefined;
+
+/** The page tells how to list the tables and signatures in the order it registered them (a capture does not keep it): gene tables, signatures, cell tables. */
+export function registerSourceOrder(fn) { _sourceOrder = fn; }
 
 /**
  * @param {string} datasetPath - the dataset the view opens
@@ -41,6 +39,6 @@ export function changesOnScreen(datasetPath, view, panels, keptWhere, sessionMan
     const fill = open && sameDatasetPath(open, datasetPath)
         ? async () => { const structure = await DataManager.getDatasetStructure(open); return (type, config) => fillFromDataset(type === 'gene-plot' ? 'genes' : 'cells', config, structure); }
         : undefined;
-    return changesFor(open ? { dataset: open, view: sessionManager.captureView(), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: sourceOrder() } : null,
+    return changesFor(open ? { dataset: open, view: sessionManager.captureView(), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: _sourceOrder() } : null,
         { dataset: datasetPath, view, origin: 'view', panels: view && view.layout ? undefined : panels, styleOnly: isStyleOnly({ view }) });
 }
