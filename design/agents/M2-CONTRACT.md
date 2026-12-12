@@ -76,7 +76,7 @@ the design only): `agent.images` (A3; on/off/ask, default as A3's table), `agent
 | `POST pause-all`, `POST revoke-all` | page | panel foot (A1) |
 | `PUT view` | page | the current view and panel states, only while a grant with `see_view` is active; kept in memory |
 | `GET activity?agent=&before=` | page | the user's own records, newest first, paged |
-| `POST renders/<id>/claim \| heartbeat \| decline \| done \| cancel`, `PUT renders/<id>/panels/<panel>`, `GET renders/<id>/…` | page | A3 lane; uploads only from the claim holder, once per panel |
+| `POST renders/<id>/consent \| claim \| heartbeat \| decline \| done \| cancel`, `PUT renders/<id>/panels/<panel>`, `GET renders/<id>/…` | page | A3 lane; uploads only from the claim holder, once per panel |
 | `GET <root>/agent/stage?dataset_path=…` | page | the stage document (A3); `frame-ancestors 'self'` for this route only |
 
 ### 3a. Shapes fixed 2026-12-11 (page lane questions, integrator decisions)
@@ -100,6 +100,14 @@ the design only): `agent.images` (A3; on/off/ask, default as A3's table), `agent
   `waiting_for_browser`, `waiting_for_user` (consent: counts as Waiting), `waiting_idle`, `drawing` (the ring), `done`,
   `partial`, `declined`, `cancelled`, `expired`, `failed`. `state.drawn[]` = `{"id", "agent", "at", "description",
   "dataset", "thumb_url"}`. The drawing lane owns these; it may add fields, never rename.
+- Drawing consent (A3 consent card): `POST renders/<id>/consent` `{"always": bool}` records the user's **Draw**
+  (audit and activity record; with `always`, the grant's Images scope for that dataset becomes `on`); **Decline** is
+  `POST renders/<id>/decline`. The server refuses `claim` on a request that needs consent (`status:
+  waiting_for_user`) until consent is recorded: a claim is never consent. (Route name parked with Q3.)
+- `PUT view` body: `{"view": <the view object the page writes into its address>, "panels": {"<panel id>": {"state",
+  "message", "coverage", "notices"}}|null}`; the per-panel records are those `inspect()` builds (reuse
+  `app/headless-inspect.js`), `null` only where a panel has none yet. Sent only while a grant with `see_view` is
+  active; kept in memory; never logged.
 - `403 {"error": "locked"}`: no or a dead owner token; a page holding a token that gets it clears the token and shows
   the locked state.
 
