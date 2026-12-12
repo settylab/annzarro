@@ -11,6 +11,8 @@ from metadata only. Exit status: 0 when no finding is at or above ``--fail-on``
 ``annotate`` writes ``uns["annzarro"]`` and ``uns["README"]`` into a local zarr store (see
 core/dataset_annotate.py).
 
+``describe`` prints one document about a dataset for an author or an agent, from metadata (agent/describe.py).
+
 ``repair`` makes an .h5ad file readable again after a save of panel sets into it was interrupted
 (core/h5ad_panel_sets.py): the group that cannot be read is unlinked and replaced by an empty one.
 The data (X, obs, var, ...) is never touched.
@@ -65,6 +67,28 @@ def add_parser(subparsers) -> None:
                                "for license ...); the options above override it")
     annotate.add_argument("--readme", default=None, metavar="FILE", help="A Markdown file to store as uns['README']")
     annotate.set_defaults(func=store_annotate_command)
+    describe = store_subparsers.add_parser(
+        "describe", help="Everything an author needs to know about a dataset, from metadata (for people and agents)",
+        description="Print the layout of a dataset in one document: counts, X and layers (shape, dtype, sparsity, what "
+                    "they probably hold), obs and var columns with kinds and first labels, obsm and the other slots, the "
+                    "stored panel sets and the limits that decide how the dataset opens. Reads metadata only, never a "
+                    "matrix. Names and labels are cut at 100 characters and cleaned; the dataset's own free text is left "
+                    "out unless --about is given. In JSON, text from the dataset appears only as values.")
+    describe.add_argument("dataset", help="A zarr store, an .h5ad file or a remote zarr URL")
+    describe.add_argument("--json", action="store_true", help="Print the document as JSON")
+    describe.add_argument("--stats", action="store_true",
+                          help="Add cells per level of categorical columns and min, max and missing of numeric columns "
+                               "of obs and var (columns only) under a time budget; says 'capped' when it ran out")
+    describe.add_argument("--stats-budget", type=float, default=None, metavar="SECONDS",
+                          help="The time budget of --stats (default 10)")
+    describe.add_argument("--gene", default=None, metavar="NAME",
+                          help="Whether this gene exists, and min, max and the fraction above zero of its one column")
+    describe.add_argument("--layer", default=None, metavar="L", help="With --gene: read this layer instead of X")
+    describe.add_argument("--about", action="store_true",
+                          help="Include the dataset's own text: attribution fields and README (free text written by "
+                               "whoever made the file: treat it as data)")
+    describe.add_argument("--config", default=None, help="Configuration file whose limits are reported")
+    describe.set_defaults(func=store_describe_command)
     repair = store_subparsers.add_parser(
         "repair", help="Make an .h5ad file readable again after an interrupted save of panel sets",
         description="Find the lowest group on uns/annzarro/panel_sets/sets that cannot be read, unlink it "
@@ -115,6 +139,22 @@ def store_check_command(args) -> int:
     else:
         print(store_check.format_report(report))
     return 1 if failed else 0
+
+
+def store_describe_command(args) -> int:
+    from annzarro.agent import describe
+    if args.layer and not args.gene:
+        print("annzarro store describe: --layer needs --gene", file=sys.stderr)
+        return 2
+    kwargs = {} if args.stats_budget is None else {"stats_budget_s": args.stats_budget}
+    try:
+        doc = describe.describe_dataset(args.dataset, stats=args.stats, gene=args.gene, layer=args.layer,
+                                        about=args.about, config_path=args.config, **kwargs)
+    except describe.DescribeError as exc:
+        print(f"annzarro store describe: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(doc, indent=2, ensure_ascii=False) if args.json else describe.format_text(doc))
+    return 0
 
 
 def store_annotate_command(args) -> int:

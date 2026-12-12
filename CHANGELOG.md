@@ -8,6 +8,10 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Hand a panel set to a person from the command line.** `annzarro panel-sets link DATASET SET [--base URL]` prints the link that opens a set (the person sees the link card and chooses **Open**); `panel-sets save DATASET SET --name NAME [--default] [--overwrite]` stores it in the dataset as **Save in dataset** does, and refuses a name that exists unless `--overwrite`; `panel-sets open DATASET SET` opens it in the browser on your running AnnZarro, or on one it starts for the dataset's folder (`--print` shows the address and does nothing else). The set can be a file, a stored name, a share link or an address. The places a set names are left out of the link and of what is stored. The same from Python: `annzarro.agent.handoff`.
+- **`annzarro store describe DATASET`.** One document about a dataset, from metadata alone: cells and genes, X and the layers (shape, dtype, sparsity, what they probably hold), obs and var columns with kinds and first labels, the other slots, the stored panel sets and the limits that decide how the dataset opens. `--json` prints it for a program or an agent; `--stats` adds cells per level and the range of each obs and var column under a time budget and says when it ran out; `--gene NAME [--layer L]` says whether a gene exists and gives the range of its column; the dataset's own text (attribution, README) is left out unless `--about` is given. Names and labels are cut at 100 characters and cleaned. The same from Python: `annzarro.agent.describe_dataset()`.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
