@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **`annzarro store describe DATASET`.** One document about a dataset, from metadata alone: cells and genes, X and the layers (shape, dtype, sparsity, what they probably hold), obs and var columns with kinds and first labels, the other slots, the stored panel sets and the limits that decide how the dataset opens. `--json` prints it for a program or an agent; `--stats` adds cells per level and the range of each obs and var column under a time budget and says when it ran out; `--gene NAME [--layer L]` says whether a gene exists and gives the range of its column; the dataset's own text (attribution, README) is left out unless `--about` is given. Names and labels are cut at 100 characters and cleaned. The same from Python: `annzarro.agent.describe_dataset()`.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added

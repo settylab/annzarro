@@ -310,6 +310,33 @@ Exit status 0 when no finding is at or above `--fail-on`, 1 when one is (so
 `annzarro store check atlas.zarr && deploy` is a gate), 2 when the store cannot be opened.
 `store rewrite` does not exist yet: the fixes are snippets to run yourself.
 
+(cli-store-describe)=
+## `annzarro store describe`
+
+```text
+annzarro store describe DATASET [--json] [--stats [--stats-budget SECONDS]] [--gene NAME [--layer L]] [--about] [--config FILE]
+```
+
+One document that says what is in a dataset, for a person writing a panel set or for an agent: the numbers of cells
+and genes; X and each layer with shape, dtype, sparsity and what they probably hold (`matrix_kind`: `counts` from an
+integer dtype or a layer called `counts`, `log` from `uns["log1p"]`; the values are not read, so it is a hint and says
+on what it rests); the obs and var columns with kind, number of categories, the first labels and whether `uns` has a
+colour for each; obsm, varm, obsp and varp; the tree of `uns` by name; the panel sets stored in the dataset and the
+default one; and the numbers that decide how it opens here (the subset threshold and size, the large-plot threshold, the
+level limits, the memory guard). It reads metadata only, never a matrix.
+
+| Option | Adds |
+|---|---|
+| `--stats` | Cells per level of each categorical column (the 50 largest, with the total and the missing count) and min, max and missing count of each numeric column of obs and var. It reads columns, never a matrix, and stops starting columns after `--stats-budget` seconds (default 10): the reply then says `"capped": true` and how many columns it did not start. A string column, or one with more than 10,000 categories, is not read and says why. |
+| `--gene NAME` | Whether the gene is in the var index (an exact match, else one that differs in case only) and min, max and the fraction above zero of its one column of X, or of `--layer L`. |
+| `--about` | The dataset's own text: attribution fields and README. Without it none is returned. |
+
+Text that comes from the dataset (column names, labels, set names) is cut at 100 characters and has control characters
+removed. In `--json` it appears only as a value, never as a key, and the sentences the tool writes (`note`) never quote
+it. A dataset's text is still written by whoever made the file: an agent should treat it as data. Exit status 0, or 2
+when the dataset cannot be read as AnnData. The same document comes from Python:
+`annzarro.agent.describe_dataset(dataset, stats=False, gene=None, layer=None, about=False)`.
+
 (cli-store-repair)=
 ## `annzarro store repair`
 

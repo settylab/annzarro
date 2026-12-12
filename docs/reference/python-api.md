@@ -85,6 +85,15 @@ the layouts that make AnnZarro slow, with a fix for each ({doc}`../data/chunking
 .. autoexception:: annzarro.StoreCheckError
 ```
 
+## Describing a dataset
+
+`annzarro.agent.describe_dataset` is what {doc}`annzarro store describe <cli>` prints, as plain dicts.
+
+```{eval-rst}
+.. autofunction:: annzarro.agent.describe.describe_dataset
+.. autoexception:: annzarro.agent.describe.DescribeError
+```
+
 ## Serving
 
 ```{eval-rst}
