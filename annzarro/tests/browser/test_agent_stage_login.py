@@ -48,7 +48,7 @@ DRAW = """async ([doc, store]) => {
     const result = await frame.run(doc, { formats: ['png'], timeoutMs: 90000, width: 640, height: 480, open: { dataset: store } }, {});
     const w = frame.window();
     const element = document.querySelector('iframe[data-az-stage]');
-    return { status: result.status, ok: result.panels.map((p) => p.ok), persistence: w.__azStage.persistence, refused: w.__azStage.refused,
+    return { status: result.status, ok: result.panels.map((p) => p.ok), why: result.panels.map((p) => [p.state, p.message, p.reason]), problems: result.problems || null, persistence: w.__azStage.persistence, refused: w.__azStage.refused,
              navigated: !element.hasAttribute('srcdoc') && element.getAttribute('src').includes('/agent/stage'), path: w.location.pathname };
 }"""
 
@@ -70,7 +70,7 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         doc = _doc()
         doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
         got = page.evaluate(DRAW, [doc, STORE])
-        assert got["status"] == "success" and all(got["ok"]), got
+        assert got["status"] == "success" and all(got["ok"]), got      # the dict names why a panel did not draw
         assert got["navigated"] and got["path"].endswith("/agent/stage"), "the frame was navigated to the stage route, with the session cookie"
         assert got["persistence"] == "off" and got["refused"] == ""
         after = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).sort(), Object.entries(localStorage).sort()])")

@@ -11,6 +11,7 @@ import { agentText, agentName } from './frame.js';
 import { oneLine } from './connect-prompt.js';
 import { copyText } from '../utils/clipboard.js';
 import { closedEntry } from './draw-pick.js';
+import { kindLabel } from './draw-kinds.js';
 import { PanelManager } from '../panel-manager.js';
 
 function thumb(api, url, alt) {
@@ -41,7 +42,7 @@ function plotRow(api, drawn, panel, note) {
         } catch { note('That plot could not be added.'); }
     };
     return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-center mb-1' }, thumb(api, panel.urls[first], panel.title || panel.id),
-        h('div', { class: 'small flex-grow-1' }, oneLine(panel.type, 30), panel.title ? ` “${oneLine(panel.title, 60)}”` : ''),
+        h('div', { class: 'small flex-grow-1' }, kindLabel(panel.type), panel.title ? ` “${oneLine(panel.title, 60)}”` : ''),
         h('div', { class: 'd-flex gap-1 flex-wrap' }, button('Download', save), button('Copy Python', copy), button('Add to view', add)));
 }
 

@@ -6,6 +6,9 @@ import { uploadBody, browserName } from '../../../static/js/agents/draw-record.j
 import { composeLayout, CHECK_WINDOW } from '../../../static/js/agents/check-layout.js';
 import { layoutRects } from '../../../static/js/agents/draw-plan.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
+import { statusRows } from '../../../static/js/agents/draw-rows.js';
+import { kindLabel } from '../../../static/js/agents/draw-kinds.js';
+import * as heldRequests from '../../../static/js/agents/draw-held.js';
 import { createDrawer } from '../../../static/js/agents/draw-run.js';
 import { subsetRecord } from '../../../static/js/utils/subset-record.js';
 
@@ -127,7 +130,7 @@ async function laneRun({ guardRefuses = [], purpose = 'figure' } = {}) {
     const frame = { headless: () => ({ open: async () => { events.push(['open-set']); return { status: 'success', subset: { requested: null, applied: null, n: 100, n_total: 100 } }; } }),
         run: async (doc, opts, hooks) => { events.push(['run', opts.ids[0], opts.width || null]); await hooks.progress({ panel: opts.ids[0], ok: true, images: { png: 'data:image/png;base64,QQ==' } }); return {}; } };
     const host = { open: async () => { events.push(['boot']); return frame; }, close: () => events.push(['close']) };
-    const gate = { whenIdle: async () => { events.push(['wait-idle']); return true; }, close() {} };
+    const gate = { whenIdle: async () => { events.push(['wait-idle']); return true; }, release() {}, forget() {}, close() {} };
     const guard = { admit: async (panel) => { events.push(['admit', panel]); return guardRefuses.includes(panel) ? { ok: false, why: 'Near the ceiling.', release() {} } : { ok: true, why: '', release: () => events.push(['release', panel]) }; } };
     const draw = createDrawer({ api, host, gate, guard, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 100, version: '', isStopped: () => false, isRefusal: () => false, compose: async () => 'data:image/png;base64,TA==' });
     await draw({ id: 'r1', status: 'queued' });
@@ -174,4 +177,54 @@ test('a claim the server refused is reported with its request, so the lane waits
         isRefusal: (e) => e instanceof Refused, onRefused: (render, error) => seen.push([render.id, error.retryAfter]) });
     await draw({ id: 'r9', status: 'queued' });
     assert.deepEqual(seen, [['r9', 7]]);
+});
+
+const quiet = (extra = {}) => { let t = 10000; const target = new EventTarget(); const gate = createIdleGate({ target, loads: () => extra.loads || 0, now: () => t, setTimer: (fn) => { t += 500; fn(); } }); return { gate, target, tick: (ms) => { t += ms; }, at: () => t }; };
+
+test('Draw now waives the quiet seconds for that request only: input goes on, a load in flight still holds, the next request waits again', async () => {
+    const { gate, target } = quiet();
+    target.dispatchEvent(new Event('pointermove'));      // the user is working
+    assert.equal(gate.idle('r1'), false);
+    gate.release('r1');
+    assert.equal(gate.idle('r1'), true, 'released: no quiet needed');
+    target.dispatchEvent(new Event('pointermove'));
+    assert.equal(await gate.whenIdle(() => false, 'r1'), true, 'input after the release does not hold it again');
+    assert.equal(gate.idle('r2'), false, 'another request still waits');
+    gate.forget('r1');
+    assert.equal(gate.idle('r1'), false, 'after the request the waiver is gone');
+    let loads = 1;
+    const busy = createIdleGate({ target: new EventTarget(), loads: () => loads, now: () => 1e6, setTimer: (fn) => { loads = 0; fn(); } });
+    busy.release('r1');
+    assert.equal(busy.idle('r1'), false, 'a load in flight is not waived');
+    assert.equal(await busy.whenIdle(() => false, 'r1'), true);
+});
+
+test('only the page that holds a request shows Draw now, and only while it waits for quiet', () => {
+    const renders = [{ id: 'a', status: 'waiting_idle' }, { id: 'b', status: 'waiting_idle' }, { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current: { title: 'UMAP\nby type', index: 2 } }, { id: 'd', status: 'queued' }];
+    const rows = statusRows(renders, (id) => id === 'a');
+    assert.deepEqual(rows.map((r) => [r.id, r.drawNow]), [['a', true], ['b', false], ['c', false]], 'a second tab (holds nothing) has the text and no button');
+    assert.equal(rows[0].text, 'Waiting until you pause');
+    assert.equal(rows[2].text, 'Drawing for Claude Code… “UMAP by type” (2 of 3)');
+    assert.equal(statusRows(renders, () => true).find((r) => r.id === 'c').drawNow, false, 'no button for a request that is already drawing');
+});
+
+test('the lane holds its request while it works, and a press opens the gate for it and nothing else', async () => {
+    const seen = [];
+    const gate = { whenIdle: async () => true, release: (id) => seen.push(['release', id]), forget: (id) => seen.push(['forget', id]), close() {} };
+    let during = null;
+    const api = { claim: async () => ({ claim: 't', dataset: 'a.zarr', purpose: 'figure', formats: ['png'], limits: { plot_s: 5 }, panels: [], document: { view: {} } }),
+        heartbeat: async () => { if (during === null) during = [heldRequests.holds('q1'), heldRequests.drawNow('q1'), heldRequests.drawNow('other')]; return { stop: false }; }, upload: async () => {}, done: async () => {} };
+    const host = { open: async () => ({ headless: () => ({ open: async () => ({ status: 'success' }) }), run: async () => ({}) }), close() {} };
+    const draw = createDrawer({ api, host, gate, guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false, isRefusal: () => false });
+    await draw({ id: 'q1', status: 'queued' });
+    assert.deepEqual(during, [true, true, false], 'held while it works; a press for it opens it, another id is not ours');
+    assert.deepEqual(seen, [['release', 'q1'], ['forget', 'q1']]);
+    assert.equal(heldRequests.holds('q1'), false, 'dropped at the end');
+});
+
+test('a panel kind is read from its type label, never the raw id, and an unknown type is "Panel"', () => {
+    assert.equal(kindLabel('cell-plot'), 'Cell Plot');
+    assert.equal(kindLabel('gene-set'), 'Gene Set Analysis');
+    assert.equal(kindLabel('<img src=x>'), 'Panel');
+    assert.equal(kindLabel(undefined), 'Panel');
 });

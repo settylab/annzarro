@@ -7,6 +7,7 @@ import { uploadBody, browserName } from './draw-record.js';
 import { claimKind } from './draw-pick.js';
 import { CHECK_WINDOW, composeLayout } from './check-layout.js';
 import { layoutRects } from './draw-plan.js';
+import * as heldRequests from './draw-held.js';
 
 const HEARTBEAT_MS = 10000;
 
@@ -14,7 +15,7 @@ const HEARTBEAT_MS = 10000;
  * @param {object} d - {api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal}
  * @returns {(render: object) => Promise<void>} draw
  */
-export function createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal, onRefused = () => {}, compose = composeLayout }) {
+export function createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal, onRefused = () => {}, compose = composeLayout, held = heldRequests }) {
     async function draw(render) {
         let claimed;
         try {
@@ -36,10 +37,11 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             } catch { stop = true; }          // the lease or the request is gone
         };
         const beat = globalThis.setInterval(heartbeat, HEARTBEAT_MS);
+        held.hold(id, () => gate.release(id));      // only this page can open its gate, so only this page shows Draw now
         await heartbeat();
         try {
             // nothing of the app boots in the frame until the page is quiet (amendment 3: a request starts when the page has had no input for 2 s)
-            if (!await gate.whenIdle(() => stop || isStopped())) return;
+            if (!await gate.whenIdle(() => stop || isStopped(), id)) return;
             phase = 'drawing';
             const frame = await host.open({ id, dataset: claimed.dataset });
             if (stop) return;
@@ -57,7 +59,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             const hooks = {
                 before: async () => {          // checked again just before the plot is sized: input since the turn was taken ends the wait
                     phase = 'waiting_idle';
-                    if (!await gate.whenIdle(() => stop || isStopped())) throw new Error('isStopped()');
+                    if (!await gate.whenIdle(() => stop || isStopped(), id)) throw new Error('stopped');
                     phase = 'drawing';
                 },
                 progress: async (record) => {
@@ -85,7 +87,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 const at = places && places[panel];
                 if (check && !at) { await upload(panel, uploadBody({ panel, ok: false, reason: 'The plot has no tile in a 1440 by 900 window.' })); continue; }
                 phase = 'waiting_idle'; current = { panel, index: n };
-                if (!await gate.whenIdle(() => stop || isStopped())) break;
+                if (!await gate.whenIdle(() => stop || isStopped(), id)) break;
                 const turn = await guard.admit(panel, cells);        // the visible page's memory guard, and a place in its queue of heavy draws
                 if (!turn.ok) { await upload(panel, uploadBody({ panel, ok: false, state: 'refused', reason: turn.why, subset: opened.subset }, { browser: browserName(), version })); current = null; continue; }
                 phase = 'drawing';
@@ -101,9 +103,11 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             if (check && !stop && Object.keys(images).length) await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: await compose(images, places) } }));
             if (!stop) await api.done(id, claim);
         } catch (error) {
-            if (error && error.message !== 'isStopped()') console.warn('Drawing for an agent isStopped():', error);
+            if (error && error.message !== 'stopped') console.warn('Drawing for an agent stopped:', error);
         } finally {
             globalThis.clearInterval(beat);
+            held.drop(id);
+            gate.forget(id);
             host.close();
         }
     }

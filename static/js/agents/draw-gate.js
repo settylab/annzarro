@@ -17,14 +17,19 @@ export function createIdleGate({ target, loads, now = Date.now, setTimer = (fn, 
     let lastInput = now() - quietMs;
     const heard = () => { lastInput = now(); };
     for (const name of INPUTS) target.addEventListener(name, heard, { capture: true, passive: true });
-    const idle = () => now() - lastInput >= quietMs && loads() === 0;
+    const released = new Set();      // request ids whose user pressed Draw now: the two quiet seconds are waived for the rest of that request
+    const idle = (id = null) => (released.has(id) || now() - lastInput >= quietMs) && loads() === 0;
     return {
         idle,
-        /** Resolves when the page is idle; `stopped()` true ends the wait with false. */
-        async whenIdle(stopped = () => false) {
+        /** Draw now: waives the quiet seconds for this request only (loads in flight, the memory guard, the time limit, Cancel and Pause are not waived). */
+        release(id) { if (id) released.add(id); },
+        /** The request is over; the next one waits again. */
+        forget(id) { released.delete(id); },
+        /** Resolves when the page is idle; `stopped()` true ends the wait with false. `id` names the request a release may apply to. */
+        async whenIdle(stopped = () => false, id = null) {
             while (!stopped()) {
-                if (idle()) return true;
-                const wait = Math.max(100, quietMs - (now() - lastInput));
+                if (idle(id)) return true;
+                const wait = released.has(id) ? 100 : Math.max(100, quietMs - (now() - lastInput));
                 await new Promise((resolve) => setTimer(resolve, Math.min(wait, 500)));
             }
             return false;
