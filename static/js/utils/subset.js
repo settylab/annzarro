@@ -59,13 +59,16 @@ export const SUBSET_OPS = [
  * boolean column, the number operators and "between" for a numeric one, "is empty" and "is not empty" for both. A column of unknown type
  * is offered every operator. The server sorts conditions by this kind too (the carry report's `kind` reason).
  * @param {string} [type]
+ * @param {boolean} [numericLevels] - a category column whose levels are all numbers
  * @returns {Array<{op: string, label: string, kind: string}>}
  */
-export function opsFor(type) {
+export function opsFor(type, numericLevels = false) {
     const t = String(type || '');
     if (!t) return SUBSET_OPS;
     const numeric = /^(u?int|float)\d*$|^nullable-(int|float)/i.test(t);
-    const fits = SUBSET_OPS.filter(o => numeric ? o.kind === 'number' || o.kind === 'range' : o.kind === 'text' || o.kind === 'string');
+    // a category column whose levels all read as numbers (clusters 0 to 12) takes the number operators too, as the server does
+    const fits = SUBSET_OPS.filter(o => numeric ? o.kind === 'number' || o.kind === 'range'
+        : o.kind === 'text' || o.kind === 'string' || (numericLevels && (o.kind === 'number' || o.kind === 'range')));
     return [...fits, ...SUBSET_OPS.filter(o => o.kind === 'none')];
 }
 

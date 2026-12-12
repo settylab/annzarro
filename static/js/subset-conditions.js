@@ -58,13 +58,14 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     const searches = new WeakMap();     // the search text of each condition's tick list
     let levels = new Map();             // column -> its levels (null: not readable), for the columns of this dataset
     let levelsFor = null;               // the columns array `levels` was read for
+    const numeric = new Set();          // the category columns whose levels are all numbers (read with the levels)
     let whole = [];         // the kept conditions on a column this dataset lacks (ui/subset-dormant.js)
 
     const typeOf = (name) => { const c = columns().find(x => x.name === name); return c ? c.type : ''; };
 
     /** The operator select's choices: the ones that fit the column, and the condition's own when it is another (carried, copied, from a link). */
     function opsOf(cond) {
-        const fits = opsFor(typeOf(cond.col));
+        const fits = opsFor(typeOf(cond.col), numeric.has(cond.col));
         return fits.some(o => o.op === cond.op) ? fits : [...fits, SUBSET_OPS.find(o => o.op === cond.op)].filter(Boolean);
     }
 
@@ -78,7 +79,14 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     /** The levels of a column, read once for the dataset. */
     function levelsOfColumn(col) {
         if (levelsFor !== columns()) { levels = new Map(); levelsFor = columns(); }
-        if (!levels.has(col)) levels.set(col, levelsOf(columns(), col));
+        if (!levels.has(col)) {
+            levels.set(col, levelsOf(columns(), col));
+            levels.get(col).then((all) => {
+                if (!all || !all.length || !all.every(v => v !== '' && Number.isFinite(Number(v))) || numeric.has(col)) return;
+                numeric.add(col);
+                refreshOps(col);
+            });
+        }
         return levels.get(col);
     }
 
@@ -115,6 +123,16 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
             else if (box.contains(host)) { asText.add(cond); render(); }   // not readable: type the values
         });
         return host;
+    }
+
+    /** The operator selects of the rows on `col`, now that its levels are known to be numbers: the number operators join the list, the choice stays. */
+    function refreshOps(col) {
+        rowsOf().forEach((r, i) => {
+            const cond = list[i];
+            const select = r.querySelector('.subset-op');
+            if (!cond || cond.col !== col || !select) return;
+            select.innerHTML = opsOf(cond).map(o => `<option value="${o.op}"${o.op === cond.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
+        });
     }
 
     function newCondition() {
@@ -218,6 +236,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
                 `<option value="${o.op}"${o.op === cond.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select>
             <span class="subset-value-wrap d-flex gap-1 flex-grow-1">${valueHtml(cond, kind, i)}</span>
             <button type="button" class="btn btn-sm btn-outline-danger subset-remove" title="Remove condition" aria-label="Remove condition">&times;</button>`;
+        if (typeOf(cond.col) === 'categorical' && !numeric.has(cond.col)) levelsOfColumn(cond.col);
         el.querySelector('.subset-col').addEventListener('change', (e) => {
             const col = e.target.value;
             if (col === cond.col) return;

@@ -215,3 +215,27 @@ def test_a_carried_condition_keeps_its_own_operator(page):
     }""")
     assert got["chosen"] == "in" and "in" in got["ops"] and ">" in got["ops"]
     assert got["kept"] == {"col": "score", "op": "in", "values": ["1", "2"]}
+
+
+def test_numeric_levels_offer_the_number_operators(server):
+    """A category column whose levels are all numbers (clusters 0 to 5) offers "is one of" and ">" both."""
+    s = Session(server[0], width=1400, height=900)
+    try:
+        open_view(s.page, server[0], server[1], "600")
+        open_dialog(s.page)
+        s.page.click("#subset-add-condition")
+        r = row(s.page)
+        r.locator(".subset-col").select_option("cluster")
+        s.page.wait_for_function("() => [...document.querySelectorAll('#subset-conditions .subset-op option')].some(o => o.value === '>')")
+        ops = r.locator(".subset-op option").evaluate_all("(o) => o.map(x => x.value)")
+        assert "in" in ops and ">" in ops and "between" in ops
+        r.locator(".subset-op").select_option(">")
+        r.locator(".subset-num").fill("3")
+        wait_preview(s.page, "pass the filter")
+        assert "200 pass the filter" in preview(s.page)         # clusters 4 and 5 of 6, 100 cells each
+        # a text-level column does not
+        r.locator(".subset-col").select_option("donor")
+        assert ">" not in r.locator(".subset-op option").evaluate_all("(o) => o.map(x => x.value)")
+        assert not s.errors, s.errors
+    finally:
+        s.close()

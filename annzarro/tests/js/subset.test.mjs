@@ -245,3 +245,10 @@ test("opsFor: list and text operators for categories, strings and booleans, numb
   assert.deepEqual(opsFor(""), SUBSET_OPS);
   assert.deepEqual(opsFor(undefined), SUBSET_OPS);
 });
+
+test("opsFor: a category column whose levels are all numbers takes the number operators too", () => {
+  const names = opsFor("categorical", true).map(o => o.op);
+  assert.ok(names.includes("in") && names.includes("contains") && names.includes(">") && names.includes("between") && names.includes("empty"));
+  assert.ok(!opsFor("categorical").map(o => o.op).includes(">"));
+  assert.ok(!opsFor("float64", true).map(o => o.op).includes("in"));
+});
