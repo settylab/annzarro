@@ -1,14 +1,16 @@
 """M2-CONTRACT 3h item 8 (M14), prompt and bridge tested against each other: every command the Connect text prints, for every case of the
 table, is one the bridge would carry out (the red-team's p07 turned round). Node writes the commands; this reads them."""
+import argparse
 import json
 import re
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from annzarro.agent.bridge import connect
+from annzarro.agent.bridge import command, connect
 
 EMIT = Path(__file__).resolve().parents[2] / "js" / "emit-prompt-commands.mjs"
 
@@ -54,3 +56,28 @@ def test_the_plain_loopback_cases_print_no_code_command_at_all():
 
 def test_the_bridge_refuses_the_address_the_text_must_not_print():
     assert not connect.would_send("http://localhost:8765", False)
+
+
+def _parser():
+    parser = argparse.ArgumentParser(prog="annzarro", exit_on_error=False)
+    command.add_parsers(parser.add_subparsers(dest="command", required=True))
+    return parser
+
+
+def test_every_command_the_text_prints_parses_with_the_bridges_own_arguments():
+    """T3 (review of 3h-page): `--local --instance … --name …` and every other printed `annzarro agent …` line is accepted by the real parser,
+    so a flag the text prints and the bridge renamed or dropped fails here."""
+    parsed = 0
+    for case in CASES:
+        for line in case["commands"]:
+            words = shlex.split(line.replace("<you>", "me"))
+            if words[:2] != ["annzarro", "agent"]:
+                continue
+            try:
+                args = _parser().parse_args(words[1:])
+            except (argparse.ArgumentError, SystemExit) as error:
+                pytest.fail(f"{case['case']}: the bridge does not accept `{line}` ({error})")
+            assert args.agent_command in ("connect", "check", "unlock", "mcp")
+            parsed += 1
+    assert parsed >= 5, "the cases print their commands"
+    assert any("--local" in c for case in CASES for c in case["commands"]), "a --local command is among them"

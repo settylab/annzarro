@@ -1,11 +1,25 @@
 /** The Activity section (amendment 1 item 4): the user's own records, newest first, filtered by agent, "Show all" pages back. Record text is shown as text. */
-import { h, button, clock, repaint, framed } from './dom.js';
+import { h, button, clock, repaint, framed, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 
 /**
  * @param {{api: object, getState: () => object}} env
  * @returns {{el: HTMLElement, refresh: () => void}}
  */
+/**
+ * One record as nodes: the server writes an agent's name inside the sentence, in double quotes (names cannot hold one: C3), and the agent
+ * field is null for the user's own records. Every quoted name goes through the framing helper; the agent field is framed only when the
+ * sentence does not carry it, and a record with no agent has no agent frame at all.
+ */
+// export-unused-ok: unit-tested on its own
+export function activityParts(record) {
+    const text = oneLine(record.text, 200);
+    const parts = text.split(/"([^"]*)"/);
+    const nodes = parts.map((piece, i) => (i % 2 ? framed(piece) : piece)).filter((piece) => piece !== '');
+    const carried = record.agent && parts.some((piece, i) => i % 2 && piece === oneLine(record.agent, 40));
+    return record.agent && !carried ? [framed(record.agent), ' ', ...nodes] : nodes;
+}
+
 export function createActivitySection(env) {
     const el = h('section', { class: 'agents-activity', attrs: { 'aria-label': 'Activity' } });
     let filter = '';
@@ -65,14 +79,14 @@ export function createActivitySection(env) {
 
     function render() {
         const state = env.getState() || {};
-        const names = (state.grants || []).map((g) => ({ id: g.id, name: oneLine(g.name, 40) }));
+        const names = (state.grants || []).map((g) => ({ id: g.id, name: quoted(g.name) }));
         const select = h('select', { class: 'form-select form-select-sm w-auto', attrs: { 'aria-label': 'Show activity of' }, data: { focusKey: 'activity-filter' } },
             h('option', { text: 'All agents', attrs: { value: '' } }), ...names.map((n) => h('option', { text: n.name, attrs: { value: n.id, selected: filter === n.id } })));
         select.addEventListener('change', () => { filter = select.value; older = []; exhausted = false; cursor = null; render(); });
         const rows = records();
         repaint(el, () => [
             h('div', { class: 'd-flex align-items-center gap-2' }, h('h3', { class: 'agents-heading mb-0', text: 'Activity' }), names.length > 1 ? select : null),
-            rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', {}, `${clock(r.at)} `, framed(r.agent), ` ${oneLine(r.text, 200)}`))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
+            rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', {}, `${clock(r.at)} `, ...activityParts(r)))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
             exhausted ? null : button('Show all', more, { kind: 'link', focusKey: 'activity-more' }),
             failed ? h('div', { class: 'small text-danger', text: 'Could not load more.', attrs: { role: 'alert' } }) : null].filter(Boolean));
     }

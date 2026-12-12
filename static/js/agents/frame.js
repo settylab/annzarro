@@ -2,8 +2,13 @@
  * Text an agent wrote (a name, a description, a reason) is shown only as text, in a framed block labelled with the agent's name, in a
  * style no AnnZarro message uses, with no links and no markup (amendment 1, "The button and the panel").
  */
-import { h, framed } from './dom.js';
+import { h, framed, quoted } from './dom.js';
 import { oneLine, cleanBlock } from './connect-prompt.js';
+
+/** The caption of a frame: the name through the one framing helper, then AnnZarro's word; `label` may be parts (strings and nodes). */
+const caption = (name, label) => (label ? [].concat(label) : [framed(name || 'An agent', 40), ' wrote']);
+/** The same as one string, for the aria label: the name is quoted there. */
+const captionText = (name, label) => (label ? [].concat(label).map((p) => (typeof p === 'string' ? p : p.textContent)).join('') : `Written by the agent ${quoted(name || 'An agent')}`);
 
 /**
  * @param {string} agentName - the agent's chosen name (cleaned to one line here)
@@ -12,10 +17,9 @@ import { oneLine, cleanBlock } from './connect-prompt.js';
  * @returns {HTMLElement}
  */
 export function agentText(agentName, text, { max = 300, label } = {}) {
-    const name = oneLine(agentName || 'An agent', 40);
     const cut = cleanBlock(text, max);
-    return h('figure', { class: 'agents-frame', attrs: { role: 'group', 'aria-label': label || `Written by the agent ${name}` } },
-        h('figcaption', { class: 'agents-frame-label', text: label || `${name} wrote` }),
+    return h('figure', { class: 'agents-frame', attrs: { role: 'group', 'aria-label': captionText(agentName, label) } },
+        h('figcaption', { class: 'agents-frame-label' }, ...caption(agentName, label)),
         h('div', { class: 'agents-frame-text', text: cut }));
 }
 
@@ -26,9 +30,8 @@ export function agentText(agentName, text, { max = 300, label } = {}) {
  * @param {{why?: string, lines?: string[], label?: string}} parts
  */
 export function agentRequest(agentName, { why = '', lines = [], label } = {}) {
-    const name = oneLine(agentName || 'An agent', 40);
-    return h('figure', { class: 'agents-frame', attrs: { role: 'group', 'aria-label': label || `Written by the agent ${name}` } },
-        h('figcaption', { class: 'agents-frame-label', text: label || `${name} wrote` }),
+    return h('figure', { class: 'agents-frame', attrs: { role: 'group', 'aria-label': captionText(agentName, label) } },
+        h('figcaption', { class: 'agents-frame-label' }, ...caption(agentName, label)),
         why ? h('div', { class: 'agents-frame-text', text: cleanBlock(why, 300) }) : null,
         lines.length ? h('ul', { class: 'agents-frame-list small mb-0' }, ...lines.map((line) => h('li', { text: oneLine(line, 160) }))) : null);
 }

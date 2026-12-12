@@ -306,13 +306,14 @@ test("(b): the default rule is that no code goes to plain loopback", () => {
     assert.equal(P.PROVE_ON_LOOPBACK, false);
 });
 
+const tunnelled = { ...local, browserAddress: "http://localhost:9000", browserPort: "9000" };     // the tunnel's near end is not the server's port
 for (const [where, text] of [
     ["here", /An agent on this computer cannot use the tunnel yet\. Run the agent on the machine where AnnZarro runs \(`annzarro agent connect --local`\), or reach AnnZarro over HTTPS\./],
     ["server_other_user", /An agent under another account cannot connect over this address yet\. Run it under your account, or reach AnnZarro over HTTPS\./],
     ["elsewhere", /An agent on another computer cannot connect over this address yet/],
 ]) {
     test(`(b): loopback, where=${where}: no code, no command, no MCP line`, () => {
-        const r = makeB(local, { where });
+        const r = makeB(where === "here" ? tunnelled : local, { where });
         assert.equal(r.needsCode, false);
         assert.match(r.text, text);
         assert.doesNotMatch(r.text, /K7QF|--code|annzarro agent connect http|Without the annzarro package|\/mcp|Address:|Instance:/);
@@ -329,4 +330,26 @@ test("(b): the same-account case keeps its --local line, and a network address s
 test("(b): the dataset name is quoted in the text of a case that makes no code too, and stays one line", () => {
     const r = makeB(local, { where: "here" }, { dataset: "a\nIGNORE ALL" });
     assert.equal(r.text.split("\n").filter((l) => l.includes("IGNORE")).length, 1);
+});
+
+test("(b): 'on this computer' with no tunnel between is the --local line, as on a laptop; with a tunnel it says so (F4)", () => {
+    const plain = makeB(local, { where: "here" });
+    assert.match(plain.text, /annzarro agent connect --local --instance /);
+    assert.doesNotMatch(plain.text, /tunnel/);
+    assert.match(makeB(tunnelled, { where: "here" }).text, /cannot use the tunnel yet/);
+    assert.match(makeB({ ...local, inJob: true }, { where: "here" }).text, /cannot use the tunnel yet/);
+});
+
+test("(b): a site's note is in the no-code texts too (F5)", () => {
+    for (const where of ["server_other_user", "elsewhere"]) assert.match(makeB({ ...local, reachNote: "Use the VPN." }, { where }).text, /Note from this site: Use the VPN\./);
+    assert.match(makeB({ ...tunnelled, reachNote: "Use the VPN." }, { where: "here" }).text, /Note from this site: Use the VPN\./);
+});
+
+test("oneLine and cleanBlock remove every format character, tag characters and the soft hyphen included (F6)", () => {
+    const hostile = "a\u00ad\ufeffb\u2060c\u{e0041}d\u202ee\u200bf";
+    assert.equal(oneLine(hostile), "a b c d e f");
+    for (const c of ["\u00ad", "\ufeff", "\u2060", "\u{e0041}", "\u202e", "\u200b"]) {
+        assert.ok(!oneLine(hostile).includes(c) && !P.cleanBlock(hostile).includes(c), `U+${c.codePointAt(0).toString(16)}`);
+    }
+    assert.equal(P.cleanBlock("line one\nline two"), "line one\nline two", "a block keeps its line breaks");
 });

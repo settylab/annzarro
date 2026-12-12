@@ -128,3 +128,38 @@ test("the pairing code is shown once: after a reload the panel has a sentence an
     assert.match(t, /A pairing code is live until \d\d:\d\d\. It was shown once\. Make a new one if you no longer have it\./);
     section.stop();
 });
+
+// F2 (review of 3h-page): the records below have the shapes the server writes (`activity.record` call sites): the user's own records
+// have `agent: null`; an agent's records carry its name inside `text`, in double quotes.
+test("the Activity line: no agent frame on the user's own records, and a name in the server's sentence goes through the frame (F2)", async () => {
+    const { createActivitySection } = await import("../../../static/js/agents/panel-activity.js");
+    const rows = [
+        { id: "1", at: "2026-12-12T14:00:00Z", agent: null, grant: null, text: "You unlocked a page." },
+        { id: "2", at: "2026-12-12T14:01:00Z", agent: null, grant: "g", text: '"Claude Code" asked to connect.' },
+        { id: "3", at: "2026-12-12T14:02:00Z", agent: "Claude Code", grant: "g", text: '"Claude Code" asked for a dataset it was not given.' },
+        { id: "4", at: "2026-12-12T14:03:00Z", agent: "Claude Code", grant: "g", text: "looked at the view of the user." },
+        { id: "5", at: "2026-12-12T14:04:00Z", agent: null, grant: "g", text: 'An administrator revoked "Nice Agent".' }
+    ];
+    const sec = createActivitySection({ api: {}, getState: () => ({ grants: [], activity_tail: rows }) });
+    sec.refresh();
+    const lis = findAll(sec.el, (n) => n.tagName === "LI");
+    const framesOf = (li) => findAll(li, (n) => /(^| )agents-frame( |$)/.test(n.className || ""));
+    assert.equal(lis.length, 5);
+    assert.equal(framesOf(lis[0]).length, 0, "the user's own record has no agent frame");
+    assert.ok(!text(lis[0]).includes("agent“"), "and no empty one");
+    assert.equal(framesOf(lis[1]).length, 1, "a name in the sentence is framed");
+    assert.ok(!text(lis[1]).replace(text(framesOf(lis[1])[0]), "").includes("Claude Code"), "and appears nowhere outside the frame");
+    assert.equal(framesOf(lis[2]).length, 1, "the agent field is not framed a second time when the sentence has the name");
+    assert.equal(framesOf(lis[3]).length, 1, "a sentence without the name gets the agent field as its frame");
+    assert.ok(text(lis[3]).indexOf("Claude Code") < text(lis[3]).indexOf("looked at"));
+    assert.equal(framesOf(lis[4]).length, 1, "an administrator's record frames the name too");
+    assert.ok(!text(lis[4]).replace(text(framesOf(lis[4])[0]), "").includes("Nice Agent"));
+});
+
+test("a frame's caption and the agent filter carry the name through the helper too (F3)", async () => {
+    const { agentText } = await import("../../../static/js/agents/frame.js");
+    const el = agentText("Claude Code", "why text");
+    const caption = find(el, (n) => /agents-frame-label/.test(n.className || ""));
+    assert.ok(find(caption, (n) => /agents-frame-inline/.test(n.className || "")), "the name in the caption is a frame of its own");
+    assert.match(el.attrs?.["aria-label"] ?? el.getAttribute?.("aria-label") ?? "", /“Claude Code”/);
+});

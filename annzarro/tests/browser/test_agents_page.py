@@ -1195,6 +1195,61 @@ def test_a_link_in_the_address_is_never_uploaded_as_the_users_view_while_its_car
     ctx.close()
 
 
+@pytest.mark.asks_before_links
+def test_after_open_only_the_applied_view_is_uploaded_never_the_links_own_text(on_server, browser):
+    """T2 (review of 3h-page): the other half of the card: the user says yes; what leaves is what the page applied (the server's form keeps
+    no `SYSTEM` or `description`), with the dataset the page opened."""
+    root, _ = on_server
+    mock = AgentMock()
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mock.grants = [grant("g1", see_view=True, last_used=now)]
+    ctx, page = _open(browser, root, mock, path=_crafted_link())
+    _ready(page)
+    page.wait_for_selector("#open-link-modal.show", timeout=60000)
+    expect_stays(lambda: mock.count("PUT", "view") == [], "the card asks: nothing is sent while it does", page=page, seconds=2.0)
+    page.wait_for_function("() => !document.querySelector('#open-link-open').disabled", timeout=60000)
+    page.click("#open-link-open")
+    page.wait_for_selector("#open-link-modal.show", state="hidden")
+    _until_count(page, mock, "PUT", "view", 1)
+    for request in mock.count("PUT", "view"):
+        body = request["body"]
+        assert "fixture_small" in body["dataset"], "the dataset the page opened"
+        text = json.dumps(body)
+        assert "SYSTEM" not in text and "IMPORTANT" not in text, "what the user applied, not what the link said"
+    ctx.close()
+
+
+def _declined_never_applied(mock):
+    return all("SYSTEM" not in json.dumps(r["body"]) and "IMPORTANT" not in json.dumps(r["body"]) for r in mock.count("PUT", "view"))
+
+
+@pytest.mark.asks_before_links
+@pytest.mark.parametrize("how", ["reload", "back"])
+def test_a_link_the_user_cancelled_asks_again_on_a_reload_or_back_and_is_never_uploaded(on_server, browser, how):
+    """F1 (review of 3h-page): Cancel is a no for this tab's link; F5 or Back must not turn it into a yes."""
+    root, _ = on_server
+    mock = AgentMock()
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mock.grants = [grant("g1", see_view=True, last_used=now)]
+    ctx, page = _open(browser, root, mock, path=_crafted_link())
+    _ready(page)
+    page.wait_for_selector("#open-link-modal.show", timeout=60000)
+    page.click("#open-link-cancel")
+    page.wait_for_selector("#open-link-modal.show", state="hidden")
+    if how == "reload":
+        page.reload()
+    else:
+        page.goto(root + "/?elsewhere=1")
+        page.go_back()
+    _ready(page)
+    page.wait_for_selector("#open-link-modal.show", timeout=60000)      # asks again: the link was not applied by itself
+    expect_stays(lambda: mock.count("PUT", "view") == [] or _declined_never_applied(mock), "the card asks: nothing of the link is sent", page=page, seconds=3.0)
+    page.click("#open-link-cancel")
+    page.wait_for_selector("#open-link-modal.show", state="hidden")
+    expect_stays(lambda: _declined_never_applied(mock), "after the second Cancel still nothing of the link", page=page, seconds=3.0)
+    ctx.close()
+
+
 def test_the_pairing_code_is_shown_once_and_after_a_reload_the_panel_says_so(tls_server, browser):
     root, port = tls_server
     mock = AgentMock(reach={"server_port": port})

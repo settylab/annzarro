@@ -36,14 +36,14 @@ const HOST_UNKNOWN_SENTENCE = (host) => `Agents cannot connect to this AnnZarro 
 /** One short line of text that is not ours: control characters out, runs of space folded, cut to `max`. */
 export function oneLine(text, max = 100) {
     // eslint-disable-next-line no-control-regex -- stripping control characters is the point
-    const clean = String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
+    const clean = String(text ?? '').replace(/[\p{C}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim();       // every control, format (bidi, zero-width, tag, soft hyphen) and unassigned character, as the server's label does
     return clean.length > max ? `${clean.slice(0, max - 1)}\u2026` : clean;
 }
 
 /** Text that is not ours, kept as lines (a reason, a description): control and direction characters out, at most `max` characters. */
 export function cleanBlock(text, max = 300) {
     // eslint-disable-next-line no-control-regex -- stripping control characters is the point
-    const clean = String(text ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
+    const clean = String(text ?? '').replace(/(?!\n)[\p{C}\u2028\u2029]/gu, ' ').trim();
     return clean.length > max ? `${clean.slice(0, max - 1)}\u2026` : clean;
 }
 
@@ -145,7 +145,7 @@ const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serv
 export const PROVE_ON_LOOPBACK = false;
 
 /** The text of a plain-loopback case while no code goes there: what works instead, as amendment 4 words it (M14). */
-function loopbackNoCode(which, facts, name, machine, closing) {
+function loopbackNoCode(which, facts, name, machine, closing, tail) {
     const intro = `Connect to my AnnZarro to help me with “${name}”.`;
     const here = machine || 'the computer where AnnZarro runs';
     const body = {
@@ -153,7 +153,7 @@ function loopbackNoCode(which, facts, name, machine, closing) {
         loopback_server_other_user: ['An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS.'],
         loopback_elsewhere: [`An agent on another computer cannot connect over this address yet: AnnZarro runs on ${here}. Run the agent there (\`annzarro agent connect --local\`), or reach AnnZarro over HTTPS.`],
     }[which];
-    return [intro, '', ...body, '', ...closing.slice(1)].join('\n');
+    return [intro, '', ...body, '', ...tail.filter((line) => line !== closing[0])].join('\n');
 }
 
 /**
@@ -184,7 +184,8 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
     ];
     const tail = [...(note ? ['', `Note from this site: ${note}`] : []), ...closing];
 
-    if (which === 'loopback_server_same_user') {
+    // while no code goes to plain loopback, a browser on AnnZarro's own computer with no tunnel between: the agent runs there too, so `--local` is the way
+    if (which === 'loopback_server_same_user' || (!proveOnLoopback && which === 'loopback_here' && !tunnelHint(facts) && facts.localConnect)) {
         return { kind: 'prompt', case: which, needsCode: false, text: [
             intro, '',
             `Run \`annzarro agent connect --local --instance ${checked(facts.instance, INSTANCE_SHAPE, 'the instance id')} --name <you>\` on ${machine || 'the computer where AnnZarro runs'}. It needs no code: it proves that you run under my account.`,
@@ -196,7 +197,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
     // While the bridge proves no server on plain loopback (Q8 (b)), these three cases make no code and print no command it would refuse
     // (M2-CONTRACT 3h item 8, M14). The flag is the bridge's `mcp_stdio.PROVE_ON_LOOPBACK`; when it becomes true the code cases return.
     if (!proveOnLoopback && (which === 'loopback_here' || which === 'loopback_server_other_user' || which === 'loopback_elsewhere')) {
-        return { kind: 'prompt', case: which, needsCode: false, text: loopbackNoCode(which, facts, name, machine, closing) };
+        return { kind: 'prompt', case: which, needsCode: false, text: loopbackNoCode(which, facts, name, machine, closing, tail) };
     }
 
     const codeText = checked(code, CODE_SHAPE, 'the pairing code');

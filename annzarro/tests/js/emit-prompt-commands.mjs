@@ -16,7 +16,7 @@ const cases = [
 const out = [];
 for (const [name, facts, answers] of cases) {
     const r = composePrompt({ facts, answers, dataset: "a.zarr", code: "K7QF-2MXD", docsUrl: "https://annzarro.readthedocs.io/en/latest/agents.html" });
-    const commands = (r.text || "").split("\n").filter((l) => /annzarro agent connect/.test(l)).map((l) => l.slice(l.indexOf("annzarro agent connect")));
+    const commands = (r.text || "").split("\n").filter((l) => /annzarro agent connect/.test(l)).map((l) => l.slice(l.indexOf("annzarro agent connect")).split("`")[0].trim());
     out.push({ case: name, needsCode: r.needsCode, commands, text: r.text });
 }
 process.stdout.write(JSON.stringify(out));

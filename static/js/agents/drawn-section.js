@@ -15,7 +15,7 @@ import { kindLabel } from './panel-kinds.js';
 import { PanelManager } from '../panel-manager.js';
 
 function thumb(api, url, alt) {
-    const img = h('img', { class: 'agents-thumb', attrs: { alt: oneLine(alt, 80), width: 120, height: 80, loading: 'lazy' } });
+    const img = h('img', { class: 'agents-thumb', attrs: { alt: quoted(alt, 80), width: 120, height: 80, loading: 'lazy' } });
     api.image(url).then((blob) => { img.src = URL.createObjectURL(blob); img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true }); }).catch(() => { img.alt = 'The picture is no longer kept.'; });
     return img;
 }
