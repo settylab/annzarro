@@ -148,3 +148,77 @@ def test_round_trip_two_the_card_predicts_what_opening_does(server, browser, nam
         nothing_ran(page, seen)
     finally:
         page.close()
+
+
+def _split_link(root, store, direction, share, panels, **extra):
+    import base64
+    import urllib.parse
+    tree = [{"type": "split", "direction": direction, "children": [{"type": "tile", "id": i} for i in panels],
+             "panes": [{"percentage": share}, {"percentage": 100 - share}]}]
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": tree, "controlState": {}, "panelConfigs": panels}, **extra}
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
+
+
+def test_pair_eleven_another_arrangement_and_other_shares_is_one_layout_row_and_every_panel_unchanged(server, browser):
+    panels = {P1: plot(P1, **CHOOSER), P2: plot(P2, **CHOOSER)}
+    page, seen = open_page(browser, _split_link(server, DATA["store"], "horizontal", 30, panels), ready=f".tile[data-tile-id='{P2}']")
+    try:
+        before = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
+        paste(page, _split_link(server, DATA["store"], "vertical", 70, panels))
+        card = page.locator(f"{CARD} .change-card")
+        assert "Layout: arrangement changed" in card.text_content(), card.text_content()
+        assert card.locator("li[data-status='changed']").count() == 0, card.text_content()
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        page.wait_for_timeout(1500)
+        after = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs")
+        differs = page.evaluate(SAME_OPENED, {"before": before, "after": {i: after.get(i, {}) for i in panels}})
+        assert not any(differs.values()), differs
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_pair_seven_a_focus_the_link_writes_as_null_says_nothing_and_opening_keeps_the_focus(server, browser):
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}, constants={"focusedGene": "G1"}))
+    try:
+        paste(page, link(server, DATA["store"], {P1: plot(P1)}, constants={"focusedGene": None}))
+        assert "Focused gene" not in page.locator(f"{CARD} .change-card").text_content()
+        page.click("#open-link-open")
+        toast(page, "Link opened")
+        page.wait_for_timeout(1000)
+        focus = page.evaluate("async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().constants.focusedGene")
+        assert focus == "G1", focus
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_pair_twelve_a_default_look_cleared_by_a_link_without_one_changes_the_plot_on_default_only(server, browser):
+    look = {"cell-plot": {"showGrid": False}}
+    on_default = lambda pid: plot(pid, styleDefault=True, **CHOOSER)    # noqa: E731
+    own = lambda pid: plot(pid, showGrid=False, **CHOOSER)               # noqa: E731
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: on_default(P1), P2: own(P2)}, sessionStyles=look), ready=f".tile[data-tile-id='{P2}']")
+    try:
+        paste(page, link(server, DATA["store"], {P1: on_default(P1), P2: own(P2)}))
+        card = page.locator(f"{CARD} .change-card")
+        assert "Default plot look" in card.text_content(), card.text_content()
+        assert card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() == 1, card.text_content()
+        assert card.locator(f"li[data-status='changed'][data-panel-id='{P2}']").count() == 0, card.text_content()
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_pair_five_a_plot_that_follows_an_open_table_with_another_filter_is_unchanged_and_the_table_is_changed(server, browser):
+    follows = plot(P1, tableFilter=T1, **CHOOSER)
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: follows, T1: dict(table(T1), searchText="a")}), ready=f".tile[data-tile-id='{T1}']")
+    try:
+        paste(page, link(server, DATA["store"], {P1: follows, T1: dict(table(T1), searchText="b")}))
+        card = page.locator(f"{CARD} .change-card")
+        assert card.locator(f"li[data-status='changed'][data-panel-id='{T1}']").count() == 1, card.text_content()
+        assert card.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() == 0, card.text_content()
+        nothing_ran(page, seen)
+    finally:
+        page.close()
