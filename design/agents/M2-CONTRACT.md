@@ -96,6 +96,22 @@ A grant object (in `state`): `{"id", "name", "status": "pending"|"allowed"|"deni
   token in page storage keyed by instance id, `Lock` in the panel: exactly A4. Agents off and login on: no run file.
 - MCP-session grants from the bare `pair` tool end with the MCP session, at most 12 hours (A1).
 
+### 4a. Wire encoding of the A4 handshake (fixed 2026-12-11, bridge lane proposal, integrator-approved)
+
+- Run file `<state_dir>/run/agent-<instance>.json`: `secret` is 64 lowercase hex characters (32 bytes; key =
+  `bytes.fromhex(secret)`).
+- Nonces: 16 random bytes as 32 lowercase hex characters; single use; 30 seconds.
+- HMAC-SHA256, output lowercase hex, compared in constant time. Message = UTF-8 fields joined by one `0x00` byte
+  (the design's "‖"); nonces enter as their hex text.
+- `POST local/hello` `{"nonce": cn}` → `{"instance", "nonce": sn, "proof": HMAC(key, "server\0" + instance + "\0" + cn)}`.
+- `POST local/unlock` `{"nonce": sn, "proof": HMAC(key, "client\0" + instance + "\0" + sn + "\0unlock")}` →
+  `{"key": <unlock key>, "expires": <ISO time>}`.
+- `POST local/connect` `{"nonce": sn, "proof": HMAC(key, "client\0" + instance + "\0" + sn + "\0connect"), "name"}` →
+  the shape of `pair`: `{"token", "grant", "instance", "status": "pending"}`.
+- The client refuses a run file not owned by its user, a file mode beyond 0600 or a directory mode beyond 0700, and
+  a server whose proof does not verify, before it sends anything else.
+- Token file `~/.annzarro/agents/<instance>.json` 0600: `{"url", "instance", "pin", "ca", "token", "grant", "name"}`.
+
 ## 5. `/mcp` tools in M2
 
 `pair`, `whoami`, `describe_dataset` (Structure scope; `stats` under its budget), `panel_schema`,
