@@ -583,6 +583,18 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                         "column", value=ref["column"], has_value=True)
 
 
+def _check_equal_aspect(walker: _Walker, cfg: Dict[str, Any]) -> None:
+    """A Cell Plot whose x and y are two columns of one obsm entry and that says nothing of `equalAspect` opens with one unit on x shorter
+    than one on y: the page turns Equal aspect on only for a plot it chose the axes of itself (the chooser). An `equalAspect` written, true or
+    false, is the author's and gets no note (design-0100-view-diff.md 7; M2-CONTRACT 3e item 4)."""
+    x, y = cfg.get("x"), cfg.get("y")
+    if "equalAspect" in cfg or not (isinstance(x, dict) and isinstance(y, dict)):
+        return
+    if x.get("type") == "obsm" and y.get("type") == "obsm" and isinstance(x.get("key"), str) and x.get("key") == y.get("key"):
+        walker.say("note", "equal_aspect_unset", "The axes are one embedding and `equalAspect` is not written, so the plot opens with Equal aspect off.",
+                   hint="Write `equalAspect: true` for a plot that keeps the embedding's proportions; the chooser's plots do.")
+
+
 def _check_cell_gene(walker: _Walker, facts: DatasetFacts, cfg: Dict[str, Any]) -> None:
     """The Cell-Gene Plot's own names against the dataset (review M4): the layer its Color and Size statistics read (absent is X; "count"
     reads none) and the genes it names one by one in `sections`. The descriptor holds them as plain strings, so tier 1 cannot know they are names."""
@@ -687,6 +699,8 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
         _check_refs(walker, facts, limits, cfg, add)
         if ptype == "cell-gene":
             _check_cell_gene(walker, facts, cfg)
+        if ptype == "cell-plot":
+            _check_equal_aspect(walker, cfg)
     constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
     for key, entity in (("focusedGene", "genes"), ("focusedCell", "cells")):
         name = constants.get(key)

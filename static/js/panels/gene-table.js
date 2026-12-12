@@ -2,8 +2,7 @@
  * Gene Table Panel
  * Displays genes in a DataTable with columns from var, varm, varp, and layers
  */
-import { settingsOf } from './schema/settings.js';
-import { descriptor } from './schema/gene-table.js';
+import { openedForm } from './schema/opened-form.js';
 import { readsCellSubset } from '../utils/subset-reads.js';
 import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
@@ -54,10 +53,7 @@ const GeneTablePanel = (function() {
         
         // Initialize settings with default options
         // the defaults are the descriptor's (panels/schema/gene-table.js): one place for the code and the schema
-        const _settings = settingsOf(descriptor);
-        
-        // Override with provided options
-        Object.assign(_settings, options);
+        const _settings = openedForm('gene-table', options);
         // A "focused cell/gene" placeholder from an older view names the
         // entity focused now (the view's own focus is restored first), and
         // never follows the focus after that (issue #9)

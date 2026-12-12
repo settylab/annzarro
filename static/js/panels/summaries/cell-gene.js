@@ -1,5 +1,5 @@
 /** Cell-Gene Plot: its cell axis and its sections. */
-import { changed, count, isObject, sourceName } from './common.js';
+import { keyed, changed, count, isObject, sourceName } from './common.js';
 
 export function summarizeCellGene(config, ctx) {
     const sections = Array.isArray(config.sections) ? config.sections : [];
@@ -25,5 +25,7 @@ export function summarizeCellGene(config, ctx) {
     changed(settings, 'Scale', config.scale, undefined);
     changed(settings, 'View', config.view, '2d');
     changed(settings, 'Swap axes', config.swap, false, () => 'yes');
+    keyed(inputs, { Groups: ['cellAxis'], 'Gene #': ['sections'], 'Section #': ['sections'], Color: ['color'], Size: ['size'] });
+    keyed(settings, { 'One box per': ['boxes'], 'Swarm layout': ['box'], Scale: ['scale'], View: ['view'], 'Swap axes': ['swap'] });
     return { short, inputs, settings, size: [{ label: 'Genes', value: 'Known when the panel is open.' }] };
 }

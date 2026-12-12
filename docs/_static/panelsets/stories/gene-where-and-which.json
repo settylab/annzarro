@@ -53,7 +53,8 @@
             "column": "Ltf"
           },
           "colorScale": "Viridis",
-          "pointSize": 3
+          "pointSize": 3,
+          "equalAspect": true
         },
         "cell-gene-types": {
           "title": "Ltf and Ngp by cell type",

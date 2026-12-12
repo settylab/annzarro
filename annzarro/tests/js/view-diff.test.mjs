@@ -1,10 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diffViews, changeText, STATUS_WORDS } from "../../../static/js/utils/view-diff.js";
-import "../../../static/js/panels/summaries/index.js";
-import "../../../static/js/panels/saved-forms.js";
-import { registerPanelSummary } from "../../../static/js/utils/panel-summary.js";
-import { registerSavedForm } from "../../../static/js/utils/saved-form.js";
+import "../../../static/js/panels/registrations.js";
 
 const umap = (c) => ({ type: "obsm", key: "X_umap", column: String(c) });
 const plot = (extra = {}) => ({ x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" },
@@ -57,12 +54,15 @@ test("a changed input shows both values; a title change is a change", () => {
   assert.deepEqual(c.find(x => x.label === "Title"), { label: "Title", old: "A", new: "B" });
 });
 
-test("a difference no summary row shows is not claimed: a live panel carries state a saved one lacks", () => {
+test("a key the incoming panel does not write is not claimed: a live panel carries state a saved one lacks (K12 is read from the incoming side only)", () => {
   const before = view({ open: { "cell-plot-1": plot({ runtimeState: 1 }) } });
-  const after = view({ open: { "cell-plot-1": plot({ runtimeState: 2 }) } });
+  const after = view({ open: { "cell-plot-1": plot() } });
   const d = diffViews(side(before), side(after));
   assert.equal(status(d, "cell-plot-1"), "unchanged");
   assert.equal(d.same, true);
+  // an undeclared key the incoming panel writes and the open one holds otherwise is named (design 0100-view-diff, K12)
+  const named = diffViews(side(view({ open: { "cell-plot-1": plot({ runtimeState: 1 }) } })), side(view({ open: { "cell-plot-1": plot({ runtimeState: 2 }) } })));
+  assert.deepEqual(named.panels[0].changes.map(c => c.label), ["Other settings: runtimeState"]);
 });
 
 test("key order and the closed marker do not make a change", () => {
@@ -217,17 +217,18 @@ test("hidden levels, which the summary shows as a count, are Changed when the le
 test("transient state and values at their default are not a change", () => {
   const a = only({ viewport2D: { xrange: [0, 1], yrange: [0, 1] }, pointOpacity: undefined });
   const b = only({ viewport2D: { xrange: [5, 6], yrange: [5, 6] } });
-  assert.equal(rowsOf(a, b).status, "unchanged", "the zoom is runtime state");
-  assert.equal(diffViews(a, b).same, true);
+  // the zoom is part of what the panel shows (design 0100-view-diff section 2, K9): one row, not the ranges
+  assert.equal(rowsOf(a, b).status, "changed");
+  assert.deepEqual(diffViews(a, b).panels[0].changes.map(c => c.label), ["Zoom: changed"]);
+  assert.equal(diffViews(a, a).same, true);
   assert.equal(diffViews(only({ lockColorRange: false }), only({})).same, true, "false is the default and is not saved");
 });
 
 test("more than five other settings are named five, then 'and n more'", () => {
-  registerPanelSummary("zz-test", () => ({ short: "", inputs: [], settings: [] }));      // a type whose summary shows nothing
-  registerSavedForm("zz-test", (config) => config);
-  const at = (config) => side(view({ open: { "zz-test-1": config } }));
-  const change = diffViews(at({ a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }), at({ a: 2, b: 2, c: 2, d: 2, e: 2, f: 2, g: 2 })).panels[0].changes;
-  assert.deepEqual(change.map(c => c.label), ["Other settings: a, b, c, d, e and 2 more"]);
+  const keys = ["hideNaN", "hideOutliers", "sortByColor", "enableZoom", "enablePan", "removeNonTableEntries", "showHoverInfo"];
+  const at = (value) => side(view({ open: { "cell-plot-1": plot(Object.fromEntries(keys.map(k => [k, value]))) } }));
+  const change = diffViews(at(true), at(false)).panels[0].changes;
+  assert.deepEqual(change.map(c => c.label), ["Other settings: enablePan, enableZoom, hideNaN, hideOutliers, removeNonTableEntries and 2 more"]);
 });
 
 test("a different arrangement of the same panels is a layout row", () => {
@@ -331,10 +332,14 @@ test("the settings of a data reference that the incoming panel omits are changes
   assert.equal(rowsFor(ref({}), wanted).same, true);
 });
 
-test("the settings list of a data reference is the schema's, less its source, labels and app-written keys", async () => {
+test("every setting a data reference declares is compared, less its labels and memory (K5)", async () => {
   const { DATA_REF_KEYS } = await import("../../../static/js/panels/schema/vocabulary.js");
-  const view = readSource().match(/REFERENCE_SETTINGS = Object.freeze\((\[[^\]]*\])\)/)[1];
-  const listed = JSON.parse(view.replace(/'/g, '"')).sort();
-  const settings = Object.keys(DATA_REF_KEYS).filter(k => !["type", "key", "column", "label", "labelFull", "groupWas"].includes(k) && !DATA_REF_KEYS[k].transient).sort();
-  assert.deepEqual(listed, settings);
+  const { referenceForm } = await import("../../../static/js/panels/schema/opened-form.js");
+  const base = { type: "obsp", key: "connectivities", column: "c1" };
+  for (const key of Object.keys(DATA_REF_KEYS)) {
+    if (["type", "key", "column", "label", "labelFull", "groupWas", "history"].includes(key) || DATA_REF_KEYS[key].transient) continue;
+    const value = DATA_REF_KEYS[key].kind === "boolean" ? true : DATA_REF_KEYS[key].kind === "number" ? 2 : DATA_REF_KEYS[key].kind === "list" ? ["a"] : "magic";
+    assert.notDeepEqual(referenceForm({ ...base, [key]: value }), referenceForm(base), key);
+  }
+  assert.deepEqual(referenceForm({ ...base, label: "x", history: {}, labelFull: "y", groupWas: "z" }), base);
 });

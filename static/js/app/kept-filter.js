@@ -3,8 +3,14 @@
  * filter holds for other datasets (design-0100-filter-intent, F3: a view with a filter of its own replaces it, and the card says so).
  */
 import { DataManager } from '../data-manager.js';
+import { Config } from '../config.js';
 import { findDormant } from '../subset-levels.js';
 import { changesFor } from '../ui/change-card.js';
+import { sameDatasetPath } from '../utils/deeplink.js';
+import { storableSessionStyles, isStyleOnly } from '../utils/session-style.js';
+import { builtinStyle } from '../panels/plot-utilities/plot-aesthetics-menu.js';
+import { fillFromDataset } from '../panels/plot-utilities/dataset-fill.js';
+import { blockedAxisKeys } from '../panels/plot-utilities/large-plot-controls.js';
 
 /** The obs columns of the open dataset as the subset dialog lists them (`_index` is not a column of the filter). */
 async function columnsOfOpen() {
@@ -13,6 +19,11 @@ async function columnsOfOpen() {
     return ((structure.obs && structure.obs.columns) || []).filter(name => name !== '_index')
         .map(name => ({ name, nCategories: info[name] && typeof info[name].n_categories === 'number' ? info[name].n_categories : null }));
 }
+
+let _sourceOrder = () => undefined;
+
+/** The page tells how to list the tables and signatures in the order it registered them (a capture does not keep it): gene tables, signatures, cell tables. */
+export function registerSourceOrder(fn) { _sourceOrder = fn; }
 
 /**
  * @param {string} datasetPath - the dataset the view opens
@@ -25,6 +36,11 @@ async function columnsOfOpen() {
 export function changesOnScreen(datasetPath, view, panels, keptWhere, sessionManager) {
     const open = DataManager.getCurrentDataset();
     const dormant = Array.isArray(keptWhere) && keptWhere.length ? async () => findDormant(keptWhere, await columnsOfOpen()) : undefined;
-    return changesFor(open ? { dataset: open, view: sessionManager.captureView(), dormant } : null,
-        { dataset: datasetPath, view, origin: 'view', panels: view && view.layout ? undefined : panels });
+    // what the dataset fills into a plot that omits its axes: the page's own rule, from the open dataset's structure (cached: every open panel was built from it),
+    // and only when the incoming view is for that dataset
+    const fill = open && sameDatasetPath(open, datasetPath)
+        ? async () => { const structure = await DataManager.getDatasetStructure(open); return (type, config) => { const plotType = type === 'gene-plot' ? 'genes' : 'cells'; return fillFromDataset(plotType, config, structure, blockedAxisKeys(plotType, structure, (DataManager.getCells() || []).length, Config.DEFAULTS)); }; }
+        : undefined;
+    return changesFor(open ? { dataset: open, view: sessionManager.captureView(), dormant, fill, sessionStyles: storableSessionStyles() || {}, siteStyle: builtinStyle(), sourceOrder: _sourceOrder() } : null,
+        { dataset: datasetPath, view, origin: 'view', panels: view && view.layout ? undefined : panels, styleOnly: isStyleOnly({ view }) });
 }

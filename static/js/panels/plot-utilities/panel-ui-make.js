@@ -1,5 +1,7 @@
 import { listAvailableColormaps } from './colors.js';
-import { setupAxisSelector, typeChoices, updateTableFilterSelect, chooseDefaultAxes, showPointStyle, showScalePreview } from './panel-ui-update.js';
+import { setupAxisSelector, typeChoices, updateTableFilterSelect, showPointStyle, showScalePreview } from './panel-ui-update.js';
+import { fillFromDataset } from './dataset-fill.js';
+import { blockedAxisKeys } from './large-plot-controls.js';
 import { buildPaletteMenu, syncPaletteMenu } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
@@ -399,95 +401,10 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
     }
   }
 
-  // Try to set default axes from data collection if they're undefined
-  function trySetDefaultAxes() {
-    const defaults = chooseDefaultAxes(plotType, datasetStructure);
-    if (!defaults) {
-      return false;
-    }
-
-    // Only set default x and y if they're not already defined
-    const fillX = !settings.x || !settings.x.type;
-    const fillY = !settings.y || !settings.y.type;
-    if (fillX) {
-      settings.x = defaults.x;
-    }
-
-    if (fillY) {
-      settings.y = defaults.y;
-    }
-
-    // Equal aspect starts on for a cell plot whose x AND y were both filled
-    // here from one embedding (UMAP, t-SNE, PCA, spatial): one unit is as long
-    // on both axes, whatever the tile's shape. Absent means "not chosen": a
-    // value the user, a link, a panel set or a session set (true or false) is
-    // never touched, and a link that fixes its own axes keeps opening as it did.
-    if (fillX && fillY && !isGenePlot && settings.equalAspect === undefined
-        && defaults.x.type === 'obsm' && defaults.x.key === defaults.y.key) {
-      settings.equalAspect = true;
-    }
-
-    // Only suggest z-axis if there's a third column available and z is undefined
-    if (defaults.z && settings.z === undefined) {
-      settings.z = defaults.z;
-    }
-    
-    return true;
+  // What the dataset fills in (axes, Equal aspect, colour): one pure rule, shared with the "What will change" card (dataset-fill.js fillFromDataset)
+  for (const [key, value] of Object.entries(fillFromDataset(plotType, settings, datasetStructure, blockedAxisKeys(plotType, datasetStructure, (DataManager.getCells() || []).length, Config.DEFAULTS)))) {
+    if (value === undefined) delete settings[key]; else settings[key] = value;
   }
-  
-  // Try to set a default color if not already defined
-  function trySetDefaultColor() {
-    if (settings.color && settings.color.type !== 'none') {
-      return; // Color is already defined
-    }
-    
-    // For gene plots, try to use 'highly_variable' from var as a default color
-    if (isGenePlot && datasetStructure?.var?.columns) {
-      if (datasetStructure.var.columns.includes('highly_variable')) {
-        settings.color = {
-          type: 'var',
-          key: 'highly_variable',
-          column: '',
-          auto: true
-        };
-        return;
-      }
-    }
-    
-    // For cell plots, try to use 'leiden' or another clustering from obs as a default color
-    if (!isGenePlot && datasetStructure?.obs?.columns) {
-      const obsColumns = datasetStructure.obs.columns;
-      const clusteringColumn = 
-        obsColumns.includes('leiden') ? 'leiden' : 
-        obsColumns.includes('louvain') ? 'louvain' :
-        obsColumns.find(col => col.includes('cluster'));
-      
-      if (clusteringColumn) {
-        settings.color = {
-          type: 'obs',
-          key: clusteringColumn,
-          column: '',
-          auto: true
-        };
-        console.log(`Setting default color to obs.${clusteringColumn}`);
-        return;
-      }
-    }
-  }
-  
-  // A colour the panel picked itself (`auto`, cleared by the colour menus) on
-  // another dataset is not the user's: where this dataset lacks the column it
-  // is dropped and the default chosen again, instead of reporting a column
-  // nobody asked for as "not in this dataset". A colour the user picked stays.
-  const autoColor = settings.color;
-  if (autoColor && autoColor.auto) {
-    const columns = datasetStructure?.[autoColor.type]?.columns;
-    if (Array.isArray(columns) && !columns.includes(autoColor.key)) delete settings.color;
-  }
-
-  // Try to set defaults but don't force them
-  trySetDefaultAxes();
-  trySetDefaultColor();
 
   // the button follows the setting: the listeners may have been set up before the dataset came
   $.updateButtonState($container.find(`#equal-aspect-${id}`), !!settings.equalAspect);

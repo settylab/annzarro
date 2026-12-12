@@ -2,8 +2,7 @@
  * Cell Table Panel
  * Displays cells in a DataTable with columns from obs, obsm, obsp, and layers
  */
-import { settingsOf } from './schema/settings.js';
-import { descriptor } from './schema/cell-table.js';
+import { openedForm } from './schema/opened-form.js';
 import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
@@ -51,10 +50,7 @@ const CellTablePanel = (function() {
         
         // Initialize settings with default options
         // the defaults are the descriptor's (panels/schema/cell-table.js): one place for the code and the schema
-        const _settings = settingsOf(descriptor);
-        
-        // Override with provided options
-        Object.assign(_settings, options);
+        const _settings = openedForm('cell-table', options);
         // Methods ▾ (decision 34): the parameters of the statistics over the table's cells, `methods` in the
         // configuration only when one is not at its default. Kept apart from the DataTable's settings.
         let _methods = cleanMethods(options.methods);

@@ -136,8 +136,13 @@ export function storableSessionStyles() {
  * with the session default's keys on top. A key the default sets to null is unset.
  */
 export function effectiveStyle(type, base) {
+    return effectiveStyleOf(_styles, type, base);
+}
+
+/** `effectiveStyle` over a table of styles (the page's, or an incoming view's): pure. For the types on STYLE_KEYS (cell-plot, gene-plot). */
+export function effectiveStyleOf(table, type, base) {
     const out = { ...base };
-    const style = _styles[type];
+    const style = table && table[type];
     if (style) for (const k of Object.keys(style)) out[k] = copy(style[k]);
     return out;
 }
@@ -147,7 +152,12 @@ export function effectiveStyle(type, base) {
  * copied field it does not set at its built-in value. A copy, with `styleDefault: true`.
  */
 export function followLook(config, type) {
-    return { ...adoptLook(config, _styles[type] || {}, type), styleDefault: true };
+    return followLookOf(_styles, config, type);
+}
+
+/** `followLook` over a table of styles: pure. For the types on the shared Plot Options (LOOK_TYPES: cell-gene, cell-count), whose look is kept by path. */
+export function followLookOf(table, config, type) {
+    return { ...adoptLook(config, (table && table[type]) || {}, type), styleDefault: true };
 }
 
 /** The config of a plot of `type` made from the chooser: on Default, so it follows the session default. */

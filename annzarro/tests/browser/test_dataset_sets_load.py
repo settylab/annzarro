@@ -261,3 +261,33 @@ def test_a_dataset_whose_offer_was_declined_shows_the_checkbox_that_undoes_it(se
     section.locator(".dataset-sets-offer .form-check-label").click()
     assert section.locator(".dataset-sets-offer").count() == 0
     assert page.evaluate("() => JSON.parse(localStorage.getItem('annzarro.defaultSetOffer') || '{}')") == {}
+
+
+# --- the welcome tile: what a set's filter replaces of the kept one (review M1-fim1-3 L2) --------------------
+
+@pytest.fixture(scope="module")
+def filtered_server(tmp_path_factory):
+    filtered = sample_set("Filtered")
+    filtered["view"] = {**filtered["view"], "subset": {"n": 5, "where": [{"col": "grp", "op": "in", "values": ["a"]}]}}
+    proc, root, store = _serve(tmp_path_factory, False, {"Filtered": filtered})
+    yield f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}", root
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_the_welcome_tiles_set_says_what_its_filter_replaces_of_the_kept_one(filtered_server, page):
+    """The "In this dataset" list of the welcome tile hands the kept filter to the pop-over of its sets' panels (selection-tile.js, setDatasetSetApplier)."""
+    url, root = filtered_server
+    _open(page, url)
+    page.evaluate("""async (origin) => {
+        const c = await import('/static/js/utils/subset-carry.js');
+        c.saveSubsetIntent(window.sessionStorage, origin, 'local', { where: [{ col: 'batch_elsewhere', op: 'in', values: ['x'] }] });
+    }""", root)
+    card = page.locator(".welcome-dataset-sets .dataset-set-card[data-set-key='Filtered']")
+    card.wait_for(timeout=30000)
+    card.locator("[data-panel-index]").first.click()
+    page.wait_for_selector("[data-popover='set-panels'] .change-card", timeout=20000)
+    row = page.locator("[data-popover='set-panels'] .change-card li", has_text="Kept for other datasets")
+    row.wait_for(timeout=20000)
+    assert "replaced by this view" in row.inner_text(), row.inner_text()
+    assert not page.seen["errors"], page.seen["errors"]

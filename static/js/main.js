@@ -110,7 +110,7 @@ import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { descriptionBlock, noticeText } from './ui/change-card.js';
-import { changesOnScreen } from './app/kept-filter.js';
+import { changesOnScreen, registerSourceOrder } from './app/kept-filter.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
 import {
@@ -288,7 +288,7 @@ const App = (function() {
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
-            setDatasetSetApplier(_applyPanelSet, () => _keptIntent().where);
+            setDatasetSetApplier(_applyPanelSet, () => _keptIntent().where); registerSourceOrder(() => ['gene-table', 'gene-signature', 'cell-table'].flatMap(type => PanelManager.getPanelsByType(type).map(p => p.getId())));
             SessionManager.setPanelSetHelpers({ status: _panelSetStatus, chooseDataset: _chooseDatasetForSet });
 
             // Every exported figure carries its recipe; `annzarro export`

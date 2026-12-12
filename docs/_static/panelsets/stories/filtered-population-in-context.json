@@ -79,6 +79,7 @@
         },
         "cell-plot-context": {
           "title": "Abundance z-score, table cells in colour",
+          "equalAspect": true,
           "x": {
             "type": "obsm",
             "key": "X_umap",

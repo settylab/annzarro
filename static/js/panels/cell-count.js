@@ -24,6 +24,7 @@
  * It touches no DOM until init(): a closed count plot restored from a link or a panel set is constructed and never
  * initialised, and asks for nothing.
  */
+import { openedForm } from './schema/opened-form.js';
 import { settleMade } from '../utils/new-grouping.js';
 import { cellGroupType } from '../utils/cell-group-source.js';
 import { PanelManager } from '../panel-manager.js';
@@ -130,7 +131,6 @@ function coverageOf(table, names) {
     if (rest > 0) gaps.push({ reason: GAP.FILTERED, detail: `in ${VOCABULARY.plural.level} left out`, source: '', count: rest });
     return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
 }
-
 
 /**
  * The figure's colour bars made by the Cell Plot's builder (plot-utilities/colour-bar.js) from the Cell Plot's default
@@ -340,7 +340,7 @@ function vennFitTag(fit) {
             // the zoom is the panel's view, not a field of the config
             if ('viewport2D' in fields) _zoom.load(fields.viewport2D);
             delete fields.viewport2D;
-            return normalizeCountPlot(fields).config;
+            return openedForm('cell-count', fields);
         }
 
         /** The config as the mode shows it (controls.js `shownConfig`), the same object until the config changes. */

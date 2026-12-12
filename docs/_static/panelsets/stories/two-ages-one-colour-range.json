@@ -56,7 +56,8 @@
           "colorMin": 0,
           "colorMax": 3.77,
           "lockColorRange": true,
-          "pointSize": 3
+          "pointSize": 3,
+          "equalAspect": true
         },
         "cell-plot-old": {
           "title": "Old: S100a9, smoothed",
@@ -79,7 +80,8 @@
           "colorMin": 0,
           "colorMax": 3.77,
           "lockColorRange": true,
-          "pointSize": 3
+          "pointSize": 3,
+          "equalAspect": true
         }
       }
     }

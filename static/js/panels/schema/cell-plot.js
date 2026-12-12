@@ -89,7 +89,7 @@ export const descriptor = {
             string('A cell id.'), { nullable: true, default: null }),
         hideNonSubset: boolean('Hides the values not in the cell subset. Kept for old links; the panel takes the setting but nothing sets it now.', { default: false }),
         highlightFocusedCell: boolean('Marks the focused cell in the plot.', { default: true }),
-        equalAspect: boolean('One unit on x is as long as one on y; in 3D the scene takes the data\'s own proportions. Absent: off.', { default: false }),
+        equalAspect: boolean('One unit on x is as long as one on y; in 3D the scene takes the data\'s own proportions. Absent: off, or on when the panel fills both axes itself from one embedding.', { default: false }),
         tickDensity: string('Old setting of the tick density. The panel fills "auto"; nothing reads it.', { default: 'auto', transient: true }),
         styleDefault: boolean('true: the look follows the session\'s default look for Cell Plots; any change to the look turns it false.'),
         bare: boolean('Old preset flag; the panel removes it on load. Never write it.', { transient: true }),

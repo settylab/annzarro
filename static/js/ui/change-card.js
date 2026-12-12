@@ -107,8 +107,9 @@ function changesBlock(diff) {
 
 /**
  * "What will change" for opening `after` where `before` is open. Nothing is drawn when nothing is open (`before` null). `before.dormant` is
- * what the user's kept filter holds for other datasets, as a list or as a function that gives it (a promise or a list): the card is drawn
- * at once and drawn again, with the "Kept for other datasets" row, when the answer is in (review M1-fim1 M2).
+ * what the user's kept filter holds for other datasets, as a list or as a function that gives it (a promise or a list); `before.fill` is a function
+ * that answers with the page's own fill of the open dataset (the card never fetches): the card is drawn at once and drawn again, once, when the answers are in
+ * (review M1-fim1 M2; design 0100-view-diff 11.1).
  * @param {?{dataset?: string, view?: Object, panels?: Array, dormant?: Array|Function}} before - what is on screen
  * @param {{dataset?: string, view?: ?Object, panels?: Array}} after - what would open
  * @returns {DocumentFragment}
@@ -117,13 +118,19 @@ export function changesFor(before, after) {
     const out = document.createDocumentFragment();
     if (!before) return out;
     const later = typeof before.dormant === 'function' ? before.dormant : null;
-    const draw = (dormant) => changesBlock(diffViews({ ...before, dormant }, after));
-    const block = draw(Array.isArray(before.dormant) ? before.dormant : undefined);
+    // `before.fill` (a function the page gives only when the incoming view is for the open dataset) answers, later, with the function that says what the
+    // dataset fills in; until then the card says "chosen when it opens" (design 0100-view-diff 11.1)
+    const filling = typeof before.fill === 'function' ? before.fill : null;
+    const draw = (dormant, fill) => changesBlock(diffViews({ ...before, dormant, fill }, after));
+    const block = draw(Array.isArray(before.dormant) ? before.dormant : undefined, null);
     out.appendChild(block);
-    if (later) {
-        Promise.resolve().then(later).then((list) => {
-            if (Array.isArray(list) && list.length && block.parentNode) block.replaceWith(draw(list));
-        }).catch(() => { /* the row is an addition: without it the card still says what changes */ });
+    if (later || filling) {
+        // both answers are awaited together: the card is replaced once; one that fails leaves the other (the first drawing stays true)
+        const settle = (get) => (get ? Promise.resolve().then(get).catch(() => null) : Promise.resolve(null));
+        Promise.all([settle(later), settle(filling)]).then(([list, fill]) => {
+            const kept = Array.isArray(list) && list.length ? list : undefined;
+            if ((kept || typeof fill === 'function') && block.parentNode) block.replaceWith(draw(kept, typeof fill === 'function' ? fill : null));
+        });
     }
     return out;
 }
