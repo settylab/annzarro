@@ -271,3 +271,26 @@ def test_without_a_kept_filter_a_filtered_set_leaves_none_behind_and_the_frame_i
     facts = page.evaluate("() => ({ framed: window.__f.window().origin === window.origin, base: window.__f.window().document.baseURI.startsWith(location.origin + '/'),"
                           " csp: document.querySelector('iframe[data-az-stage]').getAttribute('sandbox') })")
     assert facts["framed"] and facts["base"] and facts["csp"] is None, "the frame has the page's own origin and base, and is not sandboxed into another one"
+
+
+def test_a_set_whose_filter_this_dataset_cannot_apply_is_drawn_on_the_default_and_says_so(page):
+    """R4/R5 for a drawing: the filter on a missing column does not apply (F3), the plots are drawn, the record says what was asked and what was applied,
+    and the user's kept filter, with its dormant parts, is byte-identical."""
+    _start(page)
+    key = "annzarro.subsetSize:" + page.evaluate("() => location.origin") + "|local"
+    page.evaluate("([k, v]) => sessionStorage.setItem(k, v)", [key, KEPT])
+    before = page.evaluate("(k) => sessionStorage.getItem(k)", key)
+    doc = _doc()
+    asked = {"n": None, "seed": 0, "where": [{"col": "no_such_column", "op": "in", "values": ["x"]}]}
+    doc["view"]["subset"] = asked
+    got = page.evaluate("""async ([doc, store]) => {
+        const frame = await window.__host.open({ id: 'r3', dataset: store });
+        const result = await frame.run(doc, { formats: ['png'], timeoutMs: 90000, width: 640, height: 480, open: { dataset: store } }, {});
+        return { status: result.status, panels: result.panels.map((p) => ({ panel: p.panel, ok: p.ok, subset: p.subset })) };
+    }""", [doc, STORE])
+    assert got["status"] == "success" and all(p["ok"] for p in got["panels"]), got
+    for p in got["panels"]:
+        assert p["subset"]["requested"] == asked, "what the set asked"
+        assert not (p["subset"]["applied"] or {}).get("where"), "the default was shown, not a filter"
+        assert p["subset"]["n"] and p["subset"]["n_total"]
+    assert page.evaluate("(k) => sessionStorage.getItem(k)", key) == before

@@ -18,7 +18,7 @@ export function browserName(userAgent = globalThis.navigator ? globalThis.naviga
 export function uploadBody(record, { browser = browserName(), version = '' } = {}) {
     const body = {
         ok: !!record.ok, state: record.state || '', message: record.message || '', reason: record.reason || '', seconds: record.seconds || 0,
-        coverage: record.coverage || null, notices: record.notices || null, drawn: record.drawn || null, why: record.why ? String(record.why) : '',
+        coverage: record.coverage || null, notices: record.notices || null, drawn: record.drawn || null, subset: record.subset || null, why: record.why ? String(record.why) : '',
         browser, annzarro: version,
     };
     if (record.ok && record.images) body.images = { ...record.images };

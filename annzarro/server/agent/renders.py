@@ -482,7 +482,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         "ok": ok, "state": label(body.get("state") or "", 40), "message": label(body.get("message") or "", 300),
         "reason": label(body.get("reason") or "", 300), "seconds": _num(body.get("seconds")),
         "coverage": _small(body.get("coverage")), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn")),
-        "why": label(body.get("why") or "", 200), "browser": label(body.get("browser") or "", 80),
+        "subset": _small(body.get("subset")), "why": label(body.get("why") or "", 200), "browser": label(body.get("browser") or "", 80),
         "annzarro": label(body.get("annzarro") or "", 40)}
 
     def run(data):
@@ -577,7 +577,7 @@ def done(config, user, rid, token):
         if any(p["id"] not in req["results"] for p in req["panels"]):
             for p in req["panels"]:
                 req["results"].setdefault(p["id"], {"ok": False, "state": "", "message": "", "reason": "Not drawn.", "seconds": 0, "coverage": None,
-                                                    "notices": None, "drawn": None, "why": "", "browser": "", "annzarro": "", "images": {}, "at": now})
+                                                    "notices": None, "drawn": None, "subset": None, "why": "", "browser": "", "annzarro": "", "images": {}, "at": now})
         good = sum(1 for k, r in req["results"].items() if r["ok"] and k != "layout")
         wanted = len(req["panels"])
         _end(req, "done" if good == wanted else "partial" if good else "failed",

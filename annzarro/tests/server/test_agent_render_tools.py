@@ -158,3 +158,17 @@ def test_the_agent_can_cancel_its_own_drawing(world):
     assert render_tools.cancel_render(world.app.config, world.user, world.grant(gid), rid)["status"] == "cancelled"
     beat = world.page.post(f"renders/{rid}/heartbeat", {}, headers={CLAIM: token})
     assert beat.get_json()["stop"] is True
+
+
+def test_a_drawing_says_when_the_filter_it_was_asked_for_did_not_apply(world):
+    rid, token = claimed(world)
+    asked = {"n": None, "seed": 0, "where": [{"col": "no_such_column", "op": "in", "values": ["x"]}]}
+    sub = {"requested": asked, "applied": {"n": 300, "seed": 0}, "n": 300, "n_total": 300}
+    world.put(rid, token, "cell-plot-a", world.ok(png(), subset=sub))
+    world.put(rid, token, "cell-plot-b", world.ok(png(), subset={**sub, "applied": asked}))
+    world.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+    gid = world.record(rid)["grant"]
+    first, second = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)["results"]
+    assert first["subset"] == sub and [f["code"] for f in first["findings"]] == ["subset_not_applied"] and first["findings"][0]["level"] == "warning"
+    assert second["subset"]["applied"] == asked and "findings" not in second, "applied as asked: no finding"
+    assert render_tools.subset_not_applied(None) is False and render_tools.subset_not_applied({"requested": None}) is False

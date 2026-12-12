@@ -76,6 +76,20 @@ def render(config, user, user_name, grant, args) -> dict:
     return {**renders.shown(config, made), "next": "Call wait_for_render or get_render with this id."}
 
 
+def subset_not_applied(record) -> bool:
+    """Whether the drawing shows other cells than the set asked for (the same reading as static/js/utils/subset-record.js ``subsetNotApplied``)."""
+    asked = record.get("requested") if isinstance(record, dict) else None
+    if not isinstance(asked, dict) or not (asked.get("where") or asked.get("balance")):
+        return False
+    got = record.get("applied") if isinstance(record.get("applied"), dict) else {}
+    return asked.get("where") != got.get("where") or asked.get("balance") != got.get("balance")
+
+
+NOT_APPLIED = {"level": "warning", "code": "subset_not_applied",
+               "message": "The drawing shows other cells than the set asked for: the filter was not applied to this dataset.",
+               "hint": "Do not describe the image as filtered."}
+
+
 def get_render(config, user, grant, rid) -> dict:
     try:
         req = renders.find(renders.read(config), user, rid, grant["id"])
@@ -90,7 +104,8 @@ def get_render(config, user, grant, rid) -> dict:
             if not got:
                 continue
             item = {**render_linkage.of_panel(req, p["id"], document), "title": p["title"], "ok": got["ok"], "message": got["message"],
-                    "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"],
+                    "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"], "subset": got.get("subset"),
+                    **({"findings": [dict(NOT_APPLIED)]} if subset_not_applied(got.get("subset")) else {}),
                     "images": [{"format": f, "bytes": i["bytes"], "uri": f"{URI_PREFIX}{rid}/{p['id']}.{render_images.EXT[f]}"}
                                for f, i in (got.get("images") or {}).items()]}
             figures.append(item)
