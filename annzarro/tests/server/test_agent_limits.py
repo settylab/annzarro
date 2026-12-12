@@ -55,7 +55,7 @@ def test_the_counts_of_a_caller_that_proved_nothing_are_bounded_and_kept_in_memo
     monkeypatch.setattr(limits, "MAX_UNPROVEN", 10)
     for n in range(30):
         limits.unproven(f"pair:10.0.0.{n}", 10)
-    assert len(limits._unproven) == 10 and "pair:10.0.0.29" in limits._unproven
+    assert list(limits._unproven) == [f"pair:10.0.0.{n}" for n in range(20, 30)], "the oldest go"
 
 
 def test_an_unproven_count_is_a_window_of_a_minute(monkeypatch):

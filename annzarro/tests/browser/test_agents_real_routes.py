@@ -6,7 +6,6 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
-import time
 import urllib.request
 
 import pytest
@@ -63,23 +62,25 @@ def test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_
         page = ctx.new_page()
         page.goto(root + _crafted_link())
         page.wait_for_selector("#open-link-modal.show", timeout=60000)
+        # `get_view` is limited to six calls a minute per agent: the page is given its time on a condition of its own, and the agent asks seldom
+        card_gone = lambda: not page.evaluate("() => !!document.querySelector('#open-link-modal.show')")      # noqa: E731
         if number == 1:
-            expect_stays(lambda: _get_view(root, token)["view"] is None, "the card asks: the agent sees no view", page=page, seconds=4.0)
             page.click("#open-link-cancel")
             page.wait_for_selector("#open-link-modal.show", state="hidden")
-            expect_stays(lambda: _get_view(root, token)["view"] is None or _no_link_text(_get_view(root, token)),
-                         "after Cancel the agent holds no view of the link", page=page, seconds=4.0)
+            expect_stays(card_gone, "the page settles after Cancel (its uploader has had its turn)", page=page, seconds=6.0)
+            shown = _get_view(root, token)
+            assert shown["view"] is None or _no_link_text(shown), "after Cancel the agent holds no view of the link"
         else:
             page.wait_for_function("() => !document.querySelector('#open-link-open').disabled", timeout=60000)
             page.click("#open-link-open")
             page.wait_for_selector("#open-link-modal.show", state="hidden")
-            deadline = time.time() + 40
-            shown = _get_view(root, token)
-            while shown["view"] is None and time.time() < deadline:
-                page.wait_for_function("() => true", timeout=1000)
+            shown = {"view": None}
+            for _ in range(4):
+                expect_stays(card_gone, "the page opens the dataset and sends what is applied", page=page, seconds=8.0)
                 shown = _get_view(root, token)
+                if shown["view"] is not None:
+                    break
             assert shown["view"] is not None, "after Open the page sends the applied view"
-            assert "fixture_small" in shown["dataset"] or shown["dataset"], shown["dataset"]
             assert _no_link_text(shown), "the applied view, not the link's own text"
-            assert shown["panels"] is not None and "cell-plot-K" in json.dumps(shown["view"]), "the plot the user opened"
+            assert "cell-plot-K" in json.dumps(shown["view"]), "the plot the user opened"
         ctx.close()

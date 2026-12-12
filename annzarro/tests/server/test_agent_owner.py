@@ -528,6 +528,9 @@ def test_after_lock_every_token_gets_locked_on_every_page_route(tmp_path):
     client = app.test_client()
     token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
     other = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    disk = _tokens_on_disk(app)
+    assert owner._digest(token) in disk and owner._digest(other) in disk
+    assert token not in disk and other not in disk, "only hashes are stored"
     reply = client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
     assert (reply.status_code, reply.get_json()) == (200, {"locked": True})
     pages = [r for r in agent_rules(app) if guard_kind(app, r) == "page"]

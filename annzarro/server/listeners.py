@@ -66,6 +66,26 @@ def _wildcard_covers_loopback() -> bool:
     return sys.platform.startswith("linux")
 
 
+def servable(host):
+    """``host``, or, where one of the addresses it names is of a family this machine lacks (``localhost`` without ``::1``), the first one
+    that can be listened on: waitress and werkzeug give up the whole start for the one they cannot have (L27). A host that can be
+    served whole, or not at all, is returned as it is."""
+    try:
+        found = _resolve(host, 0)
+    except OSError:
+        return host
+    works, lacking = [], False
+    for family, sockaddr in found:
+        try:
+            _listen(family, sockaddr).close()
+            works.append(sockaddr[0])
+        except OSError as error:
+            if error.errno not in _NO_FAMILY:
+                return host
+            lacking = True
+    return works[0] if lacking and works else host
+
+
 def hold(host, port):
     """Listen on what ``host`` names and on both loopback addresses: ``(sockets, declaration)``. A failure to bind what ``host`` names
     raises ``OSError`` (the server cannot start, as before); a loopback address somebody else holds goes to ``taken``."""
