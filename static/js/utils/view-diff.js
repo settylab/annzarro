@@ -27,6 +27,7 @@ import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
 import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
+import { viewStyleChange } from './session-style.js';
 import { openedForm, compareOpened, classOf } from '../panels/schema/opened-form.js';
 
 /** The words a panel's status is shown with. */
@@ -188,9 +189,36 @@ function changed(was, will, titles, env) {
     return out;
 }
 
+/** The kind a plot's fill is made for; the other types have none. */
+const FILL_KIND = Object.freeze({ 'cell-plot': 'cells', 'gene-plot': 'genes' });
+
+/** The environment `openedForm` reads for one side: the built-in look, that side's default look table, and (when the page has the dataset) its own fill. */
+function envOf(siteStyle, table, fill) {
+    return {
+        card: true,
+        siteDefaults: siteStyle ? { style: siteStyle } : undefined,
+        sessionStyle: (type) => (table && table[type]) || null,
+        fill: typeof fill === 'function' ? (type, config) => (FILL_KIND[type] ? fill(type, config) : {}) : null
+    };
+}
+
+/** The session default look before and after the open (design 11.2): the incoming table is what the page will set, which `viewStyleChange` says. */
+function lookTables(before, after) {
+    const live = (before.sessionStyles && typeof before.sessionStyles === 'object') ? before.sessionStyles : {};
+    const change = viewStyleChange(after.view);
+    return { live, incoming: change ? change.styles : live, differs: !!change && JSON.stringify(change.styles) !== JSON.stringify(live) };
+}
+
+/** The ids a panel follows (K8): its table filter. */
+const followsOf = (panel) => {
+    const id = panel.config && panel.config.tableFilter;
+    return typeof id === 'string' && id && id !== 'none' ? [id] : [];
+};
+
 /**
- * @param {{dataset?: ?string, view?: ?Object, panels?: Array}} before - what is on screen
- * @param {{dataset?: ?string, view?: ?Object, panels?: Array}} after - what would open
+ * @param {{dataset?: ?string, view?: ?Object, panels?: Array, sessionStyles?: Object, siteStyle?: Object, fill?: Function}} before - what is on screen
+ *   (`sessionStyles`: the session's default look; `siteStyle`: the built-in look; `fill(type, config)`: what the dataset fills in, when the page has it)
+ * @param {{dataset?: ?string, view?: ?Object, panels?: Array, styleOnly?: boolean}} after - what would open
  */
 export function diffViews(before, after) {
     const a = before || {}, b = after || {};
@@ -199,8 +227,9 @@ export function diffViews(before, after) {
     const dataset = moved ? (nameOf(a.dataset) === nameOf(b.dataset) ? { old: a.dataset, new: b.dataset } : { old: nameOf(a.dataset), new: nameOf(b.dataset) }) : null;
     const was = panelsOf(a), will = panelsOf(b);
     const titles = { old: setTitleOf(was), new: setTitleOf(will) };
-    // TODO(design gap 1 and 2): `fill` (the dataset's own axes) and `sessionStyle` (each side's default look) are not wired; both sides read as the same unknown
-    const env = { old: { card: true }, new: { card: true } };
+    const looks = lookTables(a, b);
+    // `fill` reads the open dataset: only when the incoming view is for it (the page passes it then)
+    const env = { old: envOf(a.siteStyle, looks.live, a.fill), new: envOf(a.siteStyle, looks.incoming, a.fill) };
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
@@ -209,14 +238,46 @@ export function diffViews(before, after) {
         counts[status] += 1;
         panels.push({ id: p.id, type: p.type, title: p.title || p.id, status, changes });
     };
+    const differing = new Set();            // ids whose settings differ (for what follows them)
+    if (b.styleOnly) {
+        // a set that is only a style opens no panel: each open plot on Default of a type the table changes shows its look rows
+        for (const p of was.filter(isOpen)) {
+            const now = { ...p, config: { ...p.config } };
+            const changes = p.config && p.config.styleDefault === true ? changed(now, now, titles, env) : [];
+            if (changes.length) add(p, 'changed', changes); else counts.unchanged += 1;
+        }
+        const viewRows = looks.differs ? [{ key: 'look', label: 'Default plot look', old: null, new: null }] : [];
+        return { dataset, view: viewRows, panels, counts: { ...counts, unchanged: 0 }, same: !viewRows.length && !counts.changed };
+    }
     for (const p of will) {
         const now = byId.get(p.id);
         const nowOpen = !!now && isOpen(now);
-        if (!isOpen(p)) { if (!nowOpen) counts.arrivesClosed += 1; continue; }
+        if (!isOpen(p)) {
+            if (!nowOpen) {
+                counts.arrivesClosed += 1;
+                if (now && hasEntry(b, p.id) && changed(now, p, titles, env).length) differing.add(p.id);
+            }
+            continue;
+        }
         if (!nowOpen) { add(p, 'new'); continue; }
         // a tile listed without a `panelConfigs` entry: the page reuses the open panel as it is (panel-manager restoreLayout replaces only with a saved config)
         const changes = hasEntry(b, p.id) ? changed(now, p, titles, env) : [];
+        if (changes.length) differing.add(p.id);
         add(p, changes.length ? 'changed' : 'unchanged', changes);
+    }
+    // a panel that follows a closed panel which differs is changed with it, along the chain (K8)
+    for (let moved2 = true; moved2;) {
+        moved2 = false;
+        for (const entry of panels) {
+            if (entry.status === 'new' || entry.status === 'closed') continue;
+            const p = incoming.get(entry.id);
+            const target = p && followsOf(p).find(id => differing.has(id) && !(isOpen(byId.get(id) || { config: { _closed: true } }) && incoming.get(id) && isOpen(incoming.get(id))));
+            if (!target || entry.changes.some(c => c.key === 'follows')) continue;
+            const t = incoming.get(target) || byId.get(target);
+            entry.changes.push({ key: 'follows', label: `Follows ${(t && (t.title || t.id)) || target}, which changes`, old: null, new: null });
+            if (entry.status === 'unchanged') { entry.status = 'changed'; counts.unchanged -= 1; counts.changed += 1; }
+            if (!differing.has(entry.id)) { differing.add(entry.id); moved2 = true; }
+        }
     }
     for (const p of was) {
         // open now, and not open in the incoming view (absent, or arriving closed): Load closes it
@@ -224,6 +285,7 @@ export function diffViews(before, after) {
         if (isOpen(p) && !(next && isOpen(next))) add(p, 'closed');
     }
     const view = viewChanges(a, b);
+    if (looks.differs) view.push({ key: 'look', label: 'Default plot look', old: null, new: null });
     return { dataset, view, panels, counts, same: !dataset && !view.length && !counts.new && !counts.changed && !counts.closed };
 }
 

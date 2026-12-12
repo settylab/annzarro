@@ -54,7 +54,7 @@ export function summarizeConfig(type, config, ctx = {}) {
 }
 
 function normalize(s) {
-    const rows = (list) => (Array.isArray(list) ? list.filter(r => r && r.label) : []);
+    const rows = (list) => (Array.isArray(list) ? list.filter(r => r && r.label) : []);      // a row's optional `keys` stays (design 0100-view-diff 11.3)
     return {
         short: String(s.short || ''), inputs: rows(s.inputs), settings: rows(s.settings), size: rows(s.size),
         note: s.note || '',

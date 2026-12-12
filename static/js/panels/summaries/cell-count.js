@@ -1,5 +1,5 @@
 /** Cell Count Plot: its inputs ({source, binning}), its measure and its view. */
-import { changed, isObject, sourceName } from './common.js';
+import { keyed, changed, isObject, sourceName } from './common.js';
 
 /** An input is `{ source: {type, key}, binning? }`; an older one may be the source itself. */
 const inputName = (input, ctx) => (isObject(input) && isObject(input.source) ? sourceName(input.source, ctx) : sourceName(input, ctx));
@@ -20,5 +20,7 @@ export function summarizeCount(config, ctx) {
     }
     const settings = [];
     changed(settings, 'View', config.mode, 'bar', v => String(v));
+    keyed(inputs, { X: ['x'], Y: ['y'], 'Split by': ['split'], 'Color by': ['color'], Measure: ['measure'] });
+    keyed(settings, { View: ['mode'] });
     return { short, inputs, settings, size: [{ label: 'Counts', value: 'Known when the panel is open.' }] };
 }

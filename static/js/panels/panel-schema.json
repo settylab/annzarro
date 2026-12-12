@@ -942,7 +942,7 @@
         },
         "equalAspect": {
           "kind": "boolean",
-          "doc": "One unit on x is as long as one on y; in 3D the scene takes the data's own proportions. Absent: off.",
+          "doc": "One unit on x is as long as one on y; in 3D the scene takes the data's own proportions. Absent: off, or on when the panel fills both axes itself from one embedding.",
           "default": false
         },
         "tickDensity": {

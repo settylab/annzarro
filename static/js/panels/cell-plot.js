@@ -9,7 +9,7 @@ import { cancelIndexBuild } from './plot-utilities/large-plot.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
 import { updatePlotElements, updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
-import { followSessionDefault } from './plot-utilities/plot-aesthetics-menu.js';
+import { openEnv } from './plot-utilities/plot-aesthetics-menu.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
@@ -49,7 +49,7 @@ const CellPlotPanel = (function() {
         // Initialize settings with initial default options
         // the defaults are the descriptor's (panels/schema/cell-plot.js): one place for the code and the schema
         // the settings the panel has once built from its options: one function for the panel and for the card that predicts it (schema/opened-form.js)
-        const _settings = openedForm('cell-plot', options, { sessionStyle: followSessionDefault });
+        const _settings = openedForm('cell-plot', options, openEnv());
         
         // Cached data
         let _data = {

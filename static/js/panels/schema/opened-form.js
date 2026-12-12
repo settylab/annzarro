@@ -38,7 +38,8 @@ import { normalizeRecipe } from '../../utils/gene-signature.js';
 import { normalizeGrouping } from '../../utils/cell-grouping.js';
 import { normalizeCountPlot } from '../../utils/count-plot-model.js';
 import { shownHoverInfo } from '../plot-utilities/hover-columns.js';
-import { STYLE_KEYS } from '../plot-utilities/plot-options.js';
+import { STYLE_KEYS, adoptStyle } from '../plot-utilities/plot-options.js';
+import { effectiveStyleOf, followLookOf, LOOK_TYPES } from '../../utils/session-style.js';
 import { normalizeConfig } from '../gene-set-utilities/state.js';
 import { enabledAdapters } from '../gene-set-utilities/registry.js';
 import { normalizeCellGene } from '../cell-gene/sections.js';
@@ -65,6 +66,9 @@ const without = (config, keys) => Object.fromEntries(Object.entries(config || {}
 
 // ---------------------------------------------------------------------------------------------------------------------- the openers
 
+/** The forms whose look was set from a default look (env.siteDefaults given): only those have look keys worth comparing under Default. */
+const ADOPTED = new WeakSet();
+
 /** A Cell Plot or a Gene Plot: the constructor's own steps, in its order. */
 function openPlot(type, config, env) {
     const descriptor = DESCRIPTORS[type];
@@ -76,7 +80,12 @@ function openPlot(type, config, env) {
     Object.assign(settings, restoreColorRange(options));
     legacyFont(settings);
     if (type === 'cell-plot') settings.hoverInfo = shownHoverInfo(settings.hoverInfo, 'cells');
-    if (settings.styleDefault === true && env && typeof env.sessionStyle === 'function') env.sessionStyle(settings, type);
+    // On Default: the look is the session's default, whichever session this opens in (utils/session-style.js); the built-in look is the page's (env.siteDefaults.style)
+    if (settings.styleDefault === true && env && env.siteDefaults && env.siteDefaults.style) {
+        ADOPTED.add(settings);
+        adoptStyle(settings, effectiveStyleOf({ [type]: typeof env.sessionStyle === 'function' ? env.sessionStyle(type) : null }, type, env.siteDefaults.style));
+        settings.styleDefault = true;
+    }
     initAutoPointStyle(settings, options);
     return settings;
 }
@@ -89,6 +98,12 @@ function openTable(type, config) {
     delete settings.methods;
     if (methods && Object.keys(methods).length) settings.methods = methods;
     return settings;
+}
+
+/** A shared-Plot-Options panel on Default has the session default's look (session-style.js followLookOf); a card passes the table, a constructor none. */
+function followLook(config, type, env) {
+    if (!(env && typeof env.sessionStyle === 'function' && config && config.styleDefault === true && LOOK_TYPES.includes(type))) return config;
+    return followLookOf({ [type]: env.sessionStyle(type) }, config, type);
 }
 
 /** The forms of the five panels that normalise their configuration: the normaliser is the open path. */
@@ -107,9 +122,9 @@ const OPENERS = {
     'cell-gene': (config, env) => {
         const read = normalizeCellGene(without(legacyFont({ ...(config || {}) }, true), [...PANEL_KEYS, 'viewport2D']));
         if (typeof env.notices === 'function') env.notices(read.notices);
-        return read.config;
+        return followLook(read.config, 'cell-gene', env);
     },
-    'cell-count': (config) => normalizeCountPlot(without(config, [...PANEL_KEYS, 'viewport2D'])).config
+    'cell-count': (config, env) => followLook(normalizeCountPlot(without(config, [...PANEL_KEYS, 'viewport2D'])).config, 'cell-count', env)
 };
 
 /**
@@ -127,14 +142,22 @@ export function openedForm(type, config, env = {}) {
     return form;
 }
 
-/** The axes of a plot that the configuration omits are the page's to choose: with a `fill` the answer, else the mark. */
+/**
+ * What the page chooses from the dataset (axes, Equal aspect, colour) is K4: the answer of `env.fill(type, config)` (panel-ui-update.js
+ * fillFromDataset) when the page has the structure, else the mark CHOSEN ("chosen when it opens"). A key `fill` does not set is a real value.
+ */
 function markChosen(type, form, config, env) {
-    const filled = typeof env.fill === 'function' ? env.fill(type, config) : null;      // TODO(design gap 1): the page's `fill` is not wired
-    const omitted = ['x', 'y', 'z'].filter(k => config[k] === undefined && form[k] === undefined);
-    for (const k of omitted) form[k] = filled && k in filled ? filled[k] : CHOSEN;
-    // Equal aspect starts on when the panel filled both axes from one embedding; written or not, an explicit value is the author's
-    if (config.equalAspect === undefined && omitted.includes('x') && omitted.includes('y')) {
-        form.equalAspect = filled && 'equalAspect' in filled ? filled.equalAspect : CHOSEN;
+    const filled = typeof env.fill === 'function' ? env.fill(type, config) : null;
+    const keys = ['x', 'y', 'z', 'color'];
+    for (const k of keys) {
+        const missing = k === 'color' ? (!config.color || config.color.type === 'none' || (config.color.auto && filled === null)) : config[k] === undefined && form[k] === undefined;
+        if (!missing) continue;
+        if (filled) { if (k in filled) form[k] = filled[k]; else if (k === 'color' && config.color && config.color.auto) delete form.color; }
+        else form[k] = CHOSEN;
+    }
+    if (type === 'cell-plot' && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
+        if (filled) { if ('equalAspect' in filled) form.equalAspect = filled.equalAspect; }
+        else form.equalAspect = CHOSEN;
     }
 }
 
@@ -144,7 +167,7 @@ function markChosen(type, form, config, env) {
 export const CLASSES = Object.freeze(['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'K8', 'K9', 'K10', 'K11', 'K12']);
 
 const K3_KEYS = Object.freeze({ pointSize: 'autoPointSize', pointOpacity: 'autoPointOpacity' });
-const K4_KEYS = Object.freeze(['x', 'y', 'z', 'equalAspect']);
+const K4_KEYS = Object.freeze(['x', 'y', 'z', 'color', 'equalAspect']);
 const K6_KEYS = Object.freeze(['searchBuilderConfig', 'colorMin', 'colorMax', 'colorRangeUnits']);
 const K2_KEYS = Object.freeze(['colorScale', 'categoryPalette']);
 const SWITCHES = Object.freeze(Object.values(K3_KEYS));
@@ -196,7 +219,7 @@ function loose(value) {
 const same = (a, b) => canon(loose(a)) === canon(loose(b));
 
 /** What a data reference keeps of itself for a compare: every key but the memory and the words it was shown in (design K5). */
-const REFERENCE_DROPPED = Object.freeze(['history', 'label', 'labelFull', 'groupWas']);
+const REFERENCE_DROPPED = Object.freeze(['history', 'label', 'labelFull', 'groupWas', 'auto']);
 
 /** What a data reference is: its slot, key and column, and every setting it carries (`locked`, `log`, `logFloor`, `layer`, `stat`, hidden levels); an omitted one reads as unset. */
 export function referenceForm(ref) {
@@ -233,7 +256,7 @@ function valueFor(type, key, cls, form, spec) {
     case 'K7': {
         if (key === 'styleDefault') return value === true;
         // under the Default look the written look keys are not read: the session's look is, the same on both sides (TODO(design gap 2))
-        return form.styleDefault === true ? undefined : value;
+        return form.styleDefault === true && !ADOPTED.has(form) ? undefined : value;
     }
     default:
         return value === undefined && spec && 'default' in spec ? defaultOf(spec) : value;

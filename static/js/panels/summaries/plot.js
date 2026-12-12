@@ -1,5 +1,5 @@
 /** Cell Plot and Gene Plot: the axes, the color, and the settings that differ from the defaults. */
-import { axesText, changed, count, hiddenText, isObject, listText, sourceName } from './common.js';
+import { keyed, axesText, changed, count, hiddenText, isObject, listText, sourceName } from './common.js';
 
 export function summarizePlot(config, ctx) {
     const { x, y, z, color } = config;
@@ -31,12 +31,22 @@ export function summarizePlot(config, ctx) {
     changed(settings, 'Flip Y', config.flipY, false, () => 'yes');
     if (config.z) changed(settings, 'Flip Z', config.flipZ, false, () => 'yes');
     changed(settings, 'Grid', config.showGrid, true, () => 'off');
-    changed(settings, 'Equal aspect', config.equalAspect, false, () => 'on');
+    // Equal aspect is said only against the page's own expectation: on when both axes are one embedding (the chooser's plot), off elsewhere (design 0100-view-diff 7)
+    const embedding = isObject(x) && isObject(y) && x.type === 'obsm' && y.type === 'obsm' && x.key === y.key;
+    if (typeof config.equalAspect === 'boolean' && config.equalAspect !== embedding) settings.push({ label: 'Equal aspect', value: config.equalAspect ? 'on' : 'off' });
     changed(settings, 'Lock color range', config.lockColorRange, false, () => 'yes');
     changed(settings, 'Hide values not in the subset', config.hideNonSubset, false, () => 'yes');
     changed(settings, 'Category palette', config.categoryPalette, 'uns');
     const shown = config.subsettedCells || config.subsettedGenes;
     if (Array.isArray(shown)) settings.push({ label: 'Subset', value: count(shown.length, 'entry', 'entries') });
 
+    keyed(inputs, { X: ['x'], Y: ['y'], Z: ['z'], 'Color by': ['color'], 'Hover columns': ['hoverInfo'], 'Table filter': ['tableFilter'] });
+    keyed(settings, {
+        'Color map': ['colorScale'], 'Color map reversed': ['colorReversed'], 'Color range': ['colorMin', 'colorMax', 'colorRangeUnits'],
+        'Point size': ['autoPointSize', 'pointSize'], 'Point opacity': ['autoPointOpacity', 'pointOpacity'], 'Drawing mode': ['drawMode'],
+        'Flip X': ['flipX'], 'Flip Y': ['flipY'], 'Flip Z': ['flipZ'], Grid: ['showGrid'], 'Equal aspect': ['equalAspect'],
+        'Lock color range': ['lockColorRange'], 'Hide values not in the subset': ['hideNonSubset'], 'Category palette': ['categoryPalette'],
+        Subset: ['subsettedCells', 'subsettedGenes']
+    });
     return { short, inputs, settings, size: [{ label: 'Points', value: 'Known when the panel is open.' }] };
 }

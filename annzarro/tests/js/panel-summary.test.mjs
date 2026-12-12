@@ -14,19 +14,23 @@ const row = (list, label) => (list.find(r => r.label === label) || {}).value;
 test("Cell Plot: the short line names the embedding and the color; a default configuration changes nothing", () => {
   const s = sum("cell-plot", { x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" },
     autoPointSize: true, autoPointOpacity: true, colorScale: "Portland", colorReversed: false, showGrid: true,
-    equalAspect: false, flipX: false, flipY: false, hoverInfo: [{ type: "obs", key: "_index" }], tableFilter: "none" });
+    equalAspect: true, flipX: false, flipY: false, hoverInfo: [{ type: "obs", key: "_index" }], tableFilter: "none" });
   assert.equal(s.short, "X_umap · color cell_type");
   assert.deepEqual(s.settings, []);
   assert.equal(row(s.inputs, "X"), "X_umap");
   assert.equal(row(s.inputs, "Color by"), "cell_type");
 });
 
-test("Cell Plot: Equal aspect is off when absent (the schema's default), so only an explicit true is a setting", () => {
-  // Deliberate change (review M1-fim1, equalAspect): the summary read true as the default, against panels/schema/cell-plot.js ("Absent: off").
+test("Cell Plot: Equal aspect is said only against the page's own expectation: on for one embedding, off elsewhere (design 0100-view-diff 7)", () => {
+  // Deliberate change (design 7): the row appeared for every explicit true, which the chooser writes for every embedding plot. The expectation is on when
+  // x and y are obsm references of one key, else off.
   const base = { x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } };
-  assert.deepEqual(sum("cell-plot", base).settings, []);
-  assert.deepEqual(sum("cell-plot", { ...base, equalAspect: false }).settings, []);
-  assert.equal(row(sum("cell-plot", { ...base, equalAspect: true }).settings, "Equal aspect"), "on");
+  assert.deepEqual(sum("cell-plot", base).settings, [], "absent says nothing");
+  assert.deepEqual(sum("cell-plot", { ...base, equalAspect: true }).settings, [], "on is what an embedding expects");
+  assert.equal(row(sum("cell-plot", { ...base, equalAspect: false }).settings, "Equal aspect"), "off");
+  const columns = { x: { type: "obs", key: "a", column: "" }, y: { type: "obs", key: "b", column: "" }, z: null };
+  assert.deepEqual(sum("cell-plot", { ...columns, equalAspect: false }).settings, [], "off is what two columns expect");
+  assert.equal(row(sum("cell-plot", { ...columns, equalAspect: true }).settings, "Equal aspect"), "on");
 });
 
 test("Cell Plot: 3D, a score color named by its panel's title, changed settings, hidden levels", () => {
