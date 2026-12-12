@@ -164,7 +164,7 @@ class LocalSession:
         self._verified_once = True
 
     def _client_request(self, path: str, purpose: str, extra: Optional[dict] = None) -> dict:
-        if not self.conn.is_open:  # the server closed the connection after its proof: a new one proves itself again
+        if not self.conn.is_alive():  # the server closed the connection after its proof: a new one proves itself again
             if not self._verified_once:
                 raise LocalError(NOT_THE_SERVER)
             self.verify_server()

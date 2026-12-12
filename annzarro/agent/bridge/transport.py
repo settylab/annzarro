@@ -13,6 +13,7 @@ import ipaddress
 import json
 import os
 import re
+import select
 import socket
 import ssl
 import urllib.parse
@@ -45,12 +46,7 @@ class ConnectionFailed(StepError):
 
 
 class ConnectionClosed(ConnectionFailed):
-    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself.
-
-    ``sent`` is True once a request may have reached the server (it broke during the write or the wait for the answer):
-    such a request is never repeated by the bridge, since the server may have acted on it.
-    """
-    sent = False
+    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself."""
 
 
 class ProxyFailed(StepError):
@@ -433,6 +429,21 @@ class Connection:
     def is_open(self) -> bool:
         return self._conn is not None
 
+    def is_alive(self) -> bool:
+        """Open, and not closed by the far end while idle (a server ends a kept-alive connection after a quiet spell).
+
+        A connection nothing was sent on that is readable has been ended (end of stream) or is saying something
+        unasked: either way it is not reused. The caller then opens a new one through its own proof, before any byte
+        of its next message is written, so nothing is ever sent twice (review M2-bridgefix-2 N1).
+        """
+        if self._conn is None or self._conn.sock is None:
+            return False
+        try:
+            readable, _, _ = select.select([self._conn.sock], [], [], 0)
+        except (OSError, ValueError):
+            return False
+        return not readable
+
     def close(self) -> None:
         if self._conn is not None:
             self._conn.close()
@@ -458,9 +469,7 @@ class Connection:
             data = resp.read(MAX_BODY + 1)
         except (OSError, http.client.HTTPException) as e:
             self.close()
-            closed = ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).")
-            closed.sent = True
-            raise closed from None
+            raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).") from None
         if len(data) > MAX_BODY:
             self.close()
             raise ConnectionFailed("The answer was larger than the 8 MiB the bridge accepts.")

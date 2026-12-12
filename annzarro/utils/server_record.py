@@ -34,8 +34,8 @@ def write(state_dir, host: str, port: int, data_dir: str) -> Optional[Path]:
         # group-writable state directory) is never opened, let alone truncated (review M2-bridgefix M1)
         fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + FILE + ".", suffix=".tmp")
         try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w") as handle:
+            with os.fdopen(fd, "w") as handle:  # the descriptor is the handle's from here: nothing below leaks it
+                os.fchmod(handle.fileno(), 0o600)
                 json.dump(body, handle)
             os.replace(tmp, path)
         except BaseException:

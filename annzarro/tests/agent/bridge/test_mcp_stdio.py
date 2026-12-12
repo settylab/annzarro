@@ -336,3 +336,36 @@ def test_a_proxy_makes_plain_loopback_plain_http_beyond_loopback_for_the_token_t
     monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", True)
     answer = mcp_stdio.Forwarder(record, proxy="http://127.0.0.1:9", env=NO_ENV, state_dir=None).forward(json.loads(RPC))
     assert "plain HTTP beyond this computer" in answer["error"]["message"] and stub.requests == []
+
+
+def test_a_connection_the_server_closed_while_idle_is_replaced_through_the_proof_and_the_message_goes_out_once(stub, record, state, monkeypatch):
+    """N1: waitress ends a kept-alive connection after its channel timeout; the next message must not hit the dead socket."""
+    import time
+    from annzarro.tests.agent.bridge import stub as stubmod
+    monkeypatch.setattr(stubmod._Handler, "timeout", 0.3)  # the stub's stand-in for the server's idle close
+    fw = mcp_stdio.Forwarder(record, env=NO_ENV, state_dir=str(state))
+    try:
+        assert fw.forward(json.loads(RPC))["result"] == {"echo": "tools/list"}
+        time.sleep(1.0)
+        assert fw.forward(json.loads(RPC))["result"] == {"echo": "tools/list"}
+        assert stub.paths().count("/api/v1/agent/local/hello") == 2  # the new connection proved itself
+        assert [r["path"] for r in stub.requests if r["path"] in ("/api/v1/agent/local/hello", "/mcp")] == \
+            ["/api/v1/agent/local/hello", "/mcp", "/api/v1/agent/local/hello", "/mcp"]
+        assert len([r for r in stub.requests if r["path"] == "/mcp"]) == 2  # each message exactly once
+    finally:
+        fw.close()
+
+
+def test_a_proxy_does_not_block_a_proven_local_server(stub, record, state):
+    """N2: the run-file path never uses the proxy, so --proxy must not refuse it."""
+    answer = mcp_stdio.Forwarder(record, proxy="http://127.0.0.1:9", env=NO_ENV, state_dir=str(state)).forward(json.loads(RPC))
+    assert answer["result"] == {"echo": "tools/list"}
+
+
+def test_a_record_this_build_would_not_have_written_is_an_error_for_the_agent_not_a_crash(stub, record, monkeypatch):
+    monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", True)
+    bad = dict(record, pin="ab" * 32)  # a pin on an http:// address (a dev build's L1 bug)
+    out = io.StringIO()
+    mcp_stdio.serve(bad, io.StringIO(RPC + "\n" + RPC + "\n"), out, env=NO_ENV, state_dir=None)
+    lines = [json.loads(l) for l in out.getvalue().splitlines()]
+    assert len(lines) == 2 and all("cannot be used" in l["error"]["message"] for l in lines)

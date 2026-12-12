@@ -27,7 +27,9 @@ def _error(msg_id, text: str, code: int = ERR_BRIDGE) -> dict:
 
 # Amendment 5 table, row "loopback, no readable run file": the grant proof (``prove``) is built, and QUESTIONS Q8 decides
 # whether it may be used. Meanwhile (b): no token goes over plain loopback without a run file. Choosing (a) is this one
-# condition (a deliberate change to a security default: needs the operator's answer first).
+# condition (a deliberate change to a security default: needs the operator's answer first). Before flipping it:
+# ``transport._connect_direct`` must refuse a "loopback" target (``localhost``, ``*.localhost``) whose resolved addresses
+# are not all loopback (review M2-bridgefix-2 N3), since a name is trusted today without asking what it resolves to.
 PROVE_ON_LOOPBACK = False
 
 PROVE_PATH = "/api/v1/agent/prove"
@@ -60,16 +62,24 @@ class Forwarder:
 
         The token is sent on the connection this returns and on no other (amendment 5 Part A).
         """
+        try:
+            return self._open_proved()
+        except ValueError as e:  # a record this build would not have written (e.g. a pin on an http:// address)
+            raise StepError(f"The saved connection cannot be used: {e}") from None
+
+    def _open_proved(self) -> Connection:
         rec = self.record
         target = parse_url(rec["url"])
         if target.scheme == "https":  # the certificate is the proof (system authorities, --ca, or the pin), then the id
             return self._open_remote()
-        if not target.is_loopback or self.proxy:  # a proxy hop is plain text: its "loopback" is the proxy's
+        if not target.is_loopback:
             raise StepError(NO_PROOF_OVER_HTTP)
         run = local.find_run_file(self.state_dir, rec["instance"])
         if run is not None:  # the run file wins: its address, not the record's, and the two-way handshake
             return self._open_with_run_file(run)
         if PROVE_ON_LOOPBACK:
+            if self.proxy:  # only this path dials the record's address, and a proxy hop is plain text
+                raise StepError(NO_PROOF_OVER_HTTP)
             return self._open_with_prove()
         raise StepError(NO_PROOF_ON_LOOPBACK)
 
@@ -132,7 +142,7 @@ class Forwarder:
         body = json.dumps(message).encode("utf-8")
         headers = {"Authorization": f"Bearer {self.record['token']}", "Accept": "application/json"}
         try:
-            if self.conn is None or not self.conn.is_open:  # a closed connection is never reused: prove again
+            if self.conn is None or not self.conn.is_alive():  # an ended connection is never reused: a new one proves itself
                 self.conn = self._open()
             ans = self.conn.request("POST", MCP_PATH, body, headers)
         except StepError as e:
