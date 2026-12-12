@@ -11,23 +11,28 @@ import { Config } from './config.js';
 import { DataManager } from './data-manager.js';
 import { PanelManager } from './panel-manager.js';
 import { getColumnKey } from './panels/table-utilities/table-data.js';
+import { createConditionEditor } from './subset-conditions.js';
 import {
-    SUBSET_OPS, MAX_SEED, canonicalSubset, subsetParam, describeSubset,
-    describeCondition, searchBuilderToWhere, MAX_NEEDLE, describeParts, partSpec
+    MAX_SEED, canonicalSubset, subsetParam, describeSubset,
+    describeCondition, searchBuilderToWhere, describeParts, partSpec
 } from './utils/subset.js';
 import {
     presetSizes, partsFor, initialSize, largestRegularSize, DEFAULT_LARGE_PLOT_POINTS, BROWSER_POINT_CEILING, shortCount, estimateLoad, formatSeconds, recordServer, serverSeconds, loadSamples
 } from './utils/subset-presets.js';
 import { escapeHtml } from './utils/session-permissions.js';
-import { MAX_BALANCE_GROUPS, VALUE_LIST_MAX } from './utils/categories.js';
+import { MAX_BALANCE_GROUPS } from './utils/categories.js';
 import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
+import { DORMANT_CLEARED_NOTE } from './ui/subset-dormant.js';
+import { findDormant } from './subset-levels.js';
 import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords } from './utils/growth-guard.js';
 
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
 const CHIP_BINDING = { heap: 'JS memory', total: 'memory', buffers: 'buffers' };
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
+/** Groups of a balance the preview line names; the rest are counted, and all of them are in the line's title. */
+const GROUPS_SHOWN = 4;
 /** document event that opens the dialog; detail is open()'s options, e.g. { preset: 'largest-regular' } */
 const OPEN_EVENT = 'annzarro:open-subset';
 const OVER_CEILING = `<span class="sp-warn" title="Above ${fmt(BROWSER_POINT_CEILING)} points the browser tab may run out of memory">may exceed browser memory</span>`;
@@ -43,13 +48,15 @@ const SubsetControl = (function() {
     let _modal = null;
     let _el = null;            // modal root
     let _columns = [];         // [{name, type}] obs columns of the open dataset
-    let _conditions = [];      // editor rows: {col, op, values|value}
+    let _dormantBefore = [];   // the dormant parts the dialog opened with (ui/subset-dormant.js)
+    let _filter = null;        // the condition editor (subset-conditions.js): the rows of the Filter
     let _previewSeq = 0;
     let _previewTimer = null;
     let _nTotal = 0;           // cells in the dataset
     let _eligible = 0;         // cells passing the filter (the last preview's)
     let _previewBlocked = false;   // the preview says the spec cannot be applied
     let _probeTried = 0;           // the size the browser refused to allocate and the user is about to try
+    let _savedBalance = null;      // the balance column chosen before "All" switched Sampling off
     let _memoryBlocked = false;    // the browser memory guard says it does not fit
 
     /**
@@ -207,6 +214,7 @@ const SubsetControl = (function() {
                   </div>
                   <span class="subset-total" id="subset-total"></span>
                 </div>
+                <div class="small text-muted" id="subset-dormant-note" hidden></div>
                 <div id="subset-fields">
                   <div class="subset-section-label" id="subset-presets-label">Cells to show
                     <span class="subset-hint">fast → complete</span></div>
@@ -241,6 +249,8 @@ const SubsetControl = (function() {
                       <div id="subset-conditions"></div>
                       <div class="subset-filter-actions">
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="subset-add-condition">Add condition</button>
+                        <button type="button" class="btn btn-sm btn-link" id="subset-clear-filter" hidden title="Remove every condition">Clear filter</button>
+                        <button type="button" class="btn btn-sm btn-link" id="subset-reset-filter" hidden title="Back to the filter this dialog opened with">Reset</button>
                         <span class="small text-muted">or a cell table's filter:</span>
                         <span class="subset-import">
                           <select class="form-select form-select-sm" id="subset-table" aria-label="Cell table"></select>
@@ -289,10 +299,14 @@ const SubsetControl = (function() {
             q('subset-seed').value = String(Math.floor(Math.random() * 100000));
             _schedulePreview();
         });
-        q('subset-add-condition').addEventListener('click', () => {
-            _conditions.push({ col: _columns[0] ? _columns[0].name : '', op: 'in', values: [] });
-            _renderConditions();
+        _filter = createConditionEditor({
+            box: q('subset-conditions'), columns: () => _columns, addButton: () => q('subset-add-condition'),
+            onChange: () => { _syncFilterActions(); _schedulePreview(); }, onEnter: _enterApplies,
+            onForget: () => { _syncEnabled(); _syncApply(); _syncFilterActions(); }
         });
+        q('subset-add-condition').addEventListener('click', () => _filter.add());
+        q('subset-clear-filter').addEventListener('click', () => _filter.clear());
+        q('subset-reset-filter').addEventListener('click', () => _filter.reset());
         q('subset-import').addEventListener('click', _importTableFilter);
         q('subset-apply').addEventListener('click', () => _apply());
         q('subset-load-all').addEventListener('click', () => _apply());
@@ -301,6 +315,7 @@ const SubsetControl = (function() {
         q('subset-memory-reset').addEventListener('click', () => resetLearned());
         // a panel closed or drawn while the dialog is open changes what fits
         document.addEventListener(MEMORY_EVENT, () => { if (el.classList.contains('show')) _renderPresets(); });
+        el.querySelector('#subset-dormant-note').textContent = DORMANT_CLEARED_NOTE;
         return el;
     }
 
@@ -356,9 +371,13 @@ const SubsetControl = (function() {
                 : `<option value="${escapeHtml(c.name)}">Balanced across ${escapeHtml(c.name)}</option>`))
             .join('');
         balance.value = spec && spec.balance ? spec.balance : '';
+        _savedBalance = null;
 
-        _conditions = spec && spec.where ? spec.where.map(c => ({ ...c })) : [];
-        _renderConditions();
+        _filter.set(spec && spec.where ? spec.where : []);
+        _filter.setDormant(await findDormant((_keptIntent() || {}).where, _columns));
+        _dormantBefore = _filter.dormant();
+        _filter.markOpened();
+        _syncFilterActions();
         _renderTables();
         _syncEnabled();
         _renderPresets();
@@ -369,10 +388,31 @@ const SubsetControl = (function() {
 
     function _syncEnabled() {
         const on = _el.querySelector('#subset-enabled').checked;
+        const note = _el.querySelector('#subset-dormant-note');
+        note.hidden = on || !_filter.dormant().length;
         _el.querySelector('#subset-fields').classList.toggle('subset-disabled', !on);
         // the size presets stay live: choosing one turns the subset on
         _el.querySelectorAll('#subset-fields .subset-grid input, #subset-fields .subset-grid select, #subset-fields .subset-grid button')
             .forEach(node => { node.disabled = !on || (node.id === 'subset-n' && _el.querySelector('#subset-n-all').checked); });
+        _syncBalance();
+    }
+
+    /**
+     * Every cell passing the filter cannot be balanced (the server wants a number of cells): with "All" the Sampling select is off and says so,
+     * and the column chosen comes back when a number is chosen again. The same rule as a dataset switch applies (utils/subset-carry.js preflightSpec).
+     */
+    function _syncBalance() {
+        const select = _el.querySelector('#subset-balance');
+        const all = _el.querySelector('#subset-n-all').checked;
+        if (all) {
+            if (select.value) _savedBalance = select.value;
+            select.value = '';
+            select.disabled = true;
+        } else if (_savedBalance !== null) {
+            select.value = _savedBalance;
+            _savedBalance = null;
+        }
+        select.options[0].textContent = all ? 'Uniform (every cell is shown)' : 'Uniform';
     }
 
     /** Points above which a Cell Plot uses large-plot mode (as large-plot.js reads it). */
@@ -617,102 +657,6 @@ const SubsetControl = (function() {
         _el.querySelector('#subset-import').disabled = !tables.length;
     }
 
-    function _renderConditions() {
-        const box = _el.querySelector('#subset-conditions');
-        box.innerHTML = '';
-        _conditions.forEach((cond, i) => {
-            const row = document.createElement('div');
-            row.className = 'subset-condition';
-            if (cond.any || cond.all) {
-                // a group (an OR, or a nested AND) copied from a table: shown in words, removed as a whole
-                row.innerHTML = `<span class="subset-group flex-grow-1 small">${escapeHtml(describeCondition(cond))}</span>
-                    <button type="button" class="btn btn-sm btn-outline-danger subset-remove" title="Remove this group">&times;</button>`;
-                row.querySelector('.subset-remove').addEventListener('click', () => {
-                    _conditions.splice(i, 1); _renderConditions(); _schedulePreview();
-                });
-                box.appendChild(row);
-                return;
-            }
-            const opInfo = SUBSET_OPS.find(o => o.op === cond.op) || SUBSET_OPS[0];
-            const value = opInfo.kind === 'text'
-                ? `<input type="text" class="form-control form-control-sm subset-value" placeholder="values, comma separated"
-                     value="${escapeHtml((cond.values || []).join(', '))}" list="subset-values-${i}">
-                   <datalist id="subset-values-${i}"></datalist>`
-                : opInfo.kind === 'string'
-                  ? `<input type="text" class="form-control form-control-sm subset-string" placeholder="text (any case)"
-                       maxlength="${MAX_NEEDLE}" value="${escapeHtml(String(cond.value ?? ''))}">`
-                : opInfo.kind === 'none'
-                  ? ''
-                : opInfo.kind === 'range'
-                    ? `<input type="number" class="form-control form-control-sm subset-lo" placeholder="low" value="${escapeHtml(String((cond.value || [])[0] ?? ''))}">
-                       <input type="number" class="form-control form-control-sm subset-hi" placeholder="high" value="${escapeHtml(String((cond.value || [])[1] ?? ''))}">`
-                    : `<input type="number" class="form-control form-control-sm subset-num" value="${escapeHtml(String(cond.value ?? ''))}">`;
-            row.innerHTML = `
-                <select class="form-select form-select-sm w-auto subset-col">${_columns.map(c =>
-                    `<option value="${escapeHtml(c.name)}"${c.name === cond.col ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select>
-                <select class="form-select form-select-sm w-auto subset-op">${SUBSET_OPS.map(o =>
-                    `<option value="${o.op}"${o.op === cond.op ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select>
-                <span class="subset-value-wrap d-flex gap-1 flex-grow-1">${value}</span>
-                <button type="button" class="btn btn-sm btn-outline-danger subset-remove" title="Remove condition">&times;</button>`;
-            row.querySelector('.subset-col').addEventListener('change', (e) => {
-                cond.col = e.target.value; _renderConditions(); _schedulePreview();
-            });
-            row.querySelector('.subset-op').addEventListener('change', (e) => {
-                cond.op = e.target.value;
-                const kind = (SUBSET_OPS.find(o => o.op === cond.op) || {}).kind;
-                if (kind === 'text') { cond.values = cond.values || []; delete cond.value; }
-                else if (kind === 'string') { delete cond.values; cond.value = typeof cond.value === 'string' ? cond.value : ''; }
-                else if (kind === 'none') { delete cond.values; delete cond.value; }
-                else { delete cond.values; cond.value = kind === 'range' ? ['', ''] : ''; }
-                _renderConditions(); _schedulePreview();
-            });
-            row.querySelector('.subset-remove').addEventListener('click', () => {
-                _conditions.splice(i, 1); _renderConditions(); _schedulePreview();
-            });
-            const str = row.querySelector('.subset-string');
-            if (str) str.addEventListener('input', () => { cond.value = str.value; _schedulePreview(); });
-            const text = row.querySelector('.subset-value');
-            if (text) {
-                text.addEventListener('input', () => {
-                    cond.values = text.value.split(',').map(v => v.trim()).filter(Boolean);
-                    _schedulePreview();
-                });
-                _fillCategories(cond.col, row.querySelector('datalist'));
-            }
-            const num = row.querySelector('.subset-num');
-            if (num) num.addEventListener('input', () => { cond.value = num.value; _schedulePreview(); });
-            const lo = row.querySelector('.subset-lo'), hi = row.querySelector('.subset-hi');
-            if (lo) {
-                const both = () => { cond.value = [lo.value, hi.value]; _schedulePreview(); };
-                lo.addEventListener('input', both);
-                hi.addEventListener('input', both);
-            }
-            box.appendChild(row);
-        });
-        if (_el.querySelector('#subset-enabled').checked === false) _syncEnabled();
-    }
-
-    /** Offer a categorical column's categories as suggestions. */
-    async function _fillCategories(col, datalist) {
-        if (!datalist || !col) return;
-        // The suggestions are the column's whole category list: not for a
-        // column with more than VALUE_LIST_MAX (a barcode column), where that
-        // list is the size of the dataset.
-        const column = _columns.find(c => c.name === col);
-        if (column && column.nCategories !== null && column.nCategories > VALUE_LIST_MAX) {
-            datalist.innerHTML = '';
-            return;
-        }
-        try {
-            const reply = await DataManager.loadObs({ columns: [col], rows: [0], categories: 'all' });
-            const categories = (reply && reply.categories && reply.categories[col]) || [];
-            datalist.innerHTML = categories.slice(0, 500)
-                .map(c => `<option value="${escapeHtml(String(c))}"></option>`).join('');
-        } catch {
-            // suggestions only; typing values still works
-        }
-    }
-
     /** The spec the dialog describes, or null for every cell. Throws if malformed. */
     function _spec(forceN) {
         const q = (id) => _el.querySelector(`#${id}`);
@@ -721,17 +665,50 @@ const SubsetControl = (function() {
         const n = forceN !== undefined ? forceN : (all ? null : Number(q('subset-n').value));
         const seed = Number(q('subset-seed').value || 0);
         const spec = { n, seed };
-        if (q('subset-balance').value) spec.balance = q('subset-balance').value;
-        if (_conditions.length) spec.where = _conditions;
+        const balance = q('subset-balance').value || (forceN !== undefined ? _savedBalance : null);
+        if (balance) spec.balance = balance;
+        if (_filter.get().length) spec.where = _filter.get();
         return canonicalSubset(spec);
     }
 
     function _schedulePreview() {
         clearTimeout(_previewTimer);
         _previewAsked++;
+        // a condition that is not finished is said at once, in muted words (Apply is off until it is): no preview to wait for
+        try {
+            _spec();
+        } catch {
+            _previewPending = false;
+            _previewNow();      // says why, before its first await: and ends any preview still on its way
+            return;
+        }
         _previewPending = true;
         _syncApply();
         _previewTimer = setTimeout(_preview, 250);
+    }
+
+    /** Say why the spec cannot be applied: muted for what is still to choose, red for what is wrong. */
+    function _showSpecError(error) {
+        const box = _el.querySelector('#subset-preview');
+        box.className = `subset-preview small ${error.incomplete ? 'text-muted' : 'text-danger'}`;
+        box.title = '';
+        box.textContent = error.message;
+        _previewBlocked = true;
+    }
+
+    /** The Filter's buttons: Clear from two conditions on, Reset once the filter differs from the one the dialog opened with. */
+    function _syncFilterActions() {
+        if (!_el || !_filter) return;
+        _el.querySelector('#subset-clear-filter').hidden = _filter.get().length < 2;
+        _el.querySelector('#subset-reset-filter').hidden = !_filter.isChanged();
+    }
+
+    /** Enter in a value box applies, when the footer shows a plain, enabled Apply (not the growth question, not "Try n cells"). */
+    function _enterApplies(event) {
+        const apply = _el.querySelector('#subset-apply');
+        if (apply.hidden || apply.disabled || _guard || _memoryBlocked || apply.textContent !== 'Apply') return;
+        event.preventDefault();
+        _apply();
     }
 
     /** Ask the server what the spec selects, without applying it. */
@@ -752,9 +729,7 @@ const SubsetControl = (function() {
         try {
             spec = _spec();
         } catch (error) {
-            box.className = 'subset-preview small text-danger';
-            box.textContent = error.message;
-            _previewBlocked = true;
+            _showSpecError(error);
             _syncApply();
             return;
         }
@@ -788,9 +763,14 @@ const SubsetControl = (function() {
             if (body.parts > 1) {
                 lines.push(`These are part 1 of ${fmt(body.parts)}; the parts together show every cell once.`);
             }
+            let groupsAt = -1;          // the line that names the groups; the title holds them all
+            let fullGroups = '';
             if (body.groups) {
-                lines.push('Per group: ' + Object.entries(body.groups)
-                    .map(([g, c]) => `${g} ${fmt(c.shown)}/${fmt(c.total)}`).join(', '));
+                // the first few groups in the line, all of them in its title: 120 groups ran over the help below
+                const groups = Object.entries(body.groups).map(([g, c]) => `${g} ${fmt(c.shown)}/${fmt(c.total)}`);
+                groupsAt = lines.length;
+                fullGroups = `Per group: ${groups.join(', ')}.`;
+                lines.push(`Per group: ${groups.slice(0, GROUPS_SHOWN).join(', ')}${groups.length > GROUPS_SHOWN ? ` and ${fmt(groups.length - GROUPS_SHOWN)} more` : ''}.`);
             }
             if (shown === 0) {
                 box.className = 'subset-preview small text-danger';
@@ -802,6 +782,7 @@ const SubsetControl = (function() {
                 lines.push('Drawing this many points can make the browser slow or unresponsive.');
             }
             box.textContent = lines.join(' ');
+            box.title = groupsAt < 0 ? '' : lines.map((l, i) => (i === groupsAt ? fullGroups : l)).join(' ');
         } catch (error) {
             if (seq !== _previewSeq) return;
             box.className = 'subset-preview small text-danger';
@@ -826,8 +807,10 @@ const SubsetControl = (function() {
             box.textContent = 'That table has no filter.';
             return;
         }
-        _conditions = where.map(c => ({ ...c }));
-        _renderConditions();
+        const standing = _filter.dormant();
+        _filter.set(where);
+        _filter.setDormant(standing);
+        _syncFilterActions();
         if (unsupported.length) {
             box.className = 'subset-preview small text-warning-emphasis';
             box.textContent = `Not copied (the subset cannot apply them to all cells): ${unsupported.join('; ')}.`;
@@ -842,8 +825,11 @@ const SubsetControl = (function() {
         let spec;
         try {
             spec = _spec(sampleN);
-        } catch {
-            // _preview already shows why
+        } catch (error) {
+            // the click is never dead: say what is missing and go to that row
+            _showSpecError(error);
+            _syncApply();
+            if (error.conditionIndex !== undefined) _filter.focusRow(error.conditionIndex);
             return;
         }
         const cells = sampleN === undefined ? _cellsOfSpec() : Math.min(sampleN, _eligible || _nTotal);
@@ -879,11 +865,11 @@ const SubsetControl = (function() {
         if (!probed.ok) grantLoad(cells);
         _probeTried = 0;
         _modal.hide();
-        await _request(spec, cells);
+        await _request(spec, cells, { dormant: _filter.dormant(), before: _dormantBefore });
     }
 
     /** Apply `spec` (its `cells` cells), the header following it from now until the cells are shown. */
-    async function _request(spec, cells) {
+    async function _request(spec, cells, carry = null) {
         if (!_onApply) return;
         const reply = DataManager.getSubsetReply();
         const nTotal = reply ? reply.n_total : _nTotal;
@@ -893,7 +879,7 @@ const SubsetControl = (function() {
         };
         update();
         try {
-            await _onApply(spec);
+            await _onApply(spec, { carry });
         } finally {
             // a later request leaves the header to itself; this one's end (shown, cancelled or failed) shows the cells in effect
             if (_requested === mine) {

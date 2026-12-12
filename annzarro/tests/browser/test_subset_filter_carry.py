@@ -19,6 +19,7 @@ import urllib.parse
 import numpy as np
 import pytest
 
+from annzarro.tests.browser.subset_menu_helpers import tick_levels
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
 from annzarro.tests.server.test_categorical_codes import _categorical
 from annzarro.tests.server.test_focus_rows import _array, _dataframe
@@ -92,8 +93,7 @@ def _filter_by_hand(page, values, size=None):
     row = page.locator("#subset-conditions .subset-condition").first
     row.locator(".subset-col").select_option("cell_type")
     row = page.locator("#subset-conditions .subset-condition").first
-    row.locator(".subset-value").fill(values)
-    row.locator(".subset-value").blur()
+    tick_levels(page, 0, on=[v.strip() for v in values.split(",")])
     page.wait_for_function("() => /pass the filter/.test(document.getElementById('subset-total').textContent)", timeout=15_000)
     page.wait_for_function("() => !document.getElementById('subset-apply').disabled")
     page.click("#subset-apply")
@@ -178,6 +178,106 @@ def test_a_filter_that_a_link_applied_travels_too(stores, how):
         page.wait_for_function("() => document.getElementById('cell-count').title.includes('cell_type in {T}')", timeout=60_000)
         assert page.evaluate(COUNT) == "200 of 400", page.evaluate(COUNT)
         assert "Kept: cell_type in {T}" in _toast(page, "Filter partly kept")
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def _open_dialog(page):
+    page.click("#subset-button")
+    page.wait_for_selector("#subset-apply", state="visible", timeout=10_000)
+    page.wait_for_function("() => /pass the filter|cells/.test(document.getElementById('subset-total').textContent)", timeout=15_000)
+
+
+def _apply_dialog(page):
+    page.wait_for_function("() => !document.getElementById('subset-apply').disabled", timeout=15_000)
+    page.click("#subset-apply")
+    page.wait_for_function("() => document.querySelector('#subset-button[aria-busy=\"true\"]') === null", timeout=30_000)
+
+
+def test_editing_a_partly_applied_filter_keeps_what_the_dataset_lacks(stores):
+    """The operator's report (s32): on B, where the filter applies in part, changing it must not erode the kept filter. The dialog lists what B lacks."""
+    base, (a, b, c) = stores
+    s = Session(base, width=1400, height=900)
+    page = s.page
+    try:
+        page.goto(_link(base, a))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("(n) => document.getElementById('cell-count').textContent === n", arg=OPEN_COUNT, timeout=60_000)
+        _filter_by_hand(page, "T, NK")
+        open_dataset(page, b)
+        page.wait_for_function("() => document.getElementById('cell-count').title.includes('cell_type in {T}')", timeout=60_000)
+
+        # the dialog on B shows the part B lacks, ticked, in the block of the level lists
+        _open_dialog(page)
+        shown = page.locator("#subset-conditions .subset-levels__absent").count() and page.locator("#subset-conditions .subset-levels__absent").inner_text()
+        if os.environ.get("S32_SHOT"):
+            page.wait_for_function("() => getComputedStyle(document.getElementById('subset-modal-title').closest('.modal')).opacity === '1'")
+            page.screenshot(path=os.environ["S32_SHOT"])
+
+        # the user changes the applied part (T becomes B): NK stays in the intent
+        row = page.locator("#subset-conditions .subset-condition").first
+        tick_levels(page, 0, on=["B"], off=["T"])
+        page.wait_for_function("() => /pass the filter/.test(document.getElementById('subset-total').textContent)", timeout=15_000)
+        _apply_dialog(page)
+        assert "cell_type in {B}" in page.evaluate(TITLE).split("\n")[0], page.evaluate(TITLE)
+        assert page.evaluate(INTENT)["where"] == [{"col": "cell_type", "op": "in", "values": ["B", "NK"]}], page.evaluate(INTENT)
+
+        # the dialog on B had shown the part B lacks, ticked, in the block of the level lists
+        assert "Not in this dataset" in shown and "NK" in shown, shown
+
+        # and it applies again where it exists
+        open_dataset(page, a)
+        page.wait_for_function("() => document.getElementById('cell-count').title.includes('cell_type in {B, NK}')", timeout=60_000)
+
+        # forgetting the remembered value in the dialog on B is the user's own removal: it leaves the intent
+        open_dataset(page, b)
+        page.wait_for_function("() => document.getElementById('cell-count').title.includes('cell_type in {B}')", timeout=60_000)
+        _open_dialog(page)
+        page.locator("#subset-conditions .subset-levels__forget").first.click()
+        assert page.locator("#subset-conditions .subset-levels__absent").count() == 0
+        _apply_dialog(page)
+        assert page.evaluate(INTENT)["where"] == [{"col": "cell_type", "op": "in", "values": ["B"]}], page.evaluate(INTENT)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
+def test_a_condition_on_a_column_the_dataset_lacks_stays_when_another_is_added(stores):
+    base, (a, b, c) = stores
+    s = Session(base, width=1400, height=900)
+    page = s.page
+    try:
+        page.goto(_link(base, a))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        page.wait_for_function("(n) => document.getElementById('cell-count').textContent === n", arg=OPEN_COUNT, timeout=60_000)
+        _filter_by_hand(page, "T, NK")
+        open_dataset(page, c)
+        page.wait_for_function("() => document.getElementById('cell-count').textContent === '500'", timeout=60_000)
+        _open_dialog(page)
+        block = page.locator("#subset-conditions .subset-levels__absent")
+        block.wait_for(state="visible", timeout=10_000)
+        assert "cell_type in {NK, T}" in block.inner_text(), block.inner_text()
+        page.check("#subset-enabled")
+        page.check("#subset-n-all")
+        page.click("#subset-add-condition")
+        row = page.locator("#subset-conditions .subset-condition").first
+        row.locator(".subset-col").select_option("score")
+        row = page.locator("#subset-conditions .subset-condition").first
+        row.locator(".subset-op").select_option(">")
+        row = page.locator("#subset-conditions .subset-condition").first
+        row.locator(".subset-num").fill("100")
+        page.wait_for_function("() => /pass the filter/.test(document.getElementById('subset-total').textContent)", timeout=15_000)
+        _apply_dialog(page)
+        cols = sorted(c["col"] for c in page.evaluate(INTENT)["where"])
+        assert cols == ["cell_type", "score"], page.evaluate(INTENT)
+
+        # Every cell (the switch off) is an explicit no filter: the dialog says it clears the kept part too, and it does
+        _open_dialog(page)
+        page.uncheck("#subset-enabled")
+        assert "cleared too" in page.inner_text("#subset-dormant-note")
+        _apply_dialog(page)
+        assert "where" not in (page.evaluate(INTENT) or {}), page.evaluate(INTENT)
         assert s.errors == [], s.errors
     finally:
         s.close()

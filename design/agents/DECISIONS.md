@@ -130,3 +130,21 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-11 **M2 contract** (`design/agents/M2-CONTRACT.md`): module layout, guard rules, JSON shapes, the M2 tool
   list and lane split, fixed before the M2 lanes start so they build against one set of names. Adds no behaviour to
   amendments 1 to 4; route names the design does not give are parked (Q3).
+- 2026-12-11 **bridge**: environment proxies (`HTTPS_PROXY`, `ALL_PROXY`) are never used for a loopback address;
+  `--proxy` always is; `--local` connects to `127.0.0.1:<port>` and never through a proxy. `--instance` takes 8 to 32
+  hex characters. The default grant name is "agent of <user>". PySocks and `cryptography` join the `test` extra (the
+  SOCKS and test-CA tests); PySocks alone is the `socks` extra.
+- 2026-12-12 **Filter intent across agent surfaces**: design-0100-filter-intent.md (Fable design agent) is the design;
+  its M1 work package changes merged behaviour on purpose: a subset column missing from the dataset goes from the
+  error `field_missing` to the warning `subset_not_in_dataset` (the page opens such a set on the default and does not
+  refuse it), and the test assertion changes with it. Agents receive the applied subset and a `dormant` count, never
+  the intent's content (it can name columns and levels of datasets outside the grant).
+- 2026-12-12 **M1 review r1 routing**: check and render-output findings (H1, M1-M4, M6, M7, L1-L4) go to the
+  filter-intent M1 lane as its second package (same files); M5 (`run()` vs amendment 3 "One driver") goes to the
+  drawing lane: `asksEnd` on for the frame and `check --render`, off for `export` (its behaviour unchanged), and the
+  export's draw count renamed so it no longer collides with inspect's `drawn` facts.
+- 2026-12-12 **M1 review r2 routing**: H1 (a saved token is sent on loopback after only the public instance check) and
+  M5 (`panel-sets open` starts a detached login-off server on the dataset's parent folder) are design gaps on the trust
+  model: sent to the Fable design agent. Meanwhile the conservative rule: no token is sent on loopback without the A4
+  handshake proof on that connection. The remaining r2 findings (M1-M4, L1-L9) are implementation fixes for a fix
+  lane once an implementer slot is free.
