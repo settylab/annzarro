@@ -473,58 +473,36 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
             for entry in files:
                 by_panel.setdefault(entry[0].id, []).append(entry)
 
-            def figure(index: int, panel: "P.PanelInfo") -> None:
-                """One plot, alone on the page: open it from the closed list, wait, export, close it again."""
+            position = {panel.id: (index, panel) for index, panel in enumerate(selected, 1)}
+
+            def finished(record: Dict[str, Any]) -> None:
+                """One plot has been drawn, exported and closed again by the page: write its files, or say why not."""
+                index, panel = position[record["panel"]]
                 label = f'{panel.id}' + (f' "{panel.title}"' if panel.title else "")
-                started = time.time()
-
-                def fail(why: str) -> None:
-                    result.failed.append({"panel": panel.id, "reason": str(why)})
+                if not record.get("ok"):
+                    why = str(record.get("reason") or "not drawn")
+                    if record.get("state") == "question" and not yes:
+                        why += " (pass --yes to answer yes)"
+                    result.failed.append({"panel": panel.id, "reason": why})
                     log(f"[{index}/{len(selected)}] {label} failed: {why}")
+                    return
+                images = record.get("images") or {}
+                sizes = []
+                for _, fmt, path in by_panel[panel.id]:
+                    data = image_bytes(images[fmt], fmt)
+                    _write_atomic(path, data)
+                    size = image_size(data, fmt)
+                    result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
+                                                      size[0] if size else None, size[1] if size else None,
+                                                      scale, record.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
+                                                      record.get("seconds"), record.get("drawn"), record.get("why")))
+                    sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
+                log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
+                if record.get("drawn") == "twice":
+                    log(f"{panel.id}: drawn twice ({record.get('why') or 'no reason given'})")
 
-                size = driver.size_of(panel.id, options.as_page())
-                if size.get("width"):
-                    driver.set_window(size["width"], size["height"])
-                staged = driver.stage(panel.id, size)
-                if staged.get("status") != "success":
-                    return fail(staged.get("message") or "the panel could not be opened")
-                try:
-                    state = driver.settle([panel.id]).get(panel.id) or {}
-                    if state.get("state") == "refused":
-                        # refused only if it is too much on its own: what earlier plots left in the cache must not count
-                        driver.unstage(panel.id)
-                        driver.clear_cache()
-                        driver.stage(panel.id)
-                        state = driver.settle([panel.id]).get(panel.id) or {}
-                    if state.get("state") != "ready":
-                        why = state.get("message") or state.get("state") or "not drawn"
-                        if state.get("state") == "question" and not yes:
-                            why += " (pass --yes to answer yes)"
-                        return fail(why)
-                    images = driver.export(panel.id, kinds, options.as_page())
-                    if images.get("refused"):
-                        driver.clear_cache()
-                        images = driver.export(panel.id, kinds, options.as_page())
-                    if images.get("refused") or images.get("error"):
-                        return fail(str(images.get("refused") or images.get("error")))
-                    sizes = []
-                    for _, fmt, path in by_panel[panel.id]:
-                        data = image_bytes(images[fmt], fmt)
-                        _write_atomic(path, data)
-                        size = image_size(data, fmt)
-                        result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
-                                                          size[0] if size else None, size[1] if size else None,
-                                                          scale, state.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
-                                                          round(time.time() - started, 2), images.get("drawn"), images.get("why")))
-                        sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
-                    log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
-                    if images.get("drawn") == "twice":
-                        log(f"{panel.id}: drawn twice ({images.get('why') or 'no reason given'})")
-                finally:
-                    driver.unstage(panel.id)
-
-            for index, panel in enumerate(selected, 1):
-                figure(index, panel)
+            # the loop itself is the page's (annzarroHeadless.run): each plot alone on the page, sized, settled, exported, closed
+            driver.run([panel.id for panel in selected], kinds, options.as_page(), progress=finished)
             twice = len({w.panel for w in result.written if w.drawn == "twice"})
             if twice:
                 done = len({w.panel for w in result.written})

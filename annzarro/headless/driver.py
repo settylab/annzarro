@@ -14,13 +14,14 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from annzarro.headless import browsers, cdp
 from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
 
-__all__ = ["Driver", "OpenResult", "image_bytes", "image_size", "HOOK_WAIT_S"]
+__all__ = ["Driver", "OpenResult", "RunResult", "image_bytes", "image_size", "HOOK_WAIT_S"]
 
 VIEWPORT = {"width": 1600, "height": 1000}
 #: How long the page gets to define ``window.annzarroHeadless`` after it has been asked for.
@@ -35,6 +36,58 @@ class OpenResult:
     webgl: Dict[str, Any] = field(default_factory=dict)
     waiting: List[Dict[str, Any]] = field(default_factory=list)
     plots: List[Dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class RunResult:
+    """What ``annzarroHeadless.run`` answered: one record per plot it finished (the images went to ``progress``)."""
+
+    panels: List[Dict[str, Any]] = field(default_factory=list)
+
+
+#: The page's two calls into this process, as promises: ``window.__azCall`` is a DevTools binding, and the answer to
+#: each call is ``window.__azReply(id, keepGoing)``. Installed by :meth:`Driver.run`, never by the page's own code.
+_HOOKS = ("(() => { const waits = new Map(); let n = 0; "
+          "const call = (kind, args) => new Promise((resolve) => { const id = ++n; waits.set(id, resolve); "
+          "window.__azCall(JSON.stringify({id, kind, args})); }); "
+          "window.__azReply = (id, more) => { const w = waits.get(id); if (w) { waits.delete(id); w(more); } }; "
+          "return {resize: (w, h) => call('resize', [w, h]), progress: (r) => call('progress', [r])}; })()")
+
+
+class _PageCalls(threading.Thread):
+    """Serves the calls a running page makes to the driver (a window to resize, a finished plot to take) one at a time."""
+
+    def __init__(self, page: "cdp.Page", resize, progress):
+        super().__init__(name="page-calls", daemon=True)
+        self.page, self.resize, self.progress = page, resize, progress
+        self.halt = threading.Event()
+        self.error: Optional[BaseException] = None
+
+    def run(self) -> None:
+        while not self.halt.is_set():
+            params = self.page.client.take_event("Runtime.bindingCalled", 0.05, self.page.session)
+            if params is None or params.get("name") != "__azCall":
+                continue
+            more = True
+            try:
+                call = json.loads(params.get("payload") or "{}")
+                if self.error is None:
+                    if call.get("kind") == "resize":
+                        self.resize(*call["args"])
+                    elif call.get("kind") == "progress":
+                        more = self.progress(call["args"][0]) is not False
+                else:
+                    more = False
+            except BaseException as exc:             # reported by the caller once the page has stopped
+                self.error, more = exc, False
+            try:
+                self.page.evaluate(f"window.__azReply({int(call.get('id', 0))}, {json.dumps(more)})", timeout=30)
+            except cdp.CdpError:
+                return
+
+    def stop(self) -> None:
+        self.halt.set()
+        self.join(5)
 
 
 def _waiting_text(waiting: List[Dict[str, Any]], fallback: str = "") -> str:
@@ -211,6 +264,38 @@ class Driver:
     def clear_cache(self) -> Dict[str, Any]:
         """Empty the page's data cache; returns the bytes it held before and after."""
         return self._eval(_js("clearCache"), 60) or {}
+
+    def run(self, ids: List[str], formats: List[str], overrides: Dict[str, Any], progress=None) -> RunResult:
+        """Every plot of ``ids`` in turn, on the page (``annzarroHeadless.run``): size, stage, settle, export, unstage.
+
+        The window is resized as each plot needs it. ``progress(record)`` is called once for each plot, as soon as it is
+        finished and closed again, with the page's record (``panel``, ``ok``, ``state``, ``message``, ``reason``,
+        ``coverage``, ``images`` as the page makes them, ``drawn``, ``why``, ``seconds``); return False to stop the run.
+        An exception in it stops the run and is raised here.
+
+        Raises:
+            ExportTimeout: A plot was not final, or the page not quiet after closing one, within the timeout.
+        """
+        assert self.page is not None
+        self.page.call("Runtime.addBinding", {"name": "__azCall"})
+        calls = _PageCalls(self.page, self.set_window, progress or (lambda record: True))
+        calls.start()
+        options = {"ids": list(ids), "formats": list(formats), "timeoutMs": int(self.timeout * 1000), **overrides}
+        try:
+            answer = self._eval(f"window.annzarroHeadless.run(null, {json.dumps(options)}, {_HOOKS})",
+                                self.timeout * (len(ids) + 2) + 60) or {}
+        finally:
+            calls.stop()
+        if calls.error is not None:
+            raise calls.error
+        stopped = answer.get("timeout")
+        if stopped:
+            waiting = _waiting_text(stopped.get("waiting") or [])
+            if stopped.get("phase") == "unstage":
+                raise ExportTimeout(f"The page did not go quiet within {self.timeout:.0f} s after {stopped.get('panel')} was closed ("
+                                    + waiting + ").")
+            raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s (" + waiting + ").")
+        return RunResult(answer.get("panels") or [])
 
     def reopen(self, panel_id: str) -> None:
         answer = self._eval(_js("reopen", panel_id), 60) or {}

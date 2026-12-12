@@ -11,6 +11,8 @@
  *   stage(id), unstage(id)                 with open(.., {staged}): open one plot from the closed list; close it again and wait until
  *                                          the page is quiet. `clearCache()` empties the data cache before a refusal is accepted
  *   exportPanel(id, {formats, width, height, scale, transparent})   the panel's images, as its Export button makes them
+ *   run(doc, options, {resize, progress})  the whole per-plot loop in one call (app/headless-run.js): size, stage, settle, retry once after
+ *                                          clearing the cache, export, unstage; what `annzarro export` makes its images with
  *   plots(), plotState()                   the open plots' tile ids, and a signature of what is drawn (the older hooks)
  *
  * Nothing here answers for the user. A question the page asks (the growth guard: "Load all N cells?") is handed to the caller with the
@@ -34,6 +36,7 @@ import { loadsInFlight } from '../utils/load-scope.js';
 import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
 import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
+import { createRun } from './headless-run.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
 /** A frame that is never painted (a hidden page) must not hold a run: the longest a frame is waited for, in ms. */
@@ -373,5 +376,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return JSON.stringify({ loading: !!isLoadingDataset(), noData: !!noDataView(), pending, plots: all });
     }
 
-    return { open, settled, status, reopen, sizeOf, stage, unstage, clearCache, exportPanel, plots, plotState };
+    const run = createRun({ open, settled, sizeOf, stage, unstage, clearCache, exportPanel });
+
+    return { open, settled, status, reopen, sizeOf, stage, unstage, clearCache, exportPanel, run, plots, plotState };
 }

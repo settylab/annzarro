@@ -112,6 +112,44 @@ class FakeDriver:
         out.update(FakeDriver.export_extra)
         return out
 
+    def run(self, ids, formats, overrides, progress=None):
+        """What ``annzarroHeadless.run`` does on the real page (static/js/app/headless-run.js), step by step through the stand-in's own
+        calls, so that the order of the steps is the order this file asserts. The real loop is tested in tests/browser/test_headless_run.py."""
+        for panel_id in ids:
+            record = {"panel": panel_id, "ok": False, "state": "", "message": "", "reason": "", "coverage": None, "images": None,
+                      "drawn": None, "why": None, "seconds": 0.5}
+            size = self.size_of(panel_id, overrides)
+            if size.get("width"):
+                self.set_window(size["width"], size["height"])
+            staged = self.stage(panel_id, size)
+            if staged.get("status") != "success":
+                record["reason"] = staged.get("message") or "the panel could not be opened"
+            else:
+                try:
+                    state = self.settle([panel_id]).get(panel_id) or {}
+                    if state.get("state") == "refused":
+                        self.unstage(panel_id)
+                        self.clear_cache()
+                        self.stage(panel_id)
+                        state = self.settle([panel_id]).get(panel_id) or {}
+                    record.update(state=state.get("state") or "", message=state.get("message") or "", coverage=state.get("coverage"))
+                    if state.get("state") != "ready":
+                        record["reason"] = state.get("message") or state.get("state") or "not drawn"
+                    else:
+                        images = self.export(panel_id, formats, overrides)
+                        if images.get("refused"):
+                            self.clear_cache()
+                            images = self.export(panel_id, formats, overrides)
+                        if images.get("refused") or images.get("error"):
+                            record["reason"] = str(images.get("refused") or images.get("error"))
+                        else:
+                            record.update(ok=True, images={f: images[f] for f in formats}, drawn=images.get("drawn"), why=images.get("why"))
+                finally:
+                    self.unstage(panel_id)
+            if progress is not None and progress(record) is False:
+                break
+        return driver_module.RunResult()
+
     def page_errors(self):
         return []
 
