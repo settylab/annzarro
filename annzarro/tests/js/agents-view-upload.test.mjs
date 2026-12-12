@@ -80,3 +80,21 @@ test("the count travels in the body", async () => {
     await u.onState({ grants: [g()] });
     assert.equal(sent[0].dormant, 2);
 });
+
+test("an unchanged view is sent again before the server forgets it (30 minutes, C5)", async () => {
+    let t = 0;
+    const sent = [];
+    const u = createViewUploader({ send: async (b) => sent.push(b), readView: async () => ({ v: 1 }), readRecords: async () => [], readDormant: async () => 0, now: () => t });
+    const on = { grants: [g()] };
+    await u.onState(on);
+    t = 9 * 60 * 1000;
+    await u.onState(on);
+    assert.equal(sent.length, 1, "not yet: nothing changed");
+    t = 11 * 60 * 1000;
+    await u.onState(on);
+    assert.equal(sent.length, 2, "the view is renewed before the 30 minutes run out");
+    t = 22 * 60 * 1000;
+    await u.onState({ grants: [g({ paused: true })] });
+    await u.onState(on);
+    assert.equal(sent.length, 3, "and at once after sharing was off");
+});

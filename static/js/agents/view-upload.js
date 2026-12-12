@@ -41,15 +41,20 @@ export const panelIdsOf = (view) => (view && view.layout && Array.isArray(view.l
  * @param {(body: object) => Promise<void>} env.send
  * @param {() => Promise<object|null>} [env.readView] - the view in the address, decoded
  * @param {() => Promise<object[]|null>} [env.readRecords] - inspect() of every open tile
+ * @param {() => number} [env.now] - the clock (a test passes its own)
  * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
-export function createViewUploader({ send, readDormant, readView = defaultReadView, readRecords = defaultReadRecords }) {
+/** The server forgets an upload after 30 minutes (C5): an unchanged view is sent again after this long (chosen: well under that, 10 minutes). */
+const RESEND_MS = 10 * 60 * 1000;
+
+export function createViewUploader({ send, readDormant, readView = defaultReadView, readRecords = defaultReadRecords, now = Date.now }) {
     let last = null;
+    let lastAt = 0;
     let busy = false;
     return {
         /** Called with each state answer: sends when sharing is on and the view changed; forgets what it sent when sharing is off. */
         async onState(state) {
-            if (!viewSharing(state)) { last = null; return false; }
+            if (!viewSharing(state)) { last = null; lastAt = 0; return false; }
             if (busy) return false;
             busy = true;
             try {
@@ -57,9 +62,10 @@ export function createViewUploader({ send, readDormant, readView = defaultReadVi
                 if (!view) return false;
                 const body = viewBody(view, panelIdsOf(view), await readRecords(), await readDormant());
                 const sig = JSON.stringify(body);
-                if (sig === last) return false;
+                if (sig === last && now() - lastAt < RESEND_MS) return false;
                 await send(body);
                 last = sig;
+                lastAt = now();
                 return true;
             } catch {
                 return false;

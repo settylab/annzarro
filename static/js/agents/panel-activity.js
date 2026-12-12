@@ -14,10 +14,14 @@ export function createActivitySection(env) {
     let failed = false;
     let cursor = null;                 // `before` of the last answer: sent back as it came (ids are text to the page)
 
+    let known = [];                    // every tail record seen, newest first: the tail is the newest 20 and a record that falls out of it must not leave a gap
+    const KNOWN_MAX = 500;
     const records = () => {
         const tail = (env.getState() || {}).activity_tail || [];
-        const seen = new Set(tail.map((r) => r.id));
-        return [...tail, ...older.filter((r) => !seen.has(r.id))].filter((r) => !filter || r.grant === filter);
+        const inTail = new Set(tail.map((r) => r.id));
+        known = [...tail, ...known.filter((r) => !inTail.has(r.id))].slice(0, KNOWN_MAX);
+        const seen = new Set(known.map((r) => r.id));
+        return [...known, ...older.filter((r) => !seen.has(r.id))].filter((r) => !filter || r.grant === filter);
     };
 
     async function more() {

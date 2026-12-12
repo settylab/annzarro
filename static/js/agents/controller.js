@@ -34,7 +34,7 @@ export function createController(env) {
     let mode = 'init';
     let stopStage = null;
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
-    const uploader = createViewUploader({ send: (body) => api.putView(body), readDormant: countDormant });
+    const uploader = createViewUploader({ send: (body) => api.putView(body), readDormant: countDormant, now });
 
     let panelOpen = false;
     const poller = createPoller({
@@ -78,6 +78,7 @@ export function createController(env) {
     });
 
     function apply(state) {
+        if (mode === 'locked') return;
         latest = state;
         if (mode !== 'ready') {
             mode = 'ready';
@@ -110,7 +111,7 @@ export function createController(env) {
     async function lockNow() {
         poller.stop();
         lockNote = null;
-        try { await api.lockOwner(); } catch (error) { if (!error || error.status !== 403) lockNote = NOT_ANSWERED; }
+        try { await api.lockOwner(); } catch (error) { if (!error || error.status === undefined) lockNote = NOT_ANSWERED; }
         gotLocked();
     }
 

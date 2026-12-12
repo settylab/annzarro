@@ -47,7 +47,7 @@ function line(row, onAsk) {
     return h('li', { class: 'list-group-item d-flex flex-wrap align-items-center gap-2', data: { grant: row.id, status: row.status } },
         framedName(row.name),
         h('span', { class: 'small', text: row.status }),
-        h('span', { class: 'small text-muted', text: `allowed ${formatTimestamp(row.created)}${used}` }),
+        h('span', { class: 'small text-muted', text: `${row.status === 'pending' ? 'asked' : 'allowed'} ${formatTimestamp(row.created)}${used}` }),
         datasets ? h('span', { class: 'small', text: datasets }) : null,
         row.paused ? h('span', { class: 'small fw-semibold', text: 'paused' }) : null,
         isLive(row) ? h('button', { type: 'button', class: 'btn btn-sm btn-outline-danger ms-auto', text: 'Revoke', onclick: () => onAsk(row), data: { action: 'revoke-agent' } }) : null);
@@ -66,7 +66,11 @@ export function mountAgentsPanel(host, api, username, rows, ctx) {
     const who = username || 'the owner (no sign-in)';
     const say = (message, level = 'success') => { if (ctx.toast) ctx.toast(message, level); };
 
+    let revoking = false;
+
     async function revoke(row) {
+        if (revoking) return;                    // a double click posts once (the second would be a 409)
+        revoking = true;
         try {
             await api.agents.revoke(row.id);
             say(`Revoked ${oneLine(row.name, 60)} of ${who}.`);
@@ -75,6 +79,7 @@ export function mountAgentsPanel(host, api, username, rows, ctx) {
         }
         asking = null;
         await ctx.onChange();
+        revoking = false;
     }
 
     function draw() {

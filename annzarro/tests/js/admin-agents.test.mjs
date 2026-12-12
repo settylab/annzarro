@@ -96,3 +96,20 @@ test("the owner of a server without sign-in is listed apart", async () => {
   await users.mount(el, api([row("g9", null)]), { me: { username: "alice" } });
   assert.match(el.textContent, /The owner \(no sign-in\)/);
 });
+
+test("a pending row reads asked, not allowed; the confirming Revoke posts once however often it is pressed", async () => {
+  agentsOn();
+  const el = doc.createElement("main");
+  const calls = [];
+  const a = api([row("g1", "bob", { status: "pending" })], calls);
+  await users.mount(el, a, { me: { username: "alice" } });
+  const bob = rowsOf(el).find((r) => r.textContent.startsWith("bob"));
+  await find(bob, (n) => n.getAttribute && n.getAttribute("data-action") === "agents").dispatch("click");
+  assert.match(byId(el, "user-agents").textContent, /asked 20/);
+  assert.doesNotMatch(byId(el, "user-agents").textContent, /allowed 20/);
+  await find(byId(el, "user-agents"), (n) => n.getAttribute && n.getAttribute("data-action") === "revoke-agent").dispatch("click");
+  const confirm = find(byId(el, "agents-revoke-ask"), (n) => n.getAttribute && n.getAttribute("data-action") === "confirm-revoke-agent");
+  await Promise.all([confirm.dispatch("click"), confirm.dispatch("click")]);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls, [["revoke", "g1"]]);
+});

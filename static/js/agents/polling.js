@@ -60,6 +60,7 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
             const r = await read(etag);
             failures = 0;
             if (r.status === 'locked') { stopped = true; onLocked(); return; }
+            if (stopped) return;           // stopped while the request was out (Lock): its answer must not unlock the button again
             if (r.status === 'changed') { etag = r.etag; last = r.state; onState(r.state); }
         } catch {
             failures += 1;

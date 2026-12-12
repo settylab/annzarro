@@ -250,3 +250,14 @@ test("owner store (3b): the storage event of another tab clearing the key runs t
     handlers[0]({ key: name, newValue: null });
     assert.equal(cleared, 1);
 });
+
+test("poller (re-review L1): an answer that lands after stop() (Lock) does not reach onState", async () => {
+    let resolve;
+    const seen = [];
+    const p = createPoller({ read: () => new Promise((r) => { resolve = r; }), onState: (s) => seen.push(s), onLocked() {}, now: () => NOW, setTimer: () => 1, clearTimer() {} });
+    const pending = p.kick();
+    p.stop();
+    resolve({ status: "changed", state: { grants: [] }, etag: "e1" });
+    await pending;
+    assert.deepEqual(seen, []);
+});
