@@ -78,7 +78,7 @@ class _PageCalls(threading.Thread):
                         more = self.progress(call["args"][0]) is not False
                 else:
                     more = False
-            except BaseException as exc:             # reported by the caller once the page has stopped
+            except Exception as exc:                 # reported by the caller once the page has stopped
                 self.error, more = exc, False
             try:
                 self.page.evaluate(f"window.__azReply({int(call.get('id', 0))}, {json.dumps(more)})", timeout=30)
