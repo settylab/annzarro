@@ -55,7 +55,7 @@ def test_the_agent_set_is_empty_when_agents_are_off(tmp_path):
 
 
 #: The documented agent set of the steps built so far (M2-CONTRACT section 3); each step extends it and nothing else may appear.
-DOCUMENTED = {"/api/v1/agent/hello"}
+DOCUMENTED = {"/api/v1/agent/hello", "/agent/stage"}
 #: Only where login is off: the owner's proof (with login on the session is the proof).
 DOCUMENTED_LOGIN_OFF = {"/api/v1/agent/owner", "/api/v1/agent/local/hello", "/api/v1/agent/local/unlock"}
 

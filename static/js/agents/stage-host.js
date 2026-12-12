@@ -17,9 +17,9 @@
  */
 
 /** The frame is removed after this long without a call (the page's memory comes back). */
-export const IDLE_MS = 60000;
+const IDLE_MS = 60000;
 /** The longest the frame's app may take to be ready, ms. */
-export const READY_MS = 60000;
+const READY_MS = 60000;
 
 const STAGE = '/agent/stage';
 

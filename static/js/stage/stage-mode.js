@@ -15,14 +15,15 @@
  *       - a request that saves or deletes something on the server (sessions, panel sets, the write flag, refresh, cache reset,
  *         sign-out, admin, account, agent routes) is refused here and never leaves the frame.
  *     The ways to write were found by reading the code (no single module holds them), so the switch is at the platform, not at each
- *     module. `window.__azStage.blocked` lists what was refused.
+ *     module. The `__azStage` object of the window (defined, not assigned) lists what was refused.
  *
  * A classic script, not a module: it must be complete before the first module is fetched.
  */
 (function stageMode() {
     'use strict';
     var state = { refused: '', blocked: [] };
-    window.__azStage = state;
+    // defined, not assigned: nothing of the app can overwrite it, and it is a property of this one document only
+    Object.defineProperty(window, '__azStage', { value: state, enumerable: false });
 
     function refuse(why) {
         state.refused = why;
@@ -83,7 +84,7 @@
         Object.defineProperty(document, 'cookie', { configurable: false, get: function () { return cookie.get.call(document); }, set: none });
     } catch { refuse('cannot hold the cookie'); }
     Object.defineProperty(Navigator.prototype, 'sendBeacon', { configurable: false, writable: false, value: function () { return false; } });
-    window.open = function () { return null; };
+    Object.defineProperty(window, 'open', { configurable: true, writable: true, value: function () { return null; } });
 
     // a request that changes something on the server never leaves the frame (defence in depth: the user's own click is the only caller)
     var SAVES = /\/api\/v1\/(sessions\/(save|delete|import)|dataset\/panel-sets\/(save|delete|default)|dataset\/write-flag|cache\/reset|data\/refresh|auth|admin|account|agent)(\/|$)|\/(login|logout|reauth)(\/|$)/;
@@ -95,19 +96,19 @@
         return SAVES.test(path) ? method + ' ' + path : '';
     }
     var realFetch = window.fetch;
-    window.fetch = function (input, init) {
+    Object.defineProperty(window, 'fetch', { configurable: true, writable: true, value: function (input, init) {
         var denied = refusedUrl(input, init);
         if (denied) {
             state.blocked.push(denied);
             return Promise.resolve(new Response('{"error":"stage_mode"}', { status: 403, headers: { 'Content-Type': 'application/json' } }));
         }
         return realFetch.apply(window, arguments);
-    };
+    } });
     var realOpen = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function (method, url) {
         var denied = refusedUrl(url, { method: method });
-        if (denied) { state.blocked.push(denied); throw new DOMException('Refused in stage mode', 'SecurityError'); }
+        if (denied) { state.blocked.push(denied); throw Object.assign(new Error('Refused in stage mode'), { name: 'SecurityError' }); }
         return realOpen.apply(this, arguments);
     };
-    state.persistence = 'off';
+    Object.defineProperty(state, 'persistence', { value: 'off', enumerable: true });
 })();

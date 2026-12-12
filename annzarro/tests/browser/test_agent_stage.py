@@ -11,9 +11,7 @@ A drawing for an agent is made in a hidden copy of the app inside the user's pag
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
-import subprocess
-import sys
-import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -26,7 +24,7 @@ else:
 from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_headless_api import A, B, STORE, _doc  # noqa: E402
-from annzarro.tests.browser.test_memory_guard import DATA_DIR, REPO, _free_port  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 
 CONFIG = "agent:\n  connections: true\nui:\n  autosave:\n    interval_ms: 200\n"
 
@@ -34,23 +32,9 @@ CONFIG = "agent:\n  connections: true\nui:\n  autosave:\n    interval_ms: 200\n"
 @pytest.fixture(scope="module")
 def agents(tmp_path_factory):
     """(root url, state dir) of a server without sign-in, with agents on and an autosave every 200 ms."""
-    home = tmp_path_factory.mktemp("home")
-    (home / "config.yaml").write_text(CONFIG)
-    port = _free_port()
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
-    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--config", str(home / "config.yaml"), "--host", "127.0.0.1",
-                             "--port", str(port), "--data-dir", DATA_DIR, "--no-browser", "--auth-disabled"],
-                            env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    root = f"http://127.0.0.1:{port}"
-    for step in range(120):
-        try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
-        except OSError:
-            time.sleep(min(0.5, 0.1 * (step + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
+    root, proc = _serve(tmp_path_factory, CONFIG)
+    homes = sorted(tmp_path_factory.getbasetemp().glob("home*"), key=lambda p: p.stat().st_mtime)
+    home = next(h for h in reversed(homes) if (h / "config.yaml").read_text() == CONFIG)
     assert (home / "instance-id").exists(), "the state directory is the home directory"
     try:
         yield root, {"state_dir": str(home)}
@@ -69,7 +53,7 @@ INSTRUMENT = """
 (() => {
     const top = window.top;
     if (!top.__writes) top.__writes = [];
-    const note = (what) => { try { top.__writes.push(what); } catch (e) { /* cross-origin top: not ours */ } };
+    const note = (what) => { if (window !== top && !window.__azStage) return; try { top.__writes.push(what); } catch (e) { /* cross-origin top: not ours */ } };
     for (const name of ['setItem', 'removeItem', 'clear']) {
         const real = Storage.prototype[name];
         Storage.prototype[name] = function (...args) { note('storage.' + name + ' ' + args[0]); return real.apply(this, args); };
@@ -139,7 +123,8 @@ def test_the_stage_route_is_behind_the_page_guard_and_may_be_framed_by_this_orig
 
 def test_the_document_opened_on_its_own_refuses_to_run(page):
     page.context.set_extra_http_headers(page.owner)
-    page.goto(page.root + "/agent/stage?dataset_path=x")
+    page.goto(page.root + "/agent/stage?dataset_path=x", wait_until="commit")
+    page.wait_for_function("() => window.__azStage && window.__azStage.refused", timeout=30000)
     assert page.evaluate("() => window.__azStage.refused") == "not framed"
     assert page.evaluate("() => typeof window.annzarroHeadless") == "undefined"
     assert "cannot be used on its own" in page.inner_text("body")
