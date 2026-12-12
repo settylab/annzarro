@@ -57,7 +57,7 @@ function hooksOf({ sessionManager, notify, done, changed, copied, apply = null, 
         extras: (set, datasetPath, panels) => {
             const out = descriptionBlock(set && set.description);
             const view = set && set.view;
-            out.append(changesOnScreen(datasetPath, view, panels, keptWhere ? keptWhere() : undefined));
+            out.append(changesOnScreen(datasetPath, view, panels, keptWhere ? keptWhere() : undefined, sessionManager));
             return out;
         },
         pageReady: () => (sessionManager.isReady() ? null : sessionManager.whenReady()),

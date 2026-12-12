@@ -755,7 +755,7 @@ const App = (function() {
     }
 
     /** "What will change" on a card: the view on screen against what would open (nothing when no dataset is open). @private */
-    const _changesFor = (datasetPath, view, panels) => changesOnScreen(datasetPath, view, panels, _keptIntent().where);
+    const _changesFor = (datasetPath, view, panels) => changesOnScreen(datasetPath, view, panels, _keptIntent().where, SessionManager);
 
     /**
      * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
