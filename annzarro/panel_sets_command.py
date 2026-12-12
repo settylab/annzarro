@@ -31,6 +31,8 @@ def add_parser(subparsers, overrides) -> None:
                          help="Configuration environment (default production)")
     migrate.add_argument("--dry-run", action="store_true", help="Report what would be copied; write nothing")
     migrate.set_defaults(func=panel_sets_command)
+    from annzarro.agent import handoff
+    handoff.add_parsers(sub)
 
 
 def panel_sets_command(args: argparse.Namespace) -> int:
