@@ -32,6 +32,7 @@
  * Pure apart from the injected fetch and timers, so Node tests drive it
  * (gene-set-runner.test.mjs, gene-set-errors.test.mjs).
  */
+import { inStage } from '../../utils/subset-carry.js';
 
 /** Longest wait a Retry-After may ask for before the panel stops waiting. */
 export const MAX_RETRY_AFTER_MS = 30000;
@@ -64,13 +65,8 @@ export class ServiceError extends Error {
 }
 
 /**
- * The agents' stage frame (stage/stage-mode.js) calls nobody: it cannot read the user's stored answers, so it cannot honour a
- * "Never", whatever a consent says.
+ * The agents' stage frame calls nobody: it cannot read the user's stored answers, so it cannot honour a "Never", whatever a consent says.
  */
-export function inStage(win = typeof window === 'undefined' ? null : window) {
-    return !!(win && win.__azStage);
-}
-
 export function stageError(host) {
     return new ServiceError({ kind: 'declined', host,
         message: 'nothing is sent to outside services while AnnZarro draws for an agent' });

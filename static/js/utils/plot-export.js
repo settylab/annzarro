@@ -274,7 +274,7 @@ export async function snapshotImage(gd, { format = 'png', ratio = ratioOf(gd), t
 /** An image (data URL or SVG text) as a Blob. */
 export async function toBlob(image, format) {
     if (format === 'svg') return new Blob([image], { type: 'image/svg+xml' });
-    // decoded here, not fetched: a document whose policy is connect-src 'self' (the agents' stage) refuses fetch() of a data: URL
+    // decoded here, not requested: a document whose policy is connect-src 'self' (the agents' stage) refuses a request for a data: URL
     const head = /^data:([^;,]*)((?:;[^;,]*)*),/.exec(image);
     if (!head) return (await fetch(image)).blob();
     const body = image.slice(head[0].length);

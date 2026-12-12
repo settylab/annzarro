@@ -7,7 +7,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { fetchWithPolicy, hostAnswers, inStage } = await import('../../../static/js/panels/gene-set-utilities/fetch-policy.js');
+const { inStage } = await import('../../../static/js/utils/subset-carry.js');
+const { fetchWithPolicy, hostAnswers } = await import('../../../static/js/panels/gene-set-utilities/fetch-policy.js');
+const { refusedInStage } = await import('../../../static/js/panels/gene-set-utilities/policy-gate.js');
 const { toBlob } = await import('../../../static/js/utils/plot-export.js');
 
 test('outside the stage a request goes out; in the stage it never reaches fetch', async () => {
@@ -17,14 +19,14 @@ test('outside the stage a request goes out; in the stage it never reaches fetch'
     await fetchWithPolicy('https://string-db.org/api', {}, { fetchImpl, timeoutMs: 1000, setTimeout, clearTimeout, now: Date.now });
     assert.equal(asked.length, 1);
 
-    globalThis.window = { __azStage: {} };
+    globalThis.document = { querySelector: (s) => (s === 'meta[name="annzarro-stage"]' ? {} : null) };
     try {
         assert.equal(inStage(), true);
         await assert.rejects(fetchWithPolicy('https://string-db.org/api', {}, { fetchImpl, timeoutMs: 1000, setTimeout, clearTimeout, now: Date.now }), (err) => err.kind === 'declined' && /agent/.test(err.message));
         assert.equal(await hostAnswers('https://string-db.org/api', { fetchImpl }), false);
         assert.equal(asked.length, 1, 'no second request');
     } finally {
-        delete globalThis.window;
+        delete globalThis.document;
     }
 });
 
@@ -40,4 +42,13 @@ test('a data: URL becomes a Blob without fetch', async () => {
     } finally {
         globalThis.fetch = real;
     }
+});
+
+test('in the stage each section is told why instead of being sent', () => {
+    const told = [];
+    const toFetch = [{ adapter: 'a', key: 'k' }];
+    assert.equal(refusedInStage(toFetch, (...args) => told.push(args), false), false);
+    assert.equal(told.length, 0);
+    assert.equal(refusedInStage(toFetch, (...args) => told.push(args), true), true);
+    assert.match(told[0][2].message, /agent/);
 });

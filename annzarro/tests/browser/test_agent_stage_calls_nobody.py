@@ -15,6 +15,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import HOST, _owner, agents  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_gene_set_panel import Services  # noqa: E402
@@ -74,9 +75,12 @@ def test_a_gene_set_with_a_consent_in_the_frame_sends_nothing(stage):
     assert opened["status"] == "success", opened
     page.wait_for_function("() => { const p = window.__frame.window().PanelManager.getPanel('gene-set-G'); return !!p; }", timeout=60000)
     page.wait_for_function("() => /while AnnZarro draws for an agent/.test(window.__frame.window().document.body.innerText)", timeout=60000)
-    page.wait_for_timeout(1000)
-    assert services.calls == [] and services.unmocked == [] and services.probes == []
-    assert page.evaluate("() => window.__violations") == []
+    def silent():
+        assert services.calls == [] and services.unmocked == [] and services.probes == []
+        assert page.evaluate("() => window.__violations") == []
+        return True
+
+    waits.expect_stays(silent, "no request is an absence: there is no event to wait for", page=page, seconds=1.0)
 
 
 def test_one_plot_asked_for_opens_that_plot_and_its_sources_only(stage):
@@ -85,10 +89,13 @@ def test_one_plot_asked_for_opens_that_plot_and_its_sources_only(stage):
     doc["view"]["layout"]["panelConfigs"][A]["tableFilter"] = "gene-table-A"
     opened = page.evaluate(OPEN, [doc, STORE, [A]])
     assert opened["status"] == "success", opened
-    page.wait_for_timeout(1000)
-    ids = page.evaluate(PANELS)
-    assert "gene-table-A" in ids and "gene-set-G" not in ids, ids
-    assert services.calls == [] and page.evaluate("() => window.__violations") == []
+    def source_only():
+        ids = page.evaluate(PANELS)
+        assert "gene-table-A" in ids and "gene-set-G" not in ids, ids
+        assert services.calls == [] and page.evaluate("() => window.__violations") == []
+        return True
+
+    waits.expect_stays(source_only, "a panel that is never opened and a request never made are absences", page=page, seconds=1.0)
 
 
 def test_the_frame_s_own_policy_refuses_what_no_script_wrapper_sees(stage):
