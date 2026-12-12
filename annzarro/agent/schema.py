@@ -69,17 +69,34 @@ def user_owned_keys() -> frozenset:
 
 
 def drop_user_keys(document: Any) -> Any:
-    """A copy of ``document`` without the user's own keys, at every depth and in every shape of set (a view's, a legacy
-    ``panelConfigs``, a closed panel's)."""
+    """A copy of ``document`` without the user's own keys in any panel's settings: ``view.layout.panelConfigs`` and the pre-0.4
+    ``panelConfigs`` (an entry and its ``config``), the two places the page reads settings from, whatever the panel's type. A map
+    inside a setting (colours by category, say) keeps a key that happens to have such a name."""
     owned = user_owned_keys()
 
-    def walk(value):
-        if isinstance(value, dict):
-            return {k: walk(v) for k, v in value.items() if k not in owned}
-        if isinstance(value, list):
-            return [walk(v) for v in value]
-        return value
-    return walk(document)
+    def settings(config):
+        if not isinstance(config, dict):
+            return config
+        cleaned = {k: v for k, v in config.items() if k not in owned}
+        if isinstance(cleaned.get("config"), dict):
+            cleaned["config"] = {k: v for k, v in cleaned["config"].items() if k not in owned}
+        return cleaned
+
+    def panels(configs):
+        if isinstance(configs, dict):
+            return {k: settings(v) for k, v in configs.items()}
+        return [settings(v) for v in configs] if isinstance(configs, list) else configs
+
+    if not isinstance(document, dict):
+        return document
+    out = dict(document)
+    if "panelConfigs" in out:
+        out["panelConfigs"] = panels(out["panelConfigs"])
+    view = out.get("view")
+    layout = view.get("layout") if isinstance(view, dict) else None
+    if isinstance(layout, dict) and "panelConfigs" in layout:
+        out["view"] = {**view, "layout": {**layout, "panelConfigs": panels(layout["panelConfigs"])}}
+    return out
 
 
 # ---------------------------------------------------------------- Markdown: a compact text for a model's context

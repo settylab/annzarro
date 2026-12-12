@@ -8,6 +8,7 @@ import pytest
 
 from annzarro.agent import schema
 from annzarro.server import access
+from annzarro.server.policy import csp
 from annzarro.server.agent import activity, grants, limits, renders, store
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.test_agent_mcp import call, new_session, rpc
@@ -48,7 +49,9 @@ class World:
 
     def tool(self, token, name, **args):
         limits.reset()                    # the tool limit is not what these tests are about
-        payload, _ = call(self.client, token, name, args)
+        got = call(self.client, token, name, args)
+        assert isinstance(got, tuple), (got.status_code, got.get_data())
+        payload, _ = got
         return payload
 
     def render(self, token, doc=None, **args):
@@ -73,6 +76,9 @@ class World:
 
     def shown(self, rid):
         return next(r for r in self.page.get("state").get_json()["renders"] if r["id"] == rid)
+
+    def drawn_ids(self):
+        return [r["id"] for r in self.page.get("state").get_json()["drawn"]]
 
     def record(self, rid):
         return renders.read(self.app.config)["requests"][rid]
@@ -252,11 +258,65 @@ def test_a_dataset_the_user_can_no_longer_read_gives_nothing(tmp_path, monkeypat
     token, _ = w.agent()
     rid = w.render(token)["id"]
     w.draw(rid)
+    assert rid in w.drawn_ids() and w.page.get(f"renders/{rid}").status_code == 200
     with w.app.app_context():
         access.remove_grant(w.app.config, "bob", store_path)
+    assert rid not in w.drawn_ids(), "not listed under Drawn for you"
+    assert w.page.get(f"renders/{rid}").status_code == 403
     assert w.read(token, rid) == "not_in_scope"
-    assert w.tool(token, "get_render", id=rid)["error"] == "not_in_scope"
+    refused = w.tool(token, "get_render", id=rid)
+    assert refused["error"] == "not_in_scope" and "no longer" not in str(refused), "not told that access was taken away"
     assert w.page.get(f"renders/{rid}/panels/cell-plot-a/png").status_code == 403
+
+
+def test_the_third_cancel_ends_what_the_agent_still_has_queued_at_once(w):
+    token, gid = w.agent()
+    for _ in range(2):
+        assert w.page.post(f"renders/{w.render(token)['id']}/cancel").status_code == 200
+    third = w.render(token)["id"]
+    assert w.claim(third)[0] == 200                       # one running and one waiting is what an agent may have
+    waiting = w.render(token)["id"]
+    assert w.page.post(f"renders/{third}/cancel").status_code == 200
+    # read from the store: no poll, claim or tool call has come since the Cancel
+    assert (w.record(waiting)["status"], w.record(waiting)["why"]) == ("declined", "The agent was paused.")
+
+
+def test_one_agents_reads_do_not_spend_another_s(w):
+    ta, _ = w.agent(name="A")
+    tb, _ = w.agent(name="B")
+    ra = w.render(ta)["id"]
+    w.draw(ra)
+    rb = w.render(tb)["id"]
+    w.draw(rb)
+    limits.reset()
+    assert [w.read(ta, ra) for _ in range(41)][-1] == "rate_limited"
+    assert w.read(tb, rb) == "served"
+
+
+@pytest.mark.parametrize("auth", [False, True], ids=["owner", "login"])
+def test_the_stage_document_is_sent_with_the_policy_that_calls_nobody(tmp_path, monkeypatch, auth):
+    w = World(tmp_path, monkeypatch, auth=auth)
+    reply = w.page.client.get("/agent/stage?dataset_path=a.zarr", headers=w.page.headers)
+    assert reply.status_code == 200
+    sent = reply.headers["Content-Security-Policy"]
+    assert sent == f"{csp.STAGE_POLICY}; frame-ancestors 'self'"
+    assert "connect-src 'self';" in sent and "http" not in sent
+
+
+# ---- the user's own keys -------------------------------------------------------------------------------------------------------
+
+def test_cleaning_takes_the_user_s_keys_from_every_panel_and_nothing_from_inside_a_setting():
+    agreed = {"selection": "x", "hosts": ["string-db.org"]}
+    panel = {"consent": agreed, "autoUpdate": True, "colors": {"consent": "#f00", "autoUpdate": "#0f0"}, "title": "t"}
+    kept = {"colors": panel["colors"], "title": "t"}
+    document = {"view": {"v": 1, "layout": {"panelConfigs": {"gene-set-1": dict(panel), "cell-grouping-1": dict(panel)}}},
+                "panelConfigs": {"a": {"type": "gene-set", "consent": agreed, "config": dict(panel)}}}
+    cleaned = schema.drop_user_keys(document)
+    assert cleaned["view"]["layout"]["panelConfigs"] == {"gene-set-1": kept, "cell-grouping-1": kept}
+    assert cleaned["panelConfigs"] == {"a": {"type": "gene-set", "config": kept}}
+    assert cleaned["view"]["v"] == 1 and "consent" in document["view"]["layout"]["panelConfigs"]["gene-set-1"], "the input is not changed"
+    listed = schema.drop_user_keys({"panelConfigs": [dict(panel)], "view": {"layout": {"panelConfigs": [dict(panel)]}}})
+    assert listed == {"panelConfigs": [kept], "view": {"layout": {"panelConfigs": [kept]}}}
 
 
 # ---- what an agent may write, and how much it may fetch ------------------------------------------------------------------------

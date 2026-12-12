@@ -116,6 +116,28 @@ def test_a_reference_names_an_element_of_the_file(body):
     assert not accepted(svg(body))
 
 
+HIDDEN = ("font-family:'a{0};cursor:url(https://evil.example/c.png),auto;"
+          "fill:url(https://evil.example/p.svg#g) blue;font-family:'")
+
+
+@pytest.mark.parametrize("character", ["&#10;", "&#13;", "\n", "\r", "&#9;", "\t", "&#127;"],
+                         ids=["lf", "cr", "literal-lf", "literal-cr", "tab", "literal-tab", "del"])
+def test_no_attribute_value_holds_a_control_character(character):
+    """CSS ends a string at a newline: what a quote seems to hold is then read as declarations, and the browser asks for both URLs."""
+    assert not accepted(svg(f'<rect style="{HIDDEN.format(character)}"/>'))
+    for name in ("font-family", "data-unformatted", "class"):
+        assert not accepted(svg(f'<g {name}="a{character}b"/>')), name
+
+
+def test_newlines_between_attributes_and_in_text_are_not_values():
+    assert accepted(svg('<rect\n  x="1"\r\n\ty="2"/><text>a\nb</text>'))
+
+
+def test_an_escaped_quote_does_not_open_a_string():
+    """``\\'`` outside a string is a character to CSS and would open a string here: what follows would be hidden from the check."""
+    assert not accepted(svg("""<rect style="font-family:a\\';fill:url(https://evil.example/p.svg#g) blue;font-family:\\'"/>"""))
+
+
 def test_the_font_rule_is_the_one_fonts_js_writes():
     """fonts.js builds the rule from a template string: the server's pattern is held to it, so a change there fails here."""
     source = FONTS_JS.read_text(encoding="utf-8")

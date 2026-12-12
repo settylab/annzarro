@@ -44,6 +44,11 @@ _LOCAL = re.compile(r"#[^\s()'\"\\]+")
 _LOCAL_URL = re.compile(r"""url\(\s*(["']?)#([A-Za-z0-9_-]+)\1\s*\)""", re.I)
 _QUOTED = re.compile(r""""[^"]*"|'[^']*'""")
 _FUNCTION = re.compile(r"([A-Za-z-]*)\(")
+#: no attribute value holds a control character: CSS ends a quoted string at a newline, so what looks quoted here would be read there
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_START_TAG = re.compile(rb"""<[^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>""")
+_QUOTED_RAW = re.compile(rb""""([^"]*)"|'([^']*)'""")
+_RAW_CONTROL = re.compile(rb"[\x00-\x1f\x7f]")
 FUNCTIONS = frozenset(("rgb", "rgba", "hsl", "hsla", "translate", "rotate", "scale", "matrix", "skewx", "skewy"))
 
 
@@ -94,6 +99,8 @@ def _style(text: str, refs: Set[str]) -> None:
 
 def _attributes(element: str, attributes: Dict[str, str], refs: Set[str]) -> None:
     for name, value in attributes.items():
+        if _CONTROL.search(value):
+            raise _Refused
         if name == "xmlns" or name.startswith("xmlns:"):
             if NAMESPACES.get(name) != value:
                 raise _Refused
@@ -132,7 +139,14 @@ def root_attributes(data: bytes) -> Optional[Dict[str, str]]:
         if encoding and encoding.lower() != "utf-8":
             raise _Refused
 
+    def written():
+        """The start tag as it is in the file: the parser turns a literal tab or newline of a value into a space before it is seen."""
+        tag = _START_TAG.match(data, parser.CurrentByteIndex)
+        if tag is None or any(_RAW_CONTROL.search(a or b) for a, b in _QUOTED_RAW.findall(tag.group())):
+            raise _Refused
+
     def start(element, attributes):
+        written()
         parent = stack[-1] if stack else None
         if parent in ("style", RECIPE_ELEMENT):
             raise _Refused                # they hold text only

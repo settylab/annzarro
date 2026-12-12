@@ -112,8 +112,9 @@ def _need_may_draw(config, grant, req):
     """Nothing of a drawing is given to an agent that may not draw its dataset now (3h item 5)."""
     verdict = renders.may_draw(config, grant, req["dataset"])
     if verdict.answer == "no":
-        code = "not_in_scope" if verdict.code == "unreadable" else verdict.code
-        raise ToolRefusal(code, verdict.why, 403)
+        if verdict.code == "unreadable":      # the agent learns what it learns of any dataset outside its grant, not that access was taken
+            raise ToolRefusal("not_in_scope", SENTENCES["not_in_scope"], 403)
+        raise ToolRefusal(verdict.code, verdict.why, 403)
 
 
 def get_render(config, user, grant, rid) -> dict:
