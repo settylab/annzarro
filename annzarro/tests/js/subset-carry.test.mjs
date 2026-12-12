@@ -330,3 +330,80 @@ test("a view's filter and balance become the intent; the size stays, and a view 
   assert.equal(intentAfterView(older, { n: null, seed: 0 }), null);
   assert.equal(intentAfterView(older, null), null);
 });
+
+// ------------------------------------------------------------------ the dormant parts of a filter (s32)
+
+const { dormantOf, mergeDormant } = await load("utils/subset-carry.js");
+
+const L2_ALL = { col: "L2_cell_type", op: "in", values: ["B", "NK", "Plasma", "T_CD4", "T_CD8", "T_gd", "Treg"] };
+const THERE = (levels, columns = ["L2_cell_type"]) => ({ has: (c) => columns.includes(c), levels: (c) => (levels[c] ? new Set(levels[c]) : null) });
+const MISSING = ["T_CD4", "T_gd", "Treg"];
+
+test("dormantOf: the values a column lacks, a whole condition on a column the dataset lacks, nothing else", () => {
+  const dataset = THERE({ L2_cell_type: ["B", "NK", "Plasma", "T_CD8"] });
+  assert.deepEqual(dormantOf([L2_ALL], dataset), [{ col: "L2_cell_type", op: "in", values: MISSING }]);
+  const donor = { col: "donor", op: "in", values: ["d1"] };
+  assert.deepEqual(dormantOf([L2_ALL, donor], dataset), [{ col: "L2_cell_type", op: "in", values: MISSING }, donor], "no column donor here: dormant whole");
+  const group = { any: [{ col: "donor", op: "==", value: 1 }, { col: "L2_cell_type", op: "in", values: ["B"] }] };
+  assert.deepEqual(dormantOf([group], dataset), [group], "a group naming a missing column is dormant whole");
+  const age = { col: "L2_cell_type", op: ">", value: 3 };
+  assert.deepEqual(dormantOf([age], dataset), [], "a column that is there with a non-text condition is not dormant");
+  assert.deepEqual(dormantOf([L2_ALL], THERE({})), [], "levels not known (too many to list): the values are taken as present");
+  assert.deepEqual(dormantOf(undefined, dataset), []);
+  assert.deepEqual(dormantOf([{ col: "L2_cell_type", op: "in", values: ["B", "NK"] }], dataset), [], "a dataset that has them all has nothing dormant");
+});
+
+test("mergeDormant: values join the condition on the same column and operator, anything else is added whole", () => {
+  const dormant = [{ col: "L2_cell_type", op: "in", values: MISSING }];
+  assert.deepEqual(mergeDormant([{ col: "L2_cell_type", op: "in", values: ["NK"] }], dormant), [{ col: "L2_cell_type", op: "in", values: ["NK", ...MISSING] }]);
+  assert.deepEqual(mergeDormant([{ col: "L2_cell_type", op: "not_in", values: ["NK"] }], dormant).length, 2, "another operator is another condition");
+  assert.deepEqual(mergeDormant(undefined, dormant), dormant);
+  const input = [{ col: "L2_cell_type", op: "in", values: ["NK"] }];
+  mergeDormant(input, dormant);
+  assert.deepEqual(input[0].values, ["NK"], "the filter given is not changed");
+});
+
+const onB = { where: [{ col: "L2_cell_type", op: "in", values: ["B", "NK", "Plasma", "T_CD8"] }] };   // what dataset B applied of the whole filter
+const WHOLE = { size: "all", where: [{ col: "L2_cell_type", op: "in", values: ["B", "NK", "Plasma", "T_CD4", "T_CD8", "T_gd", "Treg"] }] };
+const DORMANT_L2 = [{ col: "L2_cell_type", op: "in", values: MISSING }];
+const choose = (where, carry, extra = {}) => intentAfterChoice({ intent: WHOLE, spec: where === null ? null : { n: null, seed: 0, where }, nTotal: 5000, defaults: DEFAULTS, effective: onB, carry, ...extra });
+
+test("Apply on a dataset that lacks values: unticking a present value keeps the dormant ones", () => {
+  const out = choose([{ col: "L2_cell_type", op: "in", values: ["NK", "Plasma", "T_CD8"] }], { dormant: DORMANT_L2, before: DORMANT_L2 });
+  assert.deepEqual(out.where, [{ col: "L2_cell_type", op: "in", values: ["NK", "Plasma", "T_CD4", "T_CD8", "T_gd", "Treg"] }], "B is out, the three missing ones stay");
+});
+
+test("Apply: removing a dormant value in the dialog drops it, and only it", () => {
+  const left = [{ col: "L2_cell_type", op: "in", values: ["T_gd", "Treg"] }];
+  const out = choose(onB.where, { dormant: left, before: DORMANT_L2 });
+  assert.deepEqual(out.where, [{ col: "L2_cell_type", op: "in", values: ["B", "NK", "Plasma", "T_CD8", "T_gd", "Treg"] }], "the filter applied did not change, the dormant parts did");
+  const none = choose(onB.where, { dormant: [], before: DORMANT_L2 });
+  assert.deepEqual(none.where, onB.where, "all forgotten: the intent is what applies here");
+});
+
+test("Apply: a new condition keeps a dormant condition on a column the dataset lacks", () => {
+  const donor = { col: "donor", op: "in", values: ["d1", "d2"] };
+  const intent = { size: "all", where: [...WHOLE.where, donor] };
+  const effective = onB;
+  const out = intentAfterChoice({ intent, spec: { n: null, seed: 0, where: [...onB.where, { col: "score", op: ">", value: 3 }] }, nTotal: 5000, defaults: DEFAULTS, effective,
+    carry: { dormant: [...DORMANT_L2, donor], before: [...DORMANT_L2, donor] } });
+  assert.deepEqual(out.where.map((c) => c.col).sort(), ["L2_cell_type", "donor", "score"]);
+  assert.deepEqual(out.where.find((c) => c.col === "donor"), donor);
+  assert.deepEqual(out.where.find((c) => c.col === "L2_cell_type").values, ["B", "NK", "Plasma", "T_CD4", "T_CD8", "T_gd", "Treg"]);
+});
+
+test("Apply: Every cell is an explicit no filter and clears the dormant parts too", () => {
+  const out = choose(null, { dormant: DORMANT_L2, before: DORMANT_L2 });
+  assert.equal(out.where, undefined);
+  assert.equal(out.size, "all");
+  const noConditions = intentAfterChoice({ intent: WHOLE, spec: { n: 800, seed: 0 }, nTotal: 5000, defaults: DEFAULTS, effective: onB, carry: { dormant: [], before: DORMANT_L2 } });
+  assert.equal(noConditions.where, undefined, "every condition removed and the dormant parts forgotten: no filter");
+});
+
+test("Apply: a size-only change keeps the whole intent, and no carry replaces as before", () => {
+  const sizeOnly = choose(onB.where, { dormant: DORMANT_L2, before: DORMANT_L2 }, { spec: { n: 800, seed: 0, where: onB.where } });
+  assert.deepEqual(sizeOnly.where, WHOLE.where, "nothing of the filter changed: the intent's filter is as it was");
+  assert.equal(sizeOnly.size, 800);
+  const replaced = choose([{ col: "L2_cell_type", op: "in", values: ["B"] }], null);
+  assert.deepEqual(replaced.where, [{ col: "L2_cell_type", op: "in", values: ["B"] }], "without the dialog's carry, the applied filter is the intent");
+});

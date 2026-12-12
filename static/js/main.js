@@ -1764,21 +1764,21 @@ const App = (function() {
      * @param {Object|null} spec - subset spec, or null for every cell
      * @private
      */
-    async function _changeSubset(spec, { step = false } = {}) {
+    async function _changeSubset(spec, { step = false, carry = null } = {}) {
         const datasetPath = DataManager.getCurrentDataset();
         if (!datasetPath) return;
         if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
         // every Cell Plot redraws: the restore marker stands until they are drawn
         SessionManager.beginRestore('subset');
         try {
-            return await _changeSubsetNow(spec, { step, datasetPath });
+            return await _changeSubsetNow(spec, { step, datasetPath, carry });
         } finally {
             SessionManager.endRestore();
         }
     }
 
     /** _changeSubset, past the restore marker. @private */
-    async function _changeSubsetNow(spec, { step, datasetPath }) {
+    async function _changeSubsetNow(spec, { step, datasetPath, carry = null }) {
         // Say at once that other cells are coming: every tile is marked while
         // the cells are read (that takes long on a very large dataset)
         const request = ++_subsetRequestSeq;
@@ -1806,7 +1806,7 @@ const App = (function() {
             // a size chosen by hand is the one the next datasets open on (a part step is not)
             if (!step) {
                 const reply = DataManager.getSubsetReply();
-                if (reply) _keepSubsetSize(spec, reply.n_total, effective);
+                if (reply) _keepSubsetSize(spec, reply.n_total, effective, carry);
                 SubsetControl.update();
             }
             // No toast: the header and every plot's status strip say what is shown
@@ -3053,8 +3053,8 @@ const App = (function() {
      * differ from `effective`, the subset in effect before the Apply, so a size change on a dataset that applied a pruned filter keeps the
      * whole filter the user chose. @private
      */
-    function _keepSubsetSize(spec, nTotal, effective = null) {
-        const intent = intentAfterChoice({ intent: _keptIntent(), spec, nTotal, defaults: DataManager.getSubsetDefaults(), effective });
+    function _keepSubsetSize(spec, nTotal, effective = null, carry = null) {
+        const intent = intentAfterChoice({ intent: _keptIntent(), spec, nTotal, defaults: DataManager.getSubsetDefaults(), effective, carry });
         try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
     }
 

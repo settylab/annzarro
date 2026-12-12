@@ -1,0 +1,135 @@
+"""``annzarro agent check | connect | unlock`` and ``annzarro mcp --connect``: the command line of the bridge.
+
+    annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 H]
+    annzarro agent connect URL --instance ID --code CODE [--name N] [--proxy P] [--ca FILE | --cert-sha256 H]
+    annzarro agent connect --local [--name N]
+    annzarro agent unlock
+    annzarro mcp --connect URL
+
+There is no option that turns certificate checking off, and there never will be.
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import sys
+
+from annzarro.agent.bridge import connect, local, mcp_stdio, reach, tokens, transport
+
+EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for http://), else ALL_PROXY; NO_PROXY is "
+              "honoured. A SOCKS proxy (socks5h://host:port) needs the extra annzarro[socks].")
+
+
+def _default_name() -> str:
+    try:
+        return f"agent of {getpass.getuser()}"[:60]
+    except Exception:  # no user database entry (a container): a plain name
+        return "agent"
+
+
+def _state_dir(args) -> str:
+    if getattr(args, "state_dir", None):
+        return os.path.expanduser(args.state_dir)
+    from annzarro.utils.config_manager import ConfigManager
+    manager = ConfigManager()
+    manager.load_config(env="production", config_path=getattr(args, "config", None), cli_args=args)
+    return str(manager.config["server"]["state_dir"])
+
+
+def _tls_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--proxy", help="Proxy to reach the server through, e.g. socks5h://127.0.0.1:1080. " + EXTRA_HELP)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--ca", metavar="FILE", help="Certificate authority file that signed the server's certificate")
+    group.add_argument("--cert-sha256", metavar="HEX", help="SHA-256 fingerprint of the server's certificate (a pin; "
+                       "the certificate must also verify)")
+
+
+def _where_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--state-dir", help="The state directory of the AnnZarro you started (server.state_dir)")
+    parser.add_argument("--config", default=argparse.SUPPRESS, help="Configuration file of the AnnZarro you started")
+
+
+def add_parsers(subparsers) -> None:
+    agent = subparsers.add_parser("agent", help="Connect an AI agent to a running AnnZarro", description=__doc__,
+                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = agent.add_subparsers(dest="agent_command", required=True)
+
+    chk = sub.add_parser("check", help="Say which hop to an AnnZarro fails (sends no code and no secret)")
+    chk.add_argument("url")
+    chk.add_argument("--instance", required=True, help="The instance id (at least its first 8 characters) from the Connect text")
+    _tls_args(chk)
+    chk.set_defaults(func=cmd_check)
+
+    con = sub.add_parser("connect", help="Pair with an AnnZarro and save the token (mode 0600)")
+    con.add_argument("url", nargs="?")
+    con.add_argument("--instance", help="The instance id (at least its first 8 characters) from the Connect text")
+    con.add_argument("--code", help="The one-time pairing code (XXXX-XXXX)")
+    con.add_argument("--local", action="store_true",
+                     help="Connect to an AnnZarro you started on this computer, without a code (the owner still presses Allow)")
+    con.add_argument("--name", help="The name the user will see when asked to allow you")
+    _tls_args(con)
+    _where_args(con)
+    con.set_defaults(func=cmd_connect)
+
+    unl = sub.add_parser("unlock", help="Print a one-time key that unlocks the Agents panel in a page of the AnnZarro you started")
+    unl.add_argument("--instance", help="Which running AnnZarro, if you started more than one")
+    _where_args(unl)
+    unl.set_defaults(func=cmd_unlock)
+
+    mcp = subparsers.add_parser("mcp", help="Run a stdio MCP server that forwards to an AnnZarro")
+    mcp.add_argument("--connect", required=True, metavar="URL", help="The address saved by `annzarro agent connect`")
+    mcp.add_argument("--instance", help="Which saved connection, if more than one has this address")
+    mcp.add_argument("--proxy", help="Proxy to reach the server through. " + EXTRA_HELP)
+    mcp.set_defaults(func=cmd_mcp)
+
+
+def _fail(msg: str, rc: int = 1) -> int:
+    print(msg, file=sys.stderr)
+    return rc
+
+
+def cmd_check(args) -> int:
+    try:
+        res = reach.check_reach(args.url, args.instance, proxy=args.proxy, ca_file=args.ca, pin=args.cert_sha256)
+    except ValueError as e:
+        return _fail(str(e), 2)
+    if res.ok:
+        print(res.message)
+        return 0
+    return _fail(f"[{res.step}] {res.message}")
+
+
+def cmd_connect(args) -> int:
+    name = args.name or _default_name()
+    try:
+        if args.local:
+            if args.url or args.code:
+                return _fail("--local takes no address and no code.", 2)
+            out = connect.connect_local(_state_dir(args), name, instance=args.instance)
+        else:
+            if not (args.url and args.instance and args.code):
+                return _fail("connect needs URL, --instance and --code (or --local).", 2)
+            out = connect.connect_with_code(args.url, args.instance, args.code, name, proxy=args.proxy,
+                                            ca_file=args.ca, pin=args.cert_sha256)
+    except (ValueError, connect.ConnectError, local.LocalError, tokens.TokenFileError, transport.StepError) as e:
+        return _fail(getattr(e, "message", None) or str(e))
+    print(f"Connected as '{name}' to instance {out['instance'][:8]}. The connection is {out['status']}: the user must "
+          f"press Allow in AnnZarro. Token saved in {out['path']}.")
+    return 0
+
+
+def cmd_unlock(args) -> int:
+    try:
+        data = connect.unlock(_state_dir(args), instance=args.instance)
+    except (local.LocalError, ValueError) as e:
+        return _fail(str(e))
+    print(f"Unlock key (one use, valid for a few minutes): {data['key']}\nPaste it into the lock icon of the AnnZarro page.")
+    return 0
+
+
+def cmd_mcp(args) -> int:
+    try:
+        return mcp_stdio.run(args.connect, instance=args.instance, proxy=args.proxy)
+    except tokens.TokenFileError as e:
+        return _fail(str(e))
