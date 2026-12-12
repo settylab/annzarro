@@ -26,7 +26,7 @@ export function h(tag, props = {}, ...children) {
  * (40 by default). The one helper every such place uses, so AnnZarro's own words never run on from it (M2-CONTRACT 3h item 6, C4).
  * `framed` is the element; `quoted` is the same text for a place that holds only a string (a label read aloud, a tooltip).
  */
-export const AGENT_LINE_MAX = 40;
+const AGENT_LINE_MAX = 40;
 export const quoted = (text, max = AGENT_LINE_MAX) => `\u201c${oneLine(text, max)}\u201d`;
 export function framed(text, max = AGENT_LINE_MAX) {
     const clean = oneLine(text, max);

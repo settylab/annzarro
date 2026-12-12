@@ -141,6 +141,7 @@ function serverSchemeOf(facts) {
 const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serverPort && String(facts.browserPort) !== String(facts.serverPort)));
 
 /** Mirrors `annzarro/agent/bridge/mcp_stdio.py PROVE_ON_LOOPBACK` (Q8): false while a code cannot be sent to plain loopback. */
+// export-unused-ok: the Node tests hold the rule's current value
 export const PROVE_ON_LOOPBACK = false;
 
 /** The text of a plain-loopback case while no code goes there: what works instead, as amendment 4 words it (M14). */

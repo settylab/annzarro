@@ -38,6 +38,7 @@ export function viewBody(view, ids, records, dormant, page, dataset) {
 const PAGE_SHAPE = /^[0-9a-f]{16}$/;
 
 /** This page load's id: 16 hex, made once (the server keeps the newest upload of each page, M2-CONTRACT 3h L16). */
+// export-unused-ok: unit-tested on its own
 export function newPageId(random = globalThis.crypto) {
     const bytes = new Uint8Array(8);
     random.getRandomValues(bytes);

@@ -942,14 +942,6 @@ def test_the_drawing_lane_hooks_are_called_with_what_they_need(on_server, browse
 
 # ---------------------------------------------------------------------------------------------------------------- the view upload
 
-def _open_the_link(page):
-    """A link with a view in the address asks first (the link card); the user answers Open."""
-    page.wait_for_selector("#open-link-modal.show #open-link-open", timeout=60000)
-    page.wait_for_function("() => !document.getElementById('open-link-open').disabled")
-    page.click("#open-link-open")
-    page.wait_for_selector("#open-link-modal.show", state="hidden", timeout=60000)
-
-
 def _link():
     """A link that opens one Cell Plot of the fixture dataset."""
     import base64
@@ -968,7 +960,6 @@ def test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick(on_server, 
     mock.grants = [grant("g1", see_view=False, last_used=now)]       # used just now: the page asks every 2 s
     ctx, page = _open(browser, root, mock, path=_link())
     _ready(page)
-    _open_the_link(page)
     page.wait_for_function("() => window.annzarroHeadless !== undefined")
     _until_count(page, mock, "GET", "state", 3)
     expect_stays(lambda: mock.count("PUT", "view") == [], "no tick, no upload: nothing is sent, so there is no event to wait for", page=page, seconds=1.0)
@@ -999,7 +990,6 @@ def test_the_upload_counts_the_kept_filters_dormant_parts_and_never_names_them(o
     page = ctx.new_page()
     page.goto(root + _link())
     _ready(page)
-    _open_the_link(page)
     _until_count(page, mock, "PUT", "view", 1)
     body = mock.count("PUT", "view")[-1]["body"]
     assert body["dormant"] == 2
@@ -1184,6 +1174,7 @@ def _crafted_link():
     return f"/?dataset_path={dataset}#view={payload}"
 
 
+@pytest.mark.asks_before_links
 def test_a_link_in_the_address_is_never_uploaded_as_the_users_view_while_its_card_asks_or_after_cancel(on_server, browser):
     """P1 turned round: nothing leaves while the card asks, and what leaves afterwards is the applied view, never the address's."""
     root, _ = on_server
@@ -1196,7 +1187,8 @@ def test_a_link_in_the_address_is_never_uploaded_as_the_users_view_while_its_car
     expect_stays(lambda: mock.count("PUT", "view") == [], "the card asks: nothing is sent while it does", page=page, seconds=3.0)
     page.click("#open-link-cancel")
     page.wait_for_selector("#open-link-modal.show", state="hidden")
-    page.wait_for_timeout(3000)
+    expect_stays(lambda: all("SYSTEM" not in json.dumps(r["body"]) and "IMPORTANT" not in json.dumps(r["body"]) for r in mock.count("PUT", "view")),
+                 "after Cancel the page may send its own applied view, never the link's", page=page, seconds=3.0)
     for request in mock.count("PUT", "view"):
         text = json.dumps(request["body"])
         assert "SYSTEM" not in text and "IMPORTANT" not in text and "evil.example" not in text, "the link's own text is not the user's view"
@@ -1228,8 +1220,7 @@ def test_an_unlock_key_in_a_plain_http_address_beyond_loopback_is_never_sent_and
     page.goto(f"http://lab.example.org:{port}/#owner={OWNER_KEY}")
     _until_count(page, mock, "GET", "hello", 1)
     page.wait_for_function("() => !location.hash.includes('owner')")
-    page.wait_for_timeout(1500)
-    assert mock.count("POST", "owner") == [], "no key crossed the wire"
+    expect_stays(lambda: mock.count("POST", "owner") == [], "no key crosses the wire: nothing to wait for but a stretch with no request", page=page, seconds=1.5)
     ctx.close()
 
 
