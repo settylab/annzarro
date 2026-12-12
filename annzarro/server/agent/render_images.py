@@ -18,7 +18,8 @@ EXT = {"png": "png", "jpeg": "jpg", "webp": "webp", "svg": "svg"}
 
 _SVG_START = re.compile(rb"^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*(?:<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]", re.S | re.I)
 #: anything in an SVG that runs or reaches out; a drawing of ours has none
-_SVG_ACTIVE = re.compile(rb"<\s*script|<\s*foreignObject|<\s*iframe|<\s*embed|<\s*object|<\s*use[^>]+href\s*=\s*[\"']?(?!#)|\son[a-z]+\s*=|javascript:|<!ENTITY|<\s*image[^>]+href\s*=\s*[\"']?https?:", re.I)
+_SVG_ACTIVE = re.compile(rb"<\s*script|<\s*foreignObject|<\s*iframe|<\s*embed|<\s*object|\son[a-z]+\s*=|javascript:|<!ENTITY"
+                         rb"|@import|url\(\s*[\"']?\s*(?!#|data:image/)|href\s*=\s*[\"']\s*(?!#|data:image/)|href\s*=\s*[\"'][^\"']*&#", re.I)
 _LENGTH = re.compile(rb"""\b(width|height)\s*=\s*["']\s*([0-9.]+)\s*(?:px)?\s*["']""")
 _VIEWBOX = re.compile(rb"""viewBox\s*=\s*["']\s*[-0-9.eE]+[ ,]+[-0-9.eE]+[ ,]+([0-9.eE]+)[ ,]+([0-9.eE]+)\s*["']""")
 

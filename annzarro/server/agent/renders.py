@@ -266,6 +266,9 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
     for name, value, top in (("width", width, render_images.MAX_SIDE), ("height", height, render_images.MAX_SIDE), ("scale", scale, 8)):
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= top):
             raise RenderError(f"bad_{name}")
+    for side, name in ((width, "width"), (height, "height")):
+        if side is not None and side * (scale or 1) > render_images.MAX_SIDE:
+            raise RenderError(f"bad_{name}")          # the export refuses a side times its scale over the limit; so does the upload, after the browser did the work
     chosen = select_panels(document, panels)
     needs_consent = _consent_needed(grant, dataset, lim)
     off = _turned_off(grant, dataset)
@@ -289,11 +292,15 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         if off:
             _end(data["requests"][rid], "declined", "The user has turned drawings off for this dataset.", now)
         return dict(data["requests"][rid])
-    made = update(config, add)
     directory = root_dir(config) / rid
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)      # the document is on disk before the request can be seen or claimed
     os.chmod(root_dir(config), 0o700)
     _write(directory / "document.json", json.dumps(document, separators=(",", ":")).encode("utf-8"))
+    try:
+        made = update(config, add)
+    except BaseException:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
     return made
 
 

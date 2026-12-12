@@ -77,12 +77,12 @@ def render(config, user, user_name, grant, args) -> dict:
 
 
 def subset_not_applied(record) -> bool:
-    """Whether the drawing shows other cells than the set asked for (the same reading as static/js/utils/subset-record.js ``subsetNotApplied``)."""
-    asked = record.get("requested") if isinstance(record, dict) else None
-    if not isinstance(asked, dict) or not (asked.get("where") or asked.get("balance")):
+    """Whether the drawing shows other cells than the set asked for. The comparison is the shared one (``filter_intent.same_subset``: the
+    server's own canonical form of what the set wrote), never a raw compare of the two."""
+    from annzarro.agent.filter_intent import same_subset
+    if not isinstance(record, dict) or not isinstance(record.get("requested"), dict):
         return False
-    got = record.get("applied") if isinstance(record.get("applied"), dict) else {}
-    return asked.get("where") != got.get("where") or asked.get("balance") != got.get("balance")
+    return not same_subset(record["requested"], record.get("applied"))
 
 
 NOT_APPLIED = {"level": "warning", "code": "subset_not_applied",

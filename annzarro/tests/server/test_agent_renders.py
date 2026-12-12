@@ -446,7 +446,9 @@ def test_svg_is_accepted_only_with_values_and_never_when_it_can_run(tmp_path):
         rid = consented(e, gid, formats=["svg"])
         _, token = e.claim(rid)
         for bad in (svg(extra="<script>alert(1)</script>"), svg(extra='<a onload="x()"/>'), svg(extra="<foreignObject/>"), svg(extra='<use href="http://x/y#z"/>'),
-                    "<html><svg width='3' height='3'/></html>", svg(w=3).replace('width="3"', "")):
+                    "<html><svg width='3' height='3'/></html>", svg(w=3).replace('width="3"', ""),
+                    svg(extra="<style>@import url(http://x/y.css);</style>"), svg(extra='<rect style="fill:url(https://x/y)"/>'),
+                    svg(extra='<feImage href="https://x/y.png"/>'), svg(extra='<a xlink:href="&#106;avascript:x()"/>'), svg(extra='<a href="//x/y"/>')):
             reply = e.put(rid, token, "cell-plot-a", {"ok": True, "images": {"svg": bad}})
             assert reply.status_code == 400, bad
         assert e.put(rid, token, "cell-plot-a", {"ok": True, "images": {"svg": svg()}}).status_code == 200
@@ -735,3 +737,48 @@ def test_every_fact_the_page_reports_is_cleaned_cut_and_limited(env):
     assert got["subset"]["requested"]["where"][0]["col"].endswith("…")
     assert "k" not in json.dumps(got["subset"]["applied"]).replace('"k": null', "")[:0] + "", "deeper than five levels is dropped"
     assert json.dumps(got["subset"]["applied"]).count('"k"') <= 5
+
+
+# ---- review L2 to L5 -------------------------------------------------------------------------------------------------------------------
+
+def test_a_drawing_of_ours_with_local_references_is_still_accepted_as_svg(tmp_path):
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "values": True})
+    e = Env(app, Page(app))
+    with app.app_context():
+        gid = e.agent(values=True)
+        rid = consented(e, gid, formats=["svg"])
+        _, token = e.claim(rid)
+        ours = svg(extra='<defs><clipPath id="c"><rect width="9" height="9"/></clipPath></defs><g clip-path="url(#c)"><use href="#c"/>'
+                         '<image xlink:href="data:image/png;base64,AAAA"/></g>')
+        assert e.put(rid, token, "cell-plot-a", {"ok": True, "images": {"svg": ours}}).status_code == 200
+
+
+def test_the_cli_snippet_quotes_a_name_for_a_shell(env):
+    from annzarro.server.agent import render_linkage
+    base = {"dataset": "`id`.zarr", "set_name": "s", "results": {}}
+    cli = render_linkage.snippet(base, "cell-plot-a", "png")["cli"]
+    assert cli.startswith("annzarro export '`id`.zarr' --from cell-plot-a.png"), "single quotes: a backtick or $( ) does not run"
+    cli = render_linkage.snippet({**base, "dataset": "a$(touch x).zarr"}, "cell-plot-a", "png")["cli"]
+    assert "'a$(touch x).zarr'" in cli and '"' not in cli
+    assert render_linkage.snippet({**base, "dataset": "plain-1.zarr"}, "cell-plot-a", "png")["cli"].startswith("annzarro export plain-1.zarr ")
+
+
+def test_a_size_times_its_scale_over_the_export_limit_is_refused_when_asked_for(env):
+    gid = env.agent()
+    for kw in ({"width": 4096, "scale": 3}, {"height": 8192, "scale": 2}):
+        with pytest.raises(renders.RenderError) as refused:
+            env.make(gid, **kw)
+        assert refused.value.code in ("bad_width", "bad_height"), kw
+    assert env.make(gid, width=4096, scale=2)["width"] == 4096
+
+
+def test_a_request_is_never_visible_without_its_document(env):
+    gid = env.agent()
+    rid = env.make(gid)["id"]
+    assert (renders.root_dir(env.app.config) / rid / "document.json").exists()
+    env.end(rid)
+    a = env.make(gid)
+    with pytest.raises(renders.RenderError):
+        env.make(gid)                                          # the queue is full: refused
+    folders = {p.name for p in renders.root_dir(env.app.config).iterdir() if p.is_dir()}
+    assert folders == {rid, a["id"]}, "a refused request leaves no folder behind"

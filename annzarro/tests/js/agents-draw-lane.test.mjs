@@ -4,7 +4,7 @@ import { claimable, claimKind, closedEntry } from '../../../static/js/agents/dra
 import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { tileSizes, composeLayout, CHECK_WINDOW } from '../../../static/js/agents/check-layout.js';
-import { subsetRecord, subsetNotApplied } from '../../../static/js/utils/subset-record.js';
+import { subsetRecord } from '../../../static/js/utils/subset-record.js';
 
 test('a request that waits for consent is never claimed, the oldest other one is', () => {
     const state = { renders: [{ id: 'a', status: 'waiting_for_user', consent_needed: true }, { id: 'b', status: 'waiting_for_browser' },
@@ -83,15 +83,7 @@ test('Add to view makes a closed entry of the same type with a fresh id and its 
 
 test("a drawing records what the set asked of the cells and what the page applied", () => {
   const asked = { n: null, seed: 0, where: [{ col: "cell_type", op: "in", values: ["T"] }] };
-  const same = subsetRecord(asked, { subset: { ...asked }, n: 40, n_total: 300 });
-  assert.deepEqual([same.requested, same.n, same.n_total], [asked, 40, 300]);
-  assert.equal(subsetNotApplied(same), false);
-  const dropped = subsetRecord(asked, { subset: { n: 300, seed: 0 }, n: 300, n_total: 300 });
-  assert.equal(subsetNotApplied(dropped), true, "the default was shown: the filter did not apply");
-  assert.equal(subsetNotApplied(subsetRecord(asked, null)), true, "no reply at all");
-  assert.equal(subsetNotApplied(subsetRecord({ n: 5, seed: 0, balance: "cell_type" }, { subset: { n: 5, seed: 0 } })), true, "a balance that did not apply");
-});
-
-test("a set with no opinion, or every cell, asked for nothing it can miss", () => {
-  for (const asked of [undefined, null, { n: 100, seed: 0 }]) assert.equal(subsetNotApplied(subsetRecord(asked, { subset: { n: 7, seed: 1 } })), false);
+  const rec = subsetRecord(asked, { subset: { ...asked }, n: 40, n_total: 300 });
+  assert.deepEqual([rec.requested, rec.applied, rec.n, rec.n_total], [asked, asked, 40, 300]);
+  assert.deepEqual(subsetRecord(undefined, null), { requested: null, applied: null, n: null, n_total: null });
 });

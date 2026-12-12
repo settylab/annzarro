@@ -172,3 +172,16 @@ def test_a_drawing_says_when_the_filter_it_was_asked_for_did_not_apply(world):
     assert first["subset"] == sub and [f["code"] for f in first["findings"]] == ["subset_not_applied"] and first["findings"][0]["level"] == "warning"
     assert second["subset"]["applied"] == asked and "findings" not in second, "applied as asked: no finding"
     assert render_tools.subset_not_applied(None) is False and render_tools.subset_not_applied({"requested": None}) is False
+
+
+def test_the_filter_is_judged_applied_in_its_canonical_form_not_as_written(world):
+    """Review M1: values out of order, numbers for text and swapped bounds are the same filter once the server has canonicalised them."""
+    asked = {"n": None, "seed": 0, "where": [{"col": "cluster", "op": "in", "values": ["5", "3"]}]}
+    applied = {"n": None, "seed": 0, "where": [{"col": "cluster", "op": "in", "values": ["3", "5"]}]}
+    assert render_tools.subset_not_applied({"requested": asked, "applied": applied}) is False, "sorted values: applied as asked"
+    numbers = {"n": None, "seed": 0, "where": [{"col": "cluster", "op": "in", "values": [5, 3]}]}
+    assert render_tools.subset_not_applied({"requested": numbers, "applied": applied}) is False
+    between = lambda lo, hi: {"n": None, "seed": 0, "where": [{"col": "x", "op": "between", "value": [lo, hi]}]}
+    assert render_tools.subset_not_applied({"requested": between(9, 1), "applied": between(1, 9)}) is False
+    assert render_tools.subset_not_applied({"requested": asked, "applied": {"n": 300, "seed": 0}}) is True, "the default was shown instead"
+    assert render_tools.subset_not_applied({"requested": asked, "applied": None}) is True

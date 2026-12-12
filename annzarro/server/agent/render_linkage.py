@@ -4,6 +4,7 @@ embedded in the image, a Python snippet and a command. Built from the stored req
 from __future__ import annotations
 
 import json
+import shlex
 import re
 
 from . import render_images
@@ -30,7 +31,8 @@ def snippet(req, panel, fmt) -> dict:
 
 
 def _quote(text):
-    return text if re.fullmatch(r"[A-Za-z0-9._/-]+", text) else json.dumps(text)
+    """A word for a POSIX shell: single-quoted unless it is plain. Double quotes would still run `$(...)` and backticks."""
+    return text if re.fullmatch(r"[A-Za-z0-9._/-]+", text) else shlex.quote(text)
 
 
 def of_panel(req, panel, with_document=None) -> dict:
