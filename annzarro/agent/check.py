@@ -1,0 +1,941 @@
+"""``annzarro panel-sets check DATASET SET``: is a panel set valid, before anything is drawn.
+
+Three tiers, none of which needs a browser (a fourth, the render check, is added by the render lane through the hook at the
+end of this docstring):
+
+====  =========  ==========================================================================================
+Tier  Name       Checks
+====  =========  ==========================================================================================
+0     Document   JSON size and depth (the limits of ``clean_set``), a view, a readable version, the hierarchy (normal
+                 form, panes), every tile has a configuration and a known panel type, at most 24 open panels, panel
+                 references point at a panel of the right type, no reference loop
+1     Config     each panel against ``panel-schema.json``: unknown key (with the nearest known key), wrong type,
+                 value not allowed (with the allowed list), out of range
+2     Dataset    every data reference exists in this dataset and is of a kind the role takes; the focused cell and
+                 gene exist; levels against the level limit; cells against the large-plot and "Load all?" lines
+====  =========  ==========================================================================================
+
+**A finding** is ``{level, code, panel, path, message, hint, allowed?, value?}``. ``level`` is ``error``, ``warning`` or
+``note``; ``path`` is a JSON pointer into the document. ``message`` and ``hint`` are made of schema words, codes and
+numbers only. Everything that came from the document or the dataset (a panel id, a key, a column or gene name, a label)
+is in ``panel``, ``path`` or ``value``, cleaned and cut at 100 characters, never inside ``message``: an agent reads the
+message as guidance and the rest as data.
+
+**Exit status** follows ``annzarro export``: 0 no error, 1 errors (with ``--strict``, warnings too), 2 the input cannot be
+used (no such dataset, set not found or not a panel set), 3 no browser and 4 a deadline (only the render check).
+
+**The render hook** (lane "render"). ``check_panel_set(...)`` returns a :class:`CheckResult` whose ``document`` is the
+resolved set. The render lane adds ``--render DIR`` to the parser, calls ``render_check(dataset, document, out_dir,
+window)`` after tiers 0 to 2 when it is given, puts the per-panel records in ``result.panels`` and its derived findings
+through ``result.add(...)``; ``result.exit_code(strict)`` then counts them, and ``result.as_dict()`` prints them.
+"""
+from __future__ import annotations
+
+import copy
+import difflib
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+from annzarro.agent import layout_form
+from annzarro.agent.schema import SchemaError, panel_schema
+
+__all__ = ["CheckResult", "DatasetFacts", "check_document", "check_panel_set", "finding", "normal_form", "EXIT_OK", "EXIT_ERRORS", "EXIT_INPUT"]
+
+EXIT_OK, EXIT_ERRORS, EXIT_INPUT = 0, 1, 2
+
+LEVELS = ("error", "warning", "note")
+MAX_CHARS = 100                 # a document or dataset string in a finding (as read_info cuts labels)
+MAX_ALLOWED = 60                # entries of an `allowed` list
+MAX_FINDINGS_PER_CODE = 25      # a set of 300 panels with the same slip says it 25 times, then once more with the count
+NAMES_CAP = 3_000_000           # names read to look a focused cell or gene up; a larger axis is not read
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
+_COLOR = re.compile(r"^#[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$", re.I)
+
+
+# ------------------------------------------------------------------------------------------------ findings
+
+def clean(value: Any, limit: int = MAX_CHARS) -> Any:
+    """A document or dataset value made safe to show: control characters out, strings cut, containers summarised."""
+    if isinstance(value, str):
+        text = _CONTROL.sub(" ", value)
+        return text if len(text) <= limit else text[: limit - 1] + "…"
+    if isinstance(value, (bool, int, float)) or value is None:
+        return value
+    try:
+        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        text = type(value).__name__
+    return clean(text, limit)
+
+
+def pointer(*parts: Any) -> str:
+    """A JSON pointer from its parts (``~`` and ``/`` escaped)."""
+    return "".join("/" + str(p).replace("~", "~0").replace("/", "~1") for p in parts)
+
+
+def finding(level: str, code: str, message: str, *, panel: Optional[str] = None, path: str = "", hint: str = "",
+            allowed: Optional[Sequence[Any]] = None, value: Any = None, has_value: bool = False) -> Dict[str, Any]:
+    """One finding. ``value`` (a document or dataset string, cleaned) is written only when ``has_value`` or not None."""
+    assert level in LEVELS, level
+    out: Dict[str, Any] = {"level": level, "code": code, "panel": clean(panel) if panel is not None else None,
+                           "path": clean(path, 300), "message": message, "hint": hint}
+    if allowed is not None:
+        listed = [clean(a) for a in list(allowed)[:MAX_ALLOWED]]
+        out["allowed"] = listed
+        if len(allowed) > MAX_ALLOWED:
+            out["allowed_truncated"] = len(allowed) - MAX_ALLOWED
+    if has_value or value is not None:
+        out["value"] = clean(value)
+    return out
+
+
+@dataclass
+class CheckResult:
+    """What ``check_panel_set`` found. ``findings`` and ``panels`` are open to the render lane (see the module docstring)."""
+
+    set_name: str = ""
+    source: str = ""
+    document: Dict[str, Any] = field(default_factory=dict)
+    findings: List[Dict[str, Any]] = field(default_factory=list)
+    panels: List[Dict[str, Any]] = field(default_factory=list)
+    tiers: List[int] = field(default_factory=list)
+    dataset: Dict[str, Any] = field(default_factory=dict)
+    walkers: List[Any] = field(default_factory=list, repr=False)       # (panel id, type, config, walker) of tier 1, read by tier 2
+    _seen: Dict[str, int] = field(default_factory=dict, repr=False)
+
+    def add(self, item: Dict[str, Any]) -> None:
+        """Add a finding; the same code more than 25 times is counted, not repeated (a summary note says how many)."""
+        n = self._seen.get(item["code"], 0) + 1
+        self._seen[item["code"]] = n
+        if n <= MAX_FINDINGS_PER_CODE:
+            self.findings.append(item)
+
+    def close(self) -> None:
+        """Say how many findings of a code were left out."""
+        for code, n in self._seen.items():
+            if n > MAX_FINDINGS_PER_CODE:
+                self.findings.append(finding("note", "findings_truncated", f"{n - MAX_FINDINGS_PER_CODE} more findings with this code are not listed.",
+                                             value=code))
+        self._seen = {}
+
+    def count(self, level: str) -> int:
+        return sum(1 for f in self.findings if f["level"] == level)
+
+    def exit_code(self, strict: bool = False) -> int:
+        """0 no error (with ``strict``, no warning either), 1 otherwise."""
+        return EXIT_ERRORS if self.count("error") or (strict and self.count("warning")) else EXIT_OK
+
+    def as_dict(self, strict: bool = False) -> Dict[str, Any]:
+        order = {"error": 0, "warning": 1, "note": 2}
+        ordered = sorted(self.findings, key=lambda f: order[f["level"]])      # stable: document order inside a level
+        out = {"ok": self.exit_code(strict) == EXIT_OK, "strict": bool(strict),
+               "counts": {lv: self.count(lv) for lv in LEVELS},
+               "set": {"name": clean(self.set_name), "source": clean(self.source)},
+               "tiers": list(self.tiers), "findings": ordered}
+        if self.dataset:
+            out["dataset"] = self.dataset
+        if self.panels:
+            out["panels"] = self.panels
+        return out
+
+
+# ------------------------------------------------------------------------------------------------ the document
+
+_PANEL_ID = re.compile(r"^[\w.:-]+$")
+
+
+def panel_type_of(tile_id: Any) -> str:
+    """The panel type a tile id encodes: the prefix before its last dash segment (``cell-plot-a`` is ``cell-plot``)."""
+    return "-".join(str(tile_id).split("-")[:-1])
+
+
+def _depth(value: Any, limit: int = 100) -> int:
+    best, stack = 0, [(value, 1)]
+    while stack:
+        item, d = stack.pop()
+        best = max(best, d)
+        if best > limit:
+            return best
+        if isinstance(item, dict):
+            stack.extend((v, d + 1) for v in item.values() if isinstance(v, (dict, list)))
+        elif isinstance(item, list):
+            stack.extend((v, d + 1) for v in item if isinstance(v, (dict, list)))
+    return best
+
+
+def _tiles(hierarchy: Any, base: Tuple[Any, ...], add: Callable[[Dict[str, Any]], None], found: List[Tuple[str, str]],
+           top: bool = True) -> None:
+    """Tiles of a hierarchy as ``(id, pointer)``; findings about the nodes themselves."""
+    if not isinstance(hierarchy, list):
+        add(finding("error", "hierarchy_not_a_list", "The layout hierarchy must be a list of nodes.", path=pointer(*base)))
+        return
+    for i, node in enumerate(hierarchy):
+        here = base + (i,)
+        if not isinstance(node, dict):
+            add(finding("error", "node_not_an_object", "A layout node must be an object.", path=pointer(*here)))
+            continue
+        kind = node.get("type")
+        if kind == "tile":
+            if not isinstance(node.get("id"), str) or not node["id"]:
+                add(finding("error", "tile_without_id", "A tile needs the id of its panel.", path=pointer(*here)))
+            else:
+                found.append((node["id"], pointer(*here, "id")))
+            if "height" in node and not top:
+                add(finding("note", "height_not_on_row", "`height` is read on top-level nodes only.", path=pointer(*here, "height")))
+        elif kind == "selector":
+            continue
+        elif kind == "split":
+            _split(node, here, add, found)
+        else:
+            add(finding("error", "unknown_node_type", "A layout node is a tile, a split or a selector.", path=pointer(*here, "type"),
+                        allowed=["tile", "split", "selector"], value=kind, has_value=True))
+
+
+def _split(node: Dict[str, Any], here: Tuple[Any, ...], add: Callable[[Dict[str, Any]], None], found: List[Tuple[str, str]]) -> None:
+    if node.get("direction") not in ("horizontal", "vertical"):
+        add(finding("error", "bad_direction", "A split is horizontal (side by side) or vertical (stacked).",
+                    path=pointer(*here, "direction"), allowed=["horizontal", "vertical"], value=node.get("direction"), has_value=True))
+    children = node.get("children")
+    if not isinstance(children, list) or len(children) < 2:
+        add(finding("warning", "split_too_small", "A split holds two or more children; one child is the child itself.",
+                    path=pointer(*here, "children")))
+    panes = node.get("panes")
+    count = len(children) if isinstance(children, list) else 0
+    if not isinstance(panes, list) or len(panes) != count:
+        add(finding("warning", "panes_mismatch", "A split needs one `panes` entry for each child.", path=pointer(*here, "panes")))
+    else:
+        shares = []
+        for j, pane in enumerate(panes):
+            share = pane.get("percentage") if isinstance(pane, dict) else None
+            if not isinstance(share, (int, float)) or isinstance(share, bool) or share <= 0:
+                add(finding("error", "bad_pane_share", "A pane's `percentage` is a number above 0.", path=pointer(*here, "panes", j, "percentage")))
+            else:
+                shares.append(float(share))
+        if len(shares) == len(panes) and abs(sum(shares) - 100.0) > 0.5:
+            add(finding("warning", "panes_sum", "The `percentage` of a split's panes sums to 100; the page rescales them.",
+                        path=pointer(*here, "panes"), value=round(sum(shares), 3)))
+    if isinstance(children, list):
+        _tiles(children, here + ("children",), add, found, top=False)
+
+
+# ------------------------------------------------------------------------------------------------ the schema walker (tier 1)
+
+def _nearest(key: str, known: Iterable[str]) -> Optional[str]:
+    close = difflib.get_close_matches(str(key), sorted(known), n=1, cutoff=0.6)
+    if not close:
+        folded = {k.lower().replace("_", ""): k for k in known}
+        close = [folded[str(key).lower().replace("_", "")]] if str(key).lower().replace("_", "") in folded else []
+    return close[0] if close else None
+
+
+def _is_number(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+class _Walker:
+    """One panel's configuration against its schema entry: tier 1, and the data references tier 2 reads."""
+
+    def __init__(self, schema: Dict[str, Any], ptype: str, panel_id: str, base: Tuple[Any, ...], add: Callable[[Dict[str, Any]], None]):
+        self.schema, self.ptype, self.panel_id, self.base, self.add = schema, ptype, panel_id, base, add
+        self.entry = schema["panelTypes"][ptype]
+        self.label = self.entry["label"]
+        providers = {t for types in (self.entry.get("providers") or {}).values() for t in types}
+        self.provider_types = providers
+        self.look: Dict[str, Dict[str, Any]] = {}
+        self.look_tops: Set[str] = set()
+        for opt in (self.entry.get("look") or {}).get("options", []):
+            self.look[opt["key"]] = opt
+            self.look_tops.add(opt["key"].split(".")[0])
+            if opt.get("unlinkedKey"):
+                self.look[opt["unlinkedKey"]] = {"kind": "boolean", "key": opt["unlinkedKey"]}
+                self.look_tops.add(opt["unlinkedKey"].split(".")[0])
+        self.refs: List[Dict[str, Any]] = []       # data references seen: {path, ref, role, factor, parent}
+        self.panel_refs: List[Dict[str, Any]] = []  # references to other panels: {path, target, allowed}
+
+    # -- reporting
+    def at(self, *parts: Any) -> str:
+        return pointer(*self.base, *parts)
+
+    def say(self, level: str, code: str, message: str, *parts: Any, hint: str = "", allowed: Optional[Sequence[Any]] = None,
+            value: Any = None, has_value: bool = False) -> None:
+        self.add(finding(level, code, message, panel=self.panel_id, path=self.at(*parts), hint=hint, allowed=allowed, value=value,
+                         has_value=has_value))
+
+    # -- the configuration
+    def config(self, cfg: Dict[str, Any]) -> None:
+        keys, common = self.entry["keys"], self.schema["commonKeys"]
+        known = set(keys) | set(common) | self.look_tops
+        for key, value in cfg.items():
+            if key in keys:
+                self.value(keys[key], value, (key,))
+            elif key in common:
+                self.value({**common[key], "doc": ""}, value, (key,))
+            elif key in self.look_tops:
+                self.look_value(key, value, (key,))
+            else:
+                near = _nearest(key, known)
+                self.say("warning", "unknown_key", f"{self.label} has no such configuration key; the panel ignores it.", key,
+                         hint=(f'Did you mean "{near}"?' if near else f"Run `annzarro panel-sets schema {self.ptype}` for the keys."),
+                         value=key, has_value=True)
+
+    def look_value(self, key: str, value: Any, parts: Tuple[Any, ...]) -> None:
+        dotted = ".".join(str(p) for p in parts)
+        opt = self.look.get(dotted)
+        if opt is not None:
+            self.look_option(opt, value, parts)
+            return
+        prefix = dotted + "."
+        children = {k for k in self.look if k.startswith(prefix)}
+        if not children:
+            return
+        if not isinstance(value, dict):
+            if value is not None:
+                self.say("error", "wrong_type", "This key holds an object of options.", *parts, hint="See the Plot Options of the schema.", value=value)
+            return
+        for sub, inner in value.items():
+            nxt = parts + (sub,)
+            nested = ".".join(str(p) for p in nxt)
+            if nested in self.look or any(k.startswith(nested + ".") for k in self.look):
+                self.look_value(key, inner, nxt)
+            else:
+                known = {k[len(prefix):].split(".")[0] for k in children}
+                near = _nearest(sub, known)
+                self.say("warning", "unknown_key", f"{self.label} has no such option here; the panel ignores it.", *nxt,
+                         hint=(f'Did you mean "{near}"?' if near else "See the Plot Options of the schema."), value=sub, has_value=True)
+
+    def look_option(self, opt: Dict[str, Any], value: Any, parts: Tuple[Any, ...]) -> None:
+        spec: Dict[str, Any] = {"kind": opt["kind"], "doc": ""}
+        for k in ("min", "max", "values", "nullable", "maxLength"):
+            if k in opt:
+                spec[k] = opt[k]
+        if opt["kind"] == "string":
+            spec["nullable"] = True
+            if value is not None and isinstance(value, str) and opt.get("format") == "color" and not _COLOR.match(value):
+                self.say("warning", "bad_color", "A color is written #rgb, #rrggbb or #rrggbbaa; anything else is ignored.", *parts, value=value)
+                return
+        if opt["kind"] == "object":
+            if value is None:
+                return
+            if not isinstance(value, dict):
+                self.say("error", "wrong_type", "This option holds an object.", *parts, value=value)
+                return
+            for side in ("t", "r", "b", "l"):
+                if side in value and not _is_number(value[side]):
+                    self.say("error", "wrong_type", "A margin is a number of pixels.", *parts, side, value=value[side])
+            return
+        self.value(spec, value, parts)
+
+    # -- one value against one spec
+    def value(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...]) -> None:
+        kind = spec.get("kind")
+        if value is None:
+            return                                           # null is "not set" in every panel
+        accepts = spec.get("accepts") or []
+        if kind == "string":
+            if isinstance(value, str):
+                if spec.get("maxLength") and len(value) > spec["maxLength"]:
+                    self.say("warning", "too_long", f"Longer than {spec['maxLength']} characters.", *parts)
+            elif not (("number" in accepts and _is_number(value)) or ("list" in accepts and isinstance(value, list))):
+                self.wrong(spec, value, parts, "text")
+        elif kind == "number":
+            if not _is_number(value) and not (("string" in accepts) and isinstance(value, str)):
+                self.wrong(spec, value, parts, "number")
+            elif _is_number(value):
+                if value != value or value in (float("inf"), float("-inf")):
+                    self.say("error", "wrong_type", "A number must be finite.", *parts)
+                elif spec.get("integer") and value != int(value):
+                    self.say("error", "not_integer", "A whole number is needed.", *parts, value=value)
+                elif ("min" in spec and value < spec["min"]) or ("max" in spec and value > spec["max"]):
+                    self.say("error", "out_of_range", "The number is outside the allowed range.", *parts,
+                             allowed=[spec.get("min"), spec.get("max")], value=value, hint="`allowed` is [least, greatest]; null is no bound.")
+        elif kind == "boolean":
+            if not isinstance(value, bool):
+                self.wrong(spec, value, parts, "true or false")
+        elif kind == "enum":
+            values = spec.get("values", [])
+            if not any(type(v) is type(value) and v == value for v in values):
+                self.say("error", "value_not_allowed", "The value is not one of the allowed ones.", *parts, allowed=values, value=value)
+        elif kind == "list":
+            if not isinstance(value, list):
+                self.wrong(spec, value, parts, "a list")
+                return
+            if spec.get("maxItems") and len(value) > spec["maxItems"]:
+                self.say("warning", "too_many_items", f"At most {spec['maxItems']} entries are read.", *parts)
+            for i, item in enumerate(value):
+                self.value(spec["items"], item, parts + (i,))
+        elif kind == "object":
+            if not isinstance(value, dict):
+                self.wrong(spec, value, parts, "an object")
+                return
+            keys = spec.get("keys") or {}
+            if spec.get("open") or not keys:
+                for k, inner in value.items():
+                    if k in keys:
+                        self.value(keys[k], inner, parts + (k,))
+                return
+            for k, inner in value.items():
+                if k in keys:
+                    self.value(keys[k], inner, parts + (k,))
+                else:
+                    near = _nearest(k, keys)
+                    self.say("warning", "unknown_key", f"{self.label} has no such key here; the panel ignores it.", *(parts + (k,)),
+                             hint=(f'Did you mean "{near}"?' if near else f"Run `annzarro panel-sets schema {self.ptype}` for the keys."),
+                             value=k, has_value=True)
+        elif kind == "dataRef":
+            self.data_ref(spec, value, parts, factor=False)
+        elif kind == "factor":
+            if not isinstance(value, dict):
+                self.wrong(spec, value, parts, "an object")
+                return
+            if isinstance(value.get("source"), dict):
+                self.data_ref(spec, value["source"], parts + ("source",), factor=True)
+        elif kind == "panelRef":
+            if not isinstance(value, str):
+                self.wrong(spec, value, parts, "a panel id")
+            elif value not in ("", "none"):
+                types = spec.get("panelTypes") or spec.get("panelType")
+                self.panel_refs.append({"parts": parts, "target": value, "types": [types] if isinstance(types, str) else list(types or [])})
+
+    def wrong(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], wanted: str) -> None:
+        self.say("error", "wrong_type", f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
+
+    def data_ref(self, spec: Dict[str, Any], ref: Any, parts: Tuple[Any, ...], factor: bool) -> None:
+        if not isinstance(ref, dict):
+            self.wrong(spec, ref, parts, "a data reference {type, key, ...}")
+            return
+        slots = list(spec.get("slots") or [])
+        allowed = ["none"] + slots + sorted(t for t in self.provider_types if t not in slots)
+        kind = ref.get("type")
+        if not isinstance(kind, str):
+            self.say("error", "bad_source_type", "A data reference names its slot in `type`.", *parts, "type", allowed=allowed, value=kind, has_value=True)
+            return
+        if kind not in allowed:
+            self.say("error", "bad_source_type", "This panel does not take that data slot here.", *parts, "type", allowed=allowed, value=kind)
+            return
+        if kind != "none" and not isinstance(ref.get("key"), str):
+            self.say("error", "missing_key", "A data reference names its key in `key`.", *parts, "key", value=ref.get("key"), has_value=True)
+            return
+        for sub, inner in ref.items():
+            ds = self.schema["dataRef"]["keys"].get(sub)
+            if ds is not None and sub in ("locked", "log"):
+                self.value(ds, inner, parts + (sub,))
+        self.refs.append({"parts": parts, "ref": ref, "factor": factor, "role": spec.get("role"), "spec": spec})
+        if kind in _PANEL_SOURCES and isinstance(ref.get("key"), str) and ref["key"]:
+            self.panel_refs.append({"parts": parts + ("key",), "target": ref["key"], "types": list(_PANEL_SOURCES[kind])})
+
+
+def _json_type(value: Any) -> str:
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    return {"str": "string", "list": "list", "dict": "object", "NoneType": "null"}.get(type(value).__name__, type(value).__name__)
+
+
+#: A provider source names a panel in its `key`: which panel types it may name.
+_PANEL_SOURCES = {"cell-group": ("cell-grouping",), "table": ("cell-table",), "gene-score": ("gene-signature", "gene-table")}
+
+
+# ------------------------------------------------------------------------------------------------ the dataset (tier 2)
+
+@dataclass
+class DatasetFacts:
+    """What tier 2 knows of the dataset: metadata and names only; no matrix is read."""
+
+    path: str
+    structure: Dict[str, Any]
+    n_obs: int
+    n_vars: int
+    _names: Dict[str, Optional[Set[str]]] = field(default_factory=dict)
+    skipped_names: Set[str] = field(default_factory=set)
+
+    @classmethod
+    def read(cls, path: str) -> "DatasetFacts":
+        from annzarro.core import dataset_info
+        info = dataset_info.read_info(path, parts=("structure",))["structure"]
+        return cls(path, info, int(info.get("n_obs") or 0), int(info.get("n_vars") or 0))
+
+    def columns(self, axis: str) -> Dict[str, Dict[str, Any]]:
+        table = self.structure.get(axis) or {}
+        return {c["name"]: c for c in table.get("columns", []) if isinstance(c, dict) and "name" in c}
+
+    def columns_complete(self, axis: str) -> bool:
+        table = self.structure.get(axis) or {}
+        cols = table.get("columns", [])
+        total = table.get("n_columns") or table.get("columns_total")
+        cap = (self.structure.get("caps") or {}).get("columns")
+        return not (total and total > len(cols)) and not (cap and len(cols) >= cap)
+
+    def slot(self, name: str) -> Dict[str, Dict[str, Any]]:
+        sl = self.structure.get(name) or {}
+        return {i["name"]: i for i in sl.get("items", []) if isinstance(i, dict) and "name" in i}
+
+    def slot_complete(self, name: str) -> bool:
+        sl = self.structure.get(name) or {}
+        total = sl.get("total")
+        return not (isinstance(total, int) and total > len(sl.get("items", [])))
+
+    def names(self, entity: str) -> Optional[Set[str]]:
+        """The cell or gene names, or None when the axis is too long to read (then ``skipped_names`` says so)."""
+        if entity in self._names:
+            return self._names[entity]
+        count = self.n_obs if entity == "cells" else self.n_vars
+        result: Optional[Set[str]] = None
+        if count <= NAMES_CAP:
+            try:
+                from annzarro.core import get_reader
+                result = set(get_reader(self.path).get_cell_gene_names(self.path, entity))
+            except Exception:                                # a store that lists its structure but not its names
+                result = None
+        if result is None:
+            self.skipped_names.add(entity)
+        self._names[entity] = result
+        return result
+
+
+def _config_ref_entity(ptype: str, slot: str) -> Optional[str]:
+    """What the ``column`` of a matrix-like reference names: a gene for a layer read by cells, a cell for one read by genes."""
+    if slot in ("obsp",):
+        return "cells"
+    if slot in ("varp",):
+        return "genes"
+    if slot == "layer":
+        return "genes" if ptype in ("cell-plot", "cell-table", "cell-count", "cell-gene", "cell-grouping", "gene-signature") else "cells"
+    return None
+
+
+def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cfg: Dict[str, Any], add: Callable[[Dict[str, Any]], None]) -> None:
+    obs_cols, var_cols = facts.columns("obs"), facts.columns("var")
+    obs_full, var_full = facts.columns_complete("obs"), facts.columns_complete("var")
+    levels_max = limits.get("limits.grid_categorical_levels", 200)
+    mode = cfg.get("mode") if isinstance(cfg.get("mode"), str) else None
+    for item in walker.refs:
+        ref, parts = item["ref"], item["parts"]
+        slot, key = ref.get("type"), ref.get("key")
+        if slot in (None, "none") or not isinstance(key, str):
+            continue
+        say = lambda level, code, message, *extra, **kw: walker.say(level, code, message, *(parts + extra), **kw)    # noqa: E731
+        if slot in ("obs", "var"):
+            cols, full = (obs_cols, obs_full) if slot == "obs" else (var_cols, var_full)
+            if key == "_index" or key in cols:
+                col = cols.get(key)
+                if col and item["factor"] and col.get("kind") == "categorical":
+                    n = col.get("categories")
+                    if isinstance(n, int) and n > levels_max and walker.ptype in ("cell-count", "cell-gene"):
+                        say("warning", "many_levels", f"The column has more than {levels_max} levels; this plot type draws at most that many.",
+                            "key", value=key, has_value=True, hint=f"It has {n} levels; bin it or pick another column.")
+                if col and item["factor"] and col.get("kind") in ("numeric", "float", "integer", "number") and not _has_binning(walker, item, cfg, mode):
+                    say("warning", "numeric_without_binning", "A numeric column groups cells by value only when it is binned.", "key",
+                        value=key, has_value=True, hint="Add `binning` to the input, or use a categorical column.")
+                continue
+            if full:
+                say("error", "field_missing", f"This dataset has no such {'cell' if slot == 'obs' else 'gene'} annotation column.", "key",
+                    value=key, has_value=True, hint="The dataset's own column list is in its structure (the Structure tab of the dataset's details).")
+        elif slot in ("obsm", "varm", "obsp", "varp", "layer"):
+            items = facts.slot("layers" if slot == "layer" else slot)
+            if key not in items and not (slot == "layer" and key == "X"):
+                if facts.slot_complete("layers" if slot == "layer" else slot):
+                    say("error", "field_missing", f"This dataset has no such `{slot}` entry.", "key", value=key, has_value=True,
+                        allowed=sorted(items)[:MAX_ALLOWED], hint="`allowed` lists the entries of this slot.")
+                continue
+            if slot in ("obsm", "varm"):
+                column = ref.get("column")
+                shape = items[key].get("shape")
+                # a column is a position, or the name of a column of a labelled matrix (names are not looked up here)
+                if isinstance(column, (int, float)) and not isinstance(column, bool) and shape and len(shape) > 1 \
+                        and not 0 <= int(column) < int(shape[1]):
+                    say("error", "dimension_missing", f"The entry has {shape[1]} dimensions, counted from 0.", "column", value=column, has_value=True)
+            elif ref.get("locked") is True and ref.get("column"):
+                entity = _config_ref_entity(walker.ptype, slot)
+                names = facts.names(entity) if entity else None
+                if names is not None and str(ref["column"]) not in names:
+                    say("error", "name_missing", f"A locked reference names a {'cell' if entity == 'cells' else 'gene'} this dataset does not have.",
+                        "column", value=ref["column"], has_value=True)
+
+
+def _has_binning(walker: _Walker, item: Dict[str, Any], cfg: Dict[str, Any], mode: Optional[str]) -> bool:
+    """Whether a numeric factor is fine as it is: it carries `binning`, or the plot reads numbers there (histograms, densities)."""
+    parts = item["parts"]
+    owner: Any = cfg
+    for p in (parts[:-1] if parts and parts[-1] == "source" else parts):
+        owner = owner.get(p) if isinstance(owner, dict) else None
+    if isinstance(owner, dict) and owner.get("binning"):
+        return True
+    # a Cell Count Plot reads numbers on its x and y axes in these modes; a Color by (`split`) is always levels
+    return walker.ptype == "cell-count" and bool(parts) and parts[0] in ("x", "y") and mode in ("histogram", "hist2d", "density", "density2d")
+
+
+def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
+           add: Callable[[Dict[str, Any]], None]) -> None:
+    limits = schema.get("limits", {})
+    for panel_id, ptype, cfg, walker in panels:
+        _check_refs(walker, facts, limits, cfg, add)
+    constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
+    for key, entity in (("focusedGene", "genes"), ("focusedCell", "cells")):
+        name = constants.get(key)
+        if isinstance(name, str) and name:
+            names = facts.names(entity)
+            if names is not None and name not in names:
+                add(finding("warning", "focus_not_found", f"The {'gene' if entity == 'genes' else 'cell'} named in `constants.{key}` is not in this dataset.",
+                            path=pointer("view", "constants", key), value=name, hint="The panels will say it is missing; pick one the dataset has."))
+    subset = doc_view.get("subset")
+    obs_cols = facts.columns("obs")
+    if isinstance(subset, dict):
+        columns: List[Tuple[Tuple[Any, ...], Any]] = []
+        if isinstance(subset.get("balance"), str):
+            columns.append((("balance",), subset["balance"]))
+
+        def conds(items: Any, where: Tuple[Any, ...]) -> None:
+            for i, c in enumerate(items if isinstance(items, list) else []):
+                if isinstance(c, dict):
+                    if "col" in c:
+                        columns.append((where + (i, "col"), c["col"]))
+                    for logic in ("any", "all"):
+                        if isinstance(c.get(logic), list):
+                            conds(c[logic], where + (i, logic))
+        conds(subset.get("where"), ("where",))
+        if facts.columns_complete("obs"):
+            for where, col in columns:
+                if isinstance(col, str) and col not in obs_cols and col != "_index":
+                    add(finding("error", "field_missing", "The subset names a cell annotation column this dataset does not have.",
+                                path=pointer("view", "subset", *where), value=col, has_value=True))
+    # the cells that open, against the lines the page asks at (the defaults of the base configuration)
+    defaults = _site_defaults()
+    effective = facts.n_obs
+    if "subset" not in doc_view:
+        if facts.n_obs > defaults["subset_threshold"]:
+            effective = defaults["subset_size"]
+            add(finding("note", "default_subset", f"The dataset has more than {defaults['subset_threshold']:,} cells, so it opens on a "
+                        f"{defaults['subset_size']:,}-cell subset unless the set says `subset: null` or its own.", path=pointer("view", "subset")))
+    elif subset is None:
+        effective = facts.n_obs
+    elif isinstance(subset, dict) and isinstance(subset.get("n"), int):
+        effective = min(facts.n_obs, subset["n"])
+    n_cell_plots = sum(1 for _, t, _, _ in panels if t == "cell-plot")
+    if n_cell_plots and effective > defaults["large_plot_points"]:
+        add(finding("warning", "large_plot_mode", f"Cell Plots draw above {defaults['large_plot_points']:,} cells in large-plot mode: "
+                    "no table filter and no extra hover columns.", path=pointer("view", "subset"), value=effective))
+    if effective > defaults["subset_threshold"] and effective > defaults["large_plot_points"]:
+        add(finding("warning", "asks_first", "A link that opens this many cells asks before loading them (\"Load all?\").",
+                    path=pointer("view", "subset"), value=effective, hint="Choose a subset of at most the large-plot line to open without a question."))
+
+
+_SITE: Optional[Dict[str, int]] = None
+
+
+def _site_defaults() -> Dict[str, int]:
+    """The built-in lines (a site may move them): the subset threshold and size, and the large-plot points."""
+    global _SITE
+    if _SITE is None:
+        out = {"subset_threshold": 200_000, "subset_size": 100_000, "large_plot_points": 1_000_000}
+        try:
+            import yaml
+            from annzarro.utils import paths
+            with open(paths.DEFAULTS_DIR / "base.yaml", encoding="utf-8") as fh:
+                defaults = ((yaml.safe_load(fh) or {}).get("ui") or {}).get("defaults") or {}
+            for key in out:
+                if isinstance(defaults.get(key), int):
+                    out[key] = defaults[key]
+        except Exception:                                    # no yaml or no file: the numbers above are the same
+            pass
+        _SITE = out
+    return _SITE
+
+
+# ------------------------------------------------------------------------------------------------ the entry points
+
+def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...], bool]:
+    """The configurations, where they are, and whether this is the pre-0.4 form."""
+    view = doc.get("view")
+    if isinstance(view, dict) and isinstance(view.get("layout"), dict):
+        configs = view["layout"].get("panelConfigs")
+        return (configs if isinstance(configs, dict) else {}), ("view", "layout", "panelConfigs"), False
+    legacy = doc.get("panelConfigs")
+    return (legacy if isinstance(legacy, dict) else {}), ("panelConfigs",), True
+
+
+def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "") -> CheckResult:
+    """Tiers 0 and 1 of a document in hand, and tier 2 when ``facts`` (a dataset's metadata) are given. Nothing is read from disk.
+
+    Args:
+        document: The panel set document.
+        facts: The dataset's facts (``DatasetFacts.read(path)``), or None to leave tier 2 out.
+        name: The set's name, for the result.
+        source: Where the set came from, for the result.
+    """
+    result = CheckResult(set_name=name, source=source, document=document)
+    schema = panel_schema()
+    _tier0_and_1(result, schema)
+    result.tiers = [0, 1]
+    if facts is not None:
+        view = document.get("view") if isinstance(document.get("view"), dict) else {}
+        _tier2(schema, facts, view, result.walkers, result.add)
+        result.tiers.append(2)
+        result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
+        for entity in sorted(facts.skipped_names):
+            result.add(finding("note", "names_not_checked", f"The {'cell' if entity == 'cells' else 'gene'} names were not read "
+                               f"({NAMES_CAP:,} names is the most this check reads), so names in the set are not looked up."))
+    result.close()
+    return result
+
+
+def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts: Optional[DatasetFacts] = None) -> CheckResult:
+    """Check a panel set: document, configuration and dataset (tiers 0 to 2); nothing is drawn.
+
+    Args:
+        dataset: The dataset (a zarr store or .h5ad file); stored sets are read from it.
+        panel_set: Any source ``annzarro export`` takes: a name in the dataset, a file, an ``https://`` address, a share
+            link, a figure's recipe; or the document itself as a dict.
+        strict: Unused here (``CheckResult.exit_code(strict)`` counts warnings); kept so callers pass one flag around.
+        facts: The dataset's facts, when the caller has them (tests); read from ``dataset`` otherwise.
+
+    Returns:
+        A :class:`CheckResult`; ``as_dict()`` is the JSON ``--json`` prints, ``exit_code()`` the command's status.
+
+    Raises:
+        InputError: The set cannot be found or read, or the dataset cannot be read (exit status 2).
+    """
+    from annzarro.headless.errors import InputError
+    from annzarro.headless.sources import resolve_panel_set
+    del strict
+    resolved = resolve_panel_set(panel_set, dataset)
+    try:
+        panel_schema()
+    except SchemaError as e:
+        raise InputError(str(e)) from e
+    if facts is None:
+        from annzarro.core import dataset_info
+        try:
+            facts = DatasetFacts.read(dataset)
+        except (dataset_info.InfoError, OSError, ValueError) as e:
+            raise InputError(f"The dataset cannot be read: {e}") from e
+    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label)
+    for note in resolved.notes:
+        result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))
+    return result
+
+
+def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
+    add, doc = result.add, result.document
+    limits = schema["document"]["limits"]
+    try:
+        size = len(json.dumps(doc, ensure_ascii=False))
+    except (TypeError, ValueError):
+        add(finding("error", "not_json", "The set cannot be written as JSON."))
+        return
+    if size > limits["setBytes"]:
+        add(finding("error", "document_too_large", f"The set is larger than {limits['setBytes'] // 1024} KiB, the most a dataset keeps.", value=size))
+    if _depth(doc) > limits["setDepth"]:
+        add(finding("error", "document_too_deep", f"The set nests deeper than {limits['setDepth']} levels, the most a dataset keeps."))
+    view = doc.get("view")
+    configs, config_base, legacy = _panel_configs(doc)
+    if not isinstance(view, dict):
+        if isinstance(doc.get("panelConfigs"), dict):
+            add(finding("note", "legacy_panel_configs", "This set has no `view`: it is in the pre-0.4 form with a top-level `panelConfigs`; "
+                        "the panels open closed, with no layout. Write `view.layout` (see the schema).", path=pointer("panelConfigs")))
+        else:
+            add(finding("error", "no_view", "A panel set needs a `view` object (or the pre-0.4 `panelConfigs`).", path=pointer("view")))
+            return
+    elif isinstance(doc.get("panelConfigs"), dict):
+        add(finding("note", "legacy_panel_configs_ignored", "The top-level `panelConfigs` is the pre-0.4 form; `view.layout.panelConfigs` is read.",
+                    path=pointer("panelConfigs")))
+    if isinstance(doc.get("description"), str) and len(doc["description"]) > schema["document"]["limits"]["descriptionChars"]:
+        add(finding("error", "description_too_long", f"The description is at most {limits['descriptionChars']} characters.", path=pointer("description")))
+    if isinstance(view, dict):
+        _document_keys(result, schema, doc, view)
+        version = view.get("v")
+        if version is None:
+            add(finding("note", "no_version", "The view has no `v`; the page stamps it.", path=pointer("view", "v")))
+        elif not isinstance(version, int) or isinstance(version, bool) or version < 1:
+            add(finding("error", "bad_version", "`v` is a whole number from 1.", path=pointer("view", "v"), value=version))
+        elif version > schema["document"]["view"]["keys"]["v"]["max"]:
+            add(finding("error", "newer_version", "The view is in a newer format than this AnnZarro reads.", path=pointer("view", "v"), value=version))
+    # the hierarchy
+    layout = view.get("layout") if isinstance(view, dict) else None
+    tiles: List[Tuple[str, str]] = []
+    if isinstance(layout, dict):
+        hierarchy = layout.get("hierarchy")
+        if hierarchy is None:
+            add(finding("error", "no_hierarchy", "A layout needs a `hierarchy`.", path=pointer("view", "layout", "hierarchy")))
+        else:
+            _tiles(hierarchy, ("view", "layout", "hierarchy"), add, tiles)
+            if isinstance(hierarchy, list) and not layout_form.is_normal_form(hierarchy):
+                add(finding("warning", "hierarchy_not_normal", "The layout is not in normal form (a split inside a split of its own direction, or a stacked "
+                            "split as a row); the page rearranges it on opening. `--write` writes the normal form.",
+                            path=pointer("view", "layout", "hierarchy")))
+    elif isinstance(view, dict) and isinstance(view.get("panels"), list):
+        add(finding("note", "legacy_panels", "`view.panels` is the flat shorthand; use `view.layout` for splits and sizes.", path=pointer("view", "panels")))
+    seen: Set[str] = set()
+    for tid, where in tiles:
+        if tid in seen:
+            add(finding("error", "duplicate_tile", "A panel id appears in two tiles.", panel=tid, path=where))
+        seen.add(tid)
+    if len(tiles) > limits["openPanelsWarn"]:
+        add(finding("warning", "many_panels", f"More than {limits['openPanelsWarn']} open panels; the page gets slow and each is small.", value=len(tiles)))
+    # each tile, then each configuration (closed panels have a configuration and no tile)
+    walkers: List[Tuple[str, str, Dict[str, Any], _Walker]] = []
+    order = [t for t, _ in tiles] + [k for k in configs if k not in seen]
+    types = schema["panelTypes"]
+    for pid in order:
+        ptype = panel_type_of(pid)
+        base = config_base + (pid,)
+        cfg = configs.get(pid)
+        open_tile = pid in seen
+        if ptype not in types:
+            reserved = ptype in ("gene-count", "group-stat")
+            add(finding("error", "unknown_panel_type", ("This panel type is reserved and not available." if reserved else "The id's prefix is not a panel type."),
+                        panel=pid, path=pointer(*base), allowed=list(types), hint="A tile id is `<panel type>-<unique>`, for example `cell-plot-a`.",
+                        value=ptype, has_value=True))
+            continue
+        if cfg is None:
+            if open_tile:
+                add(finding("warning", "tile_without_config", f"This {types[ptype]['label']} has no configuration and opens with its defaults.",
+                            panel=pid, path=pointer(*base)))
+            continue
+        if not isinstance(cfg, dict):
+            add(finding("error", "config_not_object", "A panel's configuration is an object.", panel=pid, path=pointer(*base)))
+            continue
+        if isinstance(cfg.get("id"), str) and cfg["id"] != pid:
+            add(finding("warning", "id_mismatch", "The `id` inside a configuration is the id of its key.", panel=pid, path=pointer(*base, "id"),
+                        value=cfg["id"]))
+        w = _Walker(schema, ptype, pid, base, add)
+        w.config(cfg)
+        walkers.append((pid, ptype, cfg, w))
+    _references(result, walkers, seen, schema)
+    result.walkers = walkers
+
+
+def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, Any], view: Dict[str, Any]) -> None:
+    """Unknown keys of the envelope and the view (the panels' keys are the walker's)."""
+    for scope, obj, spec, where in (("set", doc, schema["document"]["envelope"], ()), ("view", view, schema["document"]["view"], ("view",))):
+        keys = spec["keys"]
+        for key, value in obj.items():
+            if key in keys:
+                continue
+            near = _nearest(key, keys)
+            result.add(finding("warning", "unknown_key", f"The {scope} has no such key; it is ignored.", path=pointer(*where, key),
+                               hint=(f'Did you mean "{near}"?' if near else "See the document format in the schema."), value=key, has_value=True))
+    for key in ("description", "name"):
+        if key in doc and not isinstance(doc[key], str):
+            result.add(finding("error", "wrong_type", "This key holds text.", path=pointer(key), value=doc[key]))
+    subset = view.get("subset")
+    if subset is not None and "subset" in view and not isinstance(subset, dict):
+        result.add(finding("warning", "bad_subset", "A subset is an object (or null for every cell); the page drops anything else.", path=pointer("view", "subset"), value=subset))
+    elif isinstance(subset, dict):
+        sub = schema["document"]["view"]["keys"]["subset"]["keys"]
+        for key in subset:
+            if key not in sub:
+                near = _nearest(key, sub)
+                result.add(finding("warning", "unknown_key", "A subset has no such key; it is ignored.", path=pointer("view", "subset", key),
+                                   hint=(f'Did you mean "{near}"?' if near else ""), value=key, has_value=True))
+
+
+def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any], _Walker]], open_ids: Set[str], schema: Dict[str, Any]) -> None:
+    ids = {pid: ptype for pid, ptype, _, _ in walkers}
+    graph: Dict[str, Set[str]] = {}
+    for pid, ptype, _, w in walkers:
+        for ref in w.panel_refs:
+            target = ref["target"]
+            where = w.at(*ref["parts"])
+            if target not in ids:
+                result.add(finding("error", "reference_missing", f"This {w.label} points at a panel the set does not hold.", panel=pid, path=where,
+                                   value=target, has_value=True))
+                continue
+            if ref["types"] and ids[target] not in ref["types"]:
+                result.add(finding("error", "reference_wrong_type", "This reference needs a panel of another type.", panel=pid, path=where,
+                                   allowed=ref["types"], value=target, has_value=True, hint="`allowed` lists the panel types it may name."))
+                continue
+            if target not in open_ids:
+                result.add(finding("warning", "reference_closed", "The panel it points at is closed; the page says the filter is not applied until it is reopened.",
+                                   panel=pid, path=where, value=target, has_value=True))
+            graph.setdefault(pid, set()).add(target)
+    # a loop: depth-first with the path on the stack
+    state: Dict[str, int] = {}
+    reported: Set[str] = set()
+
+    def visit(node: str, chain: List[str]) -> None:
+        state[node] = 1
+        for nxt in sorted(graph.get(node, ())):
+            if state.get(nxt) == 1:
+                loop = chain[chain.index(nxt):] if nxt in chain else [nxt]
+                key = "|".join(sorted(loop))
+                if key not in reported:
+                    reported.add(key)
+                    result.add(finding("error", "reference_loop", "Panels point at each other in a circle.", panel=node, path="",
+                                       value=" -> ".join(loop + [nxt]), has_value=True))
+            elif state.get(nxt) is None:
+                visit(nxt, chain + [nxt])
+        state[node] = 2
+    for node in sorted(graph):
+        if state.get(node) is None:
+            visit(node, [node])
+
+
+# ------------------------------------------------------------------------------------------------ --write
+
+def normal_form(document: Dict[str, Any]) -> Dict[str, Any]:
+    """The document as the app would save it: the cleaning ``Save in dataset`` applies, the hierarchy in normal form, the view
+    version it needs, and Plot Options at their default left out (a value at its default is written as absent)."""
+    from annzarro.core import dataset_panel_sets
+    out = dataset_panel_sets.clean_set(copy.deepcopy(document))
+    if isinstance(out.get("view"), dict):
+        out.pop("panelConfigs", None)           # the pre-0.4 form: the view's own is read
+    view = out.get("view")
+    if isinstance(view, dict):
+        layout = view.get("layout")
+        if isinstance(layout, dict) and isinstance(layout.get("hierarchy"), list):
+            layout["hierarchy"] = layout_form.saved_layout(layout["hierarchy"])
+            view["v"] = layout_form.view_version(layout["hierarchy"])
+            schema = panel_schema()
+            for pid, cfg in list((layout.get("panelConfigs") or {}).items()):
+                ptype = panel_type_of(pid)
+                if isinstance(cfg, dict) and ptype in schema["panelTypes"]:
+                    _drop_default_look(schema["panelTypes"][ptype], cfg)
+    return out
+
+
+def _drop_default_look(entry: Dict[str, Any], cfg: Dict[str, Any]) -> None:
+    """Remove the Plot Options whose value is the option's default (the app writes them as absent), and the objects that empties."""
+    options = (entry.get("look") or {}).get("options", [])
+    for opt in options:
+        if opt.get("defaultDependsOn") or opt["kind"] == "object" or "default" not in opt:
+            continue
+        parts = opt["key"].split(".")
+        holder: Any = cfg
+        for p in parts[:-1]:
+            holder = holder.get(p) if isinstance(holder, dict) else None
+        if isinstance(holder, dict) and parts[-1] in holder and holder[parts[-1]] == opt["default"] \
+                and type(holder[parts[-1]]) is type(opt["default"]):
+            del holder[parts[-1]]
+    for top in {o["key"].split(".")[0] for o in options if "." in o["key"]}:
+        if isinstance(cfg.get(top), dict) and not cfg[top]:
+            del cfg[top]
+
+
+# ------------------------------------------------------------------------------------------------ text
+
+def format_text(result: CheckResult, strict: bool = False) -> str:
+    """The findings as lines for a terminal: level, code, where, the message, the hint; the data in quotes."""
+    lines: List[str] = []
+    order = {"error": 0, "warning": 1, "note": 2}
+    for f in sorted(result.findings, key=lambda f: order[f["level"]]):
+        where = f["path"] or (f["panel"] or "")
+        line = f"{f['level']:<7} {f['code']}"
+        if where:
+            line += f" at {where}"
+        line += f": {f['message']}"
+        if "value" in f:
+            line += f" value={json.dumps(f['value'], ensure_ascii=False)}"
+        if f.get("allowed") is not None:
+            line += f" allowed={json.dumps(f['allowed'], ensure_ascii=False)}"
+        if f.get("hint"):
+            line += f" ({f['hint']})"
+        lines.append(line)
+    counts = {lv: result.count(lv) for lv in LEVELS}
+    verdict = "ok" if result.exit_code(strict) == EXIT_OK else "not ok"
+    lines.append(f"{counts['error']} errors, {counts['warning']} warnings, {counts['note']} notes: {verdict}"
+                 + (" (strict: warnings count)" if strict else ""))
+    return "\n".join(lines) + "\n"
