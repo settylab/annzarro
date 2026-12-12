@@ -554,3 +554,133 @@ def test_a_failure_message_never_carries_a_server_path(tmp_path):
     ctx = tools.Context(app.config, None, False, "127.0.0.1")
     text = tools.safe_message(f"cannot open {real}/obs and {tmp_path}/data/b.zarr/x\nnext line", ctx, real)
     assert str(tmp_path) not in text and "a.zarr/obs" in text and "\n" not in text
+
+
+# ---- the seams of the drawing lane (a stand-in for its ``render_tools``: the real module arrives with that lane's merge) ----------
+
+DRAWING = ("render", "get_render", "wait_for_render", "cancel_render")
+
+
+@pytest.fixture
+def drawing(monkeypatch):
+    import importlib.machinery
+    import sys
+    import types
+    name = "annzarro.server.agent.render_tools"
+    stub = types.ModuleType(name)
+    stub.__spec__ = importlib.machinery.ModuleSpec(name, None)
+    stub.resolve_set = None
+    stub.calls = []
+
+    class ToolRefusal(Exception):
+        def __init__(self, code, message, status=400, extra=None):
+            super().__init__(message)
+            self.code, self.message, self.status = code, message, status
+    stub.ToolRefusal = ToolRefusal
+    stub.render = lambda config, user, user_name, grant, args: (stub.calls.append(("render", user, user_name, grant["id"], args)) or {"id": "r1", "status": "queued"})
+    stub.get_render = lambda config, user, grant, rid: (stub.calls.append(("get", rid)) or {"id": rid, "status": "done", "_inline": [{"uri": "annzarro-render://r1/p.png"}]})
+    stub.cancel_render = lambda config, user, grant, rid: {"id": rid, "status": "cancelled"}
+    stub.wait_for_render = lambda config, user, grant, rid: {"id": rid, "status": "queued"}
+    stub.read_resource = lambda config, user, grant, uri: ("image/png", b"\x89PNG-bytes") if uri.startswith("annzarro-render://") else (_ for _ in ()).throw(ToolRefusal("not_found", "No such drawing.", 404))
+    stub.inline_image = lambda config, user, grant, item: {"mimeType": "image/png", "data": "QUJD"}
+    monkeypatch.setitem(sys.modules, name, stub)
+    monkeypatch.setattr(sys.modules["annzarro.server.agent"], "render_tools", stub, raising=False)
+    assert tools.register_drawing() is True
+    yield stub
+    for tool in DRAWING:
+        tools.TOOLS.pop(tool, None)
+
+
+def test_without_the_drawing_lane_its_tools_are_not_offered_and_resources_are_not_served(world):
+    app, page, client = world
+    assert not set(DRAWING) & set(tools.TOOLS)
+    token, gid = allowed(page)
+    assert rpc(client, "resources/read", {"uri": "annzarro-render://r1/p.png"}, token).get_json()["error"]["code"] == -32601
+
+
+def test_the_drawing_tools_are_registered_with_the_one_set_resolver_and_listed(world, drawing):
+    app, page, client = world
+    assert drawing.resolve_set is tools.resolve_set
+    listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
+    assert set(DRAWING) <= set(listed) and listed["render"]["inputSchema"]["required"] == ["dataset"]
+
+
+def test_every_drawing_tool_has_the_checks_every_tool_has(world, drawing):
+    app, page, client = world
+    args = {"render": {"dataset": "a.zarr"}, "get_render": {"id": "r1"}, "wait_for_render": {"id": "r1"}, "cancel_render": {"id": "r1"}}
+    for tool in DRAWING:
+        assert call(client, None, tool, args[tool]).status_code == 401, tool
+    pending, _ = page.pair()
+    for tool in DRAWING:
+        assert call(client, pending, tool, args[tool])[0]["error"] == "not_allowed", tool
+    token, gid = allowed(page)
+    assert drawing.calls == [], "nothing reached the lane without a grant"
+    for tool in DRAWING:
+        payload, is_error = call(client, token, tool, args[tool])
+        assert not is_error and payload["id"] in ("r1",), tool
+    page.post(f"grants/{gid}/pause")
+    for tool in DRAWING:
+        assert call(client, token, tool, args[tool])[0]["error"] == "paused", tool
+    page.post(f"grants/{gid}/resume")
+    limits.reset()
+    for _ in range(limits.PER_MINUTE):
+        call(client, token, "get_render", {"id": "r1"})
+    assert call(client, token, "get_render", {"id": "r1"}).status_code == 429
+
+
+def test_render_passes_the_user_the_name_and_the_grant_and_refuses_unknown_arguments(world, drawing):
+    app, page, client = world
+    token, gid = allowed(page)
+    call(client, token, "render", {"dataset": "a.zarr", "purpose": "check"})
+    kind, user, user_name, grant_id, args = drawing.calls[-1]
+    assert user == ("user:alice" if app.config["auth_enabled"] else "owner") and user_name == ("alice" if app.config["auth_enabled"] else None)
+    assert grant_id == gid and args == {"dataset": "a.zarr", "purpose": "check"}
+    assert call(client, token, "render", {"dataset": "a.zarr", "path": "/etc"})[0]["error"] == "bad_arguments"
+    assert call(client, token, "get_render", {"id": ["r1"]})[0]["error"] == "bad_arguments"
+    assert call(client, token, "get_render", {"id": "r1", "extra": 1})[0]["error"] == "bad_arguments"
+
+
+def test_a_refusal_of_the_lane_is_a_tool_error_with_its_code(world, drawing):
+    app, page, client = world
+    token, gid = allowed(page)
+
+    def refuse(*a, **k):
+        raise drawing.ToolRefusal("images_not_offered", "This server does not let agents receive drawings.", 403)
+    drawing.render = refuse
+    payload, is_error = call(client, token, "render", {"dataset": "a.zarr"})
+    assert is_error and payload["error"] == "images_not_offered"
+
+
+def test_a_check_image_travels_with_the_answer_as_image_content_and_not_in_its_text(world, drawing):
+    app, page, client = world
+    token, gid = allowed(page)
+    result = rpc(client, "tools/call", {"name": "get_render", "arguments": {"id": "r1"}}, token).get_json()["result"]
+    assert [c["type"] for c in result["content"]] == ["text", "image"] and result["content"][1]["data"] == "QUJD"
+    assert "_inline" not in result["content"][0]["text"] and "_inline" not in result["structuredContent"]
+
+
+def test_only_one_wait_at_a_time_per_grant(world, drawing):
+    app, page, client = world
+    token, gid = allowed(page)
+    tools._waiting.add(gid)
+    try:
+        assert call(client, token, "wait_for_render", {"id": "r1"}).status_code == 429
+    finally:
+        tools._waiting.discard(gid)
+    assert call(client, token, "wait_for_render", {"id": "r1"})[1] is False
+    assert gid not in tools._waiting, "released after a wait"
+
+
+def test_resources_read_serves_a_drawing_to_an_allowed_unpaused_agent_only(world, drawing):
+    import base64
+    app, page, client = world
+    uri = "annzarro-render://r1/p.png"
+    assert rpc(client, "resources/read", {"uri": uri}).status_code == 401
+    pending, _ = page.pair()
+    assert rpc(client, "resources/read", {"uri": uri}, pending).get_json()["error"]["message"] == "not_allowed"
+    token, gid = allowed(page)
+    contents = rpc(client, "resources/read", {"uri": uri}, token).get_json()["result"]["contents"][0]
+    assert contents["uri"] == uri and contents["mimeType"] == "image/png" and base64.b64decode(contents["blob"]) == b"\x89PNG-bytes"
+    assert rpc(client, "resources/read", {"uri": "file:///etc/passwd"}, token).get_json()["error"]["message"] == "not_found"
+    page.post(f"grants/{gid}/pause")
+    assert rpc(client, "resources/read", {"uri": uri}, token).get_json()["error"]["message"] == "paused"

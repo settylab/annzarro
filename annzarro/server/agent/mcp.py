@@ -29,9 +29,18 @@ def _result(rid, result):
     return jsonify({"jsonrpc": "2.0", "id": rid, "result": result})
 
 
-def _tool_result(rid, payload, is_error=False):
-    return _result(rid, {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}], "structuredContent": payload,
-                         "isError": is_error})
+def _tool_result(rid, payload, is_error=False, ctx=None):
+    content = []
+    inline = payload.pop("_inline", None) if isinstance(payload, dict) else None
+    content.append({"type": "text", "text": json.dumps(payload, ensure_ascii=False)})
+    for item in inline or ():      # small check images travel with the answer (A3); figures are only references
+        try:
+            import importlib
+            render_tools = importlib.import_module(f"{__package__}.render_tools")
+            content.append({"type": "image", **render_tools.inline_image(ctx.config, ctx.user, ctx.grant, item)})
+        except Exception:
+            current_app.logger.warning("a drawing could not be attached to a tool result")
+    return _result(rid, {"content": content, "structuredContent": payload, "isError": is_error})
 
 
 def _context():
@@ -85,8 +94,30 @@ def handle():
                 reply.status_code = 429
                 reply.headers["Retry-After"] = "30" if error.code == "rate_limited" else "60"
             return reply
-        return _tool_result(rid, payload)
+        return _tool_result(rid, payload, ctx=ctx)
+    if method == "resources/read":
+        return _read_resource(rid, params)
     return _error(rid, -32601, "Method not found.")
+
+
+def _read_resource(rid, params):
+    """A drawing of this grant by its ``annzarro-render://`` address (the stdio bridge fetches figures with it): the same checks a tool has."""
+    ctx = _context()
+    if ctx.grant is None:
+        return guard.refuse("unauthorized", 401)
+    import importlib
+    import importlib.util
+    if importlib.util.find_spec(f"{__package__}.render_tools") is None:
+        return _error(rid, -32601, "Method not found.")
+    render_tools = importlib.import_module(f"{__package__}.render_tools")
+    try:
+        tools._need_allowed(ctx)
+        mime, data = render_tools.read_resource(ctx.config, ctx.user, ctx.grant, params.get("uri"))
+    except tools.ToolError as error:
+        return _error(rid, -32002, error.code)
+    except render_tools.ToolRefusal as refusal:
+        return _error(rid, -32002, refusal.code)
+    return _result(rid, {"contents": [{"uri": params["uri"], "mimeType": mime, "blob": base64.b64encode(data).decode("ascii")}]})
 
 
 def end_session():

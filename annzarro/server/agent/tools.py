@@ -265,3 +265,88 @@ def call(ctx, name, args):
     except Exception as error:
         logger.exception("agent tool %s failed", name)
         raise ToolError("failed", f"The tool failed ({type(error).__name__}).") from None
+
+
+# ---- the drawing tools (the drawing lane's ``render_tools``; M2-CONTRACT section 5) --------------------------------------------------
+
+_waiting = set()
+_waiting_lock = __import__("threading").Lock()
+
+
+def _drawing(function):
+    """Wrap one of ``render_tools``' functions as a tool: the checks every tool has first (grant allowed, not paused, rate), then the
+    function, whose own refusals become tool errors."""
+    def tool(ctx, args):
+        from . import render_tools
+        _need_allowed(ctx)
+        if not limits.take(ctx.grant["id"]):
+            raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+        try:
+            return function(render_tools, ctx, args)
+        except render_tools.ToolRefusal as refusal:
+            raise ToolError(refusal.code, refusal.message, 429 if refusal.status == 429 else None) from None
+    return tool
+
+
+def _id_of(args):
+    _only(args, ("id",))
+    rid = args.get("id")
+    if not isinstance(rid, str) or not rid or len(rid) > 64:
+        raise ToolError("bad_arguments", "id must be the id render returned.")
+    return rid
+
+
+_RENDER_KEYS = ("dataset", "set", "purpose", "panels", "formats", "width", "height", "scale", "reason")
+
+
+def _render(module, ctx, args):
+    _only(args, _RENDER_KEYS)
+    return module.render(ctx.config, ctx.user, ctx.user_name, ctx.grant, args)
+
+
+def _get_render(module, ctx, args):
+    return module.get_render(ctx.config, ctx.user, ctx.grant, _id_of(args))
+
+
+def _cancel_render(module, ctx, args):
+    return module.cancel_render(ctx.config, ctx.user, ctx.grant, _id_of(args))
+
+
+def _wait_for_render(module, ctx, args):
+    rid = _id_of(args)
+    with _waiting_lock:
+        if ctx.grant["id"] in _waiting:
+            raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
+        _waiting.add(ctx.grant["id"])
+    try:
+        return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid)
+    finally:
+        with _waiting_lock:
+            _waiting.discard(ctx.grant["id"])
+
+
+def register_drawing():
+    """Add the drawing tools when the drawing lane's module is part of this build, and give it the one place a ``set`` is resolved.
+    Without that module (a build without the lane) the tools are simply not offered."""
+    import importlib
+    import importlib.util
+    if importlib.util.find_spec(f"{__package__}.render_tools") is None:
+        return False
+    render_tools = importlib.import_module(f"{__package__}.render_tools")
+    render_tools.resolve_set = resolve_set
+    register("render", _drawing(_render), "Ask for drawings of the plots of a panel set, made by the user's own browser. The user may be "
+             "asked first. Returns a request id: call wait_for_render or get_render with it.",
+             {"dataset": DATASET, "set": {"description": "A panel set document (object) or the name of a stored set."},
+              "purpose": {"type": "string", "enum": ["figure", "check"]}, "panels": {"type": "array", "items": {"type": "string"}},
+              "formats": {"type": "array", "items": {"type": "string"}}, "width": {"type": "integer"}, "height": {"type": "integer"},
+              "scale": {"type": "number"}, "reason": {"type": "string", "description": "Why, in a sentence the user will read."}},
+             ("dataset",))
+    register("get_render", _drawing(_get_render), "The state of a drawing request and, when done, its figures as references.",
+             {"id": {"type": "string"}}, ("id",))
+    register("wait_for_render", _drawing(_wait_for_render), "Wait up to 25 seconds for a drawing request to change or end.",
+             {"id": {"type": "string"}}, ("id",))
+    register("cancel_render", _drawing(_cancel_render), "Cancel a drawing request of this agent.", {"id": {"type": "string"}}, ("id",))
+    return True
+
+
+register_drawing()
