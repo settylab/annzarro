@@ -474,3 +474,11 @@ def test_an_unknown_tool_and_bad_arguments(world):
     reply = rpc(client, "tools/call", {"name": "whoami", "arguments": [1]}, token).get_json()["result"]
     assert reply["isError"] and reply["structuredContent"]["error"] == "bad_arguments"
     assert call(client, token, "whoami", {"x": 1})[0]["error"] == "bad_arguments"
+
+
+def test_a_failure_message_never_carries_a_server_path(tmp_path):
+    app = make_world(tmp_path, auth=False)
+    real = os.path.realpath(tmp_path / "data" / "a.zarr")
+    ctx = tools.Context(app.config, None, False, "127.0.0.1")
+    text = tools.safe_message(f"cannot open {real}/obs and {tmp_path}/data/b.zarr/x\nnext line", ctx, real)
+    assert str(tmp_path) not in text and "a.zarr/obs" in text and "\n" not in text
