@@ -54,8 +54,8 @@ DRAW = """async ([doc, store]) => {
 }"""
 
 
-@pytest.mark.parametrize("filtered", [False, True])
-def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched(browser, signed_in_server, filtered):
+@pytest.mark.parametrize("filtered,kept", [(False, True), (True, False), (True, True)])
+def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched(browser, signed_in_server, filtered, kept):
     context = browser.new_context(viewport={"width": 1500, "height": 1000})
     page = context.new_page()
     refused, said = [], []
@@ -71,7 +71,8 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         page.wait_for_function("() => !(new URL(location.href).searchParams.get('dataset_path') || '/').includes('/')", timeout=60000)      # the page has opened its dataset, settled its address
         page.evaluate(HOST)
         key = "annzarro.subsetSize:" + page.evaluate("() => location.origin") + "|alice"
-        page.evaluate("([k]) => sessionStorage.setItem(k, '{\"where\":[{\"col\":\"gone\",\"op\":\"in\",\"values\":[\"x\"]}]}')", [key])
+        if kept:
+            page.evaluate("([k]) => sessionStorage.setItem(k, '{\"where\":[{\"col\":\"gone\",\"op\":\"in\",\"values\":[\"x\"]}]}')", [key])
         # annzarro_restoring is the page's own restore marker, which the page sets and clears by itself; the frame's storage is separate and is not read here
         before = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).filter(([k]) => k !== 'annzarro_restoring').sort(), Object.entries(localStorage).filter(([k]) => k !== 'annzarro_restoring').sort()])")
         doc = _doc()
