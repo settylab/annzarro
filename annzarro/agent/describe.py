@@ -413,13 +413,13 @@ def format_text(doc: Dict[str, Any]) -> str:
             return
         extra = f", density {m['density']:.3g}" if m.get("density") is not None else ""
         kind = f", {m['matrix_kind']} ({m['matrix_kind_basis']})" if m.get("matrix_kind") else ""
-        lines.append(f"{prefix} {_q(m['name'])}: {m['encoding']} {_shape(m['shape'])} {m['dtype']}{extra}{kind}")
+        lines.append(f"{prefix} {_q(m['name'])}: {_q(m['encoding'])} {_shape(m['shape'])} {_q(m['dtype'])}{extra}{kind}")
     matrix(doc["X"], "X")
     for item in doc["layers"]["items"]:
         matrix(item, "layer")
     for slot in ("obsm", "varm", "obsp", "varp"):
         for item in doc[slot]["items"]:
-            lines.append(f"{slot} {_q(item['name'])}: {item['encoding']} {_shape(item['shape'])} {item['dtype']}")
+            lines.append(f"{slot} {_q(item['name'])}: {_q(item['encoding'])} {_shape(item['shape'])} {_q(item['dtype'])}")
     for axis in ("obs", "var"):
         t = doc[axis]
         lines.append(f"{axis} columns ({t['listed']} of {t['total']}):")
