@@ -64,7 +64,9 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   server and see its data); serve HTTPS, because tokens and pairing codes are refused over plain HTTP from another
   machine; set `agent.public_url` when a proxy changes the host name; let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
   through any sign-in wall in front; and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
-  the server to wherever the agent runs; `agent.values` is off by default).
+  the server to wherever the agent runs; `agent.values` is off by default). A drawing is made by the user's own browser, one at a
+  time, and the server keeps the images only for `agent.render_keep_min` minutes: check `agent.renders_per_hour`,
+  `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory.
 - **Remote stores.** Either `remote_stores: deny`, or a `remote_allowlist` of the exact
   bucket or URL prefixes you serve. Never `allow` without an allowlist on a shared server (the
   server logs a warning if you do). Admins can change the state in the browser under Admin > Data
