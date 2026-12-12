@@ -98,7 +98,7 @@ show the dialog. On a large dataset the steps are the same.
    operator and a value; the keyboard focus moves to the new row's column. The operators fit the column: a text
    or category column offers "is one of" and "is not one of", and "contains", "does not contain", "starts with", "does not start with", "ends with",
    "does not end with" (one piece of text, upper and lower case
-   alike, as in a cell table); a numeric column offers >, ≥, <, ≤, =, ≠ and "between", and so does a category column whose levels are all numbers (clusters 0 to 12); "is empty" and "is not empty" fit both. A
+   alike, as in a cell table); a numeric column offers >, ≥, <, ≤, =, ≠ and "between", and so does a category column whose categories are stored as numbers (clusters 0 to 12; categories stored as text, such as the "0" to "12" of many clusterings, get the text operators only); "is empty" and "is not empty" fit both. A
    condition that arrives with another operator (from a link, a cell table or a dataset switch) keeps it. Changing the column
    empties the values of the old one; changing the operator keeps them when both take the same kind of value.
    For "is one of" and "is not one of" on a category column (up to 10,000 levels), the value is a tick list under the row: the button
