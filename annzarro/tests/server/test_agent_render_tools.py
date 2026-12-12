@@ -185,3 +185,23 @@ def test_the_filter_is_judged_applied_in_its_canonical_form_not_as_written(world
     assert render_tools.subset_not_applied({"requested": between(9, 1), "applied": between(1, 9)}) is False
     assert render_tools.subset_not_applied({"requested": asked, "applied": {"n": 300, "seed": 0}}) is True, "the default was shown instead"
     assert render_tools.subset_not_applied({"requested": asked, "applied": None}) is True
+
+
+def test_an_answer_that_did_not_wait_carries_the_pause_to_take_and_a_wait_reads_the_status_once(world):
+    gid = world.agent()
+    made = renders.create(world.app.config, world.user, world.grant(gid), dataset="a.zarr", document=document(), purpose="figure", panels=None,
+                          formats=None, width=None, height=None, scale=None, reason="r")
+    given = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
+    out = render_tools.unwaited_render(world.app.config, world.user, world.grant(gid), made["id"])
+    assert out["next"] == "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
+    assert {k: v for k, v in out.items() if k != "next"} == given, "it is what get_render answers, plus the pause"
+    assert out["next"] != render_tools.NEXT_AFTER_RENDER, "the text beside the one render returns is another"
+    assert render_tools.unwaited_render(world.app.config, world.user, world.grant(gid), made["id"], first=given)["status"] == given["status"]
+    reads = []
+    real = render_tools.get_render
+    render_tools.get_render = lambda *a, **k: (reads.append(1), real(*a, **k))[1]
+    try:
+        render_tools.wait_for_render(world.app.config, world.user, world.grant(gid), made["id"], first=given, clock=iter([0.0, 99.0]).__next__, sleep=lambda s: None)
+    finally:
+        render_tools.get_render = real
+    assert reads == [], "the status the caller read is the first one: it is not read again"

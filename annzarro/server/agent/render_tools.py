@@ -73,7 +73,7 @@ def render(config, user, user_name, grant, args) -> dict:
                                                            dataset=given, n=str(len(made["panels"]))),
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [p["id"] for p in made["panels"]]})
-    return {**renders.shown(config, made), "next": "Call wait_for_render or get_render with this id."}
+    return {**renders.shown(config, made), "next": NEXT_AFTER_RENDER}
 
 
 def subset_not_applied(record) -> bool:
@@ -88,6 +88,10 @@ def subset_not_applied(record) -> bool:
 NOT_APPLIED = {"level": "warning", "code": "subset_not_applied",
                "message": "The drawing shows other cells than the set asked for: the filter was not applied to this dataset.",
                "hint": "Do not describe the image as filtered."}
+
+
+NEXT_AFTER_RENDER = "Call wait_for_render or get_render with this id."
+NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
 
 
 def get_render(config, user, grant, rid) -> dict:
@@ -122,10 +126,17 @@ def get_render(config, user, grant, rid) -> dict:
     return out
 
 
-def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.sleep) -> dict:
-    """Up to 25 seconds: returns when the request is over or its status changes, else the status it has."""
+def unwaited_render(config, user, grant, rid, first=None) -> dict:
+    """What a wait answers when AnnZarro has no room for another waiting thread: the status ``get_render`` gives, at once, with the pause to take
+    (M2-CONTRACT 3d). ``first`` is an answer the caller already read."""
+    return {**(first if first is not None else get_render(config, user, grant, rid)), "next": NEXT_UNWAITED}
+
+
+def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.sleep, first=None) -> dict:
+    """Up to 25 seconds: returns when the request is over or its status changes, else the status it has. ``first`` is the status the caller has
+    already read to decide whether to wait at all (a finished request needs no waiting thread), so it is not read twice."""
     end = clock() + WAIT_MAX_S
-    first = get_render(config, user, grant, rid)
+    first = first if first is not None else get_render(config, user, grant, rid)
     last = (first["status"], first["done"])
     while first["status"] not in renders.FINAL and clock() < end:
         sleep(POLL_S)
