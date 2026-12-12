@@ -201,7 +201,7 @@ def get_view(ctx, args):
         raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
     found = views.get(ctx.user)
     _log(ctx, "looked at the view of", None)
-    return {"view": None, "panels": None, "note": "The page has not sent its view yet."} if found is None else found
+    return {"view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."} if found is None else found
 
 
 def _log(ctx, what, dataset):
@@ -211,6 +211,9 @@ def _log(ctx, what, dataset):
                     via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
 
 
+VIEW_NOTE = ("`view.subset` is what this dataset applies. The user's filter may keep more for other datasets (`dormant` counts them). "
+             "You cannot see or change those, and a proposal never removes them. Leave `subset` out of a set unless changing the cells "
+             "shown is the point.")
 DATASET = {"type": "string", "description": "One of the dataset names that whoami lists."}
 TOOLS = {
     "pair": (pair, "Connect with the one-time code the user made in AnnZarro's Agents panel. Returns a token for later requests; the "
@@ -227,7 +230,7 @@ TOOLS = {
     "check_panel_set": (check_panel_set, "Check a panel set (the document itself, or the name of a stored set; none means the dataset's "
                                          "default) against the schema and the dataset. Nothing is drawn.",
                         {"dataset": DATASET, "set": {"description": "A panel set document (object) or the name of a stored set."}}, ("dataset",)),
-    "get_view": (get_view, "The view the user has open right now (only when they ticked that agents may see it).", {}, ()),
+    "get_view": (get_view, "The view the user has open right now (only when they ticked that agents may see it). " + VIEW_NOTE, {}, ()),
 }
 
 

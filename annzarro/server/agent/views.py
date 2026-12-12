@@ -18,8 +18,9 @@ _lock = threading.Lock()
 _views = {}
 
 
-def put(user, view, panels) -> bool:
-    """Keep the view; False when it is too large."""
+def put(user, view, panels, dormant=0) -> bool:
+    """Keep the view and ``dormant``, the number of filter parts the user keeps for other datasets (a count: their content never reaches
+    the server, design-0100-filter-intent R1); False when it is too large."""
     try:
         size = len(json.dumps({"view": view, "panels": panels}, separators=(",", ":")))
     except (TypeError, ValueError):
@@ -27,12 +28,12 @@ def put(user, view, panels) -> bool:
     if size > MAX_BYTES:
         return False
     with _lock:
-        _views[user] = {"view": view, "panels": panels, "at": time.time()}
+        _views[user] = {"view": view, "panels": panels, "dormant": dormant, "at": time.time()}
     return True
 
 
 def get(user):
-    """``{"view", "panels"}`` as uploaded, or None (nothing sent, or not for 30 minutes)."""
+    """``{"view", "panels", "dormant"}`` as uploaded, or None (nothing sent, or not for 30 minutes)."""
     with _lock:
         found = _views.get(user)
         if found is None:
@@ -40,7 +41,7 @@ def get(user):
         if time.time() - found["at"] > TTL_S:
             del _views[user]
             return None
-        return {"view": found["view"], "panels": found["panels"]}
+        return {"view": found["view"], "panels": found["panels"], "dormant": found["dormant"]}
 
 
 def drop(user) -> None:

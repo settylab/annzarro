@@ -352,9 +352,11 @@ def test_get_view_needs_the_tick_and_returns_exactly_what_the_page_sent(world):
     empty, is_error = call(client, token, "get_view")
     assert not is_error and empty["view"] is None
     body = {"view": {"store": "a.zarr", "focus": "x"}, "panels": {"p": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
-    assert page.put("view", body).status_code == 200
+    assert page.put("view", {**body, "dormant": 2}).status_code == 200
     shown, is_error = call(client, token, "get_view")
-    assert not is_error and {k: shown[k] for k in ("view", "panels")} == body
+    assert not is_error and shown == {**body, "dormant": 2}, "exactly the upload: the applied subset and a count, no intent"
+    listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
+    assert "`dormant` counts them" in listed["get_view"]["description"] and "Leave `subset` out of a set" in listed["get_view"]["description"]
 
 
 def test_get_view_shows_one_user_only_their_own_view(tmp_path):

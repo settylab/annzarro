@@ -494,7 +494,7 @@ def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active_and_only_in
     token, gid = page.pair(name="seer")
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
     assert page.put("view", body).status_code == 200
-    assert views.get(user) == body
+    assert views.get(user) == {**body, "dormant": 0}
     marker = "SECRET-VIEW-MARKER"
     page.put("view", {"view": {"store": marker}, "panels": None})
     for dirpath, _, names in os.walk(app.config["state_dir"]):
@@ -648,3 +648,19 @@ def test_the_settings_are_declared_with_their_defaults_and_read_validated(tmp_pa
                       ("agent.public_url", "https://x.org/?q=1"), ("agent.reach_note", "two\nlines")):
         assert agents.setting({"agent": {name.split(".")[1]: bad}}, name) == defaults[name], (name, bad)
     assert "Nothing sits behind it" not in REGISTRY.get("agent.connections").description
+
+
+def test_the_view_upload_carries_a_count_of_dormant_filter_parts_and_nothing_else_of_the_page(world):
+    """design-0100-filter-intent R1: the server learns how many filter parts the user keeps for other datasets, never what they are."""
+    app, page = world
+    token, gid = page.pair()
+    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    base = {"view": {"store": "a.zarr"}, "panels": None}
+    assert page.put("view", {**base, "dormant": 2}).status_code == 200
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    assert views.get(user)["dormant"] == 2
+    for extra in ({"intent": {"where": []}}, {"dormantParts": ["col"]}, {"dormant": "2"}, {"dormant": -1}, {"dormant": True}, {"dormant": 1.5},
+                  {"dormant": 10001}, {"dormant": [1]}):
+        assert page.put("view", {**base, **extra}).status_code == 400, extra
+    assert views.get(user)["dormant"] == 2, "a refused upload changes nothing"
+    assert page.put("view", base).status_code == 200 and views.get(user)["dormant"] == 0

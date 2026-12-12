@@ -176,10 +176,12 @@ def put_view():
     if not seeing:
         return guard.refuse("no_view_grant", 409)
     body = _body()
-    view, panels = body.get("view"), body.get("panels")
-    if not isinstance(view, dict) or not (panels is None or isinstance(panels, dict)):
+    view, panels, dormant = body.get("view"), body.get("panels"), body.get("dormant", 0)
+    if not isinstance(view, dict) or not (panels is None or isinstance(panels, dict)) or set(body) - {"view", "panels", "dormant"}:
+        return guard.refuse("bad_view", 400)       # nothing else of the page's state (above all the user's filter intent) is kept
+    if isinstance(dormant, bool) or not isinstance(dormant, int) or not 0 <= dormant <= 10000:
         return guard.refuse("bad_view", 400)
-    if not views.put(_user(), view, panels):
+    if not views.put(_user(), view, panels, dormant):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})
 
