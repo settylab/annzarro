@@ -1,10 +1,11 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-12 ~06:30 UTC by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-12 ~01:00 UTC by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestone
 
-**M1: content merged; main 0.9.2 merged (6f863488); M1 closes after the fresh reviews, their fixes, the filter-intent changes and a green full suite.** M2: four lanes in flight (bridge merged).
+**M1 DONE** at `af01279d` (gate below). **M2 in progress**: page lane merged (`713e3fe1`); server-core, drawing and the
+view-diff refactor (needed before M3) in fix or build rounds; bridge and page follow-ups queued for the next free slot.
 
 ## Working principles (HANDOVER 9a), applied from 2026-12-12
 
@@ -29,18 +30,20 @@ a Fable red-team pass reviews M2's security before M2 ends.
 | ratchets (integration fix) | M1 | none needed (static ratchets) | integrator; M1-r1 running | merged |
 | render fix (hand-written sets; 0.9.1 bug) | M1 | none needed (bug fix, test-first) | integrator; M1-r1 running | merged |
 | bridge (`agent check / connect / unlock`, `mcp --connect`) | M2 | amendments 2, 4; M2-CONTRACT 4a, 6 (integrator) | integrator; M1-r2 covers it; Fable contract review running | merged |
-| server-core | M2 | amendments 1, 2, 4; M2-CONTRACT 1-5 (integrator, Fable review running) | fresh review before merge | building |
-| page | M2 | amendments 1, 2, 3, 4; M2-CONTRACT 3a, 7 | fresh review before merge | building |
-| drawing | M2 | amendment 3; M2-CONTRACT 3, 3a, 5 | fresh review before merge | building |
-| filter intent across agent tools (9b) | M1-M3 | design-0100-filter-intent.md (Fable, being written) | fresh review before merge | design |
+| server-core | M2 | amendments 1, 2, 4, 5; M2-CONTRACT 1-5, 3a-3e (Fable) | fresh review M2-core; fixes in progress | fixing |
+| page | M2 | amendments 1-5; M2-CONTRACT 3a-3e (Fable-reviewed) | fresh reviews M2-page, -2, -3 | merged 713e3fe1 |
+| drawing | M2 | amendment 3; M2-CONTRACT 3-3e (Fable) | fresh reviews M2-draw, -2; delta review -3 running | fixing |
+| filter intent, M1 surfaces + review fixes (9b) | M1 | design-0100-filter-intent.md (Fable) | fresh reviews M1-fim1, -2, -3, -4 | merged 15efcee7 |
+| view-diff refactor | before M3 | design-0100-view-diff.md (Fable, sections 1-11) | fresh review before merge | building |
 
 ## Last full-suite result
 
-- `6f863488` (integration branch with main 0.9.2 merged; Slurm array 13970545): lint 0 errors, 178 warnings (the cap;
-  main 0.9.2 brought one), node suites pass; python lane 13,379 passed, 2 failed; browser shards 1 to 8: 4,404 passed,
-  3 failed. All five failures are the known nexus-only ones (LQ1 bundle gzip, LQ2 rapid settle, LQ3 mtime listing
-  signature); nothing else. Docs `sphinx-build -W` passes (13970546).
-- Known flakes under load are in FLAKES.md (including `test_split_motion` [h], which fails as often at baseline).
+- **M1 gate, `af01279d`** (main 0.9.2 merged, every M1 lane merged after fresh review): Slurm array 13976203. Lint 0
+  errors, 178 warnings (the cap); node suites pass; python lane 13,519 passed, 3 failed; browser shards 1 to 8:
+  4,406 passed, 5 failed. Every failure is classified: LQ1 bundle gzip, LQ2 rapid settle, LQ3 mtime listing
+  signature, and four flakes under load that pass alone or fail as often at baseline (FLAKES.md: text-index crawl
+  start, rapid settle reply-in-the-middle, select-filter timing bound at baseline 9/20 vs head 17/20). Docs
+  `sphinx-build -W` passes (13976204).
 
 ## Open questions (QUESTIONS.md)
 
