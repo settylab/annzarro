@@ -230,6 +230,20 @@ def test_a_window_too_small_for_the_tiles_marks_them_not_in_view(runs):
     assert any("not_in_view" in r["findings"] for r in result["panels"])
 
 
+def test_a_tile_scrolled_to_in_a_small_window_has_an_image_of_its_stated_size_and_its_own_content(runs):
+    """Review lead (reveal): the clip must be the tile's, in the page's own coordinates, also for tiles below the first screen."""
+    import hashlib
+    result, _ = runs("default", "800x500")
+    seen = {}
+    for r in result["panels"]:
+        if not r["image"]:
+            continue
+        assert png_size(r["image"]) == r["image_rect"][2:], r["panel"]
+        assert not is_blank(r["image"]), r["panel"]
+        seen.setdefault(hashlib.sha256(open(r["image"], "rb").read()).hexdigest(), []).append(r["panel"])
+    assert len(seen) > 1 and all(len(v) < len(result["panels"]) for v in seen.values()), seen      # not one picture of the top, saved for every tile
+
+
 def test_every_finding_the_records_carry_is_a_known_one(runs):
     result, _ = runs("default")
     assert {f["finding"] for f in result["findings"]} <= set(FINDINGS)
