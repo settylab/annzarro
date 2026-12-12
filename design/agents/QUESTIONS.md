@@ -39,6 +39,9 @@ M2-CONTRACT 3c (third design pass) adds no route; it adds one value the bridge r
 `pairing` (the name of the request is not one this server answers agents under), and internal names only: the state
 field `reach.host_known`, the render field `always_offered`, the page marks `<meta name="annzarro-agents">` and
 `<meta name="annzarro-stage">`, and the run directory's `limits.json` with the decoy secret beside it.
+M2-CONTRACT 3d (fourth design pass) adds no route and no field: a wait that gets no room answers at once through
+the existing `next` field. `design-0100-view-diff.md` adds fixed words to the "What will change" card: "chosen when
+it opens", "Zoom: reset", "Zoom: changed", "Follows <title>, which changes" and the view row "Default plot look".
 **Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
 **If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
 

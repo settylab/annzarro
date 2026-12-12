@@ -161,3 +161,37 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (no account name); D6 is amendment 5; D7 is design-0100-filter-intent; D8 a note `column_name_not_checked` where
   obsm columns are checked by position only. Routing: D1, D2(a), D8 to the filter-intent M1 lane; D3 to server-core;
   D4 to the page lane (Connect text) and the bridge; D5 to the bridge.
+- 2026-12-12 **M2-CONTRACT 3c** (Fable design pass 3): behind a declared proxy the forwarded host is checked against
+  the same list (a proxied site under another name sets `agent.public_url`); agent limits count once per server in
+  `<state_dir>/run/limits.json`; "Draw now" is a page-side release of the idle gate, no route; the panel order and
+  kind names; `_index` is present, never dormant, on both sides; `always_offered` and the two page meta marks ratified.
+- 2026-12-12 **Deliberate test changes in the filter-intent M1 lane** (review M1-fim1 M3; none skipped, xfailed or
+  loosened):
+  - `tests/agent/test_check.py` NEGATIVE "subset column missing": `error field_missing` → `warning
+    subset_not_in_dataset` (design-0100-filter-intent section 3: the page opens such a set on the default).
+  - `test_check.py::test_subset_findings_never_error_and_carry_the_column_and_a_hint`: path at the condition
+    (`/view/subset/where/0`), not its `col` (review r1 L5).
+  - `test_check.py` NEGATIVE "reference loop": now two groupings with the exact code `reference_loop` (tightened,
+    review r1 M7); `test_negative_corpus_size` `>= 25` → `>= 30` (more rows, r1 H1).
+  - `tests/agent/test_schema.py`: `panelType` → `panelTypes` (one encoding, r1 M3).
+  - `tests/integration/test_render_check.py` (Color by): exactly one record with value `cell_type` (the old assertion
+    could not fail, r1 L4).
+  - `tests/integration/test_check_render.py`: `one_set` includes only the configs a test opens, and `failed_run`
+    hides layers from tier 2 so the render still runs and its error tile is tested; a new test asserts that a bad
+    layer stops before the browser (r1 M4: tier 2 now checks closed Cell-Gene configs).
+  - `tests/js/view-diff.test.mjs`: `equalAspect: true` removed from the live fixture of "a sparse incoming panel" plus
+    an assertion added (with the summary default fixed, `true` against absent is a real difference); "(a different
+    filter)" → "(different cells)" (r1 L2).
+  - `tests/js/panel-summary.test.mjs` first Cell Plot test: `equalAspect` default `false` (the schema's).
+- 2026-12-12 **D1 compare rule (filter-intent M1 lane, after re-review M1-fim1-2 H1)**: the saved-form compare covers
+  every key of the incoming form filled with its schema default, since opening a view rebuilds a panel from the
+  defaults; keys with no default stay out. A descriptor attribute `summarised: true` (provisional, sent to the design
+  agent to ratify) marks table filters that the summary already shows, so they are not a second "Other settings" row.
+- 2026-12-12 **`summarised` dropped** (re-review M1-fim1-3 H1: it hid table-filter changes that keep the condition
+  count). Only the empty-filter spellings are normalised. The view-diff compare goes to the design agent as a refactor
+  (four successive reviews found false results in it), to be built before M3's proposal preview.
+- 2026-12-12 **M2-CONTRACT 3d and the view-diff design** (Fable design pass 4): waits are bounded for the server (a
+  quarter of the request threads, chosen) and for each user (2, chosen), and a wait without room answers at once; the
+  "What will change" card is rebuilt on `openedForm`, the function the panels build themselves with
+  (design-0100-view-diff.md, replaces D1's saved-form compare), before M3's preview; the summary hides Equal aspect when
+  it is the value the page gives those axes.
