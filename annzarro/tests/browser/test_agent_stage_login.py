@@ -7,8 +7,6 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import os
 import subprocess
 import sys
-import time
-import urllib.request
 
 import pytest
 
@@ -19,37 +17,22 @@ else:
 
 from annzarro.tests.browser.test_dark_theme import browser  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_headless_api import A, B, STORE, _doc  # noqa: E402
-from annzarro.tests.browser.test_memory_guard import DATA_DIR, REPO, _free_port  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import REPO, _serve  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def signed_in_server(tmp_path_factory):
-    home = tmp_path_factory.mktemp("home")
-    port = _free_port()
-    site = home / "site.yaml"
-    site.write_text(f"auth:\n  user_file: \"{home / 'users.json'}\"\nagent:\n  connections: true\n")
-    env = dict(os.environ, ANNZARRO_CONFIG=str(site), ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
-               PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    root, proc = _serve(tmp_path_factory, "agent:\n  connections: true\n", auth=True)
+    homes = sorted(tmp_path_factory.getbasetemp().glob("home*"), key=lambda p: p.stat().st_mtime)
+    home = next(h for h in reversed(homes) if (h / "config.yaml").exists() and "connections: true" in (h / "config.yaml").read_text())
+    env = dict(os.environ, ANNZARRO_HOME=str(home), PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     subprocess.run([sys.executable, "-m", "annzarro.cli", "user", "add", "--username", "alice", "--password", "alice-pw"], env=env, cwd=REPO,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port), "--data-dir", DATA_DIR, "--no-browser"],
-                            env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    root = f"http://127.0.0.1:{port}"
     try:
-        for step in range(160):
-            try:
-                urllib.request.urlopen(root + "/login", timeout=1)
-                break
-            except OSError:
-                if proc.poll() is not None:
-                    pytest.fail("the server exited")
-                time.sleep(min(0.5, 0.1 * (step + 1)))
-        else:
-            pytest.fail("the server did not start")
         yield root
     finally:
         proc.terminate()
-        proc.wait(15)
+        proc.wait(10)
 
 
 HOST = """async () => {

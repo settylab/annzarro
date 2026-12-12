@@ -447,7 +447,7 @@ def test_svg_is_accepted_only_with_values_and_never_when_it_can_run(tmp_path):
         _, token = e.claim(rid)
         for bad in (svg(extra="<script>alert(1)</script>"), svg(extra='<a onload="x()"/>'), svg(extra="<foreignObject/>"), svg(extra='<use href="http://x/y#z"/>'),
                     "<html><svg width='3' height='3'/></html>", svg(w=3).replace('width="3"', ""),
-                    svg(extra="<style>@import url(http://x/y.css);</style>"), svg(extra='<rect style="fill:url(https://x/y)"/>'),
+                    svg(extra='<style>@import "http://x/y.css";</style>'), svg(extra="<style>@import url(http://x/y.css);</style>"), svg(extra='<rect style="fill:url(https://x/y)"/>'),
                     svg(extra='<feImage href="https://x/y.png"/>'), svg(extra='<a xlink:href="&#106;avascript:x()"/>'), svg(extra='<a href="//x/y"/>')):
             reply = e.put(rid, token, "cell-plot-a", {"ok": True, "images": {"svg": bad}})
             assert reply.status_code == 400, bad
@@ -782,3 +782,11 @@ def test_a_request_is_never_visible_without_its_document(env):
         env.make(gid)                                          # the queue is full: refused
     folders = {p.name for p in renders.root_dir(env.app.config).iterdir() if p.is_dir()}
     assert folders == {rid, a["id"]}, "a refused request leaves no folder behind"
+
+
+def test_a_drawing_that_is_finished_after_a_pause_is_not_accepted(env):
+    rid, token = claimed(env)
+    env.put(rid, token, "cell-plot-a", env.ok(png()))
+    env.page.post("pause-all", {"paused": True})
+    reply = env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+    assert reply.status_code == 409 and env.record(rid)["status"] == "cancelled", "done does not turn a paused drawing into a result"
