@@ -1,0 +1,106 @@
+"""``annzarro agent check``: the steps of amendment 2's table, in order, stopping at the first failure.
+
+No code and no secret is sent. :func:`check_reach` is also the first thing ``agent connect`` does, so a pairing
+code is never spent on, or leaked to, a server that is not the one the Connect text names.
+"""
+from __future__ import annotations
+
+import re
+import urllib.parse
+from dataclasses import dataclass, field
+from typing import Optional
+
+from annzarro.agent.bridge import transport
+from annzarro.agent.bridge.transport import Connection, StepError
+
+HELLO_PATH = "/api/v1/agent/hello"
+MIN_INSTANCE_CHARS = 8
+_HEX = re.compile(r"^[0-9a-f]+$")
+
+
+@dataclass
+class Reach:
+    ok: bool
+    step: str  # the failing step, or "done"
+    message: str
+    instance: Optional[str] = None
+    hello: dict = field(default_factory=dict)
+    connection: Optional[Connection] = None  # open and verified when ok; the caller closes it
+
+
+def normalise_instance(value: str) -> str:
+    v = (value or "").strip().lower()
+    if len(v) < MIN_INSTANCE_CHARS or len(v) > 32 or not _HEX.match(v):
+        raise ValueError(f"--instance must be the first {MIN_INSTANCE_CHARS} or more hexadecimal characters of the "
+                         f"instance id shown in the Connect text.")
+    return v
+
+
+def _short(instance: str) -> str:
+    return instance[:4] + "…"
+
+
+def _classify_answer(conn: Connection, ans: transport.Answer, url: str) -> Optional[Reach]:
+    """The AnnZarro step: is what answered at ``hello`` AnnZarro with an agent interface?"""
+    if 300 <= ans.status < 400:
+        host = urllib.parse.urlsplit(urllib.parse.urljoin(url + HELLO_PATH, ans.location or "")).hostname or "another host"
+        return Reach(False, "annzarro",
+                     f"`{url}` answered, but not as AnnZarro: a sign-in page of `{host}`. Something in front of "
+                     f"AnnZarro asks for its own sign-in; an agent cannot pass it. Ask the administrator to let "
+                     f"`/mcp` through, or run on AnnZarro's own machine.")
+    body = ans.json()
+    if ans.status == 404:
+        return Reach(False, "annzarro",
+                     f"No agent interface at `{url}`: it is switched off, or this is not AnnZarro 0.10 or later.")
+    if ans.status != 200 or not isinstance(body, dict) or body.get("annzarro") is not True:
+        return Reach(False, "annzarro",
+                     f"`{url}` is a web server without AnnZarro at this path. Check the path prefix.")
+    return None
+
+
+def check_reach(url: str, instance: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
+                pin: Optional[str] = None, env=None, keep_open: bool = False) -> Reach:
+    """Run the steps. ``instance`` is the id (or its first 8 or more characters) the Connect text names.
+
+    Raises ``ValueError`` for an argument that is malformed (before anything is sent).
+    """
+    expected = normalise_instance(instance)
+    conn = Connection(url, proxy=proxy, ca_file=ca_file, pin=pin, env=env)
+    shown = conn.target.url
+    try:
+        conn.open()  # name, connection, proxy, TLS (and the pin), each with its own sentence
+        ans = conn.request("GET", HELLO_PATH)
+    except StepError as e:
+        conn.close()
+        return Reach(False, e.step, e.message)
+    failed = _classify_answer(conn, ans, shown)
+    if failed:
+        conn.close()
+        return failed
+    hello = ans.json()
+    actual = str(hello.get("instance") or "").lower()
+    header = ans.headers.get("x-annzarro-instance")
+    if not _HEX.match(actual) or len(actual) != 32 or (header is not None and header.lower() != actual):
+        conn.close()
+        return Reach(False, "annzarro", f"`{shown}` answered like AnnZarro but without a valid instance id. "
+                                         f"The code was not sent.")
+    if not actual.startswith(expected):
+        conn.close()
+        return Reach(False, "instance",
+                     f"This is AnnZarro, but another one (`{_short(actual)}`) than the Connect text names "
+                     f"(`{_short(expected)}`). A tunnel or port may point at a different server. The code was not sent.",
+                     instance=actual)
+    pairing = hello.get("pairing")
+    if pairing == "insecure":
+        conn.close()
+        return Reach(False, "pairing",
+                     "This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS or an SSH "
+                     "tunnel.", instance=actual, hello=hello)
+    if pairing != "open":
+        conn.close()
+        return Reach(False, "pairing", "Agent connections are not enabled on this AnnZarro.", instance=actual,
+                     hello=hello)
+    if not keep_open:
+        conn.close()
+    return Reach(True, "done", f"Reached AnnZarro `{actual[:8]}` at `{shown}`. Pairing is open.", instance=actual,
+                 hello=hello, connection=conn if keep_open else None)
