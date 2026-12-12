@@ -66,7 +66,8 @@ def unlock_key(client, app):
 
 # ---- the run file ----------------------------------------------------------------------------------------------------------
 
-def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_fields(tmp_path):
+def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_fields(tmp_path, monkeypatch):
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: False)      # a plain start: the owner is this process, not a gunicorn master's pid
     app = make_agent_app(tmp_path, auth=False, host="127.0.0.1", port=8765)
     run_dir = tmp_path / "state" / "run"
     assert stat.S_IMODE(run_dir.stat().st_mode) == 0o700
@@ -132,7 +133,8 @@ def test_the_run_file_goes_at_a_clean_stop_and_a_crash_leaves_a_dead_secret(tmp_
     assert path.exists() and again.extensions["annzarro_agent"].instance == instance
 
 
-def test_a_second_start_invalidates_the_first_secret_and_every_token_and_key(tmp_path):
+def test_a_second_start_invalidates_the_first_secret_and_every_token_and_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: False)      # a plain start, whatever else this process has imported or been called as
     first = make_agent_app(tmp_path, auth=False)
     secret = run_of(first)["secret"]
     token = owner.issue_token(first.config)
