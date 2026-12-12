@@ -149,3 +149,11 @@ test("fillFromDataset: two columns, three columns, none, colour, and it never mu
   assert.ok("color" in fillFromDataset("cells", { color: { type: "obs", key: "gone", column: "", auto: true } }, { obs: { columns: ["_index", "a", "b"] } }), "an auto colour with no replacement is dropped");
   assert.equal(fillFromDataset("genes", {}, { var: { columns: ["_index", "highly_variable"] } }).color.key, "highly_variable");
 });
+
+test("the Cells shown row is the page's own comparison: two spellings of one filter say nothing, a different filter says so (mutant: a text compare)", () => {
+  const a = { n: 5, where: [{ col: "a", op: "in", values: ["x", "y"] }] };
+  const reordered = { n: 5, where: [{ col: "a", op: "in", values: ["y", "x"] }] };
+  const at = (subset) => diffViews({ dataset: "a.zarr", view: { ...view({ open: { "cell-plot-1": chooser } }), subset: a } }, { dataset: "a.zarr", view: { ...view({ open: { "cell-plot-1": chooser } }), subset } });
+  assert.deepEqual(at(reordered).view, [], "the same cells, spelled otherwise");
+  assert.deepEqual(at({ n: 5, where: [{ col: "a", op: "in", values: ["x", "z"] }] }).view.map(r => r.key), ["subset"]);
+});
