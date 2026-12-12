@@ -13,3 +13,15 @@ Status: open | done | failed (notes) | changed | waived.
   738,721 bytes (passes). No code change made; the test is untouched.
 - Why not here: no stock-zlib Python 3.11+ on the nexus host.
 - Depends on it: nothing; the nexus treats this one failure as known at every gate.
+
+## LQ2 (open) `test_rapid_settle` [large-three_plots_in_turn] fails 5/5 on the nexus at baseline
+- Commit: 687ad2ce (baseline, = v0.9.1 + design files); not touched by the agent work.
+- Check: `ANNZARRO_REQUIRE_BROWSER=1 python -m pytest annzarro/tests/browser/test_rapid_settle.py -k large-three_plots_in_turn`
+  on macOS (and, if possible, the CI runner); expect 2 passed.
+- Nexus result: `test_settle` and `test_plot_draws_once` [large-three_plots_in_turn] fail with
+  "P1: 4 requests in flight, 3 of them needed by the final view", in both baseline full suites and in 5 of 5 repeats
+  (Slurm 13969248). Chromium 156 headless shell, SwiftShader WebGL, Linux, glibc-2.39 userland via patchelf.
+- Why not here: the test reads no clock, so a host-only failure points at the browser build or environment, which
+  only a second machine can separate. If it also fails on macOS it is a 0.9.1 defect (P1: a request not needed by the
+  final view is left in flight) and becomes a work item.
+- Depends on it: nothing in M1; the nexus treats these two ids as known failures at every gate until answered.
