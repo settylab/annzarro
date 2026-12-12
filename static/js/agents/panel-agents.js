@@ -41,14 +41,16 @@ function row(grant, ctx) {
         tick.checked = grant.see_view === true;
         tick.addEventListener('change', () => act(grant, (api) => api.seeView(grant.id, tick.checked), card));
         lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
-        if (grant.paused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
+        if (grant.paused || ctx.allPaused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
     }
     const actions = [];
     if (grant.status === 'pending') {
         actions.push(button('Allow', () => askAllowFor(grant), { kind: 'primary', focusKey: `allow-${grant.id}` }));
         actions.push(button('Deny', () => act(grant, (api) => api.deny(grant.id), card), { focusKey: `deny-${grant.id}` }));
     } else {
-        actions.push(button(grant.paused ? 'Resume' : 'Pause', () => act(grant, (api) => (grant.paused ? api.resume(grant.id) : api.pause(grant.id)), card), { focusKey: `pause-${grant.id}` }));
+        const pauseButton = button(grant.paused ? 'Resume' : 'Pause', () => act(grant, (api) => (grant.paused ? api.resume(grant.id) : api.pause(grant.id)), card), { focusKey: `pause-${grant.id}` });
+        if (ctx.allPaused) { pauseButton.disabled = true; pauseButton.title = 'Resume all agents first'; }
+        actions.push(pauseButton);
         actions.push(button('Revoke', async () => {
             const yes = await askInCard(card, `Revoke access for ${oneLine(grant.name, 40)}? Its token stops working now.`, 'Revoke');
             if (yes) act(grant, (api) => api.revoke(grant.id), card);
@@ -63,6 +65,6 @@ export function agentsSection(state, ctx) {
     const shown = (state.grants || []).filter((g) => g.status === 'pending' || g.status === 'allowed');
     return [
         h('h3', { class: 'agents-heading', text: 'Agents' }),
-        ...(shown.length ? shown.map((g) => row(g, { ...ctx, policy: state.policy || {} })) : [h('p', { class: 'small text-muted', text: 'No agent is connected. Connect one below.' })]),
+        ...(shown.length ? shown.map((g) => row(g, { ...ctx, policy: state.policy || {}, allPaused: !!state.paused })) : [h('p', { class: 'small text-muted', text: 'No agent is connected. Connect one below.' })]),
     ];
 }

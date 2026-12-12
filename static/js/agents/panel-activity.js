@@ -12,6 +12,7 @@ export function createActivitySection(env) {
     let older = [];
     let exhausted = false;
     let failed = false;
+    let cursor = null;                 // `before` of the last answer: sent back as it came (ids are text to the page)
 
     const records = () => {
         const tail = (env.getState() || {}).activity_tail || [];
@@ -23,10 +24,11 @@ export function createActivitySection(env) {
         const all = records();
         const last = all.length ? all[all.length - 1] : null;
         try {
-            const page = await env.api.activity({ agent: filter || undefined, before: last ? last.id : undefined });
-            const got = Array.isArray(page) ? page : (page && page.records) || [];
+            const page = await env.api.activity({ agent: filter || undefined, before: cursor || (last ? last.id : undefined) });
+            const got = (page && page.records) || [];
             older = [...older, ...got];
-            exhausted = got.length === 0;
+            cursor = page && typeof page.before === 'string' ? page.before : null;
+            exhausted = cursor === null;       // `null`: nothing older exists (contract 3b)
             failed = false;
         } catch { failed = true; }
         render();
@@ -37,7 +39,7 @@ export function createActivitySection(env) {
         const names = (state.grants || []).map((g) => ({ id: g.id, name: oneLine(g.name, 40) }));
         const select = h('select', { class: 'form-select form-select-sm w-auto', attrs: { 'aria-label': 'Show activity of' }, data: { focusKey: 'activity-filter' } },
             h('option', { text: 'All agents', attrs: { value: '' } }), ...names.map((n) => h('option', { text: n.name, attrs: { value: n.id, selected: filter === n.id } })));
-        select.addEventListener('change', () => { filter = select.value; older = []; exhausted = false; render(); });
+        select.addEventListener('change', () => { filter = select.value; older = []; exhausted = false; cursor = null; render(); });
         const rows = records();
         el.replaceChildren(...[
             h('div', { class: 'd-flex align-items-center gap-2' }, h('h3', { class: 'agents-heading mb-0', text: 'Activity' }), names.length > 1 ? select : null),

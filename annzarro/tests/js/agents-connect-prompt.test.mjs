@@ -75,7 +75,8 @@ test("loopback, agent elsewhere: a tunnel of its own, the panel-set-file fallbac
     const r = make(local, { where: "elsewhere" });
     assert.equal(r.case, "loopback_elsewhere");
     assert.match(r.text, /works only on my computer; AnnZarro runs on node01\./);
-    assert.match(r.text, /`ssh -N -L 8765:127\.0\.0\.1:8765 <user>@node01`/);
+    assert.match(r.text, /`ssh -N -L <port>:127\.0\.0\.1:8765 <user>@node01` with a free port of yours as `<port>`, then use `http:\/\/127\.0\.0\.1:<port>`/);
+    assert.doesNotMatch(r.text, /-L 8765:/, "no port is chosen for the agent's machine");
     assert.match(r.text, /write a panel set file for me to open/);
 });
 

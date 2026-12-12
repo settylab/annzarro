@@ -17,11 +17,6 @@ const OWNER_WARNING_TAIL = 'Agents work only on pages you unlocked.';
 /**
  * @param {object} ctx - {api, act, askAllowFor, draw, decline, cancel, instance, dataset, lock, onChanged, onClose}
  */
-/** The contract has no resume-all route: each agent is resumed by its own. */
-async function resumeEach(api, grants) {
-    for (const g of grants) if (g.status === 'allowed') await api.resume(g.id);
-}
-
 export function createPanel(ctx) {
     let state = null;
     const sigs = {};
@@ -49,7 +44,7 @@ export function createPanel(ctx) {
     function paintFoot() {
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
         section('foot', foot, [state.paused, grants.length], () => {
-            const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act(null, (api) => (state.paused ? resumeEach(api, grants) : api.pauseAll())), { focusKey: 'pause-all' });
+            const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act(null, (api) => api.pauseAll(!state.paused)), { focusKey: 'pause-all' });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
             pause.disabled = revoke.disabled = !grants.length;
             return [pause, revoke];
@@ -66,7 +61,7 @@ export function createPanel(ctx) {
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, ctx));
         section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.policy && state.policy.images], () => waitingSection(state, ctx));
-        section('agents', hosts.agents, [state.grants, state.policy], () => agentsSection(state, ctx));
+        section('agents', hosts.agents, [state.grants, state.policy, state.paused], () => agentsSection(state, ctx));
         section('drawn', hosts.drawn, [state.drawn], () => drawnSection(state, ctx));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
         if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }

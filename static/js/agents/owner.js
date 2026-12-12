@@ -60,5 +60,20 @@ export function createOwnerStore(storage, instance) {
             memory = null;
             try { if (storage) storage.removeItem(name); } catch { /* nothing to clear */ }
         },
+        /** At unlock: the tokens kept for other instances belong to servers that are gone (or another run of this one). */
+        dropOthers() {
+            try {
+                if (!storage) return;
+                const stale = [];
+                for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k && k.startsWith(PREFIX) && k !== name) stale.push(k); }
+                for (const k of stale) storage.removeItem(k);
+            } catch { /* storage refused */ }
+        },
+        /** Another tab of this browser cleared the token (its Lock): `onCleared` runs here too. The event is raised in the other tabs only. */
+        watch(onCleared, target = globalThis) {
+            const handler = (event) => { if (event.key === name && !event.newValue) { memory = null; onCleared(); } };
+            target.addEventListener('storage', handler);
+            return () => target.removeEventListener('storage', handler);
+        },
     };
 }

@@ -48,7 +48,7 @@ class AgentMock:
 
     def state(self):
         return {"policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
-                "grants": self.grants, "pairing": self.pairing, "renders": self.renders, "drawn": self.drawn,
+                "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": self.pairing, "renders": self.renders, "drawn": self.drawn,
                 "activity_tail": self.activity, "paused": self.paused}
 
     def count(self, method, tail):
@@ -66,6 +66,10 @@ class AgentMock:
             body = request.post_data_json if request.post_data else None
         except Exception:
             body = None
+        if method_is_lock_abort := (request.method == "DELETE" and path == "owner" and getattr(self, "lock_abort", False)):
+            self.requests.append({"method": request.method, "path": path, "headers": headers, "body": None, "url": request.url})
+            route.abort()
+            return
         self.requests.append({"method": request.method, "path": path, "headers": headers, "body": body, "url": request.url})
         status, payload, extra = self.answer(request.method, path, headers, body)
         out = {"X-AnnZarro-Instance": INSTANCE, "Content-Type": "application/json", **extra}
@@ -76,7 +80,7 @@ class AgentMock:
             return 403, {"error": "bearer_not_accepted"}, {}
         if path == "hello":
             return 200, {"annzarro": True, "instance": INSTANCE, "mcp": "/mcp", "pairing": "open", "protocol": 1}, {}
-        if path == "owner":
+        if path == "owner" and method == "POST":
             if (body or {}).get("key") == OWNER_KEY and self.wrong_keys < 5:
                 self.token = OWNER_TOKEN
                 return 200, {"token": OWNER_TOKEN, "instance": INSTANCE}, {}
@@ -84,6 +88,9 @@ class AgentMock:
             return (429 if self.wrong_keys > 5 else 403), {"error": "wrong_key"}, {}
         if not self.login and (self.token is None or headers.get("x-annzarro-owner") != self.token):
             return 403, {"error": "locked"}, {}
+        if path == "owner" and method == "DELETE":      # contract 3b: ends the token the request carries
+            self.token = None
+            return 200, {"locked": True}, {}
         if path == "state":
             etag = f'W/"{self.version}"'
             if headers.get("if-none-match") == etag:
@@ -119,14 +126,13 @@ class AgentMock:
             self.bump()
             return 200, g, {}
         if path in ("pause-all", "revoke-all"):
-            for g in self.grants:
-                if path == "revoke-all":
+            if path == "revoke-all":
+                for g in self.grants:
                     g["status"] = "revoked"
-                else:
-                    g["paused"] = True
-            self.paused = path == "pause-all"
+            else:
+                self.paused = bool((body or {}).get("paused", True))      # contract 3b: false is Resume all; an agent's own pause stays
             self.bump()
-            return 200, {"ok": True}, {}
+            return 200, ({"paused": self.paused} if path == "pause-all" else {"ok": True}), {}
         m = re.fullmatch(r"renders/([^/]+)/(consent|decline|cancel)", path)
         if m:
             r = next((r for r in self.renders if r["id"] == m.group(1)), None)
@@ -138,7 +144,8 @@ class AgentMock:
         if path.startswith("activity"):
             query = dict(q.split("=", 1) for q in (self.last_query or "").split("&") if "=" in q)
             older = [a for a in self.older_activity if not query.get("before") or a["id"] < query["before"]]
-            return 200, {"records": older[:2]}, {}
+            page = older[:2]
+            return 200, {"records": page, "before": page[-1]["id"] if older[2:] else None}, {}
         if path == "view":
             return 200, {"ok": True}, {}
         return 404, {"error": "not_found"}, {}

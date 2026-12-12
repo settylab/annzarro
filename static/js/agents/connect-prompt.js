@@ -186,9 +186,8 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
         paragraph = `You run on the machine where AnnZarro runs (${machine || 'the machine where AnnZarro runs'}), under another account than mine. Use its own address there, not the one in my browser.`;
         break;
     case 'loopback_elsewhere': {
-        const port = 8765;
         paragraph = `This address works only on my computer; AnnZarro runs on ${machine || 'another machine'}. You need a tunnel of your own, for example `
-            + `\`ssh -N -L ${port}:127.0.0.1:${Number.isInteger(facts.serverPort) ? facts.serverPort : 0} <user>@${machine || '<machine>'}\`, then use \`http://127.0.0.1:${port}${prefix}\`. `
+            + `\`ssh -N -L <port>:127.0.0.1:${Number.isInteger(facts.serverPort) ? facts.serverPort : 0} <user>@${machine || '<machine>'}\` with a free port of yours as \`<port>\`, then use \`http://127.0.0.1:<port>${prefix}\`. `
             + 'If you are a cloud service and cannot open a tunnel, say so: you can instead write a panel set file for me to open.';
         break;
     }

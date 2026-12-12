@@ -103,21 +103,32 @@ export function createController(env) {
         if (isLoopbackHost(loc.hostname)) button.lock(); else button.hide();
     }
 
-    function lockNow() {
+    const NOT_ANSWERED = 'AnnZarro did not answer. The key this page held is no longer kept in this browser; it ends when AnnZarro stops.';
+    let lockNote = null;
+
+    /** Lock (contract 3b): the server ends this page's token, then the page forgets it and shows the locked state whatever the answer was. */
+    async function lockNow() {
         poller.stop();
+        lockNote = null;
+        try { await api.lockOwner(); } catch (error) { if (!error || error.status !== 403) lockNote = NOT_ANSWERED; }
         gotLocked();
     }
+
+    // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once
+    if (ownerStore) ownerStore.watch(() => { poller.stop(); lockNote = null; gotLocked(); });
 
     async function unlock(key) {
         const result = await api.exchangeKey(key);
         if (!result || typeof result.token !== 'string') throw new Error('no token');
         ownerStore.set(result.token);
+        ownerStore.dropOthers();
+        lockNote = null;
         mode = 'init';
         await poller.kick();
     }
 
     button.onOpen(() => {
-        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlock); return; }
+        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlock, lockNote); return; }
         if (panel.isOpen()) panel.close(); else panel.open();
     });
 

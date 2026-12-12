@@ -442,6 +442,15 @@ def test_pause_all_and_revoke_all_in_the_foot(on_server, browser):
     page.click(".agents-foot button:has-text('Pause all agents')")
     _wait_state(page, "paused")
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: paused"
+    assert mock.count("POST", "pause-all")[-1]["body"] == {"paused": True}
+    assert page.is_disabled(".agents-row[data-grant=g1] button:has-text('Resume')"), "rows are held while all are paused"
+    page.click(".agents-foot button:has-text('Resume all agents')")
+    _until_count(page, mock, "POST", "pause-all", 2)
+    assert mock.count("POST", "pause-all")[-1]["body"] == {"paused": False}, "Resume all is pause-all with false (resuming each grant leaves the switch on)"
+    assert mock.count("POST", "grants/g1/resume") == [] and mock.paused is False
+    page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'paused'")
+    page.click(".agents-foot button:has-text('Pause all agents')")
+    _wait_state(page, "paused")
     page.click(".agents-foot button:has-text('Revoke all')")
     assert mock.count("POST", "revoke-all") == []
     page.click(".agents-foot .session-card-ask button:has-text('Revoke all')")
@@ -464,13 +473,67 @@ def test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on
     ctx.close()
 
 
-def test_lock_in_the_panel_returns_to_the_locked_state_and_forgets_the_token(on_server, browser):
+def test_lock_ends_the_token_on_the_server_then_forgets_it(on_server, browser):
+    """3b: `DELETE owner` with the header goes first, the server's token is gone after it (the mock refuses a locked one), then the page forgets it."""
     root, _ = on_server
-    ctx, page = _open(browser, root, AgentMock())
+    mock = AgentMock()
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.click(".agents-panel-head button:has-text('Lock')")
+    _wait_state(page, "locked")
+    sent = mock.count("DELETE", "owner")
+    assert len(sent) == 1 and sent[0]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
+    assert mock.token is None, "the server ended the token"
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    ctx.close()
+
+
+def test_lock_without_an_answer_still_locks_and_says_so(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.lock_abort = True
+    ctx, page = _open(browser, root, mock)
     _panel(page)
     page.click(".agents-panel-head button:has-text('Lock')")
     _wait_state(page, "locked")
     assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-dialog.show")
+    assert "AnnZarro did not answer. The key this page held is no longer kept in this browser; it ends when AnnZarro stops." in page.inner_text(".agents-dialog")
+    ctx.close()
+
+
+def test_a_second_tab_locks_when_the_first_locks(on_server, browser):
+    """The storage event, not the next poll (20 s on an unlocked page, longer than the wait)."""
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, first = _open(browser, root, mock)
+    _ready(first)
+    second = ctx.new_page()
+    second.goto(root)
+    _panel(second)
+    second.click(".agents-panel-head button:has-text('Lock')")
+    _wait_state(second, "locked")
+    first.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=10000)
+    ctx.close()
+
+
+def test_unlocking_removes_the_tokens_of_other_instances(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(owner=False)
+    ctx = _context(browser, mock)
+    other = "annzarro-agent-owner:" + "0" * 32
+    ctx.add_init_script(f"if (!localStorage.getItem('seeded')) {{ localStorage.setItem('seeded', '1'); localStorage.setItem({json.dumps(other)}, 'old-token'); localStorage.setItem('unrelated', 'keep'); }}")
+    page = ctx.new_page()
+    page.goto(root)
+    _ready(page)
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-dialog.show")
+    page.fill("#agents-unlock-key", OWNER_KEY)
+    page.click(".agents-dialog .btn-primary")
+    page.wait_for_function(f"() => localStorage.getItem({json.dumps(STORAGE_KEY)}) !== null")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(other)})") is None
+    assert page.evaluate("localStorage.getItem('unrelated')") == "keep"
     ctx.close()
 
 
@@ -813,16 +876,18 @@ def test_activity_is_text_newest_first_and_show_all_pages_back(on_server, browse
     mock.grants = [grant("g1"), grant("g2", name="Second")]
     mock.activity = [{"id": "a9", "at": "2026-12-11T14:09:00Z", "agent": "Claude Code", "grant": "g1", "text": "asked for the dataset's structure"},
                      {"id": "a8", "at": "2026-12-11T14:05:00Z", "agent": "Second", "grant": "g2", "text": EVIL}]
-    mock.older_activity = [{"id": "a2", "at": "2026-12-11T13:00:00Z", "agent": "Claude Code", "grant": "g1", "text": "was allowed"},
-                           {"id": "a1", "at": "2026-12-11T12:00:00Z", "agent": "Claude Code", "grant": "g1", "text": "paired"}]
+    mock.older_activity = [{"id": f"a{n}", "at": f"2026-12-11T{n + 3:02d}:00:00Z", "agent": "Claude Code", "grant": "g1", "text": f"older {n}"} for n in (7, 6, 5, 4, 3)]
     ctx, page = _open(browser, root, mock)
     _panel(page)
     items = page.eval_on_selector_all(".agents-activity-list li", "l => l.map(x => x.textContent)")
     assert "asked for the dataset's structure" in items[0] and "<img" in items[1]
     assert page.query_selector(".agents-activity-list img, .agents-activity-list b") is None and page.evaluate("window.__pwned") is None
-    page.click(".agents-activity button:has-text('Show all')")
-    page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 4")
-    assert mock.count("GET", "activity")[-1]["url"].endswith("activity?before=a8")
+    show_all = ".agents-activity button:has-text('Show all')"
+    for expected, cursor in ((4, "a8"), (6, "a6"), (7, "a4")):          # pages of 2: each asks with the `before` the last answer gave
+        page.click(show_all)
+        page.wait_for_function("(n) => document.querySelectorAll('.agents-activity-list li').length === n", arg=expected)
+        assert mock.count("GET", "activity")[-1]["url"].endswith(f"activity?before={cursor}")
+    page.wait_for_function("() => !document.querySelector('.agents-activity').textContent.includes('Show all')")      # `before: null`: nothing older, no offer
     page.select_option(".agents-activity select", "g2")
     page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 1")
     ctx.close()

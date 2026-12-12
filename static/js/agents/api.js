@@ -89,6 +89,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         },
         /** Trade an unlock key for an owner token (login off). */
         exchangeKey: (key) => post('owner', { key }),
+        /** Lock (contract 3b): ends the token this request carries, on the server. */
+        async lockOwner() { await json(await call('DELETE', 'owner')); },
         makePairing: () => post('pairing'),
         async voidPairing() { await json(await call('DELETE', 'pairing')); },
         allow: (grant, { datasets, seeView }) => post(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView }),
@@ -104,7 +106,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         decline: (render) => post(`renders/${id(render)}/decline`),
         /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
         putView: async (body) => { await json(await call('PUT', 'view', body)); },
-        pauseAll: () => post('pause-all'),
+        /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */
+        pauseAll: (paused = true) => post('pause-all', { paused: !!paused }),
         revokeAll: () => post('revoke-all'),
         activity: ({ agent, before } = {}) => {
             const q = new URLSearchParams();

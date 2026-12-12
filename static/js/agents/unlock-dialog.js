@@ -21,12 +21,13 @@ function unlockProblem(error) {
 
 /**
  * @param {(key: string) => Promise<void>} unlock - throws when the key is refused
+ * @param {string|null} [note] - what Lock could not do (it got no answer), told on the locked state
  */
-export function openUnlockDialog(unlock) {
+export function openUnlockDialog(unlock, note = null) {
     const field = h('input', { class: 'form-control', attrs: { type: 'text', id: 'agents-unlock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Unlock key' } });
     const dialog = openDialog({
         title: UNLOCK_WORDS.title,
-        body: [h('p', { text: UNLOCK_WORDS.why }), h('p', { class: 'small', text: UNLOCK_WORDS.how }), field],
+        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: UNLOCK_WORDS.why }), h('p', { class: 'small', text: UNLOCK_WORDS.how }), field],
         footer: [],
     });
     const go = async () => {
