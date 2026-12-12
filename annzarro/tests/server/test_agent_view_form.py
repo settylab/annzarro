@@ -167,3 +167,13 @@ def test_the_server_keeps_the_normal_form_never_the_upload(seeing):
 def test_where_the_store_is_is_never_kept_whatever_shape_it_has(store):
     view, _ = view_form.normal({"v": 1, "store": store, "intent": store}, None)
     assert view == {"v": 1}
+
+
+def test_an_unknown_key_is_dropped_at_any_depth_under_constants_and_session_styles():
+    junk = {"zz_unknown": {"deeper": "zz_secret"}}
+    constants = {"focusedGene": "g", "focusedCell": dict(junk, name="c"), "cellRows": dict(junk), "taxonomyId": [junk], **junk}
+    styles = {"cell-plot": {"fontSize": 3, "margins": dict(junk, t=1), **junk}, "zz_unknown": junk}
+    view, _ = view_form.normal({"v": 1, "constants": constants, "sessionStyles": styles}, None)
+    assert view["constants"] == {"focusedGene": "g"}
+    assert view["sessionStyles"] == {"cell-plot": {"fontSize": 3, "margins": {"t": 1}}}
+    assert "zz_" not in json.dumps(view)
