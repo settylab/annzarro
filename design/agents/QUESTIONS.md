@@ -45,6 +45,10 @@ it opens", "Zoom: reset", "Zoom: changed", "Follows <title>, which changes" and 
 The fifth design pass (view-diff section 11) adds no word to the card and no route: internal names only, the
 functions `fillFromDataset` (`panel-ui-update.js`), `effectiveStyleOf` and `followLookOf` (`session-style.js`), the
 optional `keys` of a summary row, and the card inputs `before.structure`, `before.sessionStyles` and `styleOnly`.
+M2-CONTRACT 3e (fifth design pass) adds no route. It adds one field of `state` the page reads, `view_held` (the
+server holds an uploaded view of this user now); one finding code of `check`, the note `equal_aspect_unset`; and a
+file in the run directory, `open-<16 hex>.html` (mode 0600), which `annzarro start` opens instead of an address
+that carries the unlock key.
 **Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
 **If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
 
@@ -96,3 +100,24 @@ A share link's view may now carry the set's top-level `description` (one optiona
 laptop should see this before more is built on it. **Meanwhile:** kept, since an older page ignores an unknown key
 (to verify: 0.9.2's `normalizeView` drops it without refusing the link). **If answered otherwise:** the field is
 removed and the link card shows no description.
+
+## Q11 (2026-12-12, M2-CONTRACT 3e item 4; text by the design agent) Equal aspect for written embedding axes
+
+A Cell Plot whose link or set writes both axes from one embedding and no `equalAspect` opens with Equal aspect
+off; the same plot made in the chooser opens with it on. Should written axes open on as well? It changes how
+every link and set from before the switch opens, which `main` ruled out on purpose (`panel-ui-make.js`).
+**Meanwhile:** unchanged; `check` gives an agent the note `equal_aspect_unset`, and the schema says "Absent: off,
+or on when the panel fills both axes itself from one embedding." **Recommended (design agent):** keep.
+**If answered otherwise:** `fillFromDataset` (view-diff 11.1) sets it for written axes too; the note goes; the
+card's K4 rule follows without a change, since it calls the same function.
+
+## Q12 (2026-12-12, M2-CONTRACT 3e item 1; text by the design agent) A certificate pin as the trust decision
+
+`https://127.0.0.1` on a server that terminates TLS itself can only be trusted by its fingerprint: no certificate
+names that address. The bridge as built requires a pinned certificate to verify by chain and host name as well, so
+the pin never helps where it is needed. Choices: (a) with `--cert-sha256` the leaf's SHA-256 alone decides,
+compared before anything is sent (recommended; it is what amendments 2 and 5 say); (b) keep the built rule: an
+agent on AnnZarro's machine under another account cannot connect to a TLS server there and must use `--local`
+or the public address. **Meanwhile: (b)**, the built behaviour, and the page writes the `https` address with the
+fingerprint either way (the address is right; under (b) the bridge's TLS message tells the agent what fails).
+
