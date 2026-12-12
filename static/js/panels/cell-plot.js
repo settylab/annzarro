@@ -1,14 +1,11 @@
-import { settingsOf } from './schema/settings.js';
-import { descriptor } from './schema/cell-plot.js';
+import { openedForm } from './schema/opened-form.js';
 import { readsTableSource, isTableSetting } from '../utils/cell-table-source.js';
 import { THEME_EVENT } from '../utils/theme.js';
-import { legacyFont } from '../utils/fonts.js';
 import { pinLayers } from '../utils/score-source.js';
 import { shownHoverInfo } from './plot-utilities/hover-columns.js';
 import { attachPlotUndo } from './plot-utilities/plot-undo.js';
 import { releaseSourceHost } from '../utils/source-registry.js';
 import { cancelIndexBuild } from './plot-utilities/large-plot.js';
-import { initAutoPointStyle } from '../utils/point-style.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
 import { updatePlotElements, updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
@@ -51,25 +48,8 @@ const CellPlotPanel = (function() {
         
         // Initialize settings with initial default options
         // the defaults are the descriptor's (panels/schema/cell-plot.js): one place for the code and the schema
-        const _settings = {
-            x: undefined,
-            y: undefined,
-            z: undefined, // undefined will try to set this, null will force 2d
-            ...settingsOf(descriptor)
-        };
-        
-        
-        // Override with provided options, if any (colour bounds stored in
-        // data units go back to drawn units: array-stats.js restoreColorRange)
-        Object.assign(_settings, restoreColorRange(options));
-        // a plot saved when Arial was the default has no font of its own: it keeps drawing in Arial (utils/fonts.js)
-        legacyFont(_settings);
-        // a hover entry no picker lists any more (a gene score, decision 32) goes quietly
-        _settings.hoverInfo = shownHoverInfo(_settings.hoverInfo, 'cells');
-        // On Default (made from the chooser, or saved on Default): the look is the session's default, whichever
-        // session this opens in (utils/session-style.js)
-        if (_settings.styleDefault === true) followSessionDefault(_settings, 'cell-plot');
-        initAutoPointStyle(_settings, options);
+        // the settings the panel has once built from its options: one function for the panel and for the card that predicts it (schema/opened-form.js)
+        const _settings = openedForm('cell-plot', options, { sessionStyle: followSessionDefault });
         
         // Cached data
         let _data = {

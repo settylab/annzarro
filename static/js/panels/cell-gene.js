@@ -37,6 +37,7 @@
  * It touches no DOM until init(): a closed plot restored from a link or a panel set is constructed and never
  * initialised, and computes nothing (PER-5).
  */
+import { openedForm } from './schema/opened-form.js';
 import { hw } from '../utils/host-words.js';
 import { makeEmptyGrouping, announceMade, settleMade } from '../utils/new-grouping.js';
 import { legacyFont } from '../utils/fonts.js';
@@ -307,9 +308,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             // the zoom is the panel's view, not a field of the configuration
             if ('viewport2D' in fields) _zoom.load(fields.viewport2D);
             delete fields.viewport2D;
-            const read = normalizeCellGene(fields);
-            _loadNotices = read.notices;
-            return read.config;
+            return openedForm('cell-gene', fields, { notices: (n) => { _loadNotices = n; } });
         }
 
         /** What a link changed in the Scale, in words, once (a z Scale under z-score mean). Empty when nothing did. Clears what it said. */

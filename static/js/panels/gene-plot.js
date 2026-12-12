@@ -1,7 +1,4 @@
-import { settingsOf } from './schema/settings.js';
-import { descriptor } from './schema/gene-plot.js';
-import { legacyFont } from '../utils/fonts.js';
-import { initAutoPointStyle } from '../utils/point-style.js';
+import { openedForm } from './schema/opened-form.js';
 import { focusedOptionLabel } from './plot-utilities/panel-ui-update.js';
 import { attachPlotUndo } from './plot-utilities/plot-undo.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
@@ -45,26 +42,8 @@ const GenePlotPanel = (function() {
         
         // Initialize minimal settings, letting the initialization process set data-dependent values
         // the defaults are the descriptor's (panels/schema/gene-plot.js): one place for the code and the schema
-        const _settings = {
-            x: undefined,
-            y: undefined,
-            // A new panel (options name no axis at all) opens in 2D: the 3D button picks the third component.
-            // Stored options that say nothing about z (undefined) keep the old meaning: the init picks a
-            // third axis, 3D. null forces 2D.
-            z: (options.x === undefined && options.z === undefined) ? null : undefined,
-            ...settingsOf(descriptor)
-        };
-        
-        
-        // Override with provided options, if any (colour bounds stored in
-        // data units go back to drawn units: array-stats.js restoreColorRange)
-        Object.assign(_settings, restoreColorRange(options));
-        // a plot saved when Arial was the default has no font of its own: it keeps drawing in Arial (utils/fonts.js)
-        legacyFont(_settings);
-        // On Default (made from the chooser, or saved on Default): the look is the session's default, whichever
-        // session this opens in (utils/session-style.js)
-        if (_settings.styleDefault === true) followSessionDefault(_settings, 'gene-plot');
-        initAutoPointStyle(_settings, options);
+        // the settings the panel has once built from its options: one function for the panel and for the card that predicts it (schema/opened-form.js)
+        const _settings = openedForm('gene-plot', options, { sessionStyle: followSessionDefault });
         
         // Cached data
         let _data = {

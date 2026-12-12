@@ -17,6 +17,7 @@
  * snapshot, keys, staleness; runner.js: requests, retries, pacing; links.js:
  * the links), which Node tests cover.
  */
+import { openedForm } from './schema/opened-form.js';
 import { hw } from '../utils/host-words.js';
 import { copyText } from '../utils/clipboard.js';
 import { PanelManager } from '../panel-manager.js';
@@ -77,7 +78,7 @@ const GeneSetPanel = (function() {
         let _title = options.title || 'Gene Set Analysis';
         const _container = container;
         const _adaptersAll = enabledAdapters(null);
-        const _settings = normalizeConfig(options, _adaptersAll, (m) => console.warn(`Gene set panel ${_id}: ${m}`));
+        const _settings = openedForm('gene-set', options, { adapters: _adaptersAll, warn: (m) => console.warn(`Gene set panel ${_id}: ${m}`) });
         let _controlsVisible = options.controlsVisible;
 
         // derived, never saved
