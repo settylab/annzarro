@@ -1,5 +1,6 @@
 """With agent connections on and no sign-in the server holds both loopback addresses of its port, and the run file names one of them
 (M2-CONTRACT 3h item 3). Another account could otherwise listen on the address a program dials."""
+import errno
 import json
 import os
 import socket
@@ -282,3 +283,39 @@ def test_with_the_loopback_taken_the_browser_is_sent_to_an_address_the_server_ho
                          **{listeners.KEY: {"addresses": ["127.0.0.2"], "port": 8765, "taken": ["127.0.0.1:8765"]}})
     open_in_browser(app, app.config, "http", 8765, wait=0)
     assert opened == ["http://127.0.0.2:8765/"]
+
+
+# ---- L27: a name that resolves to a family this machine lacks ----------------------------------------------------------------
+
+def _no_v6(monkeypatch):
+    real = listeners._listen
+
+    def none_of_v6(family, sockaddr):
+        if family == socket.AF_INET6:
+            raise OSError(errno.EADDRNOTAVAIL, "Cannot assign requested address")
+        return real(family, sockaddr)
+    monkeypatch.setattr(listeners, "_listen", none_of_v6)
+    monkeypatch.setattr(listeners.socket, "getaddrinfo", lambda host, port, **kw:
+                        [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port)),
+                         (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("::1", port, 0, 0))] if host == "localhost" else
+                        [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", (host, port, 0, 0))] if ":" in host else
+                        [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (host, port))])
+
+
+def test_a_host_name_with_a_missing_family_is_served_on_the_address_there_is(monkeypatch):
+    _no_v6(monkeypatch)
+    assert listeners.servable("localhost") == "127.0.0.1"
+    assert listeners.servable("127.0.0.1") == "127.0.0.1" and listeners.servable("0.0.0.0") == "0.0.0.0"
+    assert listeners.servable("::1") == "::1", "nothing of it can be served: the start fails and says so, as before"
+
+
+def test_a_start_without_agents_on_localhost_serves_where_there_is_no_ipv6_loopback(tmp_path, monkeypatch):
+    from annzarro.server import server
+    _no_v6(monkeypatch)
+    served = []
+    monkeypatch.setattr(server, "_serve_with_waitress", lambda app, host, port, *a, **k: served.append((host, k.get("sockets"))))
+    monkeypatch.setenv("ANNZARRO_HEADLESS", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    server.run_server(config={"auth_enabled": False, "agent": {"connections": False}}, host="localhost", port=_free_port(),
+                      data_dir=str(tmp_path), no_browser=True)
+    assert served == [("127.0.0.1", None)]

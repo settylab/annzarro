@@ -258,6 +258,8 @@ def run_server(
             # Determine server parameters
             use_host = final_config.get("host", "127.0.0.1")
             use_port = final_config.get("port", 8000)
+            if sockets is None:
+                use_host = listeners.servable(use_host)
             if sockets is not None:
                 use_port = final_config[listeners.KEY]["port"]
                 if app.extensions.get("annzarro_agent") is not None:
