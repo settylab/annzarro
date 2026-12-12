@@ -449,7 +449,10 @@ def test_svg_is_accepted_only_with_values_and_never_when_it_can_run(tmp_path):
         for bad in (svg(extra="<script>alert(1)</script>"), svg(extra='<a onload="x()"/>'), svg(extra="<foreignObject/>"), svg(extra='<use href="http://x/y#z"/>'),
                     "<html><svg width='3' height='3'/></html>", svg(w=3).replace('width="3"', ""),
                     svg(extra='<style>@import "http://x/y.css";</style>'), svg(extra="<style>@import url(http://x/y.css);</style>"), svg(extra='<rect style="fill:url(https://x/y)"/>'),
-                    svg(extra='<feImage href="https://x/y.png"/>'), svg(extra='<a xlink:href="&#106;avascript:x()"/>'), svg(extra='<a href="//x/y"/>')):
+                    svg(extra='<feImage href="https://x/y.png"/>'), svg(extra='<a xlink:href="&#106;avascript:x()"/>'), svg(extra='<a href="//x/y"/>'),
+                    svg(extra='<image><set attributeName="href" to="https://x/y"/></image>'), svg(extra='<use><animate attributeName="href" values="https://x/y"/></use>'),
+                    svg(extra='<rect style="fill:u\\72l(https://x/y)"/>'), svg(extra='<rect style="fill:image-set(\'https://x/y\' 1x)"/>'),
+                    svg(extra='<style>@\\69mport "https://x/y.css";</style>')):
             reply = e.put(rid, token, "cell-plot-a", {"ok": True, "images": {"svg": bad}})
             assert reply.status_code == 400, bad
         assert e.put(rid, token, "cell-plot-a", {"ok": True, "images": {"svg": svg()}}).status_code == 200
@@ -761,6 +764,9 @@ def test_the_cli_snippet_quotes_a_name_for_a_shell(env):
     assert cli.startswith("annzarro export '`id`.zarr' --from cell-plot-a.png"), "single quotes: a backtick or $( ) does not run"
     cli = render_linkage.snippet({**base, "dataset": "a$(touch x).zarr"}, "cell-plot-a", "png")["cli"]
     assert "'a$(touch x).zarr'" in cli and '"' not in cli
+    for name in ("-o.zarr", "--help", "-"):
+        cli = render_linkage.snippet({**base, "dataset": name}, "cell-plot-a", "png")["cli"]
+        assert cli.startswith(f"annzarro export ./{name} --from "), "a name that starts with a dash is a path, never an option"
     assert render_linkage.snippet({**base, "dataset": "plain-1.zarr"}, "cell-plot-a", "png")["cli"].startswith("annzarro export plain-1.zarr ")
 
 
@@ -797,3 +803,69 @@ def test_a_poll_with_no_drawing_to_stop_does_not_touch_the_store(env):
     rid, token = claimed(env)
     first = env.page.get("state").headers["ETag"]
     assert env.page.get("state").headers["ETag"] == first, "two polls of an unchanged state have one ETag (a paused-grant sweep must not rewrite the store each time)"
+
+
+def test_a_pause_that_comes_while_an_upload_is_being_read_keeps_nothing_of_that_plot(env, monkeypatch):
+    from annzarro.server.agent import render_routes
+    rid, token = claimed(env)
+    gid = env.record(rid)["grant"]
+    real = render_routes._body
+
+    def slow_body(limit=render_routes.MAX_BODY):
+        body = real(limit)
+        env.page.post(f"grants/{gid}/pause")      # the user presses Pause while the bytes arrive
+        return body
+    monkeypatch.setattr(render_routes, "_body", slow_body)
+    assert env.put(rid, token, "cell-plot-a", env.ok(png())).status_code == 409
+    monkeypatch.setattr(render_routes, "_body", real)
+    got = env.record(rid)
+    assert got["results"] == {} and got["status"] == "cancelled", "nothing of the plot the user paused on is kept for the agent"
+    assert not list((renders.root_dir(env.app.config) / rid).glob("cell-plot-a.*")), "and no file of it is left"
+
+
+def test_a_pause_that_comes_just_before_done_ends_the_request_as_cancelled_not_as_a_result(env, monkeypatch):
+    from annzarro.server.agent import render_routes
+    rid, token = claimed(env)
+    gid = env.record(rid)["grant"]
+    env.put(rid, token, "cell-plot-a", env.ok(png()))
+    real = render_routes._stop_paused
+    monkeypatch.setattr(render_routes, "_stop_paused", lambda: (env.page.post(f"grants/{gid}/pause"), None)[1])      # the sweep at the start saw no pause yet
+    reply = env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+    monkeypatch.setattr(render_routes, "_stop_paused", real)
+    assert env.record(rid)["status"] == "cancelled" and reply.get_json()["request"]["status"] == "cancelled"
+
+
+def _upload_is_refused_and_the_claim_ends(env, rid, token):
+    assert env.put(rid, token, "cell-plot-a", env.ok(png())).status_code in (403, 409)
+    env.page.post(f"renders/{rid}/heartbeat", {}, headers={CLAIM: token})
+    got = env.record(rid)
+    assert got["results"] == {} and got["status"] != "claimed", "nothing was kept and the claim is over"
+
+
+def test_a_grant_revoked_during_a_claim_stops_the_drawing_and_refuses_its_uploads(env):
+    rid, token = claimed(env)
+    assert env.page.post(f"grants/{env.record(rid)['grant']}/revoke").status_code == 200
+    _upload_is_refused_and_the_claim_ends(env, rid, token)
+
+
+def test_a_grant_that_lapses_during_a_claim_stops_the_drawing_and_refuses_its_uploads(env):
+    rid, token = claimed(env)
+    gid = env.record(rid)["grant"]
+    store.update(env.app.config, lambda data: data["grants"][gid].update(expires_ts=env.now - 1))      # past its lifetime, the claim's own lease still running
+    assert store.read(env.app.config)["grants"][gid]["status"] == "allowed", "the store still says allowed: only the lifetime says it is over"
+    _upload_is_refused_and_the_claim_ends(env, rid, token)
+
+
+def test_the_keys_of_a_fact_the_page_reports_are_cleaned_too(env):
+    rid, token = claimed(env)
+    evil = "x‮\x1b[31m" + "K" * 900
+    env.put(rid, token, "cell-plot-a", env.ok(png(), notices=[{evil: "a", "text": "b"}]))
+    text = json.dumps(env.record(rid)["results"]["cell-plot-a"]["notices"], ensure_ascii=False)
+    assert "\u202e" not in text and "\x1b" not in text and "K" * 41 not in text, "a key is cut at 40 and cleaned like a value"
+
+
+def test_a_heartbeat_with_a_number_that_is_not_one_does_not_fail(env):
+    rid, token = claimed(env)
+    for index in ("two", None, [1], 1e30, True):
+        beat = env.page.post(f"renders/{rid}/heartbeat", {"phase": "drawing", "current": {"panel": "cell-plot-a", "index": index}}, headers={CLAIM: token})
+        assert beat.status_code == 200 and beat.get_json()["request"]["current"]["index"] == 0, index

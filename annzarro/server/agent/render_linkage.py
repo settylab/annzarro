@@ -31,8 +31,11 @@ def snippet(req, panel, fmt) -> dict:
 
 
 def _quote(text):
-    """A word for a POSIX shell: single-quoted unless it is plain. Double quotes would still run `$(...)` and backticks."""
-    return text if re.fullmatch(r"[A-Za-z0-9._/-]+", text) else shlex.quote(text)
+    """A word for a POSIX shell: single-quoted unless it is plain (double quotes would still run `$(...)` and backticks). A name that starts with
+    `-` would be read as an option however it is quoted, so it is written `./-name`."""
+    if text.startswith("-"):
+        text = "./" + text
+    return text if re.fullmatch(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*", text) else shlex.quote(text)
 
 
 def of_panel(req, panel, with_document=None) -> dict:

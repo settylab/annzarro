@@ -85,6 +85,12 @@ def subset_not_applied(record) -> bool:
     return not same_subset(record["requested"], record.get("applied"))
 
 
+def _not_applied(got) -> bool:
+    """The verdict made when the page's facts arrived (on the whole body); a record without one is judged from what it holds."""
+    flag = got.get("subset_applied")
+    return (flag is False) if flag is not None else subset_not_applied(got.get("subset"))
+
+
 NOT_APPLIED = {"level": "warning", "code": "subset_not_applied",
                "message": "The drawing shows other cells than the set asked for: the filter was not applied to this dataset.",
                "hint": "Do not describe the image as filtered."}
@@ -109,7 +115,7 @@ def get_render(config, user, grant, rid) -> dict:
                 continue
             item = {**render_linkage.of_panel(req, p["id"], document), "title": p["title"], "ok": got["ok"], "message": got["message"],
                     "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"], "subset": got.get("subset"),
-                    **({"findings": [dict(NOT_APPLIED)]} if subset_not_applied(got.get("subset")) else {}),
+                    **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),
                     "images": [{"format": f, "bytes": i["bytes"], "uri": f"{URI_PREFIX}{rid}/{p['id']}.{render_images.EXT[f]}"}
                                for f, i in (got.get("images") or {}).items()]}
             figures.append(item)

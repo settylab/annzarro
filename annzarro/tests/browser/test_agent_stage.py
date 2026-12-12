@@ -298,6 +298,7 @@ def test_a_set_whose_filter_this_dataset_cannot_apply_is_drawn_on_the_default_an
 
 def test_a_tab_that_runs_no_animation_frames_still_draws(page):
     """Review H2: a background tab pauses requestAnimationFrame. The host and the lane wait on a timer as well, so the drawing neither hangs nor holds the slot."""
+    page.context.add_init_script("if (window.top !== window) window.requestAnimationFrame = () => 0;")      # the stage frame's own app gets no frames either
     _start(page)
     page.evaluate("() => { window.requestAnimationFrame = () => 0; }")        # the page's frames never fire, as in a hidden tab
     got = page.evaluate("""async ([doc, store]) => {

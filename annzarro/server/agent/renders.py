@@ -464,7 +464,7 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
                 claim["plot_ts"] = now
             panels = {p["id"]: p for p in req["panels"]}      # the title and the type are the server's own reading of the document, never the page's
             held = panels[current["panel"]]
-            req["current"] = {"panel": current["panel"], "title": held["title"], "type": held["type"], "index": int(current.get("index") or 0)}
+            req["current"] = {"panel": current["panel"], "title": held["title"], "type": held["type"], "index": _index(current.get("index"))}
         elif phase == "waiting_idle":
             req["current"] = None
         return dict(req)
@@ -473,7 +473,7 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
 
 def stop_paused(config, user, paused_of):
     """End every drawing of ``user`` that is under way for a grant the user has paused (its own Pause, or Pause all), or whose grant is no longer
-    allowed: nothing more is drawn, uploaded or kept for the agent. ``paused_of(grant_id)`` says it. It is not a Cancel and is not counted as one."""
+    allowed: nothing more is drawn, uploaded or kept for the agent. ``paused_of(grant_id)`` says it. It is not a Cancel and is not counted as one. (Nothing unuploaded exists on the server at that point: ``_discard_unuploaded`` only marks it.)"""
     def due(data):
         return [r["id"] for r in data["requests"].values() if r["user"] == user and r["status"] == "claimed" and paused_of(r["grant"])]
 
@@ -486,7 +486,7 @@ def stop_paused(config, user, paused_of):
         update(config, run)
 
 
-def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
+def put_panel(config, user, rid, token, panel, body, grant, values_allowed, paused_of=None):
     """One plot's result: its facts and, when it was drawn, its images. Once per plot, from the claim holder only."""
     lim = limits(config)
     if not isinstance(body, dict):
@@ -502,6 +502,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         total += len(data)
         held[fmt] = data
     cleaned = {
+        "subset_applied": _subset_applied(body.get("subset")),
         "ok": ok, "state": label(body.get("state") or "", 40), "message": label(body.get("message") or "", 300),
         "reason": label(body.get("reason") or "", 300), "seconds": _num(body.get("seconds")),
         "coverage": _small(body.get("coverage"), "coverage"), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn"), "drawn"),
@@ -512,6 +513,11 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         now = clock()
         req = find(data, user, rid)
         claim = _holder(req, token)
+        if paused_of is not None and paused_of(req["grant"]):
+            # a Pause that came while the body was being read: the plot is not kept, the request ends. (The grants and the renders are two files, so
+            # this narrows the window to the time between this read and the write below; it cannot close it.)
+            _end(req, "cancelled", "The user paused the agent.", now)
+            return dict(req)
         if panel not in {p["id"] for p in req["panels"]} and not (panel == "layout" and req["purpose"] == "check"):
             raise RenderError("unknown_panel", 404)
         if panel in req["results"]:
@@ -537,6 +543,22 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         _make_room(config, data, user, rid)
         return dict(req)
     return update(config, run)
+
+
+def _index(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 10000 else 0      # the page's number is not trusted to be one
+
+
+def _subset_applied(raw):
+    """Whether the filter the page applied is the one the set asked for, judged on the whole body the page sent (the stored fact is cut to 50 items a
+    list, so a filter of 60 values cannot be judged from it). ``None`` when the page reported no filter; a body that cannot be compared is "not applied"."""
+    from annzarro.agent.filter_intent import same_subset
+    if not isinstance(raw, dict) or not isinstance(raw.get("requested"), dict):
+        return None
+    try:
+        return bool(same_subset(raw["requested"], raw.get("applied")))
+    except Exception:
+        return False
 
 
 def _num(value):
@@ -624,11 +646,14 @@ def _make_room(config, data, user, keep_id):
         del data["requests"][req["id"]]
 
 
-def done(config, user, rid, token):
+def done(config, user, rid, token, paused_of=None):
     def run(data):
         now = clock()
         req = find(data, user, rid)
         _holder(req, token)
+        if paused_of is not None and paused_of(req["grant"]):
+            _end(req, "cancelled", "The user paused the agent.", now)      # a Pause before the end is a stop, not a result
+            return dict(req)
         if any(p["id"] not in req["results"] for p in req["panels"]):
             for p in req["panels"]:
                 req["results"].setdefault(p["id"], {"ok": False, "state": "", "message": "", "reason": "Not drawn.", "seconds": 0, "coverage": None,

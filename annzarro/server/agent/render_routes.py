@@ -52,6 +52,11 @@ def _paused_of(config, user):
     return stopped
 
 
+def _fresh_paused(gid):
+    """The pause as the grants say now (read again for each call): the check made inside the locked write, after a long body has been read."""
+    return _paused_of(_config(), _user())(gid)
+
+
 def _stop_paused():
     renders.stop_paused(_config(), _user(), _paused_of(_config(), _user()))
 
@@ -142,7 +147,9 @@ def put_panel(rid, panel):
         if grant is None or grant["status"] != "allowed":
             raise renders.RenderError("not_allowed", 403)
         req = renders.put_panel(_config(), _user(), rid, request.headers.get(CLAIM_HEADER), panel, _body(limit), grant,
-                                renders.limits(_config())["values"])
+                                renders.limits(_config())["values"], paused_of=_fresh_paused)
+        if req["status"] == "cancelled" and panel not in req["results"]:
+            raise renders.RenderError("paused", 409)      # the Pause came while the upload was being read; nothing of it was kept
         return jsonify({"request": _shown(req)})
     return _answer(run)
 
@@ -150,7 +157,7 @@ def put_panel(rid, panel):
 def done(rid):
     def run():
         _stop_paused()
-        req = renders.done(_config(), _user(), rid, request.headers.get(CLAIM_HEADER))
+        req = renders.done(_config(), _user(), rid, request.headers.get(CLAIM_HEADER), paused_of=_fresh_paused)
         sizes = {p: {f: i["bytes"] for f, i in (r.get("images") or {}).items()} for p, r in req["results"].items()}
         good = sum(1 for r in req["results"].values() if r["ok"])
         _event(req, 'AnnZarro drew {n} plots of {dataset} for "{agent}" (images sent).', "agent.render_done", bytes=req["bytes"], sizes=sizes,

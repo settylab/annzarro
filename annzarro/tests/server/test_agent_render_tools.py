@@ -205,3 +205,20 @@ def test_an_answer_that_did_not_wait_carries_the_pause_to_take_and_a_wait_reads_
     finally:
         render_tools.get_render = real
     assert reads == [], "the status the caller read is the first one: it is not read again"
+
+
+def test_a_filter_of_sixty_values_is_judged_on_the_whole_body_not_on_the_record_cut_to_fifty(world):
+    """Round 2 M2: the stored fact keeps 50 items of a list, so the verdict is made when it arrives, on all of it."""
+    rid, token = claimed(world)
+    values = [f"c{i:02d}" for i in range(60)]      # names that sort as written
+    where = lambda vs: {"n": None, "seed": 0, "where": [{"col": "cluster", "op": "in", "values": vs}]}
+    out_of_order = {"requested": where(list(reversed(values))), "applied": where(values), "n": 5, "n_total": 9}      # the same 60 values, sorted
+    differs_late = {"requested": where(values), "applied": where(values[:55]), "n": 5, "n_total": 9}      # 5 values the dataset lacks, past the 50th
+    world.put(rid, token, "cell-plot-a", world.ok(png(), subset=out_of_order))
+    world.put(rid, token, "cell-plot-b", world.ok(png(), subset=differs_late))
+    world.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+    gid = world.record(rid)["grant"]
+    first, second = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)["results"]
+    assert len(first["subset"]["requested"]["where"][0]["values"]) == 50, "the record the agent reads is still cut"
+    assert "findings" not in first, "the same filter in another order: no warning"
+    assert [f["code"] for f in second["findings"]] == ["subset_not_applied"], "values lost past the 50th are still told"
