@@ -10,16 +10,8 @@ import { h, button, clock } from './dom.js';
 import { agentText, agentName } from './frame.js';
 import { oneLine } from './connect-prompt.js';
 import { copyText } from '../utils/clipboard.js';
+import { closedEntry } from './draw-pick.js';
 import { PanelManager } from '../panel-manager.js';
-
-/** The closed-panel entry for one plot of a drawn set: a new id of the same type, the panel's saved configuration. */
-export function closedEntry(document, panel, { fresh = () => Math.random().toString(36).slice(2, 8) } = {}) {
-    const layout = document && document.view && document.view.layout;
-    const config = layout && layout.panelConfigs && layout.panelConfigs[panel.id];
-    if (!config || typeof config !== 'object') return null;
-    const id = `${panel.type}-ag${fresh()}`;
-    return { id, type: panel.type, config: { ...JSON.parse(JSON.stringify(config)), id } };
-}
 
 function thumb(api, url, alt) {
     const img = h('img', { class: 'agents-thumb', attrs: { alt: oneLine(alt, 80), width: 120, height: 80, loading: 'lazy' } });

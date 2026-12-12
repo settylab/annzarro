@@ -15,6 +15,7 @@ import { createStageHost } from './stage-host.js';
 import { createIdleGate } from './draw-gate.js';
 import { createDrawApi, DrawApiError } from './draw-api.js';
 import { uploadBody, browserName } from './draw-record.js';
+import { claimable, claimKind } from './draw-pick.js';
 import { CHECK_WINDOW, tileSizes, composeLayout } from './check-layout.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { appUrl } from '../utils/app-url.js';
@@ -22,20 +23,6 @@ import { DatasetState } from '../utils/dataset-state.js';
 
 const HEARTBEAT_MS = 10000;
 const LOOK_MS = 1000;
-const CLAIMABLE = ['queued', 'waiting_for_browser'];
-
-/** The next request this page may claim: the oldest that needs no consent. */
-export function claimable(state) {
-    return ((state && state.renders) || []).find((r) => CLAIMABLE.includes(r.status) && !r.consent_needed) || null;
-}
-
-/** How this page ranks for a request: a visible tab on the same dataset first, any visible tab, then a hidden one. */
-export function claimKind(render, { visible, dataset }) {
-    if (!visible) return 'hidden';
-    const here = String(dataset || '');
-    const wanted = String(render.dataset || '');
-    return here && wanted && (here === wanted || here.endsWith(`/${wanted}`) || wanted.endsWith(`/${here}`)) ? 'same' : 'visible';
-}
 
 /**
  * @param {object} env - what the Agents interface passes its `stage` hook: `state()` the last state answer, `owner` the owner token or null
