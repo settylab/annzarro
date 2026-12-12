@@ -49,3 +49,19 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   lint under `ANNZARRO_REQUIRE_LINT=1`, `npm test`) plus eight browser shards (`--shard i/8`); per change = the
   touched tests at `-n 2 --dist loadfile`. Why: CI's full-suite job split, but sharded wider for Slurm. Alternative:
   `gate.py L3` on one node (rejected: hours on one node).
+- 2026-12-11 **describe: `matrix_kind` from metadata only** (integer dtype, layer name, `uns/log1p`), saying what it
+  rests on. Why: the sampled-value classifier reads the matrix, which describe must not. Alternative: sample values
+  (rejected: breaks "metadata only").
+- 2026-12-11 **describe: "Load all?" threshold reported as decided in the browser** (`limits.load_all_prompt` says so;
+  `limits.memory_guard` gives `ui.memory.enforce`). Why: the threshold is computed from free memory in the page, there
+  is no server number to report. Alternative: invent a nominal number (rejected: misleading).
+- 2026-12-11 **open: a running server is used only when `/api/v1/health` answers on the configured loopback port and
+  the configured `server.data_dir` holds the dataset**; otherwise a server is started on 127.0.0.1 with the dataset's
+  folder as data directory and its own state directory `<state>/hand-off`. Why: the design's rule, made checkable.
+  Alternative: scan ports for any AnnZarro (rejected: could hand the link to another user's server on a shared host).
+- 2026-12-11 **link and save pass the set through `clean_set`**, so a store path in a set never reaches a link.
+- 2026-12-11 **`annzarro.agent` loads lazily** (`_LAZY` map). The public Python names are parked (QUESTIONS.md Q1);
+  meanwhile they live in `annzarro.agent` only and are not re-exported from `annzarro`.
+- 2026-12-11 **render: `export` runs on `annzarroHeadless.run()`**; `tests/headless/test_export_flow.py`'s FakeDriver
+  double gained a `run()` that replays the old loop through the double's own calls. No assertion changed. Why: the
+  loop moved into the page, so a double of the driver must provide it. Alternative: delete the test (rejected).
