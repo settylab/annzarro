@@ -9,10 +9,10 @@
  */
 import { oneLine } from './connect-prompt.js';
 
-export const ACTIVE_MS = 5 * 60 * 1000;
+const ACTIVE_MS = 5 * 60 * 1000;
 
 /** The agent's name as it may stand in a label: agent-chosen text, so one short plain line. */
-export const agentLabel = (name) => oneLine(name || 'An agent', 40);
+const agentLabel = (name) => oneLine(name || 'An agent', 40);
 
 const live = (grant) => grant && (grant.status === 'allowed' || grant.status === 'pending');
 

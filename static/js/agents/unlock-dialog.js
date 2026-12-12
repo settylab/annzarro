@@ -6,14 +6,14 @@ import { h, button } from './dom.js';
 import { openDialog } from './modal.js';
 import { ownerKeyFromPaste } from './owner.js';
 
-export const UNLOCK_WORDS = Object.freeze({
+const UNLOCK_WORDS = Object.freeze({
     title: 'Agents are locked on this page.',
     why: 'AnnZarro has no sign-in here, so it needs to know that you are the person who started it.',
     how: 'On the computer where AnnZarro runs, as the same user, run `annzarro agent unlock` and paste the key here.',
 });
 
 /** What to tell the user about a refused key. */
-export function unlockProblem(error) {
+function unlockProblem(error) {
     if (error && error.status === 429) return 'Too many wrong keys. Wait a minute and try again.';
     if (error && (error.status === 403 || error.status === 400 || error.status === 401)) return 'That key did not work. A key works once and for 5 minutes: run `annzarro agent unlock` again.';
     return 'Could not unlock. Check that AnnZarro is still running, then try again.';

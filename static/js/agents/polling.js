@@ -9,11 +9,12 @@
  */
 import { isActive } from './button-state.js';
 
-export const FAST_MS = 2000;
-export const SLOW_MS = 20000;
-export const BACKOFF_MAX_MS = 60000;
+const FAST_MS = 2000;
+const SLOW_MS = 20000;
+const BACKOFF_MAX_MS = 60000;
 
 /** @returns {number|null} milliseconds until the next request, or null for none */
+// export-unused-ok: the cadence rule is unit-tested on its own (agents-button-poll-owner.test.mjs)
 export function cadence(state, now) {
     const grants = ((state && state.grants) || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
     const pairing = state && state.pairing && Date.parse(state.pairing.expires) > now;

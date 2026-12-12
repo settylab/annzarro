@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const P = await import("../../../static/js/agents/connect-prompt.js");
-const { composePrompt, questionFor, validateProxy, caseOf, oneLine, isPrivateHost, isLoopbackHost } = P;
+const { composePrompt, questionFor, validateProxy, oneLine, isLoopbackHost } = P;
 
 const INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718";
 const CODE = "K7QF-2MXD";
@@ -142,7 +142,7 @@ test("a question not answered gives no text", () => {
     assert.equal(make(base).kind, "needs_answer");
     assert.equal(make(local).kind, "needs_answer");
     assert.equal(make(local, { where: "nowhere" }).kind, "needs_answer");
-    assert.equal(caseOf(base, { reach: "yes" }), "network_reach");
+    assert.equal(make(base, { reach: "yes" }).case, "network_reach");
 });
 
 test("the certificate pin is carried only where the server holds it, on both commands", () => {
@@ -205,9 +205,10 @@ test("the text never suggests turning certificate checks off", () => {
     }
 });
 
-test("host classes", () => {
+test("host classes: loopback, and the hosts that count as a private network", () => {
     for (const h of ["localhost", "127.0.0.1", "127.1.2.3", "[::1]", "::1", "app.localhost"]) assert.ok(isLoopbackHost(h), h);
     for (const h of ["lab.example.org", "10.0.0.5", "128.0.0.1"]) assert.ok(!isLoopbackHost(h), h);
-    for (const h of ["10.1.2.3", "172.16.0.1", "172.31.9.9", "192.168.1.1", "169.254.1.1", "labbox", "x.local", "x.internal", "fd00::1"]) assert.ok(isPrivateHost(h), h);
-    for (const h of ["lab.example.org", "172.32.0.1", "8.8.8.8", "localhost"]) assert.ok(!isPrivateHost(h), h);
+    const privateNote = (host) => /private network/.test(make({ ...base, browserHostname: host, browserAddress: `https://${host}/annzarro` }, { reach: "yes" }).text);
+    for (const h of ["10.1.2.3", "172.16.0.1", "172.31.9.9", "192.168.1.1", "169.254.1.1", "labbox", "x.local", "x.internal", "fd00::1"]) assert.ok(privateNote(h), h);
+    for (const h of ["lab.example.org", "172.32.0.1", "8.8.8.8"]) assert.ok(!privateNote(h), h);
 });

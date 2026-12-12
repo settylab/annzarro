@@ -11,8 +11,8 @@ import { createConnectSection } from './panel-connect.js';
 import { createActivitySection } from './panel-activity.js';
 import { DOCS_URL } from './facts.js';
 
-export const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
-export const OWNER_WARNING_TAIL = 'Agents work only on pages you unlocked.';
+const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
+const OWNER_WARNING_TAIL = 'Agents work only on pages you unlocked.';
 
 /**
  * @param {object} ctx - {api, act, askAllowFor, draw, decline, cancel, instance, dataset, lock, onChanged, onClose}

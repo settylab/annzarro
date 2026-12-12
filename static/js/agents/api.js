@@ -10,10 +10,10 @@ import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { OWNER_HEADER } from './owner.js';
 
-export const INSTANCE_HEADER = 'X-AnnZarro-Instance';
+const INSTANCE_HEADER = 'X-AnnZarro-Instance';
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export class AgentApiError extends Error {
+class AgentApiError extends Error {
     constructor(status, code, message) {
         super(message || code || `HTTP ${status}`);
         this.name = 'AgentApiError';

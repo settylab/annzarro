@@ -1,0 +1,76 @@
+/**
+ * "Let this agent see my current view" (amendment 1, "What the agent may know about the open view"; M2 contract 3a).
+ *
+ * Only while one allowed, unpaused grant has the user's tick does the page send anything: its view (the one it already writes into the
+ * address) and the per-panel records `annzarroHeadless.inspect()` makes, as `PUT view`. No tick, no request: `viewSharing` is the one
+ * test of that, and the uploader asks it before every send. A panel with no record yet is sent as null. A request goes only when what
+ * would be sent changed.
+ */
+import { parseDeepLinkLocation, decodeViewPayload, collectTileIds } from '../utils/deeplink.js';
+
+/** Whether the user has let an agent see the view: an allowed, unpaused grant that has the tick, and agents are not paused. */
+// export-unused-ok: the guard is unit-tested on its own (agents-view-upload.test.mjs)
+export function viewSharing(state) {
+    if (!state || state.paused) return false;
+    return (state.grants || []).some((g) => g.status === 'allowed' && g.see_view === true && !g.paused);
+}
+
+/** The body of `PUT view` from a view and the panel records (`inspect()`'s object keyed by panel id, or null when the page cannot say). */
+// export-unused-ok: the body's shape is unit-tested on its own
+export function viewBody(view, ids, records) {
+    // inspect() answers an object keyed by panel id; a list of records is read the same way
+    const byId = Array.isArray(records) ? Object.fromEntries(records.filter(Boolean).map((r) => [r.panel, r])) : (records || {});
+    const panels = {};
+    for (const id of ids) {
+        const r = byId[id];
+        panels[id] = r ? { state: r.state ?? null, message: r.message ?? null, coverage: r.coverage ?? null, notices: r.notices ?? [] } : null;
+    }
+    return { view, panels: ids.length ? panels : null };
+}
+
+/** The panel ids a view names, in layout order (the one definition the page's restore uses). */
+// export-unused-ok: unit-tested on its own
+export const panelIdsOf = (view) => (view && view.layout && Array.isArray(view.layout.hierarchy) ? collectTileIds(view.layout.hierarchy) : []);
+
+/**
+ * @param {object} env
+ * @param {(body: object) => Promise<void>} env.send
+ * @param {() => Promise<object|null>} [env.readView] - the view in the address, decoded
+ * @param {() => Promise<object[]|null>} [env.readRecords] - inspect() of every open tile
+ */
+export function createViewUploader({ send, readView = defaultReadView, readRecords = defaultReadRecords }) {
+    let last = null;
+    let busy = false;
+    return {
+        /** Called with each state answer: sends when sharing is on and the view changed; forgets what it sent when sharing is off. */
+        async onState(state) {
+            if (!viewSharing(state)) { last = null; return false; }
+            if (busy) return false;
+            busy = true;
+            try {
+                const view = await readView();
+                if (!view) return false;
+                const body = viewBody(view, panelIdsOf(view), await readRecords());
+                const sig = JSON.stringify(body);
+                if (sig === last) return false;
+                await send(body);
+                last = sig;
+                return true;
+            } catch {
+                return false;
+            } finally {
+                busy = false;
+            }
+        },
+    };
+}
+
+async function defaultReadView() {
+    const link = parseDeepLinkLocation(globalThis.location);
+    return link && link.payload ? decodeViewPayload(link.payload) : null;
+}
+
+async function defaultReadRecords() {
+    const headless = globalThis.annzarroHeadless;
+    return headless && typeof headless.inspect === 'function' ? headless.inspect() : null;
+}

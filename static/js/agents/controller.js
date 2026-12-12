@@ -12,8 +12,8 @@ import { dialogNote } from '../ui/card-dialog.js';
 import { agentHook } from './hooks.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
+import { createViewUploader } from './view-upload.js';
 
-const STAGE_WAIT_MS = 0;
 
 /**
  * @param {object} env
@@ -32,6 +32,7 @@ export function createController(env) {
     let latest = null;
     let mode = 'init';
     let stopStage = null;
+    const uploader = createViewUploader({ send: (body) => api.putView(body) });
 
     const poller = createPoller({
         read: (etag) => api.state(etag),
@@ -74,6 +75,7 @@ export function createController(env) {
             startStage();
         }
         button.show(buttonState(state, now()));
+        uploader.onState(state);
         panel.refresh(state);
     }
 
@@ -116,6 +118,5 @@ export function createController(env) {
         mode: () => mode,
         panel,
         poller,
-        STAGE_WAIT_MS,
     };
 }

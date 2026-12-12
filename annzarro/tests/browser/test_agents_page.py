@@ -26,6 +26,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.browser.agents_mock import INSTANCE, OWNER_KEY, OWNER_TOKEN, AgentMock, grant
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +58,11 @@ def _serve(tmp_path, agents):
             urllib.request.urlopen(root + "/api/v1/config", timeout=1)
             break
         except OSError:
-            time.sleep(min(0.5, 0.1 * (i + 1)))
+            try:
+                proc.wait(timeout=min(0.5, 0.1 * (i + 1)))      # the server not answering yet; ending here means it died
+                pytest.fail("server exited at start")
+            except subprocess.TimeoutExpired:
+                pass
     else:
         proc.kill()
         pytest.fail("server did not start")
@@ -157,6 +162,22 @@ def _open(browser, root, mock, path="/", **kw):
     return ctx, page
 
 
+def _until_count(page, mock, method, tail, at_least):
+    """Wait on the condition "the mock has seen `at_least` such requests" (the page asks the test through an exposed function)."""
+    if not getattr(page, "_agents_mock_exposed", False):
+        page.expose_function("mockCount", lambda m, t: len(mock.count(m, t)))
+        page._agents_mock_exposed = True
+    reached = page.evaluate("""async ([m, t, n]) => {
+        const end = Date.now() + 40000;
+        while (Date.now() < end) {
+            if ((await window.mockCount(m, t)) >= n) return true;
+            await new Promise((r) => requestAnimationFrame(r));
+        }
+        return false;
+    }""", [method, tail, at_least])
+    assert reached, f"the page did not make {at_least} {method} {tail} requests in 40 s"
+
+
 def _ready(page):
     page.wait_for_selector("#btn-agents:not([hidden])", timeout=15000)
 
@@ -177,8 +198,7 @@ def test_off_the_page_loads_no_agent_script_and_sends_no_agent_request(off_serve
     page.on("request", lambda r: seen.append(r.url))
     page.goto(root)
     page.wait_for_function("() => document.querySelector('.app-title') !== null")
-    page.wait_for_timeout(1500)
-    assert [u for u in seen if "agent" in u.lower() or "/mcp" in u] == []
+    expect_stays(lambda: [u for u in seen if "agent" in u.lower() or "/mcp" in u] == [], "off means absent: nothing goes out, so there is no event to wait for", page=page, seconds=1.5)
     assert page.query_selector("#btn-agents") is None and page.query_selector("#agents-panel") is None
     assert page.evaluate("() => [...document.scripts].filter(s => /agent/i.test(s.src)).length") == 0
     ctx.close()
@@ -191,8 +211,7 @@ def test_on_but_the_server_has_no_agent_interface_shows_nothing(on_server, brows
     page = ctx.new_page()
     page.goto(root)
     page.wait_for_function("() => document.querySelector('.app-title') !== null")
-    page.wait_for_timeout(1000)
-    assert page.query_selector("#btn-agents") is None or page.eval_on_selector("#btn-agents", "e => e.hidden")
+    expect_stays(lambda: page.query_selector("#btn-agents") is None, "hello answered 404: no button is ever built, so there is no event to wait for", page=page, seconds=1.0)
     ctx.close()
 
 
@@ -232,8 +251,8 @@ def test_five_wrong_keys_then_the_page_says_to_wait(on_server, browser):
     page.wait_for_selector(".agents-dialog.show")
     for _ in range(6):
         page.fill("#agents-unlock-key", "a" * 32)
-        page.click(".agents-dialog .btn-primary")
-        page.wait_for_timeout(150)
+        with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/owner")):
+            page.click(".agents-dialog .btn-primary")
     page.wait_for_function("() => document.querySelector('.agents-dialog [role=alert]').textContent.includes('Too many')")
     ctx.close()
 
@@ -294,10 +313,9 @@ def test_no_lock_icon_on_an_address_that_is_not_loopback(on_server, browser):
     root, port = on_server
     mock = AgentMock(owner=False)
     ctx, page = _open(browser, f"http://lab.example.org:{port}", mock)
-    page.wait_for_function("() => document.querySelector('.app-title') !== null")
-    page.wait_for_timeout(1500)
-    assert mock.count("GET", "state"), "it did ask"
-    assert page.query_selector("#btn-agents") is None or page.eval_on_selector("#btn-agents", "e => e.hidden")
+    _until_count(page, mock, "GET", "state", 1)
+    expect_stays(lambda: page.query_selector("#btn-agents") is None or page.eval_on_selector("#btn-agents", "e => e.hidden"),
+                 "an address that is not loopback shows nothing at all, so there is no event to wait for", page=page, seconds=1.0)
     ctx.close()
 
 
@@ -487,7 +505,7 @@ def test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_ar
     _ready(page)
     before = len(mock.count("GET", "state"))
     page.clock.run_for(61000)
-    page.wait_for_timeout(500)
+    _until_count(page, mock, "GET", "state", before + 3)
     assert 3 <= len(mock.count("GET", "state")) - before <= 4
     assert any(r["headers"].get("if-none-match") for r in mock.count("GET", "state")), "the ETag is sent back"
     ctx.close()
@@ -675,4 +693,38 @@ def test_the_drawing_lane_hooks_are_called_with_what_they_need(on_server, browse
     _panel(page)
     page.wait_for_selector(".agents-drawn")
     assert "Composition" in page.inner_text(".agents-drawn")
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- the view upload
+
+def _link():
+    """A link that opens one Cell Plot (its dataset is missing: the layout shows without data, which is enough to have a view)."""
+    import base64
+    plot = {"id": "cell-plot-K", "x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"}, "z": None,
+            "color": {"type": "obs", "key": "cell_type", "column": ""}}
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-K", "controlsVisible": True}],
+                               "controlState": {"cell-plot-K": True}, "panelConfigs": {"cell-plot-K": plot}}}
+    payload = base64.urlsafe_b64encode(json.dumps(view, separators=(",", ":")).encode()).decode().rstrip("=")
+    return f"/?dataset_path={os.path.join(DATA_DIR, 'gone.zarr')}#view={payload}"
+
+
+def test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    mock.grants = [grant("g1", see_view=False, last_used=now)]       # used just now: the page asks every 2 s
+    ctx, page = _open(browser, root, mock, path=_link())
+    _ready(page)
+    page.wait_for_function("() => window.annzarroHeadless !== undefined")
+    _until_count(page, mock, "GET", "state", 3)
+    expect_stays(lambda: mock.count("PUT", "view") == [], "no tick, no upload: nothing is sent, so there is no event to wait for", page=page, seconds=1.0)
+    mock.grants[0]["see_view"] = True
+    mock.bump()
+    _until_count(page, mock, "PUT", "view", 1)
+    sent = mock.count("PUT", "view")
+    assert sent, "with the tick the page sends its view"
+    assert set(sent[0]["body"]) == {"view", "panels"}
+    assert sent[0]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
+    assert "cell-plot-K" in sent[0]["body"]["panels"]
     ctx.close()

@@ -13,7 +13,7 @@ import { mountAgentsButton } from './button.js';
 import { createController } from './controller.js';
 import { createOwnerStore, ownerKeyFromFragment, withoutOwnerKey } from './owner.js';
 
-export async function startAgents({ doc = document, loc = globalThis.location, storage = globalThis.localStorage, fetchImpl } = {}) {
+async function startAgents({ doc = document, loc = globalThis.location, storage = globalThis.localStorage, fetchImpl } = {}) {
     const anchor = doc.getElementById('btn-open-link');
     if (!anchor) return null;
     let store = null;

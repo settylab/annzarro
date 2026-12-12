@@ -25,9 +25,9 @@ const PREFIX_SHAPE = /^(?:\/[A-Za-z0-9._~-]+)*$/;
 const MACHINE_SHAPE = /^[A-Za-z0-9._-]{1,100}$/;
 const PROXY_SHAPE = /^(socks5h?|socks4a?|https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?$/;
 
-export const PROXY_CREDENTIALS_MESSAGE = 'Give your agent proxy credentials separately.';
-export const PROXY_SHAPE_MESSAGE = 'Use the form socks5h://127.0.0.1:1080 (scheme, address and port, nothing else).';
-export const PLAIN_HTTP_SENTENCE = (address) => `This AnnZarro is reached over plain HTTP at ${address}. An agent's token would cross the network `
+const PROXY_CREDENTIALS_MESSAGE = 'Give your agent proxy credentials separately.';
+const PROXY_SHAPE_MESSAGE = 'Use the form socks5h://127.0.0.1:1080 (scheme, address and port, nothing else).';
+const PLAIN_HTTP_SENTENCE = (address) => `This AnnZarro is reached over plain HTTP at ${address}. An agent's token would cross the network `
     + 'unprotected, so agents cannot connect this way. Use an SSH tunnel to it, or ask for HTTPS.';
 
 /** One short line of text that is not ours: control characters out, runs of space folded, cut to `max`. */
@@ -51,7 +51,7 @@ export function isLoopbackHost(hostname) {
 }
 
 /** Whether a host looks private: RFC 1918, link-local, a name without a dot, `.local`, `.internal` (a heuristic, as the design says). */
-export function isPrivateHost(hostname) {
+function isPrivateHost(hostname) {
     const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
     if (isLoopbackHost(h)) return false;
     const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
@@ -102,7 +102,7 @@ export function isAnswered(facts, answers) {
 }
 
 /** The case the facts and answers fall in: a key of the design's table, or 'needs_answer'. */
-export function caseOf(facts, answers = {}) {
+function caseOf(facts, answers = {}) {
     if (facts.desktop) return 'desktop';
     if (facts.plainHttpBeyondLoopback) return 'plain_http';
     if (!isAnswered(facts, answers)) return 'needs_answer';

@@ -4,7 +4,7 @@
  */
 import { h, button, clock } from './dom.js';
 import { agentName } from './frame.js';
-import { askInCard, dialogNote } from '../ui/card-dialog.js';
+import { askInCard } from '../ui/card-dialog.js';
 import { oneLine } from './connect-prompt.js';
 
 const IMAGE_CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
@@ -62,5 +62,3 @@ export function agentsSection(state, ctx) {
         ...(shown.length ? shown.map((g) => row(g, { ...ctx, policy: state.policy || {} })) : [h('p', { class: 'small text-muted', text: 'No agent is connected. Connect one below.' })]),
     ];
 }
-
-export { dialogNote };

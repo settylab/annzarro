@@ -3,10 +3,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { buttonState, ACTIVE_MS } = await import("../../../static/js/agents/button-state.js");
-const { cadence, createPoller, FAST_MS, SLOW_MS, BACKOFF_MAX_MS } = await import("../../../static/js/agents/polling.js");
+const { buttonState } = await import("../../../static/js/agents/button-state.js");
+const { cadence, createPoller } = await import("../../../static/js/agents/polling.js");
 const O = await import("../../../static/js/agents/owner.js");
 
+const ACTIVE_MS = 5 * 60 * 1000;
+const FAST_MS = 2000, SLOW_MS = 20000, BACKOFF_MAX_MS = 60000;
 const NOW = Date.parse("2026-12-11T14:00:00Z");
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const grant = (over = {}) => ({ id: "g1", name: "Claude Code", status: "allowed", last_used: ago(10 * ACTIVE_MS), paused: false, ...over });
