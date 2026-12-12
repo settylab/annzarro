@@ -230,3 +230,9 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   the page's minimum, and the controls' wrapped height is not modelled); (3g item 2) the plan adds the plot tile's
   measured minimum `PLOT_TILE_MIN` (337), held by a browser assertion. Outside the promise, order only: tiles with their
   controls shown, and a vertical split holding a non-plot tile.
+- 2026-12-12 **While Q8 is (b), `connect --code` refuses on plain loopback without a readable run file** before
+  anything is sent, with the `NO_PROOF_ON_LOOPBACK` sentence, gated by the same `PROVE_ON_LOOPBACK` switch (review
+  M2-bridgefix M3). Why the integrator and not the design agent: it is the conservative reading of Q8's own meanwhile
+  (b), adds no route or field, and answering Q8 (a) re-enables both together. The bridge client also refuses a code
+  over plain HTTP beyond loopback or through a proxy itself, without waiting for the server to say so (M2; amendment 1's
+  transport rule and amendment 5's table).
