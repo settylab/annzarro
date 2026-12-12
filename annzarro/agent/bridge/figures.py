@@ -5,7 +5,7 @@ The server names a drawing by a reference, ``annzarro-render://<request>/<panel>
 asks the server for it with the standard MCP ``resources/read`` (through the same token, instance check and no-redirect rule as every other
 message), writes it under ``<home>/figures/<instance>/<request>/`` (0700 folders, 0600 files) and adds ``"path"`` beside the reference. The
 names in the reference come from the server and are checked before they are used for a file name: a name that is not plain is not written.
-Nothing is fetched unless the answer to a ``tools/call`` carried a reference, and at most 40 figures of at most 40 MB each in one answer.
+Nothing is fetched unless the answer to a ``tools/call`` carried a reference, and at most 40 figures in one answer, each of at most three quarters of a response body (about 6 MiB).
 """
 from __future__ import annotations
 
@@ -18,11 +18,14 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from annzarro.agent.bridge import tokens
+from annzarro.agent.bridge.transport import MAX_BODY
 
 PREFIX = "annzarro-render://"
 _REFERENCE = re.compile(r"^annzarro-render://([0-9a-f]{1,32})/([A-Za-z0-9][\w.:-]{0,79})\.(png|jpg|webp|svg)$")
 MAX_FIGURES = 40
-MAX_BYTES = 40 * 1024 * 1024
+
+# a figure arrives base64 inside one answer, and one answer is at most MAX_BODY: three quarters of it, less 64 KiB for the envelope (L22)
+MAX_BYTES = MAX_BODY * 3 // 4 - 64 * 1024
 
 
 def folder(instance: str, home: Optional[str] = None) -> Path:

@@ -8,6 +8,7 @@ Wire encoding: M2-CONTRACT section 4a.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import hmac
 import json
 import os
@@ -32,12 +33,40 @@ class LocalError(Exception):
     """A failure with a sentence for the agent. Nothing secret is ever in it."""
 
 
+NOT_TRUSTED = "The run file names an address this command does not trust (`{url}`). Nothing was sent."
+
+
 @dataclass(frozen=True)
 class RunFile:
     path: Path
     instance: str
     url: str
     secret: bytes
+    cert_sha256: Optional[str] = None  # the fingerprint an https address is dialled with
+
+    @property
+    def port(self) -> int:
+        return transport.parse_url(self.url).port
+
+
+def trusted_address(url: str, cert_sha256: Optional[str]) -> bool:
+    """Whether the bridge may dial exactly this run-file address (M2-CONTRACT 3h item 3c; red-team M1).
+
+    ``http`` only with a loopback IP literal (a name is resolved by someone else's say-so), ``https`` only with the
+    certificate fingerprint the run file carries. Nothing is substituted: not 127.0.0.1, not the scheme.
+    """
+    try:
+        target = transport.parse_url(url)
+    except ValueError:
+        return False
+    if target.prefix:
+        return False
+    if target.scheme == "https":
+        return isinstance(cert_sha256, str) and bool(_HEX64.match(cert_sha256))
+    try:
+        return ipaddress.ip_address(target.host.strip("[]")).is_loopback
+    except ValueError:
+        return False
 
 
 def proof(key: bytes, *fields: str) -> str:
@@ -95,15 +124,12 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     if len(found) > 1:
         raise LocalError("More than one AnnZarro of yours is running here; name one with --instance.")
     p, data = found[0]
-    url = str(data.get("url") or "")
-    try:
-        target = transport.parse_url(url)
-        loopback = target.is_loopback
-    except ValueError:
-        loopback = False
-    if not loopback:  # the run file names the server's own address; the client only ever talks to this machine
-        url = f"http://127.0.0.1:{data['port']}"
-    return RunFile(p, data["instance"], url.rstrip("/"), bytes.fromhex(data["secret"]))
+    url = str(data.get("url") or "").rstrip("/")
+    fingerprint = data.get("cert_sha256")
+    if not trusted_address(url, fingerprint):  # the file's address is dialled as written or not at all
+        shown = url if len(url) <= 80 and url.isprintable() else "…"
+        raise LocalError(NOT_TRUSTED.format(url=shown))
+    return RunFile(p, data["instance"], url, bytes.fromhex(data["secret"]), fingerprint if url.startswith("https:") else None)
 
 
 def find_run_file(state_dir: Optional[str], instance: str) -> Optional[RunFile]:
@@ -121,7 +147,7 @@ class LocalSession:
 
     def __init__(self, run: RunFile, ca_file: Optional[str] = None, pin: Optional[str] = None):
         self.run = run
-        self.conn = Connection(run.url, proxy=None, ca_file=ca_file, pin=pin, env={})  # never through a proxy
+        self.conn = Connection(run.url, proxy=None, ca_file=ca_file, pin=pin or run.cert_sha256, env={})  # never through a proxy
         self.server_nonce: Optional[str] = None
         self._verified_once = False
 
