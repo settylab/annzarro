@@ -13,7 +13,15 @@ from annzarro.agent.check import check_panel_set
 from annzarro.headless.errors import ExportTimeout, InputError, NoBrowserError
 
 STORE = str(Path(__file__).resolve().parents[1] / "data" / "fixture_small.zarr")
-logging.disable(logging.INFO)
+
+@pytest.fixture(autouse=True)
+def _quiet_readers():
+    """The readers log every open at INFO; quiet them for each test here and give the worker its logging back after
+    (a module-level logging.disable silenced every later test in the same xdist worker)."""
+    previous = logging.root.manager.disable
+    logging.disable(logging.INFO)
+    yield
+    logging.disable(previous)
 
 GOOD = {"name": "t", "view": {"v": 1, "layout": {"v": 1, "controlState": {}, "hierarchy": [{"type": "tile", "id": "cell-plot-a"}],
                                                   "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}

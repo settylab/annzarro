@@ -96,9 +96,19 @@ Exit status: 0 no error (with --strict, no warning either), 1 errors or, with --
 
 
 def check_command(args: argparse.Namespace) -> int:
+    """The readers log every open at INFO and the findings are the output: quiet them for this command only, and give
+    the process its logging back afterwards (a server or a test run in the same process keeps logging)."""
+    previous = logging.root.manager.disable
+    logging.disable(logging.INFO)
+    try:
+        return _check_command(args)
+    finally:
+        logging.disable(previous)
+
+
+def _check_command(args: argparse.Namespace) -> int:
     from annzarro.agent.check import check_panel_set, format_text, normal_form, EXIT_INPUT
     from annzarro.headless.errors import ExportError
-    logging.disable(logging.INFO)          # the readers log every open at INFO; the findings are the output
     options = {"timeout": args.timeout} if args.timeout is not None else {}
     if args.render and not args.json:
         options["log"] = lambda text: print(text, file=sys.stderr)

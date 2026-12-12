@@ -17,7 +17,15 @@ STORE_V3 = str(DATA / "fixture_small_v3.zarr")
 SETS = sorted((ROOT / "docs" / "_static" / "panelsets").glob("*/*.json"))
 VIEWS = sorted((ROOT / "docs" / "_tools" / "views").glob("*.json"))
 
-logging.disable(logging.INFO)
+
+@pytest.fixture(autouse=True)
+def _quiet_readers():
+    """The readers log every open at INFO; quiet them for each test here and give the worker its logging back after
+    (a module-level logging.disable silenced every later test in the same xdist worker)."""
+    previous = logging.root.manager.disable
+    logging.disable(logging.INFO)
+    yield
+    logging.disable(previous)
 
 
 @pytest.fixture(scope="module")
@@ -280,3 +288,14 @@ def test_cli_write_only_without_errors(tmp_path, capsys):
 def test_the_check_adds_no_path_bearing_key():
     result = check_document(plot())
     assert set(result.as_dict()) <= {"ok", "strict", "counts", "set", "tiers", "findings", "dataset", "panels"}
+
+
+def test_the_check_command_gives_the_process_its_logging_back(tmp_path):
+    """check quiets the readers while it runs; afterwards the process logs as before (servers and tests share it)."""
+    from annzarro.cli import main
+    logging.disable(logging.NOTSET)
+    doc = tmp_path / "set.json"
+    doc.write_text(json.dumps({"name": "t", "view": {"v": 1, "layout": {"v": 1, "controlState": {},
+                   "hierarchy": [{"type": "tile", "id": "cell-plot-a"}], "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}))
+    main(["panel-sets", "check", STORE, str(doc), "--json"])
+    assert logging.root.manager.disable == logging.NOTSET
