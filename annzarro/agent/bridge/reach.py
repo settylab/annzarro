@@ -36,6 +36,10 @@ def normalise_instance(value: str) -> str:
     return v
 
 
+PLAIN_HTTP_MESSAGE = ("This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS or an SSH "
+                      "tunnel.")
+
+
 def unknown_host_message(host: str) -> str:
     """The sentence for ``pairing: "unknown_host"`` and for a ``403 unknown_host`` (M2-CONTRACT 3c item 1).
 
@@ -103,8 +107,7 @@ def check_reach(url: str, instance: str, proxy: Optional[str] = None, ca_file: O
     if pairing == "insecure":
         conn.close()
         return Reach(False, "pairing",
-                     "This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS or an SSH "
-                     "tunnel.", instance=actual, hello=hello)
+                     PLAIN_HTTP_MESSAGE, instance=actual, hello=hello)
     if pairing == "unknown_host":
         conn.close()
         return Reach(False, "pairing", unknown_host_message(conn.target.host), instance=actual, hello=hello)

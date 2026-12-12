@@ -164,6 +164,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, {"instance": s.instance, "proof": grant_proof(token, s.instance, str(req.get("grant")),
                                                                                   str(req.get("nonce")))}, hdr)
         if path == "/mcp" and method == "POST":
+            if s.drop_mcp:
+                self.close_connection = True
+                return
             if s.mcp_error:
                 return self._send(403, {"error": s.mcp_error}, hdr)
             if self.headers.get("Authorization") != f"Bearer {s.token}":
@@ -192,6 +195,7 @@ class StubAnnZarro:
         self.knows_token = True  # False: a copy of the id that answers ``prove`` without the token's key
         self.pair_error = None  # an ``error`` word to answer ``pair`` with, status 403
         self.mcp_error = None  # an ``error`` word to answer /mcp with, status 403
+        self.drop_mcp = False  # read an /mcp request and hang up without an answer
         self.close_mcp = False  # answer /mcp with ``Connection: close``
         self.wall_location = "https://login.sso.example/signin"
         self.token = "azagt_" + "T" * 43

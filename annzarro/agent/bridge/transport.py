@@ -45,7 +45,12 @@ class ConnectionFailed(StepError):
 
 
 class ConnectionClosed(ConnectionFailed):
-    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself."""
+    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself.
+
+    ``sent`` is True once a request may have reached the server (it broke during the write or the wait for the answer):
+    such a request is never repeated by the bridge, since the server may have acted on it.
+    """
+    sent = False
 
 
 class ProxyFailed(StepError):
@@ -405,6 +410,9 @@ class Connection:
     def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
                  pin: Optional[str] = None, env=None):
         self.target = parse_url(url)
+        if self.target.scheme == "http" and (ca_file or pin):
+            raise ValueError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
+                             "this address is plain http://, where neither would be used.")
         self.proxy = parse_proxy(proxy) if proxy else proxy_from_environment(self.target, env)
         self.ca_file = ca_file
         self.pin = normalise_pin(pin) if pin else None
@@ -450,7 +458,9 @@ class Connection:
             data = resp.read(MAX_BODY + 1)
         except (OSError, http.client.HTTPException) as e:
             self.close()
-            raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).") from None
+            closed = ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).")
+            closed.sent = True
+            raise closed from None
         if len(data) > MAX_BODY:
             self.close()
             raise ConnectionFailed("The answer was larger than the 8 MiB the bridge accepts.")

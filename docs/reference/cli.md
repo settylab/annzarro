@@ -182,7 +182,7 @@ this computer without a code, after the server and you have proved to each other
   belongs to: by its certificate (HTTPS), or by the run file where you can read it (plain loopback). Plain loopback
   without a readable run file, and plain HTTP beyond this computer, send no token. A connection that ended is never
   reopened silently; the next one proves itself again.
-- Where the run file is readable, `connect` with a code on plain loopback is refused: use `--local`.
+- `connect` with a code is refused, before anything is sent, on plain HTTP beyond this computer or through a proxy, and on plain loopback: where the run file is readable use `--local`; where it is not, the saved token could not be used (no token goes over plain loopback without a run file), so no code is spent. A pin (`--cert-sha256`) or `--ca` with an `http://` address is refused.
 - The default name shown to the person is `AnnZarro bridge`; `--name` changes it.
 
 ## `annzarro user`

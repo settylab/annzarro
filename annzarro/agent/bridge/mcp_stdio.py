@@ -64,7 +64,7 @@ class Forwarder:
         target = parse_url(rec["url"])
         if target.scheme == "https":  # the certificate is the proof (system authorities, --ca, or the pin), then the id
             return self._open_remote()
-        if not target.is_loopback:
+        if not target.is_loopback or self.proxy:  # a proxy hop is plain text: its "loopback" is the proxy's
             raise StepError(NO_PROOF_OVER_HTTP)
         run = local.find_run_file(self.state_dir, rec["instance"])
         if run is not None:  # the run file wins: its address, not the record's, and the two-way handshake
@@ -131,18 +131,13 @@ class Forwarder:
         needs_answer = isinstance(message, dict) and "id" in message and "method" in message
         body = json.dumps(message).encode("utf-8")
         headers = {"Authorization": f"Bearer {self.record['token']}", "Accept": "application/json"}
-        for attempt in (0, 1):
-            try:
-                if self.conn is None or not self.conn.is_open:  # a closed connection is never reused: prove again
-                    self.conn = self._open()
-                ans = self.conn.request("POST", MCP_PATH, body, headers)
-                break
-            except StepError as e:
-                self.close()
-                if attempt == 1 or not e.message.startswith("The connection"):
-                    return _error(msg_id, e.message) if needs_answer else None
-        else:  # pragma: no cover
-            return None
+        try:
+            if self.conn is None or not self.conn.is_open:  # a closed connection is never reused: prove again
+                self.conn = self._open()
+            ans = self.conn.request("POST", MCP_PATH, body, headers)
+        except StepError as e:
+            self.close()  # a message the server may have received is never sent again (it may have acted on it)
+            return _error(msg_id, e.message) if needs_answer else None
         if ans.headers.get("x-annzarro-instance") not in (None, self.record["instance"]):
             self.close()
             return _error(msg_id, "The answer came from another AnnZarro instance; it was dropped.") if needs_answer else None

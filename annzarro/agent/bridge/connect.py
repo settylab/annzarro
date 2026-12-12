@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from annzarro.agent.bridge import local, tokens, transport
-from annzarro.agent.bridge.reach import check_reach, unknown_host_message
+from annzarro.agent.bridge import local, mcp_stdio, tokens, transport
+from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE, check_reach, unknown_host_message
 from annzarro.agent.bridge.transport import StepError
 
 PAIR_PATH = "/api/v1/agent/pair"
@@ -36,9 +36,13 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
     """
     code = normalise_code(code)
     target = transport.parse_url(url)
-    if target.scheme == "http" and target.is_loopback and state_dir:
+    if target.scheme == "http" and (not target.is_loopback or proxy):  # the client applies amendment 1's rule itself
+        raise ConnectError(PLAIN_HTTP_MESSAGE)  # (a proxy hop is plain text too: "loopback" would be the proxy's)
+    if target.scheme == "http":
         if local.find_run_file(state_dir, instance) is not None:
             raise ConnectError(LOCAL_INSTEAD)
+        if not mcp_stdio.PROVE_ON_LOOPBACK:  # Q8 (b): a token would never be sent from here, so no code is spent
+            raise ConnectError(mcp_stdio.NO_PROOF_ON_LOOPBACK)
     reach = check_reach(url, instance, proxy=proxy, ca_file=ca_file, pin=pin, env=env, keep_open=True)
     if not reach.ok:
         raise ConnectError(reach.message)

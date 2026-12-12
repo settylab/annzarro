@@ -13,6 +13,14 @@ SHORT = INSTANCE[:8]
 NO_ENV = {}
 
 
+@pytest.fixture(autouse=True)
+def pairing_by_code_on_plain_loopback_allowed(monkeypatch):
+    """Under Q8 (b) (the default) a code is not spent on plain loopback; the tests below that pair by code over it
+    answer Q8 (a) with the one switch. The Q8 (b) tests at the end of the file set it back."""
+    from annzarro.agent.bridge import mcp_stdio
+    monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", True)
+
+
 @pytest.fixture
 def stub():
     s = StubAnnZarro()
@@ -274,6 +282,7 @@ def test_a_token_directory_made_by_another_account_or_open_to_a_group_is_not_use
         connect.connect_with_code(stub.url, SHORT, CODE, "Claude", home=str(tmp_path), env=NO_ENV)
     assert list(agents.iterdir()) == []
     monkeypatch.undo()
+    monkeypatch.setattr(__import__("annzarro.agent.bridge.mcp_stdio", fromlist=["x"]), "PROVE_ON_LOOPBACK", True)
     os.chmod(agents, 0o700)
     connect.connect_with_code(stub.url, SHORT, CODE, "Claude", home=str(tmp_path), env=NO_ENV)
     os.chmod(agents, 0o770)
@@ -286,3 +295,51 @@ def test_a_token_directory_owned_by_someone_else_is_not_used(stub, tmp_path, mon
     monkeypatch.setattr(os, "getuid", lambda: os.stat(tmp_path).st_uid + 1)
     with pytest.raises(tokens.TokenFileError):
         tokens.load(INSTANCE, str(tmp_path))
+
+
+# ----------------------------------------------- review M2-bridgefix M2 and M3, L1: the client applies the rules itself
+
+def test_a_code_is_never_sent_over_plain_http_beyond_loopback_whatever_the_far_end_says(tmp_path):
+    """M2 (P1): a machine in the middle answers pairing "open"; the client refuses before it opens anything."""
+    from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE
+    from annzarro.tests.agent.bridge.stub import StubProxy
+    s = StubAnnZarro()
+    proxy = StubProxy(s.port)
+    try:
+        with pytest.raises(connect.ConnectError) as e:
+            connect.connect_with_code(f"http://annz.example:{s.port}", SHORT, CODE, "Claude", proxy=f"http://127.0.0.1:{proxy.port}",
+                                      home=str(tmp_path), env=NO_ENV)
+        assert str(e.value) == PLAIN_HTTP_MESSAGE
+        assert s.requests == [] and proxy.connects == [] and not (tmp_path / "agents").exists()
+    finally:
+        s.stop()
+        proxy.stop()
+
+
+def test_a_code_is_not_sent_to_plain_loopback_through_a_proxy_either(stub, tmp_path):
+    from annzarro.tests.agent.bridge.stub import StubProxy
+    proxy = StubProxy(stub.port)
+    with pytest.raises(connect.ConnectError, match="plain HTTP over a network"):
+        connect.connect_with_code(stub.url, SHORT, CODE, "Claude", proxy=f"http://127.0.0.1:{proxy.port}", home=str(tmp_path), env=NO_ENV)
+    assert stub.requests == [] and proxy.connects == []
+    proxy.stop()
+
+
+def test_while_q8_is_b_a_code_on_plain_loopback_without_a_run_file_is_refused_before_anything_is_sent(stub, tmp_path, monkeypatch):
+    """M3: the one PROVE_ON_LOOPBACK switch gates the code as it gates the token."""
+    from annzarro.agent.bridge import mcp_stdio
+    monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", False)
+    with pytest.raises(connect.ConnectError) as e:
+        connect.connect_with_code(stub.url, SHORT, CODE, "Claude", home=str(tmp_path), env=NO_ENV)
+    assert str(e.value) == mcp_stdio.NO_PROOF_ON_LOOPBACK
+    assert stub.requests == [] and not (tmp_path / "agents").exists()
+    monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", True)  # Q8 (a): the same call goes through
+    assert connect.connect_with_code(stub.url, SHORT, CODE, "Claude", home=str(tmp_path), env=NO_ENV)["status"] == "pending"
+
+
+def test_a_pin_or_an_authority_file_on_an_http_address_is_refused_not_saved(stub, tmp_path):
+    """L1: the person meant TLS; nothing is sent and nothing is recorded."""
+    for kw in ({"pin": "ab" * 32}, {"ca_file": "/some/ca.pem"}):
+        with pytest.raises(ValueError, match="belongs to an https://"):
+            connect.connect_with_code(stub.url, SHORT, CODE, "Claude", home=str(tmp_path), env=NO_ENV, **kw)
+    assert stub.requests == [] and not (tmp_path / "agents").exists()
