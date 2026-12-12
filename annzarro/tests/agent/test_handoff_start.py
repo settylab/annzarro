@@ -62,7 +62,7 @@ def started(request, tmp_path, monkeypatch):
 @pytest.mark.parametrize("started", KINDS, indirect=True)
 def test_start_serves_that_one_dataset_and_says_what_it_is(started, tmp_path):
     dataset, sibling, result, opened, folder, _ = started
-    assert result["server"] == "started" and result["browser_opened"] is True and opened == [result["url"]]
+    assert result["server"] == "started" and result["browser_opened"] is True and len(opened) == 1 and opened[0].startswith("file://")  # the file (L21)
     port = int(result["url"].split(":")[2].split("/")[0])
     assert result["note"] == (f"Started AnnZarro on 127.0.0.1:{port} for this one dataset. It has no sign-in: other users of this "
                               "machine can open it and see the dataset. It stops after 2 hours without use, or now with: "
@@ -141,7 +141,8 @@ def test_the_started_server_takes_nothing_wider_from_your_configuration_or_envir
     assert server["arbitrary_paths"] == "none" and server["allowed_dirs"] == [real] and server["idle_stop_min"] == 120
     assert narrow["agent"]["connections"] is False
     assert server["dataset_panel_sets"]["write"] != "all"
-    assert "ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE" not in env
+    assert env["ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE"] == "off"      # was: left out; the site file's `write: all` then reached it (L19)
+    assert server["dataset_panel_sets"]["write"] == "off"
 
 
 def test_the_folders_are_private_even_when_they_existed_wider(tmp_path):

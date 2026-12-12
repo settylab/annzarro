@@ -12,19 +12,20 @@
     Open the link in the default browser, on the person's running local AnnZarro (a server whose record is in their own
     state directory, process alive and theirs, data directory holding the dataset). With none, nothing is started:
     ``server`` is ``not_running`` and the note gives the address and the command. Only ``start`` (the person's word)
-    starts one, for that one dataset: loopback, no sign-in, a private folder under ``<state>/hand-off/`` holding one link
+    starts one, for that one dataset: loopback, a free port the system chooses, no sign-in, a private folder under ``<state>/hand-off/`` holding one link
     to the dataset as its data directory, a stop after two hours without use. The link card is the consent.
     ``print_only`` decides the address and prints it: nothing is started, opened or probed.
 
 ``SET`` is anything ``--panel-set`` of ``annzarro export`` takes: a file, a name in the dataset, a share link or an
 address. What goes into a link or a dataset is passed through ``clean_set``, which drops the places a set names (the
-store's path and name), so a set written by an agent cannot leak a path into a link.
+store's path and name, and every key of a view the page does not read), so a set written by an agent cannot leak a path into a link.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import secrets
 import socket
 import stat
 import subprocess
@@ -277,7 +278,7 @@ def _child_environment(real: str) -> Dict[str, str]:
 
     Environment values rank above every configuration file, so a site file or a user file cannot widen it. All other
     ``ANNZARRO_*`` variables are left out (a variable such as ``ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE`` would
-    reach a server that has no sign-in), and the user configuration file is made unfindable.
+    reach a server that has no sign-in), the one setting that writes is pinned ``off``, and the user configuration file is made unfindable.
     """
     keep = ("ANNZARRO_EXIT_WITH_PARENT", "ANNZARRO_HEADLESS")
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_") or k in keep}
@@ -287,9 +288,43 @@ def _child_environment(real: str) -> Dict[str, str]:
         "ANNZARRO_SERVER_ALLOWED_DIRS": real,                 # the dataset itself, not its folder
         "ANNZARRO_SERVER_IDLE_STOP_MIN": str(IDLE_STOP_MIN),
         "ANNZARRO_AGENT_CONNECTIONS": "false",
+        "ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE": "off",    # no sign-in: nobody who reaches the port may write sets into the folder (L19)
         "XDG_CONFIG_HOME": os.path.join(folder, "no-user-config"),
     })
     return env
+
+
+OPEN_PREFIX = "open-"
+OPEN_KEEP_S = 600
+
+
+def _redirect_file(url: str) -> str:
+    """A file for the browser to open instead of the link (M2-CONTRACT 3h item 4, L21): ``<state>/hand-off/open-<16 hex>.html``, created
+    exclusively with mode 0600 in a folder of yours, a fixed page that sends the browser on to ``url``. The link is then in no program's
+    argument list (``ps`` shows the set to every user of the machine) and a link over the operating system's argument limit opens. Files
+    older than ten minutes are removed here. Returns the file's ``file://`` address."""
+    from html import escape
+    from pathlib import Path
+    from annzarro.utils import paths
+    folder = os.path.join(str(paths.user_state_dir()), HAND_OFF)
+    _private_folder(folder)
+    for name in os.listdir(folder):
+        old = os.path.join(folder, name)
+        if name.startswith(OPEN_PREFIX) and name.endswith(".html"):
+            try:
+                if time.time() - os.lstat(old).st_mtime > OPEN_KEEP_S:
+                    os.unlink(old)
+            except OSError:
+                pass
+    target = escape(url, quote=True)
+    page = ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            f'<meta http-equiv="refresh" content="0; url={target}"><title>AnnZarro</title></head>'
+            f'<body><p><a href="{target}">Open AnnZarro</a></p></body></html>')
+    path = os.path.join(folder, f"{OPEN_PREFIX}{secrets.token_hex(8)}.html")
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(page)
+    return Path(path).as_uri()
 
 
 def _start(dataset: str, port: int) -> Dict[str, Any]:
@@ -355,13 +390,13 @@ def open_in_browser(dataset, panel_set, *, print_only: bool = False, start: bool
         port, path = configured_port, _link_name(real)
         command = "annzarro panel-sets open DATASET SET --start"
         note = {"would_start": f"No AnnZarro of yours that holds this dataset is running. With --start one would be started on "
-                               f"127.0.0.1:{port} for this one dataset, without sign-in.",
+                               "127.0.0.1, on a free port chosen when it starts, for this one dataset, without sign-in.",
                 "not_running": f"No AnnZarro of yours that holds this dataset is running, so nothing was opened. Start yours with "
                                f"this dataset in its data directory, or have one started for this one dataset (no sign-in, "
-                               f"stops after {IDLE_STOP_MIN // 60} hours without use) with: {command}. The address it would use is above.",
+                               f"stops after {IDLE_STOP_MIN // 60} hours without use) with: {command}. The port in the address above is the configured one; a started server uses a free port chosen when it starts.",
                 "started": ""}[state]
         if state == "started":
-            began = _start(dataset, _pick_port("127.0.0.1", configured_port))
+            began = _start(dataset, _pick_port("127.0.0.1", 0))   # a free port the system chooses, never the configured one (M2-CONTRACT 3h item 4)
             port = began["port"]
             note = (f"Started AnnZarro on 127.0.0.1:{port} for this one dataset. It has no sign-in: other users of this machine "
                     f"can open it and see the dataset. It stops after {IDLE_STOP_MIN // 60} hours without use, or now with: "
@@ -370,7 +405,7 @@ def open_in_browser(dataset, panel_set, *, print_only: bool = False, start: bool
     opened = False
     if state in ("running", "started") and not print_only:
         import webbrowser
-        opened = bool(webbrowser.open(url))
+        opened = bool(webbrowser.open(_redirect_file(url)))   # the file, not the link: no link in any argument list (L21)
     return {"url": url, "server": state, "browser_opened": opened, "note": note}
 
 
