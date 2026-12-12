@@ -151,7 +151,8 @@ def test_a_plot_that_is_ready_says_what_it_shows(runs):
     assert r["notices"] == [] and r["problems"] == [] and real(r) == []
     assert r["drawn"]["mode"] == "normal" and r["drawn"]["legend_entries"] == 3 and r["drawn"]["points"] >= 200
     assert r["drawn"]["x_range"][0] < r["drawn"]["x_range"][1] and r["drawn"]["color_range"] is None
-    assert {"label": "Color by", "value": "cell_type", "missing": False} in r["inputs"] or any(i["label"] == "Color by" for i in r["inputs"])
+    colour = [i for i in r["inputs"] if i["label"] == "Color by"]
+    assert len(colour) == 1 and colour[0]["value"] == "cell_type" and not colour[0].get("missing"), r["inputs"]      # review L4: the value, exactly
 
 
 def test_a_filter_that_hides_most_cells_is_mostly_hidden_and_one_cell_has_a_colour_scale_of_no_width(runs):
@@ -227,6 +228,20 @@ def test_a_window_too_small_for_the_tiles_marks_them_not_in_view(runs):
             beyond = r["rect"][1] + r["rect"][3] > 500 or r["rect"][0] + r["rect"][2] > 800
             assert ("not_in_view" in r["findings"]) == beyond, r["panel"]
     assert any("not_in_view" in r["findings"] for r in result["panels"])
+
+
+def test_a_tile_scrolled_to_in_a_small_window_has_an_image_of_its_stated_size_and_its_own_content(runs):
+    """Review lead (reveal): the clip must be the tile's, in the page's own coordinates, also for tiles below the first screen."""
+    import hashlib
+    result, _ = runs("default", "800x500")
+    seen = {}
+    for r in result["panels"]:
+        if not r["image"]:
+            continue
+        assert png_size(r["image"]) == r["image_rect"][2:], r["panel"]
+        assert not is_blank(r["image"]), r["panel"]
+        seen.setdefault(hashlib.sha256(open(r["image"], "rb").read()).hexdigest(), []).append(r["panel"])
+    assert len(seen) > 1 and all(len(v) < len(result["panels"]) for v in seen.values()), seen      # not one picture of the top, saved for every tile
 
 
 def test_every_finding_the_records_carry_is_a_known_one(runs):

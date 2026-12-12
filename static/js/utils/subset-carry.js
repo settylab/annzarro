@@ -29,6 +29,9 @@
 
 import { canonicalSubset, describeCondition } from './subset.js';
 
+/** The obs column of the cell names: in every dataset. */
+const CELL_NAMES = '_index';
+
 export const SUBSET_SIZE_KEY_PREFIX = 'annzarro.subsetSize:';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -242,13 +245,32 @@ const columnsOf = (c) => (isGroup(c) ? (c.any || c.all).flatMap(columnsOf) : [c.
 export function dormantOf(where, { has, levels }) {
     const out = [];
     for (const c of where || []) {
-        if (columnsOf(c).some((col) => !has(col))) { out.push(c); continue; }
+        // `_index` (the cell names) is in every dataset and the server applies it: never dormant, its levels never listed (M2-CONTRACT 3c)
+        if (columnsOf(c).some((col) => col !== CELL_NAMES && !has(col))) { out.push(c); continue; }
         if (isGroup(c) || !TEXT_OPS.has(c.op)) continue;
-        const known = levels(c.col);
+        const known = c.col === CELL_NAMES ? null : levels(c.col);
         const gone = known ? (c.values || []).filter((v) => !known.has(String(v))) : [];
         if (gone.length) out.push({ col: c.col, op: c.op, values: gone });
     }
     return out;
+}
+
+/**
+ * Whether the subset `applied` (what the server answered with: the spec in its canonical form) is what a document's `requested` spec asked for.
+ * The one comparison of the two: the spec is put through the same `canonicalSubset` (values sorted and de-duplicated, numbers as text on a text
+ * column, an empty `where` dropped) and compared on the keys the document wrote, so a spelling is not a difference; the server adds the keys the
+ * document left out (the seed, the part). A spec the page would refuse was not applied. A document that asks for nothing (no object) is
+ * satisfied by anything. Python mirrors it (`filter_intent.same_subset`), held to this by annzarro/tests/data/subset_match_vectors.json.
+ * @param {*} requested - the document's `subset`
+ * @param {?Object} applied - the canonical spec in effect (null: every cell)
+ * @returns {boolean}
+ */
+export function sameSubset(requested, applied) { // export-unused-ok: the one comparison; held by the shared vectors (Node), imported by the drawing lane
+    if (!requested || typeof requested !== 'object' || Array.isArray(requested)) return true;
+    if (!applied || typeof applied !== 'object') return false;
+    let canonical;
+    try { canonical = canonicalSubset(requested) || {}; } catch { return false; }
+    return Object.keys(requested).every((key) => JSON.stringify(canonical[key] ?? null) === JSON.stringify(applied[key] ?? null));
 }
 
 /**

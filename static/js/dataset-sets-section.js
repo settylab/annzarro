@@ -15,7 +15,8 @@ import { canModify, lockReason } from './utils/session-permissions.js';
 import { savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
-import { descriptionBlock, changesFor } from './ui/change-card.js';
+import { descriptionBlock } from './ui/change-card.js';
+import { changesOnScreen } from './app/kept-filter.js';
 import { storeName } from './utils/view-store.js';
 import { saveTextFile } from './utils/download-file.js';
 import { currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
@@ -23,9 +24,11 @@ import { DEFAULT_BADGE, problemText, deleteQuestion, copiedNotice, createDataset
 
 const currentPath = () => DataManager.getCurrentDataset() || '';
 let _applier = null;
+let _keptWhere = null;
 
-/** The page's applier of a plan (main.js `_applyPanelSet`): what a card's Load ends in. Registered once at start. */
-export function setDatasetSetApplier(fn) { _applier = fn; }
+/** The page's applier of a plan (main.js `_applyPanelSet`): what a card's Load ends in, and the reader of the user's kept filter (the `where` of the
+ * intent) that every list's "What will change" says the opened view replaces. Registered once at start. */
+export function setDatasetSetApplier(fn, keptWhere = null) { _applier = fn; _keptWhere = keptWhere; }
 const _listeners = new Set();
 
 /** Be told when a set of the open dataset was deleted or saved, so another list redraws. Returns the unsubscribe function. */
@@ -43,7 +46,7 @@ export function announceDatasetSetsChanged() {
  * What the cards need of the page, from the session manager and the notice function.
  * @private
  */
-function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }) {
+function hooksOf({ sessionManager, notify, done, changed, copied, apply = null, keptWhere = null }) {
     return {
         load: (set, options) => loadDatasetSet(set, { ...options, datasetPath: currentPath(), apply: apply || _applier }),
         copy: (set, name) => copyDatasetSet(set, name, { datasetPath: currentPath(), sessionManager, post: csrfFetch, url: Config.API.SESSIONS_SAVE }),
@@ -56,9 +59,7 @@ function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }
         extras: (set, datasetPath, panels) => {
             const out = descriptionBlock(set && set.description);
             const view = set && set.view;
-            const now = DataManager.getCurrentDataset();
-            out.append(changesFor(now ? { dataset: now, view: sessionManager.captureView() } : null,
-                { dataset: datasetPath, view, panels: view && view.layout ? undefined : panels }));
+            out.append(changesOnScreen(datasetPath, view, panels, (keptWhere || _keptWhere || (() => undefined))(), sessionManager));
             return out;
         },
         pageReady: () => (sessionManager.isReady() ? null : sessionManager.whenReady()),

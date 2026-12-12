@@ -11,7 +11,7 @@
  *   list       { items: <spec>, maxItems?, default? }
  *   object     { keys: { name: <spec> }, open?: true, default? }   `open`: any key is kept (a section's own parameters)
  *   dataRef    { slots: ['obs', ...], role?, nullable? }    `{type, key, column?, locked?, ...}` naming data in the dataset
- *   panelRef   { panelType, nullable? }                      the id of another panel of that type in the same set
+ *   panelRef   { panelTypes: [type, ...], nullable? }        the id of another panel of one of those types in the same set (always a list)
  *   factor     { ... }                                       a column the data is grouped or coloured by (a categorical or binned dataRef)
  * Any spec may carry `default` (a value, or a function for a default the page decides at run time, with `defaultNote`
  * saying what it depends on), `nullable`, `transient` (a key a panel saves but an author never writes: viewports) and
@@ -30,7 +30,8 @@ export const enumOf = (doc, values, extra = {}) => spec('enum', doc, { values: O
 export const list = (doc, items, extra = {}) => spec('list', doc, { items, ...extra });
 export const object = (doc, keys, extra = {}) => spec('object', doc, { keys: Object.freeze({ ...keys }), ...extra });
 export const dataRef = (doc, slots, extra = {}) => spec('dataRef', doc, { slots: Object.freeze([...slots]), ...extra });
-export const panelRef = (doc, panelType, extra = {}) => spec('panelRef', doc, { panelType, ...extra });
+/** `types`: one panel type or a list of them; the spec always carries `panelTypes`, a non-empty list (the one encoding every reader uses). */
+export const panelRef = (doc, types, extra = {}) => spec('panelRef', doc, { panelTypes: Object.freeze([].concat(types)), ...extra });
 export const factor = (doc, extra = {}) => spec('factor', doc, extra);
 
 const cloneOf = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));

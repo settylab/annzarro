@@ -35,12 +35,13 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from annzarro.agent import layout_form
+from annzarro.agent import filter_intent, layout_form
 from annzarro.agent.schema import SchemaError, panel_schema
 
 __all__ = ["CheckResult", "DatasetFacts", "check_document", "check_panel_set", "finding", "normal_form", "EXIT_OK", "EXIT_ERRORS", "EXIT_INPUT"]
@@ -149,6 +150,12 @@ class CheckResult:
 # ------------------------------------------------------------------------------------------------ the document
 
 _PANEL_ID = re.compile(r"^[\w.:-]+$")
+_POSITION = re.compile(r"[0-9]+")        # ASCII digits only, as the page's /^\d+$/ (str.isdigit also takes superscripts and other scripts)
+
+
+def _position_of(text: str) -> int:
+    """The position a digit string names; one too long to be a position is past every dimension."""
+    return int(text) if len(text) <= 18 else 10 ** 18
 
 
 def panel_type_of(tile_id: Any) -> str:
@@ -401,14 +408,15 @@ class _Walker:
             if not isinstance(value, dict):
                 self.wrong(spec, value, parts, "an object")
                 return
-            if isinstance(value.get("source"), dict):
+            if isinstance(value.get("source"), dict):                  # a Cell Count input: {source: {type, key}, ...}
                 self.data_ref(spec, value["source"], parts + ("source",), factor=True)
+            elif "type" in value:                                       # a Cell Grouping's `source` is the reference itself
+                self.data_ref(spec, value, parts, factor=True)
         elif kind == "panelRef":
             if not isinstance(value, str):
                 self.wrong(spec, value, parts, "a panel id")
             elif value not in ("", "none"):
-                types = spec.get("panelTypes") or spec.get("panelType")
-                self.panel_refs.append({"parts": parts, "target": value, "types": [types] if isinstance(types, str) else list(types or [])})
+                self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or [])})
 
     def wrong(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], wanted: str) -> None:
         self.say("error", "wrong_type", f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
@@ -429,6 +437,9 @@ class _Walker:
         if kind != "none" and not isinstance(ref.get("key"), str):
             self.say("error", "missing_key", "A data reference names its key in `key`.", *parts, "key", value=ref.get("key"), has_value=True)
             return
+        column = ref.get("column")
+        if _is_number(column) and (column != column or column in (float("inf"), float("-inf"))):
+            self.say("error", "wrong_type", "A number must be finite.", *parts, "column")
         for sub, inner in ref.items():
             ds = self.schema["dataRef"]["keys"].get(sub)
             if ds is not None and sub in ("locked", "log"):
@@ -555,16 +566,39 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
             if slot in ("obsm", "varm"):
                 column = ref.get("column")
                 shape = items[key].get("shape")
-                # a column is a position, or the name of a column of a labelled matrix (names are not looked up here)
-                if isinstance(column, (int, float)) and not isinstance(column, bool) and shape and len(shape) > 1 \
-                        and not 0 <= int(column) < int(shape[1]):
+                # a column is a position (a number, or digits as text, as the page reads them: /^\d+$/) or the name of a column of a labelled
+                # matrix (names are not looked up here)
+                text_position = isinstance(column, str) and _POSITION.fullmatch(column) is not None
+                numeric = _is_number(column) and (isinstance(column, int) or math.isfinite(column))
+                if (numeric or text_position) and shape and len(shape) > 1 and not 0 <= (int(column) if numeric else _position_of(column)) < int(shape[1]):
                     say("error", "dimension_missing", f"The entry has {shape[1]} dimensions, counted from 0.", "column", value=column, has_value=True)
+                elif isinstance(column, str) and column and not text_position:
+                    say("note", "column_name_not_checked", "A column of this entry given by name is not looked up (only a position is checked).", "column",
+                        value=column, has_value=True, hint="Look at the render to see whether the page found it.")
             elif ref.get("locked") is True and ref.get("column"):
                 entity = _config_ref_entity(walker.ptype, slot)
                 names = facts.names(entity) if entity else None
                 if names is not None and str(ref["column"]) not in names:
                     say("error", "name_missing", f"A locked reference names a {'cell' if entity == 'cells' else 'gene'} this dataset does not have.",
                         "column", value=ref["column"], has_value=True)
+
+
+def _check_cell_gene(walker: _Walker, facts: DatasetFacts, cfg: Dict[str, Any]) -> None:
+    """The Cell-Gene Plot's own names against the dataset (review M4): the layer its Color and Size statistics read (absent is X; "count"
+    reads none) and the genes it names one by one in `sections`. The descriptor holds them as plain strings, so tier 1 cannot know they are names."""
+    layers = facts.slot("layers")
+    complete = facts.slot_complete("layers")
+    for key in ("color", "size"):
+        stat = cfg.get(key)
+        layer = stat.get("layer") if isinstance(stat, dict) else None
+        if isinstance(layer, str) and layer not in ("", "X") and stat.get("stat") != "count" and layer not in layers and complete:
+            walker.say("error", "field_missing", "This dataset has no such `layer` entry.", key, "layer", value=layer, has_value=True,
+                       allowed=sorted(layers)[:MAX_ALLOWED], hint="`allowed` lists the entries of this slot.")
+    genes = facts.names("genes")
+    for i, section in enumerate(cfg.get("sections") if isinstance(cfg.get("sections"), list) else []):
+        gene = section.get("gene") if isinstance(section, dict) else None
+        if genes is not None and isinstance(gene, str) and gene and gene not in genes:
+            walker.say("error", "name_missing", "A section names a gene this dataset does not have.", "sections", i, "gene", value=gene, has_value=True)
 
 
 def _has_binning(walker: _Walker, item: Dict[str, Any], cfg: Dict[str, Any], mode: Optional[str]) -> bool:
@@ -579,11 +613,80 @@ def _has_binning(walker: _Walker, item: Dict[str, Any], cfg: Dict[str, Any], mod
     return walker.ptype == "cell-count" and bool(parts) and parts[0] in ("x", "y") and mode in ("histogram", "hist2d", "density", "density2d")
 
 
+def _levels_of(facts: DatasetFacts) -> Callable[[Any], Optional[Set[str]]]:
+    """The complete level texts of an obs column, or None when the facts do not hold every level (as ``levelsOf`` in subset-levels.js)."""
+    obs_cols = facts.columns("obs")
+
+    def levels(col: Any) -> Optional[Set[str]]:
+        column = obs_cols.get(col) if isinstance(col, str) else None
+        labels = column.get("labels") if column else None
+        if not column or column.get("kind") != "categorical" or not isinstance(labels, list) or len(labels) != column.get("categories"):
+            return None
+        return {filter_intent.js_string(label) for label in labels}
+    return levels
+
+
+def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, Any]], None]) -> bool:
+    """The findings of a set's own subset against the dataset (design-0100-filter-intent, section 3), from the page's own reading of what a
+    dataset lacks (:func:`annzarro.agent.filter_intent.dormant_of`). Warnings and notes only: a filter that names what this dataset lacks is
+    kept for others by the page, never an error. Returns True when the page would not apply the subset here (a column is missing), so that
+    the set opens on the default."""
+    if not isinstance(subset, dict):
+        return False
+    where = subset.get("where") if isinstance(subset.get("where"), list) else []
+    balance = subset.get("balance") if isinstance(subset.get("balance"), str) else None
+    if where or balance:
+        add(finding("note", "subset_sets_filter", "This set carries a filter: opening it changes which cells every panel shows, and the filter "
+                    "the user carries to other datasets.", path=pointer("view", "subset"),
+                    hint="Leave `subset` out unless changing the cells shown is the point, and say so in `description`."))
+    obs_cols = facts.columns("obs")
+    known = facts.columns_complete("obs")
+    # an incomplete column list cannot say a column is missing (as the old error was not raised then)
+    # `_index` (the cell names) is present in every dataset and applied by the server; never dormant either (design/agents/M2-CONTRACT.md 3c)
+    has = (lambda col: not known or (isinstance(col, str) and (col == "_index" or col in obs_cols)))
+    levels = _levels_of(facts)
+    not_applied = False
+
+    def missing(path: Tuple[Any, ...], col: Any) -> None:
+        nonlocal not_applied
+        not_applied = True
+        near = _nearest(col, obs_cols) if isinstance(col, str) else None
+        add(finding("warning", "subset_not_in_dataset", "The subset names a cell annotation column this dataset does not have: opened here, "
+                    "none of the subset applies and the default is shown.", path=pointer("view", "subset", *path), value=col, has_value=True,
+                    hint=f"Did you mean `{near}`? Or drop the condition." if near else "Take the name from `store describe`, or drop the condition."))
+
+    def walk(items: Any, where_path: Tuple[Any, ...]) -> None:
+        for i, c in enumerate(items if isinstance(items, list) else []):
+            if not isinstance(c, dict):
+                continue
+            if filter_intent.is_group(c):
+                for logic in ("any", "all"):
+                    if isinstance(c.get(logic), list):
+                        walk(c[logic], where_path + (i, logic))
+            elif not has(c.get("col")):
+                missing(where_path + (i,), c.get("col"))
+
+    if balance is not None and not has(balance):
+        missing(("balance",), balance)
+    walk(where, ("where",))
+    for i, c in enumerate(where):
+        if not isinstance(c, dict) or filter_intent.is_group(c) or not has(c.get("col")):
+            continue
+        for part in filter_intent.dormant_of([c], has, levels):
+            gone = part.get("values") or []
+            add(finding("note", "subset_values_not_in_dataset", "Some values of this condition are not levels of its column here; they select nothing.",
+                        path=pointer("view", "subset", "where", i, "values"), value=", ".join(str(clean(v, 30)) for v in gone[:20]), has_value=True,
+                        hint="Check the spelling against `store describe`."))
+    return not_applied
+
+
 def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
            add: Callable[[Dict[str, Any]], None]) -> None:
     limits = schema.get("limits", {})
     for panel_id, ptype, cfg, walker in panels:
         _check_refs(walker, facts, limits, cfg, add)
+        if ptype == "cell-gene":
+            _check_cell_gene(walker, facts, cfg)
     constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
     for key, entity in (("focusedGene", "genes"), ("focusedCell", "cells")):
         name = constants.get(key)
@@ -593,30 +696,11 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
                 add(finding("warning", "focus_not_found", f"The {'gene' if entity == 'genes' else 'cell'} named in `constants.{key}` is not in this dataset.",
                             path=pointer("view", "constants", key), value=name, hint="The panels will say it is missing; pick one the dataset has."))
     subset = doc_view.get("subset")
-    obs_cols = facts.columns("obs")
-    if isinstance(subset, dict):
-        columns: List[Tuple[Tuple[Any, ...], Any]] = []
-        if isinstance(subset.get("balance"), str):
-            columns.append((("balance",), subset["balance"]))
-
-        def conds(items: Any, where: Tuple[Any, ...]) -> None:
-            for i, c in enumerate(items if isinstance(items, list) else []):
-                if isinstance(c, dict):
-                    if "col" in c:
-                        columns.append((where + (i, "col"), c["col"]))
-                    for logic in ("any", "all"):
-                        if isinstance(c.get(logic), list):
-                            conds(c[logic], where + (i, logic))
-        conds(subset.get("where"), ("where",))
-        if facts.columns_complete("obs"):
-            for where, col in columns:
-                if isinstance(col, str) and col not in obs_cols and col != "_index":
-                    add(finding("error", "field_missing", "The subset names a cell annotation column this dataset does not have.",
-                                path=pointer("view", "subset", *where), value=col, has_value=True))
+    page_would_not_apply = _subset_findings(facts, subset, add)
     # the cells that open, against the lines the page asks at (the defaults of the base configuration)
     defaults = _site_defaults()
     effective = facts.n_obs
-    if "subset" not in doc_view:
+    if "subset" not in doc_view or page_would_not_apply:      # a subset the page refuses shows the default, as an absent one
         if facts.n_obs > defaults["subset_threshold"]:
             effective = defaults["subset_size"]
             add(finding("note", "default_subset", f"The dataset has more than {defaults['subset_threshold']:,} cells, so it opens on a "
@@ -753,13 +837,14 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
     limits = schema["document"]["limits"]
     try:
         size = len(json.dumps(doc, ensure_ascii=False))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         add(finding("error", "not_json", "The set cannot be written as JSON."))
         return
     if size > limits["setBytes"]:
         add(finding("error", "document_too_large", f"The set is larger than {limits['setBytes'] // 1024} KiB, the most a dataset keeps.", value=size))
     if _depth(doc) > limits["setDepth"]:
         add(finding("error", "document_too_deep", f"The set nests deeper than {limits['setDepth']} levels, the most a dataset keeps."))
+        return                                       # nothing below is meaningful past the limit the app itself refuses, and the walkers recurse
     view = doc.get("view")
     configs, config_base, legacy = _panel_configs(doc)
     if not isinstance(view, dict):
@@ -814,6 +899,10 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
         base = config_base + (pid,)
         cfg = configs.get(pid)
         open_tile = pid in seen
+        if not isinstance(pid, str) or not _PANEL_ID.fullmatch(pid):
+            add(finding("error", "bad_panel_id", "A panel id is letters, digits and `. : _ -` only.", panel=pid, path=pointer(*base), value=pid, has_value=True,
+                        hint="A tile id is `<panel type>-<unique>`, for example `cell-plot-a`."))
+            continue
         if ptype not in types:
             reserved = ptype in ("gene-count", "group-stat")
             add(finding("error", "unknown_panel_type", ("This panel type is reserved and not available." if reserved else "The id's prefix is not a panel type."),

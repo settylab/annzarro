@@ -109,7 +109,8 @@ import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset
 import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
-import { changesFor, descriptionBlock, noticeText } from './ui/change-card.js';
+import { descriptionBlock, noticeText } from './ui/change-card.js';
+import { changesOnScreen } from './app/kept-filter.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
 import {
@@ -287,7 +288,7 @@ const App = (function() {
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
-            setDatasetSetApplier(_applyPanelSet);
+            setDatasetSetApplier(_applyPanelSet, () => _keptIntent().where);
             SessionManager.setPanelSetHelpers({ status: _panelSetStatus, chooseDataset: _chooseDatasetForSet });
 
             // Every exported figure carries its recipe; `annzarro export`
@@ -754,8 +755,7 @@ const App = (function() {
     }
 
     /** "What will change" on a card: the view on screen against what would open (nothing when no dataset is open). @private */
-    const _changesFor = (datasetPath, view, panels) => changesFor(DataManager.getCurrentDataset() ? { dataset: DataManager.getCurrentDataset(), view: SessionManager.captureView() } : null,
-        { dataset: datasetPath, view, panels: view && view.layout ? undefined : panels });
+    const _changesFor = (datasetPath, view, panels) => changesOnScreen(datasetPath, view, panels, _keptIntent().where, SessionManager);
 
     /**
      * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
