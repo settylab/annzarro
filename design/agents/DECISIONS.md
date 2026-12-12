@@ -148,3 +148,16 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   model: sent to the Fable design agent. Meanwhile the conservative rule: no token is sent on loopback without the A4
   handshake proof on that connection. The remaining r2 findings (M1-M4, L1-L9) are implementation fixes for a fix
   lane once an implementer slot is free.
+- 2026-12-12 **Amendment 5** (Fable design agent) answers review r2's H1 and M5: a token goes only on a connection
+  whose far end proved itself on that same connection (HTTPS certificate and host name; the A4 handshake with the
+  address from the run file; or `POST /api/v1/agent/prove` keyed by a value derived from the token), and
+  `panel-sets open` starts nothing without `--start`, serves one dataset, and stops after 120 minutes idle. Its
+  operator questions are Q8 and Q9; the route name `prove` joins Q3.
+- 2026-12-12 **DECISIONS-review.md (Fable design agent) supersedes eight earlier entries**, each named there:
+  D1 view-diff compares saved-form configs and shows "Other settings: <keys>" and "Layout: arrangement changed" (no
+  false Unchanged); D2 `link` / `open` copy the set's description into the link's view, and the field goes to Q10;
+  D3 `agent.connections` is a read-only Settings row; D4 the Connect text and the token file carry the full
+  32-character instance id (an 8-character prefix can be forged); D5 the default grant name is "AnnZarro bridge"
+  (no account name); D6 is amendment 5; D7 is design-0100-filter-intent; D8 a note `column_name_not_checked` where
+  obsm columns are checked by position only. Routing: D1, D2(a), D8 to the filter-intent M1 lane; D3 to server-core;
+  D4 to the page lane (Connect text) and the bridge; D5 to the bridge.

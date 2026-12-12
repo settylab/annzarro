@@ -1,6 +1,6 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-12 ~05:30 UTC by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-12 ~06:30 UTC by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestone
 
@@ -36,13 +36,11 @@ a Fable red-team pass reviews M2's security before M2 ends.
 
 ## Last full-suite result
 
-- `7a8a96de` (Slurm array 13969604): lint 177 warnings (cap 178), node suites pass; python lane 13,258 passed, 9 failed
-  (5 = the logging regression since fixed in 7542676f; the rest known, below); browser shards 1 to 8: 4,385 passed,
-  3 failed (all known).
-- Known on the nexus, not caused by the agent work (all fail at baseline 687ad2ce too): LQ1 bundle gzip (zlib-ng), LQ2
-  `test_rapid_settle` large-three_plots_in_turn, LQ3 mtime listing signatures; load flakes in FLAKES.md.
-- Docs: `sphinx-build -W` passes on 7a8a96de (13969605).
-- Next full suite: on the pushed head (this commit), running.
+- `6f863488` (integration branch with main 0.9.2 merged; Slurm array 13970545): lint 0 errors, 178 warnings (the cap;
+  main 0.9.2 brought one), node suites pass; python lane 13,379 passed, 2 failed; browser shards 1 to 8: 4,404 passed,
+  3 failed. All five failures are the known nexus-only ones (LQ1 bundle gzip, LQ2 rapid settle, LQ3 mtime listing
+  signature); nothing else. Docs `sphinx-build -W` passes (13970546).
+- Known flakes under load are in FLAKES.md (including `test_split_motion` [h], which fails as often at baseline).
 
 ## Open questions (QUESTIONS.md)
 
