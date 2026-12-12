@@ -52,3 +52,13 @@ Status: open | done | failed (notes) | changed | waived.
   13970485), review the five `layout.png`, publish them to `settylab/annzarro-docs-assets`, bump `docs/assets.lock`.
 - Expected: all five stories `ready` (the nexus gate shows it: demo store, Slurm 13970485, 32 passed).
 - Why not here: the nexus may not push to the docs-assets repository and the repository forbids tracked figures.
+
+## LQ6 (open) A drawing's lease in a tab hidden for more than 5 minutes
+- Commit: the M2 drawing lane (nexus/v0100-m2-draw dd3e8674 or its merge).
+- Check: with agents on and an agent drawing allowed, start a drawing, switch the AnnZarro tab to the background for
+  more than 5 minutes (Chrome and Firefox), and watch the request in the Agents panel of another tab or via the agent.
+- Expected: the lease is renewed or lapses cleanly and the request returns to the queue once (amendment 3, "Several
+  tabs"); no stuck `drawing` state.
+- Why not here: Chrome's intensive throttling of long-hidden tabs needs a real desktop browser; headless runs here
+  stub requestAnimationFrame instead.
+- Depends on it: nothing in M2's gate; a failure becomes a drawing-lane work item.
