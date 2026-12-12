@@ -14,8 +14,10 @@ import { savedLayout, defaultRowHeight, MIN_ROW } from '../utils/layout-tree.js'
  * The client size of the tile container in a 1440 by 900 window, in px. MEASURED, not derived: it is the one number of the stylesheet this plan
  * uses (the page's bars take the rest of the window), and test_check_layout_sizes.py fails when the page's bars change it.
  */
+// export-unused-ok: the browser test of the tile sizes reads it
 export const CHECK_ROOM = [1440, 790];
 /** A row taller than this is drawn at this (the upload's limit). */
+// export-unused-ok: the Node tests read it
 export const MAX_SIDE = 8192;
 
 /**
@@ -56,6 +58,7 @@ export function layoutRects(hierarchy, width, height) { // export-unused-ok: the
  * @param {[number, number]} [room] - the tile container's client size
  * @returns {{rects: Object<string, {x: number, y: number, width: number, height: number}>, total: number}} `total` is the height of all rows
  */
+// export-unused-ok: the Node tests and the browser test of the tile sizes call it directly
 export function rowRects(hierarchy, [width, height] = CHECK_ROOM) {
     const rects = {};
     let y = 0;
