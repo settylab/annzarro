@@ -1,11 +1,13 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-12 ~01:00 UTC by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-12 ~12:30 UTC by the nexus integrator (Opus). Integration branch `dominik/v0100-agents` (LOCAL ahead of origin; see below).
 
 ## Milestone
 
-**M1 DONE** at `af01279d` (gate below). **M2 in progress**: page lane merged (`713e3fe1`); server-core, drawing and the
-view-diff refactor (needed before M3) in fix or build rounds; bridge and page follow-ups queued for the next free slot.
+**M1 DONE** (`af01279d`). **M2: all lanes merged and the red-team findings fixed; held LOCAL.** A red-team pass found
+holes in the agent channel and two in released 0.9.3; the 0.9.x patch and the 0.10 fixes are built and fresh-reviewed,
+and nothing about them is pushed until the operator releases the patch (the tests describe the holes). M2 closes with
+that push and the M2 report. M3 not started.
 
 ## Working principles (HANDOVER 9a), applied from 2026-12-12
 
@@ -38,12 +40,11 @@ a Fable red-team pass reviews M2's security before M2 ends.
 
 ## Last full-suite result
 
-- **M1 gate, `af01279d`** (main 0.9.2 merged, every M1 lane merged after fresh review): Slurm array 13976203. Lint 0
-  errors, 178 warnings (the cap); node suites pass; python lane 13,519 passed, 3 failed; browser shards 1 to 8:
-  4,406 passed, 5 failed. Every failure is classified: LQ1 bundle gzip, LQ2 rapid settle, LQ3 mtime listing
-  signature, and four flakes under load that pass alone or fail as often at baseline (FLAKES.md: text-index crawl
-  start, rapid settle reply-in-the-middle, select-filter timing bound at baseline 9/20 vs head 17/20). Docs
-  `sphinx-build -W` passes (13976204).
+- **0.10 integration with the red-team fixes, `17f6739f` (local)**: Slurm array 13987674. Lint 177 (cap 178); node
+  suites pass; python 14,876 passed, 3 failed; browser shards 1 to 8 all pass but 5. Every failure classified: LQ1
+  bundle gzip, LQ2 three plots in turn, LQ3 mtime listing signatures (2), flakes `split_motion[h]` and
+  `test_site_admin_page[webkit]` (FLAKES.md). Real-route view test 10/10 (13984627). Docs pass (13984626).
+- **M1 gate, `af01279d`**: see the M1 report.
 
 ## Open questions (QUESTIONS.md)
 
