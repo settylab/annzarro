@@ -31,7 +31,7 @@ export function summarizePlot(config, ctx) {
     changed(settings, 'Flip Y', config.flipY, false, () => 'yes');
     if (config.z) changed(settings, 'Flip Z', config.flipZ, false, () => 'yes');
     changed(settings, 'Grid', config.showGrid, true, () => 'off');
-    changed(settings, 'Equal aspect', config.equalAspect, true, () => 'off');
+    changed(settings, 'Equal aspect', config.equalAspect, false, () => 'on');
     changed(settings, 'Lock color range', config.lockColorRange, false, () => 'yes');
     changed(settings, 'Hide values not in the subset', config.hideNonSubset, false, () => 'yes');
     changed(settings, 'Category palette', config.categoryPalette, 'uns');

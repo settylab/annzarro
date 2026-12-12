@@ -17,4 +17,3 @@ registerPanelSummary('gene-set', summarizeGeneSet);
 registerPanelSummary('cell-grouping', summarizeGrouping);
 registerPanelSummary('cell-gene', summarizeCellGene);
 registerPanelSummary('cell-count', summarizeCount);
-
