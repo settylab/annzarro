@@ -413,3 +413,18 @@ def test_concurrent_exchanges_of_one_key_give_one_token(tmp_path):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert sorted(results) == [200, 403, 403, 403, 403, 403]
+
+
+def test_a_process_that_merely_imported_gunicorn_is_not_a_gunicorn_server(tmp_path, monkeypatch):
+    """The gate's first run of step 2 failed on this: another test in the same worker had imported ``gunicorn.arbiter``, so a second start
+    in the same process was taken for another worker of one start and reused the first's secret."""
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, "gunicorn.arbiter", types.ModuleType("gunicorn.arbiter"))
+    assert owner.under_gunicorn() is False
+    first = make_agent_app(tmp_path, auth=False)
+    secret = run_of(first)["secret"]
+    second = make_agent_app(tmp_path, auth=False)
+    assert run_of(second)["secret"] != secret
+    monkeypatch.setattr(sys, "argv", ["/venv/bin/gunicorn", "app:app"])
+    assert owner.under_gunicorn() is True

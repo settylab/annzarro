@@ -143,7 +143,9 @@ _EMPTY = {"nonces": {}, "keys": {}, "attempts": {}}
 
 
 def under_gunicorn() -> bool:
-    return "gunicorn.arbiter" in sys.modules
+    """Whether this process is a gunicorn master or worker: the arbiter module is loaded *and* the program is gunicorn (a test runner
+    or tool that merely imported it is not, and treating it as one would reuse another start's secret)."""
+    return "gunicorn.arbiter" in sys.modules and "gunicorn" in (sys.argv[0] if sys.argv else "")
 
 
 def owner_pid() -> int:
