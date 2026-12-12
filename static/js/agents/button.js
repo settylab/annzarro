@@ -25,6 +25,9 @@ function ringSvg() {
     return { svg, arc };
 }
 
+/** The header fits its buttons by measuring on a window resize: tell it that its buttons changed (the button appears after the page). */
+const refitHeader = () => requestAnimationFrame(() => globalThis.dispatchEvent(new Event('resize')));
+
 /**
  * Mount the button after `anchor` (the Open link button, inside the header's button group).
  * @returns {{button: HTMLElement, show: (view: object) => void, lock: (onOpen: () => void) => void, onOpen: (fn: () => void) => void, hide: () => void}}
@@ -48,12 +51,12 @@ export function mountAgentsButton(anchor) {
     return {
         button: el,
         onOpen: (fn) => { opener = fn; },
-        hide: () => { el.hidden = true; },
+        hide: () => { if (!el.hidden) { el.hidden = true; refitHeader(); } },
         /** The panel's open state, for `aria-expanded`. */
         setExpanded: (open) => el.setAttribute('aria-expanded', open ? 'true' : 'false'),
         show(view) {
             locked = false;
-            el.hidden = false;
+            if (el.hidden) { el.hidden = false; refitHeader(); }
             el.dataset.state = view.state;
             el.dataset.dot = view.dot;
             icon.className = 'fas fa-robot';
@@ -71,7 +74,7 @@ export function mountAgentsButton(anchor) {
         /** The locked state: only a lock icon, which opens the unlock dialog. */
         lock() {
             locked = true;
-            el.hidden = false;
+            if (el.hidden) { el.hidden = false; refitHeader(); }
             el.dataset.state = 'locked';
             el.removeAttribute('data-ring');
             el.removeAttribute('data-dot');

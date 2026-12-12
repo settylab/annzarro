@@ -792,3 +792,17 @@ def test_the_drawing_lane_can_fill_in_drawn_for_you(on_server, browser):
     page.click("#btn-agents")
     page.wait_for_function("() => document.querySelector('.agents-drawn') && document.querySelector('.agents-drawn').textContent === 'THUMBNAILS 1'")
     ctx.close()
+
+
+def test_the_button_does_not_push_the_header_past_the_window(on_server, browser):
+    """The header fits its buttons by measuring; the button appears after the page, so it must ask for that measuring."""
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    for width in (1440, 1200, 900, 600):
+        page.set_viewport_size({"width": width, "height": 800})
+        _ready(page)
+        page.wait_for_function("(w) => document.documentElement.scrollWidth <= w", arg=width, timeout=10000)
+        assert page.eval_on_selector("#btn-agents", "(e, w) => e.getBoundingClientRect().right <= w", width), width
+    ctx.close()
