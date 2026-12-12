@@ -58,7 +58,10 @@ def server(tmp_path_factory):
             urllib.request.urlopen(root + "/api/v1/config", timeout=1)
             break
         except OSError:
-            time.sleep(0.2)
+            try:
+                proc.wait(0.2)   # the process itself is what is waited on: a poll, not a fixed pause
+            except subprocess.TimeoutExpired:
+                pass
     yield root
     proc.terminate()
     proc.wait(10)
