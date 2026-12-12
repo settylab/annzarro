@@ -614,7 +614,8 @@ existed has written axes and no key; turning it on for them changes pictures peo
   axes of two keys, for `obs` axes, for a plot that omits both axes, for a Gene Plot; the five story sets give no
   such note (each writes the key, or the test names the story to correct). Mutant: the note raised for `false`.
 
-**5. The check's tile sizes come from the layout tree (drawing lane's note).** A3: a check "draws each open plot
+**5. The check's tile sizes come from the layout tree (drawing lane's note).** *(2026-12-12, sixth pass: the first two bullets below
+measured false and are replaced by 3f item 1: the tree is a list of rows, not shares of one window.)* A3: a check "draws each open plot
 at the size its tile would have in a 1440 by 900 window". The lane computes the rectangles from
 `view.layout.hierarchy`'s percentages (`draw-plan.js`, `layoutRects`) instead of opening the set and measuring,
 because opening it draws every plot at once, which A3's yielding rules out (M2-draw M3). **Accepted**, with what
@@ -656,6 +657,83 @@ keeps an approximation from becoming a second model nobody checks:
 
 **For Q3.** 3e adds no route. It adds one field the page reads, `state.view_held`; one finding code of `check`,
 `equal_aspect_unset`; and a file name in the run directory, `open-<16 hex>.html`.
+
+### 3f. Design queue of the sixth pass (design agent, 2026-12-12; additive)
+
+Read at `dominik/v0100-agents` `1ac520da` and the drawing lane's `82177a65`. One item. It **replaces the first two
+bullets of 3e item 5** (what the rectangle is, the browser test); the rest of item 5 stands. No route, no field.
+
+**1. What a check's tile sizes are (drawing lane; 3e item 5 measured false).** The lane measured `layoutRects`
+against the real page: widths nearly agree, heights differ by 0.14 to 0.54, and one set comes out in another order
+(job 13977893 at `45e0f038`). None of the three options the lane named is taken, because the difference is not the
+page's chrome. It is the model. `layoutRects` reads the tree as shares of one 1440 by 900 rectangle. The page does
+not: `view.layout.hierarchy` is a **list of rows** (`layout-dom.js`, `layout-tree.js`). Each row is as tall as its
+saved `height`, or as tall as the window shows when it saves none (`initialPanelHeight`), never less than 360 px;
+the rows stand under each other and the page scrolls. A stacked split at the top is released into rows
+(`normaliseLayout`). Only inside a row do percentages divide a rectangle. This explains all three measurements: a
+row without a height is about 790 px, not its share of 900; two rows are 1580 px together, not 900; and every
+top-level node was placed at the same origin, so rows overlapped (the order mismatch). 3e item 5 accepted the
+tree reading on the lane's description without reading the page's layout code; that was the error.
+
+- **Why not (a):** a 0.6 bound with no order check holds nothing, and the images an agent reads would have another
+  shape than the user's tiles. **Why not (c):** it draws every plot at once, which A3's yielding rules out.
+  **(b) is close, corrected:** the heights come from the page's layout rules, which are JavaScript, not from the
+  stylesheet. One number of the stylesheet remains, and a test holds it (below).
+- **The rule (`draw-plan.js`, `planCheck`; pure, no drawing).**
+  1. `rows = savedLayout(hierarchy)`, imported from `utils/layout-tree.js`, never written again. A top-level
+     chooser takes no rectangle.
+  2. A row is 1440 wide (`CHECK_ROOM[0]`) and `max(360, height)` tall, where `height` is the row's saved one when
+     it is above 0, else what the page computes for a window whose tile area is `CHECK_ROOM[1]` tall: the
+     arithmetic of `initialPanelHeight`, called and not copied. If `layout-dom.js` cannot be imported without a
+     page, its one line moves to `layout-tree.js` as an exported pure function and `initialPanelHeight` calls it
+     (no change of behaviour; the 360 of the stylesheet's `max(360px, var(--panel-height))` is the same number
+     and is named once there). A row taller than 8192 is drawn at 8192 (the upload's limit).
+  3. Rows stand under each other from `y = 0`, in order. Inside a row, splits divide its rectangle by their
+     shares as `layoutRects` does today (`horizontal` the width, `vertical` the height; missing shares equal;
+     shares scaled to their sum). A chooser inside a split keeps its share and gets no rectangle.
+  4. `CHECK_ROOM = [1440, R]` is the client size of the tile container in a 1440 by 900 window, **measured** by
+     the lane (about 790) and written once in `draw-plan.js`, labelled measured. It is the only number that
+     comes from the stylesheet, and the browser test below fails when the page's bars change it.
+  5. `layout.png` is the rows as placed: 1440 wide and as tall as their sum, so a set of several rows gives an
+     image taller than 900, as the page is taller than its window. Above 8192 it is scaled down as a whole to
+     8192 (the plot images stay at scale 1) and `next` says so.
+  6. The no-tree rule of 3e item 5 stands (720 by 450 each, the sentence in `next`), with its condition as built:
+     some requested plot has no tile in `rows`.
+- **What `check` promises, in these words (the tool's description and the docs):** "Check images are drawn at
+  the size of each plot's tile in a 1440 by 900 window. A row with no saved height is as tall as the window
+  shows, so a set of several rows is taller than the window and scrolls, as it does for the user. In the browser
+  the plot itself is a little smaller: the tile's header and its controls take part of the tile." This replaces
+  `CHECK_SIZE_NOTE` and the sentence in `docs/agents.md`.
+- **What it does not promise, and is not built:** a row that grows past its height because its content needs
+  more (controls that wrap in a narrow pane, a table's minimum), the gutters and handles, and the plot's own
+  area inside the tile. These are the stylesheet's; no constant stands in for them. They are what the bound
+  below covers.
+- **The sizes reported are the sizes drawn**, as in 3e. `annzarro panel-sets check --render` keeps measuring
+  real tiles.
+- **Browser test (`test_check_layout_sizes.py`, back in the suite).** Sets: the four docs snippets,
+  `layout-shapes.panelset.json` (rows with saved heights, and a stack of 800 at the top whose first row comes
+  out at 240 and is therefore 360), the three-level set, and one new set of two rows without heights. Each is
+  opened at 1440 by 900 and the page scrolled to the top. It asserts:
+  1. the tile container's `clientWidth` and `clientHeight` equal `CHECK_ROOM` within 2 px;
+  2. for every pair of tiles the plan holds, the same order along x and along y as `getBoundingClientRect`
+     (all sets, table tiles included, since `planCheck` places every tile of the tree);
+  3. for every plot tile, width and height within `BOUND` of the real tile. `BOUND` is what these sets
+     measure plus a margin, recorded with the measured value and labelled chosen. **It may not exceed 0.10**
+     (chosen ceiling: a row height taken as 900 instead of the measured room is 0.14 off and must fail). A
+     set that measures above 0.10 comes back to the design agent with the numbers; the bound is not raised.
+     Table tiles are held to order only: their height is their content's.
+- **Node tests:** rows stack and do not overlap; a row with a height, without one, with a height under 360; a
+  stack at the top released into rows with its height shared; nested splits inside a row; shares that do not
+  sum to 100 and a missing `panes` entry; a chooser as a row and inside a split; the 8192 limits; the no-tree
+  rule. The existing "rectangles tile the window" test becomes "tile the stacked rows".
+- **Mutants:** every row at `y = 0` (the built behaviour: the order assertion fails); the 360 floor removed
+  (`layout-shapes` fails); the default row height 900 (assertion 3 fails); `horizontal` and `vertical` swapped.
+- **Lane:** drawing. Nothing changes for the server, the page lane or the bridge: `planCheck`'s signature and
+  its answer's shape stay, and the upload already reads sizes from the image header.
+
+**For Q3.** 3f adds no route and no field. Internal names only: the constant `CHECK_ROOM` (`draw-plan.js`), and,
+if step 2 needs it, one exported pure function in `utils/layout-tree.js` for a row's default height (the lane
+names it; `initialPanelHeight` keeps its name and behaviour).
 
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
