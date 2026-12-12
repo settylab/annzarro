@@ -272,6 +272,10 @@ def run_server(
                 # Start browser in a separate thread to not block server startup
                 threading.Thread(target=open_browser).start()
             
+            from annzarro.server import idle_stop
+            idle_clock = idle_stop.install(app, final_config.get("idle_stop_min"))
+            if idle_clock is not None:
+                idle_stop.watch(idle_clock, idle_stop.seconds(final_config.get("idle_stop_min")), idle_stop.stop_process)
             _exit_with_parent_from_env()
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),

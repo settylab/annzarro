@@ -79,6 +79,11 @@ server:
   # (a plain GET; nothing about the server is sent). false = never ask, for offline servers.
   update_check: true
 
+  # Minutes without a request after which `annzarro start` stops the server (a request to
+  # /api/v1/health does not count). 0 = never. `annzarro panel-sets open --start` starts its
+  # one-dataset server with 120. Read at start.
+  idle_stop_min: 0
+
   # A data read stops when the browser that asked has closed its connection (a change of axis or
   # colour aborts the plot's earlier fetches), instead of reading, encoding and compressing a
   # reply nobody will take. false = every read runs to the end, as before 0.8.4.
