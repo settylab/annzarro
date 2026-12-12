@@ -185,7 +185,6 @@ def test_parts_follow_the_filter(server, page):
     row = page.locator("#subset-conditions .subset-condition").first
     row.locator(".subset-col").select_option("cell_type")
     row = page.locator("#subset-conditions .subset-condition").first
-    row.locator(".subset-summary").click()
     page.wait_for_selector("#subset-conditions .sub-level__label")
     category = page.locator("#subset-conditions .sub-level__label").first.inner_text()
     tick_levels(page, 0, on=[category])
