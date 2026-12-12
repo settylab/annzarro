@@ -21,6 +21,7 @@ export function uploadBody(record, { browser = browserName(), version = '' } = {
         coverage: record.coverage || null, notices: record.notices || null, drawn: record.drawn || null, subset: record.subset || null, why: record.why ? String(record.why) : '',
         browser, annzarro: version,
     };
+    if (record.scaled) body.scaled = true;      // a check's layout.png taller than the upload allows was scaled down as a whole
     if (record.unplaced) body.unplaced = Number(record.unplaced) || 0;      // a check whose set had no tree to read: how many plots stand in the fallback arrangement
     if (record.ok && record.images) body.images = { ...record.images };
     return body;

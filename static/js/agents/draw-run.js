@@ -5,7 +5,7 @@
  */
 import { uploadBody, browserName } from './draw-record.js';
 import { claimKind } from './draw-pick.js';
-import { CHECK_WINDOW, composeLayout } from './check-layout.js';
+import { composeLayout } from './check-layout.js';
 import { planCheck } from './draw-plan.js';
 import * as heldRequests from './draw-held.js';
 
@@ -77,7 +77,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 if (!stop) await api.done(id, claim);
                 return;
             }
-            const plan = check ? planCheck(((claimed.document.view || {}).layout || {}).hierarchy, ids, CHECK_WINDOW) : null;      // the tree, or 720 by 450 each
+            const plan = check ? planCheck(((claimed.document.view || {}).layout || {}).hierarchy, ids) : null;      // the rows of the layout, or 720 by 450 each
             const places = plan && plan.places;
             const cells = (opened.subset && opened.subset.n) || openCells();
             const images = {};
@@ -100,7 +100,10 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                         } });
                 } finally { turn.release(); }
             }
-            if (check && !stop && Object.keys(images).length) await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: await compose(images, places) }, unplaced: plan.fallback ? ids.length : 0 }));
+            if (check && !stop && Object.keys(images).length) {
+                const laid = await compose(images, places, plan);
+                await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: laid.png }, unplaced: plan.fallback ? ids.length : 0, scaled: laid.scaled }));
+            }
             if (!stop) await api.done(id, claim);
         } catch (error) {
             if (error && error.message !== 'stopped') console.warn('Drawing for an agent stopped:', error);

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { claimable, claimKind, closedEntry } from '../../../static/js/agents/draw-pick.js';
 import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
-import { composeLayout, CHECK_WINDOW } from '../../../static/js/agents/check-layout.js';
-import { layoutRects, planCheck } from '../../../static/js/agents/draw-plan.js';
+import { composeLayout } from '../../../static/js/agents/check-layout.js';
+import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE } from '../../../static/js/agents/draw-plan.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/draw-kinds.js';
@@ -63,14 +63,19 @@ test('the upload carries the plot facts, and images only for a plot that was dra
     assert.equal(browserName(''), '');
 });
 
-test('the check layout: each tile gets its rectangle, a plot without a tile is left out, and the canvas has the check window size', async () => {
+test('the check layout: each tile gets its rectangle and the canvas is the rows as placed, scaled down as a whole above 8192', async () => {
     const sizes = { a: { x: 0, y: 0, width: 700, height: 450 }, b: { x: 700, y: 0, width: 740, height: 450 } };
     const calls = [];
     const canvas = { width: 0, height: 0, getContext: () => ({ fillRect: (...a) => calls.push(['fill', ...a]), drawImage: (img, ...a) => calls.push(['draw', img.src, ...a]), set fillStyle(v) { calls.push(['style', v]); } }), toDataURL: (t) => `data:${t};x` };
-    const out = await composeLayout({ a: 'A', b: 'B' }, sizes, { makeCanvas: (w, h) => Object.assign(canvas, { width: w, height: h }), loadImage: async (src) => ({ src }) });
-    assert.deepEqual([canvas.width, canvas.height], CHECK_WINDOW);
+    const env = { makeCanvas: (w, h) => Object.assign(canvas, { width: w, height: h }), loadImage: async (src) => ({ src }) };
+    const out = await composeLayout({ a: 'A', b: 'B' }, sizes, { width: 1440, height: 1580 }, env);
+    assert.deepEqual([canvas.width, canvas.height], [1440, 1580], 'taller than the window when the set has several rows');
     assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 0, 700, 450], ['draw', 'B', 700, 0, 740, 450]]);
-    assert.equal(out, 'data:image/png;x');
+    assert.deepEqual(out, { png: 'data:image/png;x', scaled: false });
+    calls.length = 0;
+    const tall = await composeLayout({ a: 'A' }, { a: { x: 0, y: 8192, width: 1440, height: 8192 } }, { width: 1440, height: 16384 }, env);
+    assert.deepEqual([canvas.width, canvas.height, tall.scaled], [720, 8192, true], 'above 8192 the whole picture is scaled down');
+    assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 4096, 720, 4096]]);
 });
 
 test('Add to view makes a closed entry of the same type with a fresh id and its own copy of the configuration', () => {
@@ -233,7 +238,7 @@ const split = (direction, panes, children) => ({ type: 'split', direction, panes
 const tile = (id) => ({ type: 'tile', id });
 const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-test('layoutRects: shares that do not sum to 100, a missing pane entry and nested splits still tile the window without overlap', () => {
+test('layoutRects: inside a row, shares that do not sum to 100, a missing pane entry and nested splits still tile the row without overlap', () => {
     const cases = [
         [split('horizontal', [30, 30], [tile('a'), tile('b')])],                       // 60 in all: scaled to the window
         [{ type: 'split', direction: 'vertical', panes: [{ percentage: 70 }], children: [tile('a'), tile('b')] }],      // no entry for b
@@ -253,13 +258,50 @@ test('layoutRects: shares that do not sum to 100, a missing pane entry and neste
 });
 
 test('a set with no tree to read is drawn at 720 by 450 each, two to a row, and says so; a set with a tree is not', () => {
-    const none = planCheck(undefined, ['a', 'b', 'c'], CHECK_WINDOW);
+    const none = planCheck(undefined, ['a', 'b', 'c']);
     assert.equal(none.fallback, true);
     assert.deepEqual(none.places, { a: { x: 0, y: 0, width: 720, height: 450 }, b: { x: 720, y: 0, width: 720, height: 450 }, c: { x: 0, y: 450, width: 720, height: 450 } });
-    assert.equal(planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'c'], CHECK_WINDOW).fallback, true, 'a plot the tree does not hold: no arrangement is invented');
-    const read = planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'b'], CHECK_WINDOW);
+    assert.deepEqual([none.width, none.height], [1440, 900]);
+    assert.equal(planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'c']).fallback, true, 'a plot the layout does not hold: no arrangement is invented');
+    const read = planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'b']);
     assert.equal(read.fallback, false);
     assert.equal(read.places.a.width, 720);
+});
+
+const R = CHECK_ROOM[1];
+
+test('rows stand under each other from y = 0 and do not overlap; a row without a height is as tall as the room, a saved one as saved, none under 360', () => {
+    const rows = [tile('a'), { ...tile('b'), height: 500 }, { ...tile('c'), height: 200 }, { ...tile('d'), height: 99999 }];
+    const { rects, total } = rowRects(rows);
+    assert.deepEqual([rects.a.y, rects.a.height], [0, R], 'no saved height: the room the container shows');
+    assert.deepEqual([rects.b.y, rects.b.height], [R, 500]);
+    assert.deepEqual([rects.c.y, rects.c.height], [R + 500, 360], 'a height under 360 is 360');
+    assert.deepEqual([rects.d.y, rects.d.height], [R + 860, MAX_SIDE], 'a row taller than 8192 is drawn at 8192');
+    assert.equal(total, R + 860 + MAX_SIDE);
+    const list = Object.values(rects);
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) assert.equal(overlap(list[i], list[j]), false);
+    assert.equal(rects.a.width, 1440);
+});
+
+test('a stack at the top is released into rows with its height shared, nested splits divide only their own row, and a chooser takes no rectangle', () => {
+    const stack = { ...split('vertical', [25, 75], [tile('a'), split('horizontal', [50, 50], [tile('b'), split('vertical', [40, 60], [tile('c'), tile('d')])])]), height: 800 };
+    const { rects } = rowRects([stack, { type: 'selector' }]);
+    assert.deepEqual([rects.a.y, rects.a.height], [0, 360], 'its first row comes out at 200 and is therefore 360');
+    assert.deepEqual([rects.b.y, rects.b.x, rects.b.width, rects.b.height], [360, 0, 720, 600]);
+    assert.deepEqual([rects.c.y, rects.c.x, rects.c.height], [360, 720, 240], 'inside a row the splits divide the rectangle');
+    assert.deepEqual([rects.d.y, rects.d.height], [600, 360]);
+    assert.deepEqual(Object.keys(rowRects([tile('a'), { type: 'selector' }, tile('b')]).rects), ['a', 'b'], 'a chooser in the middle is not a row');
+    const inSplit = rowRects([split('horizontal', [50, 50], [{ type: 'selector' }, tile('a')])]).rects;
+    assert.deepEqual(Object.keys(inSplit), ['a']);
+    assert.deepEqual([inSplit.a.x, inSplit.a.width], [720, 720], 'a chooser inside a split keeps its share');
+});
+
+test('the planned sizes follow the page\'s own arithmetic for a row without a height', async () => {
+    const { defaultRowHeight } = await import('../../../static/js/utils/layout-tree.js');
+    assert.equal(rowRects([tile('a')], [1440, 790]).rects.a.height, defaultRowHeight(790));
+    assert.equal(rowRects([tile('a')], [1440, 2000]).rects.a.height, 1000, 'a room taller than the default');
+    assert.equal(rowRects([tile('a')], [1440, 100]).rects.a.height, 360, 'a room shorter than the minimum');
+    assert.equal(defaultRowHeight(0), 1000, 'no height yet: the default');
 });
 
 test('the lane draws each plot of a set with no layout at 720 by 450 and uploads how many stand in the fallback', async () => {

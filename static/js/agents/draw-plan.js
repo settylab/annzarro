@@ -1,8 +1,22 @@
+import { savedLayout, defaultRowHeight, MIN_ROW } from '../utils/layout-tree.js';
+
 /**
- * Where each plot of a panel set sits in a window, from the set's own layout tree and without drawing anything (review M3): a `check`
- * request needs the size of every tile, and opening the set to read them would draw every plot at once.
- * The tree is `{type: 'split', direction: 'horizontal'|'vertical', panes: [{percentage}], children}` with `{type: 'tile', id}` as leaves.
+ * Where each plot of a panel set sits, from the set's own layout and without drawing anything (review M3, M2-CONTRACT 3f): a `check` request needs
+ * the size of every tile, and opening the set to read them would draw every plot at once.
+ *
+ * The page's layout is a list of ROWS (`view.layout.hierarchy`, utils/layout-tree.js). A row is as tall as its saved height, or as tall as the
+ * room the container shows (`defaultRowHeight`, the page's own arithmetic), never under 360 px; rows stand under each other and the page scrolls.
+ * Only inside a row do the percentages of splits divide a rectangle: `{type: 'split', direction: 'horizontal'|'vertical', panes: [{percentage}],
+ * children}` with `{type: 'tile', id}` as leaves.
  */
+
+/**
+ * The client size of the tile container in a 1440 by 900 window, in px. MEASURED, not derived: it is the one number of the stylesheet this plan
+ * uses (the page's bars take the rest of the window), and test_check_layout_sizes.py fails when the page's bars change it.
+ */
+export const CHECK_ROOM = [1440, 790];
+/** A row taller than this is drawn at this (the upload's limit). */
+export const MAX_SIDE = 8192;
 
 /**
  * @param {object} hierarchy - `view.layout.hierarchy`: an array of nodes
@@ -35,20 +49,40 @@ export function layoutRects(hierarchy, width, height) { // export-unused-ok: the
     return Object.fromEntries(Object.entries(out).map(([id, r]) => [id, { ...r, x: Math.round(r.x), y: Math.round(r.y) }]));
 }
 
+
+/**
+ * The rectangle of each tile of the saved layout, rows stacked from y = 0. A top-level chooser takes no rectangle.
+ * @param {object[]|undefined} hierarchy
+ * @param {[number, number]} [room] - the tile container's client size
+ * @returns {{rects: Object<string, {x: number, y: number, width: number, height: number}>, total: number}} `total` is the height of all rows
+ */
+export function rowRects(hierarchy, [width, height] = CHECK_ROOM) {
+    const rects = {};
+    let y = 0;
+    for (const row of savedLayout(Array.isArray(hierarchy) ? hierarchy : [])) {
+        if (row.type === 'selector') continue;
+        const high = Math.min(MAX_SIDE, Math.max(MIN_ROW, row.height > 0 ? row.height : defaultRowHeight(height)));
+        for (const [id, r] of Object.entries(layoutRects([row], width, high))) rects[id] = { ...r, y: r.y + y };
+        y += high;
+    }
+    return { rects, total: y };
+}
+
 /** Each plot of a set without a tree to read is drawn at this size (a quarter of the 1440 by 900 window: chosen). */
 const FALLBACK_SIZE = [720, 450];
 
 /**
- * The rectangle of every plot of a check request. When the layout tree holds a tile for each of them, the tree decides. Otherwise the lane does
- * not invent an arrangement: every plot is drawn at FALLBACK_SIZE and they stand in reading order, two to a row, and `fallback` says so.
+ * The rectangle of every plot of a check request. When the layout holds a tile for each of them, the rows decide. Otherwise the lane does not
+ * invent an arrangement: every plot is drawn at FALLBACK_SIZE and they stand in reading order, two to a row, and `fallback` says so.
  * @param {object[]|undefined} hierarchy
  * @param {string[]} ids - the plots, in reading order
- * @param {[number, number]} window
- * @returns {{places: Object<string, {x: number, y: number, width: number, height: number}>, fallback: boolean}}
+ * @param {[number, number]} [room]
+ * @returns {{places: Object<string, {x: number, y: number, width: number, height: number}>, fallback: boolean, width: number, height: number}} the size
+ *   of the whole picture
  */
-export function planCheck(hierarchy, ids, [width, height]) {
-    const rects = layoutRects(hierarchy, width, height);
-    if (ids.length && ids.every((id) => rects[id])) return { places: Object.fromEntries(ids.map((id) => [id, rects[id]])), fallback: false };
+export function planCheck(hierarchy, ids, room = CHECK_ROOM) {
+    const { rects, total } = rowRects(hierarchy, room);
+    if (ids.length && ids.every((id) => rects[id])) return { places: Object.fromEntries(ids.map((id) => [id, rects[id]])), fallback: false, width: room[0], height: total };
     const [w, h] = FALLBACK_SIZE;
-    return { places: Object.fromEntries(ids.map((id, i) => [id, { x: (i % 2) * w, y: Math.floor(i / 2) * h, width: w, height: h }])), fallback: true };
+    return { places: Object.fromEntries(ids.map((id, i) => [id, { x: (i % 2) * w, y: Math.floor(i / 2) * h, width: w, height: h }])), fallback: true, width: w * 2, height: Math.ceil(ids.length / 2) * h };
 }
