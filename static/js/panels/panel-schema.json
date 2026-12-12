@@ -113,7 +113,7 @@
         },
         "subset": {
           "kind": "object",
-          "doc": "The cells every panel shows. `null` means every cell, absent means the server default.",
+          "doc": "The cells every panel shows. `null` means every cell, absent means the default of the site.",
           "nullable": true,
           "keys": {
             "n": {
@@ -637,7 +637,7 @@
           "doc": "Marker size in px. Used while autoPointSize is false.",
           "min": 0,
           "default": 5,
-          "defaultNote": "Config.DEFAULTS.POINT_SIZE (the server may set it), 5 without one."
+          "defaultNote": "Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one."
         },
         "pointOpacity": {
           "kind": "number",
@@ -645,7 +645,7 @@
           "min": 0,
           "max": 1,
           "default": 1,
-          "defaultNote": "Config.DEFAULTS.POINT_OPACITY (the server may set it), 0.7 without one."
+          "defaultNote": "Config.DEFAULTS.POINT_OPACITY (the site may set it), 0.7 without one."
         },
         "autoPointSize": {
           "kind": "boolean",
@@ -684,7 +684,7 @@
             "Plasma"
           ],
           "default": "Portland",
-          "defaultNote": "Config.DEFAULTS.COLOR_SCALE (the server may set it), Portland without one."
+          "defaultNote": "Config.DEFAULTS.COLOR_SCALE (the site may set it), Portland without one."
         },
         "categoryPalette": {
           "kind": "enum",
@@ -1702,7 +1702,7 @@
           "doc": "Marker size in px. Used while autoPointSize is false.",
           "min": 0,
           "default": 5,
-          "defaultNote": "Config.DEFAULTS.POINT_SIZE (the server may set it), 5 without one."
+          "defaultNote": "Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one."
         },
         "pointOpacity": {
           "kind": "number",
@@ -1710,7 +1710,7 @@
           "min": 0,
           "max": 1,
           "default": 1,
-          "defaultNote": "Config.DEFAULTS.POINT_OPACITY (the server may set it), 0.7 without one."
+          "defaultNote": "Config.DEFAULTS.POINT_OPACITY (the site may set it), 0.7 without one."
         },
         "autoPointSize": {
           "kind": "boolean",
@@ -1749,7 +1749,7 @@
             "Plasma"
           ],
           "default": "Portland",
-          "defaultNote": "Config.DEFAULTS.COLOR_SCALE (the server may set it), Portland without one."
+          "defaultNote": "Config.DEFAULTS.COLOR_SCALE (the site may set it), Portland without one."
         },
         "categoryPalette": {
           "kind": "enum",
@@ -3097,11 +3097,11 @@
             },
             "hosts": {
               "kind": "list",
-              "doc": "The hosts agreed to (at most 16).",
+              "doc": "The services agreed to, by domain (at most 16).",
               "maxItems": 16,
               "items": {
                 "kind": "string",
-                "doc": "A host name such as string-db.org."
+                "doc": "A domain name such as string-db.org."
               }
             }
           }
@@ -3494,7 +3494,7 @@
         },
         "methods": {
           "kind": "list",
-          "doc": "Reserved for custom methods of a later version: kept as stored, read by nothing and sent to no server. Never write it.",
+          "doc": "Reserved for custom methods of a later version: kept as stored, read by nothing and sent to nothing. Never write it.",
           "transient": true,
           "items": {
             "kind": "object",
@@ -3542,7 +3542,7 @@
         },
         "partitionings": {
           "kind": "list",
-          "doc": "The factors, in order; the group key lists one level id per factor in this order. At most 8 by default (the server limit limits.partitionings).",
+          "doc": "The factors, in order; the group key lists one level id per factor in this order. At most 8 by default (the site limit limits.partitionings).",
           "default": [],
           "items": {
             "kind": "object",

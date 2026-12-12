@@ -61,7 +61,7 @@ export const descriptor = {
         title: string('The panel title, also the grouping’s name wherever another panel lists it.'),
         controlsVisible: boolean('Whether the panel’s controls strip is shown (read by the layout, not by the recipe).', { default: true }),
         version: number('Version of the recipe schema; a newer one is kept as it is and reported.', { integer: true, min: 1, default: 1 }),
-        partitionings: list('The factors, in order; the group key lists one level id per factor in this order. At most 8 by default (the server limit limits.partitionings).', partitioning, { default: [] }),
+        partitionings: list('The factors, in order; the group key lists one level id per factor in this order. At most 8 by default (the site limit limits.partitionings).', partitioning, { default: [] }),
         separator: string('Text between the level names in a group’s generated name.', { default: ' | ' }),
         small: object('The small-groups rule.', {
             threshold: number('A group with fewer cells than this is small.', { integer: true, min: 1, default: 10 }),

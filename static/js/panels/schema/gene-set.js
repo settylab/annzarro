@@ -42,7 +42,7 @@ export const descriptor = {
         autoUpdate: boolean('Refresh the sections when the source changes (after the first Run).', { default: false }),
         consent: object('The services the user agreed to for one selection; applies to that selection only. Never write it: consent is the user’s to give.', {
             selection: string('The hash of the gene ids the consent was given for.'),
-            hosts: list('The hosts agreed to (at most 16).', string('A host name such as string-db.org.'), { maxItems: 16 })
+            hosts: list('The services agreed to, by domain (at most 16).', string('A domain name such as string-db.org.'), { maxItems: 16 })
         }, { transient: true, nullable: true }),
         sections: object('The sections by id: whether each is shown and its options. Ids this build does not know are kept.',
             Object.fromEntries(SECTION_DEFAULTS.map(([id, visible, doc]) => [id, section(doc, visible)])), { open: true }),

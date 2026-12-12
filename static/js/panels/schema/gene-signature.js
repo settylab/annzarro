@@ -30,7 +30,7 @@ export const descriptor = {
         bins: number('Control-adjusted only: the number of expression bins the control genes are matched within.', { integer: true, min: BINS_RANGE[0], max: BINS_RANGE[1], default: DEFAULT_BINS }),
         controls: number('Control-adjusted only: control genes drawn per signature gene.', { integer: true, min: CONTROLS_RANGE[0], max: CONTROLS_RANGE[1], default: DEFAULT_CONTROLS }),
         detect_above: number('Fraction of genes only: a gene counts as detected in a cell when its value is above this (0 or more).', { min: 0, default: 0 }),
-        methods: list('Reserved for custom methods of a later version: kept as stored, read by nothing and sent to no server. Never write it.', object('A custom method.', {}, { open: true }), { transient: true }),
+        methods: list('Reserved for custom methods of a later version: kept as stored, read by nothing and sent to nothing. Never write it.', object('A custom method.', {}, { open: true }), { transient: true }),
         version: number('Version of the recipe (the score algorithm’s version).', { integer: true, min: 1, default: RECIPE_VERSION })
     },
     normalizer: { name: 'normalizeRecipe', file: 'static/js/utils/gene-signature.js' }
