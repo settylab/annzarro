@@ -38,12 +38,15 @@ def open_in_browser(app, config, protocol, port, wait=1.5):
     time.sleep(wait)
     from annzarro.server.core import normalize_url_prefix
     prefix = normalize_url_prefix(config.get("url_prefix"))
-    url = f"{protocol}://127.0.0.1:{port}{prefix}/"
+    from annzarro.server import listeners
+    declared = app.config.get(listeners.KEY)
+    # an address this server holds, where it said which: 127.0.0.1 can be another program's (3h item 3)
+    host = (listeners.literal_for(declared) or declared["addresses"][0]) if declared else "127.0.0.1"
     owner = None
     if app.extensions.get("annzarro_agent") is not None and not app.config.get("auth_enabled", False):
         from annzarro.server.agent import owner
-        host = owner.run_host(app.config) or "127.0.0.1"     # an address this server holds: the key goes nowhere else (3h item 3)
-        url = f"{protocol}://{f'[{host}]' if ':' in host else host}:{port}{prefix}/"
+        host = owner.run_host(app.config) or host            # the key goes nowhere else
+    url = f"{protocol}://{f'[{host}]' if ':' in host else host}:{port}{prefix}/"
     shown, target, page = url, url, None
     if owner is not None:
         page = owner.unlock_file(app.config, url)
@@ -128,7 +131,8 @@ def run_server(
     elif with_agents and not final_config.get("auth_enabled", DEFAULT_CONFIG.get("auth_enabled", False)):
         sockets, final_config[listeners.KEY] = listeners.hold(final_config.get("host") or "127.0.0.1",
                                                                int(final_config.get("port") or 8000))
-    final_config.pop(listeners.KEY, None) if sockets is None else None
+    if sockets is None:
+        final_config.pop(listeners.KEY, None)
 
     # Create and configure the Flask app
     app = create_app(final_config)
