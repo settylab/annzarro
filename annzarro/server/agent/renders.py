@@ -23,16 +23,18 @@ import re
 import secrets
 import shutil
 from pathlib import Path
+from typing import NamedTuple
 
 from annzarro.agent.describe import label
+from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import grants, render_images
+from . import datasets, grants, render_images
 from .instance import state_dir
 
 STORE_FILE = "agent-renders.json"
 PAGES_FILE = "agent-render-pages.json"
 DIR = "agent-renders"
-EMPTY = {"version": 1, "requests": {}, "hourly": {}, "cancels": {}}
+EMPTY = {"version": 1, "requests": {}, "hourly": {}, "cancels": {}, "handed": {}}
 
 #: fixed limits (amendment 3)
 MAX_PLOTS = 12
@@ -45,6 +47,9 @@ PLOTS_PER_REQUEST_FACTOR = 3         # plots an hour = this times the requests a
 REQUEST_FACTOR = 5                   # a request may take this many plot limits
 UPLOAD_FACTOR = 4                    # a request may carry this many single-image limits
 CANCELS_TO_PAUSE = 3
+CANCELS_WINDOW_S = 3600              # the three Cancels are counted over this long (chosen, M2 contract 3h item 5)
+HANDED_WINDOW_S = 3600
+HANDED_FACTOR = 20                   # a grant's images handed out in an hour, in units of agent.render_max_mb (chosen, M2 contract 3h L11)
 #: how long after creating a request a page of each kind may claim it (visible tab on the same dataset, any visible tab, a hidden tab)
 CLAIM_AFTER_S = {"same": 0, "visible": 2, "hidden": 10}
 GRACE_S = 15                         # slack on the per-plot time before the server ends a request
@@ -62,6 +67,81 @@ class RenderError(Exception):
     def __init__(self, code, status=400, retry_after=None, detail=None):
         super().__init__(code)
         self.code, self.status, self.retry_after, self.detail = code, status, retry_after, detail
+
+
+# ---- may this grant draw this dataset? (M2 contract 3h item 5, invariant 8: a decision is checked where it is used) ----------------
+
+class Verdict(NamedTuple):
+    """``answer``: ``on`` (drawn and handed out without asking), ``ask`` (each drawing needs the user's click) or ``no``. ``code`` and
+    ``why`` say why it is ``no``: ``unreadable`` (the user can no longer read the dataset), ``not_in_scope``, ``paused``,
+    ``not_allowed`` or ``images_off``."""
+    answer: str
+    code: str = ""
+    why: str = ""
+
+
+def _refused(code, why) -> Verdict:
+    return Verdict("no", code, why)
+
+
+def may_draw(config, grant, dataset) -> Verdict:
+    """The one question, asked of the live state at every step: claim, upload, get_render, resources/read (and so inline images) and the
+    image route. ``grant`` needs only its ``id`` and ``user``; everything else is read again. ``dataset`` is the name the request holds."""
+    from annzarro.server.policy import agents as settings
+    from . import store
+    user = grant["user"]
+    name = user[5:] if user.startswith("user:") else None
+    if datasets.resolve(config, name, dataset) is None:
+        return _refused("unreadable", "The user can no longer read this dataset.")
+    data = store.read(config)
+    live = data["grants"].get(grant["id"])
+    if live is None or live["user"] != user:
+        return _refused("not_allowed", "The agent's access ran out.")
+    if live["status"] == "revoked":
+        return _refused("not_allowed", "The agent ended its session." if live.get("ended_by") == "session" else "The agent was revoked.")
+    if live["status"] != "allowed":
+        return _refused("not_allowed", "The agent was denied." if live["status"] == "denied" else "The agent is not allowed yet.")
+    if not grants.live(live, grants.clock()):
+        return _refused("not_allowed", "The agent's access ran out.")
+    if data["paused"].get(user):
+        return _refused("paused", "The user paused all agents.")
+    if live["paused"]:
+        return _refused("paused", "The agent was paused.")
+    if datasets.in_grant(config, name, live, dataset) is None:
+        return _refused("not_in_scope", "This dataset is not one of the agent's datasets.")
+    images = (live["scopes"].get(dataset) or {}).get("images", "off")
+    rank = min(grants.CAP_RANK.get(images, 0), grants.CAP_RANK[settings.setting(config, "agent.images")])
+    if rank == 0:
+        return _refused("images_off", "Images were turned off for this dataset.")
+    return Verdict("on" if rank == grants.CAP_RANK["on"] else "ask")
+
+
+def _verdict(config, req) -> Verdict:
+    return may_draw(config, {"id": req["grant"], "user": req["user"]}, req["dataset"])
+
+
+def _overtaken(req, verdict) -> bool:
+    """Whether what is queued or under way may no longer go on as it is: the grant cannot draw, or it now needs a click that was not given."""
+    if verdict.answer == "no":
+        return True
+    return verdict.answer == "ask" and not req.get("clicked") and (req["consent"] or req["status"] == "claimed")
+
+
+def _overtake(config, req, verdict, now):
+    """Apply :func:`_overtaken` to a queued or claimed request. ``no``: a queued one is declined, a claimed one stopped, each with the
+    true reason. ``ask`` without a click: it waits for the user, and what was uploaded under ``on`` is dropped (the page draws it again)."""
+    if verdict.answer == "no":
+        if req["status"] == "claimed":
+            _end(req, "cancelled", verdict.why, now)
+            _discard_unuploaded(req)
+        else:
+            _end(req, "declined", verdict.why, now)
+        return
+    directory = root_dir(config) / req["id"]
+    for result in req["results"].values():
+        for image in (result.get("images") or {}).values():
+            (directory / image["file"]).unlink(missing_ok=True)
+    req.update(status="queued", consent=False, claim=None, current=None, results={}, bytes=0, waiting_ts=now)
 
 
 # ---- settings ----------------------------------------------------------------------------------------------------------------
@@ -161,13 +241,28 @@ def _end(req, status, why, now):
     req["current"] = None
 
 
+def _page_seen_since(config, user, since) -> bool:
+    try:
+        seen = atomic_store.read_json(str(state_dir(config) / PAGES_FILE), {})
+    except ValueError:
+        return False
+    return seen.get(user, 0) >= since
+
+
+def _expiry_why(config, req, since) -> str:
+    if not req["consent"]:
+        return "The user did not answer in time."
+    return "The drawing did not start in time." if _page_seen_since(config, req["user"], since) else "No AnnZarro page of this user was open."
+
+
 def sweep(config, data, now, dropped=None):
     """Apply what time did to every request. Called under the lock before each change; ``dropped`` collects ids whose files go."""
     lim = limits(config)
     for rid, req in list(data["requests"].items()):
         status = req["status"]
-        if status == "queued" and now - req["created_ts"] > WAIT_S:
-            _end(req, "expired", "The user did not answer in time." if not req["consent"] else "No AnnZarro page of this user was open.", now)
+        since = req.get("waiting_ts", req["created_ts"])
+        if status == "queued" and now - since > WAIT_S:
+            _end(req, "expired", _expiry_why(config, req, since), now)
         elif status == "claimed":
             claim = req["claim"]
             if now - claim["lease_ts"] > LEASE_S:
@@ -183,10 +278,17 @@ def sweep(config, data, now, dropped=None):
             del data["requests"][rid]
             if dropped is not None:
                 dropped.append(rid)
-    for key in list(data["hourly"]):
-        data["hourly"][key] = [row for row in data["hourly"][key] if now - row[0] < 3600]
-        if not data["hourly"][key]:
-            del data["hourly"][key]
+    for name, window in (("hourly", 3600), ("handed", HANDED_WINDOW_S)):
+        for key in list(data[name]):
+            data[name][key] = [row for row in data[name][key] if now - row[0] < window]
+            if not data[name][key]:
+                del data[name][key]
+    for key in list(data["cancels"]):
+        kept = [t for t in data["cancels"][key] if now - t < CANCELS_WINDOW_S]
+        if kept:
+            data["cancels"][key] = kept
+        else:
+            del data["cancels"][key]
 
 
 # ---- the document: its plots ---------------------------------------------------------------------------------------------------
@@ -238,22 +340,11 @@ def document_hash(document) -> str:
 
 # ---- the agent's side: make, read, cancel -------------------------------------------------------------------------------------
 
-def _consent_needed(grant, dataset, lim) -> bool:
-    if lim["images"] == "off":
-        raise RenderError("images_not_offered", 403)
-    scope = grant["scopes"].get(dataset) or {}
-    return not (scope.get("images") == "on" and lim["images"] == "on")
-
-
-def _turned_off(grant, dataset) -> bool:
-    """The user's own choice "off" for this dataset: a request is declined at once, with no card (M2-CONTRACT C6)."""
-    return (grant["scopes"].get(dataset) or {}).get("images") == "off"
-
-
 def create(config, user, grant, *, dataset, document, purpose, panels, formats, width, height, scale, reason):
     """Queue a drawing for ``grant`` (an allowed, unpaused grant that has ``dataset``; the caller has checked the document). Returns the
     request as the agent sees it."""
     lim = limits(config)
+    document = drop_user_keys(document)     # an agent's set cannot speak for the user (3h item 5): no consent, no autoUpdate
     if purpose not in PURPOSES:
         raise RenderError("bad_purpose")
     formats = ["png"] if formats is None else formats
@@ -270,8 +361,11 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         if side is not None and side * (scale or 1) > render_images.MAX_SIDE:
             raise RenderError(f"bad_{name}")          # the export refuses a side times its scale over the limit; so does the upload, after the browser did the work
     chosen = select_panels(document, panels)
-    needs_consent = _consent_needed(grant, dataset, lim)
-    off = _turned_off(grant, dataset)
+    if lim["images"] == "off":
+        raise RenderError("images_not_offered", 403)
+    verdict = may_draw(config, grant, dataset)
+    if verdict.answer == "no" and verdict.code != "images_off":
+        raise RenderError("not_in_scope" if verdict.code == "unreadable" else verdict.code, 403)
     rid = secrets.token_hex(8)
 
     def add(data):
@@ -287,9 +381,9 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             "id": rid, "user": user, "grant": grant["id"], "agent": grant["name"], "dataset": dataset, "purpose": purpose,
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
-            "status": "queued", "why": "", "consent": not needs_consent, "created_ts": now, "claim": None, "current": None,
+            "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
             "results": {}, "bytes": 0, "cancels_counted": False}
-        if off:
+        if verdict.answer == "no":      # the user's own "off": declined at once, with no card
             _end(data["requests"][rid], "declined", "The user has turned drawings off for this dataset.", now)
         return dict(data["requests"][rid])
     directory = root_dir(config) / rid
@@ -375,9 +469,15 @@ def consent(config, user, rid, always, cap_images):
 
     def run(data):
         req = find(data, user, rid)
+        live = store.read(config)["grants"].get(req["grant"])
+        if live is None or live["status"] != "allowed" or not grants.live(live, grants.clock()):
+            raise RenderError("grant_ended", 409)      # nothing is drawn for a grant that ended, and no record says the user let it
         if req["status"] != "queued":
             raise RenderError("not_waiting", 409)
-        req["consent"] = True
+        verdict = _verdict(config, req)
+        if verdict.answer == "no":
+            raise RenderError(verdict.code, 409)
+        req["consent"] = req["clicked"] = True
         return dict(req)
     req = update(config, run)
     if always and cap_images == "on":
@@ -401,24 +501,35 @@ def decline(config, user, rid):
     return update(config, run)
 
 
-def claim(config, user, rid, kind, grant_paused):
+def _claimable(config, req) -> bool:
+    """Whether ``req`` may stand at the head of the user's queue: it is queued, its grant may draw, and any click it needs was given. A
+    second guard beside :func:`stop_paused`: one missed event cannot block the lane."""
+    if req["status"] != "queued" or not (req["consent"] or req.get("clicked")):
+        return False
+    verdict = _verdict(config, req)
+    return verdict.answer == "on" or (verdict.answer == "ask" and bool(req.get("clicked")))
+
+
+def claim(config, user, rid, kind):
     """A page takes the request: one claim, a lease. ``kind``: ``same`` (visible, same dataset), ``visible`` or ``hidden``."""
     if kind not in CLAIM_AFTER_S:
         raise RenderError("bad_kind")
-    if grant_paused:
-        raise RenderError("paused", 403)
 
     def run(data):
         now = clock()
         req = find(data, user, rid)
+        verdict = _verdict(config, req)
+        if verdict.code in ("paused", "not_allowed"):
+            raise RenderError("paused", 403)
         if req["status"] != "queued":
             raise RenderError("not_waiting", 409)
-        if not req["consent"]:
+        if verdict.answer == "no":
+            raise RenderError("not_in_scope" if verdict.code == "unreadable" else verdict.code, 403)
+        if not (req.get("clicked") or (req["consent"] and verdict.answer == "on")):
             raise RenderError("needs_consent", 409)      # a claim is never consent
         if any(r["user"] == user and r["status"] == "claimed" for r in data["requests"].values()):
             raise RenderError("busy", 409)
-        first = min((r for r in data["requests"].values() if r["user"] == user and r["status"] == "queued" and r["consent"]),
-                    key=lambda r: r["created_ts"])
+        first = min((r for r in data["requests"].values() if r["user"] == user and _claimable(config, r)), key=lambda r: r["created_ts"])
         if first["id"] != rid:
             raise RenderError("not_your_turn", 409)
         wait = CLAIM_AFTER_S[kind] - (now - req["created_ts"])
@@ -471,22 +582,22 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
     return update(config, run)
 
 
-def stop_paused(config, user, paused_of):
-    """End every drawing of ``user`` that is under way for a grant the user has paused (its own Pause, or Pause all), or whose grant is no longer
-    allowed: nothing more is drawn, uploaded or kept for the agent. ``paused_of(grant_id)`` says it. It is not a Cancel and is not counted as one. (Nothing unuploaded exists on the server at that point: ``_discard_unuploaded`` only marks it.)"""
+def stop_paused(config, user):
+    """Bring every queued and claimed request of ``user`` to what :func:`may_draw` says now: called by each route that stops a grant or
+    changes a scope, and before each step of the page and the agent (expiry has no event of its own). A stopped grant's requests end at
+    once; Resume starts nothing. It is not a Cancel and is not counted as one."""
     def due(data):
-        return [r["id"] for r in data["requests"].values() if r["user"] == user and r["status"] == "claimed" and paused_of(r["grant"])]
+        return [(r, v) for r, v in ((r, _verdict(config, r)) for r in data["requests"].values()
+                                    if r["user"] == user and r["status"] in ("queued", "claimed")) if _overtaken(r, v)]
 
     def run(data):
-        for rid in due(data):
-            req = data["requests"][rid]
-            _end(req, "cancelled", "The user paused the agent.", clock())
-            _discard_unuploaded(req)
+        for req, verdict in due(data):
+            _overtake(config, req, verdict, clock())
     if due(read(config)):      # a poll of the state writes nothing when nothing is due: the state's stamp (its ETag, its 304) must not move
         update(config, run)
 
 
-def put_panel(config, user, rid, token, panel, body, grant, values_allowed, paused_of=None):
+def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
     """One plot's result: its facts and, when it was drawn, its images. Once per plot, from the claim holder only."""
     lim = limits(config)
     if not isinstance(body, dict):
@@ -515,10 +626,11 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed, paus
         now = clock()
         req = find(data, user, rid)
         claim = _holder(req, token)
-        if paused_of is not None and paused_of(req["grant"]):
-            # a Pause that came while the body was being read: the plot is not kept, the request ends. (The grants and the renders are two files, so
-            # this narrows the window to the time between this read and the write below; it cannot close it.)
-            _end(req, "cancelled", "The user paused the agent.", now)
+        verdict = _verdict(config, req)
+        if _overtaken(req, verdict):
+            # a Pause, Revoke or scope change that came while the body was being read: the plot is not kept. (The grants and the renders are two
+            # files, so this narrows the window to the time between this read and the write below; it cannot close it.)
+            _overtake(config, req, verdict, now)
             return dict(req)
         if panel not in {p["id"] for p in req["panels"]} and not (panel == "layout" and req["purpose"] == "check"):
             raise RenderError("unknown_panel", 404)
@@ -536,12 +648,23 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed, paus
         claim["lease_ts"] = now
         files = {}
         directory = root_dir(config) / rid
-        for fmt, content in held.items():
-            name = f"{panel}.{render_images.EXT[fmt]}"
-            _write(directory / name, content)
-            files[fmt] = {"file": name, "bytes": len(content)}
-        req["bytes"] += total
-        req["results"][panel] = {**cleaned, "images": files, "at": now}
+        record = cleaned
+        try:
+            for fmt, content in held.items():
+                name = f"{panel}.{render_images.EXT[fmt]}"
+                _write(directory / name, content)
+                files[fmt] = {"file": name, "bytes": len(content)}
+            req["bytes"] += total
+        except OSError:
+            # the failure is the server's: this plot ends as failed, so it is neither drawn again nor holds the drawing slot (3h item 5)
+            for written in [f["file"] for f in files.values()] + [name]:
+                try:
+                    (directory / written).unlink(missing_ok=True)
+                except OSError:
+                    pass
+            files = {}
+            record = {**cleaned, "ok": False, "state": "failed", "reason": "AnnZarro could not store this drawing."}
+        req["results"][panel] = {**record, "images": files, "at": now}
         _make_room(config, data, user, rid)
         return dict(req)
     return update(config, run)
@@ -648,13 +771,14 @@ def _make_room(config, data, user, keep_id):
         del data["requests"][req["id"]]
 
 
-def done(config, user, rid, token, paused_of=None):
+def done(config, user, rid, token):
     def run(data):
         now = clock()
         req = find(data, user, rid)
         _holder(req, token)
-        if paused_of is not None and paused_of(req["grant"]):
-            _end(req, "cancelled", "The user paused the agent.", now)      # a Pause before the end is a stop, not a result
+        verdict = _verdict(config, req)
+        if _overtaken(req, verdict):
+            _overtake(config, req, verdict, now)      # a stop before the end is a stop, not a result
             return dict(req)
         if any(p["id"] not in req["results"] for p in req["panels"]):
             for p in req["panels"]:
@@ -675,9 +799,11 @@ def cancel_by_user(config, user, rid):
         req = find(data, user, rid)
         if req["status"] in FINAL:
             return dict(req), False
-        _end(req, "cancelled", "The user cancelled it.", clock())
-        count = data["cancels"][req["grant"]] = data["cancels"].get(req["grant"], 0) + 1
-        return dict(req), count >= CANCELS_TO_PAUSE
+        now = clock()
+        _end(req, "cancelled", "The user cancelled it.", now)
+        times = data["cancels"].setdefault(req["grant"], [])
+        times.append(now)                  # sweep has already dropped those older than the window
+        return dict(req), len(times) >= CANCELS_TO_PAUSE
     req, pause = update(config, run)
     if pause:
         from . import store
@@ -689,10 +815,25 @@ def cancel_by_user(config, user, rid):
         except grants.GrantError:
             return req, False
         update(config, lambda data: data["cancels"].pop(req["grant"], None))
+        stop_paused(config, user)          # what the paused agent still has queued ends with it
     return req, pause
 
 
 # ---- reading results ------------------------------------------------------------------------------------------------------------
+
+def hand_out(config, gid, size) -> None:
+    """Count ``size`` bytes of images given to grant ``gid`` (``resources/read`` and inline check images together); a 429 over the hour's
+    cap. The check and the count are one locked step."""
+    cap = HANDED_FACTOR * limits(config)["image_bytes"]
+
+    def run(data):
+        now = clock()
+        rows = data["handed"].setdefault(gid, [])
+        if sum(r[1] for r in rows) + size > cap:
+            raise RenderError("rate_limited", 429, retry_after=max(1, int(rows[0][0] + HANDED_WINDOW_S - now)) if rows else 60)
+        rows.append([now, size])
+    update(config, run)
+
 
 def image_path(config, req, panel, fmt) -> tuple:
     """``(path, mime)`` of a stored image of ``req``, or a 404. The name comes from the store, never from the request."""

@@ -50,15 +50,47 @@ export function pruneHierarchy(nodes, drop) { // export-unused-ok: the Node test
     return (Array.isArray(nodes) ? nodes : []).map(walk).filter(Boolean);
 }
 
+/** `plan` cut to the panels `only` names and what they read, through what those read. The input is not changed. */
+function onlyPlan(plan, only) {
+    const view = (plan && plan.view) || {};
+    const layout = view.layout && typeof view.layout === 'object' ? view.layout : null;
+    const configs = layout && layout.panelConfigs && typeof layout.panelConfigs === 'object' ? layout.panelConfigs : {};
+    const closed = (plan && plan.closedPanels) || [];
+    const panels = new Map();
+    const add = (id, type, config) => { if (id && !panels.has(id)) panels.set(id, { id, type: type || panelTypeFromTileId(id), config: config || {} }); };
+    (layout ? collectTileIds(layout.hierarchy) : []).forEach((id) => add(id, null, configs[id]));
+    Object.entries(configs).forEach(([id, config]) => add(id, null, config));
+    closed.forEach((p) => add(p.id, p.type, p.config));
+
+    const { uses } = referencesWithin([...panels.values()]);
+    const kept = new Set();
+    const queue = only.filter((id) => panels.has(id));
+    while (queue.length) {
+        const id = queue.pop();
+        if (kept.has(id)) continue;
+        kept.add(id);
+        queue.push(...(uses.get(id) || []));
+    }
+    const drop = new Set([...panels.keys()].filter((id) => !kept.has(id)));
+    const cut = { ...plan, closedPanels: closed.filter((p) => kept.has(p.id)) };
+    if (layout) {
+        cut.view = { ...view, layout: { ...layout, hierarchy: pruneHierarchy(layout.hierarchy, drop),
+            panelConfigs: Object.fromEntries(Object.entries(configs).filter(([id]) => kept.has(id))) } };
+    }
+    return cut;
+}
+
 /**
  * @param {{datasetPath: string|null, view: Object, closedPanels: Array, legacy: boolean}} plan - from panelSetToView
- * @param {{plotTypes?: string[]}} [options]
+ * @param {{plotTypes?: string[], only?: string[]|null}} [options] - `only`: plot ids; the plan then holds these plots and the panels
+ *   they read (transitively) and no other panel of the set, open or closed (an agent's drawing opens nothing it did not ask for)
  * @returns {{plan: Object, plots: Array<{id: string, type: string, open: boolean, uses: string[], titled: boolean, config: Object}>}}
  *   `plan` is the set with its open plots moved to the closed list (the input is not changed); `plots` lists the plots
  *   in layout order, open ones first and then the closed ones in the order the set lists them; `uses` names the panels
  *   of the set (tables, groupings, signatures) that a plot reads.
  */
-export function stagePlan(plan, { plotTypes = PLOT_TYPES } = {}) {
+export function stagePlan(given, { plotTypes = PLOT_TYPES, only = null } = {}) {
+    const plan = only ? onlyPlan(given, only) : given;
     const view = (plan && plan.view) || {};
     const layout = view.layout && typeof view.layout === 'object' ? view.layout : null;
     const configs = layout && layout.panelConfigs && typeof layout.panelConfigs === 'object' ? layout.panelConfigs : {};

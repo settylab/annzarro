@@ -132,7 +132,7 @@ async function laneRun({ guardRefuses = [], purpose = 'figure' } = {}) {
         document: { view: { layout: { hierarchy: [{ type: 'split', direction: 'horizontal', panes: [{ percentage: 34 }, { percentage: 33 }, { percentage: 33 }], children: ['p1', 'p2', 'p3'].map((id) => ({ type: 'tile', id })) }] } } } };
     const api = { claim: async () => claimed, heartbeat: async () => ({ stop: false }), upload: async (id, claim, panel, body) => { events.push(['upload', panel, body.ok, body.reason || '']); },
         done: async () => events.push(['done']) };
-    const frame = { headless: () => ({ open: async () => { events.push(['open-set']); return { status: 'success', subset: { requested: null, applied: null, n: 100, n_total: 100 } }; } }),
+    const frame = { headless: () => ({ open: async (doc, opts) => { events.push(['open-set', opts.only, opts.staged]); return { status: 'success', subset: { requested: null, applied: null, n: 100, n_total: 100 } }; } }),
         run: async (doc, opts, hooks) => { events.push(['run', opts.ids[0], opts.width || null]); await hooks.progress({ panel: opts.ids[0], ok: true, images: { png: 'data:image/png;base64,QQ==' } }); return {}; } };
     const host = { open: async () => { events.push(['boot']); return frame; }, close: () => events.push(['close']) };
     const gate = { whenIdle: async () => { events.push(['wait-idle']); return true; }, release() {}, forget() {}, close() {} };
@@ -344,4 +344,9 @@ test('a plot tile has a floor: a vertical split pane under it takes the floor an
     assert.deepEqual([squeezed.a.height, squeezed.t.height], [337, 363], 'the plot under its floor takes it; the table gets what is left');
     const wide = rowRects([split('horizontal', [50, 50], [tile('a'), split('vertical', [50, 50], [tile('b'), tile('c')])])], [1440, 400], new Set(['a', 'b', 'c']));
     assert.equal(wide.total, 674, 'a horizontal split takes the largest floor of its children: here the vertical split\'s sum');
+});
+
+test('the frame is told to open only the requested plots, staged', async () => {
+    const events = await laneRun();
+    assert.deepEqual(events.find((e) => e[0] === 'open-set'), ['open-set', ['p1', 'p2', 'p3'], true]);
 });

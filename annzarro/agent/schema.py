@@ -62,6 +62,43 @@ def panel_schema(panel_type: Optional[str] = None) -> Dict[str, Any]:
     return copy.deepcopy(out)
 
 
+def user_owned_keys() -> frozenset:
+    """The panel keys the schema marks ``owner: "user"``: what is the user's to give (a consent, a standing auto-update), and so is never
+    taken from a set an agent brings."""
+    return frozenset(name for entry in _load()["panelTypes"].values() for name, spec in entry["keys"].items() if spec.get("owner") == "user")
+
+
+def drop_user_keys(document: Any) -> Any:
+    """A copy of ``document`` without the user's own keys in any panel's settings: ``view.layout.panelConfigs`` and the pre-0.4
+    ``panelConfigs`` (an entry and its ``config``), the two places the page reads settings from, whatever the panel's type. A map
+    inside a setting (colours by category, say) keeps a key that happens to have such a name."""
+    owned = user_owned_keys()
+
+    def settings(config):
+        if not isinstance(config, dict):
+            return config
+        cleaned = {k: v for k, v in config.items() if k not in owned}
+        if isinstance(cleaned.get("config"), dict):
+            cleaned["config"] = {k: v for k, v in cleaned["config"].items() if k not in owned}
+        return cleaned
+
+    def panels(configs):
+        if isinstance(configs, dict):
+            return {k: settings(v) for k, v in configs.items()}
+        return [settings(v) for v in configs] if isinstance(configs, list) else configs
+
+    if not isinstance(document, dict):
+        return document
+    out = dict(document)
+    if "panelConfigs" in out:
+        out["panelConfigs"] = panels(out["panelConfigs"])
+    view = out.get("view")
+    layout = view.get("layout") if isinstance(view, dict) else None
+    if isinstance(layout, dict) and "panelConfigs" in layout:
+        out["view"] = {**view, "layout": {**layout, "panelConfigs": panels(layout["panelConfigs"])}}
+    return out
+
+
 # ---------------------------------------------------------------- Markdown: a compact text for a model's context
 
 def _cell(text: Any) -> str:

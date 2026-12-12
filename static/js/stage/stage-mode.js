@@ -13,7 +13,9 @@
  *       - `history.pushState` / `replaceState` do nothing (the address and the history are the page's);
  *       - the cookie cannot be set, `sendBeacon` sends nothing, `window.open` opens nothing;
  *       - a request that saves or deletes something on the server (sessions, panel sets, the write flag, refresh, cache reset,
- *         sign-out, admin, account, agent routes) is refused here and never leaves the frame.
+ *         sign-out, admin, account, agent routes) is refused here and never leaves the frame;
+ *       - a request to any other origin is refused too, a read included: the frame calls nobody (the integrations layer refuses first,
+ *         and the document's Content-Security-Policy tells the browser the same).
  *     The ways to write were found by reading the code (no single module holds them), so the switch is at the platform, not at each
  *     module. The `__azStage` object of the window (defined, not assigned) lists what was refused.
  *
@@ -91,9 +93,11 @@
     var READS = /\/api\/v1\/(data\/cell_groups|data\/gene_score|datasets\/lookup)\/?$/;
     function refusedUrl(input, init) {
         var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-        if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return '';
         var url = typeof input === 'string' ? input : (input && input.url) || String(input);
-        var path = new URL(url, document.baseURI).pathname;
+        var target = new URL(url, document.baseURI);
+        if (target.protocol !== 'data:' && target.protocol !== 'blob:' && target.origin !== window.origin) return method + ' ' + target.origin;
+        if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return '';
+        var path = target.pathname;
         return READS.test(path) ? '' : method + ' ' + path;
     }
     var realFetch = window.fetch;

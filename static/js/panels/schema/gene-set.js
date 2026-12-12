@@ -40,11 +40,11 @@ export const descriptor = {
         tableFilter: panelRef('The source whose genes are analyzed: the id of a Gene Table (the rows passing its filter) or of a Gene Signature (its genes), or "none" for no source. Remapped with the source’s id like a plot’s.', ['gene-table', 'gene-signature'], { default: 'none' }),
         idColumn: string('The var column whose values are sent to the services and linked: a column name, "_index" for the var index, or "auto" to find one (gene_id, gene_ids, gene_name, symbol, ...).', { default: 'auto' }),
         idType: enumOf('How the values of the ID column are read: auto looks at the values.', ID_TYPES, { default: 'auto' }),
-        autoUpdate: boolean('Refresh the sections when the source changes (after the first Run).', { default: false }),
+        autoUpdate: boolean('Refresh the sections when the source changes (after the first Run).', { default: false, owner: 'user' }),
         consent: object('The services the user agreed to for one selection; applies to that selection only. Never write it: consent is the user’s to give.', {
             selection: string('The hash of the gene ids the consent was given for.'),
             hosts: list('The services agreed to, by domain (at most 16).', string('A domain name such as string-db.org.'), { maxItems: 16 })
-        }, { transient: true, nullable: true }),
+        }, { transient: true, nullable: true, owner: 'user' }),
         sections: object('The sections by id: whether each is shown and its options. Ids this build does not know are kept.',
             Object.fromEntries(SECTION_DEFAULTS.map(([id, visible, doc]) => [id, section(doc, visible)])), { open: true }),
         sectionOrder: list('Section ids in the order shown; ids missing from the list are appended in their default order. `links` is the Links section.', enumOf('A section id.', SECTION_IDS), { default: SECTION_IDS }),

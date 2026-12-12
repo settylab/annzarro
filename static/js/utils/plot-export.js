@@ -274,7 +274,15 @@ export async function snapshotImage(gd, { format = 'png', ratio = ratioOf(gd), t
 /** An image (data URL or SVG text) as a Blob. */
 export async function toBlob(image, format) {
     if (format === 'svg') return new Blob([image], { type: 'image/svg+xml' });
-    return (await fetch(image)).blob();
+    // decoded here, not requested: a document whose policy is connect-src 'self' (the agents' stage) refuses a request for a data: URL
+    const head = /^data:([^;,]*)((?:;[^;,]*)*),/.exec(image);
+    if (!head) return (await fetch(image)).blob();
+    const body = image.slice(head[0].length);
+    if (!/;base64$/i.test(head[2])) return new Blob([decodeURIComponent(body)], { type: head[1] });
+    const binary = atob(body);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: head[1] });
 }
 
 /** Save `blob` as `filename` through a download link. */

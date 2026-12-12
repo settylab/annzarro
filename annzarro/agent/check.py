@@ -150,7 +150,8 @@ class CheckResult:
 
 # ------------------------------------------------------------------------------------------------ the document
 
-_PANEL_ID = re.compile(r"^[\w.:-]+$")
+PANEL_ID_MAX = 128       # an id names a file of the drawing store (3h item 5)
+_PANEL_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,%d}$" % PANEL_ID_MAX)
 _POSITION = re.compile(r"[0-9]+")        # ASCII digits only, as the page's /^\d+$/ (str.isdigit also takes superscripts and other scripts)
 
 
@@ -930,7 +931,7 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
         cfg = configs.get(pid)
         open_tile = pid in seen
         if not isinstance(pid, str) or not _PANEL_ID.fullmatch(pid):
-            add(finding("error", "bad_panel_id", "A panel id is letters, digits and `. : _ -` only.", panel=pid, path=pointer(*base), value=pid, has_value=True,
+            add(finding("error", "bad_panel_id", f"A panel id is at most {PANEL_ID_MAX} characters: letters a-z and A-Z, digits and `. : _ -` only.", panel=pid, path=pointer(*base), value=pid, has_value=True,
                         hint="A tile id is `<panel type>-<unique>`, for example `cell-plot-a`."))
             continue
         if ptype not in types:

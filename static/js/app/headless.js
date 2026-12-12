@@ -2,8 +2,9 @@
  * The page side of a headless export (`annzarro export`, annzarro/export.py): one entry point instead of a link to navigate to.
  * The Python side opens `/?dataset_path=<store>` in a browser it drives, waits for `window.annzarroHeadless`, and calls:
  *
- *   open(doc, {dataset, allowOtherStore, answerYes, browser, timeoutMs})   apply the panel set document `doc` onto `dataset`, as the Load dialog's
- *                                          Upload file path does (no question about the store: the caller chose it); `timeoutMs` ends a load that never answers:
+ *   open(doc, {dataset, allowOtherStore, answerYes, browser, timeoutMs, staged, only})   apply the panel set document `doc` onto `dataset`, as the Load dialog's
+ *                                          Upload file path does (no question about the store: the caller chose it); `staged` with `only` (plot ids) opens
+ *                                          just those plots and the panels they read; `timeoutMs` ends a load that never answers:
  *                                          {status: 'timeout', waiting: [{panel, why}]}
  *   settled(ids, {timeoutMs, asksEnd})     wait until the figures of `ids` are final (utils/headless-ready.js); `asksEnd`: a computation that waits for the
  *                                          user's go-ahead ends its panel as `question` (a caller that never answers)
@@ -181,7 +182,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     /** The tile ids a plan opens, in layout order. */
     const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
 
-    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false } = {}) {
+    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false, only = null } = {}) {
         _browser = String(browser || '');
         answerYes = !!yes;
         fonts = false;
@@ -192,7 +193,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
         if (!whole) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
         // staged: every plot waits on the closed list, to be opened one at a time; the other panels are as the set saved them
-        const sp = staged ? stagePlan(whole) : null;
+        const sp = staged ? stagePlan(whole, { only }) : null;
         stagedPlots = sp ? sp.plots : [];
         const plan = sp ? sp.plan : whole;
         const store = dataset ? await otherStore(plan, dataset) : null;

@@ -11,7 +11,7 @@ from flask import current_app, g, jsonify, make_response, request
 
 from annzarro import __version__
 
-from . import guard, store, tools
+from . import guard, limits, store, tools
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_BODY = 1 << 20
@@ -102,6 +102,18 @@ def handle():
     return _error(rid, -32601, "Method not found.")
 
 
+READS_PER_MINUTE = 40       # per grant, counted apart from the 6 tool calls (chosen, 3h L11: one 12-plot result must be fetchable)
+
+
+def _spend_read(ctx):
+    try:
+        allowed = limits.take_address(ctx.config, f"read:{ctx.grant['id']}", READS_PER_MINUTE)
+    except limits.Unavailable:
+        allowed = False
+    if not allowed:
+        raise tools.ToolError("rate_limited", "Too many figures were read this minute. Wait and try again.", 429)
+
+
 def _read_resource(rid, params):
     """A drawing of this grant by its ``annzarro-render://`` address (the stdio bridge fetches figures with it): the same checks a tool has."""
     ctx = _context()
@@ -114,6 +126,7 @@ def _read_resource(rid, params):
     render_tools = importlib.import_module(f"{__package__}.render_tools")
     try:
         tools._need_allowed(ctx)
+        _spend_read(ctx)
         mime, data = render_tools.read_resource(ctx.config, ctx.user, ctx.grant, params.get("uri"))
     except tools.ToolError as error:
         return _error(rid, -32002, error.code)
@@ -133,7 +146,7 @@ def end_session():
         found = grants.find(data, sid, grants.clock())
         if found is None:
             return None
-        found["status"] = "revoked"
+        found["status"], found["ended_by"] = "revoked", "session"
         data["tokens"].pop(found["token_hash"], None)
         return dict(found)
     ended = store.update(current_app.config, run)
@@ -143,6 +156,8 @@ def end_session():
     activity.record(current_app.config, user=ended["user"], text=activity.phrase('"{name}" ended its session.', name=ended["name"]),
                     action="agent.session_end", grant=ended["id"], agent=ended["name"], via="agent", address=request.remote_addr)
     views.drop(current_app.config, ended["user"])
+    from . import render_routes
+    render_routes.stop_drawings(current_app.config, ended["user"])
     return make_response("", 204)
 
 
