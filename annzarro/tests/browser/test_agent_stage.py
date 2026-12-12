@@ -232,3 +232,29 @@ def test_the_frame_can_neither_swap_its_storage_back_nor_write_the_address(page)
     assert _snapshot(page) == before
     assert page.evaluate("() => window.__writes.slice(%d)" % writes_before) == []
     page.evaluate("() => window.__host.close()")
+
+
+# ---- the user's kept filter (design-0100-filter-intent, M2 "The stage frame") ---------------------------------------------------
+
+KEPT = '{"where":[{"col":"cell_type","op":"in","values":["NK","T","gone"]},{"col":"no_such_column","op":">","value":1}],"size":500}'
+KEEP_KEY = "() => Object.keys(sessionStorage).filter((k) => k.startsWith('annzarro.subsetSize:'))"
+
+
+def _filtered():
+    doc = _doc()
+    doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
+    return doc
+
+
+def test_drawing_a_set_with_a_filter_leaves_the_kept_filter_byte_identical(page):
+    """A same-origin frame shares the tab's sessionStorage; opening a view with a filter replaces the kept intent (F3). In the stage frame it must not."""
+    _start(page)
+    key = "annzarro.subsetSize:" + page.evaluate("() => location.origin") + "|local"
+    page.evaluate("([k, v]) => sessionStorage.setItem(k, v)", [key, KEPT])
+    before = page.evaluate("(k) => sessionStorage.getItem(k)", key)
+    writes_before = page.evaluate("() => window.__writes.length")
+    got = page.evaluate(DRAW, [_filtered(), STORE])
+    assert got["result"]["status"] == "success", got
+    assert page.evaluate("(k) => sessionStorage.getItem(k)", key) == before, "the user's kept filter is byte-identical after the drawing"
+    assert page.evaluate("() => window.__writes.slice(%d)" % writes_before) == []
+    assert not [k for k in got["frameStorage"] if k.startswith("annzarro.subsetSize:")], "the frame never keeps a filter of its own either"
