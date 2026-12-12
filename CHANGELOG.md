@@ -8,6 +8,11 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Open link… and Load say what will change before anything opens.** The card of a link, of a pasted or uploaded panel set and the panel list of a saved set now show **What will change** against the view on screen: a change of dataset on a line of its own, then focus and the cells shown, then each panel as **New**, **Changed** (the settings that differ, old and new value), **Unchanged** or **Closed by this**. Nothing is loaded to work this out, and nothing is shown when no dataset is open.
+- **A panel set can carry words.** An optional `description` (plain text, at most 2,000 characters) is kept with the set, shown on the Load card, on the Open link… card and in the panel list of a saved set, and appears in a notice after the set or link opens. It is only ever shown as text: markup in it is displayed as the characters it is. A link's view may carry it too (`description` beside `store`). Control characters are removed and a longer text is cut.
+- **`agent.connections`, off by default.** The new setting (`agent.connections` in the configuration file; read at start) is the switch for the agent connections coming in later releases. Off, the server has no agent address, the page shows no Agents button, and nothing is stored for agents. Nothing sits behind it in this release; leave it off on a public site.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added

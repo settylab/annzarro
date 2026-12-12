@@ -1,0 +1,110 @@
+"""``agent.connections`` is off by default, and off means absent (design 0.10.0, HANDOVER section 3 and amendment 4, "Off means absent").
+
+Off: no agent route in the URL map (none registered, not merely refused), no Agents button or any agent word in the served
+page, no run file or agent folder in the state directory. M1 declares the switch with nothing behind it, so the same holds when it is
+switched on: that assertion (``test_nothing_sits_behind_the_switch_in_m1``) is the one M2 replaces when the connection exists.
+"""
+import os
+import re
+
+import pytest
+
+from annzarro.server.policy import REGISTRY, load_declarations
+from annzarro.server.policy import agents
+from annzarro.tests.server.admin_helpers import make_app
+from annzarro.tests.server.route_reach import agent_rules
+
+load_declarations()
+AGENT_WORD = re.compile(r"agents?\b", re.I)
+
+
+def _tree(root):
+    """Every file and folder under ``root``, relative."""
+    out = []
+    for d, dirs, names in os.walk(root):
+        out += [os.path.relpath(os.path.join(d, n), root) for n in dirs + names]
+    return sorted(out)
+
+
+def _page(app):
+    client = app.test_client()
+    if app.config.get("auth_enabled"):
+        page = client.get("/login").get_data(as_text=True)
+        token = re.search(r'name="login_csrf" value="([^"]+)"', page).group(1)
+        assert client.post("/login", data={"username": "alice", "password": "correct horse battery", "login_csrf": token}).status_code == 302
+    response = client.get("/")
+    assert response.status_code == 200
+    return client, response.get_data(as_text=True)
+
+
+def test_the_key_is_declared_off_and_alone():
+    key = REGISTRY.get("agent.connections")
+    assert key is not None and key.default is False and key.scope == "config" and key.restart
+    assert [n for n in REGISTRY.names() if n.startswith("agent.")] == ["agent.connections"], \
+        "M1 declares no other agent.* key: each comes with the milestone that gives it behaviour"
+    assert key.client is False, "the page is not told about a switch that has no page behaviour"
+
+
+def test_off_is_the_default_of_a_server(tmp_path):
+    assert agents.enabled(make_app(tmp_path).config) is False
+
+
+@pytest.mark.parametrize("value", [False, None, "on", "true", 1, "yes"])
+def test_only_a_true_boolean_turns_it_on(tmp_path, value):
+    """YAML's own `on` is already a boolean by the time it gets here; a string or number is not an operator's yes."""
+    assert agents.enabled({"agent": {"connections": value}}) is False
+
+
+def test_a_true_boolean_turns_it_on():
+    assert agents.enabled({"agent": {"connections": True}}) is True
+    assert agents.enabled({}) is False
+
+
+def test_off_the_url_map_has_no_agent_rule(tmp_path):
+    app = make_app(tmp_path)
+    assert agent_rules(app) == []
+    assert "agent" not in app.blueprints and not [b for b in app.blueprints if "agent" in b.lower() or "mcp" in b.lower()]
+    assert [r.rule for r in app.url_map.iter_rules() if AGENT_WORD.search(r.rule) or r.rule.startswith("/mcp")] == []
+    assert [r.endpoint for r in app.url_map.iter_rules() if AGENT_WORD.search(r.endpoint) or "mcp" in r.endpoint.lower()] == []
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_off_the_served_page_has_no_agent_ui(tmp_path, auth):
+    app = make_app(tmp_path, auth=auth)
+    _, html = _page(app)
+    assert AGENT_WORD.findall(html) == [], "no Agents button, lock icon, label or script of agents in the page"
+    sources = re.findall(r'<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"', html)
+    assert sources and [s for s in sources if re.search(r"agent|mcp", s, re.I)] == []
+
+
+def test_off_nothing_is_written_for_agents(tmp_path):
+    app = make_app(tmp_path)
+    client, _ = _page(app)
+    for path in ("/api/v1/config", "/api/v1/policy/effective", "/api/v1/auth/me"):
+        client.get(path)
+    written = _tree(tmp_path)
+    assert written, "the app wrote its own files, so the walk saw something"
+    assert [p for p in written if re.search(r"agent|mcp|(^|/)run(/|$)", p, re.I)] == []
+
+
+def test_off_an_agent_address_is_answered_as_any_unknown_address(tmp_path):
+    """The server answers an unknown address with the page itself (the single-page fallback ``/<path:path>``) or a JSON 404 under
+    ``/api``: an agent address gets the same, so nothing answers as an agent interface would, not even a 401 or a hello."""
+    client = make_app(tmp_path, auth=False).test_client()
+    page = client.get("/").get_data()
+    for path in ("/mcp", "/agent/hello", "/some/unknown/address"):
+        reply = client.get(path)
+        assert (reply.status_code, reply.get_data()) == (200, page), path
+        assert client.post(path, json={}).status_code in (404, 405), path
+    reply = client.get("/api/v1/agent/hello")
+    assert reply.status_code == 404 and reply.get_json() == client.get("/api/v1/some/unknown").get_json()
+
+
+def test_nothing_sits_behind_the_switch_in_m1(tmp_path):
+    """On, M1 still registers nothing: the switch is declared, the connection is M2's. M2 replaces this test with the real one
+    (the agent set is exactly ``/mcp`` and the pairing routes, and the page ships the Agents button)."""
+    app = make_app(tmp_path, auth=False, agent={"connections": True})
+    assert agents.enabled(app.config) is True
+    assert agent_rules(app) == []
+    _, html = _page(app)
+    assert AGENT_WORD.findall(html) == []

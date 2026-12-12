@@ -1,0 +1,231 @@
+"""What opening a view would change, and the words of a panel set, on the cards (design 0.10.0: view-diff, "Words for the story").
+
+The Open link… card, the Load card of a pasted or uploaded set, and the panel list of a saved set's card say, before anything opens,
+what changes against the view on screen: the dataset on a line of its own, then focus and cells shown, then each panel as New, Changed
+(old and new value), Unchanged or Closed by this. A set's `description` is shown on the same cards, and as a notice after opening, always
+as text: markup in it is characters, not elements.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import base64
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+import pytest
+
+from annzarro.tests.browser.test_escape_titles import (  # noqa: F401  (fixture: browser; helpers)
+    REPO, _port, _quiet, _store, browser)
+
+DATA = {}
+HTML = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>\nSecond line: **not bold**'
+P1, P2, T1 = "cell-plot-P1", "cell-plot-P2", "cell-table-T1"
+UMAP = lambda c: {"type": "obsm", "key": "X_umap", "column": str(c)}   # noqa: E731
+CARD = "#open-link-card"
+SETS_STRIP = ".session-item .session-card-preview[data-session-name='{name}'][data-set-panels]"
+POP = "[data-popover='set-panels']"
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    data = tmp_path_factory.mktemp("data")
+    _store(data / "markup.zarr")
+    _store(data / "other.zarr")
+    home = tmp_path_factory.mktemp("home")
+    DATA.update(store=str(data / "markup.zarr"), other=str(data / "other.zarr"), sets=home / "panel-sets")
+    port = _port()
+    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data),
+                             "--no-browser", "--auth-disabled"], env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    root = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 120
+    ready = False
+    while not ready and proc.poll() is None and time.monotonic() < deadline:
+        try:
+            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
+            ready = True
+        except OSError:
+            pass
+    if not ready:
+        proc.kill()
+        pytest.fail("server did not start")
+    yield root
+    proc.terminate()
+    proc.wait(10)
+
+
+def plot(pid, **extra):
+    return {"id": pid, "title": pid, "x": UMAP(0), "y": UMAP(1), "z": None, "color": {"type": "none", "key": "", "column": ""}, **extra}
+
+
+def table(tid):
+    return {"id": tid, "title": tid, "columns": [{"type": "obs", "key": "grp", "column": ""}]}
+
+
+def view_of(panels, **extra):
+    tiles = [{"type": "tile", "id": i, "controlsVisible": True} for i in panels]
+    return {"v": 1, "layout": {"v": 1, "hierarchy": tiles, "controlState": {i: True for i in panels}, "panelConfigs": panels}, **extra}
+
+
+def link(root, store, panels, **extra):
+    enc = base64.urlsafe_b64encode(json.dumps(view_of(panels, **extra)).encode()).decode().rstrip("=")
+    return f"{root}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
+
+
+def open_page(browser, url, ready=f".tile[data-tile-id='{P1}']"):
+    page = browser.new_page(viewport={"width": 1500, "height": 1000})
+    seen = {"errors": [], "dialogs": []}
+    page.on("pageerror", lambda e: seen["errors"].append(str(e)))
+    page.on("dialog", lambda d: (seen["dialogs"].append(d.message), d.dismiss()))
+    page.goto(url)
+    page.wait_for_selector(ready, timeout=60000)
+    page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
+    return page, seen
+
+
+def paste(page, text):
+    page.click("#btn-open-link")
+    page.wait_for_selector("#open-link-field", state="visible", timeout=10000)
+    page.fill("#open-link-field", text)
+    page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=60000)
+    page.wait_for_selector(f"{CARD} .change-card, {CARD} .session-card-header", timeout=30000)
+
+
+def toast(page, title):
+    page.wait_for_function("(t) => [...document.querySelectorAll('.notification .notification-title')].some((e) => e.textContent.trim() === t)",
+                           arg=title, timeout=30000)
+    return page.evaluate("(t) => [...document.querySelectorAll('.notification')].find((n) => n.querySelector('.notification-title').textContent.trim() === t)"
+                         ".querySelector('.notification-message').textContent", title)
+
+
+def nothing_ran(page, seen):
+    _quiet(page, seen)
+    assert not seen["errors"], seen["errors"]
+
+
+# --- Open link… -----------------------------------------------------------------------------
+
+def test_the_link_card_says_what_changes_on_the_open_dataset(server, browser):
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1, pointSize=3, autoPointSize=False)}))
+    try:
+        paste(page, link(server, DATA["store"], {P1: plot(P1, pointSize=9, autoPointSize=False), T1: table(T1)}))
+        block = page.locator(f"{CARD} .change-card")
+        assert block.count() == 1
+        text = block.inner_text()
+        assert "What will change" in text
+        assert page.locator(f"{CARD} .change-card__dataset").count() == 0, "the dataset is the same one"
+        changed = page.locator(f"{CARD} .change-card li[data-status='changed']")
+        assert changed.count() == 1 and changed.get_attribute("data-panel-id") == P1
+        said = changed.inner_text()
+        assert "Changed" in said and "Point size" in said and "3" in said and "9" in said and "→" in said, said
+        new = page.locator(f"{CARD} .change-card li[data-status='new']")
+        assert new.count() == 1 and new.get_attribute("data-panel-id") == T1 and "New" in new.inner_text()
+        assert page.locator(f"{CARD} .set-description").count() == 0, "a link with no description shows none"
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_a_link_to_another_dataset_states_it_first_and_closes_what_is_open(server, browser):
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}))
+    try:
+        paste(page, link(server, DATA["other"], {P2: plot(P2)}, constants={"focusedGene": "G1"}))
+        parts = page.evaluate("() => [...document.querySelector('#open-link-card .change-card').children].map((e) => e.className.split(' ')[0])")
+        assert parts[:2] == ["change-card__title", "change-card__dataset"], parts
+        assert page.inner_text(f"{CARD} .change-card__dataset") == "Dataset: markup.zarr → other.zarr"
+        assert "Focused gene: none → G1" in page.inner_text(f"{CARD} .change-card__view")
+        assert page.locator(f"{CARD} li[data-status='new']").get_attribute("data-panel-id") == P2
+        closed = page.locator(f"{CARD} li[data-status='closed']")
+        assert closed.get_attribute("data-panel-id") == P1 and "Closed by this" in closed.inner_text()
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_the_same_view_says_nothing_on_screen_changes(server, browser):
+    same = {P1: plot(P1)}
+    page, seen = open_page(browser, link(server, DATA["store"], same))
+    try:
+        paste(page, link(server, DATA["store"], same))
+        assert "Nothing on screen changes." in page.inner_text(f"{CARD} .change-card")
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_a_links_description_is_text_on_the_card_and_in_the_notice(server, browser):
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}))
+    try:
+        paste(page, link(server, DATA["store"], {P1: plot(P1, pointSize=8, autoPointSize=False)}, description=HTML))
+        shown = page.locator(f"{CARD} .set-description")
+        assert shown.count() == 1 and shown.inner_text().replace("\r", "") == HTML, shown.inner_text()
+        assert page.locator(f"{CARD} img, {CARD} script").count() == 0, "markup in a description is characters, not elements"
+        page.click("#open-link-open")
+        said = toast(page, "Link opened")
+        assert "About it: " in said and '<img src=x onerror="window.__pwned=1">' in said, said
+        assert page.locator(".notification img, .notification script").count() == 0
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+# --- Load ----------------------------------------------------------------------------------------
+
+def _set(name, panels, **extra):
+    doc = {"name": name, "dataset": DATA["store"], "datasetName": "markup.zarr", "view": view_of(panels),
+           "panelConfigs": {i: {"id": i, "type": i.rsplit("-", 1)[0], "title": i, "config": c} for i, c in panels.items()}, **extra}
+    return doc
+
+
+def test_a_pasted_sets_load_card_has_the_words_and_what_will_change(server, browser):
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}))
+    try:
+        document = _set("pasted", {P1: plot(P1, pointSize=8, autoPointSize=False), P2: plot(P2)}, description=HTML)
+        page.click("#btn-open-link")
+        page.wait_for_selector("#open-link-field", state="visible", timeout=10000)
+        page.fill("#open-link-field", json.dumps(document))
+        page.wait_for_function("() => !document.getElementById('open-link-open').disabled", timeout=60000)
+        page.click("#open-link-open")
+        page.wait_for_selector("#upload-card .session-load", state="visible", timeout=30000)
+        page.wait_for_selector("#upload-card .change-card", timeout=30000)
+        shown = page.locator("#upload-card .set-description")
+        assert shown.count() == 1 and shown.inner_text().replace("\r", "") == HTML
+        assert page.locator("#upload-card img, #upload-card script").count() == 0
+        assert page.locator("#upload-card li[data-status='changed']").get_attribute("data-panel-id") == P1
+        assert page.locator("#upload-card li[data-status='new']").get_attribute("data-panel-id") == P2
+        page.click("#upload-card .session-load")
+        said = toast(page, "About this panel set")
+        assert 'Second line: **not bold**' in said and '<img src=x onerror="window.__pwned=1">' in said, said
+        assert page.locator(".notification img, .notification script").count() == 0
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
+def test_a_saved_sets_panel_list_has_the_words_and_what_will_change(server, browser):
+    DATA["sets"].mkdir(exist_ok=True)
+    (DATA["sets"] / "story.json").write_text(json.dumps(_set("story", {P1: plot(P1, pointSize=8, autoPointSize=False)}, description=HTML)))
+    (DATA["sets"] / "plain.json").write_text(json.dumps(_set("plain", {P1: plot(P1, pointSize=8, autoPointSize=False)})))
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}))
+    try:
+        for name, words in (("story", True), ("plain", False)):
+            strip = SETS_STRIP.format(name=name)
+            page.wait_for_selector(strip, timeout=30000)
+            page.click(f"{strip} > i[data-panel-index='0']")
+            page.wait_for_selector(POP)
+            assert page.locator(f"{POP} .change-card li[data-status='changed']").count() == 1, name
+            shown = page.locator(f"{POP} .set-description")
+            if words:
+                assert shown.count() == 1 and shown.inner_text().replace("\r", "") == HTML
+            else:
+                assert shown.count() == 0
+            assert page.locator(f"{POP} img, {POP} script").count() == 0
+            page.keyboard.press("Escape")
+            page.wait_for_selector(POP, state="detached", timeout=10000)
+        nothing_ran(page, seen)
+    finally:
+        page.close()

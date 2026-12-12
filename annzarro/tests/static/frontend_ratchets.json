@@ -184,7 +184,7 @@
  ],
  "file_lines": {
   "data-manager.js": 2746,
-  "main.js": 5097,
+  "main.js": 5095,
   "panel-manager.js": 1659,
   "panels/cell-count.js": 1335,
   "panels/cell-count/controls-model.js": 779,
@@ -226,7 +226,7 @@
   "utils/dataset-browser-model.js": 706,
   "utils/dataset-browser.js": 1816,
   "utils/dataset-info.js": 626,
-  "utils/deeplink.js": 635,
+  "utils/deeplink.js": 633,
   "utils/derived-store.js": 651,
   "utils/group-sources.js": 704,
   "utils/group-stat-source.js": 936,

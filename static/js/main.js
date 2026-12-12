@@ -109,6 +109,7 @@ import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset
 import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
+import { changesFor, descriptionBlock, noticeText } from './ui/change-card.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
 import {
@@ -746,11 +747,15 @@ const App = (function() {
         PanelManager.ensureWelcomeFallback();
         const where = hw.onHere;
         const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
-        const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
+        const extra = (tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '') + (noticeText(view && view.description) ? ` About it: ${noticeText(view.description)}` : '');
         if (choice.notice) _showNotification(choice.notice.title, `${choice.notice.message}${extra}`, 'info');
         else _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
         _history.soon();
     }
+
+    /** "What will change" on a card: the view on screen against what would open (nothing when no dataset is open). @private */
+    const _changesFor = (datasetPath, view, panels) => changesFor(DataManager.getCurrentDataset() ? { dataset: DataManager.getCurrentDataset(), view: SessionManager.captureView() } : null,
+        { dataset: datasetPath, view, panels: view && view.layout ? undefined : panels });
 
     /**
      * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
@@ -804,6 +809,7 @@ const App = (function() {
         size.className = 'open-link-size small';
         size.textContent = sizeText(assessed.size);
         host.appendChild(size);
+        host.append(descriptionBlock(view && view.description), _changesFor(datasetPath, view));
         if (assessed.heavy) {
             const why = document.createElement('div');
             why.className = 'open-link-heavy small text-warning-emphasis mt-1';
@@ -3948,7 +3954,7 @@ const App = (function() {
             onLoad: async (mode) => {
                 actions.setBusy(true);
                 try {
-                    await _runLoad(() => SessionManager.loadSession(name, { mode }), card, { close: mode !== 'add' });
+                    await _runLoad(() => SessionManager.loadSession(name, { mode }), card, { close: mode !== 'add', description: ((await SessionManager.fetchPanelSet(name)) || {}).description });
                 } finally {
                     actions.setBusy(false);
                 }
@@ -3979,7 +3985,7 @@ const App = (function() {
      * @param {HTMLElement} [host]
      * @private
      */
-    async function _runLoad(load, host = null, { close = false } = {}) {
+    async function _runLoad(load, host = null, { close = false, description = '' } = {}) {
         _dialogNote(host, '');
         // A load that opens panels leaves the dialog at once: the load shows in the page (the named tiles
         // and the line in the dataset bar), and nothing stays covered while it runs
@@ -3987,6 +3993,7 @@ const App = (function() {
         const result = await load();
         if (result.status === 'success' || result.status === 'no-data') {
             _hideSessionModal();
+            if (noticeText(description)) _showNotification('About this panel set', noticeText(description), 'info');
         } else if (result.status !== 'cancelled') {
             // (a cancelled load is the user closing the dataset picker: nothing to report)
             const said = failureLine(result, 'Loading this panel set');
@@ -4110,7 +4117,7 @@ const App = (function() {
                 _dialogNote(host, '');
                 try {
                     // the document is applied as it is: nothing is written to the server's store
-                    await _runLoad(() => SessionManager.loadSessionDocument(data, { mode, name: file.name }), host, { close: mode !== 'add' });
+                    await _runLoad(() => SessionManager.loadSessionDocument(data, { mode, name: file.name }), host, { close: mode !== 'add', description: data.description });
                 } catch (error) {
                     _dialogNote(host, `Loading this file failed: ${error.message}`);
                 } finally {
@@ -4123,6 +4130,7 @@ const App = (function() {
         stored.className = 'upload-card-note small text-muted mt-2';
         stored.textContent = currentCardTexts().notStored;      // Load opens it without storing; only Save keeps it
         host.appendChild(stored);
+        host.append(descriptionBlock(data.description), _changesFor(data.dataset, data.view, Object.values(data.panelConfigs || {})));
         actions.update(st);
         badge.update(st);
         styleBadge.update(st);
@@ -4141,11 +4149,9 @@ const App = (function() {
      * @private
      */
     async function _loadAllSessionPreviews(sessions) {
-        
         // Process sessions in batches to avoid overwhelming the server
         const BATCH_SIZE = 10;
         const sessionsCopy = [...sessions];
-        
         // Function to update preview for a single session
         async function updatePreview(session) {
             try {
@@ -4154,7 +4160,6 @@ const App = (function() {
                     _updatePanelPreview(session);
                     return;
                 }
-                
                 // For autosave, use loadFromLocalStorage
                 if (session.isAutosave) {
                     const autosaveData = SessionManager.loadFromLocalStorage();
@@ -4167,6 +4172,7 @@ const App = (function() {
                     const sessionData = await SessionManager.fetchPanelSet(session.name);
                     if (sessionData && sessionData.panelConfigs) {
                         session.panelConfigs = sessionData.panelConfigs;
+                        Object.assign(session, { view: sessionData.view, description: sessionData.description });
                         _updatePanelPreview(session);
                     }
                 }
@@ -4176,19 +4182,16 @@ const App = (function() {
                 _updateErrorPreview(session);
             }
         }
-        
         // Process sessions in batches
         while (sessionsCopy.length > 0) {
             const batch = sessionsCopy.splice(0, BATCH_SIZE);
             await Promise.all(batch.map(session => updatePreview(session)));
-            
             // Small delay between batches to avoid overloading
             if (sessionsCopy.length > 0) {
                 await new Promise(resolve => setTimeout(resolve, 100));
             }
         }
     }
-    
     /**
      * Update the panel preview UI based on session data
      * @param {Object} session - Session object with panelConfigs
@@ -4212,7 +4215,8 @@ const App = (function() {
                     if (container.tagName === 'BUTTON') {
                         const label = session.isAutosave ? 'the autosave'
                             : (container.dataset.setLabel || `"${session.name}"`);
-                        armSetPanels(container, { panels: panelConfigs, label, dataset: session.datasetName || session.dataset || '' });
+                        armSetPanels(container, { panels: panelConfigs, label, dataset: session.datasetName || session.dataset || '',
+                            extras: () => { const f = descriptionBlock(session.description); f.append(_changesFor(session.dataset, session.view, panelConfigs)); return f; } });
                     }
                 });
             } else {

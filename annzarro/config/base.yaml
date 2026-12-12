@@ -519,6 +519,11 @@ integrations:
     base_url: "https://version-12-5.string-db.org/api"
     version: "12.5"
 
+# Agent connections (docs/deployment/admin.md, "Agent connections"). Off, which is the default, the server has no agent
+# route, the page has no Agents button and nothing is stored for agents. Read at start: a change needs a restart.
+agent:
+  connections: false
+
 # Cost limits (docs/deployment/resource-limits.md, "Cost limits"). When a computation (a gene score, a grouping, a
 # Cell-Gene or Cell Count Plot) asks before it runs and when it is refused, by its estimated seconds; how large a
 # grouping, matrix or grid may get; and what the browser draws or exports at most. An admin can change each on the
