@@ -8,15 +8,19 @@ import { h, button } from './dom.js';
 import { holds, drawNow, onChange } from './draw-held.js';
 import { statusRows } from './draw-rows.js';
 
-/** @param {HTMLElement} mount @param {{renders: object[], api: {cancelRender: Function}}} env */
-export function fillDrawing(mount, { renders, api }) {
+/**
+ * @param {HTMLElement} mount
+ * @param {{renders: object[], api: {cancelRender: Function}, cancel?: Function}} env - `cancel` is the page's own (it posts, then reads the
+ *   state again, so the row goes at once); without it the request is cancelled through `api` and the row goes at the next answer
+ */
+export function fillDrawing(mount, { renders, api, cancel }) {
     const paint = () => {
         mount.textContent = '';
         for (const row of statusRows(renders, holds)) {
             const render = renders.find((r) => r.id === row.id);
             const actions = [];
             if (row.drawNow) actions.push(button('Draw now', (e) => { e.currentTarget.disabled = true; drawNow(row.id); }, { kind: 'primary', focusKey: `draw-now-${row.id}` }));
-            actions.push(button('Cancel', () => api.cancelRender(render), { focusKey: `cancel-${row.id}` }));
+            actions.push(button('Cancel', () => (cancel ? cancel(render) : api.cancelRender(render)), { focusKey: `cancel-${row.id}` }));
             mount.append(h('div', { class: 'd-flex align-items-center gap-2' }, h('span', { class: 'flex-grow-1 small', text: row.text }), ...actions));
         }
     };

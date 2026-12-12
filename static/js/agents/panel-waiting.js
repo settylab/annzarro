@@ -41,7 +41,7 @@ export function drawingSection(state, ctx) {
     if (!drawing.length) return [];
     const mount = h('div', { class: 'agents-drawing', attrs: { role: 'status' } });
     const hook = agentHook('drawing');
-    if (hook) { hook(mount, { renders: drawing, api: ctx.api }); return [mount]; }
+    if (hook) { hook(mount, { renders: drawing, api: ctx.api, cancel: ctx.cancel }); return [mount]; }
     for (const r of drawing) {
         const total = Math.max(1, Number(r.total) || 1);
         const where = r.current ? ` ${panelWords({ type: r.current.type || ((r.panels || []).find((x) => x.id === r.current.panel) || {}).type, title: r.current.title })} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
