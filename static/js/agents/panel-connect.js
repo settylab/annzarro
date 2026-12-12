@@ -69,18 +69,23 @@ export function createConnectSection(env) {
             if (!proxy.ok) msg.textContent = proxy.message;
         }
         const settled = isAnswered(facts, answers);
-        const needsCodeNow = settled && composePrompt({ facts, answers, dataset: env.dataset(), code: 'AAAA-AAAA', docsUrl: DOCS_URL }).needsCode;
         const make = h('button', { class: 'btn btn-sm btn-primary', text: 'Make a pairing code', attrs: { type: 'button', id: 'agents-make-code' }, data: { focusKey: 'make-code' }, on: { click: makeCode } });
         const syncMake = () => { make.disabled = !settled || !validateProxy(answers.proxy).ok; };
         syncMake();
-        if (settled && !needsCodeNow) {
-            const r = composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL });
-            parts.push(promptBlock(r.text, null));
-        } else if (pairing && settled && proxy.ok) {
-            const r = composePrompt({ facts, answers, dataset: env.dataset(), code: pairing.code, docsUrl: DOCS_URL });
-            parts.push(promptBlock(r.text, pairing));
-        } else {
-            parts.push(make);
+        try {
+            const needsCodeNow = settled && composePrompt({ facts, answers, dataset: env.dataset(), code: 'AAAA-AAAA', docsUrl: DOCS_URL }).needsCode;
+            if (settled && !needsCodeNow) {
+                const r = composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL });
+                parts.push(promptBlock(r.text, null));
+            } else if (pairing && settled && proxy.ok) {
+                const r = composePrompt({ facts, answers, dataset: env.dataset(), code: pairing.code, docsUrl: DOCS_URL });
+                parts.push(promptBlock(r.text, pairing));
+            } else {
+                parts.push(make);
+            }
+        } catch {
+            // a value from the server has an unexpected form: no text is better than a wrong one (it is placed in commands)
+            parts.push(h('div', { class: 'small text-danger', attrs: { role: 'alert' }, text: 'This AnnZarro sent a value the Connect text cannot use safely, so no text is shown. Reload the page; if it stays, tell the administrator.' }));
         }
         if (message) parts.push(h('div', { class: 'small text-danger mt-1', attrs: { role: 'alert' }, text: message }));
         clear(el); el.append(...parts);

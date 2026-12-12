@@ -806,3 +806,17 @@ def test_the_button_does_not_push_the_header_past_the_window(on_server, browser)
         page.wait_for_function("(w) => document.documentElement.scrollWidth <= w", arg=width, timeout=10000)
         assert page.eval_on_selector("#btn-agents", "(e, w) => e.getBoundingClientRect().right <= w", width), width
     ctx.close()
+
+
+def test_a_server_value_of_the_wrong_form_gives_no_connect_text_and_does_not_break_the_panel(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(reach={"prefix": "/a b;rm -rf ~"})
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.check("input[name=agents-q-where][value=server_other_user]")
+    page.wait_for_selector(".agents-connect [role=alert]")
+    assert "cannot use safely" in page.inner_text(".agents-connect")
+    assert page.query_selector(".agents-prompt") is None
+    assert page.query_selector(".agents-row[data-grant=g1]") is not None, "the rest of the panel still works"
+    ctx.close()
