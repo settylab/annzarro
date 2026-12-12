@@ -95,10 +95,10 @@ export function withSubsetSize(view, n, seed = 0) {
 const DECLINED_KEY = 'annzarro.declinedLinks';
 const DECLINED_KEEP = 8;
 
-/** A short fingerprint of a link's fragment (the view payload): enough to know it again, never the payload itself. */
-function fingerprint(fragment) {
+/** A short fingerprint of a link's view: enough to know it again, never the view itself. */
+function fingerprint(view) {
     let h = 0x811c9dc5;
-    const text = String(fragment || '');
+    const text = view ? JSON.stringify(view) : '';
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return `${text.length}:${h.toString(16)}`;
 }
@@ -107,13 +107,19 @@ function readDeclined(storage) {
     try { const list = JSON.parse(storage.getItem(DECLINED_KEY) || '[]'); return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []; } catch { return []; }
 }
 
-/** Remember in this tab (`sessionStorage`) that the user cancelled the link with this fragment; it asks again on a reload or Back. */
-export function rememberDeclined(storage, fragment) {
+/** What the link's question was answered: the tick is kept (the reader's, in `localStorage`); a Cancel is remembered for this tab, an Open forgotten. */
+export function noteAnswer(win, answer, view) {
+    if (answer.tick) setLinkConfirm(win.localStorage, false);
+    if (answer.pick === 'cancel') rememberDeclined(win.sessionStorage, view); else forgetDeclined(win.sessionStorage, view);
+}
+
+/** Remember in this tab (`sessionStorage`) that the user cancelled this link (its view); it asks again on a reload or Back. */
+function rememberDeclined(storage, fragment) {
     try { storage.setItem(DECLINED_KEY, JSON.stringify([...readDeclined(storage).filter((x) => x !== fingerprint(fragment)), fingerprint(fragment)].slice(-DECLINED_KEEP))); } catch { /* blocked: the link then follows the old rule */ }
 }
 
 /** Forget it (the user opened the link after all). */
-export function forgetDeclined(storage, fragment) {
+function forgetDeclined(storage, fragment) {
     try { storage.setItem(DECLINED_KEY, JSON.stringify(readDeclined(storage).filter((x) => x !== fingerprint(fragment)))); } catch { /* nothing to forget */ }
 }
 

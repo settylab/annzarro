@@ -13,7 +13,7 @@ const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../sta
 
 const { heavyLink, ASK_ABOVE_CELLS } = await load("utils/growth-guard.js");
 const {
-  LINK_CONFIRM_KEY, linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, rememberDeclined, forgetDeclined, wasDeclined, linkSize, sizeText, withSubsetSize
+  LINK_CONFIRM_KEY, linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, noteAnswer, wasDeclined, linkSize, sizeText, withSubsetSize
 } = await load("utils/link-confirm.js");
 const { parseDeepLinkLocation } = await load("utils/deeplink.js");
 
@@ -107,18 +107,21 @@ test("a link the user cancelled asks again on a reload or Back, whatever else is
   assert.equal(shouldConfirmLink({ ...base, hasView: false, declined: true }), false, "a link with no view is nothing to decline");
 });
 
-test("a cancelled link is remembered by a fingerprint of its fragment, never the fragment, and forgotten when opened", () => {
+test("a cancelled link is remembered by a fingerprint of its view, never the view, and forgotten when opened (F1)", () => {
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  const fragment = "#view=z1." + "A".repeat(500);
-  assert.equal(wasDeclined(storage, fragment), false);
-  rememberDeclined(storage, fragment);
-  assert.equal(wasDeclined(storage, fragment), true);
-  assert.equal(wasDeclined(storage, fragment + "B"), false, "another link is not it");
-  assert.ok(![...mem.values()].some((v) => v.includes("AAAA")), "the payload is not stored");
-  forgetDeclined(storage, fragment);
-  assert.equal(wasDeclined(storage, fragment), false);
-  for (let i = 0; i < 20; i++) rememberDeclined(storage, `#view=${i}`);
+  const win = { localStorage: storage, sessionStorage: storage };
+  const view = { v: 1, description: "A".repeat(500) };
+  assert.equal(wasDeclined(storage, view), false);
+  noteAnswer(win, { pick: "cancel", tick: false }, view);
+  assert.equal(wasDeclined(storage, view), true);
+  assert.equal(wasDeclined(storage, { ...view, v: 2 }), false, "another link is not it");
+  assert.ok(![...mem.values()].some((v) => v.includes("AAAA")), "the view is not stored");
+  noteAnswer(win, { pick: "open", tick: false }, view);
+  assert.equal(wasDeclined(storage, view), false, "opened after all");
+  for (let i = 0; i < 20; i++) noteAnswer(win, { pick: "cancel" }, { v: 1, n: i });
   assert.ok(JSON.parse(mem.get("annzarro.declinedLinks")).length <= 8, "kept short");
-  assert.equal(wasDeclined({ getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } }, fragment), false);
+  const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+  assert.equal(wasDeclined(blocked, view), false);
+  noteAnswer({ localStorage: blocked, sessionStorage: blocked }, { pick: "cancel", tick: true }, view);
 });

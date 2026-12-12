@@ -667,7 +667,7 @@ def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_makes_no_code_
     assert page.is_disabled("#agents-make-code"), "no code before the question is answered"
     assert mock.count("POST", "pairing") == []
     for where, sentence in (("server_other_user", "An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS."),
-                            ("here", "An agent on this computer cannot use the tunnel yet. Run the agent on the machine where AnnZarro runs (`annzarro agent connect --local`), or reach AnnZarro over HTTPS."),
+                            ("here", "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>"),     # no tunnel between: the browser's computer is AnnZarro's (F4)
                             ("elsewhere", "An agent on another computer cannot connect over this address yet")):
         page.check(f"input[name=agents-q-where][value={where}]")
         text = _prompt(page)
