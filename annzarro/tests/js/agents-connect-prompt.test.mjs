@@ -36,7 +36,7 @@ test("loopback, agent on this computer: the browser's address, plain sentence", 
     assert.match(r.text, /^Address: http:\/\/localhost:8765$/m);
     assert.match(r.text, /This address is local to my computer, where you run too\./);
     assert.doesNotMatch(r.text, /SSH tunnel that I keep open/);
-    assert.match(r.text, /annzarro agent connect http:\/\/localhost:8765 --instance 3f9c21ab --code K7QF-2MXD$/m);
+    assert.match(r.text, /annzarro agent connect http:\/\/localhost:8765 --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code K7QF-2MXD$/m);
 });
 
 test("loopback, agent on this computer, ports differ: the tunnel hint", () => {
@@ -211,4 +211,12 @@ test("host classes: loopback, and the hosts that count as a private network", ()
     const privateNote = (host) => /private network/.test(make({ ...base, browserHostname: host, browserAddress: `https://${host}/annzarro` }, { reach: "yes" }).text);
     for (const h of ["10.1.2.3", "172.16.0.1", "172.31.9.9", "192.168.1.1", "169.254.1.1", "labbox", "x.local", "x.internal", "fd00::1"]) assert.ok(privateNote(h), h);
     for (const h of ["lab.example.org", "172.32.0.1", "8.8.8.8"]) assert.ok(!privateNote(h), h);
+});
+
+test("the whole instance id is in every place the text names it (D4): no 8-character prefix can pass for it", () => {
+    const r = make(local, { where: "server_other_user" });
+    const places = r.text.split("\n").filter((l) => l.includes(INSTANCE));
+    assert.ok(places.length >= 4, "Instance line, connect, check, and the hello sentence");
+    assert.ok(!/(^|[^0-9a-f])3f9c21ab([^0-9a-f]|$)/.test(r.text), "the 8-character prefix stands nowhere on its own");
+    assert.match(r.text, /"instance" is exactly 3f9c21ab6d0e4c57a1b2c3d4e5f60718\./);
 });

@@ -550,7 +550,7 @@ def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_writes_the_rou
     page.check("input[name=agents-q-where][value=server_other_user]")
     page.click("#agents-make-code")
     text = _prompt(page)
-    assert f"Address: http://127.0.0.1:{port}" in text and "Instance: 3f9c21ab" in text and "K7QF-2MXD" in text
+    assert f"Address: http://127.0.0.1:{port}" in text and "Instance: 3f9c21ab6d0e4c57a1b2c3d4e5f60718" in text and "K7QF-2MXD" in text
     assert "under another account" in text
     assert "This code is not a password. It works once, and you still have to allow the agent here." in page.inner_text(".agents-connect")
     # the answer is kept in this browser for the next time

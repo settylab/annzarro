@@ -156,7 +156,6 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
 
     const codeText = checked(code, CODE_SHAPE, 'the pairing code');
     const instance = checked(facts.instance, INSTANCE_SHAPE, 'the instance id');
-    const short = instance.slice(0, 8);
     const prefix = checked(facts.prefix || '', PREFIX_SHAPE, 'the path prefix');
     const pin = facts.certSha256 ? checked(facts.certSha256, PIN_SHAPE, 'the certificate fingerprint') : null;
     const certFlag = pin ? ` --cert-sha256 ${pin}` : '';
@@ -217,15 +216,15 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
     const lines = [
         intro, '',
         `Address: ${url}`,
-        `Instance: ${short}`,
+        `Instance: ${instance}`,
         `One-time pairing code: ${codeText} (valid 10 minutes, works once)`,
         ...(pin ? [`Certificate SHA-256: ${pin}`] : []),
         ...(paragraph ? ['', paragraph] : []),
         '',
-        `To connect:  annzarro agent connect ${url} --instance ${short} --code ${codeText}${proxyFlag}${certFlag}`,
-        `Check first, if in doubt:  annzarro agent check ${url} --instance ${short}${proxyFlag}${certFlag}`,
+        `To connect:  annzarro agent connect ${url} --instance ${instance} --code ${codeText}${proxyFlag}${certFlag}`,
+        `Check first, if in doubt:  annzarro agent check ${url} --instance ${instance}${proxyFlag}${certFlag}`,
         `Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code;`,
-        `first open ${url}/api/v1/agent/hello and make sure "instance" starts with ${short}.`,
+        `first open ${url}/api/v1/agent/hello and make sure "instance" is exactly ${instance}.`,
         ...tail,
     ];
     if (which === 'network_unsure') {
