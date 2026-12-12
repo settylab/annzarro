@@ -761,21 +761,13 @@ export class Ledger {
     /**
      * The total held, excluding `exclude` (ids whose cost the caller
      * accounts for itself). A drawing panel counts at its peak, plus what it
-     * held before (the old plot stays until the new one replaces it). Contexts are the
-     * exception: a redraw releases the old plot's WebGL context before it makes the
-     * new one, so a panel both committed and drawing counts max(resident, peak)
-     * contexts, not the sum (a dataset switch redraws every panel at once).
+     * held before (the old plot stays until the new one replaces it); contexts count max(old, peak), a redraw frees the old first.
      */
     totals({ exclude = [] } = {}) {
-        const skip = new Set(exclude);
+        const skip = new Set(exclude), old = id => (this.entries.has(id) ? this.entries.get(id).resident.contexts : 0);
         let t = { heap: this.model.app.heap, off: this.model.app.off + this.cacheBytes + this.heldBytes(), gpu: 0, contexts: 0 };
         for (const [id, e] of this.entries) if (!skip.has(id)) t = addCost(t, e.resident);
-        for (const [id, e] of this.pending) {
-            if (skip.has(id)) continue;
-            const old = this.entries.get(id);
-            t = addCost(t, e.peak);
-            if (old) t.contexts -= Math.min(old.resident.contexts, e.peak.contexts);
-        }
+        for (const [id, e] of this.pending) if (!skip.has(id)) t = addCost(t, { ...e.peak, contexts: Math.max(0, e.peak.contexts - old(id)) });
         return t;
     }
 
