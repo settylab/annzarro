@@ -492,8 +492,8 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
     cleaned = {
         "ok": ok, "state": label(body.get("state") or "", 40), "message": label(body.get("message") or "", 300),
         "reason": label(body.get("reason") or "", 300), "seconds": _num(body.get("seconds")),
-        "coverage": _small(body.get("coverage")), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn")),
-        "subset": _small(body.get("subset")), "why": label(body.get("why") or "", 200), "browser": label(body.get("browser") or "", 80),
+        "coverage": _small(body.get("coverage"), "coverage"), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn"), "drawn"),
+        "subset": _small(body.get("subset"), "subset"), "why": label(body.get("why") or "", 200), "browser": label(body.get("browser") or "", 80),
         "annzarro": label(body.get("annzarro") or "", 40)}
 
     def run(data):
@@ -531,12 +531,44 @@ def _num(value):
     return round(float(value), 2) if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 1e6 else 0
 
 
-def _small(value, depth=0):
-    """A fact the page reports (coverage, notices): JSON no deeper than 4, strings cut, never more than 4 KB. Shown as data."""
-    text = json.dumps(value, default=str)
-    if len(text) > 4096 or value is None:
+#: the keys each fact the page reports may carry (app/headless-inspect.js, utils/subset-record.js); anything else is dropped
+FACT_KEYS = {
+    "coverage": {"shown", "total", "unit", "role", "complete", "headline", "lines", "gaps"},
+    "drawn": {"points", "traces", "mode", "legend_entries", "x_range", "y_range", "color_range"},
+    "subset": {"requested", "applied", "n", "n_total"},
+}
+FACT_TEXT, FACT_LIST, FACT_KEYS_MAX, FACT_DEPTH, FACT_BYTES = 100, 50, 40, 5, 8192
+
+
+def _walk(value, depth):
+    """JSON no deeper than ``FACT_DEPTH``: every string cleaned and cut at 100 characters (names and labels come from a dataset), lists and objects
+    capped, anything else (a number that is not finite, an object of another kind) dropped."""
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value if value == value and value not in (float("inf"), float("-inf")) else None
+    if isinstance(value, str):
+        return label(value, FACT_TEXT)
+    if depth >= FACT_DEPTH:
         return None
-    return json.loads(text)
+    if isinstance(value, list):
+        return [_walk(v, depth + 1) for v in value[:FACT_LIST]]
+    if isinstance(value, dict):
+        return {label(k, 40): _walk(v, depth + 1) for k, v in list(value.items())[:FACT_KEYS_MAX]}
+    return None
+
+
+def _small(value, kind=None):
+    """A fact the page reports (coverage, notices, drawn, subset): only the keys of its kind, every string cleaned and cut, depth and size limited
+    (8 KB, or the fact is dropped). It reaches an agent, so none of it is trusted (design invariant 5)."""
+    if value is None:
+        return None
+    if kind in FACT_KEYS:
+        if not isinstance(value, dict):
+            return None
+        value = {k: v for k, v in value.items() if k in FACT_KEYS[kind]}
+    cleaned = _walk(value, 0)
+    return cleaned if len(json.dumps(cleaned)) <= FACT_BYTES else None
 
 
 _B64 = re.compile(r"^data:[a-z/+.-]+;base64,", re.I)
