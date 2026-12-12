@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **Changing a filter on a dataset that lacks some of its values no longer drops them.** They stay in the filter, shown greyed in the subset dialog under **Not in this dataset** (a condition on a column the dataset lacks is listed the same way), and apply again on a dataset that has them. Only **Forget** (the × beside a kept value) or **Show a subset of the cells** switched off, which means every cell, removes them.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added

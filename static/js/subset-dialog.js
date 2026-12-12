@@ -19,14 +19,18 @@ import {
     presetSizes, partsFor, initialSize, largestRegularSize, DEFAULT_LARGE_PLOT_POINTS, BROWSER_POINT_CEILING, shortCount, estimateLoad, formatSeconds, recordServer, serverSeconds, loadSamples
 } from './utils/subset-presets.js';
 import { escapeHtml } from './utils/session-permissions.js';
-import { MAX_BALANCE_GROUPS, VALUE_LIST_MAX } from './utils/categories.js';
+import { MAX_BALANCE_GROUPS } from './utils/categories.js';
 import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
+import { placeDormant, standingDormant, valuesBlock, wholeBlock, DORMANT_CLEARED_NOTE } from './ui/subset-dormant.js';
+import { findDormant, fillCategories } from './subset-levels.js';
+import { makeDom } from './panels/gene-set-utilities/dom.js';
 import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords } from './utils/growth-guard.js';
 
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
 const CHIP_BINDING = { heap: 'JS memory', total: 'memory', buffers: 'buffers' };
 
+const D = makeDom(document);
 const fmt = (n) => Number(n).toLocaleString('en-US');
 /** document event that opens the dialog; detail is open()'s options, e.g. { preset: 'largest-regular' } */
 const OPEN_EVENT = 'annzarro:open-subset';
@@ -43,7 +47,9 @@ const SubsetControl = (function() {
     let _modal = null;
     let _el = null;            // modal root
     let _columns = [];         // [{name, type}] obs columns of the open dataset
-    let _conditions = [];      // editor rows: {col, op, values|value}
+    let _conditions = [];      // editor rows: {col, op, values|value, dormant?}
+    let _whole = [];           // the kept conditions on a column this dataset lacks (ui/subset-dormant.js)
+    let _dormantBefore = [];   // the dormant parts the dialog opened with
     let _previewSeq = 0;
     let _previewTimer = null;
     let _nTotal = 0;           // cells in the dataset
@@ -207,6 +213,7 @@ const SubsetControl = (function() {
                   </div>
                   <span class="subset-total" id="subset-total"></span>
                 </div>
+                <div class="small text-muted" id="subset-dormant-note" hidden></div>
                 <div id="subset-fields">
                   <div class="subset-section-label" id="subset-presets-label">Cells to show
                     <span class="subset-hint">fast → complete</span></div>
@@ -301,6 +308,7 @@ const SubsetControl = (function() {
         q('subset-memory-reset').addEventListener('click', () => resetLearned());
         // a panel closed or drawn while the dialog is open changes what fits
         document.addEventListener(MEMORY_EVENT, () => { if (el.classList.contains('show')) _renderPresets(); });
+        el.querySelector('#subset-dormant-note').textContent = DORMANT_CLEARED_NOTE;
         return el;
     }
 
@@ -358,6 +366,8 @@ const SubsetControl = (function() {
         balance.value = spec && spec.balance ? spec.balance : '';
 
         _conditions = spec && spec.where ? spec.where.map(c => ({ ...c })) : [];
+        _whole = placeDormant(_conditions, await findDormant((_keptIntent() || {}).where, _columns));
+        _dormantBefore = standingDormant(_conditions, _whole);
         _renderConditions();
         _renderTables();
         _syncEnabled();
@@ -369,6 +379,8 @@ const SubsetControl = (function() {
 
     function _syncEnabled() {
         const on = _el.querySelector('#subset-enabled').checked;
+        const note = _el.querySelector('#subset-dormant-note');
+        note.hidden = on || !standingDormant(_conditions, _whole).length;
         _el.querySelector('#subset-fields').classList.toggle('subset-disabled', !on);
         // the size presets stay live: choosing one turns the subset on
         _el.querySelectorAll('#subset-fields .subset-grid input, #subset-fields .subset-grid select, #subset-fields .subset-grid button')
@@ -620,6 +632,7 @@ const SubsetControl = (function() {
     function _renderConditions() {
         const box = _el.querySelector('#subset-conditions');
         box.innerHTML = '';
+        const forgot = () => { _renderConditions(); _syncEnabled(); _syncApply(); };
         _conditions.forEach((cond, i) => {
             const row = document.createElement('div');
             row.className = 'subset-condition';
@@ -655,10 +668,10 @@ const SubsetControl = (function() {
                 <span class="subset-value-wrap d-flex gap-1 flex-grow-1">${value}</span>
                 <button type="button" class="btn btn-sm btn-outline-danger subset-remove" title="Remove condition">&times;</button>`;
             row.querySelector('.subset-col').addEventListener('change', (e) => {
-                cond.col = e.target.value; _renderConditions(); _schedulePreview();
+                cond.col = e.target.value; delete cond.dormant; _renderConditions(); _schedulePreview();
             });
             row.querySelector('.subset-op').addEventListener('change', (e) => {
-                cond.op = e.target.value;
+                cond.op = e.target.value; delete cond.dormant;
                 const kind = (SUBSET_OPS.find(o => o.op === cond.op) || {}).kind;
                 if (kind === 'text') { cond.values = cond.values || []; delete cond.value; }
                 else if (kind === 'string') { delete cond.values; cond.value = typeof cond.value === 'string' ? cond.value : ''; }
@@ -677,7 +690,7 @@ const SubsetControl = (function() {
                     cond.values = text.value.split(',').map(v => v.trim()).filter(Boolean);
                     _schedulePreview();
                 });
-                _fillCategories(cond.col, row.querySelector('datalist'));
+                fillCategories(_columns, cond.col, row.querySelector('datalist'));
             }
             const num = row.querySelector('.subset-num');
             if (num) num.addEventListener('input', () => { cond.value = num.value; _schedulePreview(); });
@@ -688,29 +701,12 @@ const SubsetControl = (function() {
                 hi.addEventListener('input', both);
             }
             box.appendChild(row);
+            const kept = valuesBlock(D.el, cond, forgot);
+            if (kept) box.appendChild(kept);
         });
+        const whole = wholeBlock(D.el, _whole, forgot);
+        if (whole) box.appendChild(whole);
         if (_el.querySelector('#subset-enabled').checked === false) _syncEnabled();
-    }
-
-    /** Offer a categorical column's categories as suggestions. */
-    async function _fillCategories(col, datalist) {
-        if (!datalist || !col) return;
-        // The suggestions are the column's whole category list: not for a
-        // column with more than VALUE_LIST_MAX (a barcode column), where that
-        // list is the size of the dataset.
-        const column = _columns.find(c => c.name === col);
-        if (column && column.nCategories !== null && column.nCategories > VALUE_LIST_MAX) {
-            datalist.innerHTML = '';
-            return;
-        }
-        try {
-            const reply = await DataManager.loadObs({ columns: [col], rows: [0], categories: 'all' });
-            const categories = (reply && reply.categories && reply.categories[col]) || [];
-            datalist.innerHTML = categories.slice(0, 500)
-                .map(c => `<option value="${escapeHtml(String(c))}"></option>`).join('');
-        } catch {
-            // suggestions only; typing values still works
-        }
     }
 
     /** The spec the dialog describes, or null for every cell. Throws if malformed. */
@@ -826,7 +822,9 @@ const SubsetControl = (function() {
             box.textContent = 'That table has no filter.';
             return;
         }
+        const standing = standingDormant(_conditions, _whole);
         _conditions = where.map(c => ({ ...c }));
+        _whole = placeDormant(_conditions, standing);
         _renderConditions();
         if (unsupported.length) {
             box.className = 'subset-preview small text-warning-emphasis';
@@ -879,11 +877,11 @@ const SubsetControl = (function() {
         if (!probed.ok) grantLoad(cells);
         _probeTried = 0;
         _modal.hide();
-        await _request(spec, cells);
+        await _request(spec, cells, { dormant: standingDormant(_conditions, _whole), before: _dormantBefore });
     }
 
     /** Apply `spec` (its `cells` cells), the header following it from now until the cells are shown. */
-    async function _request(spec, cells) {
+    async function _request(spec, cells, carry = null) {
         if (!_onApply) return;
         const reply = DataManager.getSubsetReply();
         const nTotal = reply ? reply.n_total : _nTotal;
@@ -893,7 +891,7 @@ const SubsetControl = (function() {
         };
         update();
         try {
-            await _onApply(spec);
+            await _onApply(spec, { carry });
         } finally {
             // a later request leaves the header to itself; this one's end (shown, cancelled or failed) shows the cells in effect
             if (_requested === mine) {
