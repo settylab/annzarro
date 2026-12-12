@@ -90,6 +90,12 @@ class Writer:
             return text
         if isinstance(node, nodes.image):
             return f"![{node.get('alt', '')}]({self._image(node['uri'])})"
+        if isinstance(node, addnodes.download_reference):
+            target = self.builder.dlfiles.get(node.get("reftarget", ""))
+            if target:
+                here = posixpath.dirname(self.docname)
+                return f"[{self.inline(node)}]({posixpath.relpath(posixpath.join('_downloads', target[1]), here or '.')})"
+            return self.inline(node)
         if isinstance(node, nodes.math):
             return f"${node.astext()}$"
         if isinstance(node, nodes.raw):

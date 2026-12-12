@@ -29,6 +29,7 @@ _sys.path.insert(0, str(_Path(__file__).resolve().parent / "_tools"))
 
 extensions = [
     "md_build",
+    "agent_outputs",
     "myst_parser",
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",

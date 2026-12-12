@@ -1,0 +1,130 @@
+{
+  "name": "Two by two",
+  "description": "Two UMAPs on top, coloured by cell type and by cluster; below them the cells per type and per cluster.",
+  "view": {
+    "v": 1,
+    "constants": {},
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "vertical",
+          "children": [
+            {
+              "type": "split",
+              "direction": "horizontal",
+              "children": [
+                {
+                  "type": "tile",
+                  "id": "cell-plot-a"
+                },
+                {
+                  "type": "tile",
+                  "id": "cell-plot-b"
+                }
+              ],
+              "panes": [
+                {
+                  "percentage": 50
+                },
+                {
+                  "percentage": 50
+                }
+              ]
+            },
+            {
+              "type": "split",
+              "direction": "horizontal",
+              "children": [
+                {
+                  "type": "tile",
+                  "id": "cell-count-c"
+                },
+                {
+                  "type": "tile",
+                  "id": "cell-count-d"
+                }
+              ],
+              "panes": [
+                {
+                  "percentage": 50
+                },
+                {
+                  "percentage": 50
+                }
+              ]
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 50
+            },
+            {
+              "percentage": 50
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "cell-plot-a": {
+          "title": "UMAP by cell type",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "obs",
+            "key": "cell_type",
+            "column": ""
+          }
+        },
+        "cell-plot-b": {
+          "title": "UMAP by cluster",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "obs",
+            "key": "leiden",
+            "column": ""
+          }
+        },
+        "cell-count-c": {
+          "title": "Cells per type",
+          "mode": "bar",
+          "x": {
+            "source": {
+              "type": "obs",
+              "key": "cell_type"
+            }
+          }
+        },
+        "cell-count-d": {
+          "title": "Cells per cluster",
+          "mode": "bar",
+          "x": {
+            "source": {
+              "type": "obs",
+              "key": "leiden"
+            }
+          }
+        }
+      }
+    }
+  }
+}

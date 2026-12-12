@@ -1,0 +1,94 @@
+{
+  "name": "Two rows",
+  "description": "The UMAP by cell type above, and below it two bar charts of the same cells.",
+  "view": {
+    "v": 1,
+    "constants": {},
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "vertical",
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-plot-a"
+            },
+            {
+              "type": "split",
+              "direction": "horizontal",
+              "children": [
+                {
+                  "type": "tile",
+                  "id": "cell-count-b"
+                },
+                {
+                  "type": "tile",
+                  "id": "cell-count-c"
+                }
+              ],
+              "panes": [
+                {
+                  "percentage": 50
+                },
+                {
+                  "percentage": 50
+                }
+              ]
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 60
+            },
+            {
+              "percentage": 40
+            }
+          ]
+        }
+      ],
+      "controlState": {},
+      "panelConfigs": {
+        "cell-plot-a": {
+          "title": "UMAP by cell type",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "color": {
+            "type": "obs",
+            "key": "cell_type",
+            "column": ""
+          }
+        },
+        "cell-count-b": {
+          "title": "Cells per type",
+          "mode": "bar",
+          "x": {
+            "source": {
+              "type": "obs",
+              "key": "cell_type"
+            }
+          }
+        },
+        "cell-count-c": {
+          "title": "Cells per cluster",
+          "mode": "bar",
+          "x": {
+            "source": {
+              "type": "obs",
+              "key": "leiden"
+            }
+          }
+        }
+      }
+    }
+  }
+}
