@@ -210,6 +210,8 @@ set once in the real app, in a headless browser (the Chrome, Chromium or Edge al
 answered for the user: a "Load all N cells?" question is reported as asked, unless you pass `--yes`, which is the user's
 to give ({ref}`rule 2 <agents-rules>`).
 
+The `render` tool of the connection draws the same check in the user's own browser, with a difference to know: **check images are drawn at each tile's share of a 1440 by 900 window; in the browser the plot is a little smaller** (the tile gives some of its share to the page's bars, the gutters and its own header). A set that has no layout the page can read is drawn at 720 by 450 for each plot, two to a row in `layout.png`, and the answer says so.
+
 The JSON is the same document as before, with `tiers` ending in `3`, a `render` object (`window`, `layout`, `browser`,
 `seconds`) and a `panels` list with one record per open tile:
 

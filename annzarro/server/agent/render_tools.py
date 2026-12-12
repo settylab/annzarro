@@ -97,6 +97,10 @@ NOT_APPLIED = {"level": "warning", "code": "subset_not_applied",
 
 
 NEXT_AFTER_RENDER = "Call wait_for_render or get_render with this id."
+#: one sentence for the description of ``render`` (M2-CONTRACT 3e item 5)
+CHECK_SIZE_NOTE = "Check images are drawn at each tile's share of a 1440 by 900 window; in the browser the plot is a little smaller."
+NEXT_NO_LAYOUT = ("This set has no layout the page could read, so each plot was drawn at 720 by 450 and layout.png sets them two to a row: "
+                  "these are not the sizes of the user's window.")
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_render in 10 seconds."
 
 
@@ -126,6 +130,8 @@ def get_render(config, user, grant, rid) -> dict:
         if inline and req["purpose"] == "check":
             out["_inline"] = inline
         layout = req["results"].get("layout")
+        if layout and layout.get("unplaced"):
+            out["next"] = NEXT_NO_LAYOUT
         if layout and layout.get("images"):
             out["layout"] = {"uri": f"{URI_PREFIX}{rid}/layout.png"}
             inline.append({"panel": "layout", "format": "png", "mime": "image/png", "uri": out["layout"]["uri"]})

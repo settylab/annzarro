@@ -15,7 +15,8 @@ export async function composeLayout(images, places, {
     makeCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }),
     loadImage = (src) => new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('picture')); img.src = src; }),
 } = {}) {
-    const [width, height] = CHECK_WINDOW;
+    const [width, base] = CHECK_WINDOW;
+    const height = Object.values(places).reduce((low, at) => Math.max(low, at.y + at.height), base);      // plots set two to a row may run below the window
     const canvas = makeCanvas(width, height);
     const context = canvas.getContext('2d');
     context.fillStyle = '#ffffff';

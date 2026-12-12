@@ -503,6 +503,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed, paus
         held[fmt] = data
     cleaned = {
         "subset_applied": _subset_applied(body.get("subset")),
+        "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
         "ok": ok, "state": label(body.get("state") or "", 40), "message": label(body.get("message") or "", 300),
         "reason": label(body.get("reason") or "", 300), "seconds": _num(body.get("seconds")),
         "coverage": _small(body.get("coverage"), "coverage"), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn"), "drawn"),

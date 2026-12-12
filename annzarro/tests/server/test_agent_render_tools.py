@@ -222,3 +222,19 @@ def test_a_filter_of_sixty_values_is_judged_on_the_whole_body_not_on_the_record_
     assert len(first["subset"]["requested"]["where"][0]["values"]) == 50, "the record the agent reads is still cut"
     assert "findings" not in first, "the same filter in another order: no warning"
     assert [f["code"] for f in second["findings"]] == ["subset_not_applied"], "values lost past the 50th are still told"
+
+
+def test_a_check_whose_set_had_no_layout_says_in_next_that_the_sizes_are_not_the_users(world):
+    """3e item 5: plots drawn at the fallback size are told so in `next`, in AnnZarro's own words."""
+    rid, token = claimed(world, purpose="check")
+    world.put(rid, token, "cell-plot-a", world.ok(png()))
+    world.put(rid, token, "cell-plot-b", world.ok(png()))
+    world.put(rid, token, "layout", world.ok(png(), unplaced=2))
+    world.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
+    gid = world.record(rid)["grant"]
+    out = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)
+    assert out["next"] == render_tools.NEXT_NO_LAYOUT and "720 by 450" in out["next"] and "not the sizes of the user's window" in out["next"]
+    rid2, token2 = claimed(world, purpose="check")
+    world.put(rid2, token2, "layout", world.ok(png(), unplaced="evil"))
+    world.page.post(f"renders/{rid2}/done", {}, headers={CLAIM: token2})
+    assert "next" not in render_tools.get_render(world.app.config, world.user, world.grant(world.record(rid2)["grant"]), rid2), "a tree was read: nothing to say; a non-number is none"

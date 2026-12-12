@@ -4,7 +4,7 @@ import { claimable, claimKind, closedEntry } from '../../../static/js/agents/dra
 import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { composeLayout, CHECK_WINDOW } from '../../../static/js/agents/check-layout.js';
-import { layoutRects } from '../../../static/js/agents/draw-plan.js';
+import { layoutRects, planCheck } from '../../../static/js/agents/draw-plan.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/draw-kinds.js';
@@ -227,4 +227,51 @@ test('a panel kind is read from its type label, never the raw id, and an unknown
     assert.equal(kindLabel('gene-set'), 'Gene Set Analysis');
     assert.equal(kindLabel('<img src=x>'), 'Panel');
     assert.equal(kindLabel(undefined), 'Panel');
+});
+
+const split = (direction, panes, children) => ({ type: 'split', direction, panes: panes.map((percentage) => ({ percentage })), children });
+const tile = (id) => ({ type: 'tile', id });
+const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('layoutRects: shares that do not sum to 100, a missing pane entry and nested splits still tile the window without overlap', () => {
+    const cases = [
+        [split('horizontal', [30, 30], [tile('a'), tile('b')])],                       // 60 in all: scaled to the window
+        [{ type: 'split', direction: 'vertical', panes: [{ percentage: 70 }], children: [tile('a'), tile('b')] }],      // no entry for b
+        [split('horizontal', [50, 50], [split('vertical', [25, 75], [tile('a'), tile('b')]), split('vertical', [50, 50], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])])],
+    ];
+    for (const hierarchy of cases) {
+        const rects = layoutRects(hierarchy, 1440, 900);
+        const list = Object.values(rects);
+        assert.ok(list.length >= 2);
+        for (const r of list) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 1441 && r.y + r.height <= 901, JSON.stringify(r));
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) assert.equal(overlap(list[i], list[j]), false, `${i} and ${j} overlap`);
+        const area = list.reduce((a, r) => a + r.width * r.height, 0);
+        assert.ok(Math.abs(area - 1440 * 900) < 1440 * 900 * 0.01, `the tiles cover the window (${area})`);
+    }
+    const missing = layoutRects(cases[1], 1440, 900);
+    assert.equal(missing.a.height + missing.b.height, 900, 'the tile without a pane entry takes what is left');
+});
+
+test('a set with no tree to read is drawn at 720 by 450 each, two to a row, and says so; a set with a tree is not', () => {
+    const none = planCheck(undefined, ['a', 'b', 'c'], CHECK_WINDOW);
+    assert.equal(none.fallback, true);
+    assert.deepEqual(none.places, { a: { x: 0, y: 0, width: 720, height: 450 }, b: { x: 720, y: 0, width: 720, height: 450 }, c: { x: 0, y: 450, width: 720, height: 450 } });
+    assert.equal(planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'c'], CHECK_WINDOW).fallback, true, 'a plot the tree does not hold: no arrangement is invented');
+    const read = planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'b'], CHECK_WINDOW);
+    assert.equal(read.fallback, false);
+    assert.equal(read.places.a.width, 720);
+});
+
+test('the lane draws each plot of a set with no layout at 720 by 450 and uploads how many stand in the fallback', async () => {
+    const events = [];
+    const claimed = { claim: 't', dataset: 'a.zarr', purpose: 'check', formats: ['png'], limits: { plot_s: 5 }, panels: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }], document: { view: {} } };
+    const api = { claim: async () => claimed, heartbeat: async () => ({ stop: false }), upload: async (id, c, panel, body) => events.push(['upload', panel, body.unplaced || 0]), done: async () => {} };
+    const frame = { headless: () => ({ open: async () => ({ status: 'success' }) }),
+        run: async (doc, opts, hooks) => { events.push(['run', opts.ids[0], opts.width, opts.height]); await hooks.progress({ panel: opts.ids[0], ok: true, images: { png: 'data:image/png;base64,QQ==' } }); return {}; } };
+    const draw = createDrawer({ api, host: { open: async () => frame, close() {} }, gate: { whenIdle: async () => true, release() {}, forget() {}, close() {} },
+        guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false,
+        isRefusal: () => false, compose: async (images, places) => { events.push(['compose', Object.keys(places).length]); return 'data:image/png;base64,TA=='; } });
+    await draw({ id: 'q', status: 'queued' });
+    assert.deepEqual(events.filter((e) => e[0] === 'run').map((e) => [e[2], e[3]]), [[720, 450], [720, 450], [720, 450]]);
+    assert.deepEqual(events.filter((e) => e[0] === 'upload' && e[1] === 'layout'), [['upload', 'layout', 3]]);
 });

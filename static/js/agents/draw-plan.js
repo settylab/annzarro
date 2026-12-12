@@ -34,3 +34,21 @@ export function layoutRects(hierarchy, width, height) {
     place(hierarchy, 0, 0, width, height);
     return Object.fromEntries(Object.entries(out).map(([id, r]) => [id, { ...r, x: Math.round(r.x), y: Math.round(r.y) }]));
 }
+
+/** Each plot of a set without a tree to read is drawn at this size (a quarter of the 1440 by 900 window: chosen). */
+export const FALLBACK_SIZE = [720, 450];
+
+/**
+ * The rectangle of every plot of a check request. When the layout tree holds a tile for each of them, the tree decides. Otherwise the lane does
+ * not invent an arrangement: every plot is drawn at FALLBACK_SIZE and they stand in reading order, two to a row, and `fallback` says so.
+ * @param {object[]|undefined} hierarchy
+ * @param {string[]} ids - the plots, in reading order
+ * @param {[number, number]} window
+ * @returns {{places: Object<string, {x: number, y: number, width: number, height: number}>, fallback: boolean}}
+ */
+export function planCheck(hierarchy, ids, [width, height]) {
+    const rects = layoutRects(hierarchy, width, height);
+    if (ids.length && ids.every((id) => rects[id])) return { places: Object.fromEntries(ids.map((id) => [id, rects[id]])), fallback: false };
+    const [w, h] = FALLBACK_SIZE;
+    return { places: Object.fromEntries(ids.map((id, i) => [id, { x: (i % 2) * w, y: Math.floor(i / 2) * h, width: w, height: h }])), fallback: true };
+}

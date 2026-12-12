@@ -6,7 +6,7 @@
 import { uploadBody, browserName } from './draw-record.js';
 import { claimKind } from './draw-pick.js';
 import { CHECK_WINDOW, composeLayout } from './check-layout.js';
-import { layoutRects } from './draw-plan.js';
+import { planCheck } from './draw-plan.js';
 import * as heldRequests from './draw-held.js';
 
 const HEARTBEAT_MS = 10000;
@@ -77,7 +77,8 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 if (!stop) await api.done(id, claim);
                 return;
             }
-            const places = check ? layoutRects(((claimed.document.view || {}).layout || {}).hierarchy, CHECK_WINDOW[0], CHECK_WINDOW[1]) : null;
+            const plan = check ? planCheck(((claimed.document.view || {}).layout || {}).hierarchy, ids, CHECK_WINDOW) : null;      // the tree, or 720 by 450 each
+            const places = plan && plan.places;
             const cells = (opened.subset && opened.subset.n) || openCells();
             const images = {};
             let n = 0;
@@ -85,7 +86,6 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 if (stop || isStopped()) break;
                 n += 1;
                 const at = places && places[panel];
-                if (check && !at) { await upload(panel, uploadBody({ panel, ok: false, reason: 'The plot has no tile in a 1440 by 900 window.' })); continue; }
                 phase = 'waiting_idle'; current = { panel, index: n };
                 if (!await gate.whenIdle(() => stop || isStopped(), id)) break;
                 const turn = await guard.admit(panel, cells);        // the visible page's memory guard, and a place in its queue of heavy draws
@@ -100,7 +100,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                         } });
                 } finally { turn.release(); }
             }
-            if (check && !stop && Object.keys(images).length) await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: await compose(images, places) } }));
+            if (check && !stop && Object.keys(images).length) await upload('layout', uploadBody({ ok: true, state: 'ready', images: { png: await compose(images, places) }, unplaced: plan.fallback ? ids.length : 0 }));
             if (!stop) await api.done(id, claim);
         } catch (error) {
             if (error && error.message !== 'stopped') console.warn('Drawing for an agent stopped:', error);
