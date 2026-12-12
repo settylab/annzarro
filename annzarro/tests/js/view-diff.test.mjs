@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffViews, changeText, STATUS_WORDS, OTHER_SETTINGS } from "../../../static/js/utils/view-diff.js";
+import { diffViews, changeText, STATUS_WORDS } from "../../../static/js/utils/view-diff.js";
 import "../../../static/js/panels/summaries/index.js";
 
 const umap = (c) => ({ type: "obsm", key: "X_umap", column: String(c) });
@@ -54,13 +54,12 @@ test("a changed input shows both values; a title change is a change", () => {
   assert.deepEqual(c.find(x => x.label === "Title"), { label: "Title", old: "A", new: "B" });
 });
 
-test("a difference no summary row shows is still a change, never Unchanged", () => {
-  const before = view({ open: { "cell-plot-1": plot({ secretNewField: 1 }) } });
-  const after = view({ open: { "cell-plot-1": plot({ secretNewField: 2 }) } });
+test("a difference no summary row shows is not claimed: a live panel carries state a saved one lacks", () => {
+  const before = view({ open: { "cell-plot-1": plot({ runtimeState: 1 }) } });
+  const after = view({ open: { "cell-plot-1": plot({ runtimeState: 2 }) } });
   const d = diffViews(side(before), side(after));
-  assert.equal(status(d, "cell-plot-1"), "changed");
-  assert.deepEqual(d.panels[0].changes, [{ label: OTHER_SETTINGS, old: null, new: null }]);
-  assert.equal(changeText(d.panels[0].changes[0]), OTHER_SETTINGS);
+  assert.equal(status(d, "cell-plot-1"), "unchanged");
+  assert.equal(d.same, true);
 });
 
 test("key order and the closed marker do not make a change", () => {
@@ -136,13 +135,6 @@ test("the module is pure: no DOM, no fetch, no data manager", () => {
 
 import { readFileSync } from "node:fs";
 function readSource() { return readFileSync(new URL("../../../static/js/utils/view-diff.js", import.meta.url), "utf8"); }
-
-test("a setting only the incoming panel holds, and no summary shows, is not claimed as a change; one both hold is", () => {
-  const live = view({ open: { "cell-plot-1": plot() } });
-  assert.equal(diffViews(side(live), side(view({ open: { "cell-plot-1": plot({ somethingNew: 1 }) } }))).same, true);
-  assert.equal(diffViews(side(view({ open: { "cell-plot-1": plot({ somethingNew: 1 }) } })), side(live)).same, true);
-  assert.equal(diffViews(side(view({ open: { "cell-plot-1": plot({ somethingNew: 1 }) } })), side(view({ open: { "cell-plot-1": plot({ somethingNew: 2 }) } }))).same, false);
-});
 
 test("a sparse incoming panel against a full live one: the summaries decide, so equal defaults are unchanged", () => {
   const live = view({ open: { "cell-plot-1": plot({ flipX: false, showGrid: true, equalAspect: true }) } });

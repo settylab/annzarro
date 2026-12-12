@@ -17,8 +17,8 @@
  * Status of a panel: New (not open now, open in the incoming view), Changed (open in both, its settings differ: each difference as
  * `{label, old, new}`, read through the panel summaries so the words are the ones the panel's own card uses), Unchanged, Closed by this (open
  * now and not open in the incoming view; it goes to the closed list, as Load does). A panel that arrives closed and is not open now changes
- * nothing on screen: it is counted in `arrivesClosed` and not listed. A difference in the settings that no summary row shows is still a
- * change: "Other settings", never a silent Unchanged.
+ * nothing on screen: it is counted in `arrivesClosed` and not listed. What a panel's summary does not show is not compared: a live panel
+ * carries runtime state that a saved one does not, and calling identical views Changed would teach people to ignore the card.
  */
 import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
@@ -26,10 +26,6 @@ import { sameDatasetPath } from './deeplink.js';
 
 /** The words a panel's status is shown with. */
 export const STATUS_WORDS = Object.freeze({ new: 'New', changed: 'Changed', unchanged: 'Unchanged', closed: 'Closed by this' });
-
-/** The label of a change that no summary row can name. */
-// export-unused-ok: the Node test holds the word
-export const OTHER_SETTINGS = 'Other settings';
 
 /** JSON with sorted keys, so two settings that mean the same compare equal whatever order they were written in. */
 function canon(value) {
@@ -121,10 +117,8 @@ function changed(was, will, titles) {
     const a = settingsOf(was.config), b = settingsOf(will.config);
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }));
     if (rows.length) return [...out, ...rows];
-    // no row names a difference: a setting both sides hold and the summaries do not show may still differ. A setting only one side holds is
-    // judged by the summaries alone (a default may stand behind it: a link that is silent about a setting does not claim to change it)
-    const both = Object.keys(b).filter(k => k in a);
-    if (!same(Object.fromEntries(both.map(k => [k, a[k]])), Object.fromEntries(both.map(k => [k, b[k]])))) out.push({ label: OTHER_SETTINGS, old: null, new: null });
+    // no row names a difference: the panel is Unchanged. A setting no summary shows is not claimed as a change: a live panel carries runtime
+    // state that a link or set does not, so comparing raw settings would call identical views Changed
     return out;
 }
 
@@ -164,7 +158,7 @@ export function diffViews(before, after) {
     return { dataset, view, panels, counts, same: !dataset && !view.length && !counts.new && !counts.changed && !counts.closed };
 }
 
-/** One change as a line: `Point size: 6 → 9`; a change no row names is just the label. */
+/** One change as a line: `Point size: 6 → 9`. */
 export function changeText(change) {
     return change.old === null && change.new === null ? change.label : `${change.label}: ${change.old} → ${change.new}`;
 }

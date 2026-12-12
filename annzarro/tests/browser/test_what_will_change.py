@@ -23,6 +23,7 @@ from annzarro.tests.browser.test_escape_titles import (  # noqa: F401  (fixture:
 
 DATA = {}
 HTML = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>\nSecond line: **not bold**'
+GENE = '"><svg onload=window.__pwned=1>'
 P1, P2, T1 = "cell-plot-P1", "cell-plot-P2", "cell-table-T1"
 UMAP = lambda c: {"type": "obsm", "key": "X_umap", "column": str(c)}   # noqa: E731
 CARD = "#open-link-card"
@@ -83,7 +84,8 @@ def open_page(browser, url, ready=f".tile[data-tile-id='{P1}']"):
     page.on("dialog", lambda d: (seen["dialogs"].append(d.message), d.dismiss()))
     page.goto(url)
     page.wait_for_selector(ready, timeout=60000)
-    page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
+    if ready.startswith(".tile"):
+        page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
     return page, seen
 
 
@@ -115,8 +117,7 @@ def test_the_link_card_says_what_changes_on_the_open_dataset(server, browser):
         paste(page, link(server, DATA["store"], {P1: plot(P1, pointSize=9, autoPointSize=False), T1: table(T1)}))
         block = page.locator(f"{CARD} .change-card")
         assert block.count() == 1
-        text = block.inner_text()
-        assert "What will change" in text
+        assert "What will change" in block.text_content(), "(the heading is drawn in capitals by the style sheet)"
         assert page.locator(f"{CARD} .change-card__dataset").count() == 0, "the dataset is the same one"
         changed = page.locator(f"{CARD} .change-card li[data-status='changed']")
         assert changed.count() == 1 and changed.get_attribute("data-panel-id") == P1
@@ -133,11 +134,13 @@ def test_the_link_card_says_what_changes_on_the_open_dataset(server, browser):
 def test_a_link_to_another_dataset_states_it_first_and_closes_what_is_open(server, browser):
     page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}))
     try:
-        paste(page, link(server, DATA["other"], {P2: plot(P2)}, constants={"focusedGene": "G1"}))
+        paste(page, link(server, DATA["other"], {P2: plot(P2)}, constants={"focusedGene": GENE}))
         parts = page.evaluate("() => [...document.querySelector('#open-link-card .change-card').children].map((e) => e.className.split(' ')[0])")
         assert parts[:2] == ["change-card__title", "change-card__dataset"], parts
         assert page.inner_text(f"{CARD} .change-card__dataset") == "Dataset: markup.zarr → other.zarr"
-        assert "Focused gene: none → G1" in page.inner_text(f"{CARD} .change-card__view")
+        said = page.locator(f"{CARD} .change-card__view").text_content()
+        assert said.startswith("Focused gene: ") and said.endswith(f" \u2192 {GENE}"), said
+        assert page.locator(f"{CARD} .change-card svg").count() == 0, "a gene name that is markup is text"
         assert page.locator(f"{CARD} li[data-status='new']").get_attribute("data-panel-id") == P2
         closed = page.locator(f"{CARD} li[data-status='closed']")
         assert closed.get_attribute("data-panel-id") == P1 and "Closed by this" in closed.inner_text()
@@ -151,7 +154,7 @@ def test_the_same_view_says_nothing_on_screen_changes(server, browser):
     page, seen = open_page(browser, link(server, DATA["store"], same))
     try:
         paste(page, link(server, DATA["store"], same))
-        assert "Nothing on screen changes." in page.inner_text(f"{CARD} .change-card")
+        assert "Nothing on screen changes." in page.locator(f"{CARD} .change-card").text_content()
         nothing_ran(page, seen)
     finally:
         page.close()
@@ -207,17 +210,19 @@ def test_a_pasted_sets_load_card_has_the_words_and_what_will_change(server, brow
 
 
 def test_a_saved_sets_panel_list_has_the_words_and_what_will_change(server, browser):
+    """The saved sets are listed where nothing is open yet (the welcome state), on the dataset: its panels are all New."""
     DATA["sets"].mkdir(exist_ok=True)
     (DATA["sets"] / "story.json").write_text(json.dumps(_set("story", {P1: plot(P1, pointSize=8, autoPointSize=False)}, description=HTML)))
     (DATA["sets"] / "plain.json").write_text(json.dumps(_set("plain", {P1: plot(P1, pointSize=8, autoPointSize=False)})))
-    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1)}))
+    page, seen = open_page(browser, f"{server}/?dataset_path={urllib.parse.quote(DATA['store'], safe='/')}", ".panel-type-option[data-type='cell-plot']")
     try:
         for name, words in (("story", True), ("plain", False)):
             strip = SETS_STRIP.format(name=name)
             page.wait_for_selector(strip, timeout=30000)
             page.click(f"{strip} > i[data-panel-index='0']")
             page.wait_for_selector(POP)
-            assert page.locator(f"{POP} .change-card li[data-status='changed']").count() == 1, name
+            page.wait_for_selector(f"{POP} .change-card", timeout=10000)
+            assert page.locator(f"{POP} .change-card li[data-status='new']").count() == 1, name
             shown = page.locator(f"{POP} .set-description")
             if words:
                 assert shown.count() == 1 and shown.inner_text().replace("\r", "") == HTML
