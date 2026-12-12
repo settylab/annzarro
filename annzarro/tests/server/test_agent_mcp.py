@@ -496,12 +496,12 @@ def test_the_limit_is_per_agent_not_per_user(world):
 def test_mcp_refuses_a_browser_a_foreign_host_and_plain_remote_http_before_it_reads_the_body(world):
     app, page, client = world
     token, gid = allowed(page)
+    assert rpc(client, "ping", token=token, base_url="https://localhost", environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
     for headers, kwargs, error in (({"Origin": OTHER_SITE}, {}, "browser_request"), ({"Sec-Fetch-Site": "cross-site"}, {}, "browser_request"),
                                    ({"Host": "evil.example"}, {}, "unknown_host"),
                                    ({}, {"environ_base": {"REMOTE_ADDR": "203.0.113.7"}}, "insecure_transport")):
         reply = rpc(client, "ping", token=token, headers=headers, **kwargs)
         assert (reply.status_code, reply.get_json()) == (403, {"error": error}), headers
-    assert rpc(client, "ping", token=token, base_url="https://localhost", environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
 
 
 def test_mcp_answers_carry_the_instance_and_no_cors_header(tmp_path):

@@ -552,7 +552,7 @@ def test_lock_without_a_token_with_a_wrong_one_a_cookie_a_bearer_and_over_plain_
     assert client.delete("/api/v1/agent/owner", headers={**good, "Authorization": "Bearer azagt_" + "A" * 43}).get_json() == {"error": "bearer_not_accepted"}
     remote = client.delete("/api/v1/agent/owner", headers=good, environ_base={"REMOTE_ADDR": "203.0.113.7"})
     assert (remote.status_code, remote.get_json()) == (403, {"error": "insecure_transport"})
-    assert client.get("/api/v1/agent/_probe_page", headers=good).status_code == 200, "none of those ended the token"
+    assert client.get("/api/v1/agent/_probe_page", headers=good).status_code == 403, "the last one carried it over a network (L2)"
 
 
 def test_lock_is_absent_with_login_on_and_with_agents_off(tmp_path):

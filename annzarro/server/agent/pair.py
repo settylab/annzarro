@@ -33,7 +33,8 @@ def redeem(config, code, name, address, *, session=False, secret=None):
         return "rate_limited", None, None, wait
     seen = store.read(config)
     found = pairing.presented(seen, code)
-    if found is None or pairing.holder(seen, found, grants.clock()) is None:
+    holder = None if found is None else pairing.holder(seen, found, grants.clock())
+    if holder is None or not grants.fits_mode(config, holder):
         return "invalid_code", None, None, None
 
     def run(data):

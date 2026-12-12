@@ -219,11 +219,12 @@ def test_the_owner_header_and_the_owner_routes_are_refused_over_plain_http_beyon
     app = make_agent_app(tmp_path, probes=True)
     headers = owner_headers(app)
     assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers).status_code == 200
+    assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 200
     reply = app.test_client().get("/api/v1/agent/_probe_page", headers={**headers, **header})
     assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"})
     remote = app.test_client().get("/api/v1/agent/_probe_page", headers=headers, environ_base=REMOTE)
     assert (remote.status_code, remote.get_json()) == (403, {"error": "insecure_transport"})
-    assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 200
+    assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers).status_code == 403, "the token crossed a network (L2)"
     for route in ("owner", "local/hello", "local/unlock", "local/connect", "_probe_proof"):
         reply = app.test_client().post(f"/api/v1/agent/{route}", json={}, headers=header)
         assert (reply.status_code, reply.get_json()) == (403, {"error": "insecure_transport"}), route
@@ -240,10 +241,10 @@ def test_agent_route_refuses_plain_http_from_beyond_loopback_and_takes_https(tmp
     app = make_agent_app(tmp_path, probes=True)
     client = app.test_client()
     headers = {"Authorization": f"Bearer {make_token(app)[0]}"}
-    reply = client.get("/mcp/_probe", headers=headers, environ_base=REMOTE)
-    assert reply.status_code == 403 and reply.get_json() == {"error": "insecure_transport"}
     assert client.get("/mcp/_probe", headers=headers, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 200
     assert client.get("/mcp/_probe", headers=headers).status_code == 200      # loopback, plain
+    reply = client.get("/mcp/_probe", headers=headers, environ_base=REMOTE)       # last: it spends the token (L2)
+    assert reply.status_code == 403 and reply.get_json() == {"error": "insecure_transport"}
 
 
 def test_agent_route_ignores_cookies_and_the_forgery_check(tmp_path):
@@ -483,10 +484,14 @@ def test_hello_says_unknown_host_under_a_refused_name_and_open_under_the_public_
 
 def test_state_carries_whether_the_name_of_the_request_would_pass(tmp_path):
     from annzarro.tests.server.agent_helpers import make_world, Page
-    app = make_world(tmp_path, auth=False, proxy_count=1, agent={"connections": True, "public_url": "https://az.example.org"})
+    app = make_world(tmp_path, auth=False, proxy_count=1, hosted=True,
+                     agent={"connections": True, "public_url": "https://az.example.org"})
     page = Page(app, None)
-    reach = lambda forwarded: page.get("state", headers={"X-Forwarded-Host": forwarded}).get_json()["policy"]["reach"]
-    assert reach("evil.example")["host_known"] is False and reach("az.example.org")["host_known"] is True
+    reach = lambda forwarded: page.get("state", headers={"X-Forwarded-Host": forwarded, "X-Forwarded-For": "127.0.0.1"}
+                                       ).get_json()["policy"]["reach"]
+    assert reach("az.example.org")["host_known"] is True
+    refused = page.get("state", headers={"X-Forwarded-Host": "evil.example", "X-Forwarded-For": "127.0.0.1"})
+    assert refused.get_json() == {"error": "unknown_host"}
 
 
 def test_the_start_line_about_public_url_is_logged_once_and_only_where_it_applies(tmp_path):

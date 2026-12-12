@@ -41,6 +41,12 @@ def user_key(name) -> str:
     return OWNER if name is None else f"user:{name}"
 
 
+def fits_mode(config, user) -> bool:
+    """Whether a grant or code of ``user`` belongs to this server's login mode: a signed-in user's with sign-in, the owner's without.
+    One made under the other mode is refused, and only listed for revoking (M2-CONTRACT 3h, L4)."""
+    return user.startswith("user:") if config.get("auth_enabled", False) else user == OWNER
+
+
 def iso(when):
     return None if when is None else datetime.fromtimestamp(when, timezone.utc).isoformat()
 

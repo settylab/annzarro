@@ -176,6 +176,31 @@ def local_url(config) -> str:
     return f"{scheme}://{host}:{config.get('port', 8000)}{normalize_url_prefix(config.get('url_prefix'))}"
 
 
+def _alive(pid) -> bool:
+    try:
+        os.kill(int(pid), 0)
+    except PermissionError:
+        return True
+    except (OSError, ValueError, TypeError, OverflowError):
+        return False
+    return int(pid) > 0
+
+
+def another_start(config, instance):
+    """Why this start leaves agent features off because another live one holds the run file, or None (M2-CONTRACT 3h, L3): writing
+    over it would lock that server's page out."""
+    path = run_file(config, instance)
+    try:
+        current = json.loads(path.read_text(encoding="utf-8"))
+        pid = current.get("pid")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if pid != owner_pid() and _alive(pid):
+        return (f"another AnnZarro (process {pid}) is running with this state directory. If that process is not AnnZarro, "
+                f"remove {path}")
+    return None
+
+
 def start_run(config, instance):
     """Write the run file (once per start: the starting process writes it, its workers read it) and empty the handshake files, so no
     key, nonce or token of an earlier run is alive. Returns None, or the problem that leaves agent features off."""
@@ -413,10 +438,10 @@ def discard_open_file(config, path) -> None:
     except OSError:
         pass
     if key:
-        _forget_key(config, key)
+        forget_key(config, key)
 
 
-def _forget_key(config, key) -> None:
+def forget_key(config, key) -> None:
     _handshake(config, lambda data: data["keys"].pop(_digest(key), None))
 
 
@@ -440,7 +465,7 @@ def unlock_file(config, address):
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(page)
     except OSError:
-        _forget_key(config, key)
+        forget_key(config, key)
         try:
             os.unlink(path)
         except OSError:

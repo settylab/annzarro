@@ -77,7 +77,7 @@ def test_state_reach_says_what_the_server_knows(tmp_path, monkeypatch):
     monkeypatch.setenv("SLURM_JOB_ID", "1234567")
     monkeypatch.setenv("SSH_CONNECTION", "192.0.2.1 5 192.0.2.2 22")
     app = make_world(tmp_path, auth=False, port=9123, proxy_count=1, url_prefix="/az")
-    reach = Page(app).get("state", base_url="http://localhost/az").get_json()["policy"]["reach"]
+    reach = Page(app).get("state", base_url="http://localhost/az", headers={"X-Forwarded-For": "127.0.0.1"}).get_json()["policy"]["reach"]
     assert reach["server_port"] == 9123 and reach["proxy"] == "declared" and reach["prefix"] == "/az"
     assert reach["hints"] == ["job", "ssh"] and reach["https"] is False and reach["cert_sha256"] is None
     plain = make_world(tmp_path / "p", auth=True)
@@ -388,9 +388,10 @@ def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(
     code = page.post("pairing").get_json()["code"]
     client = app.test_client()
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, headers={"Origin": OTHER_SITE}).get_json() == {"error": "browser_request"}
-    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"},
                        base_url="https://localhost").status_code == 200, "and none of those refusals spent the code"
+    code = page.post("pairing").get_json()["code"]
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
 
 
 def test_a_code_made_by_one_user_makes_a_grant_of_that_user_only(tmp_path):

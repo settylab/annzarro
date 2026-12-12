@@ -66,6 +66,11 @@ def register(app, config) -> None:
         logger.warning("Agent features are off: %s.", problem)
         return
     instance = instance_id(config)
+    # asked before anything is emptied or written: the other start's views, tokens and counts are left alone
+    problem = owner.another_start(config, instance) if login_off else None
+    if problem:
+        logger.warning("Agent features are off: %s.", problem)
+        return
     problem = owner.start_views(config)
     if problem:
         logger.warning("Agent features are off: %s.", problem)

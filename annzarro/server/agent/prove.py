@@ -75,7 +75,8 @@ def prove():
     instance = current_app.extensions["annzarro_agent"].instance
     grant = store.read(current_app.config)["grants"].get(gid)
     key = None
-    if grant is not None and grants.live(grant, grants.clock()) and isinstance(grant.get("proof_key"), str):
+    if (grant is not None and grants.live(grant, grants.clock()) and isinstance(grant.get("proof_key"), str)
+            and grants.fits_mode(current_app.config, grant["user"])):
         key = bytes.fromhex(grant["proof_key"])
     reply = jsonify({"instance": instance, "proof": proof_of(key if key is not None else _decoy_key(current_app.config, gid), instance, gid, nonce)})
     reply.headers["Cache-Control"] = "no-store"
