@@ -26,7 +26,7 @@ class AgentState:
     instance: str
 
 
-def state() -> AgentState:
+def app_state() -> AgentState:
     return current_app.extensions["annzarro_agent"]
 
 
@@ -36,7 +36,7 @@ def root() -> str:
 
 
 def _answer_hello():
-    response = jsonify({"annzarro": True, "instance": state().instance, "mcp": root() + "/mcp",
+    response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + "/mcp",
                         "pairing": guard.pairing_state(), "protocol": PROTOCOL})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
     return response
@@ -78,9 +78,14 @@ def register(app, config) -> None:
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
     from . import stage
     stage.add_to(bp)
+    from . import page_routes, pair, render_routes
+    render_routes.add_to(bp)
+    page_routes.add_to(bp)
+    pair.add_to(bp)
     if login_off:
         from . import owner_routes
         owner_routes.add_to(bp)
+        pair.add_local(bp)
     app.register_blueprint(bp)
     # Flask runs after-request hooks last-registered first. This one must run after every other (CORS adds its headers in one that is
     # registered before it), so it goes to the front of the list.

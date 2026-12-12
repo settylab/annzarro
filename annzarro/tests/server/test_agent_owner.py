@@ -72,7 +72,8 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
 def test_login_on_has_no_run_file_no_run_directory_and_no_owner_routes(tmp_path):
     app = make_agent_app(tmp_path, auth=True)
     assert not (tmp_path / "state" / "run").exists()
-    assert {r.rule for r in agent_rules(app)} == {"/api/v1/agent/hello"}
+    from annzarro.tests.server.test_route_reach import DOCUMENTED
+    assert {r.rule for r in agent_rules(app)} == DOCUMENTED
 
 
 @pytest.mark.parametrize("which", ["state", "run"])
