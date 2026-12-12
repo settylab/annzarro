@@ -42,11 +42,11 @@ def render_story(dataset, name, out_root, window="1440x900", browser=None, timeo
     panels, problems = [], []
     for record in result["panels"]:
         found = [f["finding"] if isinstance(f, dict) else f for f in record.get("findings", [])]
-        panels.append({"panel": record["panel"], "state": record["state"], "findings": found,
+        panels.append({"panel": record["panel"], "state": record["state"], "message": str(record.get("message") or "")[:300], "findings": found,
                        "image": Path(record["image"]).name if record.get("image") else None,
                        "bytes": Path(record["image"]).stat().st_size if record.get("image") and Path(record["image"]).exists() else 0})
         if record["state"] != "ready":
-            problems.append(f"{record['panel']}: state {record['state']}")
+            problems.append(f"{record['panel']}: state {record['state']} ({str(record.get('message') or '')[:120]})")
         problems += [f"{record['panel']}: {f}" for f in found if f in BLOCKING]
     layout = Path(result["layout"])
     if not layout.exists() or layout.stat().st_size == 0:
