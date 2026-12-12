@@ -49,7 +49,7 @@ DRAW = """async ([doc, store]) => {
     const result = await frame.run(doc, { formats: ['png'], timeoutMs: 90000, width: 640, height: 480, open: { dataset: store } }, {});
     const w = frame.window();
     const element = document.querySelector('iframe[data-az-stage]');
-    return { status: result.status, ok: result.panels.map((p) => p.ok), why: result.panels.map((p) => [p.state, p.message, p.reason]), problems: result.problems || null, persistence: w.__azStage.persistence, refused: w.__azStage.refused,
+    return { status: result.status, ok: result.panels.map((p) => p.ok), why: result.panels.map((p) => [p.state, p.message, p.reason]), problems: result.problems || null, persistence: w.__azStage.persistence, refused: w.__azStage.refused, blocked: w.__azStage.blocked, href: w.location.href,
              navigated: !element.hasAttribute('srcdoc') && element.getAttribute('src').includes('/agent/stage'), path: w.location.pathname };
 }"""
 
