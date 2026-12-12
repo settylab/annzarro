@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import socket
 import ssl
 import threading
@@ -23,7 +24,7 @@ SECRET = bytes(range(32))
 CODE = "K7QF-2MXD"
 
 
-def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca"):
+def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=True):
     """A test CA and a server certificate it signed. Returns (ca_pem, cert_pem, key_pem, leaf_sha256)."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -44,7 +45,7 @@ def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca"):
                .add_extension(x509.SubjectKeyIdentifier.from_public_key(ca_key.public_key()), critical=False)
                .sign(ca_key, hashes.SHA256()))
     key = ec.generate_private_key(ec.SECP256R1())
-    sans = [x509.DNSName(n) for n in names] + [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
+    sans = [x509.DNSName(n) for n in names] + ([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))] if with_ip else [])
     cert = (x509.CertificateBuilder().subject_name(subject(names[0])).issuer_name(ca_cert.subject)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(now - datetime.timedelta(minutes=5)).not_valid_after(now + datetime.timedelta(days=1))
@@ -60,6 +61,25 @@ def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca"):
         p.write_bytes(data)
         paths.append(str(p))
     return (*paths, hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest())
+
+
+def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o600, dir_mode=0o700, url=None):
+    """The run file of amendment 4 in ``state`` (a pathlib directory), naming ``stub``'s port."""
+    run = state / "run"
+    run.mkdir(parents=True, exist_ok=True)
+    os.chmod(run, dir_mode)
+    path = run / f"agent-{instance}.json"
+    path.write_text(json.dumps({"instance": instance, "url": url or f"http://127.0.0.1:{stub.port}", "port": stub.port,
+                                "pid": os.getpid() if pid is None else pid, "started": "2030-01-01T00:00:00Z",
+                                "secret": secret.hex()}))
+    os.chmod(path, mode)
+    return path
+
+
+def grant_proof(token, instance, grant, nonce):
+    """What a real server answers to ``prove`` (amendment 5): HMAC(K, "grant\0" + instance + "\0" + grant + "\0" + nonce)."""
+    k = hmac.new(token.encode(), b"annzarro server proof v1", hashlib.sha256).digest()
+    return hmac.new(k, b"\0".join(x.encode() for x in ("grant", instance, grant, nonce)), hashlib.sha256).hexdigest()
 
 
 def client_proof(secret, instance, sn, purpose):
@@ -113,6 +133,8 @@ class _Handler(BaseHTTPRequestHandler):
                                     "pairing": s.pairing, "protocol": 1}, hdr)
         if path == "/api/v1/agent/pair" and method == "POST":
             req = json.loads(body or b"{}")
+            if s.pair_error:
+                return self._send(403, {"error": s.pair_error}, hdr)
             if req.get("code") != CODE:
                 return self._send(403, {"error": "bad_code"}, hdr)
             return self._send(200, {"token": s.token, "grant": "g1", "instance": s.pair_instance or s.instance,
@@ -136,10 +158,18 @@ class _Handler(BaseHTTPRequestHandler):
             if purpose == "unlock":
                 return self._send(200, {"key": "K" * 32, "expires": "2030-01-01T00:00:00Z"}, hdr)
             return self._send(200, {"token": s.token, "grant": "g2", "instance": s.instance, "status": "pending"}, hdr)
+        if path == "/api/v1/agent/prove" and method == "POST":
+            req = json.loads(body or b"{}")
+            token = s.token if s.knows_token else "azagt_" + "Z" * 43
+            return self._send(200, {"instance": s.instance, "proof": grant_proof(token, s.instance, str(req.get("grant")),
+                                                                                  str(req.get("nonce")))}, hdr)
         if path == "/mcp" and method == "POST":
+            if s.mcp_error:
+                return self._send(403, {"error": s.mcp_error}, hdr)
             if self.headers.get("Authorization") != f"Bearer {s.token}":
                 return self._send(401, {"error": "unauthorized"}, hdr)
             msg = json.loads(body)
+            hdr = dict(hdr, **({"Connection": "close"} if s.close_mcp else {}))
             if "id" not in msg:
                 return self._send(202, raw=b"", headers=hdr)
             return self._send(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"echo": msg.get("method")}}, hdr)
@@ -147,6 +177,8 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class _Server(ThreadingHTTPServer):
+    allow_reuse_address = True
+
     def handle_error(self, request, client_address):  # a refused TLS handshake is a test's point, not noise
         pass
 
@@ -154,15 +186,19 @@ class _Server(ThreadingHTTPServer):
 class StubAnnZarro:
     """``mode``: annzarro | wall | plain | off. ``secret`` None = a server that copied the instance id but lacks the secret."""
 
-    def __init__(self, tls=None, instance=INSTANCE, mode="annzarro", pairing="open", prefix="", secret=SECRET):
+    def __init__(self, tls=None, instance=INSTANCE, mode="annzarro", pairing="open", prefix="", secret=SECRET, port=0):
         self.instance, self.mode, self.pairing, self.prefix, self.secret = instance, mode, pairing, prefix, secret
         self.header_instance = self.pair_instance = self.proof_instance = None
+        self.knows_token = True  # False: a copy of the id that answers ``prove`` without the token's key
+        self.pair_error = None  # an ``error`` word to answer ``pair`` with, status 403
+        self.mcp_error = None  # an ``error`` word to answer /mcp with, status 403
+        self.close_mcp = False  # answer /mcp with ``Connection: close``
         self.wall_location = "https://login.sso.example/signin"
         self.token = "azagt_" + "T" * 43
         self.requests: list = []
         self.issued: set = set()
         self._n = 0
-        self.httpd = _Server(("127.0.0.1", 0), _Handler)
+        self.httpd = _Server(("127.0.0.1", port), _Handler)
         self.httpd.daemon_threads = True
         self.httpd.stub = self
         if tls:

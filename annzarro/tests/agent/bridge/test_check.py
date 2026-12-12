@@ -163,20 +163,46 @@ def test_tls_with_the_wrong_authority_file_fails(stubs, pki):
     assert check_reach(s.url, SHORT, ca_file=pki["other_ca"], env=NO_ENV).step == "tls"
 
 
-def test_a_matching_pin_does_not_replace_verification(stubs, pki):
-    """A pin narrows trust; it is not a way around an untrusted certificate."""
+def test_a_matching_pin_is_the_whole_trust_decision(stubs, pki):
+    """Q12 (a), a deliberate change: the pin that used to narrow trust now stands in for the chain (DECISIONS 2026-12-12)."""
     s = stubs(tls=(pki["cert"], pki["key"]))
+    assert check_reach(s.url, SHORT, env=NO_ENV).step == "tls"  # no pin: nothing changes, an untrusted chain is refused
+    s.requests.clear()
     res = check_reach(s.url, SHORT, pin=pki["leaf"], env=NO_ENV)
+    assert res.ok and s.paths() == ["/api/v1/agent/hello"]
+
+
+def test_a_pin_decides_for_a_certificate_that_names_another_host(stubs, tmp_path):
+    """No certificate names 127.0.0.1 here: the pin must not need a host name (M2-CONTRACT 3e item 1)."""
+    ca, cert, key, leaf = make_ca(tmp_path, names=("somewhere.example",), name="named", with_ip=False)
+    s = stubs(tls=(cert, key))
+    url = f"https://127.0.0.1:{s.port}"
+    assert check_reach(url, SHORT, ca_file=ca, env=NO_ENV).step == "tls"  # the name check still holds without a pin
+    s.requests.clear()
+    assert check_reach(url, SHORT, pin=leaf, env=NO_ENV).ok
+
+
+def test_a_wrong_pin_stops_before_one_byte_of_a_request_is_written(stubs, pki):
+    s = stubs(tls=(pki["cert"], pki["key"]))
+    res = check_reach(s.url, SHORT, pin="0" * 64, env=NO_ENV)
+    assert res.step == "tls" and "not the pinned one" in res.message
+    assert s.requests == []
+    res = check_reach(s.url, SHORT, ca_file=pki["ca"], pin="0" * 64, env=NO_ENV)  # a good chain does not save a wrong pin
     assert res.step == "tls" and s.requests == []
 
 
-def test_pin_with_authority_passes_and_a_wrong_pin_stops_before_anything_is_sent(stubs, pki):
+def test_pin_in_upper_case_and_with_an_authority_file_given_too(stubs, pki):
     s = stubs(tls=(pki["cert"], pki["key"]))
     assert check_reach(s.url, SHORT, ca_file=pki["ca"], pin=pki["leaf"].upper(), env=NO_ENV).ok
-    s.requests.clear()
-    res = check_reach(s.url, SHORT, ca_file=pki["ca"], pin="0" * 64, env=NO_ENV)
-    assert res.step == "tls" and "not the pinned one" in res.message
-    assert s.requests == []
+
+
+def test_the_pinned_context_exists_only_for_a_pinned_connection():
+    import inspect
+    text = inspect.getsource(transport)
+    assert text.count("CERT_NONE") == 1 and text.count("check_hostname = False") == 1
+    assert "CERT_NONE" in inspect.getsource(transport.make_pinned_context)
+    assert text.count("make_pinned_context().wrap_socket") == 1 and "make_pinned_context().wrap_socket" in inspect.getsource(transport._wrap_pinned)
+    assert "pin is not None" in inspect.getsource(transport.wrap_tls).split("_wrap_pinned")[0]
 
 
 def test_the_pin_accepts_colon_form_and_rejects_garbage():
