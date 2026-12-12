@@ -24,10 +24,11 @@ message as guidance and the rest as data.
 **Exit status** follows ``annzarro export``: 0 no error, 1 errors (with ``--strict``, warnings too), 2 the input cannot be
 used (no such dataset, set not found or not a panel set), 3 no browser and 4 a deadline (only the render check).
 
-**The render hook** (lane "render"). ``check_panel_set(...)`` returns a :class:`CheckResult` whose ``document`` is the
-resolved set. The render lane adds ``--render DIR`` to the parser, calls ``render_check(dataset, document, out_dir,
-window)`` after tiers 0 to 2 when it is given, puts the per-panel records in ``result.panels`` and its derived findings
-through ``result.add(...)``; ``result.exit_code(strict)`` then counts them, and ``result.as_dict()`` prints them.
+**Tier 3** (``--render DIR``, ``render=DIR`` in Python). After tiers 0 to 2, and only when they found no error (no browser starts
+otherwise), ``check_panel_set`` calls :func:`annzarro.agent.render.render_check`; :func:`~annzarro.agent.render.join_render` puts the
+per-panel records in ``result.panels`` and the derived findings (and ``panel_not_ready``, an error for a tile that did not end
+``ready``) through ``result.add(...)``, so ``result.exit_code(strict)`` counts them and ``result.as_dict()`` prints them with a
+``render`` object (window, layout image, browser). Exit 3 is no browser, 4 a deadline (the exceptions carry ``exit_code``).
 """
 from __future__ import annotations
 
@@ -103,6 +104,7 @@ class CheckResult:
     panels: List[Dict[str, Any]] = field(default_factory=list)
     tiers: List[int] = field(default_factory=list)
     dataset: Dict[str, Any] = field(default_factory=dict)
+    render: Dict[str, Any] = field(default_factory=dict)               # window, layout image and browser of the render check (tier 3)
     walkers: List[Any] = field(default_factory=list, repr=False)       # (panel id, type, config, walker) of tier 1, read by tier 2
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
@@ -139,6 +141,8 @@ class CheckResult:
             out["dataset"] = self.dataset
         if self.panels:
             out["panels"] = self.panels
+        if self.render:
+            out["render"] = self.render
         return out
 
 
@@ -682,8 +686,9 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
     return result
 
 
-def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts: Optional[DatasetFacts] = None) -> CheckResult:
-    """Check a panel set: document, configuration and dataset (tiers 0 to 2); nothing is drawn.
+def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts: Optional[DatasetFacts] = None,
+                    render: Optional[str] = None, window: Any = None, yes: bool = False, **render_options: Any) -> CheckResult:
+    """Check a panel set: document, configuration and dataset (tiers 0 to 2); nothing is drawn unless ``render`` is given.
 
     Args:
         dataset: The dataset (a zarr store or .h5ad file); stored sets are read from it.
@@ -691,16 +696,30 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             link, a figure's recipe; or the document itself as a dict.
         strict: Unused here (``CheckResult.exit_code(strict)`` counts warnings); kept so callers pass one flag around.
         facts: The dataset's facts, when the caller has them (tests); read from ``dataset`` otherwise.
+        render: A directory: tier 3, :func:`annzarro.agent.render.render_check`, runs after tiers 0 to 2 and writes ``layout.png``
+            and one image per open tile there. It does not run (and no browser starts) when tiers 0 to 2 found an error.
+        window: ``"WIDTHxHEIGHT"`` of the render (default 1440x900); only with ``render``.
+        yes: Answer yes to "Load all N cells?" in the render; nothing else is ever answered for the user.
+        render_options: ``timeout``, ``browser``, ``gpu``, ``sandbox``, ``config``, ``verbose``, ``log`` as in ``render_check``.
 
     Returns:
-        A :class:`CheckResult`; ``as_dict()`` is the JSON ``--json`` prints, ``exit_code()`` the command's status.
+        A :class:`CheckResult`; ``as_dict()`` is the JSON ``--json`` prints, ``exit_code()`` the command's status (1 also for a tile
+        that did not end ``ready``).
 
     Raises:
-        InputError: The set cannot be found or read, or the dataset cannot be read (exit status 2).
+        InputError: The set cannot be found or read, the dataset cannot be read, or ``window`` or ``yes`` is given without ``render``
+            (exit status 2).
+        NoBrowserError: ``render`` is given and no browser was found (exit status 3).
+        ExportTimeout: The render passed its deadline (exit status 4).
     """
     from annzarro.headless.errors import InputError
     from annzarro.headless.sources import resolve_panel_set
     del strict
+    if render is None and (window is not None or yes or render_options):
+        raise InputError("--window, --yes and the render options need --render DIR.")
+    if render is not None and window is not None:
+        from annzarro.agent.render import parse_window
+        parse_window(window)                       # a bad window is exit status 2 before anything is read
     resolved = resolve_panel_set(panel_set, dataset)
     try:
         panel_schema()
@@ -715,6 +734,10 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
     result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label)
     for note in resolved.notes:
         result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))
+    if render is not None and not result.count("error"):
+        from annzarro.agent.render import DEFAULT_WINDOW, join_render, render_check
+        join_render(result, render_check(dataset, result.document, render, window=window or DEFAULT_WINDOW, yes=yes, **render_options))
+        result.close()
     return result
 
 
