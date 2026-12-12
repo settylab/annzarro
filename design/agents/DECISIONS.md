@@ -241,3 +241,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   session's model, which would have changed the operator's configuration, and that was declined. Its probes are kept under
   `work/annzarro-v0100/redteam/` and its unproven leads went to a fresh Opus 5.5 red-team agent as leads, not conclusions.
   Q13 asks the operator whether that substitution stands.
+- 2026-12-12 **Figure reads are metered on their own** (integrator, a gap in the red-team fix design L11: "metered as a
+  tool call" and "the 41st read in a minute is refused" disagree). `resources/read` has a per-grant counter of 40 reads a
+  minute (chosen) that does not spend the 6 tool calls, plus a byte cap of 20 x `agent.render_max_mb` per grant and hour
+  (chosen) over reads and inline check images together. Sharing the tool counter would make the bridge unable to fetch
+  one 12-plot result.
