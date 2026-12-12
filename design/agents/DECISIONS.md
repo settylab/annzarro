@@ -190,3 +190,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-12 **`summarised` dropped** (re-review M1-fim1-3 H1: it hid table-filter changes that keep the condition
   count). Only the empty-filter spellings are normalised. The view-diff compare goes to the design agent as a refactor
   (four successive reviews found false results in it), to be built before M3's proposal preview.
+- 2026-12-12 **M2-CONTRACT 3d and the view-diff design** (Fable design pass 4): waits are bounded for the server (a
+  quarter of the request threads, chosen) and for each user (2, chosen), and a wait without room answers at once; the
+  "What will change" card is rebuilt on `openedForm`, the function the panels build themselves with
+  (design-0100-view-diff.md, replaces D1's saved-form compare), before M3's preview; the summary hides Equal aspect when
+  it is the value the page gives those axes.
