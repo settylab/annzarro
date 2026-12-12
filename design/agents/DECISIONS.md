@@ -246,3 +246,10 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   minute (chosen) that does not spend the 6 tool calls, plus a byte cap of 20 x `agent.render_max_mb` per grant and hour
   (chosen) over reads and inline check images together. Sharing the tool counter would make the bridge unable to fetch
   one 12-plot result.
+- 2026-12-12 **Integrator rulings on the server lane's red-team-fix gaps:** (Q1) the serving code declares its listeners;
+  with none declared the run file is written as before only for a loopback or wildcard host, else agents are off with
+  login off; (Q2) under a declared proxy a request with no X-Forwarded-For is refused but spends and revokes nothing
+  (revoking a local user's grant would turn the rule against the owner); (Q3) the `owner: "user"` schema mark is the
+  drawing lane's, read by the server's view normaliser; (Q4) app-written row-name lists never reach `get_view`, and a cut
+  list carries `<key>_total`; (Q6) `GET hello` stays public, only the proof routes apply `host_known`; (Q7) one Host-rule
+  module, `annzarro/server/host_rule.py`, whose not-hosted part the 0.9.x patch carries under the same names.
