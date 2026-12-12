@@ -222,3 +222,11 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   browser test holds plot tiles to a measured bound of at most 0.10, and a set above it returns to design. If
   `initialPanelHeight` cannot be imported in Node, it moves to `utils/layout-tree.js` as an exported pure function that
   `layout-dom.js` calls, with no change of behaviour (integrator's call: allowed, as one function moved, not copied).
+- 2026-12-12 **View-diff section 12 and M2-CONTRACT 3g** (Fable design pass 7, every answer probed in a browser,
+  job 13977920): (12.1) a tile without a config entry is built from `{}` (main's behaviour, kept); (12.2) the axis rows'
+  last resort moves into a pure `completeAxis` the fill ends with, so an opened form never leaves an axis unset;
+  (12.3) a table reference is settled against the panels after the open, survivors included (`settleSource`);
+  (3g item 1) `check --render` promises each tile as the layout gives it, with its controls hidden (a saved height is
+  the page's minimum, and the controls' wrapped height is not modelled); (3g item 2) the plan adds the plot tile's
+  measured minimum `PLOT_TILE_MIN` (337), held by a browser assertion. Outside the promise, order only: tiles with their
+  controls shown, and a vertical split holding a non-plot tile.
