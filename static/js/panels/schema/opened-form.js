@@ -195,14 +195,17 @@ function loose(value) {
 
 const same = (a, b) => canon(loose(a)) === canon(loose(b));
 
-/** What a data reference is: its slot, key and column, and the declared settings (`locked`, `log`, `logFloor`, `layer`, `stat`, hidden levels); omitted ones unset. */
+/** What a data reference keeps of itself for a compare: every key but the memory and the words it was shown in (design K5). */
+const REFERENCE_DROPPED = Object.freeze(['history', 'label', 'labelFull', 'groupWas']);
+
+/** What a data reference is: its slot, key and column, and every setting it carries (`locked`, `log`, `logFloor`, `layer`, `stat`, hidden levels); an omitted one reads as unset. */
 export function referenceForm(ref) {
-    if (!ref || typeof ref !== 'object' || Array.isArray(ref)) return ref;
-    if (ref === CHOSEN) return ref;
-    const out = { type: ref.type, key: ref.key, column: ref.column };
-    for (const k of ['locked', 'log', 'logFloor', 'layer', 'stat', 'hiddenLevels']) {
-        const v = ref[k];
-        if (!(v === undefined || v === null || v === false || v === '' || (Array.isArray(v) && !v.length))) out[k] = v;
+    if (!ref || typeof ref !== 'object' || Array.isArray(ref) || ref === CHOSEN) return ref;
+    const out = {};
+    for (const [k, v] of Object.entries(ref)) {
+        if (REFERENCE_DROPPED.includes(k)) continue;
+        if (v === undefined || v === null || v === false || v === '' || (Array.isArray(v) && !v.length)) continue;
+        out[k] = v;
     }
     return out;
 }
@@ -221,6 +224,7 @@ function valueFor(type, key, cls, form, spec) {
         // a size or an opacity the page computes is no setting while its switch is on
         if (key in K3_KEYS) return form[K3_KEYS[key]] === false ? value : undefined;
         return value === false ? false : true;
+    case 'K4':
     case 'K5':
         return Array.isArray(value) ? value.map(referenceForm) : referenceForm(value);
     case 'K6':

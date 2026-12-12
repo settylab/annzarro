@@ -25,9 +25,9 @@
 import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
-import { describeCondition } from './subset.js';
-import { savedFormOf } from './saved-form.js';
-import { savedLayout } from './layout-tree.js';
+import { describeCondition, sameSubset } from './subset.js';
+import { arrangement } from './url-history.js';
+import { openedForm, compareOpened, classOf } from '../panels/schema/opened-form.js';
 
 /** The words a panel's status is shown with. */
 export const STATUS_WORDS = Object.freeze({ new: 'New', changed: 'Changed', unchanged: 'Unchanged', closed: 'Closed by this' });
@@ -43,46 +43,14 @@ function canon(value) {
 
 const same = (a, b) => canon(a) === canon(b);
 
-/** A value in the form a person means it: numbers as text ("0" is 0), an empty text or null as absent. */
-function loose(value) {
-    if (Array.isArray(value)) return value.map(loose);
-    if (value && typeof value === 'object') {
-        return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, loose(v)]));
-    }
-    return typeof value === 'number' ? String(value) : value;
-}
-
-/** The settings a data reference may carry beyond its source (panels/schema/vocabulary.js DATA_REF_KEYS, held to it by a Node test): omitted, one reads as off or unset, as the page opens the reference without it. */
-const REFERENCE_SETTINGS = Object.freeze(['locked', 'log', 'logFloor', 'layer', 'stat']);
-const unset = (v) => (v === undefined || v === null || v === false || v === '' ? null : v);
-
-/**
- * Whether the open panel's `live` value says what the incoming `wanted` one says: an object is compared on the keys `wanted` writes (a live panel
- * keeps state of its own inside a setting, such as the `history` of a source), plus the settings of a data reference, which read as unset when omitted; a list
- * element by element; anything else as `loose` text. Only for comparing a live panel with an incoming one, never for what is written.
- */
-function covers(live, wanted) {
-    if (wanted && typeof wanted === 'object' && !Array.isArray(wanted)) {
-        if (!live || typeof live !== 'object' || Array.isArray(live)) return !Object.keys(loose(wanted)).length;
-        if (typeof wanted.type === 'string' && REFERENCE_SETTINGS.some(k => !same(unset(live[k]), unset(wanted[k])))) return false;
-        return Object.keys(wanted).every(k => covers(live[k], wanted[k]));
-    }
-    if (Array.isArray(wanted)) return Array.isArray(live) && live.length === wanted.length && wanted.every((w, i) => covers(live[i], w));
-    return same(loose(live ?? null), loose(wanted ?? null));
-}
-
-const sameLoose = covers;
-
-/** The settings of a panel that count for a comparison: all but the marker of "closed". */
-function settingsOf(config) {
-    const out = {};
-    for (const [key, value] of Object.entries(config && typeof config === 'object' ? config : {})) {
-        if (key !== '_closed') out[key] = value;
-    }
-    return out;
-}
-
 const isOpen = (panel) => !(panel.config && (panel.config._closed || panel.config.active === false));
+
+/** Whether the incoming side holds settings for the panel (a `panelConfigs` entry, or a panel given directly); a tile without one reuses the open panel. */
+function hasEntry(side, id) {
+    if (Array.isArray(side.panels)) return true;
+    const configs = side.view && side.view.layout && side.view.layout.panelConfigs;
+    return !!configs && typeof configs === 'object' && id in configs;
+}
 
 /** The panels of one side: given directly, else those of its view. */
 function panelsOf(side) {
@@ -129,7 +97,7 @@ const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array
 
 const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
 
-/** The arrangement of a view's layout, `{shape, ids}`: which panels sit in which splits, in order, and the panels. Sizes follow the screen and the tile selector is the page's own, so neither counts. */
+/** The arrangement of a view's layout, `{shape, ids}`: which panels sit in which splits, in order (url-history.js `arrangement`: sizes and the tile selector do not count). */
 function layoutOf(view) {
     const hierarchy = view && view.layout && view.layout.hierarchy;
     if (!Array.isArray(hierarchy)) return null;
@@ -139,8 +107,7 @@ function layoutOf(view) {
         if (node && node.id) { ids.push(node.id); return node.id; }
         return null;
     };
-    const out = savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null);
-    return { shape: out, ids: ids.sort() };
+    return { shape: arrangement(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null), ids: ids.sort() };
 }
 
 function viewChanges(before, after) {
@@ -148,11 +115,13 @@ function viewChanges(before, after) {
     const was = (before.view && before.view.constants) || {};
     const will = (after.view && after.view.constants) || {};
     for (const [key, label] of FOCUS) {
-        // only what the incoming view says: a view that is silent about a focus does not claim to clear it
-        if (!(key in will)) continue;
-        if (!same(was[key] ?? null, will[key] ?? null)) out.push({ key, label, old: focusText(was[key]), new: focusText(will[key]) });
+        // a row only for a value that is there and differs: null, an empty text or an absent key says nothing (opening does not clear a focus)
+        const v = will[key];
+        if (v === undefined || v === null || v === '') continue;
+        if (!same(was[key] ?? null, v)) out.push({ key, label, old: focusText(was[key]), new: focusText(v) });
     }
-    if (after.view && 'subset' in after.view && !same(before.view ? before.view.subset : undefined, after.view.subset)) {
+    // the row is the page's own comparison (main.js applyView: utils/subset.js sameSubset), so the card says "changes" exactly when opening applies a subset
+    if (after.view && after.view.subset !== undefined && !sameSubset(before.view ? before.view.subset : undefined, after.view.subset)) {
         const old = subsetText(before.view ? before.view.subset : undefined);
         const now = subsetText(after.view.subset);
         // the same words for two different filters (the same count of cells): say so on the new side (review r2 L7)
@@ -186,25 +155,36 @@ function summaryChanges(was, will) {
     return out;
 }
 
-function changed(was, will, titles) {
+/** The words of a key that no summary row accounts for, as "Other settings: a, b and n more". */
+function otherSettings(keys) {
+    const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
+    return { label: `Other settings: ${named}`, old: null, new: null };
+}
+
+/**
+ * What differs between an open panel and its incoming settings (design 0100-view-diff, sections 3 and 4): both are read through `openedForm`, the
+ * settings the panel has once it is built, so what the card says is what opening does. Summary rows first, in the panel's own words; then the zoom;
+ * then every differing key no differing summary row accounts for.
+ */
+function changed(was, will, titles, env) {
     const out = [];
     if ((was.title || was.id) !== (will.title || will.id)) out.push({ label: 'Title', old: was.title || was.id, new: will.title || will.id });
-    const a = settingsOf(was.config), b = settingsOf(will.config);
+    const a = openedForm(was.type, was.config, env.old);
+    const b = openedForm(will.type, will.config, env.new);
+    if (!a || !b) return out;
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }));
-    if (rows.length) return [...out, ...rows];
-    // no summary row names a difference: compare the saved forms (declared keys, no transient state, every key at its schema default when not
-    // written), because opening a view builds the panel again from the defaults: a setting the incoming panel omits is reset to its default, and
-    // that is a change when the open panel has it otherwise (design D1; review r2 M3, re-review H1). A key with no default that the incoming panel
-    // omits (the axes the panel fills itself) is not in its saved form.
-    const before = savedFormOf(was.type, a);
-    const after = savedFormOf(will.type, b);
-    if (before && after) {
-        const keys = Object.keys(after).filter(k => !sameLoose(before[k], after[k])).sort();
-        if (keys.length) {
-            const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
-            out.push({ label: `Other settings: ${named}`, old: null, new: null });
-        }
+    const found = compareOpened(will.type, a, b);
+    out.push(...rows);
+    // TODO(design gap 3, view-diff 4: summary rows declare {label, keys}): until the rows name their keys, "Other settings" is said only
+    // when no summary row differs, as before; it then names every differing key of the opened forms.
+    if (!rows.length) {
+        const keys = found.keys.filter(k => classOf(will.type, k) !== 'K9');
+        const chosen = keys.filter(k => found.chosen.includes(k));
+        const named = keys.filter(k => !chosen.includes(k));
+        for (const k of chosen) out.push({ label: `${k.toUpperCase()}: chosen when it opens`, old: null, new: null });
+        if (named.length) out.push(otherSettings(named));
     }
+    if (found.zoom) out.push({ label: found.zoom === 'reset' ? 'Zoom: reset' : 'Zoom: changed', old: null, new: null });
     return out;
 }
 
@@ -219,6 +199,8 @@ export function diffViews(before, after) {
     const dataset = moved ? (nameOf(a.dataset) === nameOf(b.dataset) ? { old: a.dataset, new: b.dataset } : { old: nameOf(a.dataset), new: nameOf(b.dataset) }) : null;
     const was = panelsOf(a), will = panelsOf(b);
     const titles = { old: setTitleOf(was), new: setTitleOf(will) };
+    // TODO(design gap 1 and 2): `fill` (the dataset's own axes) and `sessionStyle` (each side's default look) are not wired; both sides read as the same unknown
+    const env = { old: { card: true }, new: { card: true } };
     const byId = new Map(was.map(p => [p.id, p]));
     const incoming = new Map(will.map(p => [p.id, p]));
     const counts = { new: 0, changed: 0, unchanged: 0, closed: 0, arrivesClosed: 0 };
@@ -232,7 +214,8 @@ export function diffViews(before, after) {
         const nowOpen = !!now && isOpen(now);
         if (!isOpen(p)) { if (!nowOpen) counts.arrivesClosed += 1; continue; }
         if (!nowOpen) { add(p, 'new'); continue; }
-        const changes = changed(now, p, titles);
+        // a tile listed without a `panelConfigs` entry: the page reuses the open panel as it is (panel-manager restoreLayout replaces only with a saved config)
+        const changes = hasEntry(b, p.id) ? changed(now, p, titles, env) : [];
         add(p, changes.length ? 'changed' : 'unchanged', changes);
     }
     for (const p of was) {
