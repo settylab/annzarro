@@ -92,6 +92,24 @@ export function saveSubsetIntent(storage, origin, user, intent) {
     } catch { /* storage full or blocked */ }
 }
 
+/**
+ * Whether this document is the hidden frame a drawing for an agent runs in (the stage route sets the meta tag). That frame shares the tab's
+ * sessionStorage with the user's page, and what the user kept of a filter is theirs: it neither reads nor writes it there.
+ */
+export function inStage(doc = globalThis.document) {
+    return !!(doc && doc.querySelector && doc.querySelector('meta[name="annzarro-stage"]'));
+}
+
+/** The intent of the user of this tab (`loadSubsetIntent` on the tab's storage); `{}` in the stage frame. */
+export function loadKept(user) {
+    return inStage() ? {} : loadSubsetIntent(window.sessionStorage, window.location.origin, user || 'local');
+}
+
+/** Keep `intent` as the user's (`saveSubsetIntent` on the tab's storage); nothing in the stage frame. */
+export function saveKept(user, intent) {
+    if (!inStage()) saveSubsetIntent(window.sessionStorage, window.location.origin, user || 'local', intent);
+}
+
 /** The size kept for `user` on `origin`, or undefined. */
 export function loadSubsetSize(storage, origin, user) {
     return loadSubsetIntent(storage, origin, user).size;

@@ -56,7 +56,7 @@ import { colourKind } from './utils/memory-guard.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
 import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
-import { carriedRequest, intentAfterChoice, intentAfterView, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
+import { carriedRequest, intentAfterChoice, intentAfterView, loadKept, saveKept, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
 import {
@@ -2928,7 +2928,7 @@ const App = (function() {
                         if (pre && pre.where && pre.where.length) sample.where = pre.where;
                         if (pre && pre.balance) sample.balance = pre.balance;
                         // the kept size becomes the subsample: later datasets open on it and the guard has nothing to ask
-                        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', { ...intent, size: choice.size }); } catch { /* storage blocked */ }
+                        try { saveKept(_recentsUserKey, { ...intent, size: choice.size }); } catch { /* storage blocked */ }
                         return { request: sample, notice: null };
                     }
                     if (choice.skipRatio) _growthSkip = true;
@@ -3040,7 +3040,7 @@ const App = (function() {
 
     /** What the user chose of the subset last in this tab, `{size, where, balance}` (utils/subset-carry.js), kept per user. @private */
     function _keptIntent() {
-        try { return loadSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local'); } catch { return {}; }
+        try { return loadKept(_recentsUserKey); } catch { return {}; }
     }
 
     /** The subset size the user chose last in this tab. @private */
@@ -3055,14 +3055,14 @@ const App = (function() {
      */
     function _keepSubsetSize(spec, nTotal, effective = null, carry = null) {
         const intent = intentAfterChoice({ intent: _keptIntent(), spec, nTotal, defaults: DataManager.getSubsetDefaults(), effective, carry });
-        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
+        try { saveKept(_recentsUserKey, intent); } catch { /* storage blocked */ }
     }
 
     /** Keep the filter and balance of the subset a view applied as the intent of the next switches (`intentAfterView`). @private */
     function _keepViewFilter(spec) {
         const intent = intentAfterView(_keptIntent(), spec);
         if (!intent) return;
-        try { saveSubsetIntent(window.sessionStorage, window.location.origin, _recentsUserKey || 'local', intent); } catch { /* storage blocked */ }
+        try { saveKept(_recentsUserKey, intent); } catch { /* storage blocked */ }
     }
 
     /** Points above which a Cell Plot uses large-plot mode (as the subset dialog reads it). @private */
