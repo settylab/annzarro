@@ -439,7 +439,23 @@ def test_a_process_that_merely_imported_gunicorn_is_not_a_gunicorn_server(tmp_pa
     second = make_agent_app(tmp_path, auth=False)
     assert run_of(second)["secret"] != secret
     monkeypatch.setattr(sys, "argv", ["/venv/bin/gunicorn", "app:app"])
+    assert owner.under_gunicorn() is False, "the module and the program name are not enough: no Arbiter has been made"
+    monkeypatch.delenv("SERVER_SOFTWARE", raising=False)
+    monkeypatch.setenv("SERVER_SOFTWARE", "gunicorn/23.0.0")           # what Arbiter.__init__ sets in the master, inherited by its workers
     assert owner.under_gunicorn() is True
+
+
+def test_a_plain_server_started_from_a_path_with_gunicorn_in_it_is_not_a_gunicorn_server(monkeypatch):
+    """An install under ``/opt/gunicorn-env/`` with the module imported and some other server's software name must not pass."""
+    import sys
+    import types
+    monkeypatch.setitem(sys.modules, "gunicorn.arbiter", types.ModuleType("gunicorn.arbiter"))
+    monkeypatch.setattr(sys, "argv", ["/opt/gunicorn-env/bin/annzarro", "start"])
+    for software in ("", "Werkzeug/3.0", "waitress"):
+        monkeypatch.setenv("SERVER_SOFTWARE", software)
+        assert owner.under_gunicorn() is False, software
+    monkeypatch.setenv("SERVER_SOFTWARE", "gunicorn/23.0.0")
+    assert owner.under_gunicorn() is True, "only the marker an Arbiter sets, in a program that is gunicorn, in a process that has the module"
 
 
 # ---- M2-CONTRACT 3b: Lock and the owner's records ------------------------------------------------------------------------------

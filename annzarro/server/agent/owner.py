@@ -144,8 +144,12 @@ _EMPTY = {"nonces": {}, "keys": {}, "attempts": {}}
 
 def under_gunicorn() -> bool:
     """Whether this process is a gunicorn master or worker: the arbiter module is loaded *and* the program is gunicorn (a test runner
-    or tool that merely imported it is not, and treating it as one would reuse another start's secret)."""
-    return "gunicorn.arbiter" in sys.modules and "gunicorn" in (sys.argv[0] if sys.argv else "")
+    or tool that merely imported it is not, and treating it as one would reuse another start's secret). Three things must hold: the arbiter
+    module is loaded, the program is gunicorn, and ``SERVER_SOFTWARE`` says ``gunicorn/<version>``, which gunicorn's own ``Arbiter.__init__``
+    sets in the master before it forks workers or loads a preloaded app. A plain server (``annzarro start``, waitress, the development
+    server) never constructs an Arbiter, so a path with "gunicorn" in it plus an imported module is not enough."""
+    return ("gunicorn.arbiter" in sys.modules and "gunicorn" in (sys.argv[0] if sys.argv else "")
+            and os.environ.get("SERVER_SOFTWARE", "").startswith("gunicorn/"))
 
 
 def owner_pid() -> int:
