@@ -161,3 +161,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (no account name); D6 is amendment 5; D7 is design-0100-filter-intent; D8 a note `column_name_not_checked` where
   obsm columns are checked by position only. Routing: D1, D2(a), D8 to the filter-intent M1 lane; D3 to server-core;
   D4 to the page lane (Connect text) and the bridge; D5 to the bridge.
+- 2026-12-12 **M2-CONTRACT 3c** (Fable design pass 3): behind a declared proxy the forwarded host is checked against
+  the same list (a proxied site under another name sets `agent.public_url`); agent limits count once per server in
+  `<state_dir>/run/limits.json`; "Draw now" is a page-side release of the idle gate, no route; the panel order and
+  kind names; `_index` is present, never dormant, on both sides; `always_offered` and the two page meta marks ratified.
