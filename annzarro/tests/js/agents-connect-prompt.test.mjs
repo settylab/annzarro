@@ -224,8 +224,8 @@ test("the whole instance id is in every place the text names it (D4): no 8-chara
 
 test("a server port that is not a whole port number is refused, never written as :0 (review L1)", () => {
     for (const serverPort of [null, undefined, 0, 70000, "8765", 1.5]) {
-        assert.throws(() => make({ ...local, serverPort }, { where: "server_other_user" }), /server port/, String(serverPort));
-        assert.throws(() => make({ ...local, serverPort }, { where: "elsewhere" }), /server port/, String(serverPort));
+        assert.throws(() => make({ ...local, serverPort }, { where: "server_other_user" }), /port has an unexpected form/, String(serverPort));
+        assert.throws(() => make({ ...local, serverPort }, { where: "elsewhere" }), /port has an unexpected form/, String(serverPort));
     }
     assert.doesNotMatch(make(local, { where: "elsewhere" }).text, /:0\b/);
 });

@@ -26,7 +26,7 @@ export function button(label, onClick, { kind = 'secondary', focusKey = null, at
 }
 
 /** Empty an element. */
-export function clear(el) {
+function clear(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
     return el;
 }

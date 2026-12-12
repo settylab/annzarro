@@ -138,6 +138,8 @@ async function loadSummary() {
 }
 
 async function loadAgents() {
+    // the page says whether the server has agents (templates/admin.html): where it does not, nothing is asked and nothing is shown
+    if (!globalThis.document || !globalThis.document.querySelector('meta[name="annzarro-agents"]')) { agentRows = null; return; }
     try {
         agentRows = (await apiRef.agents.list()).agents;
     } catch {

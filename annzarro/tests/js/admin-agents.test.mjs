@@ -9,6 +9,8 @@ import users from "../../../static/js/admin/users.js";
 
 let doc;
 beforeEach(() => { doc = installFakeDocument(); });
+// the admin page says whether the server has agents with a <meta> (templates/admin.html)
+const agentsOn = () => { const plain = doc.querySelector; doc.querySelector = (s) => (String(s).includes("annzarro-agents") ? {} : plain(s)); };
 afterEach(() => { uninstallFakeDocument(); });
 
 const row = (id, user, extra = {}) => ({ id, user, name: "Claude Code", status: "allowed", created: "2026-12-11T14:00:00Z", last_used: null, last_address: null, datasets: ["a.zarr"], paused: false, ...extra });
@@ -27,14 +29,26 @@ function api(agents, calls = []) {
 const rowsOf = (el) => findAll(el, (n) => n.tagName === "TR");
 const byId = (el, id) => find(el, (n) => n.getAttribute && n.getAttribute("id") === id);
 
-test("where the server has no agents (404) there is no column and no empty state", async () => {
+test("where the page does not say the server has agents nothing is asked, so there is no column, no empty state and no 404 in the console", async () => {
   const el = doc.createElement("main");
-  await users.mount(el, api(new AdminError("nf", { status: 404 })), { me: { username: "alice" } });
+  let asked = 0;
+  const off = api([]);
+  off.agents.list = async () => { asked++; return { agents: [] }; };
+  await users.mount(el, off, { me: { username: "alice" } });
+  assert.equal(asked, 0);
   assert.doesNotMatch(el.textContent, /Agents/);
   assert.match(el.textContent, /bob/);
 });
 
+test("a server that says it has agents but answers 404 still shows nothing", async () => {
+  agentsOn();
+  const el = doc.createElement("main");
+  await users.mount(el, api(new AdminError("nf", { status: 404 })), { me: { username: "alice" } });
+  assert.doesNotMatch(el.textContent, /Agents/);
+});
+
 test("the column counts a user's pending and allowed agents, and says none for zero", async () => {
+  agentsOn();
   const el = doc.createElement("main");
   await users.mount(el, api([row("g1", "bob"), row("g2", "bob", { status: "pending" }), row("g3", "bob", { status: "revoked" })]), { me: { username: "alice" } });
   assert.match(el.textContent, /Agents/);
@@ -45,6 +59,7 @@ test("the column counts a user's pending and allowed agents, and says none for z
 });
 
 test("the panel lists the grants with Revoke on live ones only, a name of markup as text, and no other control", async () => {
+  agentsOn();
   const el = doc.createElement("main");
   const calls = [];
   const evil = "<img src=x onerror=alert(1)>";
@@ -61,6 +76,7 @@ test("the panel lists the grants with Revoke on live ones only, a name of markup
 });
 
 test("Revoke asks once, then revokes once and reads the list again", async () => {
+  agentsOn();
   const el = doc.createElement("main");
   const calls = [];
   await users.mount(el, api([row("g1", "bob", { name: "Claude Code" })], calls), { me: { username: "alice" } });
@@ -75,6 +91,7 @@ test("Revoke asks once, then revokes once and reads the list again", async () =>
 });
 
 test("the owner of a server without sign-in is listed apart", async () => {
+  agentsOn();
   const el = doc.createElement("main");
   await users.mount(el, api([row("g9", null)]), { me: { username: "alice" } });
   assert.match(el.textContent, /The owner \(no sign-in\)/);

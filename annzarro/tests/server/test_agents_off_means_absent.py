@@ -112,3 +112,15 @@ def test_on_the_page_loads_the_agent_script_and_style_and_nothing_else_of_agents
     rest = re.sub(r'<script type="module" src="[^"]*js/agents/boot\.js[^"]*"></script>|<link rel="stylesheet" href="[^"]*css/agents\.css[^"]*">', "", html)
     assert AGENT_WORD.findall(rest) == []
     assert "btn-agents" not in html, "the button is made by the script, never shipped in the HTML"
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_admin_page_says_it_has_agents_only_when_they_are_on(tmp_path, on):
+    """The Users page asks for the agents only where the page says there are some (a probe of an absent route is a 404 in every
+    console). Off, the admin page holds no agent word at all."""
+    from annzarro.tests.server.admin_helpers import ADMIN, login, make_app as admin_app
+    app = admin_app(tmp_path, agent={"connections": on})
+    html = login(app, ADMIN).get("/admin").get_data(as_text=True)
+    assert ('name="annzarro-agents"' in html) is on
+    if not on:
+        assert AGENT_WORD.findall(html) == []

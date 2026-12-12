@@ -119,7 +119,7 @@ function checked(value, shape, what) {
 
 /** The port the server listens on, as the commands place it: a whole port number, or the text is refused (never `127.0.0.1:0`). */
 function serverPortOf(facts) {
-    if (!Number.isInteger(facts.serverPort) || facts.serverPort < 1 || facts.serverPort > 65535) throw new Error('Connect text: the server port has an unexpected form');
+    if (!Number.isInteger(facts.serverPort) || facts.serverPort < 1 || facts.serverPort > 65535) throw new Error('Connect text: the port has an unexpected form');
     return facts.serverPort;
 }
 

@@ -7,6 +7,8 @@
     <meta name="annzarro-root" content="{{ request.script_root }}">
     <!-- Per-login CSRF token for the admin API (static/js/admin/admin-api.js). Autoescaped; empty when absent. -->
     <meta name="annzarro-csrf" content="{{ session.get('csrf', '') }}">
+    {# the Users page asks for the agents only where the server has them: a probe of an absent route is a 404 in every console #}
+    {% if agents_on %}<meta name="annzarro-agents" content="1">{% endif %}
     <title>{{ app_name|default('AnnZarro') }} admin</title>
 
     <link rel="icon" href="{{ static_url('favicon.ico') }}" type="image/x-icon">
