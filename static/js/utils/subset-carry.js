@@ -226,21 +226,71 @@ function filterOf(spec) {
     }
 }
 
+const TEXT_OPS = new Set(['in', 'not_in']);
+const isGroup = (c) => !!c && (Array.isArray(c.any) || Array.isArray(c.all));
+const columnsOf = (c) => (isGroup(c) ? (c.any || c.all).flatMap(columnsOf) : [c.col]);
+
+/**
+ * The dormant parts of a filter on a dataset: what the filter holds that the dataset's own columns and levels lack, so it cannot apply here
+ * but stays in the intent for a dataset that has it. A condition on a column the dataset lacks (a group naming one too) is dormant whole;
+ * a text condition (`in`, `not_in`) is dormant for its values the column lacks, as a condition of just those values.
+ * @param {Object[]} where - the filter (the intent's)
+ * @param {{has: (col: string) => boolean, levels: (col: string) => Set<string>|null}} dataset - whether it has the column, and its
+ *   levels as strings (null when they are not known: a column with too many to list; its values are then taken as present)
+ * @returns {Object[]}
+ */
+export function dormantOf(where, { has, levels }) {
+    const out = [];
+    for (const c of where || []) {
+        if (columnsOf(c).some((col) => !has(col))) { out.push(c); continue; }
+        if (isGroup(c) || !TEXT_OPS.has(c.op)) continue;
+        const known = levels(c.col);
+        const gone = known ? (c.values || []).filter((v) => !known.has(String(v))) : [];
+        if (gone.length) out.push({ col: c.col, op: c.op, values: gone });
+    }
+    return out;
+}
+
+/**
+ * The filter the user applied with the dormant parts they left in it: a dormant text condition joins the applied one on the same column and
+ * operator (its values added), any other dormant condition is added whole. Pure; the result is not canonical (cleanIntent makes it so).
+ * @param {Object[]|undefined} where - the filter applied
+ * @param {Object[]|undefined} dormant - the dormant parts that stay
+ * @returns {Object[]}
+ */
+export function mergeDormant(where, dormant) {
+    const out = (where || []).map((c) => ({ ...c }));
+    for (const d of dormant || []) {
+        const same = !isGroup(d) && TEXT_OPS.has(d.op) ? out.find((c) => !isGroup(c) && c.col === d.col && c.op === d.op) : null;
+        if (same) same.values = [...new Set([...(same.values || []), ...d.values])];
+        else out.push(isGroup(d) ? d : { ...d });
+    }
+    return out;
+}
+
 /**
  * The intent after the user applied `spec` (null: every cell) on a dataset of `nTotal` cells. The size follows `sizeAfterChoice`. The filter
  * and balance are rewritten only when they differ from the ones in effect before the Apply (`effective`, the subset spec shown, or null):
  * changing the size alone on a dataset that applied a pruned filter must not shrink the intent to it.
- * @param {{intent: Object, spec: Object|null, nTotal: number, defaults?: Object|null, effective?: Object|null}} o
+ * A rewritten filter is the applied one plus the dormant parts the user left standing (`carry.dormant`, from `dormantOf`, as the dialog showed and
+ * the user edited them): a change of the filter here never drops what the dataset lacks, only the user's own removal does. A change of the
+ * dormant parts alone (`carry.before` is what the dialog opened with) rewrites it too. Every cell (a null spec) is an explicit "no filter":
+ * it clears the dormant parts with the rest. Without `carry` (no dialog) the applied filter replaces the intent's.
+ * @param {{intent: Object, spec: Object|null, nTotal: number, defaults?: Object|null, effective?: Object|null,
+ *   carry?: {dormant: Object[], before?: Object[]}|null}} o
  */
-export function intentAfterChoice({ intent, spec, nTotal, defaults = null, effective = null }) {
+export function intentAfterChoice({ intent, spec, nTotal, defaults = null, effective = null, carry = null }) {
     const kept = cleanIntent(intent);
     const size = sizeAfterChoice(spec, nTotal, kept.size, defaults);
     const applied = filterOf(spec);
-    const changed = JSON.stringify(applied) !== JSON.stringify(filterOf(effective));
-    const from = changed ? applied : kept;
+    const dormant = spec && carry && Array.isArray(carry.dormant) ? carry.dormant : [];
+    const moved = !!carry && JSON.stringify(dormant) !== JSON.stringify(carry.before || []);
+    const changed = moved || JSON.stringify(applied) !== JSON.stringify(filterOf(effective));
+    const from = changed ? { ...applied, ...(dormant.length ? { where: mergeDormant(applied.where, dormant) } : {}) } : kept;
     const out = {};
     if (size !== undefined) out.size = size;
-    if (from.where) out.where = from.where;
+    const where = cleanWhere(from.where);
+    if (where) out.where = where;
     if (from.balance) out.balance = from.balance;
     return out;
 }

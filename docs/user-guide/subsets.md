@@ -91,12 +91,27 @@ show the dialog. On a large dataset the steps are the same.
 5. **Sampling**: **Uniform**, or **Balanced across** an obs column. Balanced sampling gives each
    group of that column an equal share where the group sizes allow; a group smaller than its share
    is taken whole and the rest is spread over the others. Here, **Balanced across Age** takes
-   1,000 cells from each of Mid, Old and Young.
+   1,000 cells from each of Mid, Old and Young. With **All** chosen the select is switched off and reads
+   "Uniform (every cell is shown)", since every cell passing the filter is shown and there is nothing to balance; the column you
+   had chosen comes back when you pick a number of cells again.
 6. **Filter**: click **Add condition** and choose an obs column, an
-   operator and a value. Text columns offer "is one of" and "is not one of" (values comma
-   separated), and "contains", "does not contain", "starts with", "does not start with", "ends with",
-   "does not end with", "is empty" and "is not empty" (one piece of text, upper and lower case
-   alike, as in a cell table); numeric columns offer >, ≥, <, ≤, =, ≠ and "between". Conditions
+   operator and a value; the keyboard focus moves to the new row's column. The operators fit the column: a text
+   or category column offers "is one of" and "is not one of", and "contains", "does not contain", "starts with", "does not start with", "ends with",
+   "does not end with" (one piece of text, upper and lower case
+   alike, as in a cell table); a numeric column offers >, ≥, <, ≤, =, ≠ and "between", and so does a category column whose categories are stored as numbers (clusters 0 to 12; categories stored as text, such as the "0" to "12" of many clusterings, get the text operators only); "is empty" and "is not empty" fit both. A
+   condition that arrives with another operator (from a link, a cell table or a dataset switch) keeps it. Changing the column
+   empties the values of the old one; changing the operator keeps them when both take the same kind of value.
+   For "is one of" and "is not one of" on a category column (up to 10,000 levels), the value is a tick list under the row: the button
+   on the row ("3 of 120 levels: B, NK, T") opens or closes it, and a new row starts with it open. Tick the levels you want; a list of more
+   than twelve levels has a search field above it ("showing n of m" when more rows match than fit), and **Tick all** and **Tick none**
+   act on every level, also those the search hides. A level whose name holds a comma ("CD4+ T cell, naive") is one level, not two. A
+   value is a level or it is not in the list, so a typo cannot be applied. Values that the filter keeps for other datasets but this
+   dataset lacks stay in a grey **Not in this dataset** block under the list ({ref}`subset-filter-carried`). Text columns and categories
+   with more than 10,000 levels (a barcode column) keep a box for the values, comma separated.
+   A condition that is not finished (no value yet, or one bound of "between") is said in grey under the form ("Choose at least one value for
+   cell_type") and keeps **Apply** off; it is not an error. In a value box, Enter applies the dialog
+   when **Apply** is ready. **Clear filter** (from two conditions on) removes every condition, and **Reset** brings back the filter the dialog opened
+   with. Conditions
    are joined by AND. A cell with a missing value passes no "is one of", "is not one of" or
    number condition; for the text conditions it counts as empty text, as it does in a cell table, so
    it passes "is empty" and every "does not ..." condition. Here, `n_genes_by_counts ≥ 1000`.
@@ -111,7 +126,7 @@ show the dialog. On a large dataset the steps are the same.
    categorical column the server tests each category once and then makes one pass over the codes, so
    a text filter on 95 million cells costs about as much as "is one of".
 7. The preview line under the form says how many cells will be shown, how many pass the filter
-   and, for balanced sampling, how many are taken per group. It warns when the subset is so large
+   and, for balanced sampling, how many are taken per group (the first four groups, then "and n more"; hover the line for all of them). It warns when the subset is so large
    that drawing it can make the browser slow.
 8. Click **Apply**. Every panel reloads with the subset's cells.
 
@@ -157,6 +172,9 @@ values that are missing, and **Filter not kept** says that no cell passes what r
 dataset opens without the filter. A balance column that the dataset lacks, or that has too many
 categories, is left out the same way and sampling is uniform. Nothing is lost on the way: what
 you chose stays in this tab, so going back to the first dataset brings the whole filter back.
+Changing the filter on a dataset that lacks some of it keeps the rest too: the subset dialog lists the values and
+conditions this dataset lacks, ticked and greyed, under **Not in this dataset**, and they stay in your filter for the datasets that
+have them. Only **Forget** (the × beside one), or switching the subset off (every cell), removes them.
 Browser Back, share links and panel sets apply the subset they recorded when opened, and never carry a filter or ask a question
 themselves. What a share link or panel set applies (a filter, a balance) then carries on to the next switch you make, as if you had
 applied it by hand; one that shows every cell leaves what you had kept alone. If the check
