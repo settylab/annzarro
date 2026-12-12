@@ -187,3 +187,6 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   every key of the incoming form filled with its schema default, since opening a view rebuilds a panel from the
   defaults; keys with no default stay out. A descriptor attribute `summarised: true` (provisional, sent to the design
   agent to ratify) marks table filters that the summary already shows, so they are not a second "Other settings" row.
+- 2026-12-12 **`summarised` dropped** (re-review M1-fim1-3 H1: it hid table-filter changes that keep the condition
+  count). Only the empty-filter spellings are normalised. The view-diff compare goes to the design agent as a refactor
+  (four successive reviews found false results in it), to be built before M3's proposal preview.
