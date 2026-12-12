@@ -70,6 +70,15 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
+- **A plain-HTTP front adds `X-Forwarded-For` and is declared.** `Forwarded`, `X-Real-IP`, `Via` and `X-Forwarded-*` all count as proxy headers
+  (`server.proxy_count` above 0). A front that adds none of them cannot be seen, and a request through it looks like one from the
+  machine itself, so a front that speaks plain HTTP must add `X-Forwarded-For` and be counted in `server.proxy_count`.
+- **Pages that share an origin share page storage.** Two AnnZarro instances under one host name and port (different paths) share the
+  browser's page storage (local storage), so each can read what the other keeps there. Give each instance its own name or port when the
+  users of one must not touch the other's pages.
+- **A server without sign-in is not for a shared machine.** Every user of the machine can open it, with or without a tunnel (a tunnel
+  protects the way to the machine, not the port on it). To use agents on it, `annzarro agent unlock` prints the port the key belongs to; paste
+  the key only into a page that reaches that port, and after a restart of AnnZarro make the tunnel again first.
 - **Remote stores.** Either `remote_stores: deny`, or a `remote_allowlist` of the exact
   bucket or URL prefixes you serve. Never `allow` without an allowlist on a shared server (the
   server logs a warning if you do). Admins can change the state in the browser under Admin > Data
