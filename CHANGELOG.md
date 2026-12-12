@@ -29,6 +29,23 @@ with the release after it. Older releases are listed on
 ### Changed
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
+## 0.9.2 (2026-12-11)
+
+### Fixed
+- **Changing a filter on a dataset that lacks some of its values no longer drops them.** They stay in the filter, shown greyed in the subset dialog under **Not in this dataset** (a condition on a column the dataset lacks is listed the same way), and apply again on a dataset that has them. Only **Forget** (the × beside a kept value) or **Show a subset of the cells** switched off, which means every cell, removes them.
+- **A level with a comma in its name can be filtered.** In the Cell subset dialog the value box split "CD4+ T cell, naive" into two values and no cell passed; levels are now ticked in a list (see Changed).
+- **Add condition, then Apply, no longer does nothing.** A new condition has nothing chosen yet; the dialog now says what is missing ("Choose at least one value for donor", in grey, not red) and keeps **Apply** off until the condition is complete.
+- **A range with one bound typed no longer reads the empty box as 0.** "between" with only a low or only a high number asked for the cells from 0 to that number; it now waits for the second number.
+- **Undo takes the cell filter off again.** After you filtered the cells for the first time, **Undo** said "Undone: change the cells shown" but kept the filter. It now shows every cell again, and **Redo** brings the filter back.
+
+### Changed
+- **Choose levels in a list, not by typing them.** For "is one of" and "is not one of" on a category column, the Cell subset dialog's filter shows a tick list under the row (a search field for more than twelve levels, **Tick all**, **Tick none**). A level whose name has a comma ("CD4+ T cell, naive") can now be filtered; before, the comma split it into two values and no cell passed. A typo can no longer be applied: a value is a level. Values the filter keeps for other datasets stay in the grey "Not in this dataset" block under the list. Columns with more than 10,000 levels keep the box.
+- **The filter of the Cell subset dialog offers the operators that fit the column.** A number column offers the number operators and "between", a category or text column the list and text operators (and the number operators when its categories are stored as numbers, such as clusters 0 to 12; categories stored as text, as scanpy's clusters usually are, get the text operators only); "is empty" and "is not empty" fit both. A condition that arrives with another operator (from a link, a table or a dataset switch) keeps it. Changing the column empties the values of the old one; changing the operator keeps them when both take the same kind of value.
+- **The filter works from the keyboard.** Changing a column or operator keeps the focus where it was, **Add condition** puts it on the new row's column, and Enter in a value box applies the dialog when **Apply** is ready.
+- **Balancing and "All".** With **All** chosen, **Sampling** is switched off and reads "Uniform (every cell is shown)" instead of showing an error; the column you had chosen comes back when you pick a number of cells again.
+- **A readable preview and footer.** A balance over many groups names the first four and counts the rest (all of them in the line's tooltip), the preview scrolls instead of running over the help, and the memory line has a row of its own above **Cancel** and **Apply**.
+- **Clear filter and Reset.** **Clear filter** removes every condition at once (from two conditions on); **Reset** brings back the filter the dialog opened with, so a removed condition can be recovered without Cancel.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added

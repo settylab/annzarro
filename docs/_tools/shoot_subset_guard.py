@@ -65,8 +65,10 @@ def condition(page, n, column, values):
     row = page.locator("#subset-conditions .subset-condition").nth(n)
     row.locator(".subset-col").select_option(column)
     row = page.locator("#subset-conditions .subset-condition").nth(n)
-    row.locator(".subset-value").fill(values)
-    row.locator(".subset-value").blur()
+    # a category column is ticked in the list under the row (the row's summary button opens it; a new row starts open)
+    body = row.locator("xpath=following-sibling::div[contains(@class,'subset-ticks')][1]")
+    for name in values.split(","):
+        body.get_by_label(name.strip(), exact=True).check()
     page.wait_for_function("() => /pass the filter/.test(document.getElementById('subset-total').textContent)", timeout=30_000)
 
 
