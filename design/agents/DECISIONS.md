@@ -195,3 +195,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   "What will change" card is rebuilt on `openedForm`, the function the panels build themselves with
   (design-0100-view-diff.md, replaces D1's saved-form compare), before M3's preview; the summary hides Equal aspect when
   it is the value the page gives those axes.
+- 2026-12-12 **Filter-intent M1 lane merged** (15efcee7) after four fresh reviews (M1-fim1, -2, -3, -4). Carried
+  forward: (a) to the view-diff refactor (design-0100-view-diff.md, class K5): a data reference's omitted `layer` /
+  `stat` reads as unset, while the page pins a gene-score layer and defaults group-stat to mean / X, so re-showing the
+  same link reads a false Changed (review M1-fim1-4 M1); (b) a test-only follow-up: a browser test for the welcome
+  tile's kept-filter row (review M1-fim1-3 L2).
