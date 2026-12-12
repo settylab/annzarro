@@ -74,7 +74,7 @@ export const descriptor = {
         hideNaN: boolean('Drops points whose color value is missing (NaN) from the plot.', { default: false }),
         hideOutliers: boolean('Ignores the extreme tails of the color values when fitting the color range.', { default: false }),
         sortByColor: boolean('Draws points in order of their color, strongest on top (2D only). false keeps the data order.', { default: true }),
-        hoverInfo: list('Columns shown when hovering a point. Entries are annotation columns {type:"obs", key:<column>} or a grouping {type:"cell-group", key:<panel id>}; '
+        hoverInfo: list('Columns shown when hovering a point. Entries are annotation columns {type:"obs", key:<column>} or a grouping {type:"' + cellGroupType() + '", key:<panel id>}; '
             + 'the first entry {type:"obs", key:"_index"} is the cell id.',
         dataRef('One hover column.', ['obs', cellGroupType()], { role: 'any' }), { default: [{ type: 'obs', key: '_index' }] }),
         hoverOff: boolean('true turns the hover label off. The panel may also store "auto" itself for a color of very many categories. '

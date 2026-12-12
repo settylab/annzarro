@@ -50,6 +50,7 @@ const partitioning = object('One factor of the grouping: a source cut into level
     })
 });
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
     type: 'cell-grouping',
     label: 'Cell Grouping',

@@ -45,7 +45,6 @@ const PL = VOCABULARY.plural;
 
 /** The type of the source this module provides: what a consumer's setting names. */
 export const GROUP_STAT_TYPE = 'group-stat';
-const TYPE = GROUP_STAT_TYPE;
 
 /** The panel type whose panels are groupings. */
 const GROUPING_PANEL = 'cell-grouping';
@@ -359,7 +358,7 @@ function describe(snap, ctx = {}) {
 
 const roleWord = (role) => (role === 'color' ? 'colour' : role);
 
-const unavailable = (notice, coverage, state = null) => new SourceUnavailable(notice.headline, notice, coverage, state, TYPE);
+const unavailable = (notice, coverage, state = null) => new SourceUnavailable(notice.headline, notice, coverage, state, GROUP_STAT_TYPE);
 
 const missingCoverage = (notice, setting, unit, total, kind) => Coverage.missing(GAP.UNAVAILABLE, sentenceOf(notice),
     { source: `${W.grouping} ${groupingTitle(setting)}`, unit, total, kind });
@@ -371,7 +370,7 @@ function stillUsed(rec) {
     const panel = rec.panelId ? PanelManager.getPanel(rec.panelId) : null;
     if (!panel || typeof panel.getConfig !== 'function') return true;
     const s = panel.getConfig()[rec.role];
-    return !!(s && s.type === TYPE && s.key === rec.groupId && (s.column || '') === rec.column && M.layerOf(s) === rec.layer
+    return !!(s && s.type === GROUP_STAT_TYPE && s.key === rec.groupId && (s.column || '') === rec.column && M.layerOf(s) === rec.layer
         && (M.statOf(s) === M.ZSCORE) === rec.z && (M.statOf(s) === M.VS_REST) === rec.vsRest);
 }
 
@@ -700,16 +699,16 @@ const groupAggregate = {
         const { sources } = groupSources();
         let column = '';
         let groupWas;
-        if (!reply) PENDING_WAS.set(id, previous && previous.type === TYPE ? groupNameOf(previous) : '');
+        if (!reply) PENDING_WAS.set(id, previous && previous.type === GROUP_STAT_TYPE ? groupNameOf(previous) : '');
         else PENDING_WAS.delete(id);
         if (reply && reply.groups.length) {
             const names = sources.namesOf(id, reply);
-            const was = previous && previous.type === TYPE ? groupNameOf(previous) : '';
+            const was = previous && previous.type === GROUP_STAT_TYPE ? groupNameOf(previous) : '';
             const at = Math.max(0, was ? names.indexOf(was) : 0);
             column = M.columnOf(reply.groups[at].key);
             groupWas = referToGroup(sources.labelsOf(id, reply), reply.groups[at].key).groupWas;
         }
-        const held = { type: TYPE, key: id, column, stat: previous && previous.type === TYPE ? M.statOf(previous) : M.DEFAULT_STAT, layer, ...(groupWas ? { groupWas } : {}) };
+        const held = { type: GROUP_STAT_TYPE, key: id, column, stat: previous && previous.type === GROUP_STAT_TYPE ? M.statOf(previous) : M.DEFAULT_STAT, layer, ...(groupWas ? { groupWas } : {}) };
         const p = M.pairAfter(held, 'layer', layer, kindsNow(), layersNow());
         return { ...held, stat: p.stat, layer: p.layer, label: groupingTitle({ key: id }) };
     },
@@ -719,7 +718,7 @@ const groupAggregate = {
      */
     settle: (setting) => {
         const id = setting.key;
-        if (setting.type !== TYPE || setting.column || !PENDING_WAS.has(id)) return null;
+        if (setting.type !== GROUP_STAT_TYPE || setting.column || !PENDING_WAS.has(id)) return null;
         const reply = menuReply(id);
         if (!reply || !reply.groups.length) return null;
         const names = groupSources().sources.namesOf(id, reply);
@@ -755,7 +754,7 @@ const groupAggregate = {
 };
 
 // a Gene Plot's colour of a group's statistic follows its grouping in a remap, as the grouping's own sources do
-registerPanelSourceType(TYPE);
+registerPanelSourceType(GROUP_STAT_TYPE);
 
 // ---------------------------------------------------------------------------------------------- a Gene Table's column
 
@@ -805,7 +804,7 @@ function columnLabel(column) {
 
 /** The choice a column of this table is made of, written as the Gene Plot's setting of the same choice. */
 function columnOf(entity, { group, groupWas, stat = M.DEFAULT_STAT, layer = M.DEFAULT_LAYER }) {
-    return { type: TYPE, key: entity.id, column: M.columnOf(group), stat, layer, groupWas: groupWas || group, label: entity.title };
+    return { type: GROUP_STAT_TYPE, key: entity.id, column: M.columnOf(group), stat, layer, groupWas: groupWas || group, label: entity.title };
 }
 
 /** What a column is told apart by in the chooser: its grouping, group, statistic and layer. */
@@ -911,7 +910,7 @@ const groupTable = {
 };
 
 registerSource({
-    type: TYPE,
+    type: GROUP_STAT_TYPE,
     valueType: 'numerical',
     entity: 'genes',
     consumers: ['gene-plot', 'gene-table'],

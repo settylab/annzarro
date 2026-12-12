@@ -1,9 +1,8 @@
 /**
  * The keys the Cell Table and the Gene Table share: the DataTable's own state as the panels save it (table-utilities/).
- * Their defaults are the `_settings` literals the two panels build from their descriptors (`defaultsOf`).
+ * Their defaults are the `_settings` literals of the two panels.
  */
 import { string, number, boolean, object, list, dataRef } from './vocabulary.js';
-import { cleanMethods } from '../../utils/group-statistics.js';
 
 /** The keys both tables have; `columns` takes the slots of its table (`columnSlots` of each descriptor). */
 export function tableKeys(columnSlots) {
@@ -32,5 +31,3 @@ export const METHODS_SPEC = object('Methods ▾: the parameters of the statistic
     detect_above: number('A gene counts as expressed in a cell above this value (above 0).', { min: 0 }),
     clip: number('Clip z-scores at plus and minus this value (above 0); null: not clipped.', { min: 0, nullable: true })
 }, { transient: false });
-
-export { cleanMethods };

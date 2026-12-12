@@ -27,6 +27,7 @@ const section = (doc, visible) => object(doc, {
     params: object('The section’s own options by name (for example background, threshold, correction, requiredScore, library, sources). A value at its default is left out; an invalid one is replaced by the default. The names and allowed values are the adapter’s `params` in gene-set-utilities/services.', {}, { open: true })
 }, { default: { visible, params: {} } });
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
     type: 'gene-set',
     label: 'Gene Set Analysis',
