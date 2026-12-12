@@ -77,7 +77,7 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         before = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).filter(([k]) => k !== 'annzarro_restoring').sort(), Object.entries(localStorage).filter(([k]) => k !== 'annzarro_restoring').sort()])")
         doc = _doc()
         if filtered:
-            doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
+            doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}
         opened = page.evaluate("() => new URL(location.href).searchParams.get('dataset_path')")      # the path as the page itself holds it, which is what the lane passes
         doc["dataset"] = opened
         got = page.evaluate(DRAW, [doc, opened])
