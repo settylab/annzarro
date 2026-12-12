@@ -19,8 +19,10 @@ def admin_page():
     """GET /admin: the HTML shell. The CSRF token reaches the script through
     the page's <meta>; there is no inline script (see guard.CSP)."""
     csrf_token()
+    from ..policy import agents
     return with_csp(current_app.make_response(
-        render_template("admin.html", app_name=current_app.config.get("app_name", "AnnZarro"))))
+        render_template("admin.html", app_name=current_app.config.get("app_name", "AnnZarro"),
+                        agents_on=agents.enabled(current_app.config))))
 
 
 @require_admin(reauth=False, action="admin.reauth")

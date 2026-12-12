@@ -239,6 +239,11 @@ export function createAdminApi({
             setAdmin: (name, isAdmin) => send('POST', `/users/${seg(name)}/admin`, { is_admin: isAdmin }),
             unlock: (name, address) => send('POST', `/users/${seg(name)}/unlock`, address ? { address } : {}),
         },
+        /** The agents of every user (M2-CONTRACT 3b); `list` fails with a 404 where agents are off. */
+        agents: {
+            list: () => get('/agents'),
+            revoke: (id) => send('POST', `/agents/${seg(id)}/revoke`),
+        },
         access: {
             overview: () => get('/access'),
             get: (name, query) => get(`/users/${seg(name)}/access`, query),

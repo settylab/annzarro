@@ -14,6 +14,7 @@ import { copyText as copyClipboard } from '../utils/clipboard.js';
 import { h, setChildren, badge, table } from './dom.js';
 import { formatTimestamp, formatCount, isValidUsername } from './admin-format.js';
 import { accessCell, mountAccessPanel } from './access.js';
+import { agentsByUser, agentsCell, mountAgentsPanel } from './agents.js';
 import { controlHelp } from './help-catalog.js';
 
 /** @param {Object} user - one entry of GET /admin/users */
@@ -44,8 +45,9 @@ export function protectedReason(user, users, me) {
  * @param {string|null} me
  * @param {function(Object): (Node|null)} [actions]
  * @param {Object} [access] - `users` of GET /admin/access; adds the Access column when given
+ * @param {{by: Map, open: function(string): void}} [agents] - the grants by user (agents.js); adds the Agents column when given
  */
-export function userRows(users, me, actions, access) {
+export function userRows(users, me, actions, access, agents) {
     return users.map((u) => {
         const cells = [
             h('span', null, u.username, u.username === me ? h('span', { class: 'text-muted ms-1', text: '(you)' }) : null),
@@ -56,6 +58,7 @@ export function userRows(users, me, actions, access) {
             formatTimestamp(u.last_seen),
         ];
         if (access) cells.push(accessCell(access[u.username]));
+        if (agents) cells.push(agentsCell(agents.by.get(u.username), () => agents.open(u.username)));
         if (actions) cells.push(actions(u));
         return cells;
     });
@@ -68,7 +71,9 @@ let toastRef = null;
 let users = [];
 /** The access summary of each user (GET /admin/access), or null when it could not be loaded. */
 let summary = null;
-/** What is open above the table: {kind: 'add'|'reset'|'remove'|'access', user?, host?}. */
+/** The agents of every user (GET /admin/agents), or null where there is no agent interface (404): then there is no column. */
+let agentRows = null;
+/** What is open above the table: {kind: 'add'|'reset'|'remove'|'access'|'agents', user?, host?}. */
 let open = null;
 /** The one-time password notice: {username, password}. Memory only. */
 let secret = null;
@@ -132,9 +137,20 @@ async function loadSummary() {
     }
 }
 
+async function loadAgents() {
+    // the page says whether the server has agents (templates/admin.html): where it does not, nothing is asked and nothing is shown
+    if (!globalThis.document || !globalThis.document.querySelector('meta[name="annzarro-agents"]')) { agentRows = null; return; }
+    try {
+        agentRows = (await apiRef.agents.list()).agents;
+    } catch {
+        agentRows = null;      // agents off (404) or not readable: nothing is shown, no column and no empty state
+    }
+}
+
 async function reload() {
     users = await apiRef.users.list();
     await loadSummary();
+    await loadAgents();
     draw();
 }
 
@@ -151,6 +167,16 @@ function accessPanel(user) {
         }).catch((e) => setChildren(open.host, h('div', { class: 'text-danger', text: (e && e.message) || 'Could not load the access.' })));
     }
     return open.host;
+}
+
+function agentsPanel(username) {
+    const host = h('div', { class: 'card card-body mb-3', id: 'user-agents' });
+    const rows = agentsByUser(agentRows).get(username) || [];
+    mountAgentsPanel(host, apiRef, username, rows, {
+        toast: toastRef, onClose: () => { open = null; draw(); },
+        onChange: async () => { await loadAgents(); if (agentRows === null) open = null; draw(); },
+    });
+    return host;
 }
 
 function addPanel() {
@@ -313,6 +339,10 @@ function draw() {
     else if (open && open.kind === 'reset') panel = resetPanel(open.user);
     else if (open && open.kind === 'remove') panel = removePanel(open.user);
     else if (open && open.kind === 'access') panel = accessPanel(open.user);
+    else if (open && open.kind === 'agents') panel = agentsPanel(open.username);
+    const byUser = agentRows ? agentsByUser(agentRows) : null;
+    const agents = byUser ? { by: byUser, open: (username) => { open = { kind: 'agents', username }; draw(); } } : undefined;
+    const ownerRows = byUser ? byUser.get('') : null;
     setChildren(root,
         h('div', { class: 'd-flex align-items-center mb-2' },
             h('h2', { class: 'h5 mb-0', text: `Users (${users.length})` }),
@@ -320,8 +350,9 @@ function draw() {
                 { tone: 'primary', name: 'add' }))),
         secretNotice(),
         panel,
-        table(['User', 'Admin', 'Last login', 'Panel sets', 'Locked', 'Last seen', ...(summary ? ['Access'] : []), 'Actions'],
-            userRows(users, meRef && meRef.username, actionCell, summary || undefined)));
+        table(['User', 'Admin', 'Last login', 'Panel sets', 'Locked', 'Last seen', ...(summary ? ['Access'] : []), ...(agents ? ['Agents'] : []), 'Actions'],
+            userRows(users, meRef && meRef.username, actionCell, summary || undefined, agents)),
+        ownerRows && ownerRows.length ? h('p', { class: 'mt-2' }, button('The owner (no sign-in)', () => { open = { kind: 'agents', username: '' }; draw(); }, { name: 'agents-owner' }), ` ${ownerRows.filter((r) => r.status === 'pending' || r.status === 'allowed').length} agents`) : null);
 }
 
 async function load() {

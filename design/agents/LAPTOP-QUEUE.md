@@ -37,7 +37,7 @@ Status: open | done | failed (notes) | changed | waived.
 - Why not here: needs a host with fine-grained file timestamps.
 - Depends on it: nothing in M1. If it also fails on macOS, the listing signature needs a content check (a work item).
 
-## LQ4 (open) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
+## LQ4 (decided) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
 - Commit: fix 2b45fe2b (+ 526bb175, 4e5c9135) on `nexus/v0100-render-fix`, merged into `dominik/v0100-agents`.
 - What: in 0.9.1, a panel set or share link whose panel configurations lack their own `id` (every hand-written set;
   the app always writes one) opens Cell Count and Cell-Gene Plots with "The count/grouping was deleted." and draws
@@ -46,9 +46,22 @@ Status: open | done | failed (notes) | changed | waived.
 - Check: decide whether to cherry-pick the one-line fix to `main` as a 0.9.x fix (the nexus may not touch `main`).
 - Depends on it: nothing in 0.10.0 (the fix is already on the integration branch).
 
+- **Decided 2026-12-12 by the operator** (laptop request 20261212T085101Z, item 2): no 0.9.x backport. The fix ships
+  in 0.10.0 from this branch (2b45fe2b, 526bb175, 4e5c9135, with test_render_hand_written.py).
+
 ## LQ5 (open) Publish the five story figures (QUESTIONS Q2)
 - Commit: the M1 head.
 - Steps: `python docs/_tools/story_figures.py <bm_aging_annzarro.zarr> <dir>` (or take the nexus render of Slurm
   13970485), review the five `layout.png`, publish them to `settylab/annzarro-docs-assets`, bump `docs/assets.lock`.
 - Expected: all five stories `ready` (the nexus gate shows it: demo store, Slurm 13970485, 32 passed).
 - Why not here: the nexus may not push to the docs-assets repository and the repository forbids tracked figures.
+
+## LQ6 (open) A drawing's lease in a tab hidden for more than 5 minutes
+- Commit: the M2 drawing lane (nexus/v0100-m2-draw dd3e8674 or its merge).
+- Check: with agents on and an agent drawing allowed, start a drawing, switch the AnnZarro tab to the background for
+  more than 5 minutes (Chrome and Firefox), and watch the request in the Agents panel of another tab or via the agent.
+- Expected: the lease is renewed or lapses cleanly and the request returns to the queue once (amendment 3, "Several
+  tabs"); no stuck `drawing` state.
+- Why not here: Chrome's intensive throttling of long-hidden tabs needs a real desktop browser; headless runs here
+  stub requestAnimationFrame instead.
+- Depends on it: nothing in M2's gate; a failure becomes a drawing-lane work item.

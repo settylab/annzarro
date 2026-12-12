@@ -513,6 +513,228 @@ them is item 1 here. The view-diff refactor and the Equal aspect row are not M2:
 **For Q3.** 3d adds no route and no field. Internal only: the shape of a wait mark in `limits.json`. The words the
 "What will change" card gains are in `design-0100-view-diff.md` section 6.
 
+### 3e. Design queue of the fifth pass (design agent, 2026-12-12; additive)
+
+Read at `dominik/v0100-agents` `00dfa763`. Five items; the view-diff build's questions are answered in
+`design-0100-view-diff.md` section 11. Nothing here removes or renames a route or a field.
+
+**1. `https` in the loopback Connect address (page review L1).** A2's table writes `http://127.0.0.1:{server_port}`
+because it had a server without TLS in mind. A server that terminates TLS itself does not answer plain HTTP on that
+port, so the address as written cannot work.
+
+- **Page:** the scheme of every address the text builds from `reach` (the loopback rows; never the browser's own
+  address, which carries its scheme) is `https` when `reach.https` is true, else `http`. With `reach.https` true
+  the text needs `reach.cert_sha256` (64 hexadecimal digits): the "Certificate SHA-256" line is written and the
+  commands carry `--cert-sha256`, as for a network address with a pin. `reach.https` true without a well-formed
+  fingerprint is refused like every other malformed value (no text; the section says the server's facts could not
+  be read). Port and prefix as today.
+- **Bridge, CHANGE to decide (integrator):** `transport.wrap_tls` at this tree verifies the chain and the host
+  name **and** the pin ("a pin narrows trust"). No certificate names `127.0.0.1`, and a self-signed one has no
+  authority, so `https://127.0.0.1` with a pin can never connect; the bridge's own message ("or use the
+  fingerprint from the Connect text") and A2 Q4 ("pin or CA file only"), A5's table ("verified by the system's
+  authorities, `--ca`, or the pinned fingerprint") all read the pin as a way to trust, not as an addition. Rule:
+  **with `--cert-sha256`, the leaf certificate's SHA-256 is the whole trust decision**: chain and host name are
+  not checked on that connection, the fingerprint is compared after the handshake and before one byte of a request
+  is written, and a mismatch stops with `PinChanged`. Without a pin nothing changes. This is not `--insecure`:
+  only the holder of that certificate's key completes the handshake, which is a stronger statement than a name an
+  authority signed. The token file already records the pin; every later request of that record uses the same rule.
+  The integrator decides because it reverses a rule the bridge lane built and tested on purpose.
+- A5: an `https` loopback record is a "remote record" of its table (the certificate is the proof); `prove` and
+  Q8 concern plain loopback only.
+- Tests. Page (Node): `reach.https` true gives `https://127.0.0.1:…`, the certificate line and the flag; true with
+  `cert_sha256` null, short or not hexadecimal gives no text; false is as today. Bridge: a local TLS server with a
+  self-signed certificate for another name: connects with its pin, stops with `PinChanged` on another pin with
+  nothing sent (the server sees no request), fails verification with no pin; a pinned record replays the rule. The
+  test that today asserts "a pin with a certificate that does not verify is refused" is a **deliberate change**,
+  named in the lane's report. Mutants: the pin compared after the request is written; verification off without a
+  pin.
+
+**2. The unlock key in the browser's command line (M2-core review M1, note).** `webbrowser.open(url)` puts the
+address, with `#owner=<key>`, in the argument list of `xdg-open` and the browser, which every user of the machine
+reads from the process list: A4's adversary, and a race it wins by watching. The fragment keeps the key out of
+logs and servers, not out of `ps`.
+
+- **Rule:** `annzarro start` never passes the key to a program. It writes
+  `<state_dir>/run/open-<16 random hex>.html` (created exclusively, mode 0600, in the 0700 run directory; on
+  Windows as the run file is protected) and opens **that file**. The file holds a fixed page: `<meta
+  name="referrer" content="no-referrer">`, a `<meta http-equiv="refresh">` to `…/#owner=<key>` and the same
+  address as one link ("Open AnnZarro") for a browser that does not follow it. Address and key are written
+  HTML-escaped (the prefix is configuration). No script.
+- The file is removed when the key is spent or after its 5 minutes, whichever is first, at server stop with the
+  run directory, and any left from an earlier run at start. The key stays one-time and 5 minutes: the file gives a
+  reader nothing the run file does not already give that same user.
+- **When it cannot be done** (the file cannot be written, or `webbrowser.open` answers false or raises): no key is
+  made for the browser; the plain address without a fragment is opened or printed as today, and the start output
+  says: "This page opens locked. Run `annzarro agent unlock` and paste the key into the page." The same sentence
+  is printed whenever agents are on, login is off and the browser was asked to open, since a confined browser (a
+  snap or flatpak) may not read the run directory and shows its own error instead.
+- The log line stays the address without a fragment (M2-core M1's fix). The desktop app is not concerned: its
+  window is the owner.
+- Tests (server-core): with `webbrowser.open` replaced, its argument is a `file:` address, contains neither the
+  key nor `#owner=`; the file has mode 0600, holds the key once, and its key is accepted by `POST owner`; the file
+  is gone after the exchange and after the expiry (injected clock); a run directory that refuses the write gives
+  the plain address and the sentence, and no key exists; the captured log has no key. Mutants: the address opened
+  directly; mode 0644; the file kept after the exchange.
+
+**3. A "view is gone" signal (M2-page-2).** The page sends its view when the view changes; the server drops it
+after 30 minutes, at Lock, at Pause all and with the run directory. A page that keeps showing one view never
+learns that the server holds none.
+
+- **Server-core:** `state` gains `"view_held": bool`: true when the server holds an uploaded view of this user
+  now (the file of 3a exists and is younger than its 30 minutes). It is part of what the `ETag` of `state` is
+  made from, so the change from true to false ends a run of `304`. It says nothing an agent reads and nothing
+  about another user. (Field name for Q3.)
+- **Page:** the uploader sends again when all hold: a grant with `see_view` is active, the page is unlocked (or
+  signed in), `state.view_held` is false, and its own last send is not still in flight. At most one send per poll
+  answer. The time bound the page lane built (send again when the last send is older than 10 minutes, chosen) stays:
+  it keeps a view from expiring under an open page, so that `get_view` has no 20-second hole every half hour; the
+  signal covers what the page cannot know (Lock on another page, Pause all and Resume, a restart).
+- Lock on **this** page still uploads nothing more: `view_held` false on a locked page sends nothing.
+- Tests. Server-core: `view_held` false before any upload, true after `PUT view`, false after the 30 minutes
+  (injected clock), after `DELETE owner`, after Pause all and after the tick is cleared; the `ETag` differs across
+  each change; with two workers the second sees the first's upload. Page (Node, injected clock): same view and
+  `view_held` false gives one send per answer and none while a send is in flight; `view_held` true and an
+  unchanged view under 10 minutes gives none; a locked page gives none. Browser: two unlocked pages with the tick;
+  Lock on one; `get_view` answers the other's view within one poll. Mutants: `view_held` left out of the `ETag`;
+  the page sending on false without the tick.
+
+**4. An embedding plot with written axes and no `equalAspect`.** Should it open with Equal aspect on? **No, not
+in 0.10.0.** `panel-ui-make.js` turns it on only where the panel itself filled both axes from one embedding, and
+says why: "a link that fixes its own axes keeps opening as it did". Every link and set written before the switch
+existed has written axes and no key; turning it on for them changes pictures people already shared. That is
+`main`'s behaviour and the laptop's to change (QUESTIONS Q11, recommendation: keep).
+
+- What an agent needs instead is to be told, since it always writes its axes: `check` gains one **note** (never a
+  warning, never an error), code `equal_aspect_unset`, for a Cell Plot whose `x` and `y` are `obsm` references of
+  one key and whose `equalAspect` is absent: "X and Y are two columns of `<key>` and Equal aspect is not set, so
+  the plot stretches to its tile. Set `equalAspect: true` for equal units, or `false` to say the stretch is meant."
+  Written `false` is a choice and gets no note. (Code name for Q3.)
+- The schema sentence is the one view-diff section 7 gives. The card and the summary are section 7's and 11's.
+- Lane: check (M1). Tests: the note for a written UMAP pair without the key; none with `true`, with `false`, for
+  axes of two keys, for `obs` axes, for a plot that omits both axes, for a Gene Plot; the five story sets give no
+  such note (each writes the key, or the test names the story to correct). Mutant: the note raised for `false`.
+
+**5. The check's tile sizes come from the layout tree (drawing lane's note).** *(2026-12-12, sixth pass: the first two bullets below
+measured false and are replaced by 3f item 1: the tree is a list of rows, not shares of one window.)* A3: a check "draws each open plot
+at the size its tile would have in a 1440 by 900 window". The lane computes the rectangles from
+`view.layout.hierarchy`'s percentages (`draw-plan.js`, `layoutRects`) instead of opening the set and measuring,
+because opening it draws every plot at once, which A3's yielding rules out (M2-draw M3). **Accepted**, with what
+keeps an approximation from becoming a second model nobody checks:
+
+- **What it is, said once:** the rectangle is the tile's share of the whole 1440 by 900, so it includes what the
+  real tile gives to the page's bars, the gutters and the tile's own header and strip. A check image is therefore
+  somewhat larger than the plot in a real window and its proportions differ slightly. The docs of `render` say so
+  in one sentence ("Check images are drawn at each tile's share of a 1440 by 900 window; in the browser the plot
+  is a little smaller."). No constants for the page's chrome are subtracted: they would be a copy of the
+  stylesheet that drifts.
+- **Held to the page by one browser test:** the five story sets and one set with a three-level split are opened
+  at 1440 by 900 in the real page; for every tile, `layoutRects` and the tile's `getBoundingClientRect` agree on
+  the order of tiles along both directions and on width and height within a bound the lane sets from what it
+  measures on these sets, recorded in the test and labelled chosen. A layout change that moves the real tiles
+  beyond it fails here.
+- **The sizes reported are the sizes drawn** (the upload reads them from the image header, A3); a finding that
+  depends on a size uses the drawn one.
+- **A set with no tree to read** (panels without `view.layout`, or a tile the hierarchy does not hold): the lane
+  does not invent an arrangement. Each such plot is drawn at 720 by 450 (chosen: a quarter of the window) and
+  `layout.png` sets them in reading order, two to a row; the answer's `next` text says the set has no layout and
+  the sizes are not the user's.
+- `annzarro panel-sets check --render` (Python, a real browser) keeps measuring real tiles. The two differ by the
+  chrome; the docs sentence is the statement of it.
+- Tests (drawing lane, Node): `layoutRects` for one tile, for nested splits, for shares that do not sum to 100,
+  for a missing `panes` entry; rectangles tile the window without overlap; the no-tree rule. Browser: the test
+  above. Mutant: horizontal and vertical swapped (the order assertion fails).
+
+**What each lane changes.**
+
+| Lane | Change |
+|---|---|
+| filter-intent / view-diff | `design-0100-view-diff.md` section 11 (`fillFromDataset` and the second drawing; `color` as K4; the incoming look through `viewStyleChange`; `keys` per summary row; pairs 10 to 12) |
+| page | item 1 (scheme and fingerprint of the loopback address); item 3 (send again on `view_held` false) |
+| bridge | item 1, once the integrator decides it (a pin is the trust decision) |
+| server-core | item 2 (the 0600 opening file, the fallback sentence); item 3 (`state.view_held` in the `ETag`) |
+| check (M1) | item 4 (the `equal_aspect_unset` note) |
+| drawing | item 5 (the docs sentence, the browser test against real tiles, the no-tree rule) |
+
+**For Q3.** 3e adds no route. It adds one field the page reads, `state.view_held`; one finding code of `check`,
+`equal_aspect_unset`; and a file name in the run directory, `open-<16 hex>.html`.
+
+### 3f. Design queue of the sixth pass (design agent, 2026-12-12; additive)
+
+Read at `dominik/v0100-agents` `1ac520da` and the drawing lane's `82177a65`. One item. It **replaces the first two
+bullets of 3e item 5** (what the rectangle is, the browser test); the rest of item 5 stands. No route, no field.
+
+**1. What a check's tile sizes are (drawing lane; 3e item 5 measured false).** The lane measured `layoutRects`
+against the real page: widths nearly agree, heights differ by 0.14 to 0.54, and one set comes out in another order
+(job 13977893 at `45e0f038`). None of the three options the lane named is taken, because the difference is not the
+page's chrome. It is the model. `layoutRects` reads the tree as shares of one 1440 by 900 rectangle. The page does
+not: `view.layout.hierarchy` is a **list of rows** (`layout-dom.js`, `layout-tree.js`). Each row is as tall as its
+saved `height`, or as tall as the window shows when it saves none (`initialPanelHeight`), never less than 360 px;
+the rows stand under each other and the page scrolls. A stacked split at the top is released into rows
+(`normaliseLayout`). Only inside a row do percentages divide a rectangle. This explains all three measurements: a
+row without a height is about 790 px, not its share of 900; two rows are 1580 px together, not 900; and every
+top-level node was placed at the same origin, so rows overlapped (the order mismatch). 3e item 5 accepted the
+tree reading on the lane's description without reading the page's layout code; that was the error.
+
+- **Why not (a):** a 0.6 bound with no order check holds nothing, and the images an agent reads would have another
+  shape than the user's tiles. **Why not (c):** it draws every plot at once, which A3's yielding rules out.
+  **(b) is close, corrected:** the heights come from the page's layout rules, which are JavaScript, not from the
+  stylesheet. One number of the stylesheet remains, and a test holds it (below).
+- **The rule (`draw-plan.js`, `planCheck`; pure, no drawing).**
+  1. `rows = savedLayout(hierarchy)`, imported from `utils/layout-tree.js`, never written again. A top-level
+     chooser takes no rectangle.
+  2. A row is 1440 wide (`CHECK_ROOM[0]`) and `max(360, height)` tall, where `height` is the row's saved one when
+     it is above 0, else what the page computes for a window whose tile area is `CHECK_ROOM[1]` tall: the
+     arithmetic of `initialPanelHeight`, called and not copied. If `layout-dom.js` cannot be imported without a
+     page, its one line moves to `layout-tree.js` as an exported pure function and `initialPanelHeight` calls it
+     (no change of behaviour; the 360 of the stylesheet's `max(360px, var(--panel-height))` is the same number
+     and is named once there). A row taller than 8192 is drawn at 8192 (the upload's limit).
+  3. Rows stand under each other from `y = 0`, in order. Inside a row, splits divide its rectangle by their
+     shares as `layoutRects` does today (`horizontal` the width, `vertical` the height; missing shares equal;
+     shares scaled to their sum). A chooser inside a split keeps its share and gets no rectangle.
+  4. `CHECK_ROOM = [1440, R]` is the client size of the tile container in a 1440 by 900 window, **measured** by
+     the lane (about 790) and written once in `draw-plan.js`, labelled measured. It is the only number that
+     comes from the stylesheet, and the browser test below fails when the page's bars change it.
+  5. `layout.png` is the rows as placed: 1440 wide and as tall as their sum, so a set of several rows gives an
+     image taller than 900, as the page is taller than its window. Above 8192 it is scaled down as a whole to
+     8192 (the plot images stay at scale 1) and `next` says so.
+  6. The no-tree rule of 3e item 5 stands (720 by 450 each, the sentence in `next`), with its condition as built:
+     some requested plot has no tile in `rows`.
+- **What `check` promises, in these words (the tool's description and the docs):** "Check images are drawn at
+  the size of each plot's tile in a 1440 by 900 window. A row with no saved height is as tall as the window
+  shows, so a set of several rows is taller than the window and scrolls, as it does for the user. In the browser
+  the plot itself is a little smaller: the tile's header and its controls take part of the tile." This replaces
+  `CHECK_SIZE_NOTE` and the sentence in `docs/agents.md`.
+- **What it does not promise, and is not built:** a row that grows past its height because its content needs
+  more (controls that wrap in a narrow pane, a table's minimum), the gutters and handles, and the plot's own
+  area inside the tile. These are the stylesheet's; no constant stands in for them. They are what the bound
+  below covers.
+- **The sizes reported are the sizes drawn**, as in 3e. `annzarro panel-sets check --render` keeps measuring
+  real tiles.
+- **Browser test (`test_check_layout_sizes.py`, back in the suite).** Sets: the four docs snippets,
+  `layout-shapes.panelset.json` (rows with saved heights, and a stack of 800 at the top whose first row comes
+  out at 240 and is therefore 360), the three-level set, and one new set of two rows without heights. Each is
+  opened at 1440 by 900 and the page scrolled to the top. It asserts:
+  1. the tile container's `clientWidth` and `clientHeight` equal `CHECK_ROOM` within 2 px;
+  2. for every pair of tiles the plan holds, the same order along x and along y as `getBoundingClientRect`
+     (all sets, table tiles included, since `planCheck` places every tile of the tree);
+  3. for every plot tile, width and height within `BOUND` of the real tile. `BOUND` is what these sets
+     measure plus a margin, recorded with the measured value and labelled chosen. **It may not exceed 0.10**
+     (chosen ceiling: a row height taken as 900 instead of the measured room is 0.14 off and must fail). A
+     set that measures above 0.10 comes back to the design agent with the numbers; the bound is not raised.
+     Table tiles are held to order only: their height is their content's.
+- **Node tests:** rows stack and do not overlap; a row with a height, without one, with a height under 360; a
+  stack at the top released into rows with its height shared; nested splits inside a row; shares that do not
+  sum to 100 and a missing `panes` entry; a chooser as a row and inside a split; the 8192 limits; the no-tree
+  rule. The existing "rectangles tile the window" test becomes "tile the stacked rows".
+- **Mutants:** every row at `y = 0` (the built behaviour: the order assertion fails); the 360 floor removed
+  (`layout-shapes` fails); the default row height 900 (assertion 3 fails); `horizontal` and `vertical` swapped.
+- **Lane:** drawing. Nothing changes for the server, the page lane or the bridge: `planCheck`'s signature and
+  its answer's shape stay, and the upload already reads sizes from the image header.
+
+**For Q3.** 3f adds no route and no field. Internal names only: the constant `CHECK_ROOM` (`draw-plan.js`), and,
+if step 2 needs it, one exported pure function in `utils/layout-tree.js` for a row's default height (the lane
+names it; `initialPanelHeight` keeps its name and behaviour).
+
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
 - Code: 8 characters from an unambiguous 32-letter alphabet (40 bits), shown `XXXX-XXXX`, 10 minutes, one use, void
