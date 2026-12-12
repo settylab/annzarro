@@ -124,12 +124,13 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     if len(found) > 1:
         raise LocalError("More than one AnnZarro of yours is running here; name one with --instance.")
     p, data = found[0]
-    url = str(data.get("url") or "").rstrip("/")
+    url = str(data.get("url") or "").strip().rstrip("/")
     fingerprint = data.get("cert_sha256")
     if not trusted_address(url, fingerprint):  # the file's address is dialled as written or not at all
         shown = url if len(url) <= 80 and url.isprintable() else "…"
         raise LocalError(NOT_TRUSTED.format(url=shown))
-    return RunFile(p, data["instance"], url, bytes.fromhex(data["secret"]), fingerprint if url.startswith("https:") else None)
+    target = transport.parse_url(url)  # parsed once: trust, pin and the address dialled are all this one form (scheme in lower case, no spaces)
+    return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), fingerprint if target.scheme == "https" else None)
 
 
 def find_run_file(state_dir: Optional[str], instance: str) -> Optional[RunFile]:

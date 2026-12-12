@@ -97,10 +97,11 @@ def test_open_hands_the_browser_the_file_not_the_link(tmp_path, monkeypatch):
 
 # ----------------------------------------------------------------------------- L19 and the port: what the started server is given
 
-def test_the_child_environment_pins_the_one_setting_that_writes_off(tmp_path, monkeypatch):
+def test_the_child_environment_pins_the_settings_that_open_a_no_sign_in_server(tmp_path, monkeypatch):
     monkeypatch.setenv("ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE", "all")
     env = handoff._child_environment(handoff._real(make_store("v2", tmp_path, name="mine")))
     assert env["ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE"] == "off"
+    assert env["ANNZARRO_SERVER_CORS_ENABLED"] == "false"   # a site file's cors_enabled would open /api to every origin of a server with no sign-in
 
 
 def test_start_takes_a_port_the_system_chooses_not_the_configured_one(tmp_path, monkeypatch):

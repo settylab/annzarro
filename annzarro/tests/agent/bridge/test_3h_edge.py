@@ -70,6 +70,20 @@ def test_https_is_trusted_only_with_the_fingerprint_the_run_file_carries_and_is_
     session.close()
 
 
+@pytest.mark.parametrize("spelling", ["HTTPS://203.0.113.9:8443", " https://203.0.113.9:8443", "Https://203.0.113.9:8443 "])
+def test_an_https_address_in_another_spelling_is_dialled_with_its_pin_and_as_lower_case(stub, state, spelling):
+    fp = "cd" * 32
+    path = write_run(state, stub, url="https://203.0.113.9:8443")
+    data = json.loads(path.read_text())
+    data["cert_sha256"], data["url"] = fp, spelling
+    path.write_text(json.dumps(data))
+    run = local.read_run_file(str(state))
+    session = local.LocalSession(run)
+    assert run.cert_sha256 == fp and run.url == "https://203.0.113.9:8443"
+    assert session.conn.pin == fp and session.conn.target.scheme == "https"
+    session.close()
+
+
 # ------------------------------------------------------------------------------------- 7: a 429 is waited out, up to 60 s
 
 class Clock:
@@ -107,7 +121,7 @@ def test_a_flood_that_outlasts_a_minute_ends_with_a_sentence_and_no_token(stub, 
     assert not (tmp_path / "agents").exists()
 
 
-@pytest.mark.parametrize("header,expect", [("0", 1.0), ("3", 3.0), ("9999", 10.0), ("soon", 1.0)])
+@pytest.mark.parametrize("header,expect", [("0", 1.0), ("3", 3.0), ("9999", 10.0), ("soon", 1.0), ("nan", 1.0), ("inf", 10.0)])
 def test_the_pause_follows_retry_after_within_bounds(stub, tmp_path, header, expect):
     stub.pair_429, stub.retry_after = 1, header
     c = Clock()
@@ -169,7 +183,7 @@ def test_unlock_prints_the_port_the_key_belongs_to_and_the_tunnel_sentence(stub,
     write_run(state, stub)
     assert main(["agent", "unlock", "--state-dir", str(state)]) == 0
     out = capsys.readouterr().out
-    assert f"This AnnZarro listens on port {stub.port} of " in out
+    assert f"This AnnZarro listens on port {stub.port} of {__import__('socket').gethostname()}." in out
     assert "Paste the key only into a page that reaches that port." in out
     assert f"Through an SSH tunnel: the tunnel must end at 127.0.0.1:{stub.port}; after a restart of AnnZarro, make the tunnel again first." in out
     assert "lock icon" not in out  # no lock icon exists beyond loopback (L23)

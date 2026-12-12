@@ -530,7 +530,8 @@ def _config_ref_entity(ptype: str, slot: str) -> Optional[str]:
     return None
 
 
-def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cfg: Dict[str, Any], add: Callable[[Dict[str, Any]], None]) -> None:
+def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cfg: Dict[str, Any], add: Callable[[Dict[str, Any]], None],
+                values: bool = True) -> None:
     obs_cols, var_cols = facts.columns("obs"), facts.columns("var")
     obs_full, var_full = facts.columns_complete("obs"), facts.columns_complete("var")
     levels_max = limits.get("limits.grid_categorical_levels", 200)
@@ -578,6 +579,10 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                         value=column, has_value=True, hint="Look at the render to see whether the page found it.")
             elif ref.get("locked") is True and ref.get("column"):
                 entity = _config_ref_entity(walker.ptype, slot)
+                if entity == "cells" and not values:  # a cell's name is neither confirmed nor denied with data values off (Q15 (a), L24)
+                    say("note", "focus_not_checked", "A locked reference names a cell; it was not looked up: this connection does not read data values.",
+                        "column", hint="The panels will say whether it is there when the set is opened.")
+                    continue
                 names = facts.names(entity) if entity else None
                 if names is not None and str(ref["column"]) not in names:
                     say("error", "name_missing", f"A locked reference names a {'cell' if entity == 'cells' else 'gene'} this dataset does not have.",
@@ -699,7 +704,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
            add: Callable[[Dict[str, Any]], None], values: bool = True) -> None:
     limits = schema.get("limits", {})
     for panel_id, ptype, cfg, walker in panels:
-        _check_refs(walker, facts, limits, cfg, add)
+        _check_refs(walker, facts, limits, cfg, add, values)
         if ptype == "cell-gene":
             _check_cell_gene(walker, facts, cfg)
         if ptype == "cell-plot":

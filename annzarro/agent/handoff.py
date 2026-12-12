@@ -288,6 +288,7 @@ def _child_environment(real: str) -> Dict[str, str]:
         "ANNZARRO_SERVER_ALLOWED_DIRS": real,                 # the dataset itself, not its folder
         "ANNZARRO_SERVER_IDLE_STOP_MIN": str(IDLE_STOP_MIN),
         "ANNZARRO_AGENT_CONNECTIONS": "false",
+        "ANNZARRO_SERVER_CORS_ENABLED": "false",              # a site file's `cors_enabled: true` would open /api to every origin of a server with no sign-in
         "ANNZARRO_SERVER_DATASET_PANEL_SETS_WRITE": "off",    # no sign-in: nobody who reaches the port may write sets into the folder (L19)
         "XDG_CONFIG_HOME": os.path.join(folder, "no-user-config"),
     })
@@ -405,7 +406,14 @@ def open_in_browser(dataset, panel_set, *, print_only: bool = False, start: bool
     opened = False
     if state in ("running", "started") and not print_only:
         import webbrowser
-        opened = bool(webbrowser.open(_redirect_file(url)))   # the file, not the link: no link in any argument list (L21)
+        page = _redirect_file(url)
+        opened = bool(webbrowser.open(page))   # the file, not the link: no link in any argument list (L21)
+        if not opened:  # the browser did not take it: it goes now, as the owner key's file does
+            note += " The browser did not open the address: open the address above yourself."
+            try:
+                os.unlink(urllib.request.url2pathname(urllib.parse.urlsplit(page).path))
+            except OSError:
+                pass
     return {"url": url, "server": state, "browser_opened": opened, "note": note}
 
 

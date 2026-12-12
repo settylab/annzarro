@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import socket
 import time
 from typing import Optional
@@ -60,6 +61,8 @@ def _pause(answer: "transport.Answer") -> float:
     try:
         wait = float(answer.headers.get("retry-after", ""))
     except ValueError:
+        wait = RETRY_PAUSE_S[0]
+    if math.isnan(wait):  # "nan" would pass max() and end the retries at once
         wait = RETRY_PAUSE_S[0]
     return min(max(wait, RETRY_PAUSE_S[0]), RETRY_PAUSE_S[1])
 

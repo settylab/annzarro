@@ -587,3 +587,26 @@ def test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_st
     document = plot()
     document["view"] = {**document["view"], "constants": {"focusedGene": "GENE999"}}
     assert any(f["code"] == "focus_not_found" for f in check_document(document, DatasetFacts.read(STORE), values=False).findings)
+
+
+def _with_slots(**slots):
+    structure = json.loads(json.dumps(DatasetFacts.read(STORE).structure))
+    for slot, key in slots.items():
+        structure[slot] = {"items": [{"name": key, "shape": [structure["n_obs"], structure["n_obs"]]}], "total": 1}
+    base = DatasetFacts.read(STORE)
+    return DatasetFacts(STORE, structure, base.n_obs, base.n_vars)
+
+
+@pytest.mark.parametrize("ptype, slot, key", [("gene-plot", "layer", "L"), ("cell-plot", "obsp", "P")])
+def test_with_values_off_a_locked_reference_neither_confirms_nor_denies_a_cell_name(ptype, slot, key):
+    """L24 / Q15 (a): a locked layer (read by genes) or obsp reference names a cell; present and absent answer alike when values are off."""
+    facts = _with_slots(layers=key) if slot == "layer" else _with_slots(obsp=key)
+    cell = sorted(facts.names("cells"))[0]
+
+    def answer(name, values):
+        document = doc({f"{ptype}-a": {"id": f"{ptype}-a", "color": {"type": slot, "key": key, "column": name, "locked": True}}})
+        return [f for f in check_document(document, facts, values=values).findings if f["code"] in ("name_missing", "focus_not_checked")]
+    present, absent = answer(cell, False), answer("PATIENT_ZZ_absent", False)
+    assert [f["code"] for f in present] == ["focus_not_checked"] == [f["code"] for f in absent]
+    assert {k: v for k, v in present[0].items() if k != "value"} == {k: v for k, v in absent[0].items() if k != "value"}
+    assert [f["code"] for f in answer(cell, True)] == [] and [f["code"] for f in answer("PATIENT_ZZ_absent", True)] == ["name_missing"]
