@@ -90,7 +90,7 @@ export function startDrawLane({ state, owner }, deps = {}) {
             };
             const inspected = claimed.purpose === 'check' ? await checkSizes(frame, claimed, timeoutMs) : null;
             const index = (panel) => Math.max(0, ids.indexOf(panel)) + 1;
-            const options = { ids, formats: claimed.formats, timeoutMs, scale: claimed.scale || undefined,
+            const options = { ids, formats: claimed.formats, timeoutMs, asksEnd: true, scale: claimed.scale || undefined,
                 ...(claimed.purpose === 'check' ? { scale: 1 } : { width: claimed.width || undefined, height: claimed.height || undefined }) };
             if (claimed.purpose === 'check') {
                 const images = {};
