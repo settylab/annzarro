@@ -200,3 +200,14 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   `stat` reads as unset, while the page pins a gene-score layer and defaults group-stat to mean / X, so re-showing the
   same link reads a false Changed (review M1-fim1-4 M1); (b) a test-only follow-up: a browser test for the welcome
   tile's kept-filter row (review M1-fim1-3 L2).
+- 2026-12-12 **M2-CONTRACT 3e and view-diff section 11** (Fable design pass 5): `annzarro start` never hands the
+  unlock key to another program (a 0600 run-dir page that refreshes to the key, removed when spent or after 5
+  minutes); `state.view_held` lets the page re-send a view the server no longer holds; the loopback Connect address
+  takes its scheme from `reach.https`; Equal aspect for written embedding axes stays off (Q11) with a `check` note
+  `equal_aspect_unset`; the render check's layout-tree tile sizes are accepted with a docs sentence and a browser test
+  that holds them to the real tiles.
+- 2026-12-12 **Bridge certificate pin (Q12): option (a) taken by the integrator.** With `--cert-sha256` the leaf
+  certificate's SHA-256 alone decides, compared before any request byte, as amendment 2 ("use the fingerprint",
+  no `--insecure`) and amendment 5's table say; the bridge lane's "chain, host name AND pin" made a pinned
+  `https://127.0.0.1` unusable. Why the integrator and not parked: the design text already says it, it adds no trust
+  beyond the pin the user copied from their own page. Q12 stays open for the operator to confirm.
