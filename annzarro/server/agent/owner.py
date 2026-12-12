@@ -23,6 +23,7 @@ from __future__ import annotations
 import atexit
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -32,6 +33,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from annzarro.server import atomic_store
 from .files import cached
@@ -102,6 +104,11 @@ def issue_token(config) -> str:
     return token
 
 
+def page_name(token) -> str:
+    """What the activity calls the page holding ``token``: the first four hex digits of the token's digest, never the token."""
+    return _digest(token)[:4]
+
+
 def token_valid(config, token) -> bool:
     """Whether ``token`` is a live owner token of this server."""
     if not isinstance(token, str) or not token.startswith(TOKEN_PREFIX) or len(token) > 200:
@@ -168,12 +175,39 @@ def run_file(config, instance) -> Path:
 def local_url(config) -> str:
     """The address a same-machine program uses (the run file's ``url``)."""
     from annzarro.server.core import normalize_url_prefix
-    host = str(config.get("host") or "127.0.0.1")
-    if host in ("", "0.0.0.0", "::", "*"):
-        host = "127.0.0.1"
-    host = f"[{host}]" if ":" in host and not host.startswith("[") else host
-    scheme = "https" if config.get("https_enabled") else "http"
-    return f"{scheme}://{host}:{config.get('port', 8000)}{normalize_url_prefix(config.get('url_prefix'))}"
+    from annzarro.server import listeners
+    declared = config.get(listeners.KEY)
+    port = declared["port"] if declared else config.get("port", 8000)
+    https = bool(config.get("https_enabled"))
+    host = run_host(config)
+    host = f"[{host}]" if ":" in host else host
+    return f"{'https' if https else 'http'}://{host}:{port}{normalize_url_prefix(config.get('url_prefix'))}"
+
+
+def run_host(config):
+    """The address literal programs on this machine use, never a name and never one the server did not bind (M2-CONTRACT 3h item 3 (b));
+    None when there is no such address. Over TLS it is the listener's own address (the certificate's digest protects it); else a
+    loopback one. Where the serving code declared nothing (another WSGI server), only a loopback or wildcard ``host`` is trusted."""
+    from annzarro.server import listeners
+    declared = config.get(listeners.KEY)
+    host = str(config.get("host") or "127.0.0.1").strip("[]")
+    if declared:
+        first = (declared.get("addresses") or [None])[0]
+        if config.get("https_enabled") and first and first not in listeners.WILDCARD.values():
+            return first
+        return listeners.literal_for(declared)
+    if host in ("", "0.0.0.0", "::", "*", "localhost"):
+        return "127.0.0.1"
+    return host if guard_is_loopback(host) else None
+
+
+def guard_is_loopback(host) -> bool:
+    try:
+        address = ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    return (mapped or address).is_loopback
 
 
 def _alive(pid) -> bool:
@@ -216,8 +250,12 @@ def start_run(config, instance):
         if (under_gunicorn() and isinstance(current, dict) and current.get("pid") == owner_pid()
                 and _HEX64.match(str(current.get("secret", "")))):
             return None      # another worker of the same start; anywhere else, every call is a start of its own
-        record = {"instance": instance, "url": local_url(config), "port": config.get("port", 8000), "pid": owner_pid(),
+        url = local_url(config)
+        record = {"instance": instance, "url": url, "port": urlsplit(url).port, "pid": owner_pid(),
                   "started": datetime.now(timezone.utc).isoformat(), "secret": secrets.token_hex(32)}
+        if url.startswith("https:"):
+            from .reach import certificate_sha256
+            record["cert_sha256"] = certificate_sha256(config)
         atomic_store.write_json(str(path), record, mode=0o600)
         for name in (HANDSHAKE_FILE, TOKENS_FILE):
             atomic_store.write_json(str(run_dir(config) / name), {"tokens": []} if name == TOKENS_FILE else dict(_EMPTY), mode=0o600)

@@ -708,6 +708,11 @@ def test_every_decision_is_an_activity_record_and_an_audit_record(world):
     page.post("pairing"), page.delete("pairing"), page.post("pause-all"), page.post("revoke-all")
     rows = page.get("activity").get_json()["records"]
     texts = [r["text"] for r in rows]
+    if not app.config["auth_enabled"]:          # without sign-in every decision names the page it was made on (3h item 3 (e))
+        name = owner.page_name(page.headers[owner.HEADER])
+        assert re.fullmatch(r"[0-9a-f]{4}", name)
+        assert all(t.startswith(f"You (page {name}) ") for t in texts if t.startswith("You ")), texts
+    texts = [re.sub(r"^You \(page [0-9a-f]{4}\) ", "You ", t) for t in texts]
     for needle in ('"Claude Code" asked to connect', 'You allowed "Claude Code"', "changed what", "You paused", "You resumed", "You revoked",
                    "made a pairing code", "voided the pairing code", "paused all agents", "revoked all agents"):
         assert any(needle in t for t in texts), needle

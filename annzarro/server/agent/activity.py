@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import time
 
+from flask import g, has_app_context
+
 from annzarro.agent.describe import label
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
@@ -37,7 +39,12 @@ def phrase(template: str, **values) -> str:
 
 
 def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok", actor=None):
-    """Write one event to the activity file and the audit log. ``user`` is the user key (``owner`` or ``user:<name>``)."""
+    """Write one event to the activity file and the audit log. ``user`` is the user key (``owner`` or ``user:<name>``). Without
+    sign-in a decision of the user's ("You ...") also names the page it was made on (``g.agent_page``), so a second unlocked page
+    shows (M2-CONTRACT 3h item 3 (e))."""
+    page = g.get("agent_page") if has_app_context() else None
+    if page and text.startswith("You "):
+        text = f"You (page {page}) {text[4:]}"
     directory = state_dir(config)
     if not directory.exists():
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)

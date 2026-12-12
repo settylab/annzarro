@@ -8,14 +8,24 @@ AnnZarro configuration is kept under a private name: a module variable called
 start ("Error: Not a string").
 """
 
+import json
 import multiprocessing
 import os
 
 # Read the SAME merged configuration the app will run with (base/env YAML,
 # then $ANNZARRO_CONFIG, then ANNZARRO_* variables), so the bind address and
 # the app's own settings cannot disagree.
+from annzarro.server import listeners
 from annzarro.server.jsonlog import log_dict_config, normalise_format
+from annzarro.server.listeners import with_loopbacks as _with_loopbacks
+from annzarro.server.policy import agents as _agent_switch
 from annzarro.server.wsgi import load_hosted_config
+
+
+
+def _agents_without_sign_in(config):
+    return _agent_switch.enabled(config) and not config.get('auth_enabled', True)
+
 
 _config_file = os.environ.get('ANNZARRO_CONFIG', '(none: built-in configs only)')
 _annzarro = load_hosted_config()
@@ -23,6 +33,12 @@ _annzarro = load_hosted_config()
 # Server socket. Default to loopback: put a TLS-terminating reverse proxy in
 # front (see README, "Deploying on a Lab Server") rather than exposing gunicorn.
 bind = f"{_annzarro.get('host', '127.0.0.1')}:{_annzarro.get('port', 8000)}"
+
+# With agent connections on and no sign-in gunicorn also listens on both loopback addresses of the port (3h item 3;
+# annzarro/server/listeners.py). ``when_ready`` below tells the workers what the arbiter really holds.
+_taken = []
+if _agents_without_sign_in(_annzarro):
+    bind, _taken = _with_loopbacks(_annzarro.get('host', '127.0.0.1'), int(_annzarro.get('port', 8000)))
 
 # Worker processes (server.workers). Every worker keeps its own dataset cache
 # of up to cache_memory_mb, so the default is small rather than 2*CPUs+1,
@@ -103,6 +119,13 @@ if _annzarro.get('https_enabled', False):
 reload = False
 if _annzarro.get('debug', False):
     loglevel = 'debug'
+
+
+def when_ready(server):
+    """The listeners are open and no worker is forked yet: say in the environment they inherit which addresses are held."""
+    if _agents_without_sign_in(_annzarro):
+        names = [listener.sock.getsockname() for listener in server.LISTENERS]
+        os.environ[listeners.ENVIRONMENT] = json.dumps(listeners.declaration([n for n in names if isinstance(n, tuple)], _taken))
 
 
 def on_exit(server):

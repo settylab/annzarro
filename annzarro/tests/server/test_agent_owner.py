@@ -414,7 +414,7 @@ def test_lock_ends_the_token_at_once_and_for_a_copy(tmp_path):
     headers = {owner.HEADER: token}
     assert client.delete("/api/v1/agent/owner", headers=headers).status_code == 200
     assert client.get("/api/v1/agent/_probe_page", headers=headers).status_code == 403
-    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 200, "only this page is locked"
+    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 403, "Lock ends every page's token"
     assert client.delete("/api/v1/agent/owner").status_code == 403
 
 
@@ -520,7 +520,7 @@ def tmp_run(app):
     return owner.run_dir(app.config)
 
 
-def test_after_lock_the_same_token_gets_locked_on_every_page_route_and_a_second_token_still_works(tmp_path):
+def test_after_lock_every_token_gets_locked_on_every_page_route(tmp_path):
     app = make_agent_app(tmp_path, auth=False, probes=True)
     client = app.test_client()
     token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
@@ -533,11 +533,10 @@ def test_after_lock_the_same_token_gets_locked_on_every_page_route_and_a_second_
         for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
             dead = getattr(client, method.lower())(concrete(r), headers={owner.HEADER: token})
             assert (dead.status_code, dead.get_json()) == (403, {"error": "locked"}), (r.rule, method)
-    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 200
-    # a second worker reads the same file: the dead token's hash is not in it, the live one's is
+    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 403, "a copy, or another page's"
+    # a second worker reads the same file: no token's hash is left in it
     disk = _tokens_on_disk(app)
-    assert owner._digest(token) not in disk and owner._digest(other) in disk
-    assert token not in disk and other not in disk, "only hashes are stored"
+    assert owner._digest(token) not in disk and owner._digest(other) not in disk
 
 
 def test_lock_without_a_token_with_a_wrong_one_a_cookie_a_bearer_and_over_plain_http_beyond_loopback(tmp_path):
@@ -573,7 +572,8 @@ def test_unlock_and_lock_each_write_an_activity_and_an_audit_record_and_hold_no_
     client.post("/api/v1/agent/owner", json={"key": "0" * 32}, headers=PAGE_OK)          # a refused key is counted, not logged
     client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
     rows, _ = activity.of(app.config, "owner")
-    assert [r["text"] for r in rows] == ["You locked a page.", "You unlocked a page."]
+    page = owner.page_name(token)
+    assert [r["text"] for r in rows] == [f"You (page {page}) locked a page.", f"You (page {page}) unlocked a page."]
     lines = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"))]
     mine = [l for l in lines if l["action"].startswith("agent.owner_")]
     assert [l["action"] for l in mine] == ["agent.owner_unlock", "agent.owner_lock"] and all(l["addr"] for l in mine)

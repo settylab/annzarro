@@ -351,6 +351,7 @@ def page_guard(view):
             if not owner.token_valid(current_app.config, request.headers.get(owner.HEADER)):
                 return refuse("locked", 403)
             g.agent_user = None
+            g.agent_page = owner.page_name(request.headers[owner.HEADER])       # the activity says which page decided
         return view(*args, **kwargs)
     return _mark(guarded, "page")
 
