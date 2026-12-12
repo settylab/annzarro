@@ -497,16 +497,16 @@ def test_render_records_are_cleaned_and_cut_and_stems_are_unique():
     result = CheckResult()
     long = "x" * 5000
     render.join_render(result, {"panels": [{"panel": "cell-plot-a", "state": "ready", "title": "T\x1b[2J" + long, "image": "out/a.png",
-                                            "inputs": [{"label": "Color by", "value": long}], "notices": [{"text": "a\nb"}]}], "window": [1, 1]})
+                                            "inputs": [{"label": "Color by", "value": long}], "notices": [{"text": "a\nb" + long}]}], "window": [1, 1]})
     record = result.panels[0]
-    assert "\x1b" not in record["title"] and len(record["title"]) <= 200 and len(record["inputs"][0]["value"]) <= 200
+    assert "\x1b" not in record["title"] and len(record["title"]) <= 100 and len(record["inputs"][0]["value"]) <= 100 and len(record["notices"][0]["text"]) <= 100
     assert "\n" not in record["notices"][0]["text"] and record["image"] == "out/a.png"
     # review L4: the subset record of the render is the set's own text, cleaned and cut like the rest
     again = CheckResult()
     render.join_render(again, {"panels": [], "window": [1, 1], "subset": {"requested": {"n": 5, "where": [{"col": "a\x1b[2J" + long, "op": "in", "values": [long]}]},
                                                                            "applied": None, "n": None, "n_total": 3}})
     shown = again.render["subset"]["requested"]["where"][0]
-    assert "\x1b" not in shown["col"] and len(shown["col"]) <= 200 and len(shown["values"][0]) <= 200
+    assert "\x1b" not in shown["col"] and len(shown["col"]) <= 100 and len(shown["values"][0]) <= 100
     used = set()
     stems = [render.unique_stem(s, used) for s in ("cell-plot-a-b", "cell-plot-a-b-2", "cell-plot-a-b-2", "Cell-Plot-A-B")]
     assert len(set(x.lower() for x in stems)) == 4, stems

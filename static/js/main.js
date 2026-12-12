@@ -3694,6 +3694,7 @@ const App = (function() {
             sessionManager: SessionManager,
             notify: _showNotification,
             done: _hideSessionModal,
+            keptWhere: () => _keptIntent().where,
             copied: () => { _loadSessionList().catch(() => {}); }
         });
         _places().refresh();

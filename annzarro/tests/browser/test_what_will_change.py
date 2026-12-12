@@ -268,3 +268,26 @@ def test_a_saved_sets_panel_list_has_the_words_and_what_will_change(server, brow
         nothing_ran(page, seen)
     finally:
         page.close()
+
+
+def test_a_saved_sets_panel_list_says_what_its_filter_replaces_of_the_kept_one(server, browser):
+    """Review M1-fim1 M2: the saved-set strip's pop-over says it too, as the Open link… and Load cards do."""
+    DATA["sets"].mkdir(exist_ok=True)
+    (DATA["sets"] / "filtered.json").write_text(json.dumps(_set("filtered", {P1: plot(P1)}) | {"view": view_of({P1: plot(P1)}, subset={"n": 50, "where": [{"col": "grp", "op": "in", "values": ["a"]}]})}))
+    page, seen = open_page(browser, f"{server}/?dataset_path={urllib.parse.quote(DATA['store'], safe='/')}", ".panel-type-option[data-type='cell-plot']")
+    try:
+        page.evaluate("""async () => {
+            const c = await import('/static/js/utils/subset-carry.js');
+            c.saveSubsetIntent(window.sessionStorage, window.location.origin, 'local',
+                { where: [{ col: 'batch_elsewhere', op: 'in', values: ['x'] }] });
+        }""")
+        strip = SETS_STRIP.format(name="filtered")
+        page.wait_for_selector(strip, timeout=30000)
+        page.click(f"{strip} > i[data-panel-index='0']")
+        page.wait_for_selector(POP)
+        row = page.locator(f"{POP} .change-card li", has_text="Kept for other datasets")
+        row.wait_for(timeout=20000)
+        assert "replaced by this view" in row.inner_text(), row.inner_text()
+        nothing_ran(page, seen)
+    finally:
+        page.close()

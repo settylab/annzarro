@@ -15,7 +15,8 @@ import { canModify, lockReason } from './utils/session-permissions.js';
 import { savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
-import { descriptionBlock, changesFor } from './ui/change-card.js';
+import { descriptionBlock } from './ui/change-card.js';
+import { changesOnScreen } from './app/kept-filter.js';
 import { storeName } from './utils/view-store.js';
 import { saveTextFile } from './utils/download-file.js';
 import { currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
@@ -43,7 +44,7 @@ export function announceDatasetSetsChanged() {
  * What the cards need of the page, from the session manager and the notice function.
  * @private
  */
-function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }) {
+function hooksOf({ sessionManager, notify, done, changed, copied, apply = null, keptWhere = null }) {
     return {
         load: (set, options) => loadDatasetSet(set, { ...options, datasetPath: currentPath(), apply: apply || _applier }),
         copy: (set, name) => copyDatasetSet(set, name, { datasetPath: currentPath(), sessionManager, post: csrfFetch, url: Config.API.SESSIONS_SAVE }),
@@ -56,9 +57,7 @@ function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }
         extras: (set, datasetPath, panels) => {
             const out = descriptionBlock(set && set.description);
             const view = set && set.view;
-            const now = DataManager.getCurrentDataset();
-            out.append(changesFor(now ? { dataset: now, view: sessionManager.captureView() } : null,
-                { dataset: datasetPath, view, panels: view && view.layout ? undefined : panels }));
+            out.append(changesOnScreen(datasetPath, view, panels, keptWhere ? keptWhere() : undefined));
             return out;
         },
         pageReady: () => (sessionManager.isReady() ? null : sessionManager.whenReady()),
