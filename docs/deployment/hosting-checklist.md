@@ -70,6 +70,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
+- **Without sign-in, the server's names.** A shared server without sign-in answers only to `localhost`, IP addresses, the machine's own names, `server.host`, `agent.public_url`'s host and `server.allowed_hosts`; a request for any other name is `403 unknown_host`. If a proxy passes its public name on as `Host`, list that name in `server.allowed_hosts`.
 - **Remote stores.** Either `remote_stores: deny`, or a `remote_allowlist` of the exact
   bucket or URL prefixes you serve. Never `allow` without an allowlist on a shared server (the
   server logs a warning if you do). Admins can change the state in the browser under Admin > Data

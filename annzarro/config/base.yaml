@@ -49,6 +49,12 @@ server:
   # ["/lab/atlases"]. Every dataset path must resolve (symlinks and ".."
   # followed) inside data_dir or one of these.
   # allowed_dirs: []
+  # A shared server without sign-in answers only to its own names in the Host
+  # header: localhost, any IP address, this machine's names, server.host and
+  # agent.public_url's host. Add here a name a proxy gives it, e.g.
+  # ["atlas.example.org"]. A loopback server answers localhost and IP
+  # addresses only, whatever is listed.
+  # allowed_hosts: []
   # Who may open a dataset path outside those directories:
   #   admins - admins of a shared server with login: an admin login can read
   #            any file the server process can read (each open is logged

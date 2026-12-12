@@ -105,11 +105,12 @@ class ConfigManager:
         ("auth", "secret_key"),
         ("server", "hosted"),
         ("server", "allowed_dirs"),
+        ("server", "allowed_hosts"),
         ("server", "workers"),
     )
 
     # Keys whose environment value is a comma-separated list.
-    LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
+    LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "allowed_hosts"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
 
     # Variables whose names do not follow <SECTION>_<KEY>. The remote-store
     # policy (annzarro.core.remote) reads them itself; mapping them here makes
