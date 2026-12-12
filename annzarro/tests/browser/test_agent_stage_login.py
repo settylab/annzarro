@@ -68,7 +68,7 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         page.fill("#password", "alice-pw")
         page.click("button[type=submit]")
         page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
-        page.wait_for_function("() => !(new URL(location.href).searchParams.get('dataset_path') || '/').includes('/')", timeout=60000)      # the page has opened its dataset and settled its address
+        page.wait_for_function("() => !(new URL(location.href).searchParams.get('dataset_path') || '/').includes('/') && sessionStorage.getItem('annzarro_restoring') === null", timeout=60000)      # the page has opened its dataset, settled its address and ended its own restore
         page.evaluate(HOST)
         key = "annzarro.subsetSize:" + page.evaluate("() => location.origin") + "|alice"
         page.evaluate("([k]) => sessionStorage.setItem(k, '{\"where\":[{\"col\":\"gone\",\"op\":\"in\",\"values\":[\"x\"]}]}')", [key])
