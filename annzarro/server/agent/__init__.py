@@ -76,6 +76,8 @@ def register(app, config) -> None:
     app.extensions["annzarro_agent"] = AgentState(instance=instance)
     bp = Blueprint("agent", __name__)
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
+    from . import stage
+    stage.add_to(bp)
     if login_off:
         from . import owner_routes
         owner_routes.add_to(bp)
