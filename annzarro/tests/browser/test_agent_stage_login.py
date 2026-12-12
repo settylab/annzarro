@@ -54,7 +54,8 @@ DRAW = """async ([doc, store]) => {
 }"""
 
 
-def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched(browser, signed_in_server):
+@pytest.mark.parametrize("filtered", [False, True])
+def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched(browser, signed_in_server, filtered):
     context = browser.new_context(viewport={"width": 1500, "height": 1000})
     page = context.new_page()
     refused, said = [], []
@@ -72,7 +73,8 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         page.evaluate("([k]) => sessionStorage.setItem(k, '{\"where\":[{\"col\":\"gone\",\"op\":\"in\",\"values\":[\"x\"]}]}')", [key])
         before = page.evaluate("() => JSON.stringify([location.href, history.length, Object.entries(sessionStorage).sort(), Object.entries(localStorage).sort()])")
         doc = _doc()
-        doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
+        if filtered:
+            doc["view"]["subset"] = {"n": None, "seed": 0, "where": [{"col": "cell_type", "op": "in", "values": ["T"]}]}
         got = page.evaluate(DRAW, [doc, STORE])
         assert got["status"] == "success" and all(got["ok"]), (got, refused, said[-8:])      # the dict names why a panel did not draw
         assert got["navigated"] and got["path"].endswith("/agent/stage"), "the frame was navigated to the stage route, with the session cookie"
