@@ -11,7 +11,7 @@ import { agentText, agentName } from './frame.js';
 import { oneLine } from './connect-prompt.js';
 import { copyText } from '../utils/clipboard.js';
 import { closedEntry } from './draw-pick.js';
-import { kindLabel } from './draw-kinds.js';
+import { kindLabel } from './panel-kinds.js';
 import { PanelManager } from '../panel-manager.js';
 
 function thumb(api, url, alt) {
@@ -53,5 +53,5 @@ export function fillDrawn(mount, { drawn, api }) {
     mount.replaceChildren(...drawn.map((d) => h('div', { class: 'agents-card', data: { drawn: d.id } },
         h('div', { class: 'small text-muted' }, agentName(d.agent), ` · ${oneLine(d.dataset, 60)} · ${clock(d.at)}`),
         d.description ? agentText(d.agent, d.description) : null,
-        ...d.panels.map((p) => plotRow(api, d, p, note)))), live);
+        ...(d.panels || []).map((p) => plotRow(api, d, p, note)))), live);
 }

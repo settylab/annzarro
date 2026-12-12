@@ -916,11 +916,14 @@ def test_the_drawing_lane_hooks_are_called_with_what_they_need(on_server, browse
     root, _ = on_server
     mock = AgentMock()
     mock.grants = [grant("g1")]
-    mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "Composition", "dataset": "fixture_small.zarr", "thumb_url": "/x.png"}]
+    # the server's shape (render_routes.drawn_list): each entry carries its drawn plots with their picture addresses
+    mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "Composition", "dataset": "fixture_small.zarr", "thumb_url": "/x.png",
+                   "status": "done", "panels": [{"id": "cell-count-1", "type": "cell-count", "title": "Cells per sample", "urls": {"png": "/x.png"}, "python": "pass"}]}]
     ctx, page = _open(browser, root, mock)
     _panel(page)
     page.wait_for_selector(".agents-drawn")
     assert "Composition" in page.inner_text(".agents-drawn")
+    assert "Cell Count Plot" in page.inner_text(".agents-drawn"), "the drawing lane's section fills it, with each plot's kind"
     ctx.close()
 
 

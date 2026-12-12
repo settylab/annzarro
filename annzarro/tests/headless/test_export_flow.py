@@ -117,7 +117,7 @@ class FakeDriver:
         calls, so that the order of the steps is the order this file asserts. The real loop is tested in tests/browser/test_headless_run.py."""
         for panel_id in ids:
             record = {"panel": panel_id, "ok": False, "state": "", "message": "", "reason": "", "coverage": None, "images": None,
-                      "drawn": None, "why": None, "seconds": 0.5}
+                      "drawn": None, "exportDraws": None, "why": None, "seconds": 0.5}
             size = self.size_of(panel_id, overrides)
             if size.get("width"):
                 self.set_window(size["width"], size["height"])
@@ -143,7 +143,7 @@ class FakeDriver:
                         if images.get("refused") or images.get("error"):
                             record["reason"] = str(images.get("refused") or images.get("error"))
                         else:
-                            record.update(ok=True, images={f: images[f] for f in formats}, drawn=images.get("drawn"), why=images.get("why"))
+                            record.update(ok=True, images={f: images[f] for f in formats}, exportDraws=images.get("drawn"), why=images.get("why"))
                 finally:
                     self.unstage(panel_id)
             if progress is not None and progress(record) is False:
