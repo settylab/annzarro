@@ -115,3 +115,10 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   before `grouping-entry` in the descriptors.
 - 2026-12-11 **Schema corpus test counts the five stories** (68 sets, 180 documents). Why: the docs lane added the
   stories after the schema lane fixed the count; walking them is stricter, not looser.
+- 2026-12-11 **check --render**: derived findings `not_in_view` is a note, the others warnings; a panel not ended
+  `ready` is the error `panel_not_ready` (exit 1); `--yes` answers only "Load all?" (ask-first computations stay a
+  `question`); `--timeout` added, the same option and meaning as `annzarro export --timeout`.
+- 2026-12-11 **Walker-vs-page parity classes** (test_schema_parity): U unknown key (schema flags, page keeps: by
+  design), K a key the page leaves unread (schema flags), R the page repairs silently (schema flags), S the page is
+  stricter (Cell Count `height` format; `value.kind: top_level` needs a factor). S is being closed: the schema and
+  walker become at least as strict as the page, so `check` never passes a set the page refuses.
