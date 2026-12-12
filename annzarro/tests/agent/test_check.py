@@ -114,6 +114,26 @@ def bad_hierarchy(node):
     return doc({"cell-plot-a": {"id": "cell-plot-a"}}, hierarchy=node)
 
 
+def deep_hierarchy(depth):
+    node = {"type": "tile", "id": "cell-plot-a"}
+    for _ in range(depth):
+        node = {"type": "split", "direction": "horizontal", "children": [node], "panes": [{"percentage": 100}]}
+    return bad_hierarchy([node])
+
+
+def grouping(kind, key, panel="cell-grouping-a"):
+    """A Cell Grouping with one factor whose `source` is the reference {type, key} itself (its schema shape)."""
+    source = {"type": kind} if key is None else {"type": kind, "key": key}
+    return doc({panel: {"id": panel, "partitionings": [{"source": source}]}})
+
+
+def grouping_loop():
+    """Two Cell Groupings, each a factor of the other."""
+    a, b = grouping("cell-group", "cell-grouping-b"), grouping("cell-group", "cell-grouping-a", "cell-grouping-b")
+    both = doc({**a["view"]["layout"]["panelConfigs"], **b["view"]["layout"]["panelConfigs"]})
+    return both
+
+
 def with_subset(subset):
     return {**plot(), "view": {**plot()["view"], "subset": subset}}
 
@@ -155,7 +175,12 @@ NEGATIVE = [
     ("table filter missing", plot(tableFilter="cell-table-zz"), "error", "reference_missing"),
     ("reference closed", doc({"cell-plot-a": {"color": {"type": "cell-group", "key": "cell-grouping-g"}}, "cell-grouping-g": {}},
                               hierarchy=[{"type": "tile", "id": "cell-plot-a"}]), "warning", "reference_closed"),
-    ("reference loop", doc({"cell-plot-a": {"tableFilter": "cell-plot-b"}, "cell-plot-b": {"tableFilter": "cell-plot-a"}}), "error", None),
+    # a Cell Plot's tableFilter must name a Cell Table, so two plots are a wrong type, not a loop: a loop needs two groupings (review M7)
+    ("reference loop", grouping_loop(), "error", "reference_loop"),
+    ("grouping source column missing (tier 2)", grouping("obs", "NO_SUCH_COLUMN"), "error", "field_missing"),
+    ("grouping source bad slot", grouping("bogus", "x"), "error", "bad_source_type"),
+    ("grouping source without key", grouping("obs", None), "error", "missing_key"),
+    ("grouping source names no grouping", grouping("cell-group", "cell-grouping-zz"), "error", "reference_missing"),
     # tier 2: the dataset
     ("missing obs column", plot(color={"type": "obs", "key": "nope"}), "error", "field_missing"),
     ("missing obsm entry", plot(x={"type": "obsm", "key": "X_pca", "column": 0}), "error", "field_missing"),
@@ -170,6 +195,9 @@ NEGATIVE = [
      "warning", "subset_not_in_dataset"),
     ("subset in with gone values", with_subset({"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer", "Gone"]}]}), "note", "subset_values_not_in_dataset"),
     ("subset sets a filter", with_subset({"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}), "note", "subset_sets_filter"),
+    ("non-finite column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("inf")}), "error", "wrong_type"),
+    ("NaN column (review M1)", plot(x={"type": "obsm", "key": "X_umap", "column": float("nan")}), "error", "wrong_type"),
+    ("huge whole column", plot(x={"type": "obsm", "key": "X_umap", "column": 10 ** 400}), "error", "dimension_missing"),
     ("numeric without binning", doc({"cell-count-a": {"mode": "bar", "x": {"source": {"type": "obs", "key": "total_counts"}}}}), "warning", "numeric_without_binning"),
 ]
 
@@ -182,6 +210,15 @@ def test_negative_set_gives_its_finding(facts, name, document, level, code):
         assert any(lv == level for lv, _ in got), got
     else:
         assert (level, code) in got, got
+
+
+@pytest.mark.parametrize("depth", [300, 5000])
+def test_a_hierarchy_nested_past_the_limit_is_a_finding_not_a_crash(facts, depth):
+    """Review M2: the walkers recurse, so the check ends at `document_too_deep` (no deepcopy here: the document is deeper than the stack)."""
+    result = check_document(deep_hierarchy(depth), facts)
+    # past the interpreter's own limit the document cannot even be written out: still one error, never a RecursionError
+    assert [f["code"] for f in result.findings if f["level"] == "error"] == (["document_too_deep"] if depth == 300 else ["not_json"])
+    json.dumps(result.as_dict())
 
 
 def test_negative_corpus_size():
@@ -386,3 +423,12 @@ def test_the_subset_record_holds_the_sets_own_words_only():
     got = render.subset_record({"view": {"subset": {"n": 5}}}, {"applied": None, "n": 9, "n_total": 9, "intent": "never"})
     assert got == {"requested": {"n": 5}, "applied": None, "n": 9, "n_total": 9}
     assert render.subset_record({"view": {}}, {})["requested"] == "default" and render.subset_record({"view": {"subset": None}}, {})["requested"] is None
+
+
+def test_a_gene_plot_may_filter_by_a_gene_signature_and_a_cell_plot_may_not_name_a_plot(facts):
+    """Review M3: the one encoding of a panel reference's types (`panelTypes`) carries the Gene Plot's second type."""
+    ok = doc({"gene-plot-a": {"id": "gene-plot-a", "tableFilter": "gene-signature-b"}, "gene-signature-b": {"id": "gene-signature-b"}})
+    assert not [f for f in found(ok, facts)[0] if f["code"].startswith("reference_")]
+    wrong = doc({"gene-plot-a": {"id": "gene-plot-a", "tableFilter": "cell-plot-b"}, "cell-plot-b": {"id": "cell-plot-b"}})
+    got = [f for f in found(wrong, facts)[0] if f["code"] == "reference_wrong_type"]
+    assert got and got[0]["allowed"] == ["gene-table", "gene-signature"]

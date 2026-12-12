@@ -908,7 +908,9 @@
         "tableFilter": {
           "kind": "panelRef",
           "doc": "A Cell Table whose passing rows are the only cells drawn in full; \"none\" draws every cell.",
-          "panelType": "cell-table",
+          "panelTypes": [
+            "cell-table"
+          ],
           "nullable": true,
           "noneValue": "none",
           "default": "none"
@@ -1971,13 +1973,13 @@
         },
         "tableFilter": {
           "kind": "panelRef",
-          "doc": "A Gene Table (or a Gene Signature, see alsoPanelTypes) whose passing genes are the only ones drawn in full; \"none\" draws every gene.",
-          "panelType": "gene-table",
-          "nullable": true,
-          "noneValue": "none",
-          "alsoPanelTypes": [
+          "doc": "A Gene Table (or a Gene Signature) whose passing genes are the only ones drawn in full; \"none\" draws every gene.",
+          "panelTypes": [
+            "gene-table",
             "gene-signature"
           ],
+          "nullable": true,
+          "noneValue": "none",
           "default": "none"
         },
         "removeNonTableEntries": {
@@ -3057,7 +3059,6 @@
         "tableFilter": {
           "kind": "panelRef",
           "doc": "The source whose genes are analyzed: the id of a Gene Table (the rows passing its filter) or of a Gene Signature (its genes), or \"none\" for no source. Remapped with the source’s id like a plot’s.",
-          "panelType": "gene-table",
           "panelTypes": [
             "gene-table",
             "gene-signature"
@@ -3943,7 +3944,7 @@
               "source": {
                 "kind": "panelRef",
                 "doc": "A Gene Signature or Gene Table panel whose genes are the section (panel id).",
-                "panelType": [
+                "panelTypes": [
                   "gene-signature",
                   "gene-table"
                 ]

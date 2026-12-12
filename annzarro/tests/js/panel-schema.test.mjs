@@ -162,3 +162,22 @@ test('description is declared in the document grammar, up to 2000 characters', (
     assert.equal(schema.document.envelope.keys.description.maxLength, 2000);
     assert.equal(schema.document.limits.descriptionChars, 2000);
 });
+
+test('every panelRef in the generated schema names its types as one non-empty list, `panelTypes`, and nothing else (review M3)', () => {
+    const refs = [];
+    const walk = (s, path) => {
+        if (!s || typeof s !== 'object') return;
+        if (s.kind === 'panelRef') refs.push([path, s]);
+        if (s.items) walk(s.items, `${path}[]`);
+        if (s.keys) for (const [k, v] of Object.entries(s.keys)) walk(v, `${path}.${k}`);
+    };
+    const schema = readSchema();
+    for (const [type, entry] of Object.entries(schema.panelTypes)) for (const [k, s] of Object.entries(entry.keys)) walk(s, `${type}.${k}`);
+    assert.ok(refs.length >= 4, 'the walk found the panel references');
+    for (const [path, s] of refs) {
+        assert.ok(Array.isArray(s.panelTypes) && s.panelTypes.length > 0 && s.panelTypes.every((t) => typeof t === 'string' && t in schema.panelTypes), `${path}: panelTypes`);
+        for (const old of ['panelType', 'alsoPanelTypes']) assert.ok(!(old in s), `${path}: ${old} is gone`);
+    }
+    const gene = refs.find(([p]) => p === 'gene-plot.tableFilter')[1];
+    assert.deepEqual(gene.panelTypes, ['gene-table', 'gene-signature']);
+});

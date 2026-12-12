@@ -92,7 +92,7 @@ def _kind_text(spec: Dict[str, Any]) -> str:
     if kind == "dataRef":
         return "data reference (" + ", ".join(spec.get("slots", [])) + ")"
     if kind == "panelRef":
-        return f"id of a {spec.get('panelType')} panel"
+        return "id of a " + " or ".join(f"`{t}`" for t in spec.get("panelTypes") or []) + " panel"
     if kind == "list":
         return "list of " + _kind_text(spec.get("items", {}))
     if kind == "object" and spec.get("keys"):

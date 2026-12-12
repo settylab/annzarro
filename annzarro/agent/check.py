@@ -35,6 +35,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import math
 import os
 import re
 from dataclasses import dataclass, field
@@ -401,14 +402,15 @@ class _Walker:
             if not isinstance(value, dict):
                 self.wrong(spec, value, parts, "an object")
                 return
-            if isinstance(value.get("source"), dict):
+            if isinstance(value.get("source"), dict):                  # a Cell Count input: {source: {type, key}, ...}
                 self.data_ref(spec, value["source"], parts + ("source",), factor=True)
+            elif "type" in value:                                       # a Cell Grouping's `source` is the reference itself
+                self.data_ref(spec, value, parts, factor=True)
         elif kind == "panelRef":
             if not isinstance(value, str):
                 self.wrong(spec, value, parts, "a panel id")
             elif value not in ("", "none"):
-                types = spec.get("panelTypes") or spec.get("panelType")
-                self.panel_refs.append({"parts": parts, "target": value, "types": [types] if isinstance(types, str) else list(types or [])})
+                self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or [])})
 
     def wrong(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], wanted: str) -> None:
         self.say("error", "wrong_type", f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
@@ -429,6 +431,9 @@ class _Walker:
         if kind != "none" and not isinstance(ref.get("key"), str):
             self.say("error", "missing_key", "A data reference names its key in `key`.", *parts, "key", value=ref.get("key"), has_value=True)
             return
+        column = ref.get("column")
+        if _is_number(column) and (column != column or column in (float("inf"), float("-inf"))):
+            self.say("error", "wrong_type", "A number must be finite.", *parts, "column")
         for sub, inner in ref.items():
             ds = self.schema["dataRef"]["keys"].get(sub)
             if ds is not None and sub in ("locked", "log"):
@@ -556,7 +561,7 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                 column = ref.get("column")
                 shape = items[key].get("shape")
                 # a column is a position, or the name of a column of a labelled matrix (names are not looked up here)
-                if isinstance(column, (int, float)) and not isinstance(column, bool) and shape and len(shape) > 1 \
+                if _is_number(column) and (isinstance(column, int) or math.isfinite(column)) and shape and len(shape) > 1 \
                         and not 0 <= int(column) < int(shape[1]):
                     say("error", "dimension_missing", f"The entry has {shape[1]} dimensions, counted from 0.", "column", value=column, has_value=True)
             elif ref.get("locked") is True and ref.get("column"):
@@ -800,13 +805,14 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
     limits = schema["document"]["limits"]
     try:
         size = len(json.dumps(doc, ensure_ascii=False))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         add(finding("error", "not_json", "The set cannot be written as JSON."))
         return
     if size > limits["setBytes"]:
         add(finding("error", "document_too_large", f"The set is larger than {limits['setBytes'] // 1024} KiB, the most a dataset keeps.", value=size))
     if _depth(doc) > limits["setDepth"]:
         add(finding("error", "document_too_deep", f"The set nests deeper than {limits['setDepth']} levels, the most a dataset keeps."))
+        return                                       # nothing below is meaningful past the limit the app itself refuses, and the walkers recurse
     view = doc.get("view")
     configs, config_base, legacy = _panel_configs(doc)
     if not isinstance(view, dict):
