@@ -1,36 +1,50 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-11 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-11 (evening) by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestone
 
-**M1 (authoring tools, view-diff, policy key, run() in the page): started.** M2 to M4 not started.
+**M1: content complete except the docs second pass (in flight); M1 full-suite gate pending.** M2 to M4 not started.
 
 ## Lanes (M1)
 
-| Lane | Branch | Holds (design part) | Order | State |
-|---|---|---|---|---|
-| schema → check | `nexus/v0100-schema`, then `nexus/v0100-check` | A: descriptors, `gen-panel-schema.mjs`, `panel-schema.json`, plot/table defaults from descriptors, `panel-sets schema`, drift and property tests; then B: `panel-sets check` tiers 0 to 2, findings, `--write`, positive and negative corpora | wave 1, then B | starting |
-| describe → hand-off | `nexus/v0100-describe`, then `nexus/v0100-handoff` | C: `store describe`, `--stats`, `--gene`; then E: `panel-sets link / save / open` (`--print`) | wave 1 | starting |
-| render | `nexus/v0100-render` | amendment 3 `annzarroHeadless.run()` (export moves onto it), D: `inspect()`, `check --render`, layout and tile images, coverage, notices, derived findings; `export --json` coverage | wave 1 | starting |
-| diff + cards + policy | `nexus/v0100-diff` | A1: `utils/view-diff.js`, "what will change" on Open link… and Load; `description` on the set and its three cards; `agent.connections` declared (off), off-means-absent test, route-reach test skeleton | wave 1 | starting |
-| docs | `nexus/v0100-docs` | F: agents page, `llms.txt`, Markdown build, five stories, generated format reference | wave 2 (needs all) | waiting |
+| Lane | Branch | State |
+|---|---|---|
+| describe → hand-off (C, E) | `nexus/v0100-describe`, `nexus/v0100-handoff` | merged |
+| render (amendment 3 `run()`, D) | `nexus/v0100-render` | merged |
+| diff + cards + policy | `nexus/v0100-diff` | merged |
+| schema → check (A, B) | `nexus/v0100-schema`, `nexus/v0100-check` | merged |
+| docs, first pass (F) | `nexus/v0100-docs` | merged |
+| check-render (`check --render`, walker-vs-page parity; parity class S closed) | `nexus/v0100-check-render` | merged |
+| dedupe + set cards (no constant typed twice; "sets in this dataset" cards) | `nexus/v0100-dedupe` | merged |
+| ratchets (integration fix) | `nexus/v0100-ratchets` | merged |
+| docs, second pass (generated format reference, stubs, stories checked and rendered) | `nexus/v0100-docs2` | in flight |
+
+Integration fixes by the integrator: the headless driver's binding thread caught `BaseException` (test_cancel audit);
+`panel-sets check` and its tests disabled logging process-wide (broke five server logging tests in the same worker;
+fail-before Slurm 13970263, pass-after 13970264); the schema corpus count now includes the five stories.
 
 ## Last full-suite result
 
-Baseline on `687ad2ce` (= v0.9.1 + design files): Slurm array 13965112 (python lane + 8 browser shards), running.
+- `7a8a96de` (Slurm array 13969604): lint 177 warnings (cap 178), node suites pass; python lane 13,258 passed, 9 failed
+  (5 = the logging regression since fixed in 7542676f; the rest known, below); browser shards 1 to 8: 4,385 passed,
+  3 failed (all known).
+- Known on the nexus, not caused by the agent work (all fail at baseline 687ad2ce too): LQ1 bundle gzip (zlib-ng), LQ2
+  `test_rapid_settle` large-three_plots_in_turn, LQ3 mtime listing signatures; load flakes in FLAKES.md.
+- Docs: `sphinx-build -W` passes on 7a8a96de (13969605).
+- Next full suite: on the pushed head (this commit), running.
 
-## Open questions
+## Open questions (QUESTIONS.md)
 
-None (QUESTIONS.md).
+- Q1 Python names of the authoring functions (meanwhile `annzarro.agent.*` only).
+- Q2 Story figures in the docs build (meanwhile checked in the build, rendered on the nexus gate, published by the laptop).
 
-## Laptop queue
+## Laptop queue (LAPTOP-QUEUE.md)
 
-Empty (LAPTOP-QUEUE.md).
+LQ1 bundle gzip budget, LQ2 rapid settle, LQ3 listing signatures. All open; nothing depends on them.
 
 ## Next steps
 
-1. Baseline full suite on 687ad2ce; record Linux-sensitive failures, if any, before any change lands.
-2. Spawn the four wave-1 lanes; integrate each lane by merge into `dominik/v0100-agents` after review and its
-   per-change Slurm run.
-3. Check lane after schema; docs lane after the other lanes; M1 full suite and `sphinx-build -W`; M1 report.
+1. Merge docs second pass; full suite and docs on the M1 head; M1 report on the channel request.
+2. M2 (read and draw: pairing, tokens, `/mcp` read tools, Agents button and panel, reachability, owner proof, drawing
+   lane, audit, security tests, red-team pass) planning starts now; lanes start as M1 lanes free up.
