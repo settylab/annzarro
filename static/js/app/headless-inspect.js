@@ -65,7 +65,7 @@ function spanOf(values) {
  * range of a numeric colour. `mode` is the plot's draw path: `large` (utils/draw-mode.js's large-plot mode) or `normal`.
  * @param {HTMLElement} gd
  */
-export function drawnFacts(gd) {
+function drawnFacts(gd) {
     if (!gd || !gd._fullLayout) return null;
     const layout = gd._fullLayout;
     const traces = Array.isArray(gd.data) ? gd.data : [];
