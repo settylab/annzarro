@@ -96,11 +96,23 @@ def _filled(data):
     return data
 
 
-def read(config) -> dict:
+def _load(config) -> dict:
     try:
         return _filled(atomic_store.read_json(_path(config), EMPTY))
     except ValueError:
         return _filled({})
+
+
+def read(config) -> dict:
+    """The store as it is now, with what the clock did applied: when time changed anything (an expiry, a lapsed lease), the change is
+    written under the lock first, so a reader never sees a request the clock has already ended."""
+    data = _load(config)
+    probe = json.loads(json.dumps(data))
+    sweep(config, probe, clock(), [])
+    if probe != data:
+        update(config, lambda current: None)
+        return _load(config)
+    return data
 
 
 def update(config, mutate):
@@ -528,7 +540,9 @@ def _decode(fmt, raw, cap):
     found = render_images.sniff(data)
     if found is None or found[0] != fmt:
         raise RenderError("not_that_image")                 # the bytes decide, not the name or the type a page claimed
-    if max(found[1], found[2]) > render_images.MAX_SIDE or min(found[1], found[2]) < 1:
+    if min(found[1], found[2]) < 1:
+        raise RenderError("bad_image")
+    if max(found[1], found[2]) > render_images.MAX_SIDE:
         raise RenderError("image_too_large_side", 413)
     return data
 
