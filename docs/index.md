@@ -45,6 +45,12 @@ Install from PyPI or the desktop app and open your first dataset.
 Focus and lock, plots and tables, gene signatures and scores, cell groupings, dot plots and counts, panel sets, share links and export.
 :::
 
+:::{grid-item-card} For agents
+:link: agents
+:link-type: doc
+Write, check, render and hand over a panel set from a script or an AI agent; the rules for working with dataset text.
+:::
+
 :::{grid-item-card} Preparing data
 :link: data/index
 :link-type: doc
@@ -77,6 +83,7 @@ CLI, configuration, HTTP API, deep links, wire format and architecture.
 getting-started/index
 tutorials/index
 user-guide/index
+agents
 data/index
 deployment/index
 reference/index

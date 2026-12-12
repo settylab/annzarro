@@ -1014,6 +1014,19 @@ def config_command(args: argparse.Namespace) -> int:
             
     return 0
 
+AGENTS_PAGE = "https://annzarro.readthedocs.io/en/latest/agents.html"
+
+
+def _point_to_agents_page(parser: argparse.ArgumentParser) -> None:
+    """End the help of ``parser`` and of every command below it with one line pointing at the agents page."""
+    line = f"For AI agents: {AGENTS_PAGE}"
+    parser.epilog = f"{parser.epilog}\n\n{line}" if parser.epilog else line
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for child in {id(c): c for c in action.choices.values()}.values():
+                _point_to_agents_page(child)
+
+
 def main(argv: List[str] = None) -> int:
     """
     Main entry point for the Annzarro CLI
@@ -1247,6 +1260,8 @@ def main(argv: List[str] = None) -> int:
     from annzarro.server.serve import add_parser as add_serve_parser
     add_serve_parser(subparsers)
     
+    _point_to_agents_page(parser)
+
     # Parse arguments
     args = parser.parse_args(argv)
 

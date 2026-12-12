@@ -24,7 +24,12 @@ _left = [f"{p.relative_to(_root)}" for p in [_root / "README.md", _root / "CITAT
 if _left:
     raise RuntimeError("DOI placeholder not filled in: " + ", ".join(_left))
 
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parent / "_tools"))
+
 extensions = [
+    "md_build",
+    "agent_outputs",
     "myst_parser",
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",
@@ -34,6 +39,27 @@ extensions = [
     "sphinx_design",
     "sphinxcontrib.bibtex",
 ]
+
+# Every page also as plain Markdown beside its HTML, plus llms.txt and llms-full.txt at the docs root (docs/_tools/md_build.py).
+# A page named here that the project does not have yet is left out with an info line, not a warning.
+llms_txt_title = "AnnZarro"
+llms_txt_summary = ("AnnZarro is a read-only, browser-based viewer for AnnData stored as zarr or h5ad. Its panel sets "
+                    "(saved layouts of linked plots) can be written, checked and handed over by a script or an AI agent; "
+                    "the agents page is the place to start.")
+llms_txt_sections = [
+    ("Agents", [
+        ("agents", "How to write, check, render and hand over a panel set; the rules for working with dataset text"),
+    ]),
+    ("Reference", [
+        # TODO(integrator): the generated schema reference page of the schema lane, as reference/panel-schema
+        ("reference/panel-schema", "Every panel type, config key, allowed value and data reference, generated from the app's own schema"),
+        ("reference/cli", "Every command and flag"),
+        ("reference/http-api", "The server's HTTP routes"),
+        ("reference/deep-links", "The link format that opens a view"),
+    ]),
+]
+# llms-full.txt: these pages, in this order, in one file
+llms_full_docs = ["agents", "reference/panel-schema"]  # TODO(integrator): the schema text, once the page exists
 
 # The paper's companion repository, pinned to one commit. {repro}`path` links a file, {repro-tree}`path` a directory.
 REPRO_SHA = "9c416c624c2ba9effb7ea77488a029972fbf31f4"
