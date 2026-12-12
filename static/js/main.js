@@ -288,8 +288,7 @@ const App = (function() {
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
-            setDatasetSetApplier(_applyPanelSet, () => _keptIntent().where);
-            registerSourceOrder(() => ['gene-table', 'gene-signature', 'cell-table'].flatMap(type => PanelManager.getPanelsByType(type).map(p => p.getId())));
+            setDatasetSetApplier(_applyPanelSet, () => _keptIntent().where); registerSourceOrder(() => ['gene-table', 'gene-signature', 'cell-table'].flatMap(type => PanelManager.getPanelsByType(type).map(p => p.getId())));
             SessionManager.setPanelSetHelpers({ status: _panelSetStatus, chooseDataset: _chooseDatasetForSet });
 
             // Every exported figure carries its recipe; `annzarro export`
