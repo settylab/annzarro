@@ -70,6 +70,10 @@ STORAGE_INVENTORY = (
      "default panel set when they open; it only stops the question and never opens anything by itself", "Your choice"),
     ("annzarro:external-ok", "Your \u201cAlways\u201d or \u201cNever\u201d for each outside service of the Gene Set panel",
      "Your choice"),
+    ("annzarro-agent-owner:<instance>", "Only where agents are on and this AnnZarro has no sign-in: the owner token of a page you "
+     "unlocked with annzarro agent unlock, kept for that AnnZarro until it stops or you press Lock; never a cookie", "Your choice"),
+    ("annzarro-agent-connect-answers", "Only where agents are on: your answers to the Connect questions (where your agent "
+     "runs, whether it can reach this address, a proxy address without credentials)", "Your choice"),
     ("annzarro_autosave", "The panel layout, dataset and focus, offered at your next visit", "Convenience"),
     ("annzarro_last_sessions", "Earlier autosaved sessions (up to three)", "Convenience"),
     ("annzarro_restoring", "A marker that a session was being restored, so one that did not finish is not "

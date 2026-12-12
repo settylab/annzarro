@@ -37,7 +37,7 @@ Status: open | done | failed (notes) | changed | waived.
 - Why not here: needs a host with fine-grained file timestamps.
 - Depends on it: nothing in M1. If it also fails on macOS, the listing signature needs a content check (a work item).
 
-## LQ4 (open) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
+## LQ4 (decided) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
 - Commit: fix 2b45fe2b (+ 526bb175, 4e5c9135) on `nexus/v0100-render-fix`, merged into `dominik/v0100-agents`.
 - What: in 0.9.1, a panel set or share link whose panel configurations lack their own `id` (every hand-written set;
   the app always writes one) opens Cell Count and Cell-Gene Plots with "The count/grouping was deleted." and draws
@@ -45,6 +45,9 @@ Status: open | done | failed (notes) | changed | waived.
   panel its tile's id. Test: `annzarro/tests/integration/test_render_hand_written.py` (fails 3/3 before, Slurm 13970482).
 - Check: decide whether to cherry-pick the one-line fix to `main` as a 0.9.x fix (the nexus may not touch `main`).
 - Depends on it: nothing in 0.10.0 (the fix is already on the integration branch).
+
+- **Decided 2026-12-12 by the operator** (laptop request 20261212T085101Z, item 2): no 0.9.x backport. The fix ships
+  in 0.10.0 from this branch (2b45fe2b, 526bb175, 4e5c9135, with test_render_hand_written.py).
 
 ## LQ5 (open) Publish the five story figures (QUESTIONS Q2)
 - Commit: the M1 head.

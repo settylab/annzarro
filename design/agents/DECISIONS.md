@@ -211,3 +211,14 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   no `--insecure`) and amendment 5's table say; the bridge lane's "chain, host name AND pin" made a pinned
   `https://127.0.0.1` unusable. Why the integrator and not parked: the design text already says it, it adds no trust
   beyond the pin the user copied from their own page. Q12 stays open for the operator to confirm.
+- 2026-12-12 **Merge order for M2**: the drawing branch carries an earlier snapshot of server-core's code (its step 2
+  and 3 commits), so server-core merges first after its fix round, then the drawing lane on top; the page and bridge
+  lanes are already in. The drawing lane's remaining Pause window (a Pause committed during the in-lock image write) is
+  accepted per review M2-draw-3: the plot was fully received before the Pause; L1 makes pause, pause-all and revoke call
+  `renders.stop_paused`. One shared lock was rejected: a Pause would then wait behind a 32 MiB write.
+- 2026-12-12 **The render check's sizes follow the page's rows (M2-CONTRACT 3f)**, replacing 3e item 5's
+  share-of-the-window reading, which the drawing lane's browser measurement disproved (heights off by 14 to 54%).
+  Rows stack at their saved height, else the page's initial panel height for the measured room, never under 360; the
+  browser test holds plot tiles to a measured bound of at most 0.10, and a set above it returns to design. If
+  `initialPanelHeight` cannot be imported in Node, it moves to `utils/layout-tree.js` as an exported pure function that
+  `layout-dom.js` calls, with no change of behaviour (integrator's call: allowed, as one function moved, not copied).
