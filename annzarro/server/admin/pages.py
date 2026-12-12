@@ -22,7 +22,7 @@ def admin_page():
     from ..policy import agents
     return with_csp(current_app.make_response(
         render_template("admin.html", app_name=current_app.config.get("app_name", "AnnZarro"),
-                        agents_on=agents.enabled(current_app.config))))
+                        agents_on="annzarro_agent" in current_app.extensions)))
 
 
 @require_admin(reauth=False, action="admin.reauth")
