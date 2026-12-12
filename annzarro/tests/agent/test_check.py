@@ -527,3 +527,15 @@ def test_an_obsm_column_given_by_name_is_a_note_and_a_position_is_not(facts):
     assert [(f["level"], f["value"], f["path"].endswith("/x/column")) for f in got] == [("note", "UMAP_1", True)]
     assert not [f for f in found(plot(x={"type": "obsm", "key": "X_umap", "column": 1}), facts)[0] if f["code"] == "column_name_not_checked"]
     assert not [f for f in found(plot(x={"type": "obsm", "key": "X_umap", "column": ""}), facts)[0] if f["code"] == "column_name_not_checked"]
+
+
+def test_a_cell_plot_on_one_embedding_with_no_equal_aspect_gets_a_note_and_a_written_value_does_not(facts):
+    """M2-CONTRACT 3e item 4 (design-0100-view-diff.md 7): the page turns Equal aspect on only for axes it chose itself, so written embedding axes open with it off."""
+    umap = lambda c: {"type": "obsm", "key": "X_umap", "column": c}
+    note = lambda cfg: [f for f in found(plot(**cfg), facts)[0] if f["code"] == "equal_aspect_unset"]
+    got = note({"x": umap(0), "y": umap(1)})
+    assert [f["level"] for f in got] == ["note"]
+    assert not note({"x": umap(0), "y": umap(1), "equalAspect": False}), "a value written as false is the author's"
+    assert not note({"x": umap(0), "y": umap(1), "equalAspect": True})
+    assert not note({"x": umap(0), "y": {"type": "obsm", "key": "X_pca", "column": 1}}), "two embeddings are not one"
+    assert not note({"x": {"type": "obs", "key": "a", "column": ""}, "y": {"type": "obs", "key": "b", "column": ""}}), "annotation columns are not an embedding"

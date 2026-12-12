@@ -166,6 +166,7 @@ The codes you will meet most often:
 | `out_of_range`, `wrong_type`, `not_integer` | error | the value is a number outside its range, of the wrong kind or not whole | `allowed` holds [least, greatest] for a range |
 | `field_missing` | error | the dataset has no such column, or no such entry in an `obsm`, `obsp`, `varm`, `varp` or layer slot (`allowed` then lists the entries) | take the name from `store describe` |
 | `column_name_not_checked` | note | an `obsm` or `varm` column is given by name; only a position is checked | look at the render to see that the page found it |
+| `equal_aspect_unset` | note | a Cell Plot's `x` and `y` are two columns of one `obsm` entry and `equalAspect` is not written, so it opens with Equal aspect off | write `equalAspect: true` to keep the embedding's proportions; a value written as `false` gets no note |
 | `name_missing` | error | a locked reference names a cell or gene the dataset does not have | the same |
 | `dimension_missing` | error | the embedding has fewer dimensions than the number asked for (counted from 0) | take a dimension the embedding has; `store describe` gives its shape |
 | `bad_source_type`, `missing_key` | error | a data reference with no slot or key, or a slot this panel does not take here | see {ref}`data references <agents-data-references>` |
