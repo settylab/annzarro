@@ -122,3 +122,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   design), K a key the page leaves unread (schema flags), R the page repairs silently (schema flags), S the page is
   stricter (Cell Count `height` format; `value.kind: top_level` needs a factor). S is being closed: the schema and
   walker become at least as strict as the page, so `check` never passes a set the page refuses.
+- 2026-12-11 **Parity class S closed**: Cell Count `height` carries a `pattern` (the page's `HEIGHT_CHOICE`, exported
+  from its module), and `value` `requires` a factor when `kind` is `top_level`; generic walker codes `bad_format` and
+  `key_required`. The parity test now asserts the same verdict for these. Limit (open, M1 report): the page also
+  rejects a `top_level` factor whose source is unusable; the walker checks only that a factor is present (tier 2 checks
+  that a data reference exists, not whether the page can use it as this factor).
