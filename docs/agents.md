@@ -262,10 +262,12 @@ that holds the same dataset and needs nothing stored:
 :copy: one-row.json=story.json
 ```
 
-With `--base`, the output is the whole address, ready to paste:
+With `--base`, the output is the whole address, ready to paste. The dataset must lie inside the data directory of the
+configuration (`server.data_dir`, here the folder holding `data.zarr`), so that the address names it by a path the
+other server can read and carries no path of this computer:
 
-```{agent-command} panel-sets link data.zarr story.json --base https://annzarro.example.org/
-:copy: one-row.json=story.json
+```{agent-command} panel-sets link data.zarr story.json --base https://annzarro.example.org/ --config data-dir.yml
+:copy: one-row.json=story.json data-dir.yml=data-dir.yml
 ```
 
 `open` opens the link in the default browser on the user's own running AnnZarro: one whose record is in their state
