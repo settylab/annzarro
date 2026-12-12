@@ -47,7 +47,9 @@ def _free_port():
 def server(tmp_path_factory):
     home = tmp_path_factory.mktemp("home")
     cfg = home / "large.yaml"
-    cfg.write_text("ui:\n  defaults:\n    large_plot_points: %d\n" % 10**9)
+    # the page is loaded by a LAN-like name (not a secure context); without sign-in a server answers to it only when it is
+    # hosted and lists the name
+    cfg.write_text("server:\n  hosted: true\n  allowed_hosts: [annzarro.test]\nui:\n  defaults:\n    large_plot_points: %d\n" % 10**9)
     port = _free_port()
     exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
     if not exe:
