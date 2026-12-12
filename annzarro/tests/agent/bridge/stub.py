@@ -142,6 +142,10 @@ class _Handler(BaseHTTPRequestHandler):
             msg = json.loads(body)
             if "id" not in msg:
                 return self._send(202, raw=b"", headers=hdr)
+            if s.mcp is not None:
+                result = s.mcp(msg)
+                if result is not None:
+                    return self._send(200, {"jsonrpc": "2.0", "id": msg["id"], **result}, hdr)
             return self._send(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"echo": msg.get("method")}}, hdr)
         return self._send(404, {"error": "not_found"}, hdr)
 
@@ -157,6 +161,7 @@ class StubAnnZarro:
     def __init__(self, tls=None, instance=INSTANCE, mode="annzarro", pairing="open", prefix="", secret=SECRET):
         self.instance, self.mode, self.pairing, self.prefix, self.secret = instance, mode, pairing, prefix, secret
         self.header_instance = self.pair_instance = self.proof_instance = None
+        self.mcp = None       # a test's own answer to a JSON-RPC message: fn(msg) -> {"result": ...} | {"error": ...} | None (the echo)
         self.wall_location = "https://login.sso.example/signin"
         self.token = "azagt_" + "T" * 43
         self.requests: list = []

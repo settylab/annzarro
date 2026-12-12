@@ -10,7 +10,7 @@ import json
 import sys
 from typing import Optional, TextIO
 
-from annzarro.agent.bridge import tokens
+from annzarro.agent.bridge import figures, tokens
 from annzarro.agent.bridge.reach import HELLO_PATH
 from annzarro.agent.bridge.transport import Connection, StepError
 
@@ -23,8 +23,9 @@ def _error(msg_id, text: str, code: int = ERR_BRIDGE) -> dict:
 
 
 class Forwarder:
-    def __init__(self, record: dict, proxy: Optional[str] = None, env=None):
+    def __init__(self, record: dict, proxy: Optional[str] = None, env=None, home: Optional[str] = None):
         self.record = record
+        self.home, self._calls = home, 0
         self.proxy, self.env = proxy, env
         self.conn: Optional[Connection] = None
 
@@ -83,13 +84,20 @@ class Forwarder:
         parsed = ans.json()
         if parsed is None:
             return _error(msg_id, f"AnnZarro answered {ans.status} without a JSON message.") if needs_answer else None
+        if isinstance(message, dict) and message.get("method") == "tools/call" and isinstance(parsed, dict) and isinstance(parsed.get("result"), dict):
+            figures.localise(parsed["result"], self._read_resource, self.record["instance"], self.home)
         return parsed
 
+    def _read_resource(self, uri: str) -> Optional[dict]:
+        """The server's answer to a standard MCP ``resources/read`` of ``uri`` (a figure the answer named), sent like any other message."""
+        self._calls += 1
+        return self.forward({"jsonrpc": "2.0", "id": f"bridge-{self._calls}", "method": "resources/read", "params": {"uri": uri}})
 
-def serve(record: dict, stdin: TextIO = None, stdout: TextIO = None, proxy: Optional[str] = None, env=None) -> int:
+
+def serve(record: dict, stdin: TextIO = None, stdout: TextIO = None, proxy: Optional[str] = None, env=None, home: Optional[str] = None) -> int:
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
-    fw = Forwarder(record, proxy=proxy, env=env)
+    fw = Forwarder(record, proxy=proxy, env=env, home=home)
     try:
         for line in stdin:
             line = line.strip()
@@ -113,4 +121,4 @@ def run(url: str, instance: Optional[str] = None, proxy: Optional[str] = None, h
     record = tokens.load(instance, home) if instance else tokens.find_by_url(url, home)
     if record["url"].rstrip("/") != url.rstrip("/"):
         raise tokens.TokenFileError(f"The saved connection {record['instance'][:8]} is for {record['url']}, not {url}.")
-    return serve(record, proxy=proxy)
+    return serve(record, proxy=proxy, home=home)
