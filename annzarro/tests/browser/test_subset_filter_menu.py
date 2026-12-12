@@ -233,7 +233,10 @@ def test_numeric_levels_offer_the_number_operators(server):
         r.locator(".subset-num").fill("3")
         wait_preview(s.page, "pass the filter")
         assert "200 pass the filter" in preview(s.page)         # clusters 4 and 5 of 6, 100 cells each
-        # a text-level column does not
+        # levels stored as text ("0".."5") do not: the server compares only categories stored as numbers
+        r.locator(".subset-col").select_option("cluster_text")
+        s.page.wait_for_selector("#subset-conditions .sub-level")
+        assert ">" not in r.locator(".subset-op option").evaluate_all("(o) => o.map(x => x.value)")
         r.locator(".subset-col").select_option("donor")
         assert ">" not in r.locator(".subset-op option").evaluate_all("(o) => o.map(x => x.value)")
         assert not s.errors, s.errors

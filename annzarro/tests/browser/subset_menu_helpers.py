@@ -34,6 +34,8 @@ def _store(path, n, n_types, donors, batch, big=False):
     order.append("donor")
     _categorical(root["obs"], "cluster", np.arange(n) % 6, [0, 1, 2, 3, 4, 5], strings=False)
     order.append("cluster")
+    _categorical(root["obs"], "cluster_text", np.arange(n) % 6, ["0", "1", "2", "3", "4", "5"])
+    order.append("cluster_text")
     if batch:
         _categorical(root["obs"], "batch", np.arange(n) % 4, ["b1", "b2", "b3", "b4"])
         order.append("batch")

@@ -58,7 +58,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     const searches = new WeakMap();     // the search text of each condition's tick list
     let levels = new Map();             // column -> its levels (null: not readable), for the columns of this dataset
     let levelsFor = null;               // the columns array `levels` was read for
-    const numeric = new Set();          // the category columns whose levels are all numbers (read with the levels)
+    const numeric = new Set();          // the category columns whose levels are all numbers (read with the levels; the server compares only categories stored as numbers, not numeric-looking text)
     let whole = [];         // the kept conditions on a column this dataset lacks (ui/subset-dormant.js)
 
     const typeOf = (name) => { const c = columns().find(x => x.name === name); return c ? c.type : ''; };
@@ -82,7 +82,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         if (!levels.has(col)) {
             levels.set(col, levelsOf(columns(), col));
             levels.get(col).then((all) => {
-                if (!all || !all.length || !all.every(v => v !== '' && Number.isFinite(Number(v))) || numeric.has(col)) return;
+                if (!all || !all.length || !all.every(v => typeof v === 'number' && Number.isFinite(v)) || numeric.has(col)) return;
                 numeric.add(col);
                 refreshOps(col);
             });
