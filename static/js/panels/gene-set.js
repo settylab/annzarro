@@ -77,8 +77,7 @@ const GeneSetPanel = (function() {
         const _id = options.id || `gene-set-${Date.now()}`;
         let _title = options.title || 'Gene Set Analysis';
         const _container = container;
-        const _adaptersAll = enabledAdapters(null);
-        const _settings = openedForm('gene-set', options, { adapters: _adaptersAll, warn: (m) => console.warn(`Gene set panel ${_id}: ${m}`) });
+        const _adaptersAll = enabledAdapters(null), _settings = openedForm('gene-set', options, { adapters: _adaptersAll, warn: (m) => console.warn(`Gene set panel ${_id}: ${m}`) });
         let _controlsVisible = options.controlsVisible;
 
         // derived, never saved

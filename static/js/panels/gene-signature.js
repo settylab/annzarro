@@ -93,9 +93,7 @@ const GeneSignaturePanel = (function() {
     function GeneSignaturePanel(container, options = {}) {
         const _id = options.id || `gene-signature-${Date.now()}`;
         let _title = options.title || 'Gene Signature';
-        const _container = container;
-        let _loadNotes = [];
-        const _recipe = openedForm('gene-signature', options, { notes: (n) => { _loadNotes = n; } });
+        const _container = container, _loadNotes = [], _recipe = openedForm('gene-signature', options, { notes: (n) => _loadNotes.push(...n) });
 
         // derived, never saved
         let _names = [];                  // the dataset's genes, sorted

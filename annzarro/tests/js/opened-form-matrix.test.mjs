@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openedForm, compareOpened, classOf, descriptorOf, OPENED_TYPES, CLASSES } from "../../../static/js/panels/schema/opened-form.js";
 import { diffViews } from "../../../static/js/utils/view-diff.js";
-import "../../../static/js/panels/summaries/index.js";
+import "../../../static/js/panels/registrations.js";
 import { defaultOf } from "../../../static/js/panels/schema/vocabulary.js";
 
 const canon = (v) => JSON.stringify(v === undefined ? null : v);

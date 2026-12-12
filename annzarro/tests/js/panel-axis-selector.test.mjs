@@ -92,8 +92,8 @@ test('a locked history entry is restored for obsp', () => {
 // With no varm, a gene plot's x/y became { type: 'varm', key: '' } and
 // initializeUIState threw "No key selected for x-axis after initialization".
 // ---------------------------------------------------------------------------
-const { defaultAxisType, chooseDefaultAxes } =
-    await import('../../../static/js/panels/plot-utilities/panel-ui-update.js');
+const { defaultAxisType } = await import('../../../static/js/panels/plot-utilities/panel-ui-update.js');
+const { chooseDefaultAxes } = await import('../../../static/js/panels/plot-utilities/dataset-fill.js');
 
 const NO_VARM = {
     var: { columns: ['_index', 'gene_ids', 'highly_variable', 'means', 'dispersions'] },

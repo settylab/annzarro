@@ -8,7 +8,7 @@ import { changesFor } from '../ui/change-card.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
 import { storableSessionStyles, isStyleOnly } from '../utils/session-style.js';
 import { builtinStyle } from '../panels/plot-utilities/plot-aesthetics-menu.js';
-import { fillFromDataset } from '../panels/plot-utilities/panel-ui-update.js';
+import { fillFromDataset } from '../panels/plot-utilities/dataset-fill.js';
 
 /** The obs columns of the open dataset as the subset dialog lists them (`_index` is not a column of the filter). */
 async function columnsOfOpen() {

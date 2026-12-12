@@ -1,5 +1,6 @@
 import { listAvailableColormaps } from './colors.js';
-import { setupAxisSelector, typeChoices, updateTableFilterSelect, fillFromDataset, showPointStyle, showScalePreview } from './panel-ui-update.js';
+import { setupAxisSelector, typeChoices, updateTableFilterSelect, showPointStyle, showScalePreview } from './panel-ui-update.js';
+import { fillFromDataset } from './dataset-fill.js';
 import { buildPaletteMenu, syncPaletteMenu } from '../../ui/palette-select.js';
 import { createPaletteMenu } from '../../ui/palette-picker.js';
 import { scaleOptionLabel } from '../../utils/color-scales.js';
@@ -399,7 +400,7 @@ export async function initializeUIState(id, settings, datasetStructure, plotType
     }
   }
 
-  // What the dataset fills in (axes, Equal aspect, colour): one pure rule, shared with the "What will change" card (panel-ui-update.js fillFromDataset)
+  // What the dataset fills in (axes, Equal aspect, colour): one pure rule, shared with the "What will change" card (dataset-fill.js fillFromDataset)
   for (const [key, value] of Object.entries(fillFromDataset(plotType, settings, datasetStructure))) {
     if (value === undefined) delete settings[key]; else settings[key] = value;
   }

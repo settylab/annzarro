@@ -28,7 +28,15 @@ import { sameDatasetPath } from './deeplink.js';
 import { describeCondition, sameSubset } from './subset.js';
 import { arrangement } from './url-history.js';
 import { viewStyleChange } from './session-style.js';
-import { openedForm, compareOpened, classOf } from '../panels/schema/opened-form.js';
+
+// What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
+// utils/ may not import panels/ (panels/schema/opened-form.js).
+let openedForm = () => null, compareOpened = () => ({ keys: [], chosen: [], zoom: null }), classOf = () => 'K12';
+
+/** @param {{openedForm: Function, compareOpened: Function, classOf: Function}} api */
+export function registerOpenedForm(api) {
+    ({ openedForm, compareOpened, classOf } = api);
+}
 
 /** The words a panel's status is shown with. */
 export const STATUS_WORDS = Object.freeze({ new: 'New', changed: 'Changed', unchanged: 'Unchanged', closed: 'Closed by this' });

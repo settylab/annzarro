@@ -4,7 +4,8 @@ import { attachPlotUndo } from './plot-utilities/plot-undo.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
 import { highlightFocusedEntity, updatePlotOnTableChange, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
-import { openEnv } from './plot-utilities/plot-aesthetics-menu.js';
+import { builtinStyle } from './plot-utilities/plot-aesthetics-menu.js';
+import { sessionStyle } from '../utils/session-style.js';
 import { PanelManager } from '../panel-manager.js';
 import { releaseSourceHost } from '../utils/source-registry.js';
 import { DataManager } from '../data-manager.js';
@@ -43,7 +44,7 @@ const GenePlotPanel = (function() {
         // Initialize minimal settings, letting the initialization process set data-dependent values
         // the defaults are the descriptor's (panels/schema/gene-plot.js): one place for the code and the schema
         // the settings the panel has once built from its options: one function for the panel and for the card that predicts it (schema/opened-form.js)
-        const _settings = openedForm('gene-plot', options, openEnv());
+        const _settings = openedForm('gene-plot', options, { siteDefaults: { style: builtinStyle() }, sessionStyle });
         
         // Cached data
         let _data = {

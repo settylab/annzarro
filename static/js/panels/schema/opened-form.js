@@ -45,6 +45,7 @@ import { enabledAdapters } from '../gene-set-utilities/registry.js';
 import { normalizeCellGene } from '../cell-gene/sections.js';
 
 /** The mark of a value the page decides when it opens (an axis it chooses from the dataset): equal only to itself. */
+// export-unused-ok: held by the Node tests
 export const CHOSEN = Object.freeze({ chosenWhenItOpens: true });
 
 /** The keys of a configuration that belong to the tile, not to the panel's settings. */
@@ -56,9 +57,11 @@ const DESCRIPTORS = Object.freeze({
 });
 
 /** The panel types this module opens. */
+// export-unused-ok: held by the Node tests
 export const OPENED_TYPES = Object.freeze(Object.keys(DESCRIPTORS));
 
 /** The descriptor of a type (null for a type that has none). */
+// export-unused-ok: held by the Node tests
 export const descriptorOf = (type) => DESCRIPTORS[type] || null;
 
 const isSet = (v) => v !== undefined && v !== null;
@@ -166,6 +169,7 @@ function markChosen(type, form, config, env) {
 // ---------------------------------------------------------------------------------------------------------------------- the key classes
 
 /** The classes of design-0100-view-diff.md section 4 (K1 to K12). */
+// export-unused-ok: held by the Node tests
 export const CLASSES = Object.freeze(['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'K8', 'K9', 'K10', 'K11', 'K12']);
 
 const K3_KEYS = Object.freeze({ pointSize: 'autoPointSize', pointOpacity: 'autoPointOpacity' });
@@ -224,6 +228,7 @@ const same = (a, b) => canon(loose(a)) === canon(loose(b));
 const REFERENCE_DROPPED = Object.freeze(['history', 'label', 'labelFull', 'groupWas', 'auto']);
 
 /** What a data reference is: its slot, key and column, and every setting it carries (`locked`, `log`, `logFloor`, `layer`, `stat`, hidden levels); an omitted one reads as unset. */
+// export-unused-ok: held by the Node tests
 export function referenceForm(ref) {
     if (!ref || typeof ref !== 'object' || Array.isArray(ref) || ref === CHOSEN) return ref;
     const out = {};

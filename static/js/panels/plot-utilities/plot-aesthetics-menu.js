@@ -17,7 +17,7 @@ import {
 } from './plot-options.js';
 import { exportImage, fullImage, snapshotImage, canSnapshot, snapshotSize } from '../../utils/plot-export.js';
 import {
-  hasSessionStyle, sessionStyle, setSessionStyle, clearSessionStyle, effectiveStyle, onSessionStyleChange, STYLE_TYPES, LOOK_TYPES
+  hasSessionStyle, setSessionStyle, clearSessionStyle, effectiveStyle, onSessionStyleChange, STYLE_TYPES, LOOK_TYPES
 } from '../../utils/session-style.js';
 import { guarded, refusalText, bindingLabel } from '../../utils/memory-guard-ui.js';
 import { exportCheckGl, copyPlan, SCREEN_RESOLUTION_NOTICE } from '../../utils/gl-export.js';
@@ -461,11 +461,6 @@ export function builtinStyle() {
     const fresh = {};
     initializeAestheticsSettings(fresh);
     return pickStyle(fresh);
-}
-
-/** What `openedForm` (schema/opened-form.js) reads of the page when a panel is built: the built-in look and the session's default look. */
-export function openEnv() {
-    return { siteDefaults: { style: builtinStyle() }, sessionStyle };
 }
 
 /** Put `settings` on Default: the built-in look with the session default of `type` on top. */

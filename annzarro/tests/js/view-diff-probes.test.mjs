@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diffViews } from "../../../static/js/utils/view-diff.js";
-import "../../../static/js/panels/summaries/index.js";
-import { fillFromDataset } from "../../../static/js/panels/plot-utilities/panel-ui-update.js";
+import "../../../static/js/panels/registrations.js";
+import { fillFromDataset } from "../../../static/js/panels/plot-utilities/dataset-fill.js";
 
 const umap = (c) => ({ type: "obsm", key: "X_umap", column: String(c) });
 const color = { type: "obs", key: "leiden", column: "" };

@@ -132,7 +132,6 @@ function coverageOf(table, names) {
     return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
 }
 
-
 /**
  * The figure's colour bars made by the Cell Plot's builder (plot-utilities/colour-bar.js) from the Cell Plot's default
  * settings: the title along the bar on its right, the same font, thickness, length and position. What the figure sets for
