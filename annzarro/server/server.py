@@ -29,6 +29,27 @@ logger = logging.getLogger(__name__)
 # Global app instance to maintain context
 _app_instance = None
 
+def open_in_browser(app, config, protocol, port, wait=1.5):
+    """Open the page in the user's browser once the server is up. With agents on and login off the page opens unlocked, with a one-time
+    key in the fragment. That key goes to the browser and nowhere else: the log names the address without it (a log is read by others)."""
+    import time
+    import webbrowser
+    time.sleep(wait)
+    from annzarro.server.core import normalize_url_prefix
+    prefix = normalize_url_prefix(config.get("url_prefix"))
+    url = f"{protocol}://127.0.0.1:{port}{prefix}/"
+    shown = url
+    if app.extensions.get("annzarro_agent") is not None and not app.config.get("auth_enabled", False):
+        from annzarro.server.agent.owner import unlock_fragment
+        url += unlock_fragment(app.config)
+    logger.info("Opening browser to %s", shown)
+    try:
+        if not webbrowser.open(url):
+            logger.warning("Failed to open browser automatically")
+    except Exception as e:
+        logger.warning("Error opening browser: %s", type(e).__name__)
+
+
 def run_server(
     config_file: Optional[str] = None,
     config: Optional[Dict[str, Any]] = None,
@@ -258,25 +279,8 @@ def run_server(
                 import time
                 
                 def open_browser():
-                    # Wait for the server to start
-                    time.sleep(1.5)
-                    # Determine protocol (http or https)
-                    protocol = "https" if ssl_context else "http"
-                    # Open browser to the local server
-                    from annzarro.server.core import normalize_url_prefix
-                    prefix = normalize_url_prefix(final_config.get("url_prefix"))
-                    url = f"{protocol}://127.0.0.1:{use_port}{prefix}/"
-                    if app.extensions.get("annzarro_agent") is not None and not app.config.get("auth_enabled", False):
-                        # agents on and login off: the page opens unlocked, with a one-time key in the fragment (no log sees it)
-                        from annzarro.server.agent.owner import unlock_fragment
-                        url += unlock_fragment(app.config)
-                    logger.info(f"Opening browser to {url}")
-                    try:
-                        if not webbrowser.open(url):
-                            logger.warning("Failed to open browser automatically")
-                    except Exception as e:
-                        logger.warning(f"Error opening browser: {e}")
-                
+                    open_in_browser(app, final_config, "https" if ssl_context else "http", use_port)
+
                 # Start browser in a separate thread to not block server startup
                 threading.Thread(target=open_browser).start()
             

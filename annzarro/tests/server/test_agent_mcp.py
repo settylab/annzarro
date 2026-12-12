@@ -421,7 +421,7 @@ def test_get_view_needs_the_tick_and_returns_exactly_what_the_page_sent(world):
     token, gid = allowed(page, see_view=True, name="seer")
     empty, is_error = call(client, token, "get_view")
     assert not is_error and empty["view"] is None
-    body = {"view": {"store": "a.zarr", "focus": "x"}, "panels": {"p": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
+    body = {"view": {"dataset_path": "a.zarr", "focus": "x"}, "panels": {"p": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
     assert page.put("view", {**body, "dormant": 2}).status_code == 200
     shown, is_error = call(client, token, "get_view")
     assert not is_error and shown == {**body, "dormant": 2}, "exactly the upload: the applied subset and a count, no intent"
@@ -435,9 +435,9 @@ def test_get_view_shows_one_user_only_their_own_view(tmp_path):
     client = app.test_client()
     ta, _ = allowed(alice, see_view=True)
     tb, _ = allowed(bob, see_view=True)
-    alice.put("view", {"view": {"store": "alice-only"}, "panels": None})
+    alice.put("view", {"view": {"dataset_path": "a.zarr", "store": "alice-only"}, "panels": None})
     assert call(client, tb, "get_view")[0]["view"] is None
-    assert call(client, ta, "get_view")[0]["view"] == {"store": "alice-only"}
+    assert call(client, ta, "get_view")[0]["view"] == {"dataset_path": "a.zarr", "store": "alice-only"}
 
 
 # ---- limits ----------------------------------------------------------------------------------------------------------------
@@ -684,3 +684,74 @@ def test_resources_read_serves_a_drawing_to_an_allowed_unpaused_agent_only(world
     assert rpc(client, "resources/read", {"uri": "file:///etc/passwd"}, token).get_json()["error"]["message"] == "not_found"
     page.post(f"grants/{gid}/pause")
     assert rpc(client, "resources/read", {"uri": uri}, token).get_json()["error"]["message"] == "paused"
+
+
+# ---- review M2: a view is shown only to a grant of the dataset it shows --------------------------------------------------------
+
+def _view_of(dataset, **more):
+    return {"view": {"dataset_path": dataset, "subset": more.get("subset"), "focus": more.get("focus", "x")}, "panels": None}
+
+
+def test_a_view_of_a_dataset_the_grant_does_not_hold_is_not_returned(world):
+    app, page, client = world
+    token, gid = allowed(page, datasets=("a.zarr",), see_view=True)
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    # the page is on b.zarr, which this grant was never given: the upload is refused, and a file already there is not answered
+    assert page.put("view", _view_of("b.zarr")).status_code == 409
+    assert views.put(app.config, user, {"dataset_path": "b.zarr", "focus": "SECRET-OF-B"}, None, 0)
+    shown, is_error = call(client, token, "get_view")
+    assert not is_error and shown["view"] is None and shown["panels"] is None, shown
+    assert "SECRET-OF-B" not in json.dumps(shown)
+    assert page.put("view", _view_of("a.zarr")).status_code == 200
+    assert call(client, token, "get_view")[0]["view"]["dataset_path"] == "a.zarr"
+
+
+def test_a_view_with_no_dataset_is_never_returned_and_never_kept(world):
+    app, page, client = world
+    token, gid = allowed(page, see_view=True)
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    for bad in ({}, {"dataset_path": None}, {"dataset_path": 7}, {"dataset_path": ["a.zarr"]}, {"dataset_path": "../b.zarr"}):
+        assert page.put("view", {"view": bad, "panels": None}).status_code == 409, bad
+    assert views.put(app.config, user, {"focus": "no dataset"}, None, 0)
+    assert call(client, token, "get_view")[0]["view"] is None
+
+
+def test_two_grants_with_the_tick_on_two_datasets_each_see_only_their_own(world):
+    app, page, client = world
+    ta, ga = allowed(page, datasets=("a.zarr",), see_view=True, name="on a")
+    tb, gb = allowed(page, datasets=("b.zarr",), see_view=True, name="on b")
+    assert page.put("view", _view_of("a.zarr", focus="in-a")).status_code == 200
+    assert call(client, ta, "get_view")[0]["view"]["focus"] == "in-a"
+    assert call(client, tb, "get_view")[0]["view"] is None
+    assert page.put("view", _view_of("b.zarr", focus="in-b")).status_code == 200
+    assert call(client, tb, "get_view")[0]["view"]["focus"] == "in-b"
+    assert call(client, ta, "get_view")[0]["view"] is None
+
+
+def test_the_answer_for_a_view_of_another_dataset_is_the_one_for_no_view_at_all(world):
+    """No sentence tells an agent that the user is looking at something else."""
+    app, page, client = world
+    token, gid = allowed(page, datasets=("a.zarr",), see_view=True)
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    nothing = call(client, token, "get_view")[0]
+    views.put(app.config, user, {"dataset_path": "b.zarr"}, None, 3)
+    assert call(client, token, "get_view")[0] == nothing
+
+
+# ---- review L2: a refused dataset costs a call and is logged once a minute --------------------------------------------------------
+
+def test_out_of_scope_calls_spend_the_rate_limit_and_are_logged_once_a_minute(world, monkeypatch):
+    from annzarro.server.agent import activity, limits
+    app, page, client = world
+    token, gid = allowed(page)
+    user = grants.user_key("alice" if app.config["auth_enabled"] else None)
+    limits.reset()
+    before = len(activity.of(app.config, user, limit=1000)[0])
+    answers = [call(client, token, "describe_dataset", {"dataset": "b.zarr"}) for _ in range(20)]
+    codes = [a[0]["error"] if isinstance(a, tuple) else a.status_code for a in answers]
+    assert codes[:limits.PER_MINUTE] == ["not_in_scope"] * limits.PER_MINUTE and set(codes[limits.PER_MINUTE:]) == {429}, codes
+    after = len(activity.of(app.config, user, limit=1000)[0])
+    assert after - before == 1, "the same refusal is written once a minute, not once a call"
+    limits.reset()
+    call(client, token, "describe_dataset", {"dataset": "c.zarr"})
+    assert len(activity.of(app.config, user, limit=1000)[0]) - after == 1, "another name is another record"

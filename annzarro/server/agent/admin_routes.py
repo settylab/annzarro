@@ -17,8 +17,16 @@ def _row(grant, paused):
     return row
 
 
+def _no_bearer():
+    """An administrator's request is a page request: the session authenticates it and a bearer token is refused, as on every page route."""
+    return guard.refuse("bearer_not_accepted", 403) if guard._bearer_sent() else None
+
+
 @require_admin
 def list_agents():
+    refused = _no_bearer()
+    if refused is not None:
+        return refused
     data = store.read(current_app.config)
     now = grants.clock()
     rows = [_row(g, bool(data["paused"].get(g["user"]))) for g in sorted(data["grants"].values(), key=lambda g: g["created_ts"])
@@ -28,6 +36,9 @@ def list_agents():
 
 @require_admin
 def revoke_agent(gid):
+    refused = _no_bearer()
+    if refused is not None:
+        return refused
     config = current_app.config
 
     def run(data):

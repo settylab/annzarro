@@ -208,3 +208,33 @@ def test_the_administrators_list_is_ordered_oldest_first_and_paused_means_the_gr
     assert [r["id"] for r in rows] == [first, second, third]
     assert [r["paused"] for r in rows] == [False, True, True]
     assert set(rows[0]) == {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "see_view", "scopes", "paused", "expires", "user"}
+
+
+# ---- review L3 and L5 ---------------------------------------------------------------------------------------------------------
+
+def test_the_decoy_proof_of_an_unknown_grant_is_the_same_in_every_worker(tmp_path):
+    """A second worker is a second process: its module state is new. Two requests with one nonce must not tell a real grant from a made-up one."""
+    import importlib
+    from annzarro.server.agent import prove as prove_module
+    app = make_world(tmp_path, auth=False)
+    client = app.test_client()
+    nonce = "ab" * 16
+    ask = lambda gid: client.post("/api/v1/agent/prove", json={"grant": gid, "nonce": nonce}).get_json()["proof"]
+    first = ask("agt_unknown00000000")
+    importlib.reload(prove_module)             # a worker started after the first one answered
+    assert ask("agt_unknown00000000") == first, "the decoy must not depend on the process"
+    assert ask("agt_other000000000000") != first, "but it differs by grant id, as a real key does"
+
+
+def test_the_administrator_routes_refuse_a_bearer_header_even_from_a_signed_in_administrator(tmp_path):
+    from annzarro.tests.server.admin_helpers import unsafe_headers
+    app = make_world(tmp_path, auth=True)
+    alice, root = Page(app, "alice"), Page(app, "root")
+    token, gid = alice.pair()
+    bearer = {"Authorization": f"Bearer {token}"}
+    reply = root.client.get("/api/v1/admin/agents", headers=bearer)
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "bearer_not_accepted"})
+    reply = root.client.post(f"/api/v1/admin/agents/{gid}/revoke", headers={**unsafe_headers(root.client), **bearer}, data="{}")
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "bearer_not_accepted"})
+    assert alice.get("state").get_json()["grants"][0]["status"] == "pending", "nothing was revoked"
+    assert root.client.get("/api/v1/admin/agents", headers={"Authorization": "Basic eDp5"}).status_code == 200, "other schemes pass (C2)"

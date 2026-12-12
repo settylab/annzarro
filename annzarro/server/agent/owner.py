@@ -214,7 +214,7 @@ def start_views(config):
         same = False
     if not same:
         views.drop_all(config)
-        atomic_store.write_json(str(mark), {"pid": owner_pid()}, mode=0o600) if False else mark.write_text(str(owner_pid()))
+        mark.write_text(str(owner_pid()))
         os.chmod(mark, 0o600)
         if owner_pid() == os.getpid():
             atexit.register(stop_views, config)
@@ -231,13 +231,15 @@ def stop_views(config) -> None:
         pass
 
 
-def stop_run(config, instance) -> None:
-    """A clean stop: the run file and every token go. A crash leaves the file, whose secret belongs to no running server."""
+def stop_run(config, instance, pid=None) -> None:
+    """A clean stop: the run file and every token go. A crash leaves the file, whose secret belongs to no running server.
+    ``pid`` is the owner the run file names, for the caller that knows it: a gunicorn master is the owner, but ``owner_pid()`` there
+    is its parent's pid (it answers for workers)."""
     stop_views(config)
     path = run_file(config, instance)
     try:
         current = json.loads(path.read_text(encoding="utf-8"))
-        if current.get("pid") != owner_pid():
+        if current.get("pid") != (owner_pid() if pid is None else pid):
             return       # a newer start owns it
         os.unlink(path)
     except (OSError, ValueError):

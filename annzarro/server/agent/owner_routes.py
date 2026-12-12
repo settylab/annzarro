@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
-from . import activity, grants, guard, owner, views, app_state
+from . import activity, grants, guard, limits, owner, views, app_state
 
 
 def _json_object():
@@ -16,7 +16,12 @@ def _json_object():
     return body if isinstance(body, dict) else {}
 
 
+HELLO_PER_MINUTE = 30
+
+
 def local_hello():
+    if not limits.take_address("local-hello:" + (request.remote_addr or ""), HELLO_PER_MINUTE):      # each call stores two nonces and rewrites the file
+        return guard.refuse("rate_limited", 429)
     outcome = owner.hello(current_app.config, app_state().instance, _json_object().get("nonce"))
     if isinstance(outcome, str):
         return guard.refuse(outcome, 404 if outcome == "no_run_file" else 400)

@@ -23,6 +23,15 @@ LOCAL = "/api/v1/agent/local"
 PAGE_OK = {"Origin": "http://localhost"}
 
 
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    """The limits are in this process's memory: a test starts with an empty minute (``local/hello`` allows 30 a minute per address)."""
+    from annzarro.server.agent import limits
+    limits.reset()
+    yield
+    limits.reset()
+
+
 def run_of(app):
     instance = app.extensions["annzarro_agent"].instance
     return json.loads((state_dir_of(app_dir(app)) / "run" / f"agent-{instance}.json").read_text())
@@ -512,3 +521,117 @@ def test_lock_drops_the_owners_uploaded_view(tmp_path):
     assert views.put(app.config, "owner", {"store": "a"}, None)
     client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
     assert views.get(app.config, "owner") is None, "another unlocked page sends its view again at its next poll"
+
+
+# ---- review M1: the one-time key reaches the browser and no log ----------------------------------------------------------------
+
+@pytest.fixture
+def server_log():
+    """Everything the server module logs, whatever the logging configuration of the test run."""
+    import logging
+    from annzarro.server import server as server_module
+    records = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+    handler, log = Keep(level=logging.DEBUG), server_module.logger
+    before = (log.level, log.disabled)
+    log.addHandler(handler)
+    log.setLevel(logging.DEBUG)
+    log.disabled = False
+    yield records
+    log.removeHandler(handler)
+    log.setLevel(before[0])
+    log.disabled = before[1]
+
+
+def test_the_unlock_key_in_the_address_reaches_the_browser_and_no_log(tmp_path, server_log, monkeypatch):
+    import webbrowser
+    from annzarro.server import server as server_module
+    app = make_agent_app(tmp_path, auth=False)
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: opened.append(url) or False)       # False: no browser, so the warning is logged too
+    server_module.open_in_browser(app, {}, "http", 8765, wait=0)
+    assert len(opened) == 1 and "#owner=" in opened[0], "the page still opens unlocked"
+    key = opened[0].split("#owner=", 1)[1]
+    assert key
+    text = "\n".join(server_log)
+    assert "Opening browser to http://127.0.0.1:8765/" in text, "the log is not silent about it"
+    assert "#owner=" not in text and key not in text
+
+
+def test_a_browser_that_raises_does_not_put_the_key_in_the_log(tmp_path, server_log, monkeypatch):
+    import webbrowser
+    from annzarro.server import server as server_module
+    app = make_agent_app(tmp_path, auth=False)
+
+    def boom(url):
+        raise RuntimeError("cannot start browser for " + url)
+    monkeypatch.setattr(webbrowser, "open", boom)
+    server_module.open_in_browser(app, {}, "http", 8765, wait=0)
+    assert any("Error opening browser" in line for line in server_log)
+    assert not any("#owner=" in line or "azown" in line for line in server_log)
+
+
+# ---- review L1: the gunicorn master removes the run file and the tokens at a clean stop -------------------------------------------
+
+def _as_gunicorn(monkeypatch, master_pid, parent_of_master):
+    """Make this process the master (os.getpid() is ``master_pid``) of a gunicorn start; workers see ``master_pid`` as their parent."""
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    monkeypatch.setattr(owner.os, "getppid", lambda: parent_of_master)
+
+
+def test_the_gunicorn_masters_on_exit_removes_the_run_file_and_the_token_file(tmp_path, monkeypatch):
+    import importlib
+    import sys
+    app = make_agent_app(tmp_path, auth=False)
+    config, instance = app.config, app.extensions["annzarro_agent"].instance
+    master = os.getpid()
+    _as_gunicorn(monkeypatch, master_pid=master, parent_of_master=1)
+    # a worker (its parent is the master) writes the run file for the start: the record names the master
+    monkeypatch.setattr(owner.os, "getppid", lambda: master)
+    owner.stop_run(config, instance)           # a clean slate whatever the app did at creation
+    assert owner.start_run(config, instance) is None
+    assert owner.issue_token(config)
+    run_path, tokens = owner.run_file(config, instance), owner.run_dir(config) / owner.TOKENS_FILE
+    assert run_path.exists() and tokens.exists() and json.loads(run_path.read_text())["pid"] == master
+    # the master itself: its parent is the shell, so getppid() is not the pid the record holds
+    monkeypatch.setattr(owner.os, "getppid", lambda: 1)
+    import annzarro.server.wsgi as wsgi
+    monkeypatch.setattr(wsgi, "load_hosted_config", lambda *a, **k: config)
+    sys.modules.pop("annzarro.server.gunicorn_config", None)
+    module = importlib.import_module("annzarro.server.gunicorn_config")
+    try:
+        module.on_exit(type("Arbiter", (), {"pid": master})())
+    finally:
+        sys.modules.pop("annzarro.server.gunicorn_config", None)
+    assert not run_path.exists(), "the run file of a dead server is not left behind"
+    assert not tokens.exists(), "nor its owner tokens"
+
+
+# ---- review L4: local/hello is limited per address --------------------------------------------------------------------------------
+
+def test_local_hello_is_limited_per_address_and_does_not_grow_the_handshake_file(tmp_path):
+    from annzarro.server.agent import limits
+    app = make_agent_app(tmp_path, auth=False)
+    client = app.test_client()
+    limits.reset()
+    codes = [client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code for _ in range(45)]
+    assert codes[:30] == [200] * 30 and set(codes[30:]) == {429}, codes
+    stored = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())
+    assert len(stored["nonces"]) <= 60, "two nonces per accepted call, none for a refused one"
+    other = client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}, environ_base={"REMOTE_ADDR": "::1"})
+    assert other.status_code == 200, "another address has its own minute"
+    limits.reset()
+
+
+# ---- review L8: a proof is bound to its purpose, in both directions -----------------------------------------------------------------
+
+def test_an_unlock_proof_does_not_open_connect_and_a_connect_proof_does_not_open_unlock(tmp_path):
+    app = make_agent_app(tmp_path, auth=False)
+    client = app.test_client()
+    assert client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="unlock"), "name": "x"}).get_json() == {"error": "bad_proof"}
+    assert client.post(f"{LOCAL}/unlock", json=handshake(client, app, purpose="connect")).get_json() == {"error": "bad_proof"}
+    assert client.post(f"{LOCAL}/connect", json={**handshake(client, app, purpose="connect"), "name": "x"}).status_code == 200
+    assert client.post(f"{LOCAL}/unlock", json=handshake(client, app, purpose="unlock")).status_code == 200

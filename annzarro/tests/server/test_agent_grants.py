@@ -20,6 +20,15 @@ GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "d
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect"}
 
 
+@pytest.fixture(autouse=True)
+def _fresh_limits():
+    """The limits are in this process's memory: a test starts with an empty minute (``local/hello`` allows 30 a minute per address)."""
+    from annzarro.server.agent import limits
+    limits.reset()
+    yield
+    limits.reset()
+
+
 @pytest.fixture(params=["login", "owner"])
 def world(request, tmp_path):
     """The same behaviour with login on (alice, with the session) and with login off (the owner, with an owner token)."""
@@ -485,7 +494,7 @@ def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active(world):
     app, page = world
     user = grants.user_key(None if not app.config["auth_enabled"] else "alice")
     views.drop(app.config, user)
-    body = {"view": {"store": "a.zarr", "focus": "x"}, "panels": {"p1": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
+    body = {"view": {"dataset_path": "a.zarr", "focus": "x"}, "panels": {"p1": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
     assert page.put("view", body).status_code == 409
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False})
@@ -496,7 +505,7 @@ def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active(world):
     assert page.put("view", body).status_code == 200
     assert views.get(app.config, user) == {**body, "dormant": 0}
     marker = "SECRET-VIEW-MARKER"
-    page.put("view", {"view": {"store": marker}, "panels": None})
+    page.put("view", {"view": {"dataset_path": "a.zarr", "store": marker}, "panels": None})
     for dirpath, _, names in os.walk(app.config["state_dir"]):
         for name in names:
             if name.startswith("view-"):
@@ -521,7 +530,7 @@ def test_a_view_over_a_mebibyte_is_refused(world):
     app, page = world
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    assert page.put("view", {"view": {"blob": "x" * (views.MAX_BYTES + 1)}, "panels": None}).status_code == 413
+    assert page.put("view", {"view": {"dataset_path": "a.zarr", "blob": "x" * (views.MAX_BYTES + 1)}, "panels": None}).status_code == 413
 
 
 # ---- activity and audit ----------------------------------------------------------------------------------------------------
@@ -657,7 +666,7 @@ def test_the_view_upload_carries_a_count_of_dormant_filter_parts_and_nothing_els
     app, page = world
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    base = {"view": {"store": "a.zarr"}, "panels": None}
+    base = {"view": {"dataset_path": "a.zarr"}, "panels": None}
     assert page.put("view", {**base, "dormant": 2}).status_code == 200
     user = grants.user_key("alice" if app.config["auth_enabled"] else None)
     assert views.get(app.config, user)["dormant"] == 2
@@ -676,7 +685,7 @@ def _with_view(world, **allow):
     app, page = world
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    assert page.put("view", {"view": {"store": "a.zarr"}, "panels": None, "dormant": 1}).status_code == 200
+    assert page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None, "dormant": 1}).status_code == 200
     return app, page, gid, grants.user_key("alice" if app.config["auth_enabled"] else None)
 
 
@@ -688,7 +697,7 @@ def test_the_view_lives_in_the_run_directory_as_a_private_file_every_worker_read
     import hashlib
     assert path.name == f"view-{hashlib.sha256(user.encode()).hexdigest()[:16]}.json"
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600 and stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
-    assert json.load(open(path))["view"] == {"store": "a.zarr"}
+    assert json.load(open(path))["view"] == {"dataset_path": "a.zarr"}
     # a different process reads what this one wrote: nothing is held in this module's memory
     assert not [v for v in vars(views).values() if isinstance(v, dict) and v and "view" in str(v)[:200]]
     assert views.get(app.config, user)["dormant"] == 1
@@ -706,14 +715,14 @@ def test_the_view_is_dropped_after_thirty_minutes(world, monkeypatch):
 def test_the_view_is_dropped_when_the_tick_is_cleared_at_revoke_at_pause_all_and_at_revoke_all(world):
     app, page, gid, user = _with_view(world)
     assert page.post(f"grants/{gid}/scope", {"see_view": False}).status_code == 200 and _view_files(app) == []
-    assert page.put("view", {"view": {}, "panels": None}).status_code == 409, "the tick is off"
+    assert page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None}).status_code == 409, "the tick is off"
     assert page.post(f"grants/{gid}/scope", {"see_view": True}).status_code == 200
-    page.put("view", {"view": {}, "panels": None})
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
     assert _view_files(app)
     page.post("pause-all")
     assert _view_files(app) == []
     page.post("pause-all", {"paused": False})
-    page.put("view", {"view": {}, "panels": None})
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
     assert _view_files(app)
     page.post(f"grants/{gid}/revoke")
     assert _view_files(app) == []
@@ -728,11 +737,11 @@ def test_the_view_is_dropped_at_a_start_and_a_stop_and_a_restart_does_not_resurr
     page = Page(app)
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    page.put("view", {"view": {"store": "a.zarr"}, "panels": None})
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
     assert _view_files(app)
     owner.stop_views(app.config)
     assert _view_files(app) == []
-    page.put("view", {"view": {"store": "a.zarr"}, "panels": None})
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
     make_world(tmp_path, auth=False)          # a second start of a server on the same state directory
     assert _view_files(app) == []
 
@@ -744,7 +753,7 @@ def test_a_recycled_worker_of_one_gunicorn_start_does_not_empty_the_views(tmp_pa
     page = Page(app, "alice")
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    page.put("view", {"view": {"store": "a.zarr"}, "panels": None})
+    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
     make_world(tmp_path, auth=True)           # a new worker of the same master
     assert _view_files(app), "the view survives"
 

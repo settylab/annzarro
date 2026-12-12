@@ -13,16 +13,46 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import re
 import secrets
 
 from flask import current_app, jsonify, request
 
-from . import grants, guard, limits, store
+from . import grants, guard, limits, owner, store
 
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 PER_MINUTE = 30
-_DECOY = secrets.token_bytes(32)
+DECOY_FILE = "prove-decoy.key"
+
+
+def _decoy_key(config, gid: str) -> bytes:
+    """The key a grant that does not exist (or has ended) answers with. It is derived from one secret the workers share, a 0600 file in
+    the run directory made once, so every worker gives the same proof for the same ``(grant, nonce)`` as it would for a live grant and
+    two requests cannot tell the two apart. Without a usable file the secret is this process's own (one worker alone is still consistent)."""
+    global _PROCESS_SECRET
+    path = owner.run_dir(config) / DECOY_FILE
+    secret = None
+    try:
+        secret = bytes.fromhex(path.read_text().strip())
+    except (OSError, ValueError):
+        try:
+            descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w") as handle:
+                handle.write(secrets.token_hex(32))
+        except OSError:
+            pass                      # made by another worker a moment ago, or no run directory
+        try:
+            secret = bytes.fromhex(path.read_text().strip())
+        except (OSError, ValueError):
+            secret = None
+    if not secret or len(secret) != 32:
+        _PROCESS_SECRET = _PROCESS_SECRET or secrets.token_bytes(32)
+        secret = _PROCESS_SECRET
+    return hmac.new(secret, ("decoy\0" + gid).encode("utf-8"), hashlib.sha256).digest()
+
+
+_PROCESS_SECRET = None
 
 
 def proof_of(key: bytes, instance: str, grant: str, nonce: str) -> str:
@@ -42,7 +72,7 @@ def prove():
     key = None
     if grant is not None and grants.live(grant, grants.clock()) and isinstance(grant.get("proof_key"), str):
         key = bytes.fromhex(grant["proof_key"])
-    reply = jsonify({"instance": instance, "proof": proof_of(key if key is not None else _DECOY, instance, gid, nonce)})
+    reply = jsonify({"instance": instance, "proof": proof_of(key if key is not None else _decoy_key(current_app.config, gid), instance, gid, nonce)})
     reply.headers["Cache-Control"] = "no-store"
     return reply
 

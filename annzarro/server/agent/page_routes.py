@@ -192,6 +192,9 @@ def put_view():
         return guard.refuse("bad_view", 400)       # nothing else of the page's state (above all the user's filter intent) is kept
     if isinstance(dormant, bool) or not isinstance(dormant, int) or not 0 <= dormant <= 10000:
         return guard.refuse("bad_view", 400)
+    path = view.get("dataset_path")      # a view is kept only for a dataset some grant with the tick holds (review M2)
+    if not isinstance(path, str) or not any(datasets.in_grant(_config(), g.agent_user, x, path) for x in seeing):
+        return guard.refuse("no_view_grant", 409)
     if not views.put(_config(), _user(), view, panels, dormant):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})

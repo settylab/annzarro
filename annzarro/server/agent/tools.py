@@ -46,17 +46,37 @@ def _need_allowed(ctx):
         raise ToolError("paused", "The user has paused this agent. Wait; do not retry in a loop.")
 
 
-def _dataset(ctx, args):
+_REFUSED = {}          # (grant, dataset name) -> when an out-of-scope call was last written to the activity (this process)
+REFUSED_LOG_S = 60
+
+
+def _log_refused(ctx, name):
+    """Write an out-of-scope request to the activity and audit log at most once a minute per grant and name: a loop of refused names must
+    not push the user's records, or other users' audit records, out of their files."""
+    now, key = limits.clock(), (ctx.grant["id"], name[:100])
+    if now - _REFUSED.get(key, -REFUSED_LOG_S) < REFUSED_LOG_S:
+        return
+    if len(_REFUSED) > 2000:
+        for stale in [k for k, t in _REFUSED.items() if now - t >= REFUSED_LOG_S]:
+            del _REFUSED[stale]
+    _REFUSED[key] = now
+    activity.record(ctx.config, user=ctx.user, text=activity.phrase('"{agent}" asked for a dataset it was not given: {dataset}.',
+                                                                    agent=ctx.grant["name"], dataset=name),
+                    action="agent.out_of_scope", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
+                    detail={"dataset": name[:100]}, outcome="refused")
+
+
+def _dataset(ctx, args, cost=1):
+    """The real path of the dataset an agent names. The call is counted first, so a refused name costs as much as a served one."""
     _need_allowed(ctx)
     name = args.get("dataset")
     if not isinstance(name, str) or not name:
         raise ToolError("bad_arguments", "dataset must be one of the names whoami lists.")
+    if not limits.take(ctx.grant["id"], cost):
+        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
     real = datasets.in_grant(ctx.config, ctx.user_name, ctx.grant, name)
     if real is None:
-        activity.record(ctx.config, user=ctx.user, text=activity.phrase('"{agent}" asked for a dataset it was not given: {dataset}.',
-                                                                       agent=ctx.grant["name"], dataset=name),
-                        action="agent.out_of_scope", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
-                        detail={"dataset": name[:100]}, outcome="refused")
+        _log_refused(ctx, name)
         raise ToolError("not_in_scope", "That dataset is not one this agent was given. whoami lists the datasets it may use.")
     return real
 
@@ -137,10 +157,8 @@ def whoami(ctx, args):
 
 def describe_dataset(ctx, args):
     _only(args, ("dataset", "stats"))
-    real = _dataset(ctx, args)
     stats = bool(_typed(args, "stats", bool, False))
-    if not limits.take(ctx.grant["id"], limits.STATS_COST if stats else 1):
-        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+    real = _dataset(ctx, args, limits.STATS_COST if stats else 1)
     from annzarro.agent import describe_dataset as describe
     from annzarro.agent.describe import DescribeError
     try:
@@ -168,8 +186,6 @@ def panel_schema(ctx, args):
 def list_panel_sets(ctx, args):
     _only(args, ("dataset",))
     real = _dataset(ctx, args)
-    if not limits.take(ctx.grant["id"]):
-        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
     from annzarro.headless.errors import InputError
     from annzarro.headless.sources import list_panel_sets as listing
     try:
@@ -184,8 +200,6 @@ def check_panel_set(ctx, args):
     _only(args, ("dataset", "set"))
     real = _dataset(ctx, args)
     source = resolve_set(ctx.config, ctx.user_name, real, args.get("set"))
-    if not limits.take(ctx.grant["id"]):
-        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
     from annzarro.agent import check_panel_set as check
     from annzarro.headless.errors import InputError
     try:
@@ -204,6 +218,10 @@ def get_view(ctx, args):
     if not limits.take(ctx.grant["id"]):
         raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
     found = views.get(ctx.config, ctx.user)
+    if found is not None:       # one view per user, so it is shown only to a grant of the dataset it shows (review M2); else it is as if none was sent
+        path = found["view"].get("dataset_path") if isinstance(found["view"], dict) else None
+        if not isinstance(path, str) or datasets.in_grant(ctx.config, ctx.user_name, ctx.grant, path) is None:
+            found = None
     _log(ctx, "looked at the view of", None)
     return {"view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."} if found is None else found
 
@@ -220,7 +238,7 @@ VIEW_NOTE = ("`view.subset` is what this dataset applies. The user's filter may 
              "shown is the point.")
 DATASET = {"type": "string", "description": "One of the dataset names that whoami lists."}
 TOOLS = {
-    "pair": (pair, "Connect with the one-time code the user made in AnnZarro's Agents panel. Returns a token for later requests; the "
+    "pair": (pair, "Connect with the one-time code the user made in AnnZarro's Agents panel. Binds this MCP session (its Mcp-Session-Id) to a pending grant; no token is returned; the "
                    "user still has to allow this agent.",
              {"code": {"type": "string", "description": "The code, XXXX-XXXX."}, "name": {"type": "string", "description": "What you are, e.g. Claude Code."}},
              ("code", "name")),
