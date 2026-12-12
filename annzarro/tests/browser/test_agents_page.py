@@ -353,7 +353,7 @@ def test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_da
     mock = AgentMock()
     mock.grants = [grant("g2", name=EVIL, status="pending", datasets=[], scopes={})]
     ctx, page = _open(browser, root, mock, path="/?dataset_path=" + os.path.join(DATA_DIR, "fixture_small.zarr"))
-    page.wait_for_function("() => document.querySelector('.agents-button') !== null")
+    page.wait_for_selector("#dataset-button[data-state='open']", timeout=60000)      # the dataset is open before the dialog offers it
     _panel(page)
     page.wait_for_selector(".agents-card .agents-frame")
     assert page.evaluate("window.__pwned") is None
