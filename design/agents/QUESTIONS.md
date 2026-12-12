@@ -31,7 +31,7 @@ Amendment 1 names `grants/<id>/allow | deny | revoke | level | pause`; amendment
 The design's UI and flows also need: `grants/<id>/resume`, `grants/<id>/scope` (the per-dataset Images and Values
 scopes of amendment 3), `pause-all` and `revoke-all` (the panel foot of amendment 1), and the two A4 requests that
 carry the client's proof, named `local/unlock` (make an unlock key) and `local/connect` (start a pending grant without
-a code), `renders/<id>/consent` (records the user's Draw on amendment 3's consent card; a claim is never consent), and the
+a code), `DELETE owner` (the panel's Lock ends the owner token on the server; M2-CONTRACT 3b), `renders/<id>/consent` (records the user's Draw on amendment 3's consent card; a claim is never consent), and the
 `POST /api/v1/agent/prove` of amendment 5, the
 administrator's `GET /api/v1/admin/agents` and `POST /api/v1/admin/agents/<id>/revoke` (M2-CONTRACT C9, amendment 1's
 "grants of all users on the Users page (revoke only)"). These are page-only or proof-only routes behind the same guards; none widens what an agent can reach.
