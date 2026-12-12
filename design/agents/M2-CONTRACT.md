@@ -71,13 +71,37 @@ the design only): `agent.images` (A3; on/off/ask, default as A3's table), `agent
 | `POST owner` | proof in body | A4: in `{"key"}` (unlock key); out `{"token", "instance"}`; 5 wrong keys a minute per address → 429 |
 | `POST local/unlock`, `POST local/connect` | client HMAC proof (A4 step 3) | make an unlock key / start a pending grant without a code (`--local`) |
 | `GET state` | page | `{"policy", "login", "owner_warning", "grants": [...], "pairing": {...}|null, "renders": [...], "drawn": [...], "activity_tail": [...], "paused"}` with `ETag`; `304` from the store stamps |
-| `POST pairing`, `DELETE pairing` | page | make or void the one code: out `{"code": "K7QF-2MXD", "expires", "prompt_facts"}` |
+| `POST pairing`, `DELETE pairing` | page | make or void the one code: out `{"code": "K7QF-2MXD", "expires"}` |
 | `POST grants/<id>/allow \| deny \| revoke \| pause \| resume \| scope` | page | the user's decisions; `allow` takes `{"datasets": [...], "see_view": bool}`; `scope` takes `{"dataset", "images": "off"|"ask"|"on", "values": bool}` (values only where `agent.values` is on) |
 | `POST pause-all`, `POST revoke-all` | page | panel foot (A1) |
 | `PUT view` | page | the current view and panel states, only while a grant with `see_view` is active; kept in memory |
 | `GET activity?agent=&before=` | page | the user's own records, newest first, paged |
 | `POST renders/<id>/claim \| heartbeat \| decline \| done \| cancel`, `PUT renders/<id>/panels/<panel>`, `GET renders/<id>/…` | page | A3 lane; uploads only from the claim holder, once per panel |
 | `GET <root>/agent/stage?dataset_path=…` | page | the stage document (A3); `frame-ancestors 'self'` for this route only |
+
+### 3a. Shapes fixed 2026-12-11 (page lane questions, integrator decisions)
+
+- Times are ISO 8601 UTC strings (`created`, `last_used`, `expires`, activity `at`). The instance id comes from the
+  `X-AnnZarro-Instance` header of every agent answer and from `hello`.
+- `state.login`, `state.owner_warning` (login off and not the desktop app), `state.paused`: booleans.
+- `state.policy` = `{"images": "on"|"ask"|"off", "values": bool, "public_url": str|null, "reach_note": str|null,
+  "reach": {...}}`; `reach` carries amendment 2's server facts, present before any code exists:
+  `{"server_port": int, "prefix": str, "https": bool, "listen_loopback": bool, "proxy": "declared"|"undeclared"|null,
+  "cert_sha256": str|null, "machine": str|null, "hints": ["job"|"container"|"ssh", ...], "desktop": bool,
+  "local_connect": bool}`. `machine` is null wherever `/status` would not show it to this user; `cert_sha256` only when
+  the server terminates TLS itself; `local_connect` is true when `agent connect --local` can work (login off, run file
+  written).
+- `state.pairing` = `{"code", "expires"}` or null; `POST pairing` returns the same object. (`prompt_facts` is dropped:
+  the prompt is composed from `policy.reach`, the instance and the page's own facts.)
+- Activity record = `{"id", "at", "agent", "grant", "text"}`; `text` is AnnZarro's fixed phrase with cleaned data
+  inserted, shown as plain text.
+- `state.renders[]` = `{"id", "grant", "agent", "dataset", "status", "why", "panels": [{"id", "type", "title"}],
+  "done", "total", "current": {"title", "index"}|null}`, with `status` in amendment 3's vocabulary: `queued`,
+  `waiting_for_browser`, `waiting_for_user` (consent: counts as Waiting), `waiting_idle`, `drawing` (the ring), `done`,
+  `partial`, `declined`, `cancelled`, `expired`, `failed`. `state.drawn[]` = `{"id", "agent", "at", "description",
+  "dataset", "thumb_url"}`. The drawing lane owns these; it may add fields, never rename.
+- `403 {"error": "locked"}`: no or a dead owner token; a page holding a token that gets it clears the token and shows
+  the locked state.
 
 A grant object (in `state`): `{"id", "name", "status": "pending"|"allowed"|"denied"|"revoked", "created",
 "last_used", "last_address", "datasets", "level": "ask", "see_view", "scopes": {"<dataset>": {"images", "values"}},
