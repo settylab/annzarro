@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import secrets
 import threading
 import time
 
@@ -111,13 +112,26 @@ def take_address(config, key, limit) -> bool:
 
 
 def wait_room(config) -> int:
-    """How many waits the whole server gives at one time: a quarter of its request threads, and at least one (3d). Where the server cannot
-    know its threads it is 4."""
-    try:
-        workers, threads = int(config.get("workers") or 0), int(config.get("threads") or 0)
-    except (TypeError, ValueError):
-        return DEFAULT_WAIT_ROOM
-    return max(1, workers * threads // 4) if workers > 0 and threads > 0 else DEFAULT_WAIT_ROOM
+    """How many waits the whole server gives at one time: a quarter of the request threads that really serve, and at least one (3d).
+    Under gunicorn that is the master's workers (``server.workers``, else ``min(2 x CPUs + 1, 4)``) times ``server.threads`` (else 4), as
+    ``gunicorn_config`` resolves them; any other server (``annzarro start``: waitress, one process) has one worker and ``server.threads``
+    (else the waitress default). A value that is not a positive number counts as unset."""
+    from . import owner
+
+    def number(name):
+        try:
+            value = int(config.get(name) or 0)
+        except (TypeError, ValueError):
+            return 0
+        return value if value > 0 else 0
+    if owner.under_gunicorn():
+        workers = number("workers") or min((os.cpu_count() or 1) * 2 + 1, 4)
+        threads = number("threads") or 4
+    else:
+        workers = 1
+        from annzarro.server.server import WAITRESS_THREADS
+        threads = number("threads") or WAITRESS_THREADS
+    return max(1, workers * threads // 4)
 
 
 def _live_marks(marks, now):
@@ -128,6 +142,11 @@ def _live_marks(marks, now):
         if isinstance(until, (int, float)) and now < until <= now + WAIT_MARK_S + WINDOW_S:
             live[grant] = mark.get("user")
     return live
+
+
+class Given(str):
+    """``"given"``, with the mark that was written: only the wait that took it may remove it (:func:`end_wait`)."""
+    mark = None
 
 
 def begin_wait(config, grant, user) -> str:
@@ -149,19 +168,28 @@ def begin_wait(config, grant, user) -> str:
             if len(live) >= wait_room(config) or sum(1 for u in live.values() if u == user) >= WAITS_PER_USER:
                 return "busy"
             data["waiting"] = {g: marks[g] for g in live}
-            data["waiting"][grant] = {"until": now + WAIT_MARK_S, "user": user}
+            mark = secrets.token_hex(8)
+            data["waiting"][grant] = {"until": now + WAIT_MARK_S, "user": user, "id": mark}
             atomic_store.write_json(path, data, durable=False)
-            return "given"
+            given = Given("given")
+            given.mark = mark
+            return given
     except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
         raise Unavailable() from None
 
 
-def end_wait(config, grant) -> None:
+def end_wait(config, grant, taken=None) -> None:
+    """End a wait. With ``taken`` (what :func:`begin_wait` returned) only that wait's own mark is removed: a wait that overran its 30
+    seconds must not remove the mark of a newer wait of the same grant."""
     path = _path(config)
     try:
         with atomic_store.locked(path):
             data = atomic_store.read_json(path, {})
-            if isinstance(data, dict) and isinstance(data.get("waiting"), dict) and data["waiting"].pop(grant, None) is not None:
+            marks = data.get("waiting") if isinstance(data, dict) and isinstance(data.get("waiting"), dict) else {}
+            mark = marks.get(grant)
+            if mark is not None and (taken is None or getattr(taken, "mark", None) is None
+                                     or (isinstance(mark, dict) and mark.get("id") == taken.mark)):
+                del marks[grant]
                 atomic_store.write_json(path, data, durable=False)
     except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
         pass            # the mark frees itself
@@ -170,7 +198,7 @@ def end_wait(config, grant) -> None:
 def clear(config) -> None:
     """The counts and the decoy secret go with the run directory's other state (a start, a clean stop)."""
     from . import owner
-    for name in (FILE, FILE + ".lock", "prove-decoy.key"):
+    for name in (FILE, "prove-decoy.key"):          # the lock file holds nothing and stays: workers of one start may hold it
         try:
             os.unlink(owner.run_dir(config) / name)
         except OSError:

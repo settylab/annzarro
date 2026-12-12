@@ -19,8 +19,9 @@ LOCAL = "/api/v1/agent/local"
 
 
 @pytest.fixture(autouse=True)
-def _fresh():
+def _fresh(monkeypatch):
     limits.reset()
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)       # the room tests below give workers x threads as gunicorn runs them
     yield
     limits.reset()
 
@@ -68,7 +69,46 @@ def _marks(app):
 
 def test_the_servers_room_for_waits_is_a_quarter_of_its_threads_and_at_least_one():
     assert [limits.wait_room(c) for c in ({"workers": 4, "threads": 4}, {"workers": 2, "threads": 4}, {"workers": 1, "threads": 1},
-                                           {"workers": 1, "threads": 3}, {}, {"workers": None, "threads": 4}, {"workers": "x", "threads": 4})] == [4, 2, 1, 1, 4, 4, 4]
+                                           {"workers": 1, "threads": 3}, {"workers": 3, "threads": 5})] == [4, 2, 1, 1, 3]
+
+
+def test_room_counts_the_workers_and_threads_that_really_serve_not_the_settings_alone(monkeypatch):
+    """Review L-B. Gunicorn with workers unset runs min(2 x CPUs + 1, 4); with threads unset 4. ``annzarro start`` is one waitress process
+    with ``server.threads`` or the waitress default, whatever ``workers`` a site file sets for ``serve``."""
+    import os as os_module
+    from annzarro.server.server import WAITRESS_THREADS
+    monkeypatch.setattr(os_module, "cpu_count", lambda: 64)
+    assert limits.wait_room({"threads": 1}) == 1, "4 workers x 1 thread: a quarter of 4 is 1, not 4"
+    assert limits.wait_room({}) == 4 and limits.wait_room({"workers": "x", "threads": None}) == 4, "4 x 4 threads"
+    monkeypatch.setattr(os_module, "cpu_count", lambda: 1)
+    assert limits.wait_room({}) == 3 * 4 // 4, "one CPU: 3 workers x 4 threads"
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: False)
+    assert limits.wait_room({"workers": 4, "threads": 4}) == max(1, 4 // 4), "waitress is one process: 1 x 4 threads"
+    assert limits.wait_room({}) == max(1, WAITRESS_THREADS // 4)
+
+
+def test_a_wait_that_overran_its_mark_does_not_remove_the_mark_of_the_newer_wait_of_the_grant(tmp_path, monkeypatch):
+    """Review L-D."""
+    app = make_world(tmp_path, workers=4, threads=4)
+    first = limits.begin_wait(app.config, "g1", "u1")
+    real = limits.clock
+    monkeypatch.setattr(limits, "clock", lambda: real() + 31)
+    second = limits.begin_wait(app.config, "g1", "u1")
+    assert first == "given" and second == "given" and first.mark != second.mark
+    limits.end_wait(app.config, "g1", first)              # the old wait ends late
+    assert "g1" in _marks(app), "the newer wait still holds its mark"
+    assert limits.begin_wait(app.config, "g1", "u1") == "own"
+    limits.end_wait(app.config, "g1", second)
+    assert "g1" not in _marks(app)
+
+
+def test_clearing_the_per_start_files_leaves_the_lock_file_alone(tmp_path):
+    app = make_world(tmp_path)
+    limits.take(app.config, "g")
+    lock = _file(app).parent / (limits.FILE + ".lock")
+    assert lock.exists()
+    limits.clear(app.config)
+    assert lock.exists() and not _file(app).exists()
 
 
 def test_a_wait_in_one_worker_makes_a_second_wait_of_the_grant_in_another_own_and_a_dead_workers_mark_frees_itself(tmp_path, monkeypatch):
@@ -77,7 +117,7 @@ def test_a_wait_in_one_worker_makes_a_second_wait_of_the_grant_in_another_own_an
     _worker()
     assert limits.begin_wait(app.config, "g1", "u1") == "own", "a second wait of one grant, in any worker"
     assert limits.begin_wait(app.config, "g2", "u2") == "given", "per grant"
-    assert _marks(app)["g1"]["user"] == "u1" and set(_marks(app)["g1"]) == {"until", "user"}
+    assert _marks(app)["g1"]["user"] == "u1" and set(_marks(app)["g1"]) == {"until", "user", "id"}
     real = limits.clock
     monkeypatch.setattr(limits, "clock", lambda: real() + 31)
     assert limits.begin_wait(app.config, "g1", "u1") == "given", "the mark of a worker that died ends after 30 seconds"
@@ -196,7 +236,7 @@ def test_the_limits_file_is_0600_gone_after_a_clean_stop_and_absent_with_agents_
     limits.take(app.config, "g")
     assert stat.S_IMODE(_file(app).stat().st_mode) == 0o600
     owner.stop_views(app.config)
-    assert not _file(app).exists() and not (_file(app).parent / (limits.FILE + ".lock")).exists()
+    assert not _file(app).exists()
     off = make_world(tmp_path / "off", agent={"connections": False})
     assert not list((tmp_path / "off").rglob("limits.json*"))
 

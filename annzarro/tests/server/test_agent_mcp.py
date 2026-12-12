@@ -832,3 +832,42 @@ def test_a_lane_that_offers_unwaited_render_and_a_first_status_is_used_for_both(
     limits.begin_wait(app.config, "someone-else", "other-user")
     assert call(client, token, "wait_for_render", {"id": "r1"})[0]["next"] == "lane text"
     assert seen[-1][0] == "unwaited" and seen[-1][1]["status"] == "queued"
+
+
+# ---- re-review L-A, L-C and the nits ---------------------------------------------------------------------------------------------
+
+def test_a_refused_view_upload_drops_the_view_that_was_held(world):
+    """L-A: the user opened a dataset no grant holds; the view of the one they left is not 'what the user sees'."""
+    app, page, client = world
+    token, gid = allowed(page, datasets=("a.zarr",), see_view=True)
+    assert page.put("view", _view_of("a.zarr", focus="old-a")).status_code == 200
+    assert call(client, token, "get_view")[0]["view"]["focus"] == "old-a"
+    assert page.get("state").get_json()["view_held"] is True
+    assert page.put("view", _view_of("b.zarr")).status_code == 409
+    assert call(client, token, "get_view")[0]["view"] is None
+    assert page.get("state").get_json()["view_held"] is False
+
+
+def test_calls_refused_for_a_malformed_argument_an_unknown_key_or_a_missing_tick_spend_the_limit_too(world):
+    """L-C: 3c item 2, 'a refused or out-of-scope call spends too'."""
+    app, page, client = world
+    token, gid = allowed(page)           # no view tick
+    for args in ({"dataset": 7}, {"dataset": "a.zarr", "bogus": 1}, {"dataset": "a.zarr", "stats": "yes"}):
+        assert call(client, token, "describe_dataset", args)[0]["error"] == "bad_arguments", args
+    assert call(client, token, "get_view")[0]["error"] == "not_in_scope"
+    assert call(client, token, "list_panel_sets", {"dataset": "a.zarr", "x": 1})[0]["error"] == "bad_arguments"
+    assert call(client, token, "panel_schema", {"nope": 1})[0]["error"] == "bad_arguments"
+    assert limits.take(app.config, gid) is False, "the six calls of the minute were spent by refusals"
+    assert call(client, token, "describe_dataset", {"dataset": "a.zarr"}).status_code == 429
+
+
+def test_a_wait_whose_mark_cannot_be_written_answers_the_status_and_not_a_wrong_reason(world, drawing, monkeypatch):
+    app, page, client = world
+    _queued(drawing)
+    token, gid = allowed(page)
+
+    def unwritable(*a, **k):
+        raise limits.Unavailable()
+    monkeypatch.setattr(limits, "begin_wait", unwritable)
+    payload, is_error = call(client, token, "wait_for_render", {"id": "r1"})
+    assert not is_error and payload["status"] == "queued" and "busy" in payload["next"]
