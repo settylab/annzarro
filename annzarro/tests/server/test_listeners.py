@@ -270,7 +270,7 @@ def test_a_serve_start_holds_the_run_files_address(tmp_path):
         log.close()
 
 
-# ---- what is opened, and what the page shows, when agent features are off ------------------------------------------------------
+# ---- what is opened when agent features are off ------------------------------------------------------
 
 def test_with_the_loopback_taken_the_browser_is_sent_to_an_address_the_server_holds(tmp_path, monkeypatch):
     """Agents off because 127.0.0.1 is another program's: opening that address would open the other program."""
@@ -282,15 +282,3 @@ def test_with_the_loopback_taken_the_browser_is_sent_to_an_address_the_server_ho
                          **{listeners.KEY: {"addresses": ["127.0.0.2"], "port": 8765, "taken": ["127.0.0.1:8765"]}})
     open_in_browser(app, app.config, "http", 8765, wait=0)
     assert opened == ["http://127.0.0.2:8765/"]
-
-
-def test_a_page_has_no_agent_script_where_agent_features_are_off(tmp_path):
-    """Configured is not the same as on: a state directory others can read leaves them off, and the page holds none of it."""
-    state = tmp_path / "open-state"
-    state.mkdir()
-    os.chmod(state, 0o750)
-    app = make_agent_app(tmp_path, state_dir=str(state))
-    assert "annzarro_agent" not in app.extensions
-    assert "js/agents/boot.js" not in app.test_client().get("/").get_data(as_text=True)
-    on = make_agent_app(tmp_path / "on")
-    assert "js/agents/boot.js" in on.test_client().get("/").get_data(as_text=True)

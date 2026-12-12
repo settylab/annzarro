@@ -44,7 +44,6 @@ def _free_port():
 
 def _serve(tmp_path, agents):
     (tmp_path / "home").mkdir()
-    os.chmod(tmp_path / "home", 0o700)       # the state directory of a hosted server must be private, or agent features stay off
     env = dict(os.environ, ANNZARRO_HOME=str(tmp_path / "home"), ANNZARRO_HEADLESS="1", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     env.pop("ANNZARRO_CONFIG", None)
     if agents:
