@@ -41,6 +41,21 @@ def _grant(data, req):
     return data["grants"].get(req["grant"])
 
 
+def _paused_of(config, user):
+    """A function: is this grant stopped for the user now (its own Pause, Pause all, revoked or lapsed)?"""
+    data = store.read(config)
+    off = bool(data["paused"].get(user))
+
+    def stopped(gid):
+        grant = data["grants"].get(gid)
+        return bool(off or not grant or grant["paused"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock()))
+    return stopped
+
+
+def _stop_paused():
+    renders.stop_paused(_config(), _user(), _paused_of(_config(), _user()))
+
+
 def _answer(call):
     """Run a route body; a ``RenderError`` is the answer ``{"error": code}`` with its status (and ``Retry-After``)."""
     try:
@@ -111,6 +126,7 @@ def claim(rid):
 def heartbeat(rid):
     def run():
         body = _body()
+        _stop_paused()
         req = renders.heartbeat(_config(), _user(), rid, request.headers.get(CLAIM_HEADER), body.get("phase"), body.get("current"))
         return jsonify({"request": _shown(req), "stop": req["status"] != "claimed"})
     return _answer(run)
@@ -118,6 +134,7 @@ def heartbeat(rid):
 
 def put_panel(rid, panel):
     def run():
+        _stop_paused()
         limit = renders.limits(_config())["request_bytes"] * 4 // 3 + 65536
         data = store.read(_config())
         found = renders.find(renders.read(_config()), _user(), rid)
@@ -132,6 +149,7 @@ def put_panel(rid, panel):
 
 def done(rid):
     def run():
+        _stop_paused()
         req = renders.done(_config(), _user(), rid, request.headers.get(CLAIM_HEADER))
         sizes = {p: {f: i["bytes"] for f, i in (r.get("images") or {}).items()} for p, r in req["results"].items()}
         good = sum(1 for r in req["results"].values() if r["ok"])
@@ -166,6 +184,7 @@ def get_image(rid, panel, fmt):
 # ---- GET state ------------------------------------------------------------------------------------------------------------------------
 
 def _renders_for(config, user):
+    renders.stop_paused(config, user, _paused_of(config, user))      # the state a page polls shows a paused agent's drawing as ended at once
     data = renders.read(config)
     mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
     # the "always" tick is offered only where the site lets a user choose "on" (agent.images "on"; under "ask" every drawing asks)

@@ -463,6 +463,17 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
     return update(config, run)
 
 
+def stop_paused(config, user, paused_of):
+    """End every drawing of ``user`` that is under way for a grant the user has paused (its own Pause, or Pause all), or whose grant is no longer
+    allowed: nothing more is drawn, uploaded or kept for the agent. ``paused_of(grant_id)`` says it. It is not a Cancel and is not counted as one."""
+    def run(data):
+        for req in data["requests"].values():
+            if req["user"] == user and req["status"] == "claimed" and paused_of(req["grant"]):
+                _end(req, "cancelled", "The user paused the agent.", clock())
+                _discard_unuploaded(req)
+    update(config, run)
+
+
 def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
     """One plot's result: its facts and, when it was drawn, its images. Once per plot, from the claim holder only."""
     lim = limits(config)

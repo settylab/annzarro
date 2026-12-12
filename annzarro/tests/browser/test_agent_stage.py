@@ -294,3 +294,19 @@ def test_a_set_whose_filter_this_dataset_cannot_apply_is_drawn_on_the_default_an
         assert not (p["subset"]["applied"] or {}).get("where"), "the default was shown, not a filter"
         assert p["subset"]["n"] and p["subset"]["n_total"]
     assert page.evaluate("(k) => sessionStorage.getItem(k)", key) == before
+
+
+def test_a_tab_that_runs_no_animation_frames_still_draws(page):
+    """Review H2: a background tab pauses requestAnimationFrame. The host and the lane wait on a timer as well, so the drawing neither hangs nor holds the slot."""
+    _start(page)
+    page.evaluate("() => { window.requestAnimationFrame = () => 0; }")        # the page's frames never fire, as in a hidden tab
+    got = page.evaluate("""async ([doc, store]) => {
+        const run = async () => {
+            const frame = await window.__host.open({ id: 'r4', dataset: store });
+            await frame.size(640, 480);
+            const result = await frame.run(doc, { formats: ['png'], timeoutMs: 90000, width: 640, height: 480, open: { dataset: store } }, {});
+            return { status: result.status, ok: result.panels.map((p) => p.ok) };
+        };
+        return Promise.race([run(), new Promise((resolve) => setTimeout(() => resolve({ status: 'hung' }), 100000))]);
+    }""", [_doc(), STORE])
+    assert got["status"] == "success" and all(got["ok"]), got

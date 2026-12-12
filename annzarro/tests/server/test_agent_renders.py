@@ -84,6 +84,9 @@ class Env:
     def ok(self, data, **extra):
         return {"ok": True, "state": "ready", "images": {"png": uri(data)}, "seconds": 1.2, "browser": "Chrome/1", **extra}
 
+    def cancel_count(self, gid):
+        return renders.read(self.app.config)["cancels"].get(gid, 0)
+
     def end(self, rid):
         renders.update(self.app.config, lambda data: data["requests"][rid].update(status="cancelled", ended_ts=self.now))
 
@@ -666,3 +669,38 @@ def test_under_the_ask_cap_always_is_ignored_and_the_page_does_not_offer_it(tmp_
     with on.app_context():
         e2.make(e2.agent())
         assert e2.page.get("state").get_json()["renders"][0]["always_offered"] is True
+
+
+# ---- a pause stops a drawing that is under way (review H1) ------------------------------------------------------------------------
+
+@pytest.mark.parametrize("how", ["agent", "all"])
+def test_a_pause_stops_a_claimed_drawing_before_its_next_plot_and_nothing_more_is_kept(env, how):
+    rid, token = claimed(env)
+    gid = env.record(rid)["grant"]
+    assert env.put(rid, token, "cell-plot-a", env.ok(png())).status_code == 200
+    if how == "agent":
+        assert env.page.post(f"grants/{gid}/pause").status_code == 200
+    else:
+        assert env.page.post("pause-all", {"paused": True}).status_code == 200
+    beat = env.page.post(f"renders/{rid}/heartbeat", {"phase": "drawing"}, headers={CLAIM: token})
+    assert beat.get_json()["stop"] is True and beat.get_json()["request"]["status"] == "cancelled"
+    assert env.put(rid, token, "cell-plot-b", env.ok(png())).status_code == 409, "the next plot is refused"
+    assert set(env.record(rid)["results"]) == {"cell-plot-a"} and env.record(rid)["bytes"] == len(png())
+    assert "paused" in env.record(rid)["why"]
+    assert env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token}).status_code == 409
+    assert env.grant(gid)["paused"] is (how == "agent") and env.cancel_count(gid) == 0, "a pause is not one of the three Cancels"
+
+
+def test_the_state_a_page_polls_shows_a_paused_drawing_as_ended(env):
+    rid, token = claimed(env)
+    env.page.post("pause-all", {"paused": True})
+    shown = [r for r in env.page.get("state").get_json()["renders"] if r["id"] == rid][0]
+    assert shown["status"] == "cancelled"
+
+
+def test_an_upload_for_a_paused_grant_is_refused_even_if_the_request_was_never_swept(env):
+    rid, token = claimed(env)
+    gid = env.record(rid)["grant"]
+    env.page.post(f"grants/{gid}/pause")
+    assert env.put(rid, token, "cell-plot-a", env.ok(png())).status_code == 409
+    assert env.record(rid)["results"] == {}

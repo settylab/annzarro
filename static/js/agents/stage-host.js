@@ -21,9 +21,20 @@ const IDLE_MS = 60000;
 /** The longest the frame's app may take to be ready, ms. */
 const READY_MS = 60000;
 
+/** A hidden tab does not run animation frames: the longest a wait for one lasts, ms. */
+const STEP_MS = 100;
+
 const STAGE = '/agent/stage';
 
-/** Wait for `test()` to return something, checked every animation frame, up to `ms`. */
+/** The next animation frame, or `STEP_MS` later where the browser has paused frames (a tab in the background): a timer is the fallback. */
+function tick(win) {
+    return new Promise((resolve) => {
+        const timer = win.setTimeout(resolve, STEP_MS);
+        win.requestAnimationFrame(() => { win.clearTimeout(timer); resolve(); });
+    });
+}
+
+/** Wait for `test()` to return something, checked at every tick (a frame, or the timer where frames are paused), up to `ms`. */
 function until(test, ms, win) {
     return new Promise((resolve, reject) => {
         const end = Date.now() + ms;
@@ -31,7 +42,7 @@ function until(test, ms, win) {
             const found = (() => { try { return test(); } catch { return null; } })();
             if (found) return resolve(found);
             if (Date.now() > end) return reject(new Error('The drawing frame did not start in time.'));
-            return win.requestAnimationFrame(look);
+            return tick(win).then(look);
         };
         look();
     });
@@ -67,7 +78,7 @@ export function createStageHost({ appUrl, headers = () => ({}), win = window, fe
     function size(width, height) {
         frame.style.width = `${Math.max(1, Math.round(width))}px`;
         frame.style.height = `${Math.max(1, Math.round(height))}px`;
-        return new Promise((resolve) => win.requestAnimationFrame(() => win.requestAnimationFrame(resolve)));
+        return tick(win).then(() => tick(win));
     }
 
     /** Make the frame for a claimed drawing and wait until the app in it is ready. `claim`: {id, dataset}. */
