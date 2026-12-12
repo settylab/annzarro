@@ -33,11 +33,22 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
 
-__all__ = ["render_check", "parse_window", "findings_of", "FINDINGS", "DEFAULT_WINDOW"]
+__all__ = ["render_check", "parse_window", "findings_of", "join_render", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS"]
 
 DEFAULT_WINDOW = "1440x900"
 #: The derived findings, in the order a record lists them.
 FINDINGS = ("empty_plot", "mostly_hidden", "too_many_levels", "asks_first", "not_in_view", "single_colour")
+#: The level each derived finding has in the check's result (`check --render`): all but a tile out of view are warnings.
+FINDING_LEVELS = {"empty_plot": "warning", "mostly_hidden": "warning", "too_many_levels": "warning", "asks_first": "warning",
+                  "not_in_view": "note", "single_colour": "warning"}
+_FINDING_TEXT = {
+    "empty_plot": ("Nothing is shown: 0 of the cells, or 0 points drawn.", "Check the tile's filters and its data references."),
+    "mostly_hidden": ("Under 10% of the cells are shown.", "Check the filters that restrict this tile."),
+    "too_many_levels": ("A factor has more levels than the level limit allows.", "Group or bin the column, or choose another."),
+    "asks_first": ("A user would be asked before this tile is drawn (for example \"Load all?\").", "Run with --yes to answer yes, or reduce the cells."),
+    "not_in_view": ("The tile is not wholly inside the window, so a user would have to scroll.", "Resize the layout or choose a taller --window."),
+    "single_colour": ("The colour scale has zero width: every point has the same colour.", "Colour by a column that varies in the cells shown."),
+}
 #: Below this share of the cells shown, a plot is "mostly hidden".
 MOSTLY_HIDDEN_BELOW = 0.10
 #: Source states (utils/source-notices.js) and strip tags that mean the user would be asked first.
@@ -187,3 +198,27 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
                     log(f"page error: {text}")
     result["seconds"] = round(time.time() - started, 2)
     return result
+
+
+def join_render(result: Any, rendered: Dict[str, Any]) -> None:
+    """Add a :func:`render_check` result to a :class:`annzarro.agent.check.CheckResult`: its records and its findings.
+
+    Each tile's record goes into ``result.panels``. Each derived finding becomes a finding of the check (``FINDING_LEVELS``), and a tile
+    that did not end ``ready`` an error ``panel_not_ready`` (its state in ``value``; the app's own words stay in the record's
+    ``message``, never in a finding's). ``result.render`` keeps the window, the layout image and the browser.
+    """
+    from annzarro.agent.check import finding, pointer
+    result.panels = list(rendered.get("panels") or [])
+    result.tiers.append(3)
+    result.render = {k: rendered.get(k) for k in ("window", "layout", "browser", "seconds")}
+    for record in result.panels:
+        panel = record.get("panel")
+        path = pointer("view", "layout", "panelConfigs", panel)
+        state = record.get("state")
+        if state != "ready":
+            result.add(finding("error", "panel_not_ready", "The tile did not end ready: see `value` for its end state.",
+                               panel=panel, path=path, value=state, has_value=True,
+                               hint="Open the tile's image; `message` of the panel record is the app's own explanation."))
+        for name in record.get("findings") or []:
+            message, hint = _FINDING_TEXT[name]
+            result.add(finding(FINDING_LEVELS[name], name, message, panel=panel, path=path, hint=hint))
