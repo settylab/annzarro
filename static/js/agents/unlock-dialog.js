@@ -21,7 +21,6 @@ function unlockProblem(error) {
 
 /**
  * @param {(key: string) => Promise<void>} unlock - throws when the key is refused
- * @param {string|null} fromAddress - a key already in hand (not used by the dialog; the page unlocks by itself with it)
  */
 export function openUnlockDialog(unlock) {
     const field = h('input', { class: 'form-control', attrs: { type: 'text', id: 'agents-unlock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Unlock key' } });

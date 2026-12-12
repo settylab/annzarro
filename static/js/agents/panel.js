@@ -77,6 +77,9 @@ export function createPanel(ctx) {
     let opener = null;
     function open() {
         opener = document.activeElement;
+        // the panel starts below the header's buttons, so the Agents button stays reachable to close it
+        const anchor = document.getElementById('btn-agents');
+        root.style.top = anchor ? `${Math.ceil(anchor.getBoundingClientRect().bottom + 6)}px` : '0';
         root.hidden = false;
         if (state) refresh(state);
         root.focus({ preventScroll: true });

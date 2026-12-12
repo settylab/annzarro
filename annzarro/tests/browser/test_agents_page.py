@@ -734,3 +734,61 @@ def test_the_view_goes_to_the_server_only_while_a_grant_has_the_tick(on_server, 
     assert sent[0]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
     assert "cell-plot-K" in sent[0]["body"]["panels"]
     ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- activity, announcements, hooks
+
+def test_activity_is_text_newest_first_and_show_all_pages_back(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1"), grant("g2", name="Second")]
+    mock.activity = [{"id": "a9", "at": "2026-12-11T14:09:00Z", "agent": "Claude Code", "grant": "g1", "text": "asked for the dataset's structure"},
+                     {"id": "a8", "at": "2026-12-11T14:05:00Z", "agent": "Second", "grant": "g2", "text": EVIL}]
+    mock.older_activity = [{"id": "a2", "at": "2026-12-11T13:00:00Z", "agent": "Claude Code", "grant": "g1", "text": "was allowed"},
+                           {"id": "a1", "at": "2026-12-11T12:00:00Z", "agent": "Claude Code", "grant": "g1", "text": "paired"}]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    items = page.eval_on_selector_all(".agents-activity-list li", "l => l.map(x => x.textContent)")
+    assert "asked for the dataset's structure" in items[0] and "<img" in items[1]
+    assert page.query_selector(".agents-activity-list img, .agents-activity-list b") is None and page.evaluate("window.__pwned") is None
+    page.click(".agents-activity button:has-text('Show all')")
+    page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 4")
+    assert mock.count("GET", "activity")[-1]["url"].endswith("activity?before=a8")
+    page.select_option(".agents-activity select", "g2")
+    page.wait_for_function("() => document.querySelectorAll('.agents-activity-list li').length === 1")
+    ctx.close()
+
+
+def test_a_change_of_state_is_announced_politely(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    _wait_state(page, "allowed")
+    live = "#btn-agents + [role=status]"
+    assert page.get_attribute(live, "aria-live") == "polite"
+    assert page.inner_text(live) == "Agents: 1 allowed, none active"
+    mock.grants.append(grant("g2", name="Other", status="pending"))
+    mock.bump()
+    page.click("#btn-agents")
+    _wait_state(page, "waiting")
+    page.wait_for_function("() => document.querySelector('#btn-agents + [role=status]').textContent === 'Agents: 1 request is waiting'")
+    ctx.close()
+
+
+def test_the_drawing_lane_can_fill_in_drawn_for_you(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.evaluate("""async () => {
+        const hooks = await import('/static/js/agents/hooks.js');
+        hooks.setAgentHook('drawn', (mount, ctx) => { mount.textContent = 'THUMBNAILS ' + ctx.drawn.length; });
+    }""")
+    mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/t.png"}]
+    mock.bump()
+    page.click("#btn-agents")       # closes; opening again asks at once
+    page.click("#btn-agents")
+    page.wait_for_function("() => document.querySelector('.agents-drawn') && document.querySelector('.agents-drawn').textContent === 'THUMBNAILS 1'")
+    ctx.close()

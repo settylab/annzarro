@@ -31,6 +31,8 @@ class AgentMock:
         self.renders = []
         self.drawn = []
         self.activity = []
+        self.older_activity = []      # served by `activity?before=` (paging back through the log)
+        self.last_query = ""
         self.pairing = None
         self.paused = False
         self.version = 1
@@ -58,7 +60,7 @@ class AgentMock:
 
     def handle(self, route):
         request = route.request
-        path = request.url.split("/api/v1/agent/", 1)[1].split("?")[0]
+        path, _, self.last_query = request.url.split("/api/v1/agent/", 1)[1].partition("?")
         headers = {k.lower(): v for k, v in request.headers.items()}
         try:
             body = request.post_data_json if request.post_data else None
@@ -131,8 +133,10 @@ class AgentMock:
             r["status"] = {"consent": "queued", "decline": "declined", "cancel": "cancelled"}[m.group(2)]
             self.bump()
             return 200, r, {}
-        if path == "activity":
-            return 200, {"records": []}, {}
+        if path.startswith("activity"):
+            query = dict(q.split("=", 1) for q in (self.last_query or "").split("&") if "=" in q)
+            older = [a for a in self.older_activity if not query.get("before") or a["id"] < query["before"]]
+            return 200, {"records": older[:2]}, {}
         if path == "view":
             return 200, {"ok": True}, {}
         return 404, {"error": "not_found"}, {}
