@@ -664,13 +664,11 @@ def test_a_check_image_travels_with_the_answer_as_image_content_and_not_in_its_t
 def test_only_one_wait_at_a_time_per_grant(world, drawing):
     app, page, client = world
     token, gid = allowed(page)
-    tools._waiting.add(gid)
-    try:
-        assert call(client, token, "wait_for_render", {"id": "r1"}).status_code == 429
-    finally:
-        tools._waiting.discard(gid)
+    assert limits.begin_wait(app.config, gid) is True          # a wait of another worker holds the mark
+    assert call(client, token, "wait_for_render", {"id": "r1"}).status_code == 429
+    limits.end_wait(app.config, gid)
     assert call(client, token, "wait_for_render", {"id": "r1"})[1] is False
-    assert gid not in tools._waiting, "released after a wait"
+    assert limits.begin_wait(app.config, gid) is True, "released after a wait"
 
 
 def test_resources_read_serves_a_drawing_to_an_allowed_unpaused_agent_only(world, drawing):

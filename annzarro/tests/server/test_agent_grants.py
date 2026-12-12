@@ -17,7 +17,7 @@ from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_token, ma
 CODE = re.compile(r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "see_view", "scopes", "paused", "expires"}
-REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect"}
+REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect", "host_known"}
 
 
 @pytest.fixture(autouse=True)
