@@ -3693,8 +3693,7 @@ const App = (function() {
         await showDatasetSets(host, {
             sessionManager: SessionManager,
             notify: _showNotification,
-            done: _hideSessionModal,
-            keptWhere: () => _keptIntent().where,
+            done: _hideSessionModal, keptWhere: () => _keptIntent().where,
             copied: () => { _loadSessionList().catch(() => {}); }
         });
         _places().refresh();
