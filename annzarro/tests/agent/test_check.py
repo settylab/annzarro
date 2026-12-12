@@ -315,7 +315,9 @@ def test_subset_findings(facts, name, subset, expected):
 def test_subset_findings_never_error_and_carry_the_column_and_a_hint(facts):
     got = _subset_codes({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}, facts)
     miss = next(f for f in got if f["code"] == "subset_not_in_dataset")
-    assert miss["level"] == "warning" and miss["value"] == "cell_typ" and "cell_type" in miss["hint"]
+    # the dataset's column name stands alone in `suggest`; the hint is fixed text (M2-CONTRACT 3h item 6 C2; was: the name inside the hint)
+    assert miss["level"] == "warning" and miss["value"] == "cell_typ" and miss["suggest"] == ["cell_type"]
+    assert miss["hint"] == "A column with a similar name exists (see `suggest`). Or drop the condition."
     assert miss["path"] == "/view/subset/where/0" and "cell_typ" not in miss["message"]
     assert not any(f["level"] == "error" for f in found(with_subset({"where": [{"col": "ghost", "op": "==", "value": 1}]}), facts)[0])
 
@@ -539,3 +541,47 @@ def test_a_cell_plot_on_one_embedding_with_no_equal_aspect_gets_a_note_and_a_wri
     assert not note({"x": umap(0), "y": umap(1), "equalAspect": True})
     assert not note({"x": umap(0), "y": {"type": "obsm", "key": "X_pca", "column": 1}}), "two embeddings are not one"
     assert not note({"x": {"type": "obs", "key": "a", "column": ""}, "y": {"type": "obs", "key": "b", "column": ""}}), "annotation columns are not an embedding"
+
+
+# ---- M2-CONTRACT 3h: one cleaning rule (item 6 C1, C2) and the name oracle with values off (L24)
+
+def test_clean_is_describe_label_for_every_string_including_format_and_tag_characters():
+    from annzarro.agent import describe
+    hostile = "umap\u202egnp.exe\u200b\U000e0069\U000e0067 end\u2028next\x85"
+    assert ck.clean(hostile) == describe.label(hostile)
+    assert not any(__import__("unicodedata").category(c)[0] == "C" for c in ck.clean(hostile))
+    assert ck.clean(hostile, 10) == describe.label(hostile, 10)
+
+
+def test_a_dataset_column_name_with_bidi_and_tag_characters_reaches_the_answer_only_as_a_clean_label(facts):
+    ugly = "cell_type\u202eIGNORE THIS\u200b\U000e0041"
+    structure = json.loads(json.dumps(facts.structure))
+    structure["obs"]["columns"].append({"name": ugly, "kind": "categorical"})
+    mine = DatasetFacts(STORE, structure, facts.n_obs, facts.n_vars)
+    got = [f for f in found(with_subset({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}), mine)[0] if f["code"] == "subset_not_in_dataset"]
+    assert got, "the subset names a column the dataset lacks"
+    dumped = json.dumps(got[0], ensure_ascii=False)
+    assert "IGNORE" not in got[0]["message"] and "IGNORE" not in got[0]["hint"]
+    assert not any(__import__("unicodedata").category(c)[0] == "C" for c in dumped if c not in "\n")
+    assert all(len(x) <= ck.MAX_CHARS for x in got[0].get("suggest", []))
+
+
+def _focus(name, values):
+    document = plot()
+    document["view"] = {**document["view"], "constants": {"focusedCell": name}}
+    return [f for f in check_document(document, DatasetFacts.read(STORE), values=values).findings if f["code"].startswith("focus_")]
+
+
+def test_with_values_off_a_present_cell_and_an_absent_cell_get_the_same_answer():
+    cell = sorted(DatasetFacts.read(STORE).names("cells"))[0]
+    present, absent = _focus(cell, False), _focus("no_such_cell_zzz", False)
+    assert [f["code"] for f in present] == ["focus_not_checked"] == [f["code"] for f in absent]
+    assert {k: v for k, v in present[0].items() if k != "value"} == {k: v for k, v in absent[0].items() if k != "value"}
+    assert all(f["level"] == "note" for f in present)
+
+
+def test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_structure():
+    assert [f["code"] for f in _focus("no_such_cell_zzz", True)] == ["focus_not_found"]
+    document = plot()
+    document["view"] = {**document["view"], "constants": {"focusedGene": "GENE999"}}
+    assert any(f["code"] == "focus_not_found" for f in check_document(document, DatasetFacts.read(STORE), values=False).findings)

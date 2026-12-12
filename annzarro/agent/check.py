@@ -41,7 +41,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from annzarro.agent import filter_intent, layout_form
+from annzarro.agent import describe, filter_intent, layout_form
 from annzarro.agent.schema import SchemaError, panel_schema
 
 __all__ = ["CheckResult", "DatasetFacts", "check_document", "check_panel_set", "finding", "normal_form", "EXIT_OK", "EXIT_ERRORS", "EXIT_INPUT"]
@@ -53,7 +53,6 @@ MAX_CHARS = 100                 # a document or dataset string in a finding (as 
 MAX_ALLOWED = 60                # entries of an `allowed` list
 MAX_FINDINGS_PER_CODE = 25      # a set of 300 panels with the same slip says it 25 times, then once more with the count
 NAMES_CAP = 3_000_000           # names read to look a focused cell or gene up; a larger axis is not read
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
 _COLOR = re.compile(r"^#[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$", re.I)
 
 
@@ -62,8 +61,7 @@ _COLOR = re.compile(r"^#[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$", re.I)
 def clean(value: Any, limit: int = MAX_CHARS) -> Any:
     """A document or dataset value made safe to show: control characters out, strings cut, containers summarised."""
     if isinstance(value, str):
-        text = _CONTROL.sub(" ", value)
-        return text if len(text) <= limit else text[: limit - 1] + "…"
+        return describe.label(value, limit)  # one rule for every string out of a dataset or a document (M2-CONTRACT 3h item 6 C1)
     if isinstance(value, (bool, int, float)) or value is None:
         return value
     try:
@@ -79,7 +77,8 @@ def pointer(*parts: Any) -> str:
 
 
 def finding(level: str, code: str, message: str, *, panel: Optional[str] = None, path: str = "", hint: str = "",
-            allowed: Optional[Sequence[Any]] = None, value: Any = None, has_value: bool = False) -> Dict[str, Any]:
+            allowed: Optional[Sequence[Any]] = None, value: Any = None, has_value: bool = False,
+            suggest: Optional[Sequence[Any]] = None) -> Dict[str, Any]:
     """One finding. ``value`` (a document or dataset string, cleaned) is written only when ``has_value`` or not None."""
     assert level in LEVELS, level
     out: Dict[str, Any] = {"level": level, "code": code, "panel": clean(panel) if panel is not None else None,
@@ -91,6 +90,8 @@ def finding(level: str, code: str, message: str, *, panel: Optional[str] = None,
             out["allowed_truncated"] = len(allowed) - MAX_ALLOWED
     if has_value or value is not None:
         out["value"] = clean(value)
+    if suggest:  # names from the dataset stand alone as labels, never inside a sentence (item 6 C2)
+        out["suggest"] = [clean(x) for x in list(suggest)[:3]]
     return out
 
 
@@ -665,7 +666,9 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
         near = _nearest(col, obs_cols) if isinstance(col, str) else None
         add(finding("warning", "subset_not_in_dataset", "The subset names a cell annotation column this dataset does not have: opened here, "
                     "none of the subset applies and the default is shown.", path=pointer("view", "subset", *path), value=col, has_value=True,
-                    hint=f"Did you mean `{near}`? Or drop the condition." if near else "Take the name from `store describe`, or drop the condition."))
+                    hint=("A column with a similar name exists (see `suggest`). Or drop the condition." if near
+                          else "Take the name from `store describe`, or drop the condition."),
+                    suggest=[near] if near else None))
 
     def walk(items: Any, where_path: Tuple[Any, ...]) -> None:
         for i, c in enumerate(items if isinstance(items, list) else []):
@@ -693,7 +696,7 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
 
 
 def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
-           add: Callable[[Dict[str, Any]], None]) -> None:
+           add: Callable[[Dict[str, Any]], None], values: bool = True) -> None:
     limits = schema.get("limits", {})
     for panel_id, ptype, cfg, walker in panels:
         _check_refs(walker, facts, limits, cfg, add)
@@ -704,7 +707,11 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
     constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
     for key, entity in (("focusedGene", "genes"), ("focusedCell", "cells")):
         name = constants.get(key)
-        if isinstance(name, str) and name:
+        if isinstance(name, str) and name and entity == "cells" and not values:
+            # with data values off a cell's name is neither confirmed nor denied: cell names are often sample or patient ids (Q15 (a), L24)
+            add(finding("note", "focus_not_checked", f"The cell named in `constants.{key}` was not looked up: this connection does not read data values.",
+                        path=pointer("view", "constants", key), hint="The panels will say whether it is there when the set is opened."))
+        elif isinstance(name, str) and name:
             names = facts.names(entity)
             if names is not None and name not in names:
                 add(finding("warning", "focus_not_found", f"The {'gene' if entity == 'genes' else 'cell'} named in `constants.{key}` is not in this dataset.",
@@ -766,7 +773,8 @@ def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...]
     return (legacy if isinstance(legacy, dict) else {}), ("panelConfigs",), True
 
 
-def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "") -> CheckResult:
+def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "",
+                   values: bool = True) -> CheckResult:
     """Tiers 0 and 1 of a document in hand, and tier 2 when ``facts`` (a dataset's metadata) are given. Nothing is read from disk.
 
     Args:
@@ -774,6 +782,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         facts: The dataset's facts (``DatasetFacts.read(path)``), or None to leave tier 2 out.
         name: The set's name, for the result.
         source: Where the set came from, for the result.
+        values: Whether the caller may learn data values (``agent.values`` and the grant's scope). Off, a focused cell is not looked up.
     """
     result = CheckResult(set_name=name, source=source, document=document)
     schema = panel_schema()
@@ -781,7 +790,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
     result.tiers = [0, 1]
     if facts is not None:
         view = document.get("view") if isinstance(document.get("view"), dict) else {}
-        _tier2(schema, facts, view, result.walkers, result.add)
+        _tier2(schema, facts, view, result.walkers, result.add, values)
         result.tiers.append(2)
         result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
         for entity in sorted(facts.skipped_names):
@@ -792,7 +801,8 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
 
 
 def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts: Optional[DatasetFacts] = None,
-                    render: Optional[str] = None, window: Any = None, yes: bool = False, **render_options: Any) -> CheckResult:
+                    render: Optional[str] = None, window: Any = None, yes: bool = False, values: bool = True,
+                    **render_options: Any) -> CheckResult:
     """Check a panel set: document, configuration and dataset (tiers 0 to 2); nothing is drawn unless ``render`` is given.
 
     Args:
@@ -805,6 +815,7 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             and one image per open tile there. It does not run (and no browser starts) when tiers 0 to 2 found an error.
         window: ``"WIDTHxHEIGHT"`` of the render (default 1440x900); only with ``render``.
         yes: Answer yes to "Load all N cells?" in the render; nothing else is ever answered for the user.
+        values: False when the caller (an agent without the Values scope) may not learn data values: a focused cell is then not looked up.
         render_options: ``timeout``, ``browser``, ``gpu``, ``sandbox``, ``config``, ``verbose``, ``log`` as in ``render_check``.
 
     Returns:
@@ -836,7 +847,7 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             facts = DatasetFacts.read(dataset)
         except (dataset_info.InfoError, OSError, ValueError) as e:
             raise InputError(f"The dataset cannot be read: {e}") from e
-    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label)
+    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values)
     for note in resolved.notes:
         result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))
     if render is not None and not result.count("error"):
