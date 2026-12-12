@@ -130,3 +130,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-11 **M2 contract** (`design/agents/M2-CONTRACT.md`): module layout, guard rules, JSON shapes, the M2 tool
   list and lane split, fixed before the M2 lanes start so they build against one set of names. Adds no behaviour to
   amendments 1 to 4; route names the design does not give are parked (Q3).
+- 2026-12-11 **bridge**: environment proxies (`HTTPS_PROXY`, `ALL_PROXY`) are never used for a loopback address;
+  `--proxy` always is; `--local` connects to `127.0.0.1:<port>` and never through a proxy. `--instance` takes 8 to 32
+  hex characters. The default grant name is "agent of <user>". PySocks and `cryptography` join the `test` extra (the
+  SOCKS and test-CA tests); PySocks alone is the `socks` extra.

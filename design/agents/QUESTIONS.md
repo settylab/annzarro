@@ -34,3 +34,11 @@ carry the client's proof, named `local/unlock` (make an unlock key) and `local/c
 a code), and `renders/<id>/consent` (records the user's Draw on amendment 3's consent card; a claim is never consent). These are page-only or proof-only routes behind the same guards; none widens what an agent can reach.
 **Meanwhile:** built with these names (M2-CONTRACT.md section 3), listed in VALIDATION.md for confirmation.
 **If answered otherwise:** renames of internal routes; the page and the bridge are the only callers.
+
+## Q4 (2026-12-11, M2) `ANNZARRO_AGENT_HOME`
+
+The bridge reads `ANNZARRO_AGENT_HOME` to move its token directory away from `~/.annzarro/agents/` (tests, and users
+with a non-standard home). The design names no such variable. It does not widen what an agent reaches: the token
+files keep mode 0600 and the same checks.
+**Meanwhile:** kept, undocumented in user docs, listed in VALIDATION.md. **If answered otherwise:** removed; the
+tests then use a temporary `HOME`.
