@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.2 (2026-12-11)
+
 ### Fixed
 - **Changing a filter on a dataset that lacks some of its values no longer drops them.** They stay in the filter, shown greyed in the subset dialog under **Not in this dataset** (a condition on a column the dataset lacks is listed the same way), and apply again on a dataset that has them. Only **Forget** (the × beside a kept value) or **Show a subset of the cells** switched off, which means every cell, removes them.
 - **A level with a comma in its name can be filtered.** In the Cell subset dialog the value box split "CD4+ T cell, naive" into two values and no cell passed; levels are now ticked in a list (see Changed).
