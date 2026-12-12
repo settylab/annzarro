@@ -790,3 +790,9 @@ def test_a_drawing_that_is_finished_after_a_pause_is_not_accepted(env):
     env.page.post("pause-all", {"paused": True})
     reply = env.page.post(f"renders/{rid}/done", {}, headers={CLAIM: token})
     assert reply.status_code == 409 and env.record(rid)["status"] == "cancelled", "done does not turn a paused drawing into a result"
+
+
+def test_a_poll_with_no_drawing_to_stop_does_not_touch_the_store(env):
+    rid, token = claimed(env)
+    first = env.page.get("state").headers["ETag"]
+    assert env.page.get("state").headers["ETag"] == first, "two polls of an unchanged state have one ETag (a paused-grant sweep must not rewrite the store each time)"

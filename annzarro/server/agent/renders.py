@@ -473,12 +473,16 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
 def stop_paused(config, user, paused_of):
     """End every drawing of ``user`` that is under way for a grant the user has paused (its own Pause, or Pause all), or whose grant is no longer
     allowed: nothing more is drawn, uploaded or kept for the agent. ``paused_of(grant_id)`` says it. It is not a Cancel and is not counted as one."""
+    def due(data):
+        return [r["id"] for r in data["requests"].values() if r["user"] == user and r["status"] == "claimed" and paused_of(r["grant"])]
+
     def run(data):
-        for req in data["requests"].values():
-            if req["user"] == user and req["status"] == "claimed" and paused_of(req["grant"]):
-                _end(req, "cancelled", "The user paused the agent.", clock())
-                _discard_unuploaded(req)
-    update(config, run)
+        for rid in due(data):
+            req = data["requests"][rid]
+            _end(req, "cancelled", "The user paused the agent.", clock())
+            _discard_unuploaded(req)
+    if due(read(config)):      # a poll of the state writes nothing when nothing is due: the state's stamp (its ETag, its 304) must not move
+        update(config, run)
 
 
 def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
