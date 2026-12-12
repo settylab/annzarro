@@ -52,9 +52,11 @@ test("loopback, agent on AnnZarro's computer under my account: no address and no
     const r = make(local, { where: "server_same_user" }, { code: undefined });
     assert.equal(r.case, "loopback_server_same_user");
     assert.equal(r.needsCode, false);
-    assert.match(r.text, /annzarro agent connect --local --name <you>` on node01/);
+    assert.match(r.text, /annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>` on node01/);
+    assert.equal(r.text.split(INSTANCE).length - 1, 1, "the full id stands once");
     assert.match(r.text, /needs no code: it proves that you run under my account/);
     assert.doesNotMatch(r.text, /Address:|K7QF|Instance:|http:/);
+    assert.throws(() => make({ ...local, instance: "3f9c21ab; rm -rf ~" }, { where: "server_same_user" }), /instance/);
 });
 
 test("--local is not offered where the server cannot do it: the answer does not settle the question", () => {
@@ -228,4 +230,29 @@ test("a server port that is not a whole port number is refused, never written as
         assert.throws(() => make({ ...local, serverPort }, { where: "elsewhere" }), /port has an unexpected form/, String(serverPort));
     }
     assert.doesNotMatch(make(local, { where: "elsewhere" }).text, /:0\b/);
+});
+
+test("a network address under a name AnnZarro would refuse, with no address for agents set: no question, no code, no prompt (3c)", () => {
+    const facts = { ...base, hostUnknown: true };
+    assert.equal(questionFor(facts), null);
+    for (const answers of [{}, { reach: "yes" }, { reach: "proxy", proxy: "socks5h://127.0.0.1:1080" }, { reach: "unsure" }]) {
+        const r = make(facts, answers, { code: undefined });
+        assert.equal(r.kind, "refused");
+        assert.equal(r.case, "host_unknown");
+        assert.equal(r.needsCode, false);
+        assert.equal(r.text, 'Agents cannot connect to this AnnZarro under the name lab.example.org. An administrator has to set "Address agents should use" first.');
+    }
+});
+
+test("facts: hostUnknown only for a network address, host_known false and no public address (3c)", async () => {
+    const { reachFacts } = await import("../../../static/js/agents/facts.js");
+    const net = { origin: "https://lab.example.org", hostname: "lab.example.org", protocol: "https:", port: "" };
+    const loop = { origin: "http://127.0.0.1:8765", hostname: "127.0.0.1", protocol: "http:", port: "8765" };
+    const f = (loc, policy, desktop = false) => reachFacts(loc, "", policy, INSTANCE, desktop).hostUnknown;
+    assert.equal(f(net, { reach: { host_known: false } }), true);
+    assert.equal(f(net, { reach: { host_known: true } }), false);
+    assert.equal(f(net, { reach: {} }), false, "an absent field means known");
+    assert.equal(f(net, { public_url: "https://agents.example.org", reach: { host_known: false } }), false, "with an address for agents set, the prompt uses it");
+    assert.equal(f(loop, { reach: { host_known: false } }), false, "loopback and tunnel cases are unchanged");
+    assert.equal(f(net, { reach: { host_known: false } }, true), false);
 });

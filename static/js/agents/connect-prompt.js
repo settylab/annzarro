@@ -30,6 +30,9 @@ const PROXY_SHAPE_MESSAGE = 'Use the form socks5h://127.0.0.1:1080 (scheme, addr
 const PLAIN_HTTP_SENTENCE = (address) => `This AnnZarro is reached over plain HTTP at ${address}. An agent's token would cross the network `
     + 'unprotected, so agents cannot connect this way. Use an SSH tunnel to it, or ask for HTTPS.';
 
+/** A network address AnnZarro would refuse agents under (the name is not one it accepts and no address for agents is set): no code, no prompt (contract 3c). */
+const HOST_UNKNOWN_SENTENCE = (host) => `Agents cannot connect to this AnnZarro under the name ${host}. An administrator has to set "Address agents should use" first.`;
+
 /** One short line of text that is not ours: control characters out, runs of space folded, cut to `max`. */
 export function oneLine(text, max = 100) {
     // eslint-disable-next-line no-control-regex -- stripping control characters is the point
@@ -85,7 +88,7 @@ export function validateProxy(input) {
  */
 export function questionFor(facts) {
     if (facts.desktop) return null;
-    if (facts.plainHttpBeyondLoopback) return null;
+    if (facts.plainHttpBeyondLoopback || facts.hostUnknown) return null;
     return facts.loopbackBrowser ? 'where' : 'reach';
 }
 
@@ -105,6 +108,7 @@ export function isAnswered(facts, answers) {
 function caseOf(facts, answers = {}) {
     if (facts.desktop) return 'desktop';
     if (facts.plainHttpBeyondLoopback) return 'plain_http';
+    if (facts.hostUnknown) return 'host_unknown';
     if (!isAnswered(facts, answers)) return 'needs_answer';
     if (facts.loopbackBrowser) {
         return { here: 'loopback_here', server_same_user: 'loopback_server_same_user', server_other_user: 'loopback_server_other_user', elsewhere: 'loopback_elsewhere' }[answers.where];
@@ -139,6 +143,7 @@ const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serv
 export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
     const which = caseOf(facts, answers);
     if (which === 'needs_answer') return { kind: 'needs_answer', case: which, needsCode: false };
+    if (which === 'host_unknown') return { kind: 'refused', case: which, needsCode: false, text: HOST_UNKNOWN_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
     if (which === 'plain_http') return { kind: 'refused', case: which, needsCode: false, text: PLAIN_HTTP_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
 
     const name = oneLine(dataset || 'my data', 100);
@@ -154,7 +159,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl }) {
     if (which === 'loopback_server_same_user') {
         return { kind: 'prompt', case: which, needsCode: false, text: [
             intro, '',
-            `Run \`annzarro agent connect --local --name <you>\` on ${machine || 'the computer where AnnZarro runs'}. It needs no code: it proves that you run under my account.`,
+            `Run \`annzarro agent connect --local --instance ${checked(facts.instance, INSTANCE_SHAPE, 'the instance id')} --name <you>\` on ${machine || 'the computer where AnnZarro runs'}. It needs no code: it proves that you run under my account.`,
             'I will then allow you in AnnZarro.',
             ...closing,
         ].join('\n') };

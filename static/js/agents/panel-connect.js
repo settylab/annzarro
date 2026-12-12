@@ -46,7 +46,7 @@ export function createConnectSection(env) {
         const q = questionFor(facts);
         const proxy = validateProxy(answers.proxy);
         const parts = [h('h3', { class: 'agents-heading', text: 'Connect an agent' })];
-        if (facts.plainHttpBeyondLoopback) {
+        if (facts.plainHttpBeyondLoopback || facts.hostUnknown) {
             const refused = composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL });
             parts.push(h('p', { class: 'small', text: refused.text }));
             repaint(el, () => parts);

@@ -5,11 +5,13 @@
  * Code… (2 of 3)" with Cancel), unless the drawing lane's hook draws it.
  */
 import { h, button, clock } from './dom.js';
-import { agentText, agentName } from './frame.js';
+import { agentText, agentRequest, agentName } from './frame.js';
+import { kindLabel } from './panel-kinds.js';
 import { agentHook } from './hooks.js';
 import { oneLine } from './connect-prompt.js';
 
-const panelWords = (p) => `${oneLine(p.type, 30)} “${oneLine(p.title, 60)}”`;
+/** `Cell Plot “UMAP by cell type”`: the kind is AnnZarro's word for the type (never the raw id), the title is the agent's (cleaned, cut to 100). */
+const panelWords = (p) => `${kindLabel(p.type)} “${oneLine(p.title, 100)}”`;
 
 function consentCard(render, ctx) {
     // the server decides whether "always" is on offer (the admin cap `ask` ignores it): the tick shows only when the render record says so
@@ -19,8 +21,7 @@ function consentCard(render, ctx) {
     const card = h('div', { class: 'agents-card', data: { render: render.id, status: render.status } },
         h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of ${oneLine(render.dataset, 80)} and receive the images.`),
         h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs.' }),
-        render.why ? agentText(render.agent, render.why, { label: `Why, as ${oneLine(render.agent, 40)} wrote it` }) : null,
-        h('ul', { class: 'small mb-1' }, ...(render.panels || []).map((p) => h('li', { text: panelWords(p) }))),
+        agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map(panelWords), label: `Why, and the plots, as ${oneLine(render.agent, 40)} wrote them` }),
         alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },
             button('Draw', () => ctx.draw(render, alwaysOffered && always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),
@@ -43,7 +44,7 @@ export function drawingSection(state, ctx) {
     if (hook) { hook(mount, { renders: drawing, api: ctx.api }); return [mount]; }
     for (const r of drawing) {
         const total = Math.max(1, Number(r.total) || 1);
-        const where = r.current ? ` ${panelWords({ type: '', title: r.current.title }).trim()} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
+        const where = r.current ? ` ${panelWords({ type: r.current.type, title: r.current.title })} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
         mount.append(h('div', { class: 'd-flex align-items-center gap-2' },
             h('span', { class: 'flex-grow-1 small' }, r.status === 'waiting_idle' ? 'Waiting until you pause' : `Drawing for ${oneLine(r.agent, 40)}…${where}`),
             button('Cancel', () => ctx.cancel(r), { focusKey: `cancel-${r.id}` })));
@@ -63,7 +64,7 @@ export function waitingSection(state, ctx) {
 /** "Drawn for you": the drawing lane's hook draws the thumbnails; without it the list is text only. */
 export function drawnSection(state, ctx) {
     const drawn = state.drawn || [];
-    if (!drawn.length && !agentHook('drawn')) return [];
+    if (!drawn.length) return [];                 // no heading and no empty text while nothing was drawn (contract 3c)
     const mount = h('div', { class: 'agents-drawn' });
     const hook = agentHook('drawn');
     if (hook) hook(mount, { drawn, state, api: ctx.api });

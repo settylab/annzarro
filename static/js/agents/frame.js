@@ -19,6 +19,20 @@ export function agentText(agentName, text, { max = 300, label } = {}) {
         h('div', { class: 'agents-frame-text', text: cut }));
 }
 
+/**
+ * The reason an agent gave and the plots it asks for, in one frame: what the request says is the agent's text, so the list of plots
+ * (each `<kind> "<title>"`: the kind is AnnZarro's own word, the title the agent's, cleaned and cut) stands inside the frame with the reason.
+ * @param {string} agentName
+ * @param {{why?: string, lines?: string[], label?: string}} parts
+ */
+export function agentRequest(agentName, { why = '', lines = [], label } = {}) {
+    const name = oneLine(agentName || 'An agent', 40);
+    return h('figure', { class: 'agents-frame', attrs: { role: 'group', 'aria-label': label || `Written by the agent ${name}` } },
+        h('figcaption', { class: 'agents-frame-label', text: label || `${name} wrote` }),
+        why ? h('div', { class: 'agents-frame-text', text: cleanBlock(why, 300) }) : null,
+        lines.length ? h('ul', { class: 'agents-frame-list small mb-0' }, ...lines.map((line) => h('li', { text: oneLine(line, 160) }))) : null);
+}
+
 /** An agent's name as a frame of its own (the name is agent text too). */
 export function agentName(name) {
     const clean = oneLine(name || 'An agent', 40);

@@ -17,8 +17,10 @@ export function reachFacts(loc, root, policy, instance, desktopFlag) {
     const reach = (policy && policy.reach) || {};
     const hints = Array.isArray(reach.hints) ? reach.hints : [];
     const loopbackBrowser = isLoopbackHost(loc.hostname);
+    const desktop = !!(desktopFlag || reach.desktop);
+    const publicUrl = (policy && policy.public_url) || null;
     return {
-        desktop: !!(desktopFlag || reach.desktop),
+        desktop,
         loopbackBrowser,
         plainHttpBeyondLoopback: loc.protocol === 'http:' && !loopbackBrowser,
         browserAddress: `${loc.origin}${root}`,
@@ -30,7 +32,9 @@ export function reachFacts(loc, root, policy, instance, desktopFlag) {
         certSha256: reach.cert_sha256 || null,
         machine: reach.machine || null,
         inJob: hints.includes('job') || hints.includes('ssh'),
-        publicUrl: (policy && policy.public_url) || null,
+        publicUrl,
+        // the name of this page's request would be refused on agent routes, and no address for agents is set (contract 3c)
+        hostUnknown: !desktop && !loopbackBrowser && !publicUrl && reach.host_known === false,
         reachNote: (policy && policy.reach_note) || null,
         localConnect: !!reach.local_connect,
     };

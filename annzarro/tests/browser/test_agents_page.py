@@ -655,7 +655,7 @@ def test_connect_same_account_makes_no_code_at_all(on_server, browser):
     _panel(page)
     page.check("input[name=agents-q-where][value=server_same_user]")
     text = _prompt(page)
-    assert "annzarro agent connect --local --name <you>" in text and "K7QF" not in text and "Address:" not in text
+    assert "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>" in text and "K7QF" not in text and "Address:" not in text
     assert mock.count("POST", "pairing") == []
     ctx.close()
 
@@ -753,7 +753,7 @@ def test_a_drawing_that_needs_consent_is_a_card_with_the_consent_words(on_server
     _panel(page)
     card = page.inner_text(".agents-card[data-render=r1]")
     assert "wants to draw 2 plots of fixture_small.zarr and receive the images." in card
-    assert "leaves this AnnZarro" in card and "UMAP by cell type" in card
+    assert "leaves this AnnZarro" in card and "Cell Plot “UMAP by cell type”" in card
     assert "Always allow images of this dataset for this agent" in card
     assert page.evaluate("window.__pwned") is None and page.query_selector(".agents-card img") is None
     page.check("input[id=agents-always-r1]")
@@ -778,6 +778,55 @@ def test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick(on
     page.click(".agents-card button:has-text('Draw')")
     page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
     assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": False}
+    ctx.close()
+
+
+def test_the_consent_card_names_kinds_in_annzarros_words_and_frames_the_agents_titles(on_server, browser):
+    """3c 4: `Cell Plot "title"`, never the raw id; the list stands inside the frame with the reason; an unknown type reads Panel."""
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    mock.renders = [_render(why="Because.", panels=[{"id": "p1", "type": "cell-plot", "title": "UMAP by cell type"},
+                                                    {"id": "p2", "type": "cell-count", "title": EVIL},
+                                                    {"id": "p3", "type": "no-such-kind-x", "title": "t"}])]
+    ctx, page = _open(browser, root, mock)
+    _wait_state(page, "waiting")
+    _panel(page)
+    page.wait_for_selector(".agents-card[data-render=r1] .agents-frame")
+    items = page.eval_on_selector_all(".agents-card[data-render=r1] .agents-frame li", "l => l.map(x => x.textContent)")
+    assert items[0] == "Cell Plot “UMAP by cell type”" and items[2] == "Panel “t”"
+    assert items[1].startswith("Cell Count Plot “<img src=x") and page.evaluate("window.__pwned") is None
+    assert page.query_selector(".agents-card[data-render=r1] img") is None
+    assert not any("cell-plot" in t or "no-such-kind" in t for t in items), "the raw id is never shown"
+    assert page.query_selector(".agents-card[data-render=r1] .agents-frame ul") is not None, "the list is inside the frame"
+    ctx.close()
+
+
+def test_the_panel_sections_are_in_the_order_of_the_design_and_drawn_for_you_has_no_empty_heading(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    headings = lambda: page.eval_on_selector_all("#agents-panel h3", "h => h.map(x => x.textContent)")
+    assert "Drawn for you" not in headings(), "nothing drawn: no heading and no empty text"
+    mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/t.png"}]
+    mock.bump()
+    page.wait_for_function("() => [...document.querySelectorAll('#agents-panel h3')].some(h => h.textContent === 'Drawn for you')", timeout=30000)
+    assert headings() == ["Waiting for you", "Drawn for you", "Agents", "Connect an agent", "Activity"]
+    ctx.close()
+
+
+def test_a_network_name_agents_cannot_use_makes_no_code_and_says_so(tls_server, browser):
+    """3c 1: host_known false and no public address: only the sentence, no question, and `POST pairing` is never sent."""
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port, "host_known": False})
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    text = page.inner_text(".agents-connect")
+    assert 'Agents cannot connect to this AnnZarro under the name lab.example.org. An administrator has to set "Address agents should use" first.' in text
+    assert page.query_selector("#agents-make-code") is None and page.query_selector(".agents-prompt") is None and page.query_selector(".agents-connect input") is None
+    expect_stays(lambda: mock.count("POST", "pairing") == [], "no code is made, so there is no request to wait for", page=page, seconds=1.0)
     ctx.close()
 
 

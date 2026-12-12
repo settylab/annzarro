@@ -30,7 +30,8 @@ export function createPanel(ctx) {
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
     const foot = h('div', { class: 'agents-foot d-flex gap-2' });
-    root.append(header, warning, hosts.drawing, hosts.waiting, hosts.agents, connect.el, hosts.drawn, activity.el, foot);
+    // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
+    root.append(header, warning, hosts.drawing, hosts.waiting, hosts.drawn, hosts.agents, connect.el, activity.el, foot);
     root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('.modal.show')) { e.stopPropagation(); close(); } });
     document.body.appendChild(root);
 
