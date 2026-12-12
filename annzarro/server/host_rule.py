@@ -16,7 +16,6 @@ from __future__ import annotations
 import ipaddress
 import logging
 import re
-import socket
 
 from flask import jsonify, request
 
@@ -27,7 +26,6 @@ logger = logging.getLogger(__name__)
 # ``name``, ``name:port``, ``[v6]`` or ``[v6]:port``: nothing else (no user, path, space or bare IPv6 address)
 _HOST = re.compile(r"^(?:\[([0-9A-Fa-f:.]+(?:%[0-9A-Za-z_.-]+)?)\]|([0-9A-Za-z._-]+))(?::[0-9]{0,5})?$")
 _WILDCARDS = ("", "0.0.0.0", "::", "*")
-_machine = None
 
 
 def host_name(host_header) -> str:
@@ -44,23 +42,10 @@ def _is_ip(name) -> bool:
         return False
 
 
-def _machine_names() -> set:
-    """The machine's own name and fully qualified name, looked up once (they do not change while the server runs)."""
-    global _machine
-    if _machine is None:
-        found = set()
-        for lookup in (socket.gethostname, socket.getfqdn):
-            try:
-                found.add(lookup().strip().lower())
-            except OSError:
-                pass
-        _machine = {n for n in found if n}
-    return _machine
-
-
 def _own_names(config) -> set:
     """The names a hosted server is reached by, beyond the loopback names and IP literals."""
     from urllib.parse import urlsplit
+    from annzarro.server.agent.guard import _machine_names      # one list of the machine's names for both Host rules
     names = set(_machine_names())
     configured = str(config.get("host") or "").strip().lower()
     if configured not in _WILDCARDS:

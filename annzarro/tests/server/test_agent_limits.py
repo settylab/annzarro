@@ -15,7 +15,6 @@ from annzarro.server.agent import limits, owner
 from annzarro.tests.server.agent_helpers import Page, make_agent_app, make_world
 from annzarro.tests.server.test_agent_mcp import allowed, call
 
-LOCAL = "/api/v1/agent/local"
 
 
 @pytest.fixture(autouse=True)
@@ -47,19 +46,25 @@ def test_six_calls_in_one_worker_and_the_seventh_in_another_is_refused(tmp_path)
     assert refused.status_code == 429 and refused.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
 
 
-def test_the_31st_prove_and_the_31st_local_hello_are_refused_whichever_worker_takes_them(tmp_path):
+def test_the_counts_of_a_caller_that_proved_nothing_are_bounded_and_kept_in_memory(tmp_path, monkeypatch):
     app = make_world(tmp_path)
-    client = app.test_client()
-    token, gid = Page(app).pair()
+    for n in range(20000):
+        limits.unproven("pair:loopback", 60)
+    assert len(limits._unproven) == 1 and limits._unproven["pair:loopback"][1] == 60, "20,000 tries by one key hold one count"
+    assert not _file(app).exists()
+    monkeypatch.setattr(limits, "MAX_UNPROVEN", 10)
     for n in range(30):
-        if n % 10 == 0:
-            _worker()
-        assert client.post("/api/v1/agent/prove", json={"grant": gid, "nonce": "ab" * 16}).status_code == 200
-        assert client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code == 200
-    _worker()
-    assert client.post("/api/v1/agent/prove", json={"grant": gid, "nonce": "ab" * 16}).status_code == 429
-    _worker()
-    assert client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code == 429
+        limits.unproven(f"pair:10.0.0.{n}", 10)
+    assert len(limits._unproven) == 10 and "pair:10.0.0.29" in limits._unproven
+
+
+def test_an_unproven_count_is_a_window_of_a_minute(monkeypatch):
+    real = limits.clock()
+    monkeypatch.setattr(limits, "clock", lambda: real)
+    assert [limits.unproven("k", 3) for _ in range(3)] == [None, None, None]
+    assert 0 < limits.unproven("k", 3) <= 60
+    monkeypatch.setattr(limits, "clock", lambda: real + 60)
+    assert limits.unproven("k", 3) is None
 
 
 def _marks(app):
@@ -255,9 +260,7 @@ def test_a_count_that_cannot_be_written_refuses_the_request(tmp_path, monkeypatc
         return real(path, *a, **k)
     monkeypatch.setattr(atomic_store, "write_json", broken)
     assert call(client, token, "panel_schema").status_code == 429, "a tool call that cannot be counted does not pass"
-    unavailable = client.post("/api/v1/agent/prove", json={"grant": pgid, "nonce": "ab" * 16})
-    assert (unavailable.status_code, unavailable.get_json()) == (503, {"error": "unavailable"})
-    assert client.post(f"{LOCAL}/hello", json={"nonce": os.urandom(16).hex()}).status_code == 503
+    assert client.post("/api/v1/agent/prove", json={"grant": pgid, "nonce": "ab" * 16}).status_code == 200, "prove counts nothing"
     with pytest.raises(limits.Unavailable):
         limits.take(app.config, "x")
 
@@ -265,11 +268,3 @@ def test_a_count_that_cannot_be_written_refuses_the_request(tmp_path, monkeypatc
 def test_an_ipv6_address_counts_by_its_64(tmp_path):
     assert limits.address_key("prove", "2001:db8:1:2::1") == limits.address_key("prove", "2001:db8:1:2:ffff::9") != limits.address_key("prove", "2001:db8:1:3::1")
     assert limits.address_key("prove", "203.0.113.7") == "prove:203.0.113.7"
-
-
-def test_at_most_2000_address_keys_are_kept_and_the_oldest_go(tmp_path, monkeypatch):
-    app = make_world(tmp_path)
-    for n in range(limits.MAX_ADDRESSES + 5):
-        limits.take_address(app.config, f"prove:10.0.{n // 250}.{n % 250}", 30)
-    kept = json.loads(_file(app).read_text())["address"]
-    assert len(kept) == limits.MAX_ADDRESSES and "prove:10.0.0.0" not in kept

@@ -8,32 +8,18 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
-from . import activity, grants, guard, limits, owner, views, app_state
-
-
-def _json_object():
-    body = request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
-
-
-HELLO_PER_MINUTE = 30
+from . import activity, grants, guard, owner, views, app_state
 
 
 def local_hello():
-    try:       # each call stores two nonces and rewrites the file
-        within = limits.take_address(current_app.config, limits.address_key("local-hello", request.remote_addr), HELLO_PER_MINUTE)
-    except limits.Unavailable:
-        return guard.refuse("unavailable", 503)
-    if not within:
-        return guard.refuse("rate_limited", 429)
-    outcome = owner.hello(current_app.config, app_state().instance, _json_object().get("nonce"))
+    outcome = owner.hello(current_app.config, app_state().instance, guard.body(guard.PROOF_BODY).get("nonce"))
     if isinstance(outcome, str):
         return guard.refuse(outcome, 404 if outcome == "no_run_file" else 400)
     return jsonify(outcome)
 
 
 def local_unlock():
-    body = _json_object()
+    body = guard.body(guard.PROOF_BODY)
     if not owner.client_proof_ok(current_app.config, app_state().instance, body.get("nonce"), body.get("proof"), "unlock"):
         return guard.refuse("bad_proof", 403)
     key, expires = owner.make_unlock_key(current_app.config)
@@ -41,11 +27,7 @@ def local_unlock():
 
 
 def exchange():
-    outcome, value = owner.exchange_key(current_app.config, _json_object().get("key"), request.remote_addr or "")
-    if outcome == "limited":
-        reply = guard.refuse("rate_limited", 429)
-        reply.headers["Retry-After"] = str(value)
-        return reply
+    outcome, value = owner.exchange_key(current_app.config, guard.body(guard.PROOF_BODY).get("key"))
     if outcome != "ok":
         return guard.refuse("invalid_key", 403)
     activity.record(current_app.config, user=grants.OWNER, text="You unlocked a page.", action="agent.owner_unlock",
@@ -63,7 +45,7 @@ def lock():
 
 def add_to(bp):
     base = "/api/v1/agent"
-    bp.add_url_rule(f"{base}/local/hello", "local_hello", guard.open_route(local_hello, proof=True), methods=["POST"])
-    bp.add_url_rule(f"{base}/local/unlock", "local_unlock", guard.open_route(local_unlock, proof=True), methods=["POST"])
+    bp.add_url_rule(f"{base}/local/hello", "local_hello", guard.open_route(local_hello, proof=True, browser=False), methods=["POST"])
+    bp.add_url_rule(f"{base}/local/unlock", "local_unlock", guard.open_route(local_unlock, proof=True, browser=False), methods=["POST"])
     bp.add_url_rule(f"{base}/owner", "owner_exchange", guard.open_route(exchange, proof=True), methods=["POST"])
     bp.add_url_rule(f"{base}/owner", "owner_lock", guard.page_guard(lock), methods=["DELETE"])

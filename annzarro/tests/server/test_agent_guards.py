@@ -178,7 +178,8 @@ def test_agent_route_knows_the_configured_name_the_machine_the_public_url_and_a_
     assert status(lab, "other.example.org") == 403
     wild = make_agent_app(tmp_path / "w", probes=True, host="0.0.0.0")
     assert status(wild, "0.0.0.0") == 200 and status(wild, "evil.example") == 403, "a wildcard bind is not a name that is ours"
-    public = make_agent_app(tmp_path / "b", probes=True, host="127.0.0.1", agent={"connections": True, "public_url": "https://az.example.org/x"})
+    public = make_agent_app(tmp_path / "b", probes=True, host="127.0.0.1", hosted=True,      # behind a proxy it says so (3h item 4)
+                            agent={"connections": True, "public_url": "https://az.example.org/x"})
     assert status(public, "az.example.org") == 200 and status(public, "other.example.org") == 403
     plain = make_agent_app(tmp_path / "c", probes=True)
     assert status(plain, "front.example.org", **{"X-Forwarded-Host": "front.example.org"}) == 403, "undeclared: nothing is forwarded to trust"
@@ -420,9 +421,10 @@ def test_a_young_file_is_read_again_even_when_its_stamp_did_not_move(tmp_path, m
 
 # ---- 3c, 1: behind a declared proxy the forwarded host is compared with the same list -------------------------------------------
 
-def _behind_proxy(tmp_path, **agent):
-    from annzarro.server.agent import guard as guard_module
-    return make_agent_app(tmp_path, probes=True, proxy_count=1, host="127.0.0.1", agent={"connections": True, **agent})
+def _behind_proxy(tmp_path, auth=False, **agent):
+    """A loopback listener behind a declared proxy, which says so with ``server.hosted`` (3h item 4): the forwarded name is judged."""
+    return make_agent_app(tmp_path, auth=auth, probes=True, proxy_count=1, host="127.0.0.1", hosted=True,
+                          agent={"connections": True, **agent})
 
 
 _TOKENS = {}
@@ -468,7 +470,10 @@ def test_behind_a_declared_proxy_with_no_forwarded_host_the_host_header_is_compa
 
 
 def test_hello_says_unknown_host_under_a_refused_name_and_open_under_the_public_one_and_insecure_first(tmp_path):
-    app = _behind_proxy(tmp_path, public_url="https://az.example.org")
+    off = _behind_proxy(tmp_path / "off", public_url="https://az.example.org")
+    refused = _forwarded(off, "evil.example", path="/api/v1/agent/hello", token=False)
+    assert (refused.status_code, refused.get_json()) == (403, {"error": "unknown_host"}), "without sign-in the Host rule answers first"
+    app = _behind_proxy(tmp_path / "on", auth=True, public_url="https://az.example.org")
     hello = lambda forwarded, **kw: _forwarded(app, forwarded, path="/api/v1/agent/hello", token=False, **kw).get_json()
     assert hello("evil.example")["pairing"] == "unknown_host"
     assert hello("az.example.org")["pairing"] == "open"

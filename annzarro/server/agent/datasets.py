@@ -30,6 +30,18 @@ def resolve(config, user_name, text):
     return real
 
 
+def named_in_grant(config, user_name, grant, text):
+    """The grant's own name of the dataset ``text`` when it is one of the grant's and the user can still read it, else None. Records
+    and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""
+    real = resolve(config, user_name, text)
+    if real is None:
+        return None
+    for named in grant["datasets"]:
+        if resolve(config, user_name, named) == real:
+            return named
+    return None
+
+
 def in_grant(config, user_name, grant, text):
     """The real path of ``text`` when it is one of the grant's datasets and the user can still read it, else None."""
     real = resolve(config, user_name, text)

@@ -11,7 +11,7 @@ def authenticate(config, bearer, address):
     found = grants.find(store.read(config), bearer, now)
     if found is None:
         return None
-    if now - (found.get("last_used_ts") or 0) >= grants.TOUCH_S or found.get("last_address") != address:
+    if grants.needs_touch(found, address, now):
         def touch(data):
             current = grants.find(data, bearer, now)
             if current is not None:

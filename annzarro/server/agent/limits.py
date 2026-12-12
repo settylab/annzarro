@@ -1,18 +1,19 @@
 """Rate limits of the agent interface, counted once for the whole server (M2-CONTRACT 3c, 2).
 
-Tool calls per grant (6 a minute; ``describe_dataset`` with ``stats`` spends 3), ``prove`` and ``local/hello`` per address (30 a minute),
-and the one wait per grant live in ``<state_dir>/run/limits.json`` (0600, through ``atomic_store`` and its lock; it goes with the run
-directory). Counting and spending are one locked step, so two workers at the edge cannot both pass. The windows are 60 seconds of
-wall-clock time, the same in every worker; a stamp more than a window ahead of now is dropped, so a clock set back locks nobody out.
+Tool calls per grant (6 a minute; ``describe_dataset`` with ``stats`` spends 3) and the one wait per grant live in
+``<state_dir>/run/limits.json`` (0600, through ``atomic_store`` and its lock; it goes with the run directory). Counting and spending are
+one locked step, so two workers at the edge cannot both pass. The windows are 60 seconds of wall-clock time, the same in every worker; a
+stamp more than a window ahead of now is dropped, so a clock set back locks nobody out. Each worker keeps a counter in memory in front of
+the file, with the same limit: once a worker has seen a grant's limit in the window it refuses without touching the file. A count that
+cannot be written refuses the request: it never passes uncounted (:class:`Unavailable`).
 
-Each worker keeps a counter in memory in front of the file, with the same limit and counting every try it saw: once a worker has seen a
-key's limit in the window it refuses without touching the file, so a flood is not a flood of file writes (one key costs at most
-``limit`` x workers locked writes a minute). A count that cannot be written refuses the request: it never passes uncounted
-(:class:`Unavailable`).
+A caller who has **not proved itself** (a pairing code to try) is counted in the worker's memory alone (:func:`unproven`; M2-CONTRACT 3h
+item 7): a refusal writes nothing, one entry per key, ``MAX_UNPROVEN`` keys, the oldest out. With N workers a caller gets up to N times
+the limit, which the guessing arithmetic of the codes allows for.
 """
 from __future__ import annotations
 
-import ipaddress
+import collections
 import os
 import secrets
 import threading
@@ -27,13 +28,15 @@ WINDOW_S = 60
 WAITS_PER_USER = 2
 DEFAULT_WAIT_ROOM = 4
 WAIT_MARK_S = 30        # the 25 of a wait and a margin: frees a mark whose worker died
-MAX_ADDRESSES = 2000
+MAX_GRANTS = 2000
+MAX_UNPROVEN = 10_000      # chosen
 FILE = "limits.json"
 
 clock = time.time       # wall-clock time: the one clock every worker shares
 
 _lock = threading.Lock()
-_tries = {"calls": {}, "address": {}}
+_tries = {"calls": {}}
+_unproven = collections.OrderedDict()      # key -> (window, count)
 
 
 class Unavailable(Exception):
@@ -54,14 +57,33 @@ def _fresh(stamps, now):
     return [(t, c) for t, c in stamps if now - WINDOW_S < t <= now + WINDOW_S]
 
 
+def unproven(key, limit):
+    """One try of a caller who has proved nothing: None when it fits its ``limit`` a minute, else the seconds until it does again.
+    Refused tries are not counted, so a limit delays and never grows."""
+    now = clock()
+    window = int(now // WINDOW_S)
+    with _lock:
+        seen, count = _unproven.get(key, (window, 0))
+        if seen != window:
+            count = 0
+        if count >= limit:
+            return max(1, int((window + 1) * WINDOW_S - now) + 1)
+        _unproven[key] = (window, count + 1)
+        _unproven.move_to_end(key)
+        while len(_unproven) > MAX_UNPROVEN:
+            _unproven.popitem(last=False)
+    return None
+
+
 def _in_memory(section, key, cost, limit, now) -> bool:
-    """Count this try (every try, refused ones too) and say whether it fits."""
+    """Count this try when it fits, and say whether it did."""
     with _lock:
         calls = _fresh(_tries[section].get(key, []), now)
         fits = sum(c for _, c in calls) + cost <= limit
-        calls.append((now, cost))
+        if fits:
+            calls.append((now, cost))
         _tries[section][key] = calls
-        if len(_tries[section]) > 2 * MAX_ADDRESSES:
+        if len(_tries[section]) > 2 * MAX_GRANTS:
             for stale in [k for k, v in _tries[section].items() if not _fresh(v, now)]:
                 del _tries[section][stale]
         return fits
@@ -85,9 +107,9 @@ def _spend(config, section, key, cost, limit, now) -> bool:
             rows[key] = [list(x) for x in calls]
             for stale in [k for k, v in rows.items() if k != key and not _fresh([tuple(x) for x in v], now)]:
                 del rows[stale]
-            if len(rows) > MAX_ADDRESSES:       # the oldest go
+            if len(rows) > MAX_GRANTS:       # the oldest go
                 newest = {k: max((x[0] for x in v), default=0) for k, v in rows.items()}
-                for old in sorted(newest, key=newest.get)[:len(rows) - MAX_ADDRESSES]:
+                for old in sorted(newest, key=newest.get)[:len(rows) - MAX_GRANTS]:
                     del rows[old]
             atomic_store.write_json(path, data, durable=False)
             return True
@@ -101,14 +123,6 @@ def take(config, key, cost=1) -> bool:
     if not _in_memory("calls", key, cost, PER_MINUTE, now):
         return False
     return _spend(config, "calls", key, cost, PER_MINUTE, now)
-
-
-def take_address(config, key, limit) -> bool:
-    """One call of ``key`` (see :func:`address_key`) of ``limit`` a minute for the whole server. Raises Unavailable."""
-    now = clock()
-    if not _in_memory("address", key, 1, limit, now):
-        return False
-    return _spend(config, "address", key, 1, limit, now)
 
 
 def wait_room(config) -> int:
@@ -210,5 +224,6 @@ def reset(config=None):
     with _lock:
         for section in _tries.values():
             section.clear()
+        _unproven.clear()
     if config is not None:
         clear(config)

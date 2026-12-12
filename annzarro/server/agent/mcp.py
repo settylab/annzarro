@@ -59,8 +59,10 @@ def handle():
         return _error(None, -32600, "The request is too large.", 413)
     try:
         message = json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         return _error(None, -32700, "Parse error.", 400)
+    if guard._unfit(message):
+        return _error(None, -32600, "bad_request", 400)
     if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
         return _error(None, -32600, "Not a JSON-RPC 2.0 request.", 400)
     rid = message.get("id")
@@ -89,10 +91,10 @@ def handle():
         except tools.ToolError as error:
             if error.status == 401:
                 return guard.refuse("unauthorized", 401)
-            reply = _tool_result(rid, {"error": error.code, "message": error.message}, True)
+            reply = _tool_result(rid, {"error": error.code, "message": error.message, **error.data}, True)
             if error.status == 429:
                 reply.status_code = 429
-                reply.headers["Retry-After"] = "30" if error.code == "rate_limited" else "60"
+                reply.headers["Retry-After"] = str(error.retry_after or (30 if error.code == "rate_limited" else 60))
             return reply
         return _tool_result(rid, payload, ctx=ctx)
     if method == "resources/read":

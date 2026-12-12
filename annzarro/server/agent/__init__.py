@@ -76,6 +76,9 @@ def register(app, config) -> None:
             logger.warning("Agent features are off: %s.", problem)
             return
         logger.warning(NO_SIGN_IN)
+    from . import pairing
+    if pairing.kdf()["name"] != "scrypt":
+        logger.warning("Agents: this Python has no hashlib.scrypt; pairing codes are kept as %s hashes.", pairing.kdf()["name"])
     app.extensions["annzarro_agent"] = AgentState(instance=instance)
     bp = Blueprint("agent", __name__)
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])

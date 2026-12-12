@@ -1,0 +1,299 @@
+"""The normal form of an uploaded view (M2-CONTRACT 3h item 2): what the server keeps, never the upload itself.
+
+The page's view can hold anything: it is made from addresses, panel sets and datasets that other people wrote. So the server keeps
+
+* **known keys only**, at every depth: the view's keys are those the page's ``normalizeView`` knows (:data:`VIEW_KEYS`), a panel's
+  keys are those the panel schema lists for its type, a panel record's keys are its state, message, coverage and notices. Never kept:
+  where the store is (``store``), the user's filter ``intent``, keys the schema marks as the user's own (``owner: "user"``) and the
+  lists of row names the app writes into a table's configuration (they are data values, not the view);
+* **every string as a label** (``describe.label``: 100 characters, cleaned), AnnZarro's own sentences cut at 300, and only a value of
+  the vocabulary where the schema gives one;
+* **bounded**: at most 300 panels, lists of values at most 20 with their count beside them (``<key>_total``).
+
+The lists come from ``panel-schema.json``; nothing about a panel type is written a second time here.
+"""
+from __future__ import annotations
+
+import math
+import re
+
+from annzarro.agent.describe import label
+from annzarro.agent.schema import panel_schema
+
+#: The keys of a view that ``normalizeView`` (static/js/utils/deeplink.js) knows. One list: the upload, ``link``, ``save`` and ``open``.
+VIEW_KEYS = ("v", "constants", "store", "annzarro", "description", "sessionStyles", "subset", "layout", "panels")
+#: Of those, never kept by the server: where the store is.
+NEVER_KEPT = frozenset({"store", "intent"})
+#: The user's own consent and choices (the schema marks them ``owner: "user"``; by name until every build's schema does).
+USERS_OWN = frozenset({"consent", "autoUpdate"})
+#: Row names the app writes into a configuration from the data: cell and gene names are data values (chosen: never kept).
+ROW_NAMES = frozenset({"currentEntries", "filteredCells", "filteredGenes", "closedSelection"})
+
+MAX_PANELS = 300
+MAX_VALUES = 20              # entries of a list of values
+MAX_SENTENCE = 300           # chosen: a sentence of AnnZarro's with a title in it
+MAX_NODES = 64               # entries of a list of objects that is not the list of panels
+MAX_DEPTH = 32               # chosen: deeper than any layout or filter
+
+PANEL_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+RECORD_KEYS = ("state", "message", "coverage", "notices")
+COVERAGE_KEYS = ("shown", "total", "unit", "role", "complete", "headline", "lines", "gaps")
+GAP_KEYS = ("reason", "detail", "source", "count", "hides", "kind")      # never `names`: they are cell and gene names
+NOTICE_KEYS = ("kind", "level", "text", "origin", "reason")
+_SENTENCES = frozenset({"message", "text", "headline", "lines", "detail"})
+
+_DROP = object()
+
+
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def panel_type(panel_id):
+    """The panel type a well-formed panel id names, or None."""
+    if not isinstance(panel_id, str) or not PANEL_ID.match(panel_id):
+        return None
+    ptype = "-".join(panel_id.split("-")[:-1])
+    return ptype if ptype in panel_schema()["panelTypes"] else None
+
+
+class _Form:
+    def __init__(self):
+        self.schema = panel_schema()
+        grouping = self.schema["panelTypes"]["cell-grouping"]["keys"]["partitionings"]["items"]["keys"]
+        self.factor = grouping                       # a factor's keys: those of a Cell Grouping's factor
+        where = self.schema["document"]["view"]["keys"]["subset"]["keys"]["where"]["items"]["keys"]
+        self.leaf = where["any"]["items"]["keys"]    # a filter condition's keys
+
+    # -- one value against one spec of the schema
+    def value(self, spec, value, depth=0):
+        if value is None:
+            return None
+        if depth > MAX_DEPTH:
+            return _DROP
+        kind, accepts = spec.get("kind"), spec.get("accepts") or []
+        if isinstance(value, str) and (kind in ("string", "panelRef") or "string" in accepts):
+            return label(value)
+        if _number(value) and (kind == "number" or "number" in accepts):
+            return value
+        if isinstance(value, list) and kind != "list" and "list" in accepts:
+            return self.values(value)[0]
+        if kind == "boolean":
+            return value if isinstance(value, bool) else _DROP
+        if kind == "enum":
+            return value if any(type(v) is type(value) and v == value for v in spec.get("values", [])) else _DROP
+        if kind == "list":
+            return self.items(spec.get("items") or {}, value, depth)
+        if kind == "object":
+            return self.keys(spec.get("keys") or {}, value, depth) if spec.get("keys") else _DROP
+        if kind == "dataRef":
+            keys = {k: v for k, v in self.schema["dataRef"]["keys"].items() if k != "history"}
+            return self.keys(keys, value, depth)
+        if kind == "factor":
+            if isinstance(value, dict) and isinstance(value.get("source"), dict):
+                keys = dict(self.factor, source={"kind": "dataRef"})
+                return self.keys(keys, value, depth)
+            return self.value({"kind": "dataRef"}, value, depth)
+        return _DROP
+
+    def values(self, items):
+        """A list of values: the first ``MAX_VALUES`` scalars, and the list's length."""
+        kept = [label(v) if isinstance(v, str) else v for v in items[:MAX_VALUES] if v is None or isinstance(v, (str, bool)) or _number(v)]
+        return kept, len(items)
+
+    def items(self, spec, value, depth):
+        if not isinstance(value, list):
+            return _DROP
+        scalar = spec.get("kind") not in ("object", "factor", "dataRef", "list")
+        cut = value[:MAX_VALUES if scalar else MAX_NODES]
+        out = [self.value(spec, item, depth + 1) for item in cut]
+        return [item for item in out if item is not _DROP]
+
+    def keys(self, specs, value, depth):
+        if not isinstance(value, dict):
+            return _DROP
+        out = {}
+        for key, spec in specs.items():
+            if key not in value or key in USERS_OWN or key in ROW_NAMES or key in NEVER_KEPT or spec.get("owner") == "user":
+                continue
+            self.put(out, key, self.value(spec, value[key], depth + 1), value[key], spec)
+        return out
+
+    @staticmethod
+    def put(out, key, made, given, spec):
+        if made is _DROP:
+            return
+        out[key] = made
+        items = (spec.get("items") or {}).get("kind")
+        if isinstance(given, list) and items not in ("object", "factor", "dataRef", "list") and len(given) > MAX_VALUES:
+            out[f"{key}_total"] = len(given)
+
+    # -- the look (Plot Options), whose keys are dotted paths
+    def look(self, options, path, value, depth=0):
+        option = options.get(path)
+        if option is not None:
+            if value is None:
+                return None
+            if option["kind"] == "object":
+                return {s: value[s] for s in ("t", "r", "b", "l") if _number(value.get(s))} if isinstance(value, dict) else _DROP
+            return self.value(option, value, depth)
+        if not isinstance(value, dict) or depth > MAX_DEPTH or not any(k.startswith(path + ".") for k in options):
+            return _DROP
+        made = {k: self.look(options, f"{path}.{k}", v, depth + 1) for k, v in value.items() if isinstance(k, str)}
+        return {k: v for k, v in made.items() if v is not _DROP}
+
+    def options(self, ptype):
+        found = {}
+        for option in (self.schema["panelTypes"][ptype].get("look") or {}).get("options", []):
+            found[option["key"]] = option
+            if option.get("unlinkedKey"):
+                found[option["unlinkedKey"]] = {"kind": "boolean"}
+        return found
+
+    def config(self, ptype, cfg):
+        """A panel's configuration: the keys its type has, the common ones and its look."""
+        if not isinstance(cfg, dict):
+            return {}
+        specs = dict(self.schema["commonKeys"], **self.schema["panelTypes"][ptype]["keys"])
+        out = self.keys(specs, cfg, 0)
+        options = self.options(ptype)
+        tops = {k.split(".")[0] for k in options}
+        for key, value in cfg.items():
+            if key in tops and key not in specs:
+                made = self.look(options, key, value)
+                if made is not _DROP:
+                    out[key] = made
+        return out
+
+    # -- the view
+    def node(self, node, depth=0):
+        if not isinstance(node, dict) or depth > MAX_DEPTH:
+            return None
+        specs = self.schema["document"]["view"]["keys"]["layout"]["keys"]["hierarchy"]["items"]["keys"]
+        out = self.keys({k: v for k, v in specs.items() if k not in ("children", "id")}, node, 0)
+        if out.get("type") is None:
+            return None
+        if "id" in node:
+            if panel_type(node["id"]) is None:
+                return None
+            out["id"] = node["id"]
+        if isinstance(node.get("children"), list):
+            out["children"] = [c for c in (self.node(x, depth + 1) for x in node["children"][:MAX_NODES]) if c is not None]
+        return out
+
+    def layout(self, layout):
+        if not isinstance(layout, dict):
+            return _DROP
+        out = {}
+        if _number(layout.get("v")):
+            out["v"] = layout["v"]
+        if isinstance(layout.get("hierarchy"), list):
+            out["hierarchy"] = [n for n in (self.node(x) for x in layout["hierarchy"][:MAX_PANELS]) if n is not None]
+        if isinstance(layout.get("controlState"), dict):
+            out["controlState"] = {k: v for k, v in list(layout["controlState"].items())[:MAX_PANELS]
+                                   if panel_type(k) and isinstance(v, bool)}
+        if isinstance(layout.get("panelConfigs"), dict):
+            out["panelConfigs"] = {k: self.config(panel_type(k), v) for k, v in list(layout["panelConfigs"].items())[:MAX_PANELS]
+                                   if panel_type(k)}
+        return out
+
+    def condition(self, c, depth=0):
+        if not isinstance(c, dict) or depth > MAX_DEPTH:
+            return None
+        for logic in ("any", "all"):
+            if isinstance(c.get(logic), list):
+                return {logic: [x for x in (self.condition(m, depth + 1) for m in c[logic][:MAX_NODES]) if x is not None]}
+        return self.keys(self.leaf, c, depth)
+
+    def subset(self, value):
+        if value is None or value == "all":
+            return None
+        if not isinstance(value, dict):
+            return _DROP
+        specs = self.schema["document"]["view"]["keys"]["subset"]["keys"]
+        out = self.keys({k: v for k, v in specs.items() if k != "where"}, value, 0)
+        if isinstance(value.get("where"), list):
+            out["where"] = [c for c in (self.condition(x) for x in value["where"][:MAX_NODES]) if c is not None]
+        return out
+
+    def view(self, view):
+        specs = self.schema["document"]["view"]["keys"]
+        out = {}
+        for key in VIEW_KEYS:
+            if key not in view or key in NEVER_KEPT:
+                continue
+            value = view[key]
+            if key == "v":
+                made = value if _number(value) else _DROP
+            elif key in ("annzarro", "description"):
+                made = label(value) if isinstance(value, str) else _DROP
+            elif key == "constants":
+                made = self.keys({k: v for k, v in specs["constants"]["keys"].items()}, value, 0)
+            elif key == "subset":
+                made = self.subset(value)
+            elif key == "layout":
+                made = self.layout(value)
+            elif key == "sessionStyles":
+                made = {t: self.config_look(t, s) for t, s in value.items() if t in self.schema["panelTypes"]} \
+                    if isinstance(value, dict) else _DROP
+            else:                        # `panels`, the flat shorthand
+                made = [{"type": p["type"], **({"title": label(p["title"])} if isinstance(p.get("title"), str) else {}),
+                         "config": self.config(p["type"], p.get("config"))}
+                        for p in value[:MAX_PANELS] if isinstance(p, dict) and isinstance(p.get("type"), str)
+                        and p["type"] in self.schema["panelTypes"]] if isinstance(value, list) else _DROP
+            if made is not _DROP:
+                out[key] = made
+        return out
+
+    def config_look(self, ptype, style):
+        options = self.options(ptype)
+        if not isinstance(style, dict):
+            return {}
+        made = {k: self.look(options, k, v) for k, v in style.items() if isinstance(k, str)}
+        return {k: v for k, v in made.items() if v is not _DROP}
+
+    # -- the panel records
+    def sentence(self, key, value):
+        if isinstance(value, str):
+            return label(value, MAX_SENTENCE if key in _SENTENCES else 100)
+        if value is None or isinstance(value, bool) or _number(value):
+            return value
+        if key == "lines" and isinstance(value, list):
+            return [label(v, MAX_SENTENCE) for v in value[:MAX_VALUES] if isinstance(v, str)]
+        return _DROP
+
+    def flat(self, keys, value):
+        if not isinstance(value, dict):
+            return None
+        made = {k: self.sentence(k, value[k]) for k in keys if k in value}
+        return {k: v for k, v in made.items() if v is not _DROP}
+
+    def record(self, record):
+        if not isinstance(record, dict):
+            return None
+        out = {}
+        for key in RECORD_KEYS:
+            if key not in record:
+                continue
+            value = record[key]
+            if key == "coverage":
+                made = self.flat([k for k in COVERAGE_KEYS if k != "gaps"], value)
+                if made is not None and isinstance(value.get("gaps"), list):
+                    made["gaps"] = [g for g in (self.flat(GAP_KEYS, x) for x in value["gaps"][:MAX_VALUES]) if g is not None]
+            elif key == "notices":
+                made = [n for n in (self.flat(NOTICE_KEYS, x) for x in value[:MAX_VALUES]) if n is not None] \
+                    if isinstance(value, list) else []
+            else:
+                made = self.sentence(key, value)
+            if made is not _DROP:
+                out[key] = made
+        return out
+
+
+def normal(view, panels):
+    """``(view, panels)`` as the server keeps them; ``panels`` may be None, and a panel's record may be None."""
+    form = _Form()
+    records = None
+    if isinstance(panels, dict):
+        records = {k: form.record(v) for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)}
+    return form.view(view if isinstance(view, dict) else {}), records

@@ -34,8 +34,7 @@ def _user():
 def _body(limit=MAX_BODY):
     if request.content_length is not None and request.content_length > limit:
         raise renders.RenderError("body_too_large", 413)
-    body = request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
+    return guard.body()
 
 
 def _grant(data, req):

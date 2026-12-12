@@ -6,8 +6,13 @@ requester is the operating-system user who started this server is a per-run secr
 HMAC-SHA256 (wire encoding: M2-CONTRACT section 4a). What the proof buys is two things and nothing more: an unlock key for a page, and
 (grants step) a pending grant without a code. It cannot allow an agent.
 
-Everything several workers must agree on (nonces, unlock keys, wrong-key counts, owner tokens) is in small JSON files of the run
-directory, changed under ``atomic_store`` locks; the run directory is emptied at start and at a clean stop.
+Everything several workers must agree on (used nonces, unlock keys, owner tokens) is in small JSON files of the run directory, changed
+under ``atomic_store`` locks; the run directory is emptied at start and at a clean stop.
+
+A caller that has proved nothing makes this module write nothing (M2-CONTRACT 3h item 7): the server's handshake nonce is stateless (4
+random bytes, the time and a MAC under the run's secret) and is recorded only once a client proof over it has verified; an unlock key
+is compared before anything is written. Secrets of 128 bits or more need no guessing limit, so a right one is accepted whatever wrong
+ones came before.
 
 Owner tokens live in ``<state_dir>/run/owner-tokens.json``: only the SHA-256 of a token is stored, so a copy of the file is not a
 token. The file is in the run directory, which the server empties at start and at a clean stop, so a token ends with the server.
@@ -135,11 +140,9 @@ def clear_tokens(config) -> None:
 
 NONCE_TTL_S = 30
 KEY_TTL_S = 300
-KEY_ATTEMPTS = 5
-ATTEMPT_WINDOW_S = 60
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 HANDSHAKE_FILE = "handshake.json"
-_EMPTY = {"nonces": {}, "keys": {}, "attempts": {}}
+_EMPTY = {"nonces": {}, "keys": {}}
 
 
 def under_gunicorn() -> bool:
@@ -290,63 +293,58 @@ def _handshake(config, mutate):
 def _prune(data, now):
     for table in ("nonces", "keys"):
         data[table] = {k: v for k, v in data.setdefault(table, {}).items() if v > now}
-    data["attempts"] = {a: [t for t in ts if t > now - ATTEMPT_WINDOW_S] for a, ts in data.setdefault("attempts", {}).items()}
-    data["attempts"] = {a: ts for a, ts in data["attempts"].items() if ts}
+    data.pop("attempts", None)
 
 
 def valid_nonce(text) -> bool:
     return isinstance(text, str) and bool(_HEX32.match(text))
 
 
-def take_nonce(config, nonce, tag) -> bool:
-    """Use ``nonce`` once: False when it was used before or has expired. ``tag`` keeps the client's and the server's apart."""
+def server_nonce(run) -> str:
+    """32 hex: 8 random, 8 of the time, 16 of a MAC over both under the run's secret. Nothing is stored for it."""
+    body = secrets.token_hex(4) + format(int(_now()), "08x")
+    return body + mac(run, "nonce", body)[:16]
+
+
+def _nonce_expires(run, nonce):
+    """When this server's own, unexpired nonce ends; None for any other text."""
+    if not valid_nonce(nonce) or not hmac.compare_digest(mac(run, "nonce", nonce[:16])[:16], nonce[16:]):
+        return None
+    expires = int(nonce[8:16], 16) + NONCE_TTL_S
+    return expires if expires > _now() else None
+
+
+def _use_nonce(config, nonce, expires) -> bool:
+    """Record a nonce whose proof verified; False when it was used before (a replayed proof)."""
     def use(data):
-        now = _now()
-        _prune(data, now)
-        key = f"{tag}:{nonce}"
-        if key in data["nonces"]:
+        _prune(data, _now())
+        if nonce in data["nonces"]:
             return False
-        data["nonces"][key] = now + NONCE_TTL_S
+        data["nonces"][nonce] = expires
         return True
     return _handshake(config, use)
 
 
-def new_server_nonce(config) -> str:
-    nonce = secrets.token_hex(16)
-    take_nonce(config, nonce, "server")
-    return nonce
-
-
-def spend_server_nonce(config, nonce) -> bool:
-    """Take the server nonce a client proof names: it must exist, unexpired, and goes at once (a replayed proof finds nothing)."""
-    def spend(data):
-        now = _now()
-        _prune(data, now)
-        return data["nonces"].pop(f"server:{nonce}", None) is not None
-    return _handshake(config, spend)
-
-
 def hello(config, instance, client_nonce):
-    """Step 1 to 2 of the handshake: ``{"instance", "nonce", "proof"}``, or an error code ('no_run_file', 'bad_nonce', 'replayed')."""
+    """Step 1 to 2 of the handshake: ``{"instance", "nonce", "proof"}``, or an error code ('no_run_file', 'bad_nonce'). Writes nothing."""
     run = read_run(config, instance)
     if run is None:
         return "no_run_file"
     if not valid_nonce(client_nonce):
         return "bad_nonce"
-    if not take_nonce(config, client_nonce, "client"):
-        return "replayed"
-    return {"instance": instance, "nonce": new_server_nonce(config), "proof": mac(run, "server", instance, client_nonce)}
+    return {"instance": instance, "nonce": server_nonce(run), "proof": mac(run, "server", instance, client_nonce)}
 
 
 def client_proof_ok(config, instance, nonce, proof, purpose) -> bool:
-    """Step 3: the client proves it knows the secret for this server nonce and this purpose. The nonce is spent first, so a wrong
-    proof cannot be tried again on it, and a right one cannot be replayed."""
+    """Step 3: the client proves it knows the secret for this server nonce and this purpose. A proof that verifies spends the nonce; one
+    that does not writes nothing (an HMAC-SHA256 is not found by trying)."""
     run = read_run(config, instance)
-    if run is None or not valid_nonce(nonce) or not isinstance(proof, str):
+    if run is None or not isinstance(proof, str):
         return False
-    if not spend_server_nonce(config, nonce):
+    expires = _nonce_expires(run, nonce)
+    if expires is None or not hmac.compare_digest(mac(run, "client", instance, nonce, purpose).encode(), proof.encode("utf-8", "replace")):
         return False
-    return hmac.compare_digest(mac(run, "client", instance, nonce, purpose).encode(), proof.encode("utf-8", "ignore"))
+    return _use_nonce(config, nonce, expires)
 
 
 # ---- unlock keys ------------------------------------------------------------------------------------------------------------
@@ -363,26 +361,24 @@ def make_unlock_key(config):
     return key, _iso(expires)
 
 
-def exchange_key(config, key, address):
-    """The page's key for an owner token. Returns ``("ok", token)``, ``("invalid", None)`` or ``("limited", seconds to wait)``.
-    Wrong keys are limited to ``KEY_ATTEMPTS`` a minute per address; a key works once."""
-    def attempt(data):
-        now = _now()
-        _prune(data, now)
-        tries = data["attempts"].get(address, [])
-        if len(tries) >= KEY_ATTEMPTS:
-            return "limited", max(1, int(tries[0] + ATTEMPT_WINDOW_S - now) + 1)
-        digest = _digest(key) if isinstance(key, str) and len(key) <= 200 else None
-        if digest is not None and data["keys"].pop(digest, None) is not None:
-            return "ok", None
-        data["attempts"][address] = tries + [now]
-        return "invalid", None
+def exchange_key(config, key):
+    """The page's key for an owner token: ``("ok", token)`` or ``("invalid", None)``. A key works once; a wrong one changes nothing."""
     remove_open_files(config, older_than=KEY_TTL_S)          # a file whose five minutes are over
-    state, wait = _handshake(config, attempt)
-    if state == "ok":
-        remove_open_files(config)                              # the key is spent: the file that carried it has no use
-        return "ok", issue_token(config)
-    return state, wait
+    digest = _digest(key) if isinstance(key, str) and len(key) <= 200 and key.isascii() else None
+    try:
+        held = atomic_store.read_json(str(run_dir(config) / HANDSHAKE_FILE), dict(_EMPTY))
+    except ValueError:
+        held = {}
+    if digest is None or digest not in held.get("keys", {}):
+        return "invalid", None
+
+    def spend(data):
+        _prune(data, _now())
+        return data["keys"].pop(digest, None) is not None
+    if not _handshake(config, spend):
+        return "invalid", None
+    remove_open_files(config)                                  # the key is spent: the file that carried it has no use
+    return "ok", issue_token(config)
 
 
 OPEN_PREFIX = "open-"

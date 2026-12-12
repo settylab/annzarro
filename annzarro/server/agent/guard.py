@@ -18,7 +18,7 @@ import re
 from functools import wraps
 from urllib.parse import urlsplit
 
-from flask import current_app, g, jsonify, request, session
+from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf
 from . import owner
@@ -42,6 +42,47 @@ def refuse(code, status):
     response.status_code = status
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+PROOF_BODY = 4096          # the largest body of a proof route
+MAX_DEPTH = 200            # chosen: deeper JSON than any route reads
+
+
+def _unfit(value) -> bool:
+    """A lone surrogate anywhere (it cannot be written or hashed as UTF-8), or nesting beyond ``MAX_DEPTH``."""
+    stack = [(value, 0)]
+    while stack:
+        item, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            return True
+        if isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError:
+                return True
+        elif isinstance(item, dict):
+            stack.extend((v, depth + 1) for pair in item.items() for v in pair)
+        elif isinstance(item, list):
+            stack.extend((v, depth + 1) for v in item)
+    return False
+
+
+def bad_request(code="bad_request", status=400):
+    abort(refuse(code, status))
+
+
+def body(limit=None) -> dict:
+    """The request's JSON object, or ``{}`` when it sent none. A body over ``limit`` bytes is ``413 too_large``; one too deep to parse or
+    holding a lone surrogate is ``400 bad_request`` (M2-CONTRACT 3h, L7)."""
+    if limit is not None and ((request.content_length or 0) > limit or len(request.get_data()) > limit):
+        bad_request("too_large", 413)
+    try:
+        found = request.get_json(silent=True)
+    except RecursionError:
+        bad_request()
+    if _unfit(found):
+        bad_request()
+    return found if isinstance(found, dict) else {}
 
 
 def is_loopback(address) -> bool:
@@ -207,14 +248,20 @@ def page_guard(view):
     return _mark(guarded, "page")
 
 
-def open_route(view, *, proof=False):
+def open_route(view, *, proof=False, host=False, browser=True):
     """A route that grants nothing and needs no sign-in (``hello``), or whose body carries its own proof (``proof=True``: the owner key
-    and the local handshake). Cookies are ignored, a bearer token is not accepted, and a request a foreign page made is refused."""
+    and the local handshake; ``host`` is implied). Cookies are ignored and a bearer token is not accepted. ``host=True`` refuses a name
+    this server does not answer to (:func:`host_known`). ``browser=False`` is for the routes only programs call (``local/*``, ``prove``):
+    a request a page made is refused, whatever its origin; a proof route a page does call (``POST owner``) takes its own origin only."""
     @wraps(view)
     def guarded(*args, **kwargs):
         if _bearer_sent():
             return refuse("bearer_not_accepted", 403)
-        if proof and not csrf.origin_ok():
+        if not browser and ("Origin" in request.headers or "Sec-Fetch-Site" in request.headers):
+            return refuse("browser_request", 403)
+        if (proof or host) and not host_known(current_app.config, request.host):
+            return refuse("unknown_host", 403)
+        if proof and browser and not csrf.origin_ok():
             return refuse("browser_request", 403)
         if proof and not _transport_ok():
             return refuse("insecure_transport", 403)
