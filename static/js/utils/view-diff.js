@@ -31,7 +31,8 @@ import { viewStyleChange } from './session-style.js';
 
 // What a panel is once opened, and how two such forms compare: the page registers them (panels/registrations.js), as it does the summaries, because
 // utils/ may not import panels/ (panels/schema/opened-form.js).
-let openedForm = () => null, compareOpened = () => ({ keys: [], chosen: [], zoom: null }), classOf = () => 'K12', defaultTitle = () => null;
+const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
+let openedForm = unregistered, compareOpened = unregistered, classOf = unregistered, defaultTitle = unregistered;
 
 /** @param {{openedForm: Function, compareOpened: Function, classOf: Function}} api */
 export function registerOpenedForm(api) {
@@ -229,8 +230,9 @@ function sourcesAfter(was, will, sourceOrder) {
 }
 
 /** The ids a panel follows (K8): its table filter. */
-const followsOf = (panel) => {
-    const id = panel.config && panel.config.tableFilter;
+const followsOf = (panel, env) => {
+    const settled = openedForm(panel.type, panel.config || {}, env).tableFilter;   // the settled id (design 12.3), not the written one
+    const id = typeof settled === 'string' ? settled : panel.config && panel.config.tableFilter;
     return typeof id === 'string' && id && id !== 'none' ? [id] : [];
 };
 
@@ -249,7 +251,8 @@ export function diffViews(before, after) {
     const looks = lookTables(a, b);
     // `fill` reads the open dataset: only when the incoming view is for it (the page passes it then)
     const viewRows = viewChanges(a, b);
-    const env = { old: envOf(a.siteStyle, looks.live, a.fill), new: envOf(a.siteStyle, looks.incoming, a.fill) };
+    // the live side is a capture: it already holds what the page chose, so its colour is as captured and only the axes are read as the page's choice (design 3)
+    const env = { old: { ...envOf(a.siteStyle, looks.live, a.fill), live: true }, new: envOf(a.siteStyle, looks.incoming, a.fill) };
     env.new.cellsRow = viewRows.some(r => r.key === 'subset');
     env.new.sources = sourcesAfter(was, will, a.sourceOrder);
     env.new.survivorsUnordered = !Array.isArray(a.sourceOrder);
@@ -295,7 +298,7 @@ export function diffViews(before, after) {
         for (const entry of panels) {
             if (entry.status === 'new' || entry.status === 'closed') continue;
             const p = incoming.get(entry.id);
-            const target = p && followsOf(p).find(id => differing.has(id) && (viaFollow.has(id) || !(isOpen(byId.get(id) || { config: { _closed: true } }) && incoming.get(id) && isOpen(incoming.get(id)))));
+            const target = p && followsOf(p, env.new).find(id => differing.has(id) && (viaFollow.has(id) || !(isOpen(byId.get(id) || { config: { _closed: true } }) && incoming.get(id) && isOpen(incoming.get(id)))));
             if (!target || entry.changes.some(c => c.key === 'follows')) continue;
             const t = incoming.get(target) || byId.get(target);
             entry.changes.push({ key: 'follows', label: `Follows ${(t && (t.title || t.id)) || target}, which changes`, old: null, new: null });

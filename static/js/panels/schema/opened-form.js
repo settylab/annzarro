@@ -11,11 +11,9 @@
  * `env` may also carry what a panel wants back from its own normaliser: `adapters` and `warn` (Gene Set), `notes` and `notices` (Gene Signature, Cell-Gene; each a function that is handed what the normaliser said).
  * `env` is `{ sessionStyle(settings, type), fill(type, config), card }`, all optional (`card: true` marks the axes the page chooses; a panel's constructor leaves it off):
  *   - `sessionStyle` puts a plot that is on Default in the session's default look (plot-aesthetics-menu.js `followSessionDefault`).
- *     TODO(design gap 2, view-diff 4.K7): the incoming view's own look has no representation yet; without `sessionStyle` the look keys of a
- *     plot on Default are left out of its form, and both sides are on the same (unknown) look.
+ *     Without `sessionStyle` the look keys of a plot on Default are left out of its form (both sides are on the same unknown look).
  *   - `fill` answers the axes (and Equal aspect) the panel chooses from the dataset when the configuration omits them.
- *     TODO(design gap 1, view-diff 4.K4): who fetches the dataset structure for the card is not decided; without `fill` an omitted axis is
- *     the mark CHOSEN ("chosen when it opens").
+ *     Without `fill` an omitted axis is the mark CHOSEN ("chosen when it opens"). `live: true` marks a capture: its colour is as captured.
  *
  * Pure: no DOM, no fetch, no data manager.
  */
@@ -119,7 +117,6 @@ function followLook(config, type, env) {
     return followLookOf({ [type]: env.sessionStyle(type) }, config, type);
 }
 
-// TODO(gap C, view-diff): a Gene Set picks its input table (`tableFilter`) from the open panels when it is built and the card reads an omitted one as 'none'; awaiting the design's class for it
 /** The forms of the five panels that normalise their configuration: the normaliser is the open path. */
 const OPENERS = {
     'cell-plot': (config, env) => openPlot('cell-plot', config, env),
@@ -182,7 +179,7 @@ function settleTable(type, form, env) {
  */
 function markChosen(type, form, config, env) {
     const filled = typeof env.fill === 'function' ? env.fill(type, config) : null;
-    for (const k of ['x', 'y', 'z', 'color']) {
+    for (const k of env.live ? ['x', 'y', 'z'] : ['x', 'y', 'z', 'color']) {
         const missing = k === 'color' ? (!config.color || config.color.type === 'none' || (config.color.auto && filled === null)) : config[k] === undefined && form[k] === undefined;
         const typeless = (k === 'x' || k === 'y') && (!form[k] || !form[k].type);
         if (!missing && !typeless) continue;
@@ -293,7 +290,7 @@ function valueFor(type, key, cls, form, spec) {
         return value;
     case 'K7': {
         if (key === 'styleDefault') return value === true;
-        // under the Default look the written look keys are not read: the session's look is, the same on both sides (TODO(design gap 2))
+        // under the Default look the written look keys are not read: the session's look is, the same on both sides
         return form.styleDefault === true && !ADOPTED.has(form) ? undefined : value;
     }
     default:

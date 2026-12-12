@@ -158,7 +158,6 @@ export function fillFromDataset(plotType, settings, datasetStructure, blocked = 
   const isGenePlot = plotType === 'genes';
   const have = settings || {};
   const out = {};
-  // TODO(gap B, view-diff): with no varm and fewer than two usable annotation columns the page still ends on var/_index for both axes (a second fallback after this rule); awaiting the design's ruling
   const defaults = chooseDefaultAxes(plotType, datasetStructure);
   if (defaults) {
     const fillX = !have.x || !have.x.type;

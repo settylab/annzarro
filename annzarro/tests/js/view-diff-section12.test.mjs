@@ -126,10 +126,49 @@ test("12.3 pair 15: a table the open has just closed is picked when the link bri
 });
 
 test("12.3 pair 16: a plot that writes a table id nothing has, live none: Unchanged", () => {
-  const live = viewOf(["cell-plot-P"], { "cell-plot-P": { tableFilter: "none" } });
-  const incoming = viewOf(["cell-plot-P"], { "cell-plot-P": { tableFilter: "cell-table-nothing" } });
+  const live = viewOf(["cell-plot-P"], { "cell-plot-P": { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" }, color: { type: "obs", key: "g" }, tableFilter: "none" } });
+  const incoming = viewOf(["cell-plot-P"], { "cell-plot-P": { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" }, color: { type: "obs", key: "g" }, tableFilter: "cell-table-nothing" } });
   assert.equal(card(live, incoming).panels[0].status, "unchanged");
   // and a table that exists is kept
-  const withTable = viewOf(["cell-plot-P", "cell-table-T"], { "cell-plot-P": { tableFilter: "cell-table-T" }, "cell-table-T": {} });
+  const withTable = viewOf(["cell-plot-P", "cell-table-T"], { "cell-plot-P": { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" }, color: { type: "obs", key: "g" }, tableFilter: "cell-table-T" }, "cell-table-T": {} });
   assert.equal(card(live, withTable).panels.find(p => p.id === "cell-plot-P").status, "changed");
+});
+
+
+// ---- review of 6f03d71c: H1 (the live side is a capture) and M1 (the follow rule reads the settled id)
+const fillColour = () => ({ color: { type: "obs", key: "leiden", auto: true } });
+const plotView = (config) => side(viewOf(["cell-plot-P"], { "cell-plot-P": config }));
+const CAPTURED = { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" } };
+
+test("H1: a live colour of None is not read as the dataset's clustering colour: opening a link that gets one changes the colour", () => {
+  const live = { ...plotView({ ...CAPTURED, color: { type: "none" } }), fill: fillColour };
+  const own = diffViews(live, plotView({ ...CAPTURED, color: { type: "none" } }));
+  assert.match(own.panels[0].changes.map(c => c.label).join("|"), /Color by/, "the page refills a captured none, so the card says so: " + JSON.stringify(own.panels[0]));
+  const omitted = diffViews(live, plotView({ ...CAPTURED }));
+  assert.equal(omitted.panels[0].status, "changed");
+});
+
+test("H1: with the structure not yet known the live colour is still as captured, and the incoming one is 'chosen when it opens'", () => {
+  const d = diffViews(plotView({ ...CAPTURED, color: { type: "obs", key: "leiden", auto: true } }), plotView({ ...CAPTURED }));
+  assert.equal(d.panels[0].status, "changed", JSON.stringify(d.panels[0]));
+  assert.match(d.panels[0].changes.map(c => c.label).join("|"), /Color by/);
+});
+
+test("M1: the follow rule reads the settled table id, not the written one", () => {
+  const gs = { title: "H" };
+  const live = viewOf(["gene-set-H"], { "gene-set-H": { ...gs, tableFilter: "gene-table-T1" }, "gene-table-T1": { searchText: "G1", _closed: true } });
+  const incoming = viewOf(["gene-set-H"], { "gene-set-H": gs, "gene-table-T1": { searchText: "", _closed: true } });
+  const d = diffViews(side(live), side(incoming));
+  const row = d.panels.find(p => p.id === "gene-set-H");
+  assert.equal(row.status, "changed", JSON.stringify(row));
+  assert.ok(row.changes.some(c => c.key === "follows"), "Follows gene-table-T1, which changes");
+});
+
+test("L2: view-diff without its registration fails loudly instead of reading everything as Unchanged", () => {
+  assert.match(src("utils/view-diff.js"), /const unregistered = \(\) => \{ throw/);
+});
+
+test("L1: the panel and the card pass the same blocked set to fillFromDataset", () => {
+  assert.match(src("panels/plot-utilities/panel-ui-make.js"), /fillFromDataset\(plotType, settings, datasetStructure, blockedAxisKeys\(/);
+  assert.match(src("app/kept-filter.js"), /blockedAxisKeys\(plotType, structure/);
 });

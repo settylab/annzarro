@@ -284,3 +284,16 @@ export function updateLargePlotControls(root, active, threshold, structure = nul
     else _onWithReason(el);
   }
 }
+
+/**
+ * The keys an axis taken from the dataset must skip: above the large-plot threshold a Cell Plot draws axes from numbers only (design 12.2: the panel and the
+ * card pass the same set to fillFromDataset).
+ * @param {'cells'|'genes'} plotType
+ * @param {Object} structure
+ * @param {number} cellCount - the cells the plot would draw
+ * @param {Object} defaults - Config.DEFAULTS
+ * @returns {?Set<string>}
+ */
+export function blockedAxisKeys(plotType, structure, cellCount, defaults) {
+  return plotType === 'cells' && cellCount > largeThreshold(defaults) ? textObsColumns(structure) : null;
+}
