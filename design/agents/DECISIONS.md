@@ -236,3 +236,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (b), adds no route or field, and answering Q8 (a) re-enables both together. The bridge client also refuses a code
   over plain HTTP beyond loopback or through a proxy itself, without waiting for the server to say so (M2; amendment 1's
   transport rule and amendment 5's table).
+- 2026-12-12 **The M2 red-team pass (HANDOVER 9a: "a Fable red-team pass") runs on Opus 5.5, not Fable.** Fable 5.2 started
+  it on 59475a62 and was stopped mid-run by its own safety filter, which blocks security testing. It offered to switch the
+  session's model, which would have changed the operator's configuration, and that was declined. Its probes are kept under
+  `work/annzarro-v0100/redteam/` and its unproven leads went to a fresh Opus 5.5 red-team agent as leads, not conclusions.
+  Q13 asks the operator whether that substitution stands.

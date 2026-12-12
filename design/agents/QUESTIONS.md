@@ -129,3 +129,11 @@ agent on AnnZarro's machine under another account cannot connect to a TLS server
 or the public address. **Meanwhile: (b)**, the built behaviour, and the page writes the `https` address with the
 fingerprint either way (the address is right; under (b) the bridge's TLS message tells the agent what fails).
 
+
+## Q13 (2026-12-12) The red-team model: Opus 5.5 in place of Fable
+HANDOVER 9a asks for "a Fable red-team pass" on M2's security. Fable 5.2's safeguards stopped that pass mid-run: they block
+security testing. The pass was finished by Opus 5.5 with the same brief, the code, the design and Fable's leads.
+- (a) Accept Opus 5.5 for red-team passes (meanwhile).
+- (b) Run the pass on Fable in a setting where its safeguards allow security testing, and compare.
+- (c) Something else.
+Meanwhile (a). Nothing in the code depends on the answer.
