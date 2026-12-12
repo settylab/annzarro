@@ -52,8 +52,8 @@ the design only): `agent.images` (A3; on/off/ask, default as A3's table), `agent
 "Nothing sits behind it in this release". `annzarro start --agents` turns `agent.connections` on for that run (A1).
 
 **State several workers must agree on** (the server runs several worker processes) is never kept in one worker's
-memory: grants, codes and wrong-try counts in `agents.json`; nonces, unlock keys, owner-token hashes and uploaded views
-in the run directory (0700, files 0600, emptied at start and at a clean stop), which exists whenever agents are on;
+memory: grants, codes and wrong-try counts in `agents.json`; nonces, unlock keys, owner-token hashes, uploaded views
+and the rate limits and wait marks (3c item 2) in the run directory (0700, files 0600, emptied at start and at a clean stop), which exists whenever agents are on;
 all through `atomic_store`.
 
 ## 2. Guards
@@ -74,8 +74,9 @@ all through `atomic_store`.
 - a request with `Origin` or `Sec-Fetch-Site` is refused `403 {"error": "browser_request"}`; no CORS headers on any
   agent answer.
 - `Host`, the port never compared, must be one of: a loopback name; any IP literal; the configured host when it is a
-  name; the machine's own name and fully qualified name; `agent.public_url`'s host; with a declared proxy
-  (`server.proxy_count` above 0) the forwarded host. Else `403 {"error": "unknown_host"}`.
+  name; the machine's own name and fully qualified name; `agent.public_url`'s host. With a declared proxy
+  (`server.proxy_count` above 0) the forwarded host is the value compared, with this same list (3c item 1; the
+  earlier "the forwarded host" admitted any name). Else `403 {"error": "unknown_host"}`.
 - the transport rule: over plain HTTP from beyond loopback, `pair` is refused (`403 {"error": "insecure_transport"}`)
   and tokens and session ids the same. A request that carries `Forwarded` or any `X-Forwarded-*` header while
   `server.proxy_count` is 0 is not loopback for this rule (an undeclared proxy), and `hello` says `insecure` for it.
@@ -85,7 +86,7 @@ all through `atomic_store`.
 
 | Route | Guard | In / out |
 |---|---|---|
-| `GET hello` | none (cookies ignored) | `{"annzarro": true, "instance", "mcp": "<root>/mcp", "pairing": "open"|"insecure", "protocol": 1}` (A2; exists only when on, A4) |
+| `GET hello` | none (cookies ignored) | `{"annzarro": true, "instance", "mcp": "<root>/mcp", "pairing": "open"|"insecure"|"unknown_host", "protocol": 1}` (A2; exists only when on, A4; `unknown_host`: 3c item 1) |
 | `POST local/hello` | none, proof in body | A4 handshake step 1 to 2: in `{"nonce"}`; out `{"instance", "nonce", "proof"}` |
 | `POST owner` | proof in body | A4: in `{"key"}` (unlock key); out `{"token", "instance"}`; 5 wrong keys a minute per address → 429 |
 | `DELETE owner` | page (login off only) | Lock: ends the owner token the request carries; out `{"locked": true}` (3b) |
@@ -120,7 +121,8 @@ all through `atomic_store`.
   "done", "total", "current": {"title", "index"}|null}`, with `status` in amendment 3's vocabulary: `queued`,
   `waiting_for_browser`, `waiting_for_user` (consent: counts as Waiting), `waiting_idle`, `drawing` (the ring), `done`,
   `partial`, `declined`, `cancelled`, `expired`, `failed`. `state.drawn[]` = `{"id", "agent", "at", "description",
-  "dataset", "thumb_url"}`. The drawing lane owns these; it may add fields, never rename.
+  "dataset", "thumb_url"}`. The drawing lane owns these; it may add fields, never rename (added: `always_offered`,
+  3c item 6).
 - Drawing consent (A3 consent card): `POST renders/<id>/consent` `{"always": bool}` records the user's **Draw**
   (audit and activity record; with `always`, the grant's Images scope for that dataset becomes `on`); **Decline** is
   `POST renders/<id>/decline`. The server refuses `claim` on a request that needs consent (`status:
@@ -248,6 +250,198 @@ controls are disabled while all are paused.
 **For Q3** (names the design does not give; internal, the page is the only caller): `DELETE /api/v1/agent/owner`.
 The administrator's two routes are already there. The `paused` field of `pause-all`, the `before` cursor and the
 `agents` key are shapes, not routes.
+
+### 3c. Design queue of the third pass (design agent, 2026-12-11; additive)
+
+Read against server-core `1334c7b8`, page `6353c77c`, drawing `0b26c2f7` (local tip; `origin` holds `65777e40`),
+filter-intent M1 `420bd246` (local tip; `origin` holds `71c0863d`), bridge `e1a49c8c`, and the reviews `M2-core`,
+`M2-page`, `M1-fim1`. Nothing of 3a, 3b or 4a is renamed. Security items first. 3c adds no route.
+
+**1. The Host rule behind a declared proxy (review M2-core, design question a). CHANGE (server-core).**
+
+- What is built: `guard.host_known` ends with `proxy_count > 0 and "X-Forwarded-Host" in request.headers`. A proxy
+  forwards the `Host` it was sent, so behind a declared proxy every name passes, the attacker's included: the
+  rebinding check of C3 does not exist there. It is the second of two layers (the first is the refusal of `Origin`
+  and `Sec-Fetch-Site`, and a rebound page holds no token), so nothing is open today; the rule must still mean
+  what it says, because the first layer rests on what browsers send.
+- The rule. Section 2's last clause is replaced. With `server.proxy_count` above 0 the value compared is the host
+  the proxy forwarded (`request.host` after `ProxyFix`), and it is compared with **the same list** as without a
+  proxy: a loopback name, any IP literal, the configured host when it is a name, the machine's own name and fully
+  qualified name, the host of `agent.public_url`. The presence of a header admits nothing. With several values in
+  `X-Forwarded-Host` only the one `ProxyFix` takes for `proxy_count` is compared.
+- Consequence, stated to administrators: a site whose proxy serves AnnZarro under a name that is not the machine's
+  own must set `agent.public_url` before agents can connect by that name. No new setting. `agent.public_url`'s rows
+  (configuration reference, hosting checklist) say so, and the checklist gains: "the proxy passes the client's
+  `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names". A proxy that
+  sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro; then the
+  proxy's own server-name check is the only one, which is why the checklist asks for it.
+- At start, with agents on, `proxy_count` above 0 and `agent.public_url` empty, one log line: "Agents: behind the
+  declared proxy, agents can connect by this machine's name or an IP address only. Set agent.public_url to the
+  address agents should use."
+- `hello` (no guard, grants nothing) keeps answering under any name, and its `pairing` field gains a third value:
+  `"unknown_host"` when the name of the request would be refused on agent routes (`"insecure"` is said first
+  when both hold). Protocol stays 1. **Bridge
+  lane:** anything other than `"open"` sends no code and no token; for `"unknown_host"`, and for a `403
+  {"error": "unknown_host"}` from `pair` or `/mcp`, `agent check` and `agent connect` say: "AnnZarro does not
+  accept agents under the name <host>. Use the address from the Connect text; if this is that address, the site's
+  administrator has to set agent.public_url." (`<host>` is the bridge's own argument, never text from the answer.)
+- `state.policy.reach` gains `"host_known": bool`: whether the name this page's request came under would pass the
+  rule. **Page lane:** with `public_url` null and `host_known` false, the Connect section makes no code and
+  composes no prompt for the "network address" cases; it shows "Agents cannot connect to this AnnZarro under the
+  name <host>. An administrator has to set "Address agents should use" first." The loopback and tunnel cases are
+  unchanged (their address is a loopback name). With `public_url` set the prompt uses it, as amendment 2 says.
+- Tests. Server, `proxy_count` 1, for every rule under `agent_guard` (the URL-map walk): `X-Forwarded-Host:
+  evil.example` is `403 unknown_host`, with a valid token too; the host of `agent.public_url`, the machine's
+  name, an IP literal and `localhost` pass; `X-Forwarded-Host: evil.example, <public host>` passes and
+  `<public host>, evil.example` is refused (the client's own value is never the one used); no
+  `X-Forwarded-Host` and `Host: evil.example` is refused; `hello` under `evil.example` says `unknown_host` and
+  under the public name `open`; `state` from the two names carries `host_known` false and true; the start line is
+  logged once. Mutant: the old last line of `host_known` must fail a test. Bridge: `hello` with
+  `unknown_host` sends no `pair` request (the stub counts) and prints the sentence; a 403 `unknown_host` on a
+  saved token prints it and keeps the token file. Page: one Node case of `connect-prompt.js` (no prompt, the
+  sentence, `needsCode` false) and one browser test that no `POST pairing` is sent.
+
+**2. Limits hold for the server, not for each worker (review M2-core, design question b, L2, L3, L4). CHANGE
+(server-core).**
+
+- What is built. Shared already, through files: wrong pairing codes per address and per code (`agents.json`),
+  wrong unlock keys and nonces (run directory), and the drawing limits (the render store). In one worker's memory:
+  tool calls per grant (6 a minute), `prove` (30 a minute per address), the one-wait rule, and the decoy key of
+  `prove`. `local/hello` has no limit. With the default 4 workers an agent has up to 24 calls a minute and may
+  hold 4 waiting threads; section 1 already says such state is never one worker's.
+- The rule. A limit the design gives as a number is counted once for the server. The counts live in
+  `<state_dir>/run/limits.json` (0600, through `atomic_store` and its lock; gone with the run directory; absent
+  with agents off). Counting and spending are one locked step, so two workers at the edge cannot both pass.
+  Windows are 60 seconds of wall-clock time (`time.time()`, the same in every worker); a stamp more than a window
+  ahead of now is dropped, so a clock set back locks nobody out.
+- What is counted there: tool calls per grant, with `describe_dataset`'s `stats` cost; `prove` per address;
+  `local/hello` per address, **30 a minute (chosen: the number `prove` has)**. An IPv6 address counts by its /64,
+  as `read_guard.address_requester` does. At most 2,000 address keys are kept (chosen: the lane's figure); beyond that the
+  oldest go.
+- A flood must not turn into file writes. Each worker keeps today's in-memory counter in front of the file, with
+  the same limit and counting every try it saw: once a worker has seen a key's limit in the window it refuses
+  without touching the file. One key therefore costs at most limit × workers locked writes a minute.
+- The tool limit is taken **before** anything of the call is resolved, and a refused or out-of-scope call spends
+  too (L2). An out-of-scope refusal writes at most one activity and one audit record per grant and dataset name a
+  minute; the calls between are counted by the limit only.
+- One wait per grant: the wait writes `waiting[<grant id>] = now + 30 s` in the same file under the lock when no
+  live mark exists, and removes it when it ends; a second wait in any worker is `429`. The 30 seconds (the 25 of
+  the wait and a margin, chosen) free a mark whose worker died.
+- `prove`'s decoy (L3): keyed by a 32-byte secret made once per start in the run directory (0600), so every worker
+  gives the same answer for an unknown grant and one nonce: `HMAC(secret, "annzarro prove decoy v1\0" + grant id)`
+  stands in for K. It changes at every start, as the run directory does.
+- A count that cannot be written (full disk, read-only state) refuses the request (`429` for tools, `503
+  {"error": "unavailable"}` for `prove` and `local/hello`). It never passes uncounted.
+- Not chosen: dividing each limit by the number of workers. Requests are not spread evenly, so an honest agent
+  would be refused at a fraction of its limit, and a recycled worker would start a fresh count.
+- Tests, each with two "workers": two processes, or the module's memory reset between calls, on one state
+  directory. Six calls in A, the seventh in B is refused; the 31st `prove` and the 31st `local/hello` likewise; a
+  wait in A makes a wait in B `429`, and B may wait once A's mark is 31 seconds old without release; 12 racing
+  callers at a limit of 6 pass exactly 6; 1,000 `prove` calls of one address in one worker write the file at most
+  31 times (count the writes); a stamp from the future does not refuse; 50 out-of-scope calls leave one activity
+  record and the 7th is `rate_limited`; A and B give the same decoy proof for one unknown grant and nonce, and a
+  restart changes it; the file is 0600, absent after a clean stop and absent with agents off; an unwritable file
+  refuses. Mutant: a `take` that counts in memory only must fail the first test.
+
+**3. `_index` in a subset (review M1-fim1 M1): present, never dormant. Filter-intent lane, both sides.**
+
+- `_index` (the cell names) is in every dataset and the server applies a condition on it. "Dormant" means the
+  open dataset lacks the column or the levels; neither can be true of `_index`. So `has("_index")` is true in
+  `check.py` and `filter_intent.py` (as the lane has it since the review) **and in the page**: `findDormant` and
+  `kept-filter.js` answer true for `_index` although the dialog does not offer it as a column. Its levels are never
+  known (`levels("_index")` is `None`/`null`), so listed names count as present; names of another dataset then
+  select no cells, which is the existing "no cells" case and not dormancy.
+- Why the page must change too: the dialog builds its dormant block from its own column list, which leaves
+  `_index` out, so a set's `_index` condition reads "kept for other datasets" while the server applies it, and
+  `check` and the page disagree about `effective`.
+- The dialog shows an applied `_index` condition as one row it cannot edit, "Cell names: <n> listed", with
+  Remove; Apply keeps it unless removed. It never enters the dormant block, and `dormant` in `PUT view` never
+  counts it. The dialog still offers no `_index` column for new conditions.
+- This settles design-0100-filter-intent's "to verify" on `has`. Tests: a shared vector with a `_index` condition
+  and `columns` without it gives `dormant: []` on both sides; `check` gives no `subset_not_in_dataset` and an
+  `effective` that holds the condition (the negative-corpus row the review asks for); browser: a set with
+  `_index in [three names]` opens with 3 cells, the dialog shows the row and no dormant block, Apply without
+  changes leaves 3 cells, Remove restores the default.
+
+**4. Page review L4: Draw now, Drawn for you, the names of panel kinds.**
+
+- **Draw now needs no route.** The idle gate is in the page that holds the claim (`draw-gate.js`), and the press
+  is made in that page, so it opens that gate and the server learns of it through the next `heartbeat` (`phase:
+  "drawing"`). Draw now waives the two seconds without input for the rest of this request, the checks before each
+  plot included; it waives nothing else (the page's own loads in flight, the memory guard, the time limit of a
+  plot, Cancel, Pause). The next request waits again. It is no consent and writes no record: consent came before
+  the claim.
+- Only the page that holds the claim shows the button. Another tab of the user shows "Waiting until you pause"
+  without it; that tab cannot open another tab's gate, and no route is added so that it could. (The holder has no
+  input while the user works elsewhere, so this state ends by itself unless the holder is loading.)
+- **Drawing lane:** the gate gains a release for one request id, and the lane's `drawing` hook (`hooks.js`: it
+  fills the status at the top of the panel) draws the button for a `waiting_idle` request this page holds.
+  **Page lane:** its plain fallback keeps the text without a button; nothing else.
+- **Order of the panel**, top to bottom: owner warning, drawing status, Waiting for you, **Drawn for you**, Agents,
+  Connect an agent, Activity, foot (amendment 3: "a new section under Waiting for you"). The section is absent
+  while `state.drawn` is empty: no heading and no empty text. `panel.js` places it; the drawing lane's `drawn` hook
+  fills it (Download, Copy Python, Add to view), the page's fallback being the plain list.
+- **Kind names.** A panel's kind is shown by the `label` of its type in `static/js/panels/schema/` ("Cell Plot"),
+  AnnZarro's own text, never the raw id and never text from the request; a type without a label shows "Panel". A
+  panel's title is the agent's text: on the consent card the list of plots stands inside the framed, attributed
+  block with "Why", each as `<label> "<title>"` with the title cleaned and cut to 100; in the status line and the
+  button it is the quoted, cleaned, cut text amendment 3 shows.
+- Tests. Node (drawing): after the release `whenIdle` resolves while input continues, still waits while a load is
+  in flight, and waits again for the next request; the memory guard is still asked before each plot. Browser
+  (drawing): the button exists only for `waiting_idle` in the holding page; a press releases the gate and sends
+  no request of its own (the next `heartbeat` says `drawing`); a second page of the same user has the text and no
+  button. Browser (page): the sections are in the order above (mutant: the order of `6353c77c` must fail); no Drawn for you
+  heading with an empty list; the card says `Cell Plot "…"`; a title of markup is text inside the frame; an
+  unknown type reads "Panel".
+
+**5. Page review L6: the `--local` Connect text carries the instance. CHANGE (page lane; bridge lane).**
+
+- The text of amendment 4's row becomes: "Run `annzarro agent connect --local --instance {instance} --name <you>`
+  on {machine}. It needs no code: it proves that you run under my account. I will then allow you in AnnZarro."
+  `{instance}` is the full 32 characters (D4). Still no address and no code.
+- Why: with two servers of one user the command picks the one whose page made the text, instead of stopping at a
+  question the agent cannot answer (NOTE 6). With one server whose id differs (another state directory, a
+  restart with a new state directory) it stops with a sentence, instead of starting a pending grant on an
+  AnnZarro the user is not looking at. The id is no secret (`hello` gives it).
+- **Bridge lane:** `--local --instance` takes 8 to 32 hex characters as D4 says (today `read_run_file` matches the
+  file name, so only the full id finds a file); a prefix that fits more than one live run file, or none, stops:
+  "No AnnZarro of yours with the instance <id> is running here." `agent unlock --instance` follows the same rule.
+- Tests. Node: the `--local` case holds the full id once, no address and no code, and passes the shell-safety
+  test. Bridge: two live run files and the full id of the second connect to the second; an 8-character prefix of
+  one works; a prefix of both, and an id of neither, stop with the sentence and send nothing (the stub counts
+  requests); `unlock` the same.
+
+**6. Ratified as built.**
+
+- **`always_offered`** (drawing lane) joins `state.renders[]` of 3a: a boolean, true only where `agent.images` is
+  `on` for the site, so that a user may choose "on" for a dataset. The consent card shows the tick only for
+  `always_offered === true`; an absent field means no tick. The server ignores `always` where it is not offered
+  (3a). `consent` answers `{"request": <render>, "always": <bool, what was applied>}`. The lane's
+  `consent_needed` is redundant with `status: "waiting_for_user"`; it may stay, and the page reads the status.
+  Tests: under the cap `ask` the field is false, a `consent` with `always: true` answers `"always": false` and
+  leaves the scope; the page shows no tick without the field (mutant: a tick shown whenever the field is not
+  false must fail).
+- **`<meta name="annzarro-agents" content="1">`** in the administrator's page, only while agents are on; the Users
+  page asks `GET /api/v1/admin/agents` only when it is there. This replaces 3b's "asks once when it loads" and is
+  the better reading of invariant 1: with agents off the administrator's page carries no agent word and makes no
+  agent request. A 404 with the mark present (the switch moved since the page loaded) still shows nothing. Tests:
+  the served page has no such mark with agents off; the browser test sees no request to an agent route with
+  agents off (mutant: an unconditional request must fail) and a column with them on; mark and 404 add no column.
+
+**What each lane changes.**
+
+| Lane | Change |
+|---|---|
+| server-core | item 1 (`host_known`, `hello`'s `unknown_host`, `reach.host_known`, the start line, docs rows); item 2 (the shared limits file, the limit before resolution, `local/hello`'s limit, the wait mark, the decoy secret) |
+| bridge | item 1 (anything but `open` sends nothing; the `unknown_host` sentence); item 5 (`--local --instance` and `unlock --instance` by prefix, the sentence) |
+| page | item 1 (the Connect sentence); item 4 (the order of the sections, no empty Drawn for you, the kind labels, titles inside the frame); item 5 (the `--local` text); item 6 holds as built |
+| drawing | item 4 (the gate's release, the Draw now button in its `drawing` hook, kind labels in its hooks); item 6 holds as built |
+| filter-intent | item 3 (`_index` present on the page side, the dialog row, the vector and corpus rows) |
+
+**For Q3.** 3c adds no route. Names the design does not give, all internal except the first: the value
+`"unknown_host"` of `hello`'s `pairing` (the bridge reads it); `reach.host_known`; the render field
+`always_offered`; the page marks `<meta name="annzarro-agents">` and `<meta name="annzarro-stage">`; the run
+directory's `limits.json` and the decoy secret beside it.
 
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
