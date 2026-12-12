@@ -56,12 +56,11 @@ class Env:
         self.now = 1_000_000.0
         self.agent_n = 0
 
-    def agent(self, images="off", values=False):
+    def agent(self, images="ask", values=False):
         self.agent_n += 1
         _, gid = self.page.pair(name=f"Agent {self.agent_n}")
         assert self.page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False}).status_code == 200
-        if images != "off":
-            assert self.page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": images}).status_code == 200
+        assert self.page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": images}).status_code == 200
         if values:
             assert self.page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": True}).status_code == 200
         return gid
@@ -134,7 +133,7 @@ def test_draw_without_always_leaves_the_scope_alone_and_decline_ends_it(env):
     gid = env.agent()
     a = env.make(gid)
     assert env.page.post(f"renders/{a['id']}/consent", {"always": False}).get_json()["always"] is False
-    assert env.grant(gid)["scopes"]["a.zarr"]["images"] == "off"
+    assert env.grant(gid)["scopes"]["a.zarr"]["images"] == "ask"
     env.claim(a["id"])
     b = env.make(gid)
     assert env.page.post(f"renders/{b['id']}/decline").status_code == 200
@@ -147,7 +146,7 @@ def test_the_site_can_refuse_drawings_and_can_refuse_always(tmp_path, monkeypatc
     page = Page(off)
     e = Env(off, page)
     with off.app_context():
-        gid = e.agent()
+        gid = e.agent(images="off")
         with pytest.raises(renders.RenderError) as refused:
             e.make(gid)
     assert refused.value.code == "images_not_offered" and refused.value.status == 403
@@ -157,7 +156,7 @@ def test_the_site_can_refuse_drawings_and_can_refuse_always(tmp_path, monkeypatc
         gid = e2.agent()
         made = e2.make(gid)
         assert e2.page.post(f"renders/{made['id']}/consent", {"always": True}).get_json()["always"] is False
-        assert e2.grant(gid)["scopes"]["a.zarr"]["images"] == "off"
+        assert e2.grant(gid)["scopes"]["a.zarr"]["images"] == "ask"
 
 
 def test_svg_needs_the_values_scope_and_the_site_switch(tmp_path):
@@ -642,3 +641,28 @@ def test_an_oversized_image_is_refused_before_it_is_decoded(env, monkeypatch):
     huge = "A" * (8 * 1024 * 1024 * 4 // 3 + 4096)
     reply = env.put(rid, token, "cell-plot-a", {"ok": True, "images": {"png": huge}})
     assert reply.status_code == 413 and reply.get_json()["error"] == "image_too_large"
+
+
+def test_a_dataset_the_user_turned_off_declines_at_once_with_no_card(env):
+    gid = env.agent(images="off")
+    made = env.make(gid)
+    assert made["status"] == "declined" and "turned drawings off" in made["why"]
+    assert env.page.get("state").get_json()["renders"][0]["consent_needed"] is False
+    assert env.claim(made["id"])[0].status_code == 409, "a declined request is never claimable"
+    assert env.make(gid)["id"] != made["id"], "it holds no queue place"
+
+
+def test_under_the_ask_cap_always_is_ignored_and_the_page_does_not_offer_it(tmp_path):
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "images": "ask"})
+    e = Env(app, Page(app))
+    with app.app_context():
+        gid = e.agent()
+        made = e.make(gid)
+        assert e.page.get("state").get_json()["renders"][0]["always_offered"] is False
+        assert e.page.post(f"renders/{made['id']}/consent", {"always": True}).get_json()["always"] is False
+        assert e.grant(gid)["scopes"]["a.zarr"]["images"] == "ask" and e.record(made["id"])["consent"] is True
+    on = make_world(tmp_path / "on", auth=False, agent={"connections": True, "images": "on"})
+    e2 = Env(on, Page(on))
+    with on.app_context():
+        e2.make(e2.agent())
+        assert e2.page.get("state").get_json()["renders"][0]["always_offered"] is True

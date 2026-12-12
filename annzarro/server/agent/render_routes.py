@@ -168,7 +168,9 @@ def get_image(rid, panel, fmt):
 def _renders_for(config, user):
     data = renders.read(config)
     mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
-    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"]} for r in mine]
+    # the "always" tick is offered only where the site lets a user choose "on" (agent.images "on"; under "ask" every drawing asks)
+    always = settings.setting(config, "agent.images") == "on"
+    return [{**renders.shown(config, r), "consent_needed": r["status"] == "queued" and not r["consent"], "always_offered": always} for r in mine]
 
 
 def _drawn_for(config, user):

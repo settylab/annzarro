@@ -245,6 +245,11 @@ def _consent_needed(grant, dataset, lim) -> bool:
     return not (scope.get("images") == "on" and lim["images"] == "on")
 
 
+def _turned_off(grant, dataset) -> bool:
+    """The user's own choice "off" for this dataset: a request is declined at once, with no card (M2-CONTRACT C6)."""
+    return (grant["scopes"].get(dataset) or {}).get("images") == "off"
+
+
 def create(config, user, grant, *, dataset, document, purpose, panels, formats, width, height, scale, reason):
     """Queue a drawing for ``grant`` (an allowed, unpaused grant that has ``dataset``; the caller has checked the document). Returns the
     request as the agent sees it."""
@@ -263,6 +268,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             raise RenderError(f"bad_{name}")
     chosen = select_panels(document, panels)
     needs_consent = _consent_needed(grant, dataset, lim)
+    off = _turned_off(grant, dataset)
     rid = secrets.token_hex(8)
 
     def add(data):
@@ -280,6 +286,8 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
             "status": "queued", "why": "", "consent": not needs_consent, "created_ts": now, "claim": None, "current": None,
             "results": {}, "bytes": 0, "cancels_counted": False}
+        if off:
+            _end(data["requests"][rid], "declined", "The user has turned drawings off for this dataset.", now)
         return dict(data["requests"][rid])
     made = update(config, add)
     directory = root_dir(config) / rid

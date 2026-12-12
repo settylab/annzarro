@@ -258,3 +258,16 @@ def test_drawing_a_set_with_a_filter_leaves_the_kept_filter_byte_identical(page)
     assert page.evaluate("(k) => sessionStorage.getItem(k)", key) == before, "the user's kept filter is byte-identical after the drawing"
     assert page.evaluate("() => window.__writes.slice(%d)" % writes_before) == []
     assert not [k for k in got["frameStorage"] if k.startswith("annzarro.subsetSize:")], "the frame never keeps a filter of its own either"
+
+
+def test_without_a_kept_filter_a_filtered_set_leaves_none_behind_and_the_frame_is_the_pages_own_origin(page):
+    """R6: no `annzarro.subsetSize:` key after the run. And the framed document (fetched with the owner header, then framed) has the page's origin and base."""
+    _start(page)
+    assert page.evaluate(KEEP_KEY) == []
+    got = page.evaluate(DRAW, [_filtered(), STORE])
+    assert got["result"]["status"] == "success", got
+    assert page.evaluate(KEEP_KEY) == [], "no kept filter appears in the tab after a drawing"
+    page.evaluate("async ([store]) => { window.__f = await window.__host.open({ id: 'r2', dataset: store }); }", [STORE])
+    facts = page.evaluate("() => ({ framed: window.__f.window().origin === window.origin, base: window.__f.window().document.baseURI.startsWith(location.origin + '/'),"
+                          " csp: document.querySelector('iframe[data-az-stage]').getAttribute('sandbox') })")
+    assert facts["framed"] and facts["base"] and facts["csp"] is None, "the frame has the page's own origin and base, and is not sandboxed into another one"
