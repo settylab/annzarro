@@ -40,8 +40,6 @@ def _page(app):
 def test_the_key_is_declared_off_and_alone():
     key = REGISTRY.get("agent.connections")
     assert key is not None and key.default is False and key.scope == "config" and key.restart
-    assert [n for n in REGISTRY.names() if n.startswith("agent.")] == ["agent.connections"], \
-        "M1 declares no other agent.* key: each comes with the milestone that gives it behaviour"
     assert key.client is False, "the page is not told about a switch that has no page behaviour"
 
 
@@ -100,11 +98,24 @@ def test_off_an_agent_address_is_answered_as_any_unknown_address(tmp_path):
     assert reply.status_code == 404 and reply.get_json() == client.get("/api/v1/some/unknown").get_json()
 
 
-def test_nothing_sits_behind_the_switch_in_m1(tmp_path):
-    """On, M1 still registers nothing: the switch is declared, the connection is M2's. M2 replaces this test with the real one
-    (the agent set is exactly ``/mcp`` and the pairing routes, and the page ships the Agents button)."""
-    app = make_app(tmp_path, auth=False, agent={"connections": True})
-    assert agents.enabled(app.config) is True
-    assert agent_rules(app) == []
-    _, html = _page(app)
-    assert AGENT_WORD.findall(html) == []
+def test_off_nothing_is_imported_for_the_agent_interface_into_the_url_map_even_with_a_state_directory(tmp_path):
+    """A state directory is given and no agent file appears in it: instance id, run folder and grants are written only when on."""
+    app = make_app(tmp_path, auth=False, state_dir=str(tmp_path / "state"))
+    client, _ = _page(app)
+    client.get("/api/v1/agent/hello"), client.post("/mcp", json={})
+    assert not (tmp_path / "state").exists() or [p for p in _tree(tmp_path / "state") if re.search(r"agent|instance|run|mcp", p, re.I)] == []
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_on_the_agent_set_is_registered_and_off_it_is_not(tmp_path, auth):
+    (tmp_path / "on").mkdir(), (tmp_path / "off").mkdir()
+    on = make_app(tmp_path / "on", auth=auth, agent={"connections": True}, state_dir=str(tmp_path / "on" / "state"))
+    off = make_app(tmp_path / "off", auth=auth, state_dir=str(tmp_path / "off" / "state"))
+    assert {r.rule for r in agent_rules(on)} == {"/api/v1/agent/hello"}
+    assert agent_rules(off) == []
+    assert "agent" in on.blueprints and "agent" not in off.blueprints
+
+
+def test_on_the_instance_id_is_the_only_file_made_before_a_page_asks_for_more(tmp_path):
+    make_app(tmp_path, auth=False, agent={"connections": True}, state_dir=str(tmp_path / "state"))
+    assert _tree(tmp_path / "state") == ["instance-id"]

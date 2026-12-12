@@ -1,4 +1,4 @@
-"""The route-reach test skeleton (design 0.10.0, amendment 1, "What a token reaches"; HANDOVER section 3).
+"""The route-reach test (design 0.10.0, amendment 1, "What a token reaches"; HANDOVER section 3).
 
 M2 asserts "a token reaches only /mcp, and the page routes refuse a bearer token". M1 has no agent route, so what is asserted here is
 the walk and its classification, and the half that is true already and must stay true: with the agent set empty (switch off, and in
@@ -9,8 +9,9 @@ import types
 
 import pytest
 
-from annzarro.tests.server.admin_helpers import make_app
-from annzarro.tests.server.route_reach import AGENT_PREFIX, agent_rules, classify, concrete, rest_rules
+from annzarro.tests.server.admin_helpers import login, make_app
+from annzarro.tests.server.agent_helpers import make_agent_app
+from annzarro.tests.server.route_reach import AGENT_PREFIX, agent_rules, classify, concrete, guard_kind, rest_rules
 
 
 def rule(path, endpoint="x"):
@@ -48,11 +49,68 @@ def test_every_route_of_the_app_is_in_exactly_one_set(tmp_path):
     assert {r.endpoint for r in agent}.isdisjoint({r.endpoint for r in rest})
 
 
-@pytest.mark.parametrize("switch", [{}, {"agent": {"connections": False}}, {"agent": {"connections": True}}])
-def test_the_agent_set_is_empty_in_m1(tmp_path, switch):
-    """Off, nothing is registered. On, M1 still registers nothing (the connection is M2's); M2 changes the on case to
-    ``{r.rule for r in agent_rules(app)}`` equals the documented set."""
-    assert agent_rules(make_app(tmp_path, **switch)) == []
+def test_the_agent_set_is_empty_when_agents_are_off(tmp_path):
+    for switch in ({}, {"agent": {"connections": False}}):
+        assert agent_rules(make_app(tmp_path, **switch)) == []
+
+
+#: The documented agent set of the steps built so far (M2-CONTRACT section 3); each step extends it and nothing else may appear.
+DOCUMENTED = {"/api/v1/agent/hello"}
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_the_agent_set_on_is_exactly_the_documented_one(tmp_path, auth):
+    app = make_agent_app(tmp_path, auth=auth)
+    assert {r.rule for r in agent_rules(app)} == DOCUMENTED
+    assert all(r.endpoint.startswith("agent.") for r in agent_rules(app))
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_world(tmp_path, auth):
+    """Both directions of "what a token reaches", for every rule the URL map holds (probes stand for the rules of later steps):
+    no rule without a guard; a page, open or proof rule refuses a bearer token; an agent rule opens to nothing but a token and not to a
+    session; every answer names the instance."""
+    app = make_agent_app(tmp_path, auth=auth, probes=True)
+    alice = login(app, "alice") if auth else None
+    bearer = {"Authorization": "Bearer azagt_" + "A" * 43}
+    kinds = set()
+    for r in agent_rules(app):
+        kind = guard_kind(app, r)
+        assert kind in ("page", "agent", "open", "proof"), f"{r.rule} has no agent guard"
+        kinds.add(kind)
+        for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
+            send = getattr(app.test_client(), method.lower())
+            body = {"json": {}} if method != "GET" else {}
+            if kind in ("page", "open", "proof"):
+                reply = send(concrete(r), headers=bearer, **body)
+                assert (reply.status_code, reply.get_json()) == (403, {"error": "bearer_not_accepted"}), (r.rule, method)
+            if kind == "page":
+                reply = send(concrete(r), **body)
+                assert reply.status_code == (401 if auth else 403), (r.rule, method)
+            if kind == "agent":
+                reply = send(concrete(r), **body)
+                assert (reply.status_code, reply.get_json()) == (401, {"error": "unauthorized"}), (r.rule, method)
+                if auth:    # a signed-in browser's cookie is not a token
+                    cookie = getattr(alice, method.lower())(concrete(r), headers={"X-AnnZarro-CSRF": ""}, **body)
+                    assert (cookie.status_code, cookie.get_json()) == (401, {"error": "unauthorized"}), (r.rule, method)
+            assert reply.headers.get("X-AnnZarro-Instance") == app.extensions["annzarro_agent"].instance
+    assert kinds == {"page", "agent", "open", "proof"}, "the walk saw a rule of each guard"
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_the_rest_of_the_app_ignores_a_bearer_token_with_agents_on(tmp_path, auth):
+    """The rest of the app answers a request that carries a well-formed agent token as one that does not."""
+    app = make_agent_app(tmp_path, auth=auth)
+    plain, bearer = app.test_client(), app.test_client()
+    checked = 0
+    for r in rest_rules(app):
+        if "GET" not in r.methods:
+            continue
+        without = plain.get(concrete(r))
+        with_token = bearer.get(concrete(r), headers={"Authorization": "Bearer azagt_" + "A" * 43})
+        assert (with_token.status_code, with_token.headers.get("Location")) == (without.status_code, without.headers.get("Location")), r.rule
+        checked += 1
+    assert checked > 50
 
 
 def test_the_rest_of_the_app_ignores_a_bearer_token(tmp_path):

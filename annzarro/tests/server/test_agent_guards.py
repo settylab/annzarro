@@ -1,0 +1,306 @@
+"""The two guards, ``hello`` and the instance id (design 0.10.0 M2, step 1; amendments 1, 2 and 4).
+
+Every test here is written to fail when the rule it names is removed: the mutations that show it are in the lane report.
+"""
+import json
+import os
+import stat
+
+import pytest
+
+from annzarro.server.agent import guard, instance, owner
+from annzarro.tests.server.admin_helpers import csrf_of, login, unsafe_headers
+from annzarro.tests.server.agent_helpers import BEARER, OTHER_SITE, make_agent_app, owner_headers
+
+REMOTE = {"REMOTE_ADDR": "203.0.113.7"}
+REMOTE_TLS = {"REMOTE_ADDR": "203.0.113.7"}      # with base_url="https://..."
+
+
+# ---- page_guard, login off: the owner header and nothing else -------------------------------------------------------------
+
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_login_off_a_page_route_is_locked_without_the_owner_header(tmp_path, method):
+    client = make_agent_app(tmp_path, probes=True).test_client()
+    reply = getattr(client, method)("/api/v1/agent/_probe_page")
+    assert reply.status_code == 403 and reply.get_json() == {"error": "locked"}
+
+
+def test_login_off_a_wrong_owner_token_is_locked(tmp_path):
+    app = make_agent_app(tmp_path, probes=True)
+    owner_headers(app)
+    for bad in ("azown_nope", "", "A" * 20, owner.TOKEN_PREFIX):
+        reply = app.test_client().get("/api/v1/agent/_probe_page", headers={owner.HEADER: bad})
+        assert reply.status_code == 403, bad
+
+
+def test_login_off_a_cookie_never_substitutes_for_the_header(tmp_path):
+    app = make_agent_app(tmp_path, probes=True)
+    token = owner_headers(app)[owner.HEADER]
+    client = app.test_client()
+    for name in ("annzarro_owner", "X-AnnZarro-Owner", "owner", "session"):
+        client.set_cookie(name, token)
+    reply = client.get("/api/v1/agent/_probe_page")
+    assert reply.status_code == 403 and reply.get_json() == {"error": "locked"}
+
+
+def test_login_off_the_owner_header_opens_a_page_route_as_the_owner(tmp_path):
+    app = make_agent_app(tmp_path, probes=True)
+    headers = owner_headers(app)
+    for method in ("get", "post"):
+        reply = getattr(app.test_client(), method)("/api/v1/agent/_probe_page", headers=headers)
+        assert reply.status_code == 200 and reply.get_json() == {"user": None}
+
+
+def test_a_bearer_token_is_refused_on_a_page_route_whatever_else_is_sent(tmp_path):
+    app = make_agent_app(tmp_path, probes=True)
+    headers = owner_headers(app)
+    reply = app.test_client().get("/api/v1/agent/_probe_page", headers={**headers, "Authorization": f"Bearer {BEARER}"})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "bearer_not_accepted"}
+    reply = app.test_client().get("/api/v1/agent/_probe_page", headers={"Authorization": "Basic Zm9vOmJhcg=="})
+    assert reply.get_json() == {"error": "bearer_not_accepted"}
+
+
+# ---- page_guard, login on: the session and its forgery check ---------------------------------------------------------------
+
+def test_login_on_a_page_route_needs_a_signed_in_user(tmp_path):
+    app = make_agent_app(tmp_path, auth=True, probes=True)
+    reply = app.test_client().get("/api/v1/agent/_probe_page")
+    assert reply.status_code == 401 and reply.get_json() == {"error": "login_required"}
+    alice = login(app, "alice")
+    reply = alice.get("/api/v1/agent/_probe_page")
+    assert reply.status_code == 200 and reply.get_json() == {"user": "alice"}
+
+
+def test_login_on_the_owner_header_does_not_replace_the_session(tmp_path):
+    """The owner token belongs to servers without login: with login on, only a session counts."""
+    app = make_agent_app(tmp_path, auth=True, probes=True)
+    headers = owner_headers(app)
+    assert app.test_client().get("/api/v1/agent/_probe_page", headers=headers).status_code == 401
+
+
+def test_login_on_a_change_needs_the_csrf_token_and_a_same_origin_request(tmp_path):
+    app = make_agent_app(tmp_path, auth=True, probes=True)
+    alice = login(app, "alice")
+    url = "/api/v1/agent/_probe_page"
+    assert alice.post(url, data="{}", headers={"X-AnnZarro-CSRF": "", "Content-Type": "application/json"}).status_code == 403
+    assert alice.post(url, data="{}", headers={"X-AnnZarro-CSRF": "wrong", "Content-Type": "application/json"}).status_code == 403
+    assert alice.post(url, data="{}", headers=unsafe_headers(alice, Origin=OTHER_SITE)).status_code == 403
+    assert alice.post(url, data="{}", headers=unsafe_headers(alice, **{"Sec-Fetch-Site": "cross-site"})).status_code == 403
+    assert alice.post(url, data="{}", headers=unsafe_headers(alice)).status_code == 200
+    assert alice.post(url, data="{}", headers=unsafe_headers(alice, Origin="http://localhost")).status_code == 200
+
+
+def test_login_on_a_bearer_token_is_refused_even_with_a_valid_session(tmp_path):
+    app = make_agent_app(tmp_path, auth=True, probes=True)
+    alice = login(app, "alice")
+    reply = alice.get("/api/v1/agent/_probe_page", headers={"Authorization": f"Bearer {BEARER}"})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "bearer_not_accepted"}
+
+
+# ---- agent_guard -----------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("header", [None, "", "Bearer", "Bearer ", "bearer " + BEARER[7:], "Basic " + BEARER, BEARER,
+                                    "Bearer azagt_short", "Bearer " + BEARER + "x", "Bearer az_" + "A" * 43, "Bearer " + BEARER + " extra"])
+def test_agent_route_needs_a_well_formed_bearer_token(tmp_path, header):
+    headers = {} if header is None else {"Authorization": header}
+    reply = make_agent_app(tmp_path, probes=True).test_client().get("/mcp/_probe", headers=headers)
+    assert reply.status_code == 401 and reply.get_json() == {"error": "unauthorized"}
+
+
+def test_agent_route_takes_the_bearer_token_from_the_header_only(tmp_path):
+    client = make_agent_app(tmp_path, probes=True).test_client()
+    assert client.get(f"/mcp/_probe?token={BEARER}&access_token={BEARER}").status_code == 401
+    assert client.post("/mcp/_probe", json={"token": BEARER}).status_code == 401
+    reply = client.get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}"})
+    assert reply.status_code == 200 and reply.get_json()["bearer"] == BEARER
+
+
+@pytest.mark.parametrize("header", [{"Origin": OTHER_SITE}, {"Origin": "http://localhost"}, {"Origin": "null"},
+                                    {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}])
+def test_agent_route_refuses_a_request_a_browser_made(tmp_path, header):
+    reply = make_agent_app(tmp_path, probes=True).test_client().get(
+        "/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}", **header})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "browser_request"}
+
+
+@pytest.mark.parametrize("host", ["evil.example", "127.0.0.1.evil.example", "localhost.evil.example", "10.0.0.5:8765", "[::2]:80"])
+def test_agent_route_refuses_a_host_that_is_not_the_servers_own(tmp_path, host):
+    """DNS rebinding: a name that resolves to loopback but is not one of ours."""
+    reply = make_agent_app(tmp_path, probes=True).test_client().get(
+        "/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}", "Host": host})
+    assert reply.status_code == 403 and reply.get_json() == {"error": "browser_request"}
+
+
+@pytest.mark.parametrize("host", ["localhost", "localhost:8765", "127.0.0.1", "127.0.0.1:9", "[::1]:8765", "LOCALHOST"])
+def test_agent_route_accepts_the_loopback_names_of_a_server_on_loopback(tmp_path, host):
+    reply = make_agent_app(tmp_path, probes=True).test_client().get(
+        "/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}", "Host": host})
+    assert reply.status_code == 200
+
+
+def test_agent_route_knows_the_configured_host_and_the_public_url_and_not_loopback_names_of_a_public_server(tmp_path):
+    auth = {"Authorization": f"Bearer {BEARER}"}
+    lab = make_agent_app(tmp_path / "a", probes=True, host="lab.example.org").test_client()
+    assert lab.get("/mcp/_probe", headers=auth, environ_base=REMOTE_TLS, base_url="https://lab.example.org").status_code == 200
+    assert lab.get("/mcp/_probe", headers=auth, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 403
+    proxied = make_agent_app(tmp_path / "b", probes=True, host="127.0.0.1", agent={"connections": True, "public_url": "https://az.example.org/x"})
+    assert proxied.test_client().get("/mcp/_probe", headers={**auth, "Host": "az.example.org"}).status_code == 200
+    assert proxied.test_client().get("/mcp/_probe", headers={**auth, "Host": "other.example.org"}).status_code == 403
+
+
+def test_agent_route_refuses_plain_http_from_beyond_loopback_and_takes_https(tmp_path):
+    client = make_agent_app(tmp_path, probes=True).test_client()
+    headers = {"Authorization": f"Bearer {BEARER}"}
+    reply = client.get("/mcp/_probe", headers=headers, environ_base=REMOTE)
+    assert reply.status_code == 403 and reply.get_json() == {"error": "insecure_transport"}
+    assert client.get("/mcp/_probe", headers=headers, environ_base=REMOTE_TLS, base_url="https://localhost").status_code == 200
+    assert client.get("/mcp/_probe", headers=headers).status_code == 200      # loopback, plain
+
+
+def test_agent_route_ignores_cookies_and_the_forgery_check(tmp_path):
+    """A signed-in browser profile's cookie rides along with a program's request: it is as if it were not there (no session, and no
+    CSRF refusal for the missing page token)."""
+    app = make_agent_app(tmp_path, auth=True, probes=True)
+    alice = login(app, "alice")
+    headers = {"Authorization": f"Bearer {BEARER}"}
+    reply = alice.get("/mcp/_probe", headers=headers)
+    assert reply.status_code == 200 and reply.get_json()["session_user"] is None
+    reply = alice.post("/mcp/_probe", json={}, headers={**headers, "X-AnnZarro-CSRF": ""})   # the test client would add a token
+    assert reply.status_code == 200 and reply.get_json()["session_user"] is None
+    # and the cookie opens nothing here without the token
+    assert alice.get("/mcp/_probe").status_code == 401
+
+
+def test_every_agent_answer_carries_the_instance_id_and_no_cors_header(tmp_path):
+    app = make_agent_app(tmp_path, probes=True, cors_enabled=True, cors_origins="*")
+    instance_id = app.extensions["annzarro_agent"].instance
+    client = app.test_client()
+    replies = [client.get("/mcp/_probe"), client.get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}", "Origin": OTHER_SITE}),
+               client.get("/mcp/_probe", headers={"Authorization": f"Bearer {BEARER}"}),
+               client.get("/mcp/_probe", environ_base=REMOTE), client.get("/api/v1/agent/_probe_page"),
+               client.get("/api/v1/agent/hello", headers={"Origin": OTHER_SITE})]
+    for reply in replies:
+        assert reply.headers.get("X-AnnZarro-Instance") == instance_id
+        assert [h for h in reply.headers.keys() if h.lower().startswith("access-control-")] == []
+    # the same switch does give the data API its CORS headers, so the test above is not vacuous
+    assert client.get("/api/v1/config", headers={"Origin": OTHER_SITE}).headers.get("Access-Control-Allow-Origin")
+
+
+# ---- the proof routes ------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("header", [{"Origin": OTHER_SITE}, {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}])
+def test_a_proof_route_refuses_a_request_another_page_made(tmp_path, header):
+    reply = make_agent_app(tmp_path, probes=True).test_client().post("/api/v1/agent/_probe_proof", json={}, headers=header)
+    assert reply.status_code == 403 and reply.get_json() == {"error": "browser_request"}
+
+
+def test_a_proof_route_takes_the_pages_own_request_and_a_programs(tmp_path):
+    client = make_agent_app(tmp_path, probes=True).test_client()
+    assert client.post("/api/v1/agent/_probe_proof", json={}, headers={"Origin": "http://localhost", "Sec-Fetch-Site": "same-origin"}).status_code == 200
+    assert client.post("/api/v1/agent/_probe_proof", json={}).status_code == 200
+
+
+# ---- hello -----------------------------------------------------------------------------------------------------------------
+
+def test_hello_says_what_it_is_and_nothing_else(tmp_path):
+    app = make_agent_app(tmp_path)
+    reply = app.test_client().get("/api/v1/agent/hello")
+    assert reply.status_code == 200
+    assert reply.get_json() == {"annzarro": True, "instance": app.extensions["annzarro_agent"].instance, "mcp": "/mcp",
+                                "pairing": "open", "protocol": 1}
+    assert reply.headers["Cache-Control"] != "public"
+
+
+def test_hello_names_the_mount_path_in_mcp(tmp_path):
+    reply = make_agent_app(tmp_path, url_prefix="/az").test_client().get("/az/api/v1/agent/hello")
+    assert reply.get_json()["mcp"] == "/az/mcp"
+
+
+def test_hello_says_insecure_for_plain_http_from_beyond_loopback_and_still_answers(tmp_path):
+    client = make_agent_app(tmp_path).test_client()
+    assert client.get("/api/v1/agent/hello", environ_base=REMOTE).get_json()["pairing"] == "insecure"
+    assert client.get("/api/v1/agent/hello", environ_base=REMOTE_TLS, base_url="https://localhost").get_json()["pairing"] == "open"
+
+
+def test_hello_is_the_same_for_everyone_and_ignores_cookies_and_tokens(tmp_path):
+    app = make_agent_app(tmp_path, auth=True)
+    anonymous = app.test_client().get("/api/v1/agent/hello")
+    signed_in = login(app, "alice").get("/api/v1/agent/hello")
+    assert anonymous.status_code == signed_in.status_code == 200
+    assert anonymous.get_json() == signed_in.get_json()
+    # a bearer token is not an identity here: it is refused, not honoured
+    assert app.test_client().get("/api/v1/agent/hello", headers={"Authorization": f"Bearer {BEARER}"}).status_code == 403
+
+
+def test_hello_does_not_exist_when_agents_are_off(tmp_path):
+    from annzarro.tests.server.admin_helpers import make_app
+    reply = make_app(tmp_path, auth=False).test_client().get("/api/v1/agent/hello")
+    assert reply.status_code == 404 and "X-AnnZarro-Instance" not in reply.headers
+
+
+# ---- the instance id -------------------------------------------------------------------------------------------------------
+
+def test_the_instance_id_is_128_bits_private_and_stable(tmp_path):
+    first = make_agent_app(tmp_path)
+    ident = first.extensions["annzarro_agent"].instance
+    assert len(ident) == 32 and int(ident, 16) >= 0 and ident == ident.lower()
+    path = tmp_path / "state" / instance.FILE_NAME
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert make_agent_app(tmp_path).extensions["annzarro_agent"].instance == ident     # a restart, or another worker
+    other = make_agent_app(tmp_path / "other")
+    assert other.extensions["annzarro_agent"].instance != ident
+
+
+def test_a_file_that_is_not_an_instance_id_stops_the_start_instead_of_being_replaced(tmp_path):
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / instance.FILE_NAME).write_text("not an id")
+    with pytest.raises(RuntimeError):
+        make_agent_app(tmp_path)
+
+
+def test_two_workers_starting_together_agree_on_the_instance_id(tmp_path):
+    import threading
+    config = {"state_dir": str(tmp_path / "s")}
+    found = []
+    threads = [threading.Thread(target=lambda: found.append(instance.instance_id(config))) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert len(found) == 8 and len(set(found)) == 1
+
+
+# ---- owner tokens and the run directory ------------------------------------------------------------------------------------
+
+def test_owner_tokens_are_stored_hashed_and_end_with_revoke_and_clear(tmp_path):
+    app = make_agent_app(tmp_path)
+    assert owner.prepare_run_dir(app.config) is None
+    token = owner.issue_token(app.config)
+    assert token.startswith("azown_") and owner.token_valid(app.config, token)
+    stored = (tmp_path / "state" / "run" / owner.TOKENS_FILE).read_text()
+    assert token not in stored and token[6:] not in stored
+    other = owner.issue_token(app.config)
+    assert owner.revoke_token(app.config, token) is True
+    assert not owner.token_valid(app.config, token) and owner.token_valid(app.config, other)
+    owner.clear_tokens(app.config)
+    assert not owner.token_valid(app.config, other)
+
+
+def test_owner_tokens_are_bounded(tmp_path):
+    app = make_agent_app(tmp_path)
+    owner.prepare_run_dir(app.config)
+    tokens = [owner.issue_token(app.config) for _ in range(owner.MAX_TOKENS + 3)]
+    assert not owner.token_valid(app.config, tokens[0]) and owner.token_valid(app.config, tokens[-1])
+
+
+def test_the_run_directory_is_made_0700_and_a_lax_one_is_refused_and_never_repaired(tmp_path):
+    config = {"state_dir": str(tmp_path / "s")}
+    assert owner.prepare_run_dir(config) is None
+    assert stat.S_IMODE((tmp_path / "s" / "run").stat().st_mode) == 0o700
+    assert stat.S_IMODE((tmp_path / "s").stat().st_mode) == 0o700
+    for lax in (tmp_path / "s", tmp_path / "s" / "run"):
+        os.chmod(lax, 0o750)
+        problem = owner.prepare_run_dir(config)
+        assert problem and "0750" in problem and str(lax) in problem
+        assert stat.S_IMODE(lax.stat().st_mode) == 0o750, "the server never loosens or repairs permissions"
+        os.chmod(lax, 0o700)
+    os.chmod(tmp_path / "s" / "run", 0o707)
+    assert owner.prepare_run_dir(config)
