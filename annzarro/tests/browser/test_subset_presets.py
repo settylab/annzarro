@@ -30,6 +30,8 @@ import urllib.request
 
 import pytest
 
+from annzarro.tests.browser.subset_menu_helpers import tick_levels
+
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
 else:
@@ -183,11 +185,10 @@ def test_parts_follow_the_filter(server, page):
     row = page.locator("#subset-conditions .subset-condition").first
     row.locator(".subset-col").select_option("cell_type")
     row = page.locator("#subset-conditions .subset-condition").first
-    page.wait_for_function(
-        "() => document.querySelector('#subset-conditions datalist') "
-        "&& document.querySelector('#subset-conditions datalist').options.length > 1")
-    category = page.evaluate("() => document.querySelector('#subset-conditions datalist').options[0].value")
-    row.locator(".subset-value").fill(category)
+    row.locator(".subset-summary").click()
+    page.wait_for_selector("#subset-conditions .sub-level__label")
+    category = page.locator("#subset-conditions .sub-level__label").first.inner_text()
+    tick_levels(page, 0, on=[category])
     page.wait_for_function("() => /pass the filter/.test(document.getElementById('subset-total').textContent)",
                            timeout=15000)
     eligible = int(page.inner_text("#subset-total").split(" of ")[0].replace(",", ""))

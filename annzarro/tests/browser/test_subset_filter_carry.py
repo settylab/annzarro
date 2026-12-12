@@ -19,6 +19,7 @@ import urllib.parse
 import numpy as np
 import pytest
 
+from annzarro.tests.browser.subset_menu_helpers import tick_levels
 from annzarro.tests.e2e.dsb_servers import Session, _require, start
 from annzarro.tests.server.test_categorical_codes import _categorical
 from annzarro.tests.server.test_focus_rows import _array, _dataframe
@@ -92,8 +93,7 @@ def _filter_by_hand(page, values, size=None):
     row = page.locator("#subset-conditions .subset-condition").first
     row.locator(".subset-col").select_option("cell_type")
     row = page.locator("#subset-conditions .subset-condition").first
-    row.locator(".subset-value").fill(values)
-    row.locator(".subset-value").blur()
+    tick_levels(page, 0, on=[v.strip() for v in values.split(",")])
     page.wait_for_function("() => /pass the filter/.test(document.getElementById('subset-total').textContent)", timeout=15_000)
     page.wait_for_function("() => !document.getElementById('subset-apply').disabled")
     page.click("#subset-apply")
@@ -217,8 +217,7 @@ def test_editing_a_partly_applied_filter_keeps_what_the_dataset_lacks(stores):
 
         # the user changes the applied part (T becomes B): NK stays in the intent
         row = page.locator("#subset-conditions .subset-condition").first
-        row.locator(".subset-value").fill("B")
-        row.locator(".subset-value").blur()
+        tick_levels(page, 0, on=["B"], off=["T"])
         page.wait_for_function("() => /pass the filter/.test(document.getElementById('subset-total').textContent)", timeout=15_000)
         _apply_dialog(page)
         assert "cell_type in {B}" in page.evaluate(TITLE).split("\n")[0], page.evaluate(TITLE)

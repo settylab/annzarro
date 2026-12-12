@@ -8,7 +8,7 @@ import { VALUE_LIST_MAX } from './utils/categories.js';
 import { dormantOf } from './utils/subset-carry.js';
 
 /** A column's levels, or null when they are not listed (more than VALUE_LIST_MAX: a barcode column) or cannot be read. */
-async function levelsOf(columns, col) {
+export async function levelsOf(columns, col) {
     const column = columns.find(c => c.name === col);
     // not for a column with more than VALUE_LIST_MAX: the list would be the size of the dataset
     if (!column || (column.nCategories !== null && column.nCategories > VALUE_LIST_MAX)) return null;

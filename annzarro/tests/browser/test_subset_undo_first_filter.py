@@ -7,7 +7,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import pytest
 
-from annzarro.tests.browser.subset_menu_helpers import make_stores, open_dialog, open_view, row, wait_count, wait_preview
+from annzarro.tests.browser.subset_menu_helpers import make_stores, open_dialog, open_view, row, tick_levels, wait_count, wait_preview
 from annzarro.tests.e2e.dsb_servers import Session, start
 
 
@@ -39,7 +39,7 @@ def test_undo_goes_back_to_every_cell(page):
     open_dialog(page)
     page.click("#subset-add-condition")
     row(page).locator(".subset-col").select_option("donor")
-    row(page).locator(".subset-value").fill("donor_1")
+    tick_levels(page, 0, on=["donor_1"])
     wait_preview(page, "pass the filter")
     page.click("#subset-apply")
     page.wait_for_function("() => !document.querySelector('#subset-modal').classList.contains('show')")

@@ -16,7 +16,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 import pytest
 
 from annzarro.tests.browser.subset_menu_helpers import (
-    active, make_stores, open_dialog, open_view, preview, row, wait_count, wait_preview)
+    active, make_stores, open_dialog, open_view, preview, row, tick_levels, wait_count, wait_preview)
 from annzarro.tests.e2e.dsb_servers import Session, start
 
 
@@ -106,11 +106,11 @@ def test_the_operators_fit_the_column(page):
     r.locator(".subset-col").select_option("donor")
     assert r.locator(".subset-op").input_value() == "in"
     assert "between" not in ops(r) and ">" not in ops(r) and "contains" in ops(r) and "empty" in ops(r)
-    assert r.locator(".subset-value").input_value() == ""
-    r.locator(".subset-value").fill("donor_1, donor_2")
+    assert r.locator(".subset-value").count() == 0 and r.locator(".subset-summary").inner_text().startswith("Choose levels")
+    tick_levels(page, 0, on=["donor_1", "donor_2"])
     # the values stay across operators of the same kind
     r.locator(".subset-op").select_option("not_in")
-    assert r.locator(".subset-value").input_value() == "donor_1, donor_2"
+    assert r.locator(".subset-summary").inner_text() == "2 of 6 levels: donor_1, donor_2"
     r.locator(".subset-op").select_option("contains")
     assert r.locator(".subset-string").input_value() == ""
 
@@ -175,7 +175,8 @@ def test_all_switches_the_balance_off_and_a_number_brings_it_back(page):
 def test_reset_and_clear_filter(page):
     open_dialog(page)
     assert page.is_hidden("#subset-reset-filter") and page.is_hidden("#subset-clear-filter")
-    _add(page, "donor").locator(".subset-value").fill("donor_1")
+    _add(page, "donor")
+    tick_levels(page, 0, on=["donor_1"])
     wait_preview(page, "pass the filter")
     _apply(page)
     wait_count(page, "100 of 600")
@@ -185,7 +186,7 @@ def test_reset_and_clear_filter(page):
     assert page.locator("#subset-conditions .subset-condition").count() == 0
     page.click("#subset-reset-filter")             # the filter this dialog opened with is back
     assert page.locator("#subset-conditions .subset-condition").count() == 1
-    assert row(page).locator(".subset-value").input_value() == "donor_1"
+    assert row(page).locator(".subset-summary").inner_text() == "1 of 6 levels: donor_1"
     assert page.is_hidden("#subset-reset-filter")
     _add(page, "score", "between")
     assert page.is_visible("#subset-clear-filter")          # from two conditions on

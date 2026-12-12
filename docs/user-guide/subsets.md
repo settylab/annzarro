@@ -96,12 +96,18 @@ show the dialog. On a large dataset the steps are the same.
    had chosen comes back when you pick a number of cells again.
 6. **Filter**: click **Add condition** and choose an obs column, an
    operator and a value; the keyboard focus moves to the new row's column. The operators fit the column: a text
-   or category column offers "is one of" and "is not one of" (values comma
-   separated), and "contains", "does not contain", "starts with", "does not start with", "ends with",
+   or category column offers "is one of" and "is not one of", and "contains", "does not contain", "starts with", "does not start with", "ends with",
    "does not end with" (one piece of text, upper and lower case
    alike, as in a cell table); a numeric column offers >, ≥, <, ≤, =, ≠ and "between"; "is empty" and "is not empty" fit both. A
    condition that arrives with another operator (from a link, a cell table or a dataset switch) keeps it. Changing the column
    empties the values of the old one; changing the operator keeps them when both take the same kind of value.
+   For "is one of" and "is not one of" on a category column (up to 10,000 levels), the value is a tick list under the row: the button
+   on the row ("3 of 120 levels: B, NK, T") opens or closes it, and a new row starts with it open. Tick the levels you want; a list of more
+   than twelve levels has a search field above it ("showing n of m" when more rows match than fit), and **Tick all** and **Tick none**
+   act on every level, also those the search hides. A level whose name holds a comma ("CD4+ T cell, naive") is one level, not two. A
+   value is a level or it is not in the list, so a typo cannot be applied. Values that the filter keeps for other datasets but this
+   dataset lacks stay in a grey **Not in this dataset** block under the list ({ref}`subset-filter-carried`). Text columns and categories
+   with more than 10,000 levels (a barcode column) keep a box for the values, comma separated.
    A condition that is not finished (no value yet, or one bound of "between") is said in grey under the form ("Choose at least one value for
    cell_type") and keeps **Apply** off; it is not an error. In a value box, Enter applies the dialog
    when **Apply** is ready. **Clear filter** (from two conditions on) removes every condition, and **Reset** brings back the filter the dialog opened

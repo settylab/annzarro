@@ -518,6 +518,15 @@ body {
 .subset-condition .subset-col { max-width: 12rem; }
 .subset-condition .subset-op { max-width: 8rem; }
 .subset-condition .subset-value-wrap { flex: 1 1 8rem; min-width: 0; }
+.subset-ticks { margin: 0 0 var(--u) 0; padding-left: calc(2 * var(--u)); border-left: 2px solid var(--az-border); font-size: 0.8125rem; }
+.subset-ticks__body[hidden] { display: none; }
+.sub-levels__search { margin-bottom: var(--u); max-width: 18rem; }
+.sub-levels__list { list-style: none; margin: 0; padding: 0; max-height: 12rem; overflow: auto; }
+.sub-level { display: flex; align-items: center; gap: calc(1.5 * var(--u)); padding: 1px 0; }
+.sub-level__tick { display: inline-flex; align-items: center; gap: var(--u); margin: 0; flex: 1 1 auto; min-width: 0; }
+.sub-level__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-levels__more { display: block; color: var(--az-muted); font-size: 0.75rem; }
+.sub-levels__actions { display: flex; flex-wrap: wrap; gap: var(--u); margin-top: var(--u); }
 .subset-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--u)); }
 .subset-import { display: inline-flex; gap: var(--u); min-width: 0; }
 .subset-import .form-select { width: auto; max-width: 12rem; }

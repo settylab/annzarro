@@ -18,7 +18,7 @@ PLOT = "cell-plot-P"
 COUNT = "() => document.getElementById('cell-count').textContent"
 
 
-def _store(path, n, n_types, donors, batch):
+def _store(path, n, n_types, donors, batch, big=False):
     rng = np.random.default_rng(n)
     root = open_group(str(path))
     root.attrs.update({"encoding-type": "anndata", "encoding-version": "0.1.0"})
@@ -35,6 +35,10 @@ def _store(path, n, n_types, donors, batch):
     if batch:
         _categorical(root["obs"], "batch", np.arange(n) % 4, ["b1", "b2", "b3", "b4"])
         order.append("batch")
+    if big:
+        # more levels than the dialog lists as ticks (utils/categories.js VALUE_LIST_MAX = 10,000): a barcode-like column
+        _categorical(root["obs"], "barcode", np.arange(n), [f"bc{i}" for i in range(10_001)])
+        order.append("barcode")
     root["obs"].attrs["column-order"] = order
     _dataframe(root, "var", [f"g{i}" for i in range(3)], {"mean": np.zeros(3)})
     return types
@@ -43,7 +47,7 @@ def _store(path, n, n_types, donors, batch):
 def make_stores(data):
     """Write a.zarr and b.zarr into the folder `data`; the level names of A's cell_type."""
     types = _store(data / "a.zarr", 600, 40, 6, True)
-    _store(data / "b.zarr", 400, 20, 3, False)
+    _store(data / "b.zarr", 400, 20, 3, False, big=True)
     return types
 
 
@@ -100,3 +104,17 @@ def active(page):
     return page.evaluate("""() => { const a = document.activeElement; if (!a) return null;
         const r = a.closest('.subset-condition');
         return { id: a.id, cls: a.className, row: r ? [...r.parentNode.children].indexOf(r) : -1, tag: a.tagName }; }""")
+
+
+def tick_levels(page, i, on=(), off=()):
+    """Tick (`on`) and untick (`off`) levels in the tick list of the i-th filter row of the dialog, opening the list first when it is closed."""
+    r = row(page, i)
+    summary = r.locator(".subset-summary")
+    if summary.get_attribute("aria-expanded") != "true":
+        summary.click()
+    body = r.locator("xpath=following-sibling::div[contains(@class,'subset-ticks')][1]")
+    for name in on:
+        body.get_by_label(name, exact=True).check()
+    for name in off:
+        body.get_by_label(name, exact=True).uncheck()
+    return body

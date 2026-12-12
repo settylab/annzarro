@@ -5,14 +5,16 @@
  * The editor owns the list of conditions (`{col, op, values|value}`, the same objects the spec holds); the dialog reads them with `get()`,
  * and hears of each change the user makes through `onChange`. Programmatic changes (`set`, `reset`) do not call it: the caller knows.
  */
-import { fillCategories } from './subset-levels.js';
+import { fillCategories, levelsOf } from './subset-levels.js';
 import { makeDom } from './panels/gene-set-utilities/dom.js';
+import { tickList, summaryText } from './ui/subset-level-ticks.js';
+import { VALUE_LIST_MAX } from './utils/categories.js';
 import { placeDormant, standingDormant, valuesBlock, wholeBlock } from './ui/subset-dormant.js';
 import { SUBSET_OPS, opsFor, MAX_NEEDLE, describeCondition } from './utils/subset.js';
 import { escapeHtml } from './utils/session-permissions.js';
 
 /** The controls of a row the focus is kept on across a redraw, by class. */
-const FOCUS_CLASSES = ['subset-col', 'subset-op', 'subset-value', 'subset-string', 'subset-num', 'subset-lo', 'subset-hi', 'subset-remove'];
+const FOCUS_CLASSES = ['subset-col', 'subset-op', 'subset-summary', 'subset-value', 'subset-string', 'subset-num', 'subset-lo', 'subset-hi', 'subset-remove'];
 /** The boxes a value is typed in: Enter there applies the dialog. */
 const ENTER_BOXES = 'input.subset-value, input.subset-string, input.subset-num, input.subset-lo, input.subset-hi';
 
@@ -51,6 +53,11 @@ function setOp(cond, op, keepValue) {
 export function createConditionEditor({ box, columns, onChange, onEnter, addButton, onForget }) {
     let list = [];
     let opened = '[]';
+    const open = new WeakSet();         // the conditions whose tick list is open
+    const asText = new WeakSet();       // the conditions whose levels could not be read: a text box instead
+    const searches = new WeakMap();     // the search text of each condition's tick list
+    let levels = new Map();             // column -> its levels (null: not readable), for the columns of this dataset
+    let levelsFor = null;               // the columns array `levels` was read for
     let whole = [];         // the kept conditions on a column this dataset lacks (ui/subset-dormant.js)
 
     const typeOf = (name) => { const c = columns().find(x => x.name === name); return c ? c.type : ''; };
@@ -59,6 +66,55 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     function opsOf(cond) {
         const fits = opsFor(typeOf(cond.col));
         return fits.some(o => o.op === cond.op) ? fits : [...fits, SUBSET_OPS.find(o => o.op === cond.op)].filter(Boolean);
+    }
+
+    /** Whether the condition's values are ticked in a list: "is one of" on a categorical column of at most VALUE_LIST_MAX levels. */
+    function ticked(cond) {
+        if (cond.op !== 'in' && cond.op !== 'not_in') return false;
+        const column = columns().find(c => c.name === cond.col);
+        return !!column && column.type === 'categorical' && typeof column.nCategories === 'number' && column.nCategories <= VALUE_LIST_MAX && !asText.has(cond);
+    }
+
+    /** The levels of a column, read once for the dataset. */
+    function levelsOfColumn(col) {
+        if (levelsFor !== columns()) { levels = new Map(); levelsFor = columns(); }
+        if (!levels.has(col)) levels.set(col, levelsOf(columns(), col));
+        return levels.get(col);
+    }
+
+    /** The tick list of a condition and what stays under it ("Not in this dataset"): the list is drawn when it is open and the levels are known. */
+    function levelsHost(cond, forgot) {
+        const host = document.createElement('div');
+        host.className = 'subset-ticks';
+        const body = document.createElement('div');
+        body.className = 'subset-ticks__body';
+        host.appendChild(body);
+        const summary = () => {
+            const button = box.querySelector(`[data-cond="${list.indexOf(cond)}"] .subset-summary`);
+            if (button) button.textContent = summaryText(cond.values || [], known);
+        };
+        let known = null;
+        const draw = (all) => {
+            if (!box.contains(host)) return;
+            known = all.length;
+            body.hidden = !open.has(cond);
+            body.replaceChildren(...tickList({
+                el: D.el, cond, levels: all, search: searches.get(cond) || '',
+                onSearch: (text) => {
+                    searches.set(cond, text);
+                    draw(all);
+                    const field = body.querySelector('.sub-levels__search');
+                    if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
+                },
+                redraw: () => draw(all), changed: () => { summary(); onChange(); }
+            }));
+            summary();
+        };
+        host.draw = () => levelsOfColumn(cond.col).then((all) => {
+            if (all) draw(all);
+            else if (box.contains(host)) { asText.add(cond); render(); }   // not readable: type the values
+        });
+        return host;
     }
 
     function newCondition() {
@@ -92,9 +148,26 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         box.innerHTML = '';
         const forgot = () => { render(); onForget(); };
         list.forEach((cond, i) => {
-            box.appendChild(row(cond, i));
+            const r = row(cond, i);
+            box.appendChild(r);
             const kept = valuesBlock(D.el, cond, forgot);
-            if (kept) box.appendChild(kept);
+            if (!(cond.any || cond.all) && ticked(cond)) {
+                // the list hosts the block of the values this dataset lacks
+                const host = levelsHost(cond, forgot);
+                box.appendChild(host);
+                if (kept) host.appendChild(kept);
+                host.draw();
+                r.querySelector('.subset-summary').addEventListener('click', () => {
+                    if (open.has(cond)) open.delete(cond); else open.add(cond);
+                    const body = host.querySelector('.subset-ticks__body');
+                    body.hidden = !open.has(cond);
+                    r.querySelector('.subset-summary').setAttribute('aria-expanded', String(open.has(cond)));
+                    const first = body.querySelector('input[type=search], input[type=checkbox]');
+                    if (!body.hidden && first) first.focus();
+                });
+            } else if (kept) {
+                box.appendChild(kept);
+            }
         });
         const lacking = wholeBlock(D.el, whole, forgot);
         if (lacking) box.appendChild(lacking);
@@ -104,6 +177,10 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     function changed() { render(); onChange(); }
 
     function valueHtml(cond, kind, i) {
+        if (kind === 'text' && ticked(cond)) {
+            return `<button type="button" class="btn btn-sm btn-outline-secondary subset-summary flex-grow-1 text-start" aria-expanded="${open.has(cond)}"
+                aria-label="Levels of ${escapeHtml(cond.col)}">${escapeHtml(summaryText(cond.values || [], null))}</button>`;
+        }
         return kind === 'text'
             ? `<input type="text" class="form-control form-control-sm subset-value" placeholder="values, comma separated"
                  value="${escapeHtml((cond.values || []).join(', '))}" list="subset-values-${i}" aria-label="Values of ${escapeHtml(cond.col)}">
@@ -125,6 +202,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     function row(cond, i) {
         const el = document.createElement('div');
         el.className = 'subset-condition';
+        el.dataset.cond = String(i);
         if (cond.any || cond.all) {
             // a group (an OR, or a nested AND) copied from a table: shown in words, removed as a whole
             el.innerHTML = `<span class="subset-group flex-grow-1 small">${escapeHtml(describeCondition(cond))}</span>
@@ -202,7 +280,9 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         dormant: () => standingDormant(list, whole),
         /** A new row, the focus on its column. */
         add() {
-            list.push(newCondition());
+            const cond = newCondition();
+            list.push(cond);
+            open.add(cond);         // a new row starts with its list open: the levels are what is to be chosen
             render({ focus: null });
             const rows = rowsOf();
             const col = rows[rows.length - 1].querySelector('.subset-col');
