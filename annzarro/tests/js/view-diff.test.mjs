@@ -248,3 +248,21 @@ test("two filters with the same words and the same count say so on the new side"
   const d = side(view({ subset: { n: 1000, balance: "y", seed: 2 } }));
   assert.equal(subsetRow(c, d).new, "1,000 cells, balanced (different cells)");
 });
+
+// ---- a live view against the link to itself (review M1-fim1 H1): what the page fills in or computes is not a difference
+test("the view on screen against the link to itself is unchanged: computed sizes, the history inside a source, the page's own tile selector", () => {
+  const live = view({ open: { "cell-plot-1": plot({ autoPointSize: true, autoPointOpacity: true, pointSize: 5.1, pointOpacity: 1, colorRangeUnits: "data",
+    x: { ...umap(0), history: { obsm: { columns: {}, key: null } } }, y: { ...umap(1), history: { obsm: { columns: {}, key: null } } },
+    color: { type: "obs", key: "grp", column: "", history: { obs: { columns: {}, key: null } } } }), "cell-table-2": { title: "T", fixedHeader: true } } });
+  live.layout.hierarchy = [{ type: "tile", id: "cell-plot-1", controlsVisible: true, height: 890 }, { type: "tile", id: "cell-table-2", controlsVisible: true, height: 890 }, { type: "selector" }];
+  const link = view({ open: { "cell-plot-1": { x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "grp", column: "" } }, "cell-table-2": { title: "T" } } });
+  const d = diffViews(side(live), side(link));
+  assert.equal(d.same, true, JSON.stringify(d));
+  assert.deepEqual(d.view, []);
+});
+
+test("a source that really differs is still a change, history or not", () => {
+  const live = view({ open: { "cell-plot-1": plot({ color: { type: "obs", key: "grp", column: "", history: { obs: { columns: {}, key: null } } } }) } });
+  const link = view({ open: { "cell-plot-1": { x: umap(0), y: umap(1), color: { type: "obs", key: "other", column: "" } } } });
+  assert.equal(diffViews(side(live), side(link)).same, false);
+});

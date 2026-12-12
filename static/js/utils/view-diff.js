@@ -43,8 +43,7 @@ function canon(value) {
 
 const same = (a, b) => canon(a) === canon(b);
 
-/** A value in the form a person means it: numbers as text ("0" is 0), and an empty text or null inside an object as absent (a live panel fills
- * `column: ""` where a link leaves it out). Only for comparing a live panel with an incoming one, never for what is written. */
+/** A value in the form a person means it: numbers as text ("0" is 0), an empty text or null as absent. */
 function loose(value) {
     if (Array.isArray(value)) return value.map(loose);
     if (value && typeof value === 'object') {
@@ -53,7 +52,21 @@ function loose(value) {
     return typeof value === 'number' ? String(value) : value;
 }
 
-const sameLoose = (a, b) => same(loose(a), loose(b));
+/**
+ * Whether the open panel's `live` value says what the incoming `wanted` one says: an object is compared on the keys `wanted` writes (a live panel
+ * keeps state of its own inside a setting, such as the `history` of a source; a link is silent about it and claims nothing), a list element by
+ * element, anything else as `loose` text. Only for comparing a live panel with an incoming one, never for what is written.
+ */
+function covers(live, wanted) {
+    if (wanted && typeof wanted === 'object' && !Array.isArray(wanted)) {
+        if (!live || typeof live !== 'object' || Array.isArray(live)) return !Object.keys(loose(wanted)).length;
+        return Object.keys(wanted).every(k => covers(live[k], wanted[k]));
+    }
+    if (Array.isArray(wanted)) return Array.isArray(live) && live.length === wanted.length && wanted.every((w, i) => covers(live[i], w));
+    return same(loose(live ?? null), loose(wanted ?? null));
+}
+
+const sameLoose = covers;
 
 /** The settings of a panel that count for a comparison: all but the marker of "closed". */
 function settingsOf(config) {
@@ -114,8 +127,9 @@ const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'],
 /** The arrangement of a view's layout: which panels sit in which splits, in order. Sizes and the strips are the window's and the user's, not the arrangement. */
 function layoutOf(view) {
     const hierarchy = view && view.layout && view.layout.hierarchy;
-    const shape = (node) => (node && node.type === 'split' ? [node.direction, (node.children || []).map(shape)] : (node && node.id) || (node && node.type) || null);
-    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape) : null;
+    // the tile selector is the page's own, not a panel; sizes follow the screen
+    const shape = (node) => (node && node.type === 'split' ? [node.direction, (node.children || []).map(shape).filter(x => x !== null)] : (node && node.id) || null);
+    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null) : null;
 }
 
 function viewChanges(before, after) {
