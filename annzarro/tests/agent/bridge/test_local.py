@@ -166,10 +166,12 @@ def test_a_malformed_run_file_is_refused(stub, state):
         connect.unlock(str(state))
 
 
-def test_a_run_file_naming_a_remote_url_is_talked_to_on_loopback_only(stub, state):
+def test_a_run_file_naming_a_remote_url_is_refused_and_nothing_is_substituted(stub, state):
+    # M2-CONTRACT 3h item 3c (red-team M1): was "talked to on loopback only" by dialling 127.0.0.1:<port> instead, which is a place for a relay
     write_run(state, stub, url="https://lab.example.org/annzarro")
-    run = local.read_run_file(str(state))
-    assert run.url == f"http://127.0.0.1:{stub.port}"
+    with pytest.raises(local.LocalError, match="does not trust"):
+        local.read_run_file(str(state))
+    assert stub.requests == []
 
 
 def test_the_local_conversation_never_uses_a_proxy(stub, state, monkeypatch):

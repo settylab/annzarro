@@ -209,11 +209,11 @@ test('only the page that holds a request shows Draw now, and only while it waits
     const rows = statusRows(renders, (id) => id === 'a');
     assert.deepEqual(rows.map((r) => [r.id, r.drawNow]), [['a', true], ['b', false], ['c', false]], 'a second tab (holds nothing) has the text and no button');
     assert.equal(rows[0].text, 'Waiting until you pause');
-    assert.equal(rows[2].text, 'Drawing for Claude Code… Panel “UMAP by type” (2 of 3)', 'a current with no type and no panel list reads Panel');
+    assert.equal(rows[2].text, 'Drawing for “Claude Code”… Panel “UMAP by type” (2 of 3)', 'a current with no type and no panel list reads Panel');
     const typed = statusRows([{ id: 'e', status: 'drawing', agent: 'A', total: 2, current: { panel: 'p2', title: 'Cells', index: 2 }, panels: [{ id: 'p2', type: 'cell-count' }] },
         { id: 'f', status: 'drawing', agent: 'A', total: 1, current: { panel: 'p', type: 'cell-plot', title: 'UMAP', index: 1 } }], () => false);
-    assert.equal(typed[0].text, 'Drawing for A… Cell Count Plot “Cells” (2 of 2)', 'the kind from the panel list when current has no type');
-    assert.equal(typed[1].text, 'Drawing for A… Cell Plot “UMAP” (1 of 1)', 'current.type first (amendment 3)');
+    assert.equal(typed[0].text, 'Drawing for “A”… Cell Count Plot “Cells” (2 of 2)', 'the kind from the panel list when current has no type');
+    assert.equal(typed[1].text, 'Drawing for “A”… Cell Plot “UMAP” (1 of 1)', 'current.type first (amendment 3)');
     assert.equal(statusRows(renders, () => true).find((r) => r.id === 'c').drawNow, false, 'no button for a request that is already drawing');
 });
 

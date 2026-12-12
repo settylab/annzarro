@@ -28,7 +28,7 @@ export function dialogNote(host, text) {
  * footer is replaced by the question and two buttons until answered.
  * (A notice would sit outside the dialog's focus trap.)
  * @param {HTMLElement} card
- * @param {string} question
+ * @param {string|Array<string|Node>} question
  * @param {string} yes - label of the confirming button
  * @returns {Promise<boolean>}
  */
@@ -38,9 +38,11 @@ export function askInCard(card, question, yes) {
         const bar = document.createElement('div');
         bar.className = 'session-card-ask d-flex align-items-center gap-2 flex-wrap mt-2 small';
         bar.setAttribute('role', 'group');
-        bar.setAttribute('aria-label', question);
+        // `question` is a string, or a list of strings and nodes (a framed agent name inside the question)
+        const parts = [].concat(question);
+        bar.setAttribute('aria-label', parts.map((p) => (typeof p === 'string' ? p : p.textContent)).join(''));
         const text = document.createElement('span');
-        text.textContent = question;
+        text.append(...parts);
         const answer = (value) => { bar.remove(); resolve(value); };
         const confirmBtn = document.createElement('button');
         confirmBtn.type = 'button';

@@ -41,9 +41,11 @@ export function siteConfirmsLinks(value) {
  * @param {boolean} o.ticked - the user's "Don't ask again"
  * @param {boolean} o.siteAsks - the site's setting (siteConfirmsLinks)
  * @param {boolean} o.heavy - heavyLink says so
+ * @param {boolean} [o.declined] - the user cancelled this link in this tab (`wasDeclined`)
  */
-export function shouldConfirmLink({ navigation, hasView, ticked, siteAsks, heavy }) {
+export function shouldConfirmLink({ navigation, hasView, ticked, siteAsks, heavy, declined = false }) {
     if (!hasView) return false;
+    if (declined) return true;      // the user said Cancel to this very link: a reload or Back is not a yes (M2-CONTRACT 3h item 2)
     if (navigation === 'reload' || navigation === 'back_forward') return false;
     if (heavy) return true;
     return siteAsks && !ticked;
@@ -88,4 +90,40 @@ export function sizeText(size) {
 export function withSubsetSize(view, n, seed = 0) {
     const base = view && view.subset && typeof view.subset === 'object' ? view.subset : {};
     return { ...view, subset: { ...base, n, seed: Number.isFinite(base.seed) ? base.seed : seed } };
+}
+
+const DECLINED_KEY = 'annzarro.declinedLinks';
+const DECLINED_KEEP = 8;
+
+/** A short fingerprint of a link's view: enough to know it again, never the view itself. */
+function fingerprint(view) {
+    let h = 0x811c9dc5;
+    const text = view ? JSON.stringify(view) : '';
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return `${text.length}:${h.toString(16)}`;
+}
+
+function readDeclined(storage) {
+    try { const list = JSON.parse(storage.getItem(DECLINED_KEY) || '[]'); return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+
+/** What the link's question was answered: the tick is kept (the reader's, in `localStorage`); a Cancel is remembered for this tab, an Open forgotten. */
+export function noteAnswer(win, answer, view) {
+    if (answer.tick) setLinkConfirm(win.localStorage, false);
+    if (answer.pick === 'cancel') rememberDeclined(win.sessionStorage, view); else forgetDeclined(win.sessionStorage, view);
+}
+
+/** Remember in this tab (`sessionStorage`) that the user cancelled this link (its view); it asks again on a reload or Back. */
+function rememberDeclined(storage, fragment) {
+    try { storage.setItem(DECLINED_KEY, JSON.stringify([...readDeclined(storage).filter((x) => x !== fingerprint(fragment)), fingerprint(fragment)].slice(-DECLINED_KEEP))); } catch { /* blocked: the link then follows the old rule */ }
+}
+
+/** Forget it (the user opened the link after all). */
+function forgetDeclined(storage, fragment) {
+    try { storage.setItem(DECLINED_KEY, JSON.stringify(readDeclined(storage).filter((x) => x !== fingerprint(fragment)))); } catch { /* nothing to forget */ }
+}
+
+/** Whether the user cancelled the link with this fragment in this tab. */
+export function wasDeclined(storage, fragment) {
+    return readDeclined(storage).includes(fingerprint(fragment));
 }

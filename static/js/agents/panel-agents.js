@@ -2,7 +2,7 @@
  * The Agents section of the panel (amendment 1 item 2, amendment 3 "Permissions"): one row per agent. Name, address and dataset
  * names are text from outside, set as text. Pending agents have Allow and Deny. Revoke asks once.
  */
-import { h, button, clock } from './dom.js';
+import { h, button, clock, framed, quoted } from './dom.js';
 import { agentName } from './frame.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { oneLine } from './connect-prompt.js';
@@ -14,7 +14,7 @@ function scopeRow(grant, dataset, policy, act) {
     // a grant at `on` under the administrator's cap `ask` works as `ask`: show what applies
     const choices = policy.images === 'ask' ? ['off', 'ask'] : ['off', 'ask', 'on'];
     const id = `agents-scope-${grant.id}-${dataset}`.replace(/[^A-Za-z0-9_-]/g, '_');
-    const images = h('select', { class: 'form-select form-select-sm agents-scope-select', attrs: { id: `${id}-images`, 'aria-label': `Images of ${oneLine(dataset, 60)} for ${oneLine(grant.name, 40)}` }, data: { focusKey: `${id}-images` } },
+    const images = h('select', { class: 'form-select form-select-sm agents-scope-select', attrs: { id: `${id}-images`, 'aria-label': `Images of ${oneLine(dataset, 60)} for ${quoted(grant.name)}` }, data: { focusKey: `${id}-images` } },
         ...choices.map((c) => h('option', { text: IMAGE_CHOICES[c], attrs: { value: c, selected: (policy.images === 'ask' && scope.images === 'on' ? 'ask' : scope.images) === c } })));
     images.addEventListener('change', () => act(grant, (api) => api.scope(grant.id, { dataset, images: images.value })));
     const cells = [h('span', { class: 'agents-scope-name', text: oneLine(dataset, 80) }), ' ', h('span', { class: 'small text-muted', text: 'Structure' })];
@@ -53,7 +53,7 @@ function row(grant, ctx) {
         if (ctx.allPaused) { pauseButton.disabled = true; pauseButton.title = 'Resume all agents first'; }
         actions.push(pauseButton);
         actions.push(button('Revoke', async () => {
-            const yes = await askInCard(card, `Revoke access for ${oneLine(grant.name, 40)}? Its token stops working now.`, 'Revoke');
+            const yes = await askInCard(card, ['Revoke access for ', framed(grant.name), '? Its token stops working now.'], 'Revoke');
             if (yes) act(grant, (api) => api.revoke(grant.id), card);
         }, { kind: 'danger', focusKey: `revoke-${grant.id}` }));
     }

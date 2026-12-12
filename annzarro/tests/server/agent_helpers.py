@@ -100,6 +100,26 @@ class Page:
         return body["token"], body["grant"]
 
 
+PAGE_ID = "0123456789abcdef"
+
+
+def upload(dataset="a.zarr", view=None, panels=None, page=PAGE_ID, **extra):
+    """A ``PUT view`` body as the page sends it (M2-CONTRACT 3h item 2)."""
+    return {"page": page, "dataset": dataset, "view": {"v": 1} if view is None else view, "panels": panels, "dormant": 0, **extra}
+
+
+def keep_view(config, user, dataset="a.zarr", view=None, panels=None, page=PAGE_ID, dormant=0):
+    """A view put straight into the store, past the route."""
+    from annzarro.server.agent import views
+    return views.put(config, user, page, dataset, {"v": 1} if view is None else view, panels, dormant)
+
+
+def view_of(config, user):
+    """The newest kept view of ``user``, whatever its dataset."""
+    from annzarro.server.agent import views
+    return views.get(config, user, lambda name: name)
+
+
 def make_world(tmp_path, auth=False, **config):
     """An app with two small datasets in its data directory, agents on, and (login on) users root, alice and bob."""
     from annzarro.server.auth import AuthManager

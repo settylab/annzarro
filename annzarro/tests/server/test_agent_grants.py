@@ -2,6 +2,7 @@
 
 Every test is written to fail when the rule it names is removed; the mutations that show it are in the lane report.
 """
+import hashlib
 import json
 import os
 import re
@@ -11,12 +12,13 @@ from datetime import datetime, timezone
 import pytest
 
 from annzarro.server.admin import audit, state_dir as admin_dir
-from annzarro.server.agent import activity, grants, owner, pairing, store, views
-from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_token, make_world
+from annzarro.server.agent import activity, grants, limits, owner, pairing, store, views
+from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
 
 CODE = re.compile(r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "see_view", "scopes", "paused", "expires"}
+PENDING_KEYS = {"via", "code_made", "same_name_as"}
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect", "host_known"}
 
 
@@ -49,7 +51,7 @@ def allowed(page, **kw):
 def test_state_has_the_documented_shape_before_any_code_exists(world):
     app, page = world
     reply = page.get("state")
-    assert reply.status_code == 200 and reply.headers["ETag"] and reply.headers["Cache-Control"] == "no-cache"
+    assert reply.status_code == 200 and reply.headers["ETag"] and reply.headers["Cache-Control"] == "no-store"
     body = reply.get_json()
     assert set(body) == STATE_KEYS
     assert body["grants"] == [] and body["pairing"] is None and body["renders"] == [] and body["drawn"] == [] and body["paused"] is False
@@ -75,7 +77,7 @@ def test_state_reach_says_what_the_server_knows(tmp_path, monkeypatch):
     monkeypatch.setenv("SLURM_JOB_ID", "1234567")
     monkeypatch.setenv("SSH_CONNECTION", "192.0.2.1 5 192.0.2.2 22")
     app = make_world(tmp_path, auth=False, port=9123, proxy_count=1, url_prefix="/az")
-    reach = Page(app).get("state", base_url="http://localhost/az").get_json()["policy"]["reach"]
+    reach = Page(app).get("state", base_url="http://localhost/az", headers={"X-Forwarded-For": "127.0.0.1"}).get_json()["policy"]["reach"]
     assert reach["server_port"] == 9123 and reach["proxy"] == "declared" and reach["prefix"] == "/az"
     assert reach["hints"] == ["job", "ssh"] and reach["https"] is False and reach["cert_sha256"] is None
     plain = make_world(tmp_path / "p", auth=True)
@@ -125,7 +127,7 @@ def test_state_shows_only_the_requesters_own_grants_pairing_and_activity(tmp_pat
     seen = bob.get("state").get_json()
     assert seen["grants"] == [] and seen["pairing"] is None and seen["activity_tail"] == []
     mine = alice.get("state").get_json()
-    assert [g["id"] for g in mine["grants"]] == [gid] and mine["pairing"]["code"] == code["code"]
+    assert [g["id"] for g in mine["grants"]] == [gid] and mine["pairing"] == {"live": True, "expires": code["expires"]}
     assert mine["activity_tail"] and all("Alice" in r["text"] or "pairing" in r["text"] for r in mine["activity_tail"])
 
 
@@ -137,7 +139,9 @@ def test_a_code_is_eight_unambiguous_characters_and_lives_ten_minutes(world):
     assert CODE.match(made["code"]) and set(made) == {"code", "expires"}
     left = (datetime.fromisoformat(made["expires"]) - datetime.now(timezone.utc)).total_seconds()
     assert 590 < left <= 600
-    assert page.get("state").get_json()["pairing"] == made
+    state = page.get("state")
+    assert state.get_json()["pairing"] == {"live": True, "expires": made["expires"]} and state.headers["Cache-Control"] == "no-store"
+    assert made["code"].encode() not in state.get_data() and pairing.normal(made["code"]).encode() not in state.get_data()
     assert len(pairing.ALPHABET) == 32 and not set("IO01") & set(pairing.ALPHABET)
 
 
@@ -176,27 +180,148 @@ def test_a_code_expires_after_ten_minutes(world, monkeypatch):
     assert page.get("state").get_json()["pairing"] is None
 
 
-def test_five_wrong_tries_void_the_code_even_for_the_right_one(world):
+# ---- what a wrong try costs (3h item 7): the caller's own tries, nobody else's and never the code ----------------------------
+
+def _try(client, code, address="127.0.0.1", **kw):
+    return client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": address}, **kw)
+
+
+def _wrong(code, n):
+    """A well-formed code that is not ``code``: one character changed."""
+    at = n % 8
+    plain = pairing.normal(code)
+    other = pairing.ALPHABET[(pairing.ALPHABET.index(plain[at]) + 1 + n // 8 % 31) % 32]
+    return plain[:at] + other + plain[at + 1:]
+
+
+@pytest.mark.usefixtures("one_minute")
+def test_no_number_of_wrong_tries_voids_the_code(world):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     client = app.test_client()
-    for n in range(pairing.MAX_WRONG):
-        assert client.post("/api/v1/agent/pair", json={"code": "AAAA-AAA" + "ABCDE"[n], "name": "x"}).status_code == 403
-    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"})
-    assert reply.status_code == 403 and reply.get_json() == {"error": "invalid_code"}
-    assert page.get("state").get_json()["pairing"] is None
+    answers = {_try(client, _wrong(code, n), "203.0.113.9", base_url="https://localhost").status_code for n in range(100)}
+    assert answers == {403, 429}, "that address was stopped"
+    assert page.get("state").get_json()["pairing"]["live"] is True
+    assert _try(client, code, "198.51.100.1", base_url="https://localhost").status_code == 200, "and the user's agent still pairs"
 
 
-def test_wrong_tries_are_limited_per_address(world):
+@pytest.mark.usefixtures("one_minute")
+def test_tries_from_elsewhere_are_limited_per_address_before_anything_is_hashed(world, monkeypatch):
     app, page = world
     client = app.test_client()
-    here, there = {"REMOTE_ADDR": "127.0.0.1"}, {"REMOTE_ADDR": "127.0.0.9"}
+    code = page.post("pairing").get_json()["code"]
+    hashed, real = [], pairing.digest
+    monkeypatch.setattr(pairing, "digest", lambda *a, **k: hashed.append(a) or real(*a, **k))
     for n in range(pairing.ADDRESS_TRIES):
-        client.post("/api/v1/agent/pair", json={"code": "not a code", "name": "x"}, environ_base=here)
-    code = page.post("pairing").get_json()["code"]
-    limited = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=here)
+        assert _try(client, _wrong(code, n), "203.0.113.9", base_url="https://localhost").status_code == 403
+    assert len(hashed) == pairing.ADDRESS_TRIES
+    limited = _try(client, code, "203.0.113.9", base_url="https://localhost")
     assert limited.status_code == 429 and limited.get_json() == {"error": "rate_limited"}
-    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=there).status_code == 200
+    assert 0 < int(limited.headers["Retry-After"]) <= 60
+    assert len(hashed) == pairing.ADDRESS_TRIES, "a limited caller costs no hash"
+    real_clock = limits.clock
+    monkeypatch.setattr(limits, "clock", lambda: real_clock() + 61)
+    assert _try(client, code, "203.0.113.9", base_url="https://localhost").status_code == 200, "a minute later that address may"
+
+
+@pytest.mark.usefixtures("one_minute")
+def test_the_loopback_addresses_share_one_wider_count(world):
+    """Every account of a shared machine has the same loopback address, so the count there is wide: 59 wrong tries, then the right one."""
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    for n in range(pairing.LOOPBACK_TRIES - 1):
+        assert _try(client, _wrong(code, n)).status_code == 403
+    assert _try(client, code, "127.0.0.9").status_code == 200
+
+
+@pytest.mark.usefixtures("one_minute")
+def test_after_600_wrong_tries_in_a_minute_the_right_code_pairs_within_the_next(world, monkeypatch):
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    seen = [_try(client, _wrong(code, n)).status_code for n in range(600)]
+    assert seen.count(403) == pairing.LOOPBACK_TRIES and seen.count(429) == 600 - pairing.LOOPBACK_TRIES
+    assert _try(client, code).status_code == 429
+    real = limits.clock
+    monkeypatch.setattr(limits, "clock", lambda: real() + 60)
+    assert _try(client, code).status_code == 200
+
+
+def _written(monkeypatch):
+    """Every write of the grant store from here on."""
+    from annzarro.server import atomic_store
+    writes, real = [], atomic_store.write_json
+    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: writes.append(os.path.basename(path)) or real(path, *a, **k))
+    return writes
+
+
+def test_a_refused_pair_request_writes_nothing(world, monkeypatch):
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    writes = _written(monkeypatch)
+    for n in range(200):
+        _try(client, _wrong(code, n) if n % 2 else "not a code", f"127.0.0.{n % 250 + 1}")
+    assert store.FILE not in writes
+
+
+def test_a_code_refused_for_too_many_agents_is_not_spent(world, monkeypatch):
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    monkeypatch.setattr(grants, "create", lambda *a, **k: (_ for _ in ()).throw(grants.GrantError("too_many_agents")))
+    refused = _try(client, code)
+    assert refused.get_json() == {"error": "too_many_agents"}
+    monkeypatch.undo()
+    assert _try(client, code).status_code == 200
+
+
+# ---- how a code is kept (3h item 1) -----------------------------------------------------------------------------------------
+
+def _state_files(app):
+    found = []
+    for root, _, names in os.walk(app.config["state_dir"]):
+        found.extend(os.path.join(root, n) for n in names)
+    return found
+
+
+def test_no_file_of_the_state_directory_holds_a_code_or_a_token(world):
+    app, page = world
+    client = app.test_client()
+    spent = page.post("pairing").get_json()["code"]
+    token = _try(client, spent).get_json()["token"]
+    live = page.post("pairing").get_json()["code"]
+    secrets = [spent, live, pairing.normal(spent), pairing.normal(live), token, page.headers.get("X-AnnZarro-Owner", token)]
+    for path in _state_files(app):
+        with open(path, "rb") as handle:
+            held = handle.read()
+        for secret in secrets:
+            assert secret.encode() not in held, path
+
+
+def test_the_store_keeps_a_slow_salted_hash_and_says_which(world):
+    app, page = world
+    code = page.post("pairing").get_json()["code"]
+    data = store.read(app.config)
+    entry = next(iter(data["codes"].values()))
+    assert set(entry) == {"digest", "kdf", "made_ts", "expires_ts"}
+    if hasattr(hashlib, "scrypt"):
+        assert entry["kdf"] == {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
+    else:
+        assert entry["kdf"]["name"] == "pbkdf2_hmac" and entry["kdf"]["rounds"] >= 200000
+    plain = pairing.normal(code).encode()
+    assert len(bytes.fromhex(data["salt"])) >= 16 and entry["digest"] != hashlib.sha256(plain).hexdigest()
+    assert entry["digest"] != hashlib.sha256(bytes.fromhex(data["salt"]) + plain).hexdigest()
+
+
+def test_a_code_one_character_off_does_not_pair(world):
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    for n in range(8):
+        assert _try(client, _wrong(code, n)).status_code == 403
+    assert _try(client, code).status_code == 200
 
 
 @pytest.mark.parametrize("code", [None, "", 5, [], {}, "X" * 5000, "AAAA-AAAA-AAAA", "0000-0000", "IIII-OOOO", "../../etc"])
@@ -211,12 +336,44 @@ def test_pair_needs_a_name_and_cleans_it(world):
     app, page = world
     client = app.test_client()
     code = page.post("pairing").get_json()["code"]
-    for bad in (None, "", "   ", "\x00\x07", 5, ["x"]):
+    for bad in (None, "", "   ", 5, ["x"]):
         assert client.post("/api/v1/agent/pair", json={"code": code, "name": bad}).status_code == 400, bad
-    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "Claude\x1b[2J‮\nCode " + "x" * 200})
+    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "Claude\x1b[2J\u202e\nCode " + "x" * 200})
     assert reply.status_code == 200
     name = page.get("state").get_json()["grants"][0]["name"]
-    assert len(name) <= grants.NAME_CHARS and "\x1b" not in name and "‮" not in name and "\n" not in name and name.startswith("Claude")
+    assert len(name) <= grants.NAME_CHARS and all(" " <= c <= "~" for c in name) and name.startswith("Claude?[2J??Code")
+
+
+@pytest.mark.parametrize("given, kept", [
+    ("Claude Code", "Claude Code"),
+    ("Cl\u0430ude Code", "Cl?ude Code"),                 # a Cyrillic letter that looks like a Latin one
+    ("Claude\u3164Code", "Claude?Code"),                 # an invisible filler
+    ('Claude" (allowed) <b>`x\\', "Claude? (allowed) ?b??x?"),
+    ("Claude\u00a0 Code", "Claude? Code"),
+    ("\x00\x07", "??"),
+])
+def test_a_name_is_printable_ascii_without_quote_break_outs(given, kept):
+    assert grants.clean_name(given) == kept
+    assert len(grants.clean_name("n" * 100)) == 40 == grants.NAME_CHARS
+
+
+def test_a_pending_grant_says_how_it_came_and_whom_it_is_named_like(world):
+    app, page = world
+    _, first = page.pair(name="Claude Code")
+    before = datetime.now(timezone.utc)
+    _, second = page.pair(name="claude  code")
+    _, other = page.pair(name="Claude ?ode")
+    rows = {g["id"]: g for g in page.get("state").get_json()["grants"]}
+    assert rows[first]["via"] == "code" and rows[first]["same_name_as"] is None, "the older one is not marked"
+    assert rows[second]["same_name_as"] == first and rows[other]["same_name_as"] is None
+    assert -60 < (datetime.fromisoformat(rows[second]["code_made"]) - before).total_seconds() <= 1
+    page.post(f"grants/{first}/allow", {"datasets": ["a.zarr"]})
+    rows = {g["id"]: g for g in page.get("state").get_json()["grants"]}
+    assert set(rows[first]) == GRANT_KEYS, "an allowed grant carries none of the three"
+    assert rows[second]["same_name_as"] == first
+    page.post(f"grants/{first}/revoke")
+    rows = {g["id"]: g for g in page.get("state").get_json()["grants"] if g["status"] == "pending"}
+    assert rows[second]["same_name_as"] is None
 
 
 def test_pair_answers_with_a_token_and_a_pending_grant(world):
@@ -226,7 +383,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
-    assert set(grant) == GRANT_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
+    assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
     assert grant["datasets"] == [] and grant["level"] == "ask" and grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
 
 
@@ -235,9 +392,10 @@ def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(
     code = page.post("pairing").get_json()["code"]
     client = app.test_client()
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, headers={"Origin": OTHER_SITE}).get_json() == {"error": "browser_request"}
-    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"},
                        base_url="https://localhost").status_code == 200, "and none of those refusals spent the code"
+    code = page.post("pairing").get_json()["code"]
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
 
 
 def test_a_code_made_by_one_user_makes_a_grant_of_that_user_only(tmp_path):
@@ -490,22 +648,29 @@ def test_a_pending_grant_stays_pending_without_the_users_decision_whatever_the_a
 
 # ---- the view --------------------------------------------------------------------------------------------------------------
 
+def _seer(page, datasets=("a.zarr",), name="seer"):
+    token, gid = page.pair(name=name)
+    assert page.post(f"grants/{gid}/allow", {"datasets": list(datasets), "see_view": True}).status_code == 200
+    return token, gid
+
+
 def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active(world):
     app, page = world
     user = grants.user_key(None if not app.config["auth_enabled"] else "alice")
     views.drop(app.config, user)
-    body = {"view": {"dataset_path": "a.zarr", "focus": "x"}, "panels": {"p1": {"state": "ready", "message": "", "coverage": None, "notices": []}}}
+    records = {"cell-plot-a": {"state": "ready", "message": "", "coverage": None, "notices": []}}
+    body = upload(view={"v": 1, "constants": {"focusedGene": "G1"}}, panels=records)
     assert page.put("view", body).status_code == 409
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False})
     assert page.put("view", body).status_code == 409, "allowed without the tick"
     page.post(f"grants/{gid}/revoke")
-    token, gid = page.pair(name="seer")
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    token, gid = _seer(page)
     assert page.put("view", body).status_code == 200
-    assert views.get(app.config, user) == {**body, "dormant": 0}
+    kept = view_of(app.config, user)
+    assert (kept["dataset"], kept["view"], kept["panels"], kept["dormant"]) == ("a.zarr", body["view"], records, 0)
     marker = "SECRET-VIEW-MARKER"
-    page.put("view", {"view": {"dataset_path": "a.zarr", "store": marker}, "panels": None})
+    page.put("view", upload(view={"v": 1, "constants": {"focusedGene": marker}}))
     for dirpath, _, names in os.walk(app.config["state_dir"]):
         for name in names:
             if name.startswith("view-"):
@@ -515,22 +680,25 @@ def test_the_view_is_kept_only_while_a_grant_with_the_tick_is_active(world):
     assert page.put("view", body).status_code == 409, "paused"
     page.post(f"grants/{gid}/resume")
     page.post(f"grants/{gid}/revoke")
-    assert views.get(app.config, user) is None, "revoking drops it"
+    assert view_of(app.config, user) is None, "revoking drops it"
 
 
-@pytest.mark.parametrize("body", [None, {}, {"view": []}, {"view": "x"}, {"view": {}, "panels": []}, {"view": {}, "panels": "x"}])
-def test_the_view_must_be_an_object(world, body):
+@pytest.mark.parametrize("body", [
+    None, {}, upload(view=[]), upload(view="x"), upload(panels=[]), upload(panels="x"), upload(page="x"), upload(page="0" * 17),
+    upload(page=None), upload(dataset=""), upload(dataset=7), upload(dataset=["a.zarr"]), {"view": {}, "panels": None},
+    {**upload(), "intent": {"where": []}}])
+def test_the_view_body_is_exactly_the_documented_one(world, body):
     app, page = world
-    token, gid = page.pair()
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
+    _seer(page)
     assert page.put("view", body).status_code == 400
 
 
-def test_a_view_over_a_mebibyte_is_refused(world):
+def test_a_view_over_a_mebibyte_is_refused(world, monkeypatch):
     app, page = world
-    token, gid = page.pair()
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    assert page.put("view", {"view": {"dataset_path": "a.zarr", "blob": "x" * (views.MAX_BYTES + 1)}, "panels": None}).status_code == 413
+    _seer(page)
+    monkeypatch.setattr(views, "MAX_BYTES", 200)
+    records = {f"cell-plot-{n}": {"state": "ready"} for n in range(20)}
+    assert page.put("view", upload(panels=records)).status_code == 413
 
 
 # ---- activity and audit ----------------------------------------------------------------------------------------------------
@@ -544,6 +712,11 @@ def test_every_decision_is_an_activity_record_and_an_audit_record(world):
     page.post("pairing"), page.delete("pairing"), page.post("pause-all"), page.post("revoke-all")
     rows = page.get("activity").get_json()["records"]
     texts = [r["text"] for r in rows]
+    if not app.config["auth_enabled"]:          # without sign-in every decision names the page it was made on (3h item 3 (e))
+        name = owner.page_name(page.headers[owner.HEADER])
+        assert re.fullmatch(r"[0-9a-f]{4}", name)
+        assert all(t.startswith(f"You (page {name}) ") for t in texts if t.startswith("You ")), texts
+    texts = [re.sub(r"^You \(page [0-9a-f]{4}\) ", "You ", t) for t in texts]
     for needle in ('"Claude Code" asked to connect', 'You allowed "Claude Code"', "changed what", "You paused", "You resumed", "You revoked",
                    "made a pairing code", "voided the pairing code", "paused all agents", "revoked all agents"):
         assert any(needle in t for t in texts), needle
@@ -664,17 +837,15 @@ def test_the_settings_are_declared_with_their_defaults_and_read_validated(tmp_pa
 def test_the_view_upload_carries_a_count_of_dormant_filter_parts_and_nothing_else_of_the_page(world):
     """design-0100-filter-intent R1: the server learns how many filter parts the user keeps for other datasets, never what they are."""
     app, page = world
-    token, gid = page.pair()
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    base = {"view": {"dataset_path": "a.zarr"}, "panels": None}
-    assert page.put("view", {**base, "dormant": 2}).status_code == 200
+    _seer(page)
+    assert page.put("view", upload(dormant=2)).status_code == 200
     user = grants.user_key("alice" if app.config["auth_enabled"] else None)
-    assert views.get(app.config, user)["dormant"] == 2
+    assert view_of(app.config, user)["dormant"] == 2
     for extra in ({"intent": {"where": []}}, {"dormantParts": ["col"]}, {"dormant": "2"}, {"dormant": -1}, {"dormant": True}, {"dormant": 1.5},
                   {"dormant": 10001}, {"dormant": [1]}):
-        assert page.put("view", {**base, **extra}).status_code == 400, extra
-    assert views.get(app.config, user)["dormant"] == 2, "a refused upload changes nothing"
-    assert page.put("view", base).status_code == 200 and views.get(app.config, user)["dormant"] == 0
+        assert page.put("view", upload(**extra)).status_code == 400, extra
+    assert view_of(app.config, user)["dormant"] == 2, "a refused upload changes nothing"
+    assert page.put("view", upload()).status_code == 200 and view_of(app.config, user)["dormant"] == 0
 
 
 def _view_files(app):
@@ -683,9 +854,8 @@ def _view_files(app):
 
 def _with_view(world, **allow):
     app, page = world
-    token, gid = page.pair()
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    assert page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None, "dormant": 1}).status_code == 200
+    token, gid = _seer(page, name="Test agent")
+    assert page.put("view", upload(dormant=1)).status_code == 200
     return app, page, gid, grants.user_key("alice" if app.config["auth_enabled"] else None)
 
 
@@ -694,35 +864,34 @@ def test_the_view_lives_in_the_run_directory_as_a_private_file_every_worker_read
     app, page, gid, user = _with_view(world)
     [path] = _view_files(app)
     assert re.fullmatch(r"view-[0-9a-f]{16}\.json", path.name) and path.parent.name == "run"
-    import hashlib
     assert path.name == f"view-{hashlib.sha256(user.encode()).hexdigest()[:16]}.json"
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600 and stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700
-    assert json.load(open(path))["view"] == {"dataset_path": "a.zarr"}
+    assert json.load(open(path))["pages"][PAGE_ID]["view"] == {"v": 1}
     # a different process reads what this one wrote: nothing is held in this module's memory
     assert not [v for v in vars(views).values() if isinstance(v, dict) and v and "view" in str(v)[:200]]
-    assert views.get(app.config, user)["dormant"] == 1
+    assert view_of(app.config, user)["dormant"] == 1
 
 
 def test_the_view_is_dropped_after_thirty_minutes(world, monkeypatch):
     app, page, gid, user = _with_view(world)
     real = views.time.time
     monkeypatch.setattr(views.time, "time", lambda: real() + views.TTL_S - 5)
-    assert views.get(app.config, user) is not None
+    assert view_of(app.config, user) is not None
     monkeypatch.setattr(views.time, "time", lambda: real() + views.TTL_S + 5)
-    assert views.get(app.config, user) is None and _view_files(app) == [], "and the file goes with it"
+    assert view_of(app.config, user) is None and not views.held(app.config, user)
 
 
 def test_the_view_is_dropped_when_the_tick_is_cleared_at_revoke_at_pause_all_and_at_revoke_all(world):
     app, page, gid, user = _with_view(world)
     assert page.post(f"grants/{gid}/scope", {"see_view": False}).status_code == 200 and _view_files(app) == []
-    assert page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None}).status_code == 409, "the tick is off"
+    assert page.put("view", upload()).status_code == 409, "the tick is off"
     assert page.post(f"grants/{gid}/scope", {"see_view": True}).status_code == 200
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    page.put("view", upload())
     assert _view_files(app)
     page.post("pause-all")
     assert _view_files(app) == []
     page.post("pause-all", {"paused": False})
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    page.put("view", upload())
     assert _view_files(app)
     page.post(f"grants/{gid}/revoke")
     assert _view_files(app) == []
@@ -735,13 +904,12 @@ def test_the_view_is_dropped_at_a_start_and_a_stop_and_a_restart_does_not_resurr
     from annzarro.server.agent import owner
     app = make_world(tmp_path, auth=False)
     page = Page(app)
-    token, gid = page.pair()
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    _seer(page)
+    page.put("view", upload())
     assert _view_files(app)
     owner.stop_views(app.config)
     assert _view_files(app) == []
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    page.put("view", upload())
     make_world(tmp_path, auth=False)          # a second start of a server on the same state directory
     assert _view_files(app) == []
 
@@ -751,9 +919,8 @@ def test_a_recycled_worker_of_one_gunicorn_start_does_not_empty_the_views(tmp_pa
     monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
     app = make_world(tmp_path, auth=True)
     page = Page(app, "alice")
-    token, gid = page.pair()
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    _seer(page)
+    page.put("view", upload())
     make_world(tmp_path, auth=True)           # a new worker of the same master
     assert _view_files(app), "the view survives"
 
@@ -764,9 +931,9 @@ def test_a_view_file_of_another_user_or_a_damaged_one_is_not_served(world):
     body = json.load(open(path))
     body["user"] = "user:someone-else"
     path.write_text(json.dumps(body))
-    assert views.get(app.config, user) is None
+    assert view_of(app.config, user) is None
     path.write_text("{not json")
-    assert views.get(app.config, user) is None
+    assert view_of(app.config, user) is None
 
 
 def test_scope_with_see_view_alone_changes_only_the_tick(world):
@@ -867,7 +1034,7 @@ def test_view_held_follows_the_upload_the_30_minutes_the_tick_pause_all_and_lock
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
     seen = [_held(page)]
     assert seen[0][0] is False
-    assert page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None}).status_code == 200
+    assert page.put("view", upload()).status_code == 200
     seen.append(_held(page))
     assert seen[1][0] is True and seen[1][1] != seen[0][1]
     import time as time_module
@@ -877,14 +1044,14 @@ def test_view_held_follows_the_upload_the_30_minutes_the_tick_pause_all_and_lock
         later.setattr(views, "time", types.SimpleNamespace(time=lambda: real() + views.TTL_S + 5))      # this module's clock only
         seen.append(_held(page))
     assert seen[2][0] is False and seen[2][1] != seen[1][1], "the 30 minutes end a run of 304"
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    page.put("view", upload())
     held, tag = _held(page)
     assert held is True
     page.post("pause-all")
     after_pause = _held(page)
     assert after_pause[0] is False and after_pause[1] != tag
     page.post("pause-all", {"paused": False})
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    page.put("view", upload())
     assert _held(page)[0] is True
     page.post(f"grants/{gid}/scope", {"see_view": False})
     assert _held(page)[0] is False, "the tick cleared"
@@ -896,7 +1063,7 @@ def test_view_held_is_false_after_lock_and_never_about_another_user(tmp_path):
     alice, bob = Page(app, "alice"), Page(app, "bob")
     _, ga = alice.pair()
     alice.post(f"grants/{ga}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    alice.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    alice.put("view", upload())
     assert alice.get("state").get_json()["view_held"] is True and bob.get("state").get_json()["view_held"] is False
 
 
@@ -905,6 +1072,76 @@ def test_with_two_workers_the_second_sees_the_first_workers_upload(world):
     app, page = world
     token, gid = page.pair()
     page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": True})
-    page.put("view", {"view": {"dataset_path": "a.zarr"}, "panels": None})
+    page.put("view", upload())
     limits.reset()                  # another worker: nothing in memory, the file is the only thing it has
     assert page.get("state").get_json()["view_held"] is True
+
+
+def test_a_wrong_code_costs_one_slow_hash_whether_or_not_anybody_is_pairing(world, monkeypatch):
+    """Else the time of the answer says that somebody on the server has a live code."""
+    app, page = world
+    client = app.test_client()
+    hashed, real = [], pairing.digest
+    monkeypatch.setattr(pairing, "digest", lambda *a: hashed.append(1) or real(*a))
+    assert _try(client, "AAAA-AAAA").status_code == 403
+    assert len(hashed) == 1, "no code has ever been made"
+    code = page.post("pairing").get_json()["code"]
+    del hashed[:]
+    assert _try(client, _wrong(code, 0)).status_code == 403
+    assert len(hashed) == 1
+    assert _try(client, "not a code").status_code == 403 and len(hashed) == 1
+
+
+def test_no_slow_hash_is_computed_under_the_store_lock(world, monkeypatch):
+    from annzarro.server import atomic_store
+    app, page = world
+    held, real = [], pairing.digest
+    monkeypatch.setattr(pairing, "digest", lambda *a: held.append(set(getattr(atomic_store._held, "paths", ()) or ())) or real(*a))
+    code = page.post("pairing").get_json()["code"]
+    code = page.post("pairing").get_json()["code"]
+    assert _try(app.test_client(), code).status_code == 200
+    assert len(held) == 3 and not any(held), held
+
+
+def test_two_first_codes_made_at_once_share_the_salt_that_was_written_first():
+    data = {"codes": {}}
+    first, second = pairing.prepare(data), pairing.prepare(data)     # both read a store without a salt
+    one, two = pairing.make(data, "user:a", 0.0, first), pairing.make(data, "user:b", 0.0, second)
+    for user, made in (("user:a", one), ("user:b", two)):
+        assert pairing.holder(data, pairing.presented(data, made["code"]), 1.0) == user
+
+
+def test_a_pair_body_over_sixteen_kibibytes_is_refused_before_anything_else(world):
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x", "junk": "y" * 20000})
+    assert (reply.status_code, reply.get_json()) == (413, {"error": "too_large"})
+    assert _try(client, code).status_code == 200
+
+
+def test_a_body_nested_deeper_than_any_route_reads_is_a_bad_request(world):
+    """500 levels parse without a RecursionError, so only the depth rule refuses them."""
+    app, page = world
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    body = '{"code": "%s", "name": "x", "junk": %s}' % (code, "[" * 500 + "]" * 500)
+    reply = client.post("/api/v1/agent/pair", data=body, content_type="application/json")
+    assert (reply.status_code, reply.get_json()) == (400, {"error": "bad_request"})
+
+
+@pytest.mark.parametrize("first, second", [("Claude Code", "CIaude Code"), ("Claude Code", "C1aude Code"), ("Claude Code", "C|aude C0de"),
+                                           ("Claude Code", "CLAUDE  code"), ("Chip", "CHIP"), ("warn", "wam"), ("Modem", "Modern"), ("bot 1", "bot l")])
+def test_a_name_that_reads_like_another_agents_is_marked(first, second):
+    data = {"grants": {}}
+    for n, name in enumerate((first, second)):
+        data["grants"][str(n)] = {"id": str(n), "user": "u", "name": name, "status": "pending", "created_ts": float(n), "expires_ts": 9e9}
+    assert grants.same_name_as(data, data["grants"]["1"], 10.0) == "0"
+
+
+@pytest.mark.parametrize("first, second", [("Claude", "Clyde"), ("agent 1", "agent 2"), ("Ann", "Am")])
+def test_names_that_read_differently_are_not_marked(first, second):
+    data = {"grants": {}}
+    for n, name in enumerate((first, second)):
+        data["grants"][str(n)] = {"id": str(n), "user": "u", "name": name, "status": "pending", "created_ts": float(n), "expires_ts": 9e9}
+    assert grants.same_name_as(data, data["grants"]["1"], 10.0) is None

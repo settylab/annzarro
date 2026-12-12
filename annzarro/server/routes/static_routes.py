@@ -36,7 +36,7 @@ def register_static_routes(app, api_version):
             project_description=app.config.get("project_description", "Zarr-based AnnData Visualization"),
             csrf_token=token,
             stage=stage,
-            agents_on=agents.enabled(app.config),
+            agents_on="annzarro_agent" in app.extensions,      # not merely configured: they can be off at start
         )
         user = permissions.current_user()[0]
         return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True, framed_by_self=stage)

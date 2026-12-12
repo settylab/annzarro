@@ -8,6 +8,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import stat
 import threading
 
@@ -16,7 +17,7 @@ import pytest
 from annzarro.server.agent import guard, owner
 from annzarro.tests.server import agent_helpers
 from annzarro.tests.server.admin_helpers import make_app
-from annzarro.tests.server.agent_helpers import make_agent_app, state_dir_of
+from annzarro.tests.server.agent_helpers import keep_view, view_of, make_agent_app, state_dir_of
 from annzarro.tests.server.route_reach import agent_rules, concrete, guard_kind
 
 LOCAL = "/api/v1/agent/local"
@@ -142,7 +143,7 @@ def test_a_second_start_invalidates_the_first_secret_and_every_token_and_key(tmp
     second = make_agent_app(tmp_path, auth=False)
     assert run_of(second)["secret"] != secret
     assert not owner.token_valid(second.config, token)
-    assert owner.exchange_key(second.config, key, "127.0.0.1")[0] == "invalid"
+    assert owner.exchange_key(second.config, key)[0] == "invalid"
     # the first server's proof no longer verifies against the file the second wrote
     client = second.test_client()
     body = handshake(client, second)
@@ -183,12 +184,25 @@ def test_hello_refuses_a_malformed_nonce(tmp_path, nonce):
     assert reply.status_code == 400 and reply.get_json() == {"error": "bad_nonce"}
 
 
-def test_a_client_nonce_works_once(tmp_path):
-    client = make_agent_app(tmp_path, auth=False).test_client()
-    cn = "ab" * 16
-    assert client.post(f"{LOCAL}/hello", json={"nonce": cn}).status_code == 200
-    reply = client.post(f"{LOCAL}/hello", json={"nonce": cn})
-    assert reply.status_code == 400 and reply.get_json() == {"error": "replayed"}
+def test_hello_keeps_nothing_and_takes_the_same_client_nonce_again(tmp_path):
+    """3h item 7: whoever has proved nothing makes the server write nothing, so it cannot fill anyone's room."""
+    app = make_agent_app(tmp_path, auth=False)
+    client = app.test_client()
+    run = owner.run_dir(app.config)
+    before = {p.name: p.read_bytes() for p in run.iterdir() if p.is_file()}
+    nonces = {client.post(f"{LOCAL}/hello", json={"nonce": "ab" * 16}).get_json()["nonce"] for _ in range(50)}
+    assert len(nonces) == 50 and all(re.fullmatch(r"[0-9a-f]{32}", n) for n in nonces)
+    assert {p.name: p.read_bytes() for p in run.iterdir() if p.is_file()} == before
+
+
+def test_ten_thousand_hellos_take_nothing_from_the_next_unlock(tmp_path):
+    app = make_agent_app(tmp_path, auth=False)
+    client = app.test_client()
+    names = sorted(p.name for p in owner.run_dir(app.config).iterdir())
+    for n in range(10000):
+        assert owner.hello(app.config, app.extensions["annzarro_agent"].instance, f"{n:032x}")["nonce"]
+    assert sorted(p.name for p in owner.run_dir(app.config).iterdir()) == names
+    assert client.post(f"{LOCAL}/unlock", json=handshake(client, app)).status_code == 200
 
 
 def test_unlock_with_the_right_proof_gives_a_key_and_a_replayed_proof_is_refused(tmp_path):
@@ -201,12 +215,27 @@ def test_unlock_with_the_right_proof_gives_a_key_and_a_replayed_proof_is_refused
     assert replay.status_code == 403 and replay.get_json() == {"error": "bad_proof"}
 
 
-def test_a_wrong_proof_burns_the_nonce(tmp_path):
+def test_a_wrong_proof_spends_nothing_and_writes_nothing(tmp_path):
+    """Nobody but the holder of the secret can spend a nonce: a wrong proof for one leaves it good."""
     app = make_agent_app(tmp_path, auth=False)
     client = app.test_client()
     body = handshake(client, app)
-    assert client.post(f"{LOCAL}/unlock", json={**body, "proof": "0" * 64}).status_code == 403
-    assert client.post(f"{LOCAL}/unlock", json=body).status_code == 403, "the right proof cannot be tried again on a spent nonce"
+    held = owner.run_dir(app.config) / owner.HANDSHAKE_FILE
+    before = held.read_bytes() if held.exists() else None
+    for n in range(100):
+        assert client.post(f"{LOCAL}/unlock", json={**body, "proof": f"{n:064x}"}).status_code == 403
+    assert (held.read_bytes() if held.exists() else None) == before
+    assert client.post(f"{LOCAL}/unlock", json=body).status_code == 200
+
+
+def test_a_nonce_this_server_did_not_make_is_refused(tmp_path):
+    app = make_agent_app(tmp_path, auth=False)
+    client = app.test_client()
+    secret, instance = run_of(app)["secret"], app.extensions["annzarro_agent"].instance
+    real = handshake(client, app)["nonce"]
+    for nonce in ("0" * 32, real[:-1] + ("0" if real[-1] != "0" else "1"), ("0" if real[0] != "0" else "1") + real[1:]):
+        body = {"nonce": nonce, "proof": proof(secret, "client", instance, nonce, "unlock")}
+        assert client.post(f"{LOCAL}/unlock", json=body).status_code == 403, nonce
 
 
 @pytest.mark.parametrize("fields", [{}, {"nonce": "a" * 32}, {"proof": "b" * 64}, {"nonce": None, "proof": None}, {"nonce": "a" * 32, "proof": 5}])
@@ -325,26 +354,50 @@ def test_the_unlock_key_is_128_bits_and_the_expiry_is_five_minutes_out(tmp_path)
     assert 290 < left <= 300
 
 
-@pytest.mark.parametrize("key", [None, "", "x", 5, ["a"], {"a": 1}, "a" * 100000])
-def test_a_malformed_key_is_refused(tmp_path, key):
+@pytest.mark.parametrize("key, status", [(None, 403), ("", 403), ("x", 403), (5, 403), (["a"], 403), ({"a": 1}, 403), ("\u00e9" * 32, 403),
+                                         ("a" * 100000, 413)])
+def test_a_malformed_key_is_refused(tmp_path, key, status):
     reply = make_agent_app(tmp_path, auth=False).test_client().post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK)
-    assert reply.status_code == 403
+    assert reply.status_code == status
 
 
-def test_wrong_keys_are_limited_to_five_a_minute_per_address(tmp_path, monkeypatch):
+def test_a_hundred_wrong_keys_cost_the_right_one_nothing_and_write_nothing(tmp_path, monkeypatch):
+    """3h item 7: a 128-bit key is not found by trying, so wrong tries are not counted against anybody."""
     app = make_agent_app(tmp_path, auth=False)
     client = app.test_client()
     key = unlock_key(client, app)
-    here, there = {"REMOTE_ADDR": "127.0.0.1"}, {"REMOTE_ADDR": "127.0.0.2"}
-    for _ in range(owner.KEY_ATTEMPTS):
-        assert client.post("/api/v1/agent/owner", json={"key": "wrong"}, headers=PAGE_OK, environ_base=here).status_code == 403
-    limited = client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK, environ_base=here)
-    assert limited.status_code == 429 and int(limited.headers["Retry-After"]) > 0 and limited.get_json() == {"error": "rate_limited"}
-    assert client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK, environ_base=there).status_code == 200, \
-        "the limit is per address, and the key was not spent by the refused try"
-    real = owner._now
-    monkeypatch.setattr(owner, "_now", lambda: real() + owner.ATTEMPT_WINDOW_S + 1)
-    assert client.post("/api/v1/agent/owner", json={"key": "wrong"}, headers=PAGE_OK, environ_base=here).status_code == 403
+    held = owner.run_dir(app.config) / owner.HANDSHAKE_FILE
+    before = held.read_bytes()
+    from annzarro.server import atomic_store
+    writes, real = [], atomic_store.write_json
+    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: writes.append(str(path)) or real(path, *a, **k))
+    for n in range(100):
+        assert client.post("/api/v1/agent/owner", json={"key": f"{n:032x}"}, headers=PAGE_OK).status_code == 403
+    assert held.read_bytes() == before and not writes, "not even a rewrite of the same content"
+    assert client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).status_code == 200
+
+
+@pytest.mark.parametrize("path", [f"{LOCAL}/hello", f"{LOCAL}/unlock", "/api/v1/agent/owner"])
+def test_a_proof_route_refuses_a_name_the_server_does_not_answer_to(tmp_path, path):
+    app = make_agent_app(tmp_path, auth=False, hosted=True)          # hosted: a name can pass the server's own Host rule or not
+    client = app.test_client()
+    reply = client.post(path, json={"nonce": "ab" * 16}, headers={**PAGE_OK, "Host": "attacker.example"})
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "unknown_host"})
+
+
+@pytest.mark.parametrize("path", [f"{LOCAL}/hello", f"{LOCAL}/unlock"])
+@pytest.mark.parametrize("header", [{"Origin": "http://localhost"}, {"Sec-Fetch-Site": "same-origin"}])
+def test_the_local_routes_refuse_every_browser_request_even_of_the_own_origin(tmp_path, path, header):
+    client = make_agent_app(tmp_path, auth=False).test_client()
+    reply = client.post(path, json={"nonce": "ab" * 16}, headers=header)
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "browser_request"})
+
+
+@pytest.mark.parametrize("path", [f"{LOCAL}/hello", f"{LOCAL}/unlock", "/api/v1/agent/owner"])
+def test_a_proof_route_reads_at_most_4_kib(tmp_path, path):
+    client = make_agent_app(tmp_path, auth=False).test_client()
+    reply = client.post(path, json={"nonce": "ab" * 16, "pad": "x" * 5000}, headers=PAGE_OK if path.endswith("owner") else {})
+    assert (reply.status_code, reply.get_json()) == (413, {"error": "too_large"})
 
 
 def test_the_exchange_refuses_a_page_from_another_site_and_a_bearer_token(tmp_path):
@@ -364,7 +417,7 @@ def test_lock_ends_the_token_at_once_and_for_a_copy(tmp_path):
     headers = {owner.HEADER: token}
     assert client.delete("/api/v1/agent/owner", headers=headers).status_code == 200
     assert client.get("/api/v1/agent/_probe_page", headers=headers).status_code == 403
-    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 200, "only this page is locked"
+    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 403, "Lock ends every page's token"
     assert client.delete("/api/v1/agent/owner").status_code == 403
 
 
@@ -392,7 +445,7 @@ def test_the_unlock_file_for_start_holds_a_working_key_and_only_where_there_is_a
     path = owner.unlock_file(app.config, "http://127.0.0.1:8765/")
     keys = re.findall(r"#owner=([0-9a-f]{32})", path.read_text())
     assert len(keys) == 2 and keys[0] == keys[1], "the refresh and the link"
-    assert owner.exchange_key(app.config, keys[0], "127.0.0.1")[0] == "ok"
+    assert owner.exchange_key(app.config, keys[0])[0] == "ok"
     login = make_agent_app(tmp_path / "login", auth=True)
     assert owner.unlock_file(login.config, "http://127.0.0.1:8765/") is None
 
@@ -470,11 +523,14 @@ def tmp_run(app):
     return owner.run_dir(app.config)
 
 
-def test_after_lock_the_same_token_gets_locked_on_every_page_route_and_a_second_token_still_works(tmp_path):
+def test_after_lock_every_token_gets_locked_on_every_page_route(tmp_path):
     app = make_agent_app(tmp_path, auth=False, probes=True)
     client = app.test_client()
     token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
     other = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
+    disk = _tokens_on_disk(app)
+    assert owner._digest(token) in disk and owner._digest(other) in disk
+    assert token not in disk and other not in disk, "only hashes are stored"
     reply = client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
     assert (reply.status_code, reply.get_json()) == (200, {"locked": True})
     pages = [r for r in agent_rules(app) if guard_kind(app, r) == "page"]
@@ -483,11 +539,10 @@ def test_after_lock_the_same_token_gets_locked_on_every_page_route_and_a_second_
         for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
             dead = getattr(client, method.lower())(concrete(r), headers={owner.HEADER: token})
             assert (dead.status_code, dead.get_json()) == (403, {"error": "locked"}), (r.rule, method)
-    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 200
-    # a second worker reads the same file: the dead token's hash is not in it, the live one's is
+    assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: other}).status_code == 403, "a copy, or another page's"
+    # a second worker reads the same file: no token's hash is left in it
     disk = _tokens_on_disk(app)
-    assert owner._digest(token) not in disk and owner._digest(other) in disk
-    assert token not in disk and other not in disk, "only hashes are stored"
+    assert owner._digest(token) not in disk and owner._digest(other) not in disk
 
 
 def test_lock_without_a_token_with_a_wrong_one_a_cookie_a_bearer_and_over_plain_http_beyond_loopback(tmp_path):
@@ -502,7 +557,7 @@ def test_lock_without_a_token_with_a_wrong_one_a_cookie_a_bearer_and_over_plain_
     assert client.delete("/api/v1/agent/owner", headers={**good, "Authorization": "Bearer azagt_" + "A" * 43}).get_json() == {"error": "bearer_not_accepted"}
     remote = client.delete("/api/v1/agent/owner", headers=good, environ_base={"REMOTE_ADDR": "203.0.113.7"})
     assert (remote.status_code, remote.get_json()) == (403, {"error": "insecure_transport"})
-    assert client.get("/api/v1/agent/_probe_page", headers=good).status_code == 200, "none of those ended the token"
+    assert client.get("/api/v1/agent/_probe_page", headers=good).status_code == 403, "the last one carried it over a network (L2)"
 
 
 def test_lock_is_absent_with_login_on_and_with_agents_off(tmp_path):
@@ -523,7 +578,8 @@ def test_unlock_and_lock_each_write_an_activity_and_an_audit_record_and_hold_no_
     client.post("/api/v1/agent/owner", json={"key": "0" * 32}, headers=PAGE_OK)          # a refused key is counted, not logged
     client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
     rows, _ = activity.of(app.config, "owner")
-    assert [r["text"] for r in rows] == ["You locked a page.", "You unlocked a page."]
+    page = owner.page_name(token)
+    assert [r["text"] for r in rows] == [f"You (page {page}) locked a page.", f"You (page {page}) unlocked a page."]
     lines = [json.loads(l) for l in open(os.path.join(state_dir(app.config), "audit.jsonl"))]
     mine = [l for l in lines if l["action"].startswith("agent.owner_")]
     assert [l["action"] for l in mine] == ["agent.owner_unlock", "agent.owner_lock"] and all(l["addr"] for l in mine)
@@ -538,9 +594,9 @@ def test_lock_drops_the_owners_uploaded_view(tmp_path):
     client = app.test_client()
     token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
     other = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
-    assert views.put(app.config, "owner", {"store": "a"}, None)
+    assert keep_view(app.config, "owner")
     client.delete("/api/v1/agent/owner", headers={owner.HEADER: token})
-    assert views.get(app.config, "owner") is None, "another unlocked page sends its view again at its next poll"
+    assert view_of(app.config, "owner") is None, "another unlocked page sends its view again at its next poll"
 
 
 # ---- review M1: the one-time key reaches the browser and no log ----------------------------------------------------------------
@@ -597,7 +653,7 @@ def test_the_browser_is_given_a_file_and_never_the_key(tmp_path, server_log, mon
     log = "\n".join(server_log) + capsys.readouterr().err
     assert keys[0] not in log and "#owner=" not in log, "no log holds it"
     assert "Opening browser to http://127.0.0.1:8765/" in "\n".join(server_log)
-    assert owner.exchange_key(app.config, keys[0], "127.0.0.1")[0] == "ok", "the key in the file works"
+    assert owner.exchange_key(app.config, keys[0])[0] == "ok", "the key in the file works"
     assert not files[0].exists(), "and the file is gone once the key is spent"
 
 
@@ -609,7 +665,7 @@ def test_the_file_is_gone_after_its_five_minutes(tmp_path, monkeypatch):
     assert path.exists(), "not yet"
     real = owner._now
     monkeypatch.setattr(owner, "_now", lambda: real() + owner.KEY_TTL_S + 1)
-    owner.exchange_key(app.config, "0" * 32, "127.0.0.1")          # any use of the keys sweeps the old files
+    owner.exchange_key(app.config, "0" * 32)          # any use of the keys sweeps the old files
     assert not path.exists()
 
 
@@ -678,7 +734,7 @@ def test_on_exit_with_login_off_removes_the_run_file_the_tokens_and_the_per_star
     owner.stop_run(config, instance)
     assert owner.start_run(config, instance) is None and owner.issue_token(config)
     limits.take(config, "g")
-    views.put(config, "owner", {"dataset_path": "a.zarr"}, None, 0)
+    keep_view(config, "owner")
     run = owner.run_dir(config)
     assert (run / limits.FILE).exists() and list(run.glob("view-*.json")) and owner.run_file(config, instance).exists()
     monkeypatch.setattr(owner.os, "getppid", lambda: 1)                # the master itself: its parent is the shell
@@ -697,7 +753,7 @@ def test_on_exit_with_login_on_removes_the_kept_views_the_counts_and_the_decoy_s
     app = make_agent_app(tmp_path, auth=True)
     config = app.config
     limits.take(config, "g")
-    views.put(config, "user:alice", {"dataset_path": "a.zarr"}, None, 0)
+    keep_view(config, "user:alice")
     app.test_client().post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "ab" * 16})
     run = owner.run_dir(config)
     assert (run / limits.FILE).exists() and (run / "prove-decoy.key").exists() and list(run.glob("view-*.json"))
@@ -719,4 +775,4 @@ def test_a_browser_that_does_not_open_the_file_forgets_only_the_key_that_file_ca
     server_module.open_in_browser(app, {}, "http", 8765, wait=0)
     keys = json.loads((owner.run_dir(app.config) / owner.HANDSHAKE_FILE).read_text())["keys"]
     assert list(keys) == [owner._digest(other_key)]
-    assert owner.exchange_key(app.config, other_key, "127.0.0.1")[0] == "ok"
+    assert owner.exchange_key(app.config, other_key)[0] == "ok"

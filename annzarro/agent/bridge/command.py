@@ -138,7 +138,10 @@ def cmd_unlock(args) -> int:
         data = connect.unlock(_state_dir(args), instance=args.instance)
     except (local.LocalError, ValueError) as e:
         return _fail(str(e))
-    print(f"Unlock key (one use, valid for a few minutes): {data['key']}\nPaste it into the lock icon of the AnnZarro page.")
+    port = data["port"]
+    print(f"Unlock key (one use, valid for a few minutes): {data['key']}\n"
+          f"This AnnZarro listens on port {port} of {data['machine']}. Paste the key only into a page that reaches that port. "
+          f"Through an SSH tunnel: the tunnel must end at 127.0.0.1:{port}; after a restart of AnnZarro, make the tunnel again first.")
     return 0
 
 

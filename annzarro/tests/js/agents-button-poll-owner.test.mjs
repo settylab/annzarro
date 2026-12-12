@@ -27,7 +27,7 @@ test("allowed, none active: a small grey dot", () => {
 
 test("connected: used in the last 5 minutes, a green dot", () => {
     const s = buttonState({ grants: [grant({ last_used: ago(60000) })] }, NOW);
-    assert.deepEqual([s.state, s.label, s.dot], ["connected", "Agents: Claude Code is connected", "green"]);
+    assert.deepEqual([s.state, s.label, s.dot], ["connected", "Agents: “Claude Code” is connected", "green"]);
     assert.equal(buttonState({ grants: [grant({ last_used: ago(ACTIVE_MS + 1) })] }, NOW).state, "allowed");
     assert.equal(buttonState({ grants: [grant({ last_used: ago(ACTIVE_MS) })] }, NOW).state, "connected");
     assert.equal(buttonState({ grants: [grant({ last_used: ago(1000) }), grant({ id: "g2", last_used: ago(2000) })] }, NOW).label, "Agents: 2 agents are connected");
@@ -48,9 +48,9 @@ test("waiting beats connected and drawing", () => {
 
 test("drawing: a ring with progress and the words of amendment 3", () => {
     const s = buttonState({ grants: [grant({ last_used: ago(1000) })], renders: [{ status: "drawing", agent: "Claude Code", total: 3, done: 1, current: { title: "UMAP", index: 2 } }] }, NOW);
-    assert.deepEqual([s.state, s.label], ["drawing", "Agents: drawing 2 of 3 plots for Claude Code"]);
+    assert.deepEqual([s.state, s.label], ["drawing", "Agents: drawing 2 of 3 plots for “Claude Code”"]);
     assert.ok(Math.abs(s.ring - 1 / 3) < 1e-9);
-    assert.equal(buttonState({ renders: [{ status: "drawing", agent: "A", total: 1, done: 0 }] }, NOW).label, "Agents: drawing 1 of 1 plot for A");
+    assert.equal(buttonState({ renders: [{ status: "drawing", agent: "A", total: 1, done: 0 }] }, NOW).label, "Agents: drawing 1 of 1 plot for “A”");
     assert.equal(buttonState({ renders: [{ status: "queued" }, { status: "done" }] }, NOW).state, "idle", "only drawing draws the ring");
 });
 

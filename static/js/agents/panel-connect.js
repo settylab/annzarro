@@ -36,13 +36,21 @@ export function createConnectSection(env) {
     let answers = loadAnswers(storage);
     let message = '';
     let timer = null;
+    // the code is shown once (M2-CONTRACT 3h item 1): the server's state says only that one is live; the text lives here, in this page's memory
+    let shown = null;
     const el = h('section', { class: 'agents-connect', attrs: { 'aria-label': 'Connect an agent' } });
     const save = () => { try { storage.setItem(STORE, JSON.stringify({ ...answers, proxy: keptProxy(answers.proxy) })); } catch { /* not kept */ } };
 
     function render() {
         const state = env.getState() || {};
         const facts = reachFacts(loc, appRoot(), state.policy, env.instance(), isDesktop());
-        const pairing = state.pairing && Date.parse(state.pairing.expires) > now() ? state.pairing : null;
+        const live = state.pairing && state.pairing.live === true && Date.parse(state.pairing.expires) > now() ? state.pairing : null;
+        // the server no longer holds it (redeemed, voided, expired): the text goes. A code made a moment ago may not be in the state yet: it stays until the state has shown it once
+        if (shown && live && live.expires === shown.expires) shown.seen = true;
+        if (!live && shown && (shown.seen || Date.parse(shown.expires) <= now())) shown = null;
+        // a code this page made and the server still holds live; a live one the page does not hold (a reload, another tab) has no text to show
+        const pairing = live && shown && shown.expires === live.expires ? { code: shown.code, expires: live.expires } : null;
+        const gone = live && !pairing ? live : null;
         const q = questionFor(facts);
         const proxy = validateProxy(answers.proxy);
         const parts = [h('h3', { class: 'agents-heading', text: 'Connect an agent' })];
@@ -84,6 +92,7 @@ export function createConnectSection(env) {
                 const r = composePrompt({ facts, answers, dataset: env.dataset(), code: pairing.code, docsUrl: DOCS_URL });
                 parts.push(promptBlock(r.text, pairing));
             } else {
+                if (gone && settled && needsCodeNow) parts.push(h('p', { class: 'small', attrs: { id: 'agents-code-live', role: 'status' }, text: liveSentence(gone.expires) }));
                 parts.push(make);
             }
         } catch {
@@ -105,15 +114,25 @@ export function createConnectSection(env) {
         const countdown = h('span', { class: 'small', attrs: { id: 'agents-countdown' } });
         const row = h('div', { class: 'd-flex align-items-center gap-2 mt-1' },
             button('Copy', async () => { status.textContent = (await copyText(text)) ? 'Copied.' : 'Could not copy: select the text and copy it.'; }, { kind: 'primary', focusKey: 'copy-prompt' }),
-            pairing ? button('Cancel code', async () => { try { await env.api.voidPairing(); } catch { message = 'Could not cancel the code.'; } env.onChanged(); }, { focusKey: 'void-code' }) : null,
+            pairing ? button('Cancel code', async () => { shown = null; try { await env.api.voidPairing(); } catch { message = 'Could not cancel the code.'; } env.onChanged(); }, { focusKey: 'void-code' }) : null,
             pairing ? countdown : null, status);
         return h('div', {}, pre, row, pairing ? h('div', { class: 'small text-muted mt-1', text: 'This code is not a password. It works once, and you still have to allow the agent here.' }) : null);
     }
 
     async function makeCode() {
         message = '';
-        try { await env.api.makePairing(); } catch (error) { message = error && error.status === 429 ? 'Too many codes. Wait a moment.' : 'Could not make a code. Try again.'; }
+        try {
+            const made = await env.api.makePairing();
+            shown = made && typeof made.code === 'string' && typeof made.expires === 'string' ? { code: made.code, expires: made.expires, seen: false } : null;
+        } catch (error) { message = error && error.status === 429 ? 'Too many codes. Wait a moment.' : 'Could not make a code. Try again.'; }
         env.onChanged();
+    }
+
+    /** After a reload: a code is live, and it was shown once. */
+    function liveSentence(expires) {
+        const at = new Date(expires);
+        const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+        return `A pairing code is live until ${time}. It was shown once. Make a new one if you no longer have it.`;
     }
 
     function startCountdown(pairing) {

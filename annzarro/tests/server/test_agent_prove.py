@@ -6,6 +6,7 @@ import os
 
 import pytest
 
+from annzarro.server import atomic_store
 from annzarro.server.agent import grants, limits, store
 from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_world
 from annzarro.tests.server.test_agent_mcp import new_session, rpc, call
@@ -118,18 +119,29 @@ def test_prove_takes_no_bearer_and_no_cookie_and_does_not_need_the_forgery_heade
     assert b"proof" not in client.get(PROVE).get_data(), "a GET is not served as a proof"
 
 
-def test_prove_is_limited_to_thirty_requests_a_minute_per_address(world, monkeypatch):
+def test_prove_has_no_limit_and_writes_nothing(world, monkeypatch):
+    """3h item 7: a proof costs one HMAC; a counter here let any account on the machine stop another's agent."""
     app, page, client = world
     token, gid = page.pair()
-    here, there = {"REMOTE_ADDR": "127.0.0.1"}, {"REMOTE_ADDR": "127.0.0.9"}
-    for _ in range(30):
-        assert prove(client, gid, environ_base=here).status_code == 200
-    limited = prove(client, gid, environ_base=here)
-    assert (limited.status_code, limited.get_json()) == (429, {"error": "rate_limited"})
-    assert prove(client, gid, environ_base=there).status_code == 200, "per address"
-    real = limits.clock
-    monkeypatch.setattr(limits, "clock", lambda: real() + 61)
-    assert prove(client, gid, environ_base=here).status_code == 200
+    prove(client, gid)                                 # the decoy secret is made once
+    writes, real = [], atomic_store.write_json
+    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: writes.append(os.path.basename(path)) or real(path, *a, **k))
+    assert {prove(client, gid).status_code for _ in range(1000)} == {200}
+    assert not {store.FILE, limits.FILE} & set(writes)
+
+
+@pytest.mark.parametrize("header", [{"Origin": "http://localhost"}, {"Sec-Fetch-Site": "same-origin"}])
+def test_prove_refuses_a_browser(world, header):
+    app, page, client = world
+    token, gid = page.pair()
+    reply = prove(client, gid, headers=header)
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "browser_request"})
+
+
+def test_prove_refuses_a_name_the_server_does_not_answer_to(tmp_path):
+    app = make_world(tmp_path, auth=True)
+    reply = prove(app.test_client(), "nobody00", headers={"Host": "attacker.example"})
+    assert (reply.status_code, reply.get_json()) == (403, {"error": "unknown_host"})
 
 
 def test_prove_does_not_say_which_grants_exist_by_its_timing_or_its_status(world):
@@ -238,3 +250,14 @@ def test_the_administrator_routes_refuse_a_bearer_header_even_from_a_signed_in_a
     assert (reply.status_code, reply.get_json()) == (403, {"error": "bearer_not_accepted"})
     assert alice.get("state").get_json()["grants"][0]["status"] == "pending", "nothing was revoked"
     assert root.client.get("/api/v1/admin/agents", headers={"Authorization": "Basic eDp5"}).status_code == 200, "other schemes pass (C2)"
+
+
+def test_a_grant_of_the_other_login_mode_gets_the_decoy(world):
+    """3h L4: a grant made with sign-in proves nothing on a server without it, and the other way round."""
+    app, page, client = world
+    token, gid = page.pair()
+    other = grants.OWNER if app.config["auth_enabled"] else "user:alice"
+    store.update(app.config, lambda data: data["grants"][gid].update(user=other))
+    instance = app.extensions["annzarro_agent"].instance
+    reply = prove(client, gid)
+    assert reply.status_code == 200 and reply.get_json()["proof"] != expected(token, instance, gid, NONCE)

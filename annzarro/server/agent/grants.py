@@ -13,15 +13,15 @@ import secrets
 import time
 from datetime import datetime, timezone
 
-from annzarro.agent.describe import label
-
 #: At most this many agents per user (amendment 1, limits).
 MAX_AGENTS = 5
 TOKEN_DAYS = 30           # absolute lifetime (amendment 1, question 12)
 IDLE_DAYS = 7             # unused for this long ends it
 SESSION_HOURS = 12        # a grant made by the bare ``pair`` tool (it has no MCP session to end with, so this cap is its end)
 TOUCH_S = 30              # "last used" is written at most this often per grant
-NAME_CHARS = 60
+NAME_CHARS = 40
+SEEN_S = 60               # an address recorded this recently is not written again
+MAX_SEEN = 16             # addresses remembered per grant for that (chosen)
 STATUSES = ("pending", "allowed", "denied", "revoked")
 IMAGE_SCOPES = ("off", "ask", "on")
 OWNER = "owner"
@@ -41,13 +41,25 @@ def user_key(name) -> str:
     return OWNER if name is None else f"user:{name}"
 
 
+def fits_mode(config, user) -> bool:
+    """Whether a grant or code of ``user`` belongs to this server's login mode: a signed-in user's with sign-in, the owner's without.
+    One made under the other mode is refused, and only listed for revoking (M2-CONTRACT 3h, L4)."""
+    return user.startswith("user:") if config.get("auth_enabled", False) else user == OWNER
+
+
 def iso(when):
     return None if when is None else datetime.fromtimestamp(when, timezone.utc).isoformat()
 
 
 def clean_name(text) -> str:
-    """The name an agent gave itself: one line, at most ``NAME_CHARS`` characters, control and format characters gone."""
-    return label(text, NAME_CHARS)
+    """The name an agent gave itself: at most ``NAME_CHARS`` characters of printable ASCII without ``"'`<>\\``; any other character is
+    ``?`` (M2-CONTRACT 3h item 8). A name is a label a program gives itself, and this one rule ends look-alike letters, invisible
+    fillers and quote break-outs."""
+    kept = "".join(c if " " <= c <= "~" and c not in NOT_IN_A_NAME else "?" for c in str(text)[:1000])
+    return " ".join(kept.split())[:NAME_CHARS].strip()
+
+
+NOT_IN_A_NAME = "\"'`<>\\"
 
 
 def token_hash(token: str) -> str:
@@ -76,13 +88,40 @@ def live(grant, now) -> bool:
     return now < (grant.get("last_used_ts") or grant["created_ts"]) + IDLE_DAYS * 86400
 
 
-def public(grant, user_paused=False) -> dict:
-    """The grant as the page sees it (M2-CONTRACT section 3a): no token hash, no internal clocks."""
-    return {"id": grant["id"], "name": grant["name"], "status": grant["status"], "created": iso(grant["created_ts"]),
+_LOOK_ALIKE = str.maketrans({"I": "l", "1": "l", "|": "l", "0": "o"})
+
+
+def _alike(name) -> str:
+    """``name`` with the glyphs that are easily read for one another made equal: ``I l 1 |``, ``O 0`` and ``rn m``."""
+    return name.translate(_LOOK_ALIKE).replace("rn", "m").casefold()
+
+
+def same_name_as(data, grant, now):
+    """The id of an older pending or allowed agent of the same user with this name, or None. Case and spaces are set aside, and so
+    is the difference between characters a sans-serif font draws alike (``_alike``)."""
+    def keys(entry):
+        name = " ".join(str(entry["name"]).split())
+        return name.casefold(), _alike(name)
+    mine = keys(grant)
+    older = [g for g in data["grants"].values()
+             if g["user"] == grant["user"] and g["id"] != grant["id"] and live(g, now) and any(a == b for a, b in zip(keys(g), mine))
+             and (g["status"] == "allowed" or g["created_ts"] <= grant["created_ts"])]
+    older.sort(key=lambda g: (g["status"] != "allowed", g["created_ts"]))
+    return older[0]["id"] if older else None
+
+
+def public(grant, user_paused=False, data=None) -> dict:
+    """The grant as the page sees it (M2-CONTRACT section 3a): no token hash, no internal clocks. A pending one also says how the agent
+    came (``via``, ``code_made``) and, with ``data`` (the store), which other agent of the user it is named like (``same_name_as``)."""
+    out = {"id": grant["id"], "name": grant["name"], "status": grant["status"], "created": iso(grant["created_ts"]),
             "last_used": iso(grant.get("last_used_ts")), "last_address": grant.get("last_address"),
             "datasets": list(grant["datasets"]), "level": "ask", "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "paused": bool(grant["paused"] or user_paused),
             "expires": iso(grant["expires_ts"])}
+    if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
+        out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
+        out["same_name_as"] = same_name_as(data, grant, clock())
+    return out
 
 
 def user_grants(data, user, now=None):
@@ -92,7 +131,7 @@ def user_grants(data, user, now=None):
                   key=lambda g: g["created_ts"])
 
 
-def create(data, user, name, address, now, *, session=False, secret=None):
+def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None):
     """A pending grant and its token, or with ``secret`` (an MCP session id) bound to that instead and no token (``None``).
     ``GrantError('too_many_agents', 403)`` at the limit."""
     agents = [g for g in data["grants"].values() if g["user"] == user and live(g, now)]
@@ -106,7 +145,7 @@ def create(data, user, name, address, now, *, session=False, secret=None):
     data["grants"][gid] = {"id": gid, "user": user, "name": name, "status": "pending", "created_ts": now, "last_used_ts": None,
                            "last_address": address, "datasets": [], "see_view": False, "scopes": {}, "paused": False,
                            "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session) or secret is not None,
-                           "proof_key": None if secret is not None else proof_key(token)}
+                           "proof_key": None if secret is not None else proof_key(token), "via": via, "code_made_ts": code_made}
     data["tokens"][token_hash(token)] = gid
     _forget_dead(data, now)
     return data["grants"][gid], (None if secret is not None else token)
@@ -214,5 +253,22 @@ def set_see_view(data, user, gid, see_view):
     return grant
 
 
+def _seen(grant, now) -> dict:
+    return {a: t for a, t in (grant.get("seen") or {}).items() if now - t < SEEN_S}
+
+
+def needs_touch(grant, address, now) -> bool:
+    """Whether a use of this grant is worth writing: its last use is old, or this address was not recorded in the last minute. A caller
+    that alternates addresses therefore writes once a minute for each, and at most ``MAX_SEEN`` of them."""
+    if now - (grant.get("last_used_ts") or 0) >= TOUCH_S:
+        return True
+    seen = _seen(grant, now)
+    return address not in seen and len(seen) < MAX_SEEN
+
+
 def touch(grant, address, now):
     grant["last_used_ts"], grant["last_address"] = now, address
+    seen = _seen(grant, now)
+    if address in seen or len(seen) < MAX_SEEN:
+        seen[address] = now
+    grant["seen"] = seen

@@ -51,7 +51,7 @@ def test_a_dataset_outside_the_grant_is_refused(world):
 def test_a_valid_set_is_queued_with_the_check_s_cleaned_document_and_recorded(world, monkeypatch):
     import annzarro.agent.check as check
     cleaned = document("cell-plot-a")
-    monkeypatch.setattr(check, "check_panel_set", lambda real, doc: FakeChecked(cleaned))
+    monkeypatch.setattr(check, "check_panel_set", lambda real, doc, **kw: FakeChecked(cleaned))
     gid = world.agent()
     out = call(world, gid, set="whatever")
     assert out["status"] == "waiting_for_user" and out["total"] == 1 and out["agent"] == "Agent 1"
@@ -62,7 +62,7 @@ def test_a_valid_set_is_queued_with_the_check_s_cleaned_document_and_recorded(wo
 
 def test_limits_reach_the_agent_as_a_refusal_with_the_seconds_to_wait(world, monkeypatch):
     import annzarro.agent.check as check
-    monkeypatch.setattr(check, "check_panel_set", lambda real, doc: FakeChecked(doc))
+    monkeypatch.setattr(check, "check_panel_set", lambda real, doc, **kw: FakeChecked(doc))
     gid = world.agent()
     call(world, gid)
     with pytest.raises(render_tools.ToolRefusal) as refused:

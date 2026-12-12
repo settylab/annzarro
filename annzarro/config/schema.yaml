@@ -92,6 +92,13 @@ server:
       description: Directories beyond data_dir that dataset paths may resolve into on a confined server
       default: []
       security: internal
+    allowed_hosts:
+      type: array
+      items:
+        type: string
+      description: Further names a shared server without sign-in answers to in the Host header (a name a proxy gives it); a port is ignored
+      default: []
+      security: internal
     workers:
       type: integer
       description: gunicorn worker processes (annzarro/server/gunicorn_config.py); each keeps its own dataset cache

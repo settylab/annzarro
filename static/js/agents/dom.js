@@ -3,6 +3,8 @@
  * so text an agent or a dataset chose can never become an element (the page's Agents code has no `innerHTML` at all).
  */
 
+import { oneLine } from './connect-prompt.js';
+
 /**
  * @param {string} tag
  * @param {{class?: string, text?: string, attrs?: object, on?: object, data?: object}} [props]
@@ -17,6 +19,19 @@ export function h(tag, props = {}, ...children) {
     for (const [k, fn] of Object.entries(props.on || {})) el.addEventListener(k, fn);
     for (const c of children) if (c !== null && c !== false && c !== undefined) el.append(c);
     return el;
+}
+
+/**
+ * Agent-chosen text in a place of one line (a name, a plot title, a description cut short): quoted, attributed, one line, cut to `max`
+ * (40 by default). The one helper every such place uses, so AnnZarro's own words never run on from it (M2-CONTRACT 3h item 6, C4).
+ * `framed` is the element; `quoted` is the same text for a place that holds only a string (a label read aloud, a tooltip).
+ */
+const AGENT_LINE_MAX = 40;
+export const quoted = (text, max = AGENT_LINE_MAX) => `\u201c${oneLine(text, max)}\u201d`;
+export function framed(text, max = AGENT_LINE_MAX) {
+    const clean = oneLine(text, max);
+    return h('span', { class: 'agents-frame agents-frame-inline', attrs: { 'aria-label': `Agent text: ${clean}` } },
+        h('span', { class: 'agents-frame-tag', text: 'agent' }), h('span', { class: 'agents-frame-text', text: `\u201c${clean}\u201d` }));
 }
 
 /** A button of the panel. `kind`: primary | secondary | danger | link. */

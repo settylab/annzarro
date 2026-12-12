@@ -315,7 +315,9 @@ def test_subset_findings(facts, name, subset, expected):
 def test_subset_findings_never_error_and_carry_the_column_and_a_hint(facts):
     got = _subset_codes({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}, facts)
     miss = next(f for f in got if f["code"] == "subset_not_in_dataset")
-    assert miss["level"] == "warning" and miss["value"] == "cell_typ" and "cell_type" in miss["hint"]
+    # the dataset's column name stands alone in `suggest`; the hint is fixed text (M2-CONTRACT 3h item 6 C2; was: the name inside the hint)
+    assert miss["level"] == "warning" and miss["value"] == "cell_typ" and miss["suggest"] == ["cell_type"]
+    assert miss["hint"] == "A column with a similar name exists (see `suggest`). Or drop the condition."
     assert miss["path"] == "/view/subset/where/0" and "cell_typ" not in miss["message"]
     assert not any(f["level"] == "error" for f in found(with_subset({"where": [{"col": "ghost", "op": "==", "value": 1}]}), facts)[0])
 
@@ -539,3 +541,72 @@ def test_a_cell_plot_on_one_embedding_with_no_equal_aspect_gets_a_note_and_a_wri
     assert not note({"x": umap(0), "y": umap(1), "equalAspect": True})
     assert not note({"x": umap(0), "y": {"type": "obsm", "key": "X_pca", "column": 1}}), "two embeddings are not one"
     assert not note({"x": {"type": "obs", "key": "a", "column": ""}, "y": {"type": "obs", "key": "b", "column": ""}}), "annotation columns are not an embedding"
+
+
+# ---- M2-CONTRACT 3h: one cleaning rule (item 6 C1, C2) and the name oracle with values off (L24)
+
+def test_clean_is_describe_label_for_every_string_including_format_and_tag_characters():
+    from annzarro.agent import describe
+    hostile = "umap\u202egnp.exe\u200b\U000e0069\U000e0067 end\u2028next\x85"
+    assert ck.clean(hostile) == describe.label(hostile)
+    assert not any(__import__("unicodedata").category(c)[0] == "C" for c in ck.clean(hostile))
+    assert ck.clean(hostile, 10) == describe.label(hostile, 10)
+
+
+def test_a_dataset_column_name_with_bidi_and_tag_characters_reaches_the_answer_only_as_a_clean_label(facts):
+    ugly = "cell_type\u202e\u200b\U000e0041"
+    structure = json.loads(json.dumps(facts.structure))
+    for column in structure["obs"]["columns"]:
+        if column["name"] == "cell_type":
+            column["name"] = ugly      # the nearest name to the condition's `cell_typ` is now the hostile one
+    mine = DatasetFacts(STORE, structure, facts.n_obs, facts.n_vars)
+    got = [f for f in found(with_subset({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}), mine)[0] if f["code"] == "subset_not_in_dataset"]
+    assert got, "the subset names a column the dataset lacks"
+    dumped = json.dumps(got[0], ensure_ascii=False)
+    assert "\u202e" not in got[0]["message"] + got[0]["hint"]
+    assert not any(__import__("unicodedata").category(c)[0] == "C" for c in dumped if c not in "\n")
+    assert all(len(x) <= ck.MAX_CHARS for x in got[0].get("suggest", []))
+
+
+def _focus(name, values):
+    document = plot()
+    document["view"] = {**document["view"], "constants": {"focusedCell": name}}
+    return [f for f in check_document(document, DatasetFacts.read(STORE), values=values).findings if f["code"].startswith("focus_")]
+
+
+def test_with_values_off_a_present_cell_and_an_absent_cell_get_the_same_answer():
+    cell = sorted(DatasetFacts.read(STORE).names("cells"))[0]
+    present, absent = _focus(cell, False), _focus("no_such_cell_zzz", False)
+    assert [f["code"] for f in present] == ["focus_not_checked"] == [f["code"] for f in absent]
+    assert {k: v for k, v in present[0].items() if k != "value"} == {k: v for k, v in absent[0].items() if k != "value"}
+    assert all(f["level"] == "note" for f in present)
+
+
+def test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_structure():
+    assert [f["code"] for f in _focus("no_such_cell_zzz", True)] == ["focus_not_found"]
+    document = plot()
+    document["view"] = {**document["view"], "constants": {"focusedGene": "GENE999"}}
+    assert any(f["code"] == "focus_not_found" for f in check_document(document, DatasetFacts.read(STORE), values=False).findings)
+
+
+def _with_slots(**slots):
+    structure = json.loads(json.dumps(DatasetFacts.read(STORE).structure))
+    for slot, key in slots.items():
+        structure[slot] = {"items": [{"name": key, "shape": [structure["n_obs"], structure["n_obs"]]}], "total": 1}
+    base = DatasetFacts.read(STORE)
+    return DatasetFacts(STORE, structure, base.n_obs, base.n_vars)
+
+
+@pytest.mark.parametrize("ptype, slot, key", [("gene-plot", "layer", "L"), ("cell-plot", "obsp", "P")])
+def test_with_values_off_a_locked_reference_neither_confirms_nor_denies_a_cell_name(ptype, slot, key):
+    """L24 / Q15 (a): a locked layer (read by genes) or obsp reference names a cell; present and absent answer alike when values are off."""
+    facts = _with_slots(layers=key) if slot == "layer" else _with_slots(obsp=key)
+    cell = sorted(facts.names("cells"))[0]
+
+    def answer(name, values):
+        document = doc({f"{ptype}-a": {"id": f"{ptype}-a", "color": {"type": slot, "key": key, "column": name, "locked": True}}})
+        return [f for f in check_document(document, facts, values=values).findings if f["code"] in ("name_missing", "focus_not_checked")]
+    present, absent = answer(cell, False), answer("PATIENT_ZZ_absent", False)
+    assert [f["code"] for f in present] == ["focus_not_checked"] == [f["code"] for f in absent]
+    assert {k: v for k, v in present[0].items() if k != "value"} == {k: v for k, v in absent[0].items() if k != "value"}
+    assert [f["code"] for f in answer(cell, True)] == [] and [f["code"] for f in answer("PATIENT_ZZ_absent", True)] == ["name_missing"]

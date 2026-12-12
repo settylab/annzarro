@@ -28,7 +28,7 @@ def _proxy(config):
     return None
 
 
-def _certificate_sha256(config):
+def certificate_sha256(config):
     """The SHA-256 of the certificate the server itself presents (only where it terminates TLS), or None."""
     if not config.get("https_enabled"):
         return None
@@ -67,6 +67,6 @@ def desktop() -> bool:
 def facts(config, *, local_connect: bool) -> dict:
     return {"server_port": int(config.get("port", 8000) or 8000), "prefix": request.script_root or "",
             "https": bool(config.get("https_enabled")), "listen_loopback": _loopback_only(config), "proxy": _proxy(config),
-            "cert_sha256": _certificate_sha256(config), "machine": socket.gethostname() if _machine_shown(config) else None,
+            "cert_sha256": certificate_sha256(config), "machine": socket.gethostname() if _machine_shown(config) else None,
             "hints": _hints(), "desktop": desktop(), "local_connect": bool(local_connect),
             "host_known": guard.host_known(config, request.host)}

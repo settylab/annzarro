@@ -9,9 +9,9 @@ def authenticate(config, bearer, address):
     Its last use and address are written at most every ``grants.TOUCH_S`` seconds."""
     now = grants.clock()
     found = grants.find(store.read(config), bearer, now)
-    if found is None:
+    if found is None or not grants.fits_mode(config, found["user"]):
         return None
-    if now - (found.get("last_used_ts") or 0) >= grants.TOUCH_S or found.get("last_address") != address:
+    if grants.needs_touch(found, address, now):
         def touch(data):
             current = grants.find(data, bearer, now)
             if current is not None:

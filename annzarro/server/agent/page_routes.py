@@ -5,6 +5,8 @@ bearer), and no route of the agent side (``/mcp``) calls them. A grant that is n
 """
 from __future__ import annotations
 
+import re
+
 from flask import current_app, g, jsonify, request
 
 from . import activity, datasets, grants, guard, pairing, state as state_module, store, views
@@ -20,11 +22,6 @@ def _config():
 
 def _user():
     return grants.user_key(g.agent_user)
-
-
-def _body():
-    body = request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
 
 
 def _error(error: grants.GrantError):
@@ -44,7 +41,7 @@ def _event(grant, text, action, **detail):
 
 def get_state():
     tag = state_module.etag(_config(), _user(), _instance())
-    headers = {"ETag": tag, "Cache-Control": "no-cache"}
+    headers = {"ETag": tag, "Cache-Control": "no-store"}
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
@@ -54,7 +51,8 @@ def get_state():
 
 
 def make_pairing():
-    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock()))
+    ready = pairing.prepare(store.read(_config()))                     # the slow hash, outside the store lock
+    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock(), ready))
     activity.record(_config(), user=_user(), text="You made a pairing code.", action="agent.pairing_made", address=request.remote_addr)
     return jsonify({"code": made["code"], "expires": grants.iso(made["expires_ts"])})
 
@@ -79,7 +77,8 @@ def _decide(action, mutate, text, extra=None):
     except grants.GrantError as error:
         return _error(error)
     _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
-    return jsonify(grants.public(grant, store.read(_config())["paused"].get(_user(), False)))
+    data = store.read(_config())
+    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data))
 
 
 def _clean_datasets(raw):
@@ -96,7 +95,7 @@ def _clean_datasets(raw):
 
 
 def allow(gid):
-    body = _body()
+    body = guard.body()
     chosen = _clean_datasets(body.get("datasets"))
     if chosen is None:
         return guard.refuse("bad_datasets", 400)
@@ -136,7 +135,7 @@ def resume(gid):
 
 
 def scope(gid):
-    body = _body()
+    body = guard.body()
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
         if set(body) != {"see_view"}:
             return guard.refuse("bad_scope", 400)
@@ -159,7 +158,7 @@ def scope(gid):
 # ---- all agents ------------------------------------------------------------------------------------------------------------
 
 def pause_all():
-    paused = _body().get("paused", True)
+    paused = guard.body().get("paused", True)
     if not isinstance(paused, bool):
         return guard.refuse("bad_paused", 400)
     store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
@@ -190,24 +189,39 @@ def revoke_all():
 
 # ---- the view and the activity ---------------------------------------------------------------------------------------------
 
+_PAGE_ID = re.compile(r"^[0-9a-f]{16}$")
+MAX_DORMANT = 10000
+
+
+def view_upload(body):
+    """``PUT view``'s body as the server takes it (M2-CONTRACT 3h item 2), or None: ``{"page", "dataset", "view", "panels",
+    "dormant"}``. A pure function: the page's test mock accepts a body through it and nothing else."""
+    if not isinstance(body, dict) or set(body) - {"page", "dataset", "view", "panels", "dormant"}:
+        return None            # nothing else of the page's state (above all the user's filter intent) is taken
+    page, dataset, view = body.get("page"), body.get("dataset"), body.get("view")
+    panels, dormant = body.get("panels"), body.get("dormant", 0)
+    if not (isinstance(page, str) and _PAGE_ID.match(page) and isinstance(dataset, str) and 0 < len(dataset) <= 1000
+            and isinstance(view, dict) and (panels is None or isinstance(panels, dict))):
+        return None
+    if isinstance(dormant, bool) or not isinstance(dormant, int) or not 0 <= dormant <= MAX_DORMANT:
+        return None
+    return {"page": page, "dataset": dataset, "view": view, "panels": panels, "dormant": dormant}
+
+
 def put_view():
+    upload = view_upload(guard.body())
+    if upload is None:
+        return guard.refuse("bad_view", 400)
     data = store.read(_config())
     now = grants.clock()
     seeing = [x for x in grants.user_grants(data, _user(), now) if x["status"] == "allowed" and x["see_view"] and grants.live(x, now)
               and not x["paused"] and not data["paused"].get(_user())]
-    if not seeing:
+    # a view is kept only for a dataset some grant with the tick holds; a page that moved elsewhere loses its own view, no other's
+    if not any(datasets.in_grant(_config(), g.agent_user, x, upload["dataset"]) for x in seeing):
+        views.drop_page(_config(), _user(), upload["page"])
         return guard.refuse("no_view_grant", 409)
-    body = _body()
-    view, panels, dormant = body.get("view"), body.get("panels"), body.get("dormant", 0)
-    if not isinstance(view, dict) or not (panels is None or isinstance(panels, dict)) or set(body) - {"view", "panels", "dormant"}:
-        return guard.refuse("bad_view", 400)       # nothing else of the page's state (above all the user's filter intent) is kept
-    if isinstance(dormant, bool) or not isinstance(dormant, int) or not 0 <= dormant <= 10000:
-        return guard.refuse("bad_view", 400)
-    path = view.get("dataset_path")      # a view is kept only for a dataset some grant with the tick holds (review M2)
-    if not isinstance(path, str) or not any(datasets.in_grant(_config(), g.agent_user, x, path) for x in seeing):
-        views.drop(_config(), _user())       # the user has moved to a dataset no grant holds: the view held is not the one on screen
-        return guard.refuse("no_view_grant", 409)
-    if not views.put(_config(), _user(), view, panels, dormant):
+    view, panels = views.normal(upload["view"], upload["panels"])
+    if not views.put(_config(), _user(), upload["page"], upload["dataset"], view, panels, upload["dormant"]):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})
 
@@ -219,7 +233,9 @@ def get_activity():
     except ValueError:
         return guard.refuse("bad_before", 400)
     rows, more = activity.of(_config(), _user(), grant=request.args.get("agent") or None, before=cursor)
-    return jsonify({"records": rows, "before": more})
+    reply = jsonify({"records": rows, "before": more})
+    reply.headers["Cache-Control"] = "no-store"
+    return reply
 
 
 def add_to(bp):

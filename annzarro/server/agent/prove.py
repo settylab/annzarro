@@ -4,7 +4,9 @@ that it is the AnnZarro the token belongs to.
 In ``{"grant", "nonce"}`` (a nonce of 32 lowercase hex characters the client made for this connection); out ``{"instance", "proof"}`` with
 ``proof = HMAC-SHA256(K, "grant\0" + instance + "\0" + grant + "\0" + nonce)`` in hex, ``K`` the grant's proof key. For a grant that is
 unknown, ended, expired or has no key (made before this existed, or bound to an MCP session id) the answer has the same shape, computed
-with a key made at random at start, so the route does not say which grants exist. 30 requests a minute per address.
+with a key made at random at start, so the route does not say which grants exist. There is no rate limit (M2-CONTRACT 3h
+item 7): a request costs one HMAC and writes nothing. A request a browser made, or one for a name this server does not answer to, is
+refused (``guard.open_route``), and the body is at most 4 KiB.
 
 The route allows or refuses nothing by address: whether a client may rely on it over plain loopback is the client's rule (Q-A5-1), and
 changing that rule is one condition there, not here.
@@ -19,10 +21,9 @@ import secrets
 
 from flask import current_app, jsonify, request
 
-from . import grants, guard, limits, owner, store
+from . import grants, guard, owner, store
 
 NONCE = re.compile(r"^[0-9a-f]{32}$")
-PER_MINUTE = 30
 DECOY_FILE = "prove-decoy.key"       # made once per start, removed with the rest of the run directory's state (limits.clear)
 
 
@@ -67,21 +68,15 @@ def proof_of(key: bytes, instance: str, grant: str, nonce: str) -> str:
 
 
 def prove():
-    try:
-        within = limits.take_address(current_app.config, limits.address_key("prove", request.remote_addr), PER_MINUTE)
-    except limits.Unavailable:
-        return guard.refuse("unavailable", 503)
-    if not within:
-        return guard.refuse("rate_limited", 429)
-    body = request.get_json(silent=True)
-    body = body if isinstance(body, dict) else {}
+    body = guard.body(guard.PROOF_BODY)
     gid, nonce = body.get("grant"), body.get("nonce")
     if not isinstance(gid, str) or len(gid) > 64 or not isinstance(nonce, str) or not NONCE.match(nonce):
         return guard.refuse("bad_request", 400)
     instance = current_app.extensions["annzarro_agent"].instance
     grant = store.read(current_app.config)["grants"].get(gid)
     key = None
-    if grant is not None and grants.live(grant, grants.clock()) and isinstance(grant.get("proof_key"), str):
+    if (grant is not None and grants.live(grant, grants.clock()) and isinstance(grant.get("proof_key"), str)
+            and grants.fits_mode(current_app.config, grant["user"])):
         key = bytes.fromhex(grant["proof_key"])
     reply = jsonify({"instance": instance, "proof": proof_of(key if key is not None else _decoy_key(current_app.config, gid), instance, gid, nonce)})
     reply.headers["Cache-Control"] = "no-store"
@@ -89,4 +84,4 @@ def prove():
 
 
 def add_to(bp):
-    bp.add_url_rule("/api/v1/agent/prove", "prove", guard.open_route(prove), methods=["POST"])
+    bp.add_url_rule("/api/v1/agent/prove", "prove", guard.open_route(prove, host=True, browser=False), methods=["POST"])

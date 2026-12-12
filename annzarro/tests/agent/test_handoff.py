@@ -273,7 +273,9 @@ def test_open_uses_your_running_server_that_holds_the_dataset(dataset, tmp_path,
     import webbrowser
     monkeypatch.setattr(webbrowser, "open", lambda url, *a, **k: opened.append(url) or True)
     out = handoff.open(dataset, set_file(tmp_path), config_path=cfg)
-    assert out["server"] == "running" and out["browser_opened"] is True and opened == [out["url"]]
+    # the browser is given a 0600 file that sends it on, never the link itself (M2-CONTRACT 3h item 4, L21; was: opened == [out["url"]])
+    assert out["server"] == "running" and out["browser_opened"] is True and len(opened) == 1 and opened[0].startswith("file://")
+    assert opened[0] != out["url"] and "dataset_path" not in opened[0]
 
 
 def test_a_running_server_whose_data_directory_lacks_the_dataset_is_not_used(dataset, tmp_path, no_window, health_server):

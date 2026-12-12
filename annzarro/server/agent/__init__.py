@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 from flask import Blueprint, current_app, jsonify, request
 
+from annzarro.server import listeners
+
 from . import guard, owner
 from .instance import instance_id
 
@@ -61,11 +63,28 @@ def register(app, config) -> None:
     With login off the run file is needed (owner proof): if the state directory is not safe to hold it, the server logs why and starts
     with agent features off (nothing is registered or written). It never repairs the permissions."""
     login_off = not config.get("auth_enabled", False)
+    if config.get("_no_agent_run"):
+        return                       # a process that only starts the server in the background: the child sets agents up
     problem = owner.permission_problem(config)     # the run directory exists whenever agents are on (kept views live there), login on too
     if problem:
         logger.warning("Agent features are off: %s.", problem)
         return
+    if login_off:
+        # without sign-in the run file names an address this server holds, or agents stay off (3h item 3)
+        taken = (config.get(listeners.KEY) or {}).get("taken")
+        if taken:
+            logger.warning("Agent features are off: %s is held by another program.", " and ".join(taken))
+            return
+        if owner.run_host(config) is None:
+            logger.warning("Agent features are off: this server holds no address that programs on this machine can trust (host %s). "
+                           "Start it with `annzarro start` or `annzarro serve`, or bind a loopback address.", config.get("host"))
+            return
     instance = instance_id(config)
+    # asked before anything is emptied or written: the other start's views, tokens and counts are left alone
+    problem = owner.another_start(config, instance) if login_off else None
+    if problem:
+        logger.warning("Agent features are off: %s.", problem)
+        return
     problem = owner.start_views(config)
     if problem:
         logger.warning("Agent features are off: %s.", problem)
@@ -76,6 +95,9 @@ def register(app, config) -> None:
             logger.warning("Agent features are off: %s.", problem)
             return
         logger.warning(NO_SIGN_IN)
+    from . import pairing
+    if pairing.kdf()["name"] != "scrypt":
+        logger.warning("Agents: this Python has no hashlib.scrypt; pairing codes are kept as %s hashes.", pairing.kdf()["name"])
     app.extensions["annzarro_agent"] = AgentState(instance=instance)
     bp = Blueprint("agent", __name__)
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])

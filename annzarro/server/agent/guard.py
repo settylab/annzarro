@@ -18,7 +18,7 @@ import re
 from functools import wraps
 from urllib.parse import urlsplit
 
-from flask import current_app, g, jsonify, request, session
+from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf
 from . import owner
@@ -42,6 +42,47 @@ def refuse(code, status):
     response.status_code = status
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+PROOF_BODY = 4096          # the largest body of a proof route
+MAX_DEPTH = 200            # chosen: deeper JSON than any route reads
+
+
+def _unfit(value) -> bool:
+    """A lone surrogate anywhere (it cannot be written or hashed as UTF-8), or nesting beyond ``MAX_DEPTH``."""
+    stack = [(value, 0)]
+    while stack:
+        item, depth = stack.pop()
+        if depth > MAX_DEPTH:
+            return True
+        if isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError:
+                return True
+        elif isinstance(item, dict):
+            stack.extend((v, depth + 1) for pair in item.items() for v in pair)
+        elif isinstance(item, list):
+            stack.extend((v, depth + 1) for v in item)
+    return False
+
+
+def bad_request(code="bad_request", status=400):
+    abort(refuse(code, status))
+
+
+def body(limit=None) -> dict:
+    """The request's JSON object, or ``{}`` when it sent none. A body over ``limit`` bytes is ``413 too_large``; one too deep to parse or
+    holding a lone surrogate is ``400 bad_request`` (M2-CONTRACT 3h, L7)."""
+    if limit is not None and ((request.content_length or 0) > limit or len(request.get_data()) > limit):
+        bad_request("too_large", 413)
+    try:
+        found = request.get_json(silent=True)
+    except RecursionError:
+        bad_request()
+    if _unfit(found):
+        bad_request()
+    return found if isinstance(found, dict) else {}
 
 
 def is_loopback(address) -> bool:
@@ -106,17 +147,120 @@ def host_known(config, host) -> bool:
 
 
 def _proxy_headers() -> bool:
-    return any(h == "forwarded" or h.startswith("x-forwarded-") for h in (k.lower() for k in request.headers.keys()))
+    return any(h in ("forwarded", "x-real-ip", "via") or h.startswith("x-forwarded-")
+               for h in (k.lower() for k in request.headers.keys()))
 
 
 def _transport_ok() -> bool:
-    """Plain HTTP is allowed from loopback only, and a proxy nobody declared (``server.proxy_count`` 0) makes every remote client look
-    like loopback, so a request that carries proxy headers then is not loopback."""
+    """Plain HTTP is allowed from loopback only. A proxy nobody declared (``server.proxy_count`` 0) makes every remote client look like
+    loopback, so a request that carries proxy headers then is not loopback; and behind a declared proxy a request without
+    ``X-Forwarded-For`` does not say who its client is, so it is not loopback either (M2-CONTRACT 3h, L1)."""
     if request.is_secure:
         return True
-    if _proxy_headers() and not current_app.config.get("proxy_count", 0):
+    if current_app.config.get("proxy_count", 0):
+        if "X-Forwarded-For" not in request.headers:
+            return False
+    elif _proxy_headers():
         return False
     return is_loopback(request.remote_addr)
+
+
+_FORWARDED_FOR = re.compile(r'for\s*=\s*"?(\[[0-9A-Fa-f:.%]+\]|[0-9A-Fa-f:.]+)', re.I)
+
+
+def _shown_addresses():
+    """Every address this request names as its client: the peer (behind a declared proxy, what the proxy forwarded) and the proxy
+    headers' own."""
+    yield request.remote_addr
+    yield from request.headers.get("X-Forwarded-For", "").split(",")
+    yield request.headers.get("X-Real-IP", "")
+    yield from _FORWARDED_FOR.findall(request.headers.get("Forwarded", ""))
+
+
+def _beyond_this_machine(text) -> bool:
+    text = str(text or "").strip().strip("[]")
+    if text.count(":") == 1:             # IPv4 with a port
+        text = text.split(":")[0]
+    try:
+        ipaddress.ip_address(text.split("%")[0])
+    except ValueError:
+        return False                     # not an address: it names nobody
+    return not is_loopback(text)
+
+
+def exposed() -> bool:
+    """Whether this request crossed a network unprotected: not TLS, and it names a client beyond this machine. Behind a declared proxy
+    a request without ``X-Forwarded-For`` never came through the proxy and is refused only (M2-CONTRACT 3h, L2)."""
+    if request.is_secure or (current_app.config.get("proxy_count", 0) and "X-Forwarded-For" not in request.headers):
+        return False
+    return any(_beyond_this_machine(a) for a in _shown_addresses())
+
+
+def _sent_secrets():
+    """``(kind, value)`` of every secret this request presents: ``agent`` (bearer or MCP session), ``owner``, ``code`` and ``key``."""
+    match = BEARER.match(request.headers.get("Authorization", ""))
+    if match:
+        yield "agent", match.group(1)
+    match = SESSION.match(request.headers.get(SESSION_HEADER, ""))
+    if match:
+        yield "agent", match.group(1)
+    if request.headers.get(owner.HEADER):
+        yield "owner", request.headers[owner.HEADER]
+    if request.method != "POST" or (request.content_length or 0) > 1024 * 1024:
+        return
+    try:
+        sent = request.get_json(silent=True)
+        if isinstance(sent, dict) and sent.get("method") == "tools/call":            # the ``pair`` tool over MCP
+            sent = sent["params"]["arguments"] if sent["params"]["name"] == "pair" else None
+    except (RecursionError, KeyError, TypeError):
+        return
+    if isinstance(sent, dict):
+        for kind in ("code", "key"):
+            if isinstance(sent.get(kind), str):
+                yield kind, sent[kind]
+
+
+SENT_UNPROTECTED = 'The token of "{name}" was sent over an unprotected connection and was ended. Pair again.'
+
+
+def spend_exposed() -> None:
+    """A secret that arrived over an unprotected connection from beyond this machine is spent: whoever carried it may hold it. Only
+    presenting the secret itself does this, so nobody can end another's (M2-CONTRACT 3h, L2)."""
+    if not exposed():
+        return
+    from . import activity, grants, pairing, store, views
+    config = current_app.config
+    for kind, value in list(_sent_secrets()):
+        if kind == "agent" and grants.find(store.read(config), value, grants.clock()) is not None:
+            def end(data, value=value):
+                grant = grants.find(data, value, grants.clock())
+                if grant is None:
+                    return None
+                grants.revoke(data, grant["user"], grant["id"])
+                return dict(grant)
+            ended = store.update(config, end)
+            if ended:
+                views.drop(config, ended["user"])
+                activity.record(config, user=ended["user"], text=activity.phrase(SENT_UNPROTECTED, name=ended["name"]),
+                                action="agent.token_exposed", grant=ended["id"], agent=ended["name"], via="agent",
+                                address=request.remote_addr)
+        elif kind == "owner" and not config.get("auth_enabled", False):
+            owner.revoke_token(config, value)
+        elif kind == "key" and not config.get("auth_enabled", False):
+            owner.forget_key(config, value)
+        elif kind == "code" and pairing.limited(request.remote_addr or "") is None:     # the caller's limit, before any hash
+            seen = store.read(config)
+            found = pairing.presented(seen, value)
+            if found is not None and pairing.holder(seen, found, grants.clock()) is not None:
+                def void(data, found=found):
+                    user, _ = pairing.redeem(data, found, grants.clock())
+                    return user
+                store.update(config, void)
+
+
+def _transport_refusal():
+    spend_exposed()
+    return refuse("insecure_transport", 403)
 
 
 def pairing_state() -> str:
@@ -142,6 +286,8 @@ def agent_guard(view=None, *, token=True):
     def decorate(fn):
         @wraps(fn)
         def guarded(*args, **kwargs):
+            if not _transport_ok():
+                spend_exposed()
             # a request a page made (a form, a fetch, DNS rebinding carries Origin or Sec-Fetch-Site in every modern browser)
             if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
                 return refuse("browser_request", 403)
@@ -186,6 +332,8 @@ def page_guard(view):
     """Guard ``view`` as a route of the user's page. See the module docstring; the user is ``g.agent_user`` (None for the owner)."""
     @wraps(view)
     def guarded(*args, **kwargs):
+        if not _transport_ok():
+            spend_exposed()
         if _bearer_sent():
             return refuse("bearer_not_accepted", 403)
         if current_app.config.get("auth_enabled", False):
@@ -203,18 +351,27 @@ def page_guard(view):
             if not owner.token_valid(current_app.config, request.headers.get(owner.HEADER)):
                 return refuse("locked", 403)
             g.agent_user = None
+            g.agent_page = owner.page_name(request.headers[owner.HEADER])       # the activity says which page decided
         return view(*args, **kwargs)
     return _mark(guarded, "page")
 
 
-def open_route(view, *, proof=False):
+def open_route(view, *, proof=False, host=False, browser=True):
     """A route that grants nothing and needs no sign-in (``hello``), or whose body carries its own proof (``proof=True``: the owner key
-    and the local handshake). Cookies are ignored, a bearer token is not accepted, and a request a foreign page made is refused."""
+    and the local handshake; ``host`` is implied). Cookies are ignored and a bearer token is not accepted. ``host=True`` refuses a name
+    this server does not answer to (:func:`host_known`). ``browser=False`` is for the routes only programs call (``local/*``, ``prove``):
+    a request a page made is refused, whatever its origin; a proof route a page does call (``POST owner``) takes its own origin only."""
     @wraps(view)
     def guarded(*args, **kwargs):
+        if proof and not _transport_ok():
+            spend_exposed()
         if _bearer_sent():
             return refuse("bearer_not_accepted", 403)
-        if proof and not csrf.origin_ok():
+        if not browser and ("Origin" in request.headers or "Sec-Fetch-Site" in request.headers):
+            return refuse("browser_request", 403)
+        if (proof or host) and not host_known(current_app.config, request.host):
+            return refuse("unknown_host", 403)
+        if proof and browser and not csrf.origin_ok():
             return refuse("browser_request", 403)
         if proof and not _transport_ok():
             return refuse("insecure_transport", 403)

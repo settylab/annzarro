@@ -12,6 +12,8 @@ from __future__ import annotations
 import base64
 import time
 
+from annzarro.agent.describe import label
+
 from . import activity, datasets, grants, render_images, render_linkage, renders
 
 WAIT_MAX_S = 25
@@ -56,13 +58,16 @@ def render(config, user, user_name, grant, args) -> dict:
     if resolve_set is None:
         raise ToolRefusal("not_available", "Drawing is not available.", 503)
     document = resolve_set(config, user_name, real, args.get("set"))
+    missing = datasets.missing_set(real, document)
+    if missing is not None:
+        raise ToolRefusal("set_not_found", "The dataset stores no such panel set; `sets` lists the ones it has.", 404, {"sets": missing})
+    given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
     try:
-        checked = check_panel_set(real, document)
-    except Exception as error:     # InputError: the set or dataset cannot be read
-        raise ToolRefusal("bad_set", str(error)[:200]) from None
+        checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given))
+    except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
+        raise ToolRefusal("bad_set", "The panel set or the dataset cannot be read.") from None
     if not checked.as_dict()["ok"]:
         return {"status": "invalid", "findings": [f for f in checked.as_dict()["findings"] if f["level"] == "error"][:25]}
-    given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
@@ -72,7 +77,7 @@ def render(config, user, user_name, grant, args) -> dict:
     activity.record(config, user=user, text=activity.phrase('"{agent}" asked to draw {n} plots of {dataset}.', agent=grant["name"],
                                                            dataset=given, n=str(len(made["panels"]))),
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
-                    detail={"request": made["id"], "sha256": made["sha256"], "panels": [p["id"] for p in made["panels"]]})
+                    detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
     return {**renders.shown(config, made), "next": NEXT_AFTER_RENDER}
 
 
