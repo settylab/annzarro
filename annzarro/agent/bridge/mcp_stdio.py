@@ -13,7 +13,7 @@ import secrets
 import sys
 from typing import Optional, TextIO
 
-from annzarro.agent.bridge import local, tokens
+from annzarro.agent.bridge import figures, local, tokens
 from annzarro.agent.bridge.reach import HELLO_PATH, unknown_host_message
 from annzarro.agent.bridge.transport import Connection, StepError, error_word, parse_url
 
@@ -51,8 +51,10 @@ def proof_key(token: str) -> bytes:
 
 
 class Forwarder:
-    def __init__(self, record: dict, proxy: Optional[str] = None, env=None, state_dir: Optional[str] = None):
+    def __init__(self, record: dict, proxy: Optional[str] = None, env=None, state_dir: Optional[str] = None,
+                 home: Optional[str] = None):
         self.record = record
+        self.home, self._calls = home, 0
         self.proxy, self.env = proxy, env
         self.state_dir = state_dir
         self.conn: Optional[Connection] = None
@@ -165,14 +167,21 @@ class Forwarder:
         parsed = ans.json()
         if parsed is None:
             return _error(msg_id, f"AnnZarro answered {ans.status} without a JSON message.") if needs_answer else None
+        if isinstance(message, dict) and message.get("method") == "tools/call" and isinstance(parsed, dict) and isinstance(parsed.get("result"), dict):
+            figures.localise(parsed["result"], self._read_resource, self.record["instance"], self.home)
         return parsed
+
+    def _read_resource(self, uri: str) -> Optional[dict]:
+        """The server's answer to a standard MCP ``resources/read`` of ``uri`` (a figure the answer named), sent like any other message."""
+        self._calls += 1
+        return self.forward({"jsonrpc": "2.0", "id": f"bridge-{self._calls}", "method": "resources/read", "params": {"uri": uri}})
 
 
 def serve(record: dict, stdin: TextIO = None, stdout: TextIO = None, proxy: Optional[str] = None, env=None,
-          state_dir: Optional[str] = None) -> int:
+          state_dir: Optional[str] = None, home: Optional[str] = None) -> int:
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
-    fw = Forwarder(record, proxy=proxy, env=env, state_dir=state_dir)
+    fw = Forwarder(record, proxy=proxy, env=env, state_dir=state_dir, home=home)
     try:
         for line in stdin:
             line = line.strip()
@@ -197,4 +206,4 @@ def run(url: str, instance: Optional[str] = None, proxy: Optional[str] = None, h
     record = tokens.load(instance, home) if instance else tokens.find_by_url(url, home)
     if record["url"].rstrip("/") != url.rstrip("/"):
         raise tokens.TokenFileError(f"The saved connection {record['instance'][:8]} is for {record['url']}, not {url}.")
-    return serve(record, proxy=proxy, state_dir=state_dir)
+    return serve(record, proxy=proxy, state_dir=state_dir, home=home)

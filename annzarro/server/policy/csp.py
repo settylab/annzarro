@@ -56,13 +56,15 @@ APP_PAGE_SOURCES = "script-src 'self'; object-src 'none'; base-uri 'self'; frame
 
 
 def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str] = None,
-          external: bool = True, app_page: bool = False) -> Response:
+          external: bool = True, app_page: bool = False, framed_by_self: bool = False) -> Response:
     """Put the CSP on an HTML document's response. ``external`` False (the login
     page) allows no external host whatever the policy says. The policy decides
     per requester, so the document is never cached or shared. ``app_page`` adds
-    ``APP_PAGE_SOURCES`` (the app's own page, which has no inline script)."""
+    ``APP_PAGE_SOURCES`` (the app's own page, which has no inline script). ``framed_by_self`` (the agents' stage document, and nothing
+    else) lets this origin's own pages frame it: ``frame-ancestors 'self'`` instead of ``'none'``."""
     policy = connect_src(engine if external else None, user)
-    response.headers["Content-Security-Policy"] = f"{policy}; {APP_PAGE_SOURCES}" if app_page else policy
+    page_sources = APP_PAGE_SOURCES.replace("frame-ancestors 'none'", "frame-ancestors 'self'") if framed_by_self else APP_PAGE_SOURCES
+    response.headers["Content-Security-Policy"] = f"{policy}; {page_sources}" if app_page else policy
     response.headers["Cache-Control"] = "no-store"
     vary = response.headers.get("Vary")
     if "cookie" not in (vary or "").lower():

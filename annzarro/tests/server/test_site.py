@@ -468,6 +468,8 @@ STORAGE_USERS = {"static/js/theme-init.js", "static/js/session-manager.js", "sta
                  "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js",
                  "static/js/utils/structure-search.js", "static/js/utils/session-style.js",
                  "static/js/utils/link-confirm.js",
+                 "static/js/utils/subset-carry.js",   # the kept subset choice of the tab (key annzarro.subsetSize:), already inventoried
+                 "static/js/stage/stage-mode.js",     # replaces the stores with memory in the hidden drawing frame: it keeps nothing
                  "static/js/agents/boot.js", "static/js/agents/dormant.js", "static/js/agents/panel-connect.js"}
 
 

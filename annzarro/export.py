@@ -495,10 +495,10 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                     result.written.append(WrittenFile(panel.id, panel.title, panel.type, fmt, str(path),
                                                       size[0] if size else None, size[1] if size else None,
                                                       scale, record.get("coverage"), list(page_uses.get(panel.id, panel.uses)),
-                                                      record.get("seconds"), record.get("drawn"), record.get("why")))
+                                                      record.get("seconds"), record.get("exportDraws"), record.get("why")))
                     sizes.append(f"{size[0]} x {size[1]} {fmt}" if size else fmt)
                 log(f"[{index}/{len(selected)}] {label} ... " + ", ".join(sizes))
-                if record.get("drawn") == "twice":
+                if record.get("exportDraws") == "twice":
                     log(f"{panel.id}: drawn twice ({record.get('why') or 'no reason given'})")
 
             # the loop itself is the page's (annzarroHeadless.run): each plot alone on the page, sized, settled, exported, closed

@@ -79,7 +79,10 @@ def register(app, config) -> None:
     app.extensions["annzarro_agent"] = AgentState(instance=instance)
     bp = Blueprint("agent", __name__)
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
-    from . import mcp, page_routes, pair, prove
+    from . import stage
+    stage.add_to(bp)
+    from . import mcp, page_routes, pair, prove, render_routes
+    render_routes.add_to(bp)
     page_routes.add_to(bp)
     pair.add_to(bp)
     mcp.add_to(bp)

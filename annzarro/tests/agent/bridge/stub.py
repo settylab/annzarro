@@ -175,6 +175,10 @@ class _Handler(BaseHTTPRequestHandler):
             hdr = dict(hdr, **({"Connection": "close"} if s.close_mcp else {}))
             if "id" not in msg:
                 return self._send(202, raw=b"", headers=hdr)
+            if s.mcp is not None:
+                result = s.mcp(msg)
+                if result is not None:
+                    return self._send(200, {"jsonrpc": "2.0", "id": msg["id"], **result}, hdr)
             return self._send(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"echo": msg.get("method")}}, hdr)
         return self._send(404, {"error": "not_found"}, hdr)
 
@@ -197,6 +201,7 @@ class StubAnnZarro:
         self.mcp_error = None  # an ``error`` word to answer /mcp with, status 403
         self.drop_mcp = False  # read an /mcp request and hang up without an answer
         self.close_mcp = False  # answer /mcp with ``Connection: close``
+        self.mcp = None       # a test's own answer to a JSON-RPC message: fn(msg) -> {"result": ...} | {"error": ...} | None (the echo)
         self.wall_location = "https://login.sso.example/signin"
         self.token = "azagt_" + "T" * 43
         self.requests: list = []

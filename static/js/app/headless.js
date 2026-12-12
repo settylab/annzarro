@@ -42,6 +42,8 @@ import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
 import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
 import { createRun } from './headless-run.js';
+import { DataManager } from '../data-manager.js';
+import { subsetRecord } from '../utils/subset-record.js';
 import { createInspect, reveal } from './headless-inspect.js';
 import { appliedSubset } from './headless-subset.js';
 
@@ -212,7 +214,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const result = await Promise.race([applied, asked, ...(late ? [late] : [])]);
         if (timer !== null) clearTimeout(timer);
         notifySettle();
-        return { ...result, ...(sp ? { plots: stagedPlots } : {}), webgl: webglInfo() };
+        // what the set asked of the subset and what the page applied (the /data/subset reply in effect), for a drawing that says so
+        return { ...result, ...(sp ? { plots: stagedPlots } : {}), subset: subsetRecord(whole.view && whole.view.subset, DataManager.getSubsetReply()), webgl: webglInfo() };
     }
 
     async function settled(ids, { timeoutMs = 0, asksEnd = false } = {}) {

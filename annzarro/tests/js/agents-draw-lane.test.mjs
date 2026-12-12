@@ -1,0 +1,343 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { claimable, claimKind, closedEntry } from '../../../static/js/agents/draw-pick.js';
+import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js';
+import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
+import { composeLayout } from '../../../static/js/agents/check-layout.js';
+import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN, plotTileMin } from '../../../static/js/agents/draw-plan.js';
+import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
+import { statusRows } from '../../../static/js/agents/draw-rows.js';
+import { kindLabel } from '../../../static/js/agents/draw-kinds.js';
+import * as heldRequests from '../../../static/js/agents/draw-held.js';
+import { createDrawer } from '../../../static/js/agents/draw-run.js';
+import { subsetRecord } from '../../../static/js/utils/subset-record.js';
+
+test('a request that waits for consent is never claimed, the oldest other one is', () => {
+    const state = { renders: [{ id: 'a', status: 'waiting_for_user', consent_needed: true }, { id: 'b', status: 'waiting_for_browser' },
+        { id: 'c', status: 'queued' }, { id: 'd', status: 'drawing' }] };
+    assert.equal(claimable(state).id, 'b');
+    assert.equal(claimable({ renders: [{ id: 'a', status: 'queued', consent_needed: true }] }), null);
+    assert.equal(claimable(null), null);
+});
+
+test('a visible tab on the same dataset ranks first, any visible tab next, a hidden tab last', () => {
+    const r = { dataset: 'bm/aging.zarr' };
+    assert.equal(claimKind(r, { visible: true, dataset: '/data/bm/aging.zarr' }), 'same');
+    assert.equal(claimKind(r, { visible: true, dataset: 'other.zarr' }), 'visible');
+    assert.equal(claimKind(r, { visible: true, dataset: '' }), 'visible');
+    assert.equal(claimKind(r, { visible: false, dataset: 'bm/aging.zarr' }), 'hidden');
+});
+
+test('the idle gate waits for two quiet seconds and for no load, and hears input in the capture phase', async () => {
+    let t = 10000;
+    let loads = 0;
+    const heard = {};
+    const target = { addEventListener: (n, fn) => { heard[n] = fn; }, removeEventListener: () => {} };
+    const gate = createIdleGate({ target, loads: () => loads, now: () => t, setTimer: (fn) => { t += 500; fn(); } });
+    assert.equal(gate.idle(), true, 'a page nobody has touched is idle');
+    heard.keydown();
+    assert.equal(gate.idle(), false);
+    t += QUIET_MS - 1;
+    assert.equal(gate.idle(), false, 'one millisecond short');
+    t += 1;
+    assert.equal(gate.idle(), true);
+    loads = 1;
+    assert.equal(gate.idle(), false, 'a load in flight');
+    heard.pointermove();
+    loads = 0;
+    assert.equal(await gate.whenIdle(), true, 'waits through the quiet period, then goes');
+    assert.ok(t >= 10000 + QUIET_MS);
+    assert.equal(await createIdleGate({ target, loads: () => 1, now: () => t, setTimer: (fn) => fn() }).whenIdle(() => true), false, 'a stop ends the wait');
+});
+
+test('the upload carries the plot facts, and images only for a plot that was drawn', () => {
+    const drawn = uploadBody({ panel: 'a', ok: true, state: 'ready', images: { png: 'data:image/png;base64,AA' }, coverage: { shown: 3 }, seconds: 1.5 }, { browser: 'Chrome/1', version: '0.10.0' });
+    assert.deepEqual(drawn.images, { png: 'data:image/png;base64,AA' });
+    assert.equal(drawn.ok, true);
+    assert.equal(drawn.browser, 'Chrome/1');
+    const failed = uploadBody({ panel: 'a', ok: false, reason: 'Load all 5M cells?', images: { png: 'x' } }, { browser: '', version: '' });
+    assert.equal('images' in failed, false, 'a failed plot sends no image');
+    assert.equal(failed.reason, 'Load all 5M cells?');
+    assert.equal(browserName('Mozilla/5.0 (X11) Chrome/131.0.6778.86 Safari/537.36'), 'Chrome/131.0.6778.86');
+    assert.equal(browserName('Mozilla/5.0 Chrome/130.0 Edg/130.0.1'), 'Chrome/130.0');
+    assert.equal(browserName(''), '');
+});
+
+test('the check layout: each tile gets its rectangle and the canvas is the rows as placed, scaled down as a whole above 8192', async () => {
+    const sizes = { a: { x: 0, y: 0, width: 700, height: 450 }, b: { x: 700, y: 0, width: 740, height: 450 } };
+    const calls = [];
+    const canvas = { width: 0, height: 0, getContext: () => ({ fillRect: (...a) => calls.push(['fill', ...a]), drawImage: (img, ...a) => calls.push(['draw', img.src, ...a]), set fillStyle(v) { calls.push(['style', v]); } }), toDataURL: (t) => `data:${t};x` };
+    const env = { makeCanvas: (w, h) => Object.assign(canvas, { width: w, height: h }), loadImage: async (src) => ({ src }) };
+    const out = await composeLayout({ a: 'A', b: 'B' }, sizes, { width: 1440, height: 1580 }, env);
+    assert.deepEqual([canvas.width, canvas.height], [1440, 1580], 'taller than the window when the set has several rows');
+    assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 0, 700, 450], ['draw', 'B', 700, 0, 740, 450]]);
+    assert.deepEqual(out, { png: 'data:image/png;x', scaled: false });
+    calls.length = 0;
+    const tall = await composeLayout({ a: 'A' }, { a: { x: 0, y: 8192, width: 1440, height: 8192 } }, { width: 1440, height: 16384 }, env);
+    assert.deepEqual([canvas.width, canvas.height, tall.scaled], [720, 8192, true], 'above 8192 the whole picture is scaled down');
+    assert.deepEqual(calls.filter((c) => c[0] === 'draw'), [['draw', 'A', 0, 4096, 720, 4096]]);
+});
+
+test('Add to view makes a closed entry of the same type with a fresh id and its own copy of the configuration', () => {
+    const doc = { view: { layout: { panelConfigs: { 'cell-plot-a': { id: 'cell-plot-a', title: 'UMAP', x: { key: 'X_umap' } } } } } };
+    const entry = closedEntry(doc, { id: 'cell-plot-a', type: 'cell-plot' }, { fresh: () => 'q1' });
+    assert.equal(entry.id, 'cell-plot-agq1');
+    assert.equal(entry.type, 'cell-plot');
+    assert.equal(entry.config.id, 'cell-plot-agq1');
+    assert.notEqual(entry.config.x, doc.view.layout.panelConfigs['cell-plot-a'].x, 'a copy');
+    assert.equal(closedEntry(doc, { id: 'nope', type: 'cell-plot' }), null);
+});
+
+// ---- what a drawing says of the subset ----
+
+test("a drawing records what the set asked of the cells and what the page applied", () => {
+  const asked = { n: null, seed: 0, where: [{ col: "cell_type", op: "in", values: ["T"] }] };
+  const rec = subsetRecord(asked, { subset: { ...asked }, n: 40, n_total: 300 });
+  assert.deepEqual([rec.requested, rec.applied, rec.n, rec.n_total], [asked, asked, 40, 300]);
+  assert.deepEqual(subsetRecord(undefined, null), { requested: null, applied: null, n: null, n_total: null });
+});
+
+test('tile sizes come from the layout tree, nothing is drawn to read them', () => {
+    const tree = [{ type: 'split', direction: 'horizontal', panes: [{ percentage: 25 }, { percentage: 75 }],
+        children: [{ type: 'tile', id: 'a' }, { type: 'split', direction: 'vertical', panes: [{ percentage: 50 }, { percentage: 50 }], children: [{ type: 'tile', id: 'b' }, { type: 'tile', id: 'c' }] }] }];
+    const rects = layoutRects(tree, 1440, 900).rects;
+    assert.deepEqual(rects.a, { x: 0, y: 0, width: 360, height: 900 });
+    assert.deepEqual(rects.b, { x: 360, y: 0, width: 1080, height: 450 });
+    assert.deepEqual(rects.c, { x: 360, y: 450, width: 1080, height: 450 });
+    assert.deepEqual(layoutRects([{ type: 'tile', id: 'only' }], 1440, 900).rects.only, { x: 0, y: 0, width: 1440, height: 900 });
+    assert.deepEqual(layoutRects(undefined, 1440, 900).rects, {});
+});
+
+test('the page guard refuses a plot the page cannot hold, takes a turn first and gives it back', async () => {
+    const log = [];
+    const make = (verdict) => createPageGuard({ takeTurn: async (p) => { log.push(['take', p.id]); return 'T'; }, releaseTurn: (t) => log.push(['release', t]),
+        drawCheck: (p) => { log.push(['check', p.n]); return { verdict, why: 'This page is near its ceiling.' }; } });
+    const refused = await make('block').admit('a', 5000000);
+    assert.deepEqual([refused.ok, refused.why], [false, 'This page is near its ceiling.']);
+    assert.deepEqual(log, [['take', 'agent-a'], ['check', 5000000], ['release', 'T']], 'the turn went back at once');
+    log.length = 0;
+    const fine = await make('ok').admit('b', 10);
+    assert.equal(fine.ok, true);
+    assert.deepEqual(log, [['take', 'agent-b'], ['check', 10]], 'the turn is held through the draw');
+    fine.release();
+    assert.deepEqual(log.at(-1), ['release', 'T']);
+    const broken = createPageGuard({ takeTurn: async () => null, releaseTurn() {}, drawCheck: () => { throw new Error('guard broke'); } });
+    assert.equal((await broken.admit('c', 1)).ok, true, 'the guard is never why a plot is not drawn');
+});
+
+/** A lane over fakes: one claimed request of three plots. */
+async function laneRun({ guardRefuses = [], purpose = 'figure' } = {}) {
+    const events = [];
+    const claimed = { claim: 'tok', dataset: 'a.zarr', purpose, formats: ['png'], limits: { plot_s: 5 }, panels: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }],
+        document: { view: { layout: { hierarchy: [{ type: 'split', direction: 'horizontal', panes: [{ percentage: 34 }, { percentage: 33 }, { percentage: 33 }], children: ['p1', 'p2', 'p3'].map((id) => ({ type: 'tile', id })) }] } } } };
+    const api = { claim: async () => claimed, heartbeat: async () => ({ stop: false }), upload: async (id, claim, panel, body) => { events.push(['upload', panel, body.ok, body.reason || '']); },
+        done: async () => events.push(['done']) };
+    const frame = { headless: () => ({ open: async () => { events.push(['open-set']); return { status: 'success', subset: { requested: null, applied: null, n: 100, n_total: 100 } }; } }),
+        run: async (doc, opts, hooks) => { events.push(['run', opts.ids[0], opts.width || null]); await hooks.progress({ panel: opts.ids[0], ok: true, images: { png: 'data:image/png;base64,QQ==' } }); return {}; } };
+    const host = { open: async () => { events.push(['boot']); return frame; }, close: () => events.push(['close']) };
+    const gate = { whenIdle: async () => { events.push(['wait-idle']); return true; }, release() {}, forget() {}, close() {} };
+    const guard = { admit: async (panel) => { events.push(['admit', panel]); return guardRefuses.includes(panel) ? { ok: false, why: 'Near the ceiling.', release() {} } : { ok: true, why: '', release: () => events.push(['release', panel]) }; } };
+    const draw = createDrawer({ api, host, gate, guard, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 100, version: '', isStopped: () => false, isRefusal: () => false, compose: async () => 'data:image/png;base64,TA==' });
+    await draw({ id: 'r1', status: 'queued' });
+    return events;
+}
+
+test('a request waits for the page to be idle before the frame boots, and every plot waits again', async () => {
+    const events = await laneRun();
+    const names = events.map((e) => e[0]);
+    assert.ok(names.indexOf('wait-idle') < names.indexOf('boot'), 'idle before the first boot');
+    assert.equal(names.filter((n) => n === 'wait-idle').length, 4, 'once for the start, once per plot');
+});
+
+test('the lane asks the page guard before each plot; a refused plot is uploaded as not drawn with the guard\'s sentence and the rest go on', async () => {
+    const events = await laneRun({ guardRefuses: ['p2'] });
+    assert.deepEqual(events.filter((e) => e[0] === 'upload'), [['upload', 'p1', true, ''], ['upload', 'p2', false, 'Near the ceiling.'], ['upload', 'p3', true, '']]);
+    assert.deepEqual(events.filter((e) => e[0] === 'run').map((e) => e[1]), ['p1', 'p3'], 'the refused plot was never drawn');
+    assert.deepEqual(events.filter((e) => e[0] === 'release').map((e) => e[1]), ['p1', 'p3'], 'every turn taken was given back');
+    assert.equal(events.at(-2)[0], 'done');
+});
+
+test('a check request sizes each plot from the layout tree and draws one at a time', async () => {
+    const events = await laneRun({ purpose: 'check' });
+    const runs = events.filter((e) => e[0] === 'run');
+    assert.deepEqual(runs.map((e) => e[1]), ['p1', 'p2', 'p3']);
+    assert.deepEqual(runs.map((e) => e[2]), [490, 475, 475], 'widths from 34, 33, 33 percent of 1440');
+    assert.deepEqual(events.filter((e) => e[0] === 'upload').map((e) => e[1]), ['p1', 'p2', 'p3', 'layout']);
+    assert.equal(events.filter((e) => e[0] === 'open-set').length, 1, 'the set was opened once, not drawn whole to read tile sizes');
+});
+
+test('a request of a paused agent is not claimed, nothing is claimed under Pause all, and a held request waits', () => {
+    const renders = [{ id: 'a', grant: 'g1', status: 'queued' }, { id: 'b', grant: 'g2', status: 'queued' }];
+    assert.equal(claimable({ renders, grants: [{ id: 'g1', paused: true }, { id: 'g2', paused: false }], paused: false }).id, 'b');
+    assert.equal(claimable({ renders, grants: [], paused: true }), null, 'Pause all');
+    assert.equal(claimable({ renders, grants: [] }, { hold: (id) => id === 'a' }).id, 'b');
+    assert.equal(claimable({ renders: [renders[0]], grants: [] }, { hold: () => true }), null);
+});
+
+test('a claim the server refused is reported with its request, so the lane waits before it looks again', async () => {
+    const seen = [];
+    class Refused extends Error { constructor() { super('too_early'); this.retryAfter = 7; } }
+    const api = { claim: async () => { throw new Refused(); } };
+    const draw = createDrawer({ api, host: {}, gate: {}, guard: {}, visible: () => true, openDataset: () => '', openCells: () => 0, version: '', isStopped: () => false,
+        isRefusal: (e) => e instanceof Refused, onRefused: (render, error) => seen.push([render.id, error.retryAfter]) });
+    await draw({ id: 'r9', status: 'queued' });
+    assert.deepEqual(seen, [['r9', 7]]);
+});
+
+const quiet = (extra = {}) => { let t = 10000; const target = new EventTarget(); const gate = createIdleGate({ target, loads: () => extra.loads || 0, now: () => t, setTimer: (fn) => { t += 500; fn(); } }); return { gate, target, tick: (ms) => { t += ms; }, at: () => t }; };
+
+test('Draw now waives the quiet seconds for that request only: input goes on, a load in flight still holds, the next request waits again', async () => {
+    const { gate, target } = quiet();
+    target.dispatchEvent(new Event('pointermove'));      // the user is working
+    assert.equal(gate.idle('r1'), false);
+    gate.release('r1');
+    assert.equal(gate.idle('r1'), true, 'released: no quiet needed');
+    target.dispatchEvent(new Event('pointermove'));
+    assert.equal(await gate.whenIdle(() => false, 'r1'), true, 'input after the release does not hold it again');
+    assert.equal(gate.idle('r2'), false, 'another request still waits');
+    gate.forget('r1');
+    assert.equal(gate.idle('r1'), false, 'after the request the waiver is gone');
+    let loads = 1;
+    const busy = createIdleGate({ target: new EventTarget(), loads: () => loads, now: () => 1e6, setTimer: (fn) => { loads = 0; fn(); } });
+    busy.release('r1');
+    assert.equal(busy.idle('r1'), false, 'a load in flight is not waived');
+    assert.equal(await busy.whenIdle(() => false, 'r1'), true);
+});
+
+test('only the page that holds a request shows Draw now, and only while it waits for quiet', () => {
+    const renders = [{ id: 'a', status: 'waiting_idle' }, { id: 'b', status: 'waiting_idle' }, { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current: { title: 'UMAP\nby type', index: 2 } }, { id: 'd', status: 'queued' }];
+    const rows = statusRows(renders, (id) => id === 'a');
+    assert.deepEqual(rows.map((r) => [r.id, r.drawNow]), [['a', true], ['b', false], ['c', false]], 'a second tab (holds nothing) has the text and no button');
+    assert.equal(rows[0].text, 'Waiting until you pause');
+    assert.equal(rows[2].text, 'Drawing for Claude Code… “UMAP by type” (2 of 3)');
+    assert.equal(statusRows(renders, () => true).find((r) => r.id === 'c').drawNow, false, 'no button for a request that is already drawing');
+});
+
+test('the lane holds its request while it works, and a press opens the gate for it and nothing else', async () => {
+    const seen = [];
+    const gate = { whenIdle: async () => true, release: (id) => seen.push(['release', id]), forget: (id) => seen.push(['forget', id]), close() {} };
+    let during = null;
+    const api = { claim: async () => ({ claim: 't', dataset: 'a.zarr', purpose: 'figure', formats: ['png'], limits: { plot_s: 5 }, panels: [], document: { view: {} } }),
+        heartbeat: async () => { if (during === null) during = [heldRequests.holds('q1'), heldRequests.drawNow('q1'), heldRequests.drawNow('other')]; return { stop: false }; }, upload: async () => {}, done: async () => {} };
+    const host = { open: async () => ({ headless: () => ({ open: async () => ({ status: 'success' }) }), run: async () => ({}) }), close() {} };
+    const draw = createDrawer({ api, host, gate, guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false, isRefusal: () => false });
+    await draw({ id: 'q1', status: 'queued' });
+    assert.deepEqual(during, [true, true, false], 'held while it works; a press for it opens it, another id is not ours');
+    assert.deepEqual(seen, [['release', 'q1'], ['forget', 'q1']]);
+    assert.equal(heldRequests.holds('q1'), false, 'dropped at the end');
+});
+
+test('a panel kind is read from its type label, never the raw id, and an unknown type is "Panel"', () => {
+    assert.equal(kindLabel('cell-plot'), 'Cell Plot');
+    assert.equal(kindLabel('gene-set'), 'Gene Set Analysis');
+    assert.equal(kindLabel('<img src=x>'), 'Panel');
+    assert.equal(kindLabel(undefined), 'Panel');
+});
+
+const split = (direction, panes, children) => ({ type: 'split', direction, panes: panes.map((percentage) => ({ percentage })), children });
+const tile = (id) => ({ type: 'tile', id });
+const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test('layoutRects: inside a row, shares that do not sum to 100, a missing pane entry and nested splits still tile the row without overlap', () => {
+    const cases = [
+        [split('horizontal', [30, 30], [tile('a'), tile('b')])],                       // 60 in all: scaled to the window
+        [{ type: 'split', direction: 'vertical', panes: [{ percentage: 70 }], children: [tile('a'), tile('b')] }],      // no entry for b
+        [split('horizontal', [50, 50], [split('vertical', [25, 75], [tile('a'), tile('b')]), split('vertical', [50, 50], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])])],
+    ];
+    for (const hierarchy of cases) {
+        const rects = layoutRects(hierarchy, 1440, 900).rects;
+        const list = Object.values(rects);
+        assert.ok(list.length >= 2);
+        for (const r of list) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= 1441 && r.y + r.height <= 901, JSON.stringify(r));
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) assert.equal(overlap(list[i], list[j]), false, `${i} and ${j} overlap`);
+        const area = list.reduce((a, r) => a + r.width * r.height, 0);
+        assert.ok(Math.abs(area - 1440 * 900) < 1440 * 900 * 0.01, `the tiles cover the window (${area})`);
+    }
+    const missing = layoutRects(cases[1], 1440, 900).rects;
+    assert.equal(missing.a.height + missing.b.height, 900, 'the tile without a pane entry takes what is left');
+});
+
+test('a set with no tree to read is drawn at 720 by 450 each, two to a row, and says so; a set with a tree is not', () => {
+    const none = planCheck(undefined, ['a', 'b', 'c']);
+    assert.equal(none.fallback, true);
+    assert.deepEqual(none.places, { a: { x: 0, y: 0, width: 720, height: 450 }, b: { x: 720, y: 0, width: 720, height: 450 }, c: { x: 0, y: 450, width: 720, height: 450 } });
+    assert.deepEqual([none.width, none.height], [1440, 900]);
+    assert.equal(planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'c']).fallback, true, 'a plot the layout does not hold: no arrangement is invented');
+    const read = planCheck([split('horizontal', [50, 50], [tile('a'), tile('b')])], ['a', 'b']);
+    assert.equal(read.fallback, false);
+    assert.equal(read.places.a.width, 720);
+});
+
+const R = CHECK_ROOM[1];
+
+test('rows stand under each other from y = 0 and do not overlap; a row without a height is as tall as the room, a saved one as saved, none under 360', () => {
+    const rows = [tile('a'), { ...tile('b'), height: 500 }, { ...tile('c'), height: 200 }, { ...tile('d'), height: 99999 }];
+    const { rects, total } = rowRects(rows);
+    assert.deepEqual([rects.a.y, rects.a.height], [0, R], 'no saved height: the room the container shows');
+    assert.deepEqual([rects.b.y, rects.b.height], [R, 500]);
+    assert.deepEqual([rects.c.y, rects.c.height], [R + 500, 360], 'a height under 360 is 360');
+    assert.deepEqual([rects.d.y, rects.d.height], [R + 860, MAX_SIDE], 'a row taller than 8192 is drawn at 8192');
+    assert.equal(total, R + 860 + MAX_SIDE);
+    const list = Object.values(rects);
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) assert.equal(overlap(list[i], list[j]), false);
+    assert.equal(rects.a.width, 1440);
+});
+
+test('a stack at the top is released into rows with its height shared, nested splits divide only their own row, and a chooser takes no rectangle', () => {
+    const stack = { ...split('vertical', [25, 75], [tile('a'), split('horizontal', [50, 50], [tile('b'), split('vertical', [40, 60], [tile('c'), tile('d')])])]), height: 800 };
+    const { rects } = rowRects([stack, { type: 'selector' }]);
+    assert.deepEqual([rects.a.y, rects.a.height], [0, 360], 'its first row comes out at 200 and is therefore 360');
+    assert.deepEqual([rects.b.y, rects.b.x, rects.b.width, rects.b.height], [360, 0, 720, 600]);
+    assert.deepEqual([rects.c.y, rects.c.x, rects.c.height], [360, 720, 240], 'inside a row the splits divide the rectangle');
+    assert.deepEqual([rects.d.y, rects.d.height], [600, 360]);
+    assert.deepEqual(Object.keys(rowRects([tile('a'), { type: 'selector' }, tile('b')]).rects), ['a', 'b'], 'a chooser in the middle is not a row');
+    const inSplit = rowRects([split('horizontal', [50, 50], [{ type: 'selector' }, tile('a')])]).rects;
+    assert.deepEqual(Object.keys(inSplit), ['a']);
+    assert.deepEqual([inSplit.a.x, inSplit.a.width], [720, 720], 'a chooser inside a split keeps its share');
+});
+
+test('the planned sizes follow the page\'s own arithmetic for a row without a height', async () => {
+    const { defaultRowHeight } = await import('../../../static/js/utils/layout-tree.js');
+    assert.equal(rowRects([tile('a')], [1440, 790]).rects.a.height, defaultRowHeight(790));
+    assert.equal(rowRects([tile('a')], [1440, 2000]).rects.a.height, 1000, 'a room taller than the default');
+    assert.equal(rowRects([tile('a')], [1440, 100]).rects.a.height, 360, 'a room shorter than the minimum');
+    assert.equal(defaultRowHeight(0), 1000, 'no height yet: the default');
+});
+
+test('the lane draws each plot of a set with no layout at 720 by 450 and uploads how many stand in the fallback', async () => {
+    const events = [];
+    const claimed = { claim: 't', dataset: 'a.zarr', purpose: 'check', formats: ['png'], limits: { plot_s: 5 }, panels: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }], document: { view: {} } };
+    const api = { claim: async () => claimed, heartbeat: async () => ({ stop: false }), upload: async (id, c, panel, body) => events.push(['upload', panel, body.unplaced || 0]), done: async () => {} };
+    const frame = { headless: () => ({ open: async () => ({ status: 'success' }) }),
+        run: async (doc, opts, hooks) => { events.push(['run', opts.ids[0], opts.width, opts.height]); await hooks.progress({ panel: opts.ids[0], ok: true, images: { png: 'data:image/png;base64,QQ==' } }); return {}; } };
+    const draw = createDrawer({ api, host: { open: async () => frame, close() {} }, gate: { whenIdle: async () => true, release() {}, forget() {}, close() {} },
+        guard: { admit: async () => ({ ok: true, release() {} }) }, visible: () => true, openDataset: () => 'a.zarr', openCells: () => 1, version: '', isStopped: () => false,
+        isRefusal: () => false, compose: async (images, places) => { events.push(['compose', Object.keys(places).length]); return 'data:image/png;base64,TA=='; } });
+    await draw({ id: 'q', status: 'queued' });
+    assert.deepEqual(events.filter((e) => e[0] === 'run').map((e) => [e[2], e[3]]), [[720, 450], [720, 450], [720, 450]]);
+    assert.deepEqual(events.filter((e) => e[0] === 'upload' && e[1] === 'layout'), [['upload', 'layout', 3]]);
+});
+
+test('a plot tile has a floor: a vertical split pane under it takes the floor and the others share the rest; the row grows to the sum of floors', () => {
+    const plots = new Set(['a', 'b', 'c', 'd', 'e']);
+    const nest = split('horizontal', [30, 70], [tile('a'), split('vertical', [35, 65], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])]);
+    const { rects } = rowRects([nest], CHECK_ROOM, plots);
+    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene-plot': 300 });
+    assert.equal(plotTileMin('cell-count-x'), 300);
+    assert.equal(plotTileMin('cell-gene-plot-x'), 300);
+    assert.equal(plotTileMin('mystery-x'), 337, 'a kind not measured has the Cell Plot\'s');
+    assert.deepEqual([rects.c.height, rects.d.height, rects.e.height], [337, 453, 453], 'c is 35 percent of 790 = 277: under the floor, so it takes 337 and d/e the rest');
+    assert.equal(rects.a.height, 790, 'the row stays at the room when the floors fit');
+    const none = rowRects([nest], CHECK_ROOM, new Set()).rects;
+    assert.deepEqual([none.c.height, none.d.height], [277, 514], 'without a floor: 3f\'s answer, unchanged');
+    const stack = (shares, ids) => split('horizontal', [50, 50], [tile('side'), split('vertical', shares, ids.map(tile))]);
+    const all = rowRects([stack([50, 50], ['a', 'b'])], [1440, 400], new Set(['a', 'b'])).rects;
+    assert.deepEqual([all.a.height, all.b.height], [337, 337], 'every share under the floor: the row grows to the sum and each takes its floor');
+    assert.equal(rowRects([stack([50, 50], ['a', 'b'])], [1440, 400], new Set(['a', 'b'])).total, 674);
+    const mixed = rowRects([stack([50, 50], ['a', 't'])], [1440, 700], new Set(['a'])).rects;
+    assert.deepEqual([mixed.a.height, mixed.t.height], [350, 350], 'a tile that is not a plot has no floor: the shares stand when the plot is above its own');
+    const squeezed = rowRects([stack([30, 70], ['a', 't'])], [1440, 700], new Set(['a'])).rects;
+    assert.deepEqual([squeezed.a.height, squeezed.t.height], [337, 363], 'the plot under its floor takes it; the table gets what is left');
+    const wide = rowRects([split('horizontal', [50, 50], [tile('a'), split('vertical', [50, 50], [tile('b'), tile('c')])])], [1440, 400], new Set(['a', 'b', 'c']));
+    assert.equal(wide.total, 674, 'a horizontal split takes the largest floor of its children: here the vertical split\'s sum');
+});

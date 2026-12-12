@@ -14,7 +14,7 @@ const load = (rel) => import(pathToFileURL(path.resolve(__dirname, "../../../sta
 
 const {
   intentAfterView, carriedRequest, sizeAfterChoice, showsAll, carryNote, cleanSize,
-  loadSubsetSize, saveSubsetSize, subsetSizeKey, dropSubsetSizes
+  loadSubsetSize, saveSubsetSize, subsetSizeKey, dropSubsetSizes, inStage, loadKept, saveKept
 } = await load("utils/subset-carry.js");
 const { describeSubset } = await load("utils/subset.js");
 
@@ -406,4 +406,25 @@ test("Apply: a size-only change keeps the whole intent, and no carry replaces as
   assert.equal(sizeOnly.size, 800);
   const replaced = choose([{ col: "L2_cell_type", op: "in", values: ["B"] }], null);
   assert.deepEqual(replaced.where, [{ col: "L2_cell_type", op: "in", values: ["B"] }], "without the dialog's carry, the applied filter is the intent");
+});
+
+test("the stage frame neither reads nor writes the user's kept filter", () => {
+  const stored = new Map([[subsetSizeKey("http://x", "local"), JSON.stringify({ where: [{ col: "a", op: "in", values: ["b"] }] })]]);
+  const storage = { getItem: k => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)), removeItem: k => stored.delete(k) };
+  const page = { querySelector: () => null };
+  const stage = { querySelector: sel => (sel === 'meta[name="annzarro-stage"]' ? {} : null) };
+  const before = JSON.stringify([...stored]);
+  for (const [doc, framed] of [[page, false], [stage, true]]) {
+    globalThis.window = { sessionStorage: storage, location: { origin: "http://x" } };
+    globalThis.document = doc;
+    assert.equal(inStage(doc), framed);
+    const read = loadKept("");
+    assert.deepEqual(Object.keys(read), framed ? [] : ["where"], framed ? "a stage frame sees no filter" : "a page sees its own");
+    saveKept("", { size: 5 });
+    assert.equal(JSON.stringify([...stored]) !== before, !framed, framed ? "nothing was written" : "the page's save is kept");
+    stored.clear();
+    stored.set(subsetSizeKey("http://x", "local"), JSON.stringify({ where: [{ col: "a", op: "in", values: ["b"] }] }));
+  }
+  delete globalThis.window;
+  delete globalThis.document;
 });

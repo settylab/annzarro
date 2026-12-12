@@ -13,6 +13,7 @@ import { createAgentApi } from './api.js';
 import { mountAgentsButton } from './button.js';
 import { createController } from './controller.js';
 import { createOwnerStore, ownerKeyFromFragment, withoutOwnerKey } from './owner.js';
+import { registerDrawLane } from './draw-boot.js';
 
 /** The stage document (the drawing lane's hidden frame) never runs this interface: it would poll, start a second stage and upload the stage's view. */
 const inStage = (doc) => !!doc.querySelector('meta[name="annzarro-stage"]');
@@ -35,6 +36,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;
     store = createOwnerStore(storage, hello.instance);
+    registerDrawLane();   // the drawing lane's hooks, before the controller first draws the panel
 
     const button = mountAgentsButton(anchor);
     const controller = createController({

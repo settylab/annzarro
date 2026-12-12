@@ -1,0 +1,17 @@
+/**
+ * Registers the drawing lane's hooks with the Agents interface (agents/hooks.js): the stage lane that claims and draws, and the "Drawn for
+ * you" section. Imported by boot.js, which loads only when the server says agents are on.
+ */
+import { setAgentHook } from './hooks.js';
+import { startDrawLane } from './draw-lane.js';
+import { createDrawApi } from './draw-api.js';
+import { fillDrawn } from './drawn-section.js';
+import { fillDrawing } from './drawing-status.js';
+
+export function registerDrawLane() {
+    let owner = null;
+    setAgentHook('stage', (env) => { owner = env.owner || null; return startDrawLane({ state: env.state, owner }); });
+    setAgentHook('drawing', (mount, env) => fillDrawing(mount, env));
+    // the thumbnails are fetched with the same headers as every agent call (the owner header with login off)
+    setAgentHook('drawn', (mount, env) => fillDrawn(mount, { drawn: env.drawn, api: createDrawApi({ getOwner: () => owner }) }));
+}

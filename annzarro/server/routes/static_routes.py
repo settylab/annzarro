@@ -21,7 +21,7 @@ def register_static_routes(app, api_version):
         api_version: API version string
     """
     
-    def render_index():
+    def render_index(stage=False):
         """index.html with the Content-Security-Policy this requester's policy allows (policy/csp.py),
         carrying the requester's CSRF token when login is on (csrf.py). The CSP makes the page
         no-store and Vary: Cookie, as it must be for a page that is the requester's own."""
@@ -35,10 +35,14 @@ def register_static_routes(app, api_version):
             app_name=app.config.get("app_name", "AnnZarro"),
             project_description=app.config.get("project_description", "Zarr-based AnnData Visualization"),
             csrf_token=token,
+            stage=stage,
             agents_on=agents.enabled(app.config),
         )
         user = permissions.current_user()[0]
-        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True)
+        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True, framed_by_self=stage)
+
+    # the agent blueprint's stage document is this page with the stage flag (server/agent/stage.py)
+    app.extensions["annzarro_render_index"] = render_index
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")

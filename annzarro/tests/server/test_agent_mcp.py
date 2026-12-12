@@ -2,6 +2,7 @@
 
 Every guard of ``tools.call`` and ``mcp.handle`` has a test here that fails when it is removed; the mutations are in the lane report.
 """
+import base64
 import json
 import os
 
@@ -75,9 +76,10 @@ def test_initialize_ping_and_list_need_no_token_and_name_the_tools(world):
     assert rpc(client, "initialize", {"protocolVersion": "1999-01-01"}).get_json()["result"]["protocolVersion"] in ("2025-06-18",)
     assert rpc(client, "ping").get_json()["result"] == {}
     listed = rpc(client, "tools/list").get_json()["result"]["tools"]
-    assert [t["name"] for t in listed] == ["pair", "whoami", "describe_dataset", "panel_schema", "list_panel_sets", "check_panel_set", "get_view"]
+    assert [t["name"] for t in listed] == ["pair", "whoami", "describe_dataset", "panel_schema", "list_panel_sets", "check_panel_set", "get_view",
+                                           "render", "get_render", "wait_for_render", "cancel_render"]
     assert all(t["inputSchema"]["type"] == "object" and t["description"] for t in listed)
-    assert not {"render", "get_render", "wait_for_render", "cancel_render", "list_controls"} & {t["name"] for t in listed}
+    assert not {"list_controls"} & {t["name"] for t in listed}
 
 
 def test_a_notification_is_accepted_and_answered_with_nothing(world):
@@ -558,7 +560,7 @@ def test_a_failure_message_never_carries_a_server_path(tmp_path):
     assert str(tmp_path) not in text and "a.zarr/obs" in text and "\n" not in text
 
 
-# ---- the seams of the drawing lane (a stand-in for its ``render_tools``: the real module arrives with that lane's merge) ----------
+# ---- the seams of the drawing lane, held against a stand-in for its ``render_tools`` (the real module is held at the end of this file) ----------
 
 DRAWING = ("render", "get_render", "wait_for_render", "cancel_render")
 
@@ -585,16 +587,22 @@ def drawing(monkeypatch):
     stub.wait_for_render = lambda config, user, grant, rid: {"id": rid, "status": "queued"}
     stub.read_resource = lambda config, user, grant, uri: ("image/png", b"\x89PNG-bytes") if uri.startswith("annzarro-render://") else (_ for _ in ()).throw(ToolRefusal("not_found", "No such drawing.", 404))
     stub.inline_image = lambda config, user, grant, item: {"mimeType": "image/png", "data": "QUJD"}
+    for tool in DRAWING:                        # the real lane's entries come back when the test ends
+        monkeypatch.setitem(tools.TOOLS, tool, tools.TOOLS.get(tool))
     monkeypatch.setitem(sys.modules, name, stub)
     monkeypatch.setattr(sys.modules["annzarro.server.agent"], "render_tools", stub, raising=False)
     assert tools.register_drawing() is True
     yield stub
-    for tool in DRAWING:
-        tools.TOOLS.pop(tool, None)
 
 
-def test_without_the_drawing_lane_its_tools_are_not_offered_and_resources_are_not_served(world):
+def test_without_the_drawing_lane_its_tools_are_not_offered_and_resources_are_not_served(world, monkeypatch):
+    import importlib.util
     app, page, client = world
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **k: None if name.endswith(".render_tools") else real(name, *a, **k))
+    for tool in DRAWING:
+        monkeypatch.delitem(tools.TOOLS, tool, raising=False)
+    assert tools.register_drawing() is False
     assert not set(DRAWING) & set(tools.TOOLS)
     token, gid = allowed(page)
     assert rpc(client, "resources/read", {"uri": "annzarro-render://r1/p.png"}, token).get_json()["error"]["code"] == -32601
@@ -832,3 +840,64 @@ def test_a_lane_that_offers_unwaited_render_and_a_first_status_is_used_for_both(
     limits.begin_wait(app.config, "someone-else", "other-user")
     assert call(client, token, "wait_for_render", {"id": "r1"})[0]["next"] == "lane text"
     assert seen[-1][0] == "unwaited" and seen[-1][1]["status"] == "queued"
+
+
+# ---- the drawing lane's real module, no stand-in: render -> consent -> claim -> upload -> done -> get_render -> resources/read ---------------
+
+def test_a_drawing_goes_through_the_real_lane_from_the_tool_to_the_figure_the_agent_reads(world):
+    from annzarro.tests.server.test_agent_renders import CLAIM, document, png, uri
+    from annzarro.server.agent import render_tools
+    assert render_tools.resolve_set is tools.resolve_set, "the real module, with core's resolver"
+    app, page, client = world
+    token, gid = allowed(page)
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    made, error = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
+    assert not error and "id" in made, made
+    rid = made["id"]
+    assert made["status"] == "waiting_for_user", made
+    assert "wait_for_render or get_render" in made.get("next", "")
+    assert page.post(f"renders/{rid}/consent", {"always": False}).status_code == 200
+    claimed = page.post(f"renders/{rid}/claim", {"kind": "same"})
+    assert claimed.status_code == 200, claimed.get_json()
+    claim = claimed.get_json()["claim"]
+    data = png(64, 48, 200)
+    body = {"ok": True, "state": "ready", "images": {"png": uri(data)}, "seconds": 1.0, "browser": "Chrome/1"}
+    assert page.put(f"renders/{rid}/panels/cell-plot-a", body, headers={CLAIM: claim}).status_code == 200
+    assert page.post(f"renders/{rid}/done", {}, headers={CLAIM: claim}).status_code == 200
+    waited, error = call(client, token, "wait_for_render", {"id": rid})        # a finished request needs no waiting thread
+    assert not error and waited["status"] == "done", waited
+    got, error = call(client, token, "get_render", {"id": rid})
+    assert not error and got["status"] == "done"
+    address = f"annzarro-render://{rid}/cell-plot-a.png"
+    assert got["results"][0]["images"][0]["uri"] == address, "the answer names the figure by the address the agent reads"
+    read = rpc(client, "resources/read", {"uri": address}, token).get_json()["result"]["contents"][0]
+    assert read["mimeType"] == "image/png" and base64.b64decode(read["blob"]) == data, "the figure comes back through resources/read"
+    assert rpc(client, "resources/read", {"uri": f"annzarro-render://{rid}/nope.png"}, token).get_json()["error"]["message"] == "not_found"
+
+
+def test_a_wait_with_no_room_goes_through_the_lanes_unwaited_answer_and_a_wait_with_room_gets_the_status_already_read(world, monkeypatch):
+    from annzarro.tests.server.test_agent_renders import document
+    from annzarro.server.agent import limits, render_tools
+    app, page, client = world
+    token, gid = allowed(page)
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    made, _ = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
+    assert "id" in made, made
+    seen = []
+    monkeypatch.setattr(limits, "begin_wait", lambda *a, **k: "busy")
+    monkeypatch.setattr(render_tools, "unwaited_render", lambda config, user, grant, rid, first=None: seen.append(first) or {"id": rid, "status": first["status"], "next": render_tools.NEXT_UNWAITED})
+    answer, error = call(client, token, "wait_for_render", {"id": made["id"]})
+    assert not error and answer["next"] == render_tools.NEXT_UNWAITED and seen and seen[0]["id"] == made["id"], "core hands the lane the status it already read"
+    monkeypatch.setattr(limits, "begin_wait", lambda *a, **k: "ok")
+    monkeypatch.setattr(limits, "end_wait", lambda *a, **k: None)
+    calls = []
+    monkeypatch.setattr(render_tools, "wait_for_render", lambda config, user, grant, rid, clock=None, sleep=None, first=None: calls.append(first) or {"id": rid, "status": "queued"})
+    call(client, token, "wait_for_render", {"id": made["id"]})
+    assert calls and calls[0]["id"] == made["id"], "wait_for_render(first=) is called with the status already read"
+
+
+def test_the_render_tool_tells_the_agent_what_size_a_check_is_drawn_at(world):
+    from annzarro.server.agent import render_tools
+    app, page, client = world
+    listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
+    assert render_tools.CHECK_SIZE_NOTE in listed["render"]["description"]

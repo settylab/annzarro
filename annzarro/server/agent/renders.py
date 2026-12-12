@@ -1,0 +1,702 @@
+"""The drawing queue and store of the agents' lane (design 0.10.0, amendment 3; amendment 4: only for signed-in or unlocked pages).
+
+The server never draws. An agent's request waits here until one of the user's pages claims it, draws it in a stage frame
+(static/js/stage, agents/stage-host.js) and uploads each plot. Everything below is a decision of the server, made under one lock:
+
+``<state_dir>/agent-renders.json``   the requests (metadata, small): status, claim and lease, panels, counters
+``<state_dir>/agent-renders/<id>/``  the cleaned document and the images, 0700/0600, read through this module only
+``<state_dir>/agent-render-pages.json``  when each user's page last asked for the state (kept apart: it changes every few seconds
+                                     and must not change the state's ``ETag``)
+
+A request is ``queued`` until a page claims it; the status an agent or page is told adds what the server can tell from the clock and the
+other stores: ``waiting_for_user`` (consent), ``waiting_for_browser`` (no page of the user has asked for the state lately), and
+``waiting_idle`` / ``drawing`` from the claim holder's own heartbeat. Limits are the table of amendment 3; each has a test that fails
+without it (tests/server/test_agent_renders*.py).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+from pathlib import Path
+
+from annzarro.agent.describe import label
+from annzarro.server import atomic_store
+from . import grants, render_images
+from .instance import state_dir
+
+STORE_FILE = "agent-renders.json"
+PAGES_FILE = "agent-render-pages.json"
+DIR = "agent-renders"
+EMPTY = {"version": 1, "requests": {}, "hourly": {}, "cancels": {}}
+
+#: fixed limits (amendment 3)
+MAX_PLOTS = 12
+QUEUED_PER_AGENT = 1                 # waiting; one more is running
+PER_USER_BYTES = 128 * 1024 * 1024
+WAIT_S = 10 * 60                     # waiting for a browser, or for the user
+LEASE_S = 35                         # a claim whose heartbeat (every 10 s) is older than this has lapsed
+PAGE_SEEN_S = 60                     # a page that asked for the state this recently is "open"
+PLOTS_PER_REQUEST_FACTOR = 3         # plots an hour = this times the requests an hour
+REQUEST_FACTOR = 5                   # a request may take this many plot limits
+UPLOAD_FACTOR = 4                    # a request may carry this many single-image limits
+CANCELS_TO_PAUSE = 3
+#: how long after creating a request a page of each kind may claim it (visible tab on the same dataset, any visible tab, a hidden tab)
+CLAIM_AFTER_S = {"same": 0, "visible": 2, "hidden": 10}
+GRACE_S = 15                         # slack on the per-plot time before the server ends a request
+
+FINAL = ("done", "partial", "declined", "cancelled", "expired", "failed")
+PURPOSES = ("check", "figure")
+PAGE_FACTS = ("status", "why", "panels", "done", "total", "current")
+
+clock = grants.clock
+
+
+class RenderError(Exception):
+    """A refusal with an ``error`` code, an HTTP status and, for a limit, the seconds to wait."""
+
+    def __init__(self, code, status=400, retry_after=None, detail=None):
+        super().__init__(code)
+        self.code, self.status, self.retry_after, self.detail = code, status, retry_after, detail
+
+
+# ---- settings ----------------------------------------------------------------------------------------------------------------
+
+def limits(config) -> dict:
+    from annzarro.server.policy import agents as settings
+    plot_s = int(settings.setting(config, "agent.render_plot_s"))
+    image = int(settings.setting(config, "agent.render_max_mb")) * 1024 * 1024
+    per_hour = int(settings.setting(config, "agent.renders_per_hour"))
+    return {"plot_s": plot_s, "request_s": plot_s * REQUEST_FACTOR, "image_bytes": image, "request_bytes": image * UPLOAD_FACTOR,
+            "keep_s": int(settings.setting(config, "agent.render_keep_min")) * 60, "requests_per_hour": per_hour,
+            "plots_per_hour": per_hour * PLOTS_PER_REQUEST_FACTOR, "images": settings.setting(config, "agent.images"),
+            "values": bool(settings.setting(config, "agent.values"))}
+
+
+# ---- the stores --------------------------------------------------------------------------------------------------------------
+
+def _path(config) -> str:
+    return str(state_dir(config) / STORE_FILE)
+
+
+def root_dir(config) -> Path:
+    return state_dir(config) / DIR
+
+
+def stamp(config):
+    return atomic_store.stamp(_path(config))
+
+
+def _filled(data):
+    for key, value in EMPTY.items():
+        data.setdefault(key, json.loads(json.dumps(value)))
+    return data
+
+
+def _load(config) -> dict:
+    try:
+        return _filled(atomic_store.read_json(_path(config), EMPTY))
+    except ValueError:
+        return _filled({})
+
+
+def read(config) -> dict:
+    """The store as it is now, with what the clock did applied: when time changed anything (an expiry, a lapsed lease), the change is
+    written under the lock first, so a reader never sees a request the clock has already ended."""
+    data = _load(config)
+    probe = json.loads(json.dumps(data))
+    sweep(config, probe, clock(), [])
+    if probe != data:
+        update(config, lambda current: None)
+        return _load(config)
+    return data
+
+
+def update(config, mutate):
+    """``mutate(data)`` under the store's lock, after the clock-driven changes (expiry, lapsed leases, keeping) have been applied."""
+    directory = state_dir(config)
+    if not directory.exists():
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dropped = []
+
+    def run(data):
+        _filled(data)
+        sweep(config, data, clock(), dropped)
+        return mutate(data)
+    try:
+        return atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)))
+    finally:
+        for rid in dropped:
+            shutil.rmtree(root_dir(config) / rid, ignore_errors=True)
+
+
+def touch_page(config, user) -> None:
+    """Note that a page of ``user`` asked for the state (at most every 5 seconds)."""
+    path = str(state_dir(config) / PAGES_FILE)
+    now = clock()
+    seen = atomic_store.read_json(path, {}) if os.path.exists(path) else {}
+    if now - seen.get(user, 0) < 5:
+        return
+    atomic_store.update_json(path, lambda data: data.__setitem__(user, now), default={})
+
+
+def page_open(config, user, now=None) -> bool:
+    path = str(state_dir(config) / PAGES_FILE)
+    try:
+        seen = atomic_store.read_json(path, {})
+    except ValueError:
+        return False
+    return (clock() if now is None else now) - seen.get(user, 0) <= PAGE_SEEN_S
+
+
+# ---- the clock: expiry, lapsed leases, keeping -------------------------------------------------------------------------------
+
+def _end(req, status, why, now):
+    req["status"], req["why"], req["ended_ts"] = status, why, now
+    req["claim"] = None
+    req["current"] = None
+
+
+def sweep(config, data, now, dropped=None):
+    """Apply what time did to every request. Called under the lock before each change; ``dropped`` collects ids whose files go."""
+    lim = limits(config)
+    for rid, req in list(data["requests"].items()):
+        status = req["status"]
+        if status == "queued" and now - req["created_ts"] > WAIT_S:
+            _end(req, "expired", "The user did not answer in time." if not req["consent"] else "No AnnZarro page of this user was open.", now)
+        elif status == "claimed":
+            claim = req["claim"]
+            if now - claim["lease_ts"] > LEASE_S:
+                if req.get("requeued", 0) < 1:
+                    req.update(status="queued", claim=None, requeued=req.get("requeued", 0) + 1, current=None)
+                else:
+                    _end(req, "failed", "The page that was drawing went away.", now)
+            elif now - claim["started_ts"] > lim["request_s"]:
+                _end(req, "failed", f"The request took longer than {lim['request_s']} seconds.", now)
+            elif req.get("current") and now - claim["plot_ts"] > lim["plot_s"] + GRACE_S:
+                _end(req, "failed", f"A plot took longer than {lim['plot_s']} seconds.", now)
+        elif status in FINAL and now - req.get("ended_ts", now) > lim["keep_s"]:
+            del data["requests"][rid]
+            if dropped is not None:
+                dropped.append(rid)
+    for key in list(data["hourly"]):
+        data["hourly"][key] = [row for row in data["hourly"][key] if now - row[0] < 3600]
+        if not data["hourly"][key]:
+            del data["hourly"][key]
+
+
+# ---- the document: its plots ---------------------------------------------------------------------------------------------------
+
+def plots_of(document) -> list:
+    """The plots a document opens, in layout order: ``[{id, type, title}]`` (titles cleaned and cut, they are data)."""
+    from annzarro.agent.check import panel_type_of
+    view = document.get("view") if isinstance(document, dict) else None
+    layout = view.get("layout") if isinstance(view, dict) else None
+    configs = layout.get("panelConfigs") if isinstance(layout, dict) and isinstance(layout.get("panelConfigs"), dict) else {}
+    out = []
+
+    def walk(nodes):
+        for node in nodes if isinstance(nodes, list) else []:
+            if not isinstance(node, dict):
+                continue
+            if node.get("type") == "tile" and isinstance(node.get("id"), str):
+                kind = panel_type_of(node["id"])
+                if kind.endswith("-plot") or kind in ("cell-count", "cell-gene-plot", "cell-count-plot"):
+                    config = configs.get(node["id"]) if isinstance(configs.get(node["id"]), dict) else {}
+                    out.append({"id": node["id"], "type": kind, "title": label(config.get("title") or "", 100)})
+            walk(node.get("children"))
+    walk(layout.get("hierarchy") if isinstance(layout, dict) else [])
+    return out
+
+
+def select_panels(document, wanted) -> list:
+    """The plots the request is for: ``wanted`` (ids) or every plot the document opens. A refusal names nothing the document lacks."""
+    plots = plots_of(document)
+    if wanted is None:
+        chosen = plots
+    else:
+        if not isinstance(wanted, list) or not all(isinstance(w, str) for w in wanted):
+            raise RenderError("bad_panels")
+        by_id = {p["id"]: p for p in plots}
+        if any(w not in by_id for w in wanted):
+            raise RenderError("unknown_panel")
+        chosen = [by_id[w] for w in dict.fromkeys(wanted)]
+    if not chosen:
+        raise RenderError("no_plots")
+    if len(chosen) > MAX_PLOTS:
+        raise RenderError("too_many_plots", detail={"max": MAX_PLOTS})
+    return chosen
+
+
+def document_hash(document) -> str:
+    return hashlib.sha256(json.dumps(document, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+# ---- the agent's side: make, read, cancel -------------------------------------------------------------------------------------
+
+def _consent_needed(grant, dataset, lim) -> bool:
+    if lim["images"] == "off":
+        raise RenderError("images_not_offered", 403)
+    scope = grant["scopes"].get(dataset) or {}
+    return not (scope.get("images") == "on" and lim["images"] == "on")
+
+
+def _turned_off(grant, dataset) -> bool:
+    """The user's own choice "off" for this dataset: a request is declined at once, with no card (M2-CONTRACT C6)."""
+    return (grant["scopes"].get(dataset) or {}).get("images") == "off"
+
+
+def create(config, user, grant, *, dataset, document, purpose, panels, formats, width, height, scale, reason):
+    """Queue a drawing for ``grant`` (an allowed, unpaused grant that has ``dataset``; the caller has checked the document). Returns the
+    request as the agent sees it."""
+    lim = limits(config)
+    if purpose not in PURPOSES:
+        raise RenderError("bad_purpose")
+    formats = ["png"] if formats is None else formats
+    if not isinstance(formats, list) or not formats or len(formats) > 4 or any(f not in render_images.FORMATS for f in formats):
+        raise RenderError("bad_formats")
+    formats = list(dict.fromkeys(formats))
+    scope = grant["scopes"].get(dataset) or {}
+    if "svg" in formats and not (lim["values"] and scope.get("values")):
+        raise RenderError("values_scope_needed", 403)
+    for name, value, top in (("width", width, render_images.MAX_SIDE), ("height", height, render_images.MAX_SIDE), ("scale", scale, 8)):
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= top):
+            raise RenderError(f"bad_{name}")
+    for side, name in ((width, "width"), (height, "height")):
+        if side is not None and side * (scale or 1) > render_images.MAX_SIDE:
+            raise RenderError(f"bad_{name}")          # the export refuses a side times its scale over the limit; so does the upload, after the browser did the work
+    chosen = select_panels(document, panels)
+    needs_consent = _consent_needed(grant, dataset, lim)
+    off = _turned_off(grant, dataset)
+    rid = secrets.token_hex(8)
+
+    def add(data):
+        now = clock()
+        mine = [r for r in data["requests"].values() if r["grant"] == grant["id"] and r["status"] in ("queued", "claimed")]
+        if sum(1 for r in mine if r["status"] == "queued") >= QUEUED_PER_AGENT or len(mine) >= QUEUED_PER_AGENT + 1:
+            raise RenderError("too_many_requests", 429, retry_after=_retry(data, grant["id"], now))
+        rows = data["hourly"].setdefault(grant["id"], [])
+        if len(rows) >= lim["requests_per_hour"] or sum(r[1] for r in rows) + len(chosen) > lim["plots_per_hour"]:
+            raise RenderError("rate_limited", 429, retry_after=max(1, int(rows[0][0] + 3600 - now)) if rows else 60)
+        rows.append([now, len(chosen)])
+        data["requests"][rid] = {
+            "id": rid, "user": user, "grant": grant["id"], "agent": grant["name"], "dataset": dataset, "purpose": purpose,
+            "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
+            "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
+            "status": "queued", "why": "", "consent": not needs_consent, "created_ts": now, "claim": None, "current": None,
+            "results": {}, "bytes": 0, "cancels_counted": False}
+        if off:
+            _end(data["requests"][rid], "declined", "The user has turned drawings off for this dataset.", now)
+        return dict(data["requests"][rid])
+    directory = root_dir(config) / rid
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)      # the document is on disk before the request can be seen or claimed
+    os.chmod(root_dir(config), 0o700)
+    _write(directory / "document.json", json.dumps(document, separators=(",", ":")).encode("utf-8"))
+    try:
+        made = update(config, add)
+    except BaseException:
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
+    return made
+
+
+def _retry(data, gid, now):
+    """Seconds until a queue place of this agent can free up: unknown, so a short answer that an agent may repeat."""
+    return 15
+
+
+def _write(path: Path, content: bytes):
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(content)
+
+
+def document_of(config, rid):
+    return json.loads((root_dir(config) / rid / "document.json").read_text("utf-8"))
+
+
+def find(data, user, rid, grant=None):
+    """The user's own request (and the grant's, for an agent), or a 404: someone else's is as if it did not exist."""
+    req = data["requests"].get(rid) if isinstance(rid, str) else None
+    if req is None or req["user"] != user or (grant is not None and req["grant"] != grant):
+        raise RenderError("not_found", 404)
+    return req
+
+
+def shown(config, req, now=None) -> dict:
+    """The request as pages and agents are told it. The status adds what the clock and the other stores say."""
+    now = clock() if now is None else now
+    status, why = req["status"], req["why"]
+    if status == "queued":
+        if not req["consent"]:
+            status = "waiting_for_user"
+        elif not page_open(config, req["user"], now):
+            status = "waiting_for_browser"
+    elif status == "claimed":
+        status = req["claim"].get("phase", "waiting_idle")
+        status = "drawing" if status == "drawing" else "waiting_idle"
+    results = {k: v for k, v in req["results"].items() if k != "layout"}      # the composed layout is not a plot
+    ok = sum(1 for r in results.values() if r["ok"])
+    panels = []
+    for p in req["panels"]:
+        got = results.get(p["id"])
+        panels.append({**p, "state": got["state"] if got else "", "ok": got["ok"] if got else None})
+    return {"id": req["id"], "grant": req["grant"], "agent": req["agent"], "dataset": req["dataset"], "status": status, "status_why": why,
+            # `why` is what the agent wrote as its reason (the page frames it as the agent's words); `status_why` is ours
+            "why": req["reason"], "purpose": req["purpose"], "reason": req["reason"], "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
+            "current": req.get("current"), "created": grants.iso(req["created_ts"]), "formats": req["formats"]}
+
+
+def cancel_by_agent(config, user, gid, rid):
+    def run(data):
+        req = find(data, user, rid, gid)
+        if req["status"] in FINAL:
+            return dict(req)
+        _end(req, "cancelled", "The agent cancelled it.", clock())
+        _discard_unuploaded(req)
+        return dict(req)
+    return update(config, run)
+
+
+def _discard_unuploaded(req):
+    req["cancelled_mid_run"] = True
+
+
+# ---- the page's side ------------------------------------------------------------------------------------------------------------
+
+def consent(config, user, rid, always, cap_images):
+    """The user pressed Draw. With ``always`` the grant's Images scope for the dataset becomes ``on`` (where the site lets it)."""
+    from . import store
+    applied = {"always": False}
+
+    def run(data):
+        req = find(data, user, rid)
+        if req["status"] != "queued":
+            raise RenderError("not_waiting", 409)
+        req["consent"] = True
+        return dict(req)
+    req = update(config, run)
+    if always and cap_images == "on":
+        def scope(data):
+            grants.set_scope(data, user, req["grant"], req["dataset"], images="on", images_cap=cap_images)
+        try:
+            store.update(config, scope)
+            applied["always"] = True
+        except grants.GrantError:
+            pass
+    return req, applied["always"]
+
+
+def decline(config, user, rid):
+    def run(data):
+        req = find(data, user, rid)
+        if req["status"] != "queued":
+            raise RenderError("not_waiting", 409)
+        _end(req, "declined", "The user declined.", clock())
+        return dict(req)
+    return update(config, run)
+
+
+def claim(config, user, rid, kind, grant_paused):
+    """A page takes the request: one claim, a lease. ``kind``: ``same`` (visible, same dataset), ``visible`` or ``hidden``."""
+    if kind not in CLAIM_AFTER_S:
+        raise RenderError("bad_kind")
+    if grant_paused:
+        raise RenderError("paused", 403)
+
+    def run(data):
+        now = clock()
+        req = find(data, user, rid)
+        if req["status"] != "queued":
+            raise RenderError("not_waiting", 409)
+        if not req["consent"]:
+            raise RenderError("needs_consent", 409)      # a claim is never consent
+        if any(r["user"] == user and r["status"] == "claimed" for r in data["requests"].values()):
+            raise RenderError("busy", 409)
+        first = min((r for r in data["requests"].values() if r["user"] == user and r["status"] == "queued" and r["consent"]),
+                    key=lambda r: r["created_ts"])
+        if first["id"] != rid:
+            raise RenderError("not_your_turn", 409)
+        wait = CLAIM_AFTER_S[kind] - (now - req["created_ts"])
+        if wait > 0:
+            raise RenderError("too_early", 409, retry_after=max(1, int(wait + 0.999)))
+        token = secrets.token_urlsafe(24)
+        req["status"] = "claimed"
+        req["claim"] = {"hash": hashlib.sha256(token.encode()).hexdigest(), "lease_ts": now, "started_ts": now, "plot_ts": now,
+                        "phase": "waiting_idle"}
+        req["current"] = None
+        return dict(req), token
+    req, token = update(config, run)
+    lim = limits(config)
+    return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document_of(config, rid),
+            "purpose": req["purpose"], "formats": req["formats"], "width": req["width"], "height": req["height"], "scale": req["scale"],
+            "panels": req["panels"], "limits": {"plot_s": lim["plot_s"], "request_s": lim["request_s"], "image_bytes": lim["image_bytes"]},
+            "for": req["agent"]}
+
+
+def _holder(req, token):
+    claim = req.get("claim")
+    if req["status"] != "claimed" or not claim or not isinstance(token, str):
+        raise RenderError("not_claimed", 409, detail={"status": req["status"]})
+    if not secrets.compare_digest(claim["hash"], hashlib.sha256(token.encode()).hexdigest()):
+        raise RenderError("not_claim_holder", 403)
+    return claim
+
+
+def heartbeat(config, user, rid, token, phase=None, current=None):
+    """The lease renews. ``phase``: ``waiting_idle`` or ``drawing``; ``current``: ``{panel, index}`` of the plot under way. The answer
+    carries the request's status, so a page whose request was cancelled by the agent stops."""
+    def run(data):
+        req = find(data, user, rid)
+        if req["status"] != "claimed":
+            return dict(req)
+        claim = _holder(req, token)
+        now = clock()
+        claim["lease_ts"] = now
+        if phase in ("waiting_idle", "drawing"):
+            claim["phase"] = phase
+        if isinstance(current, dict) and current.get("panel") in {p["id"] for p in req["panels"]}:
+            if (req.get("current") or {}).get("panel") != current["panel"]:
+                claim["plot_ts"] = now
+            panels = {p["id"]: p for p in req["panels"]}      # the title and the type are the server's own reading of the document, never the page's
+            held = panels[current["panel"]]
+            req["current"] = {"panel": current["panel"], "title": held["title"], "type": held["type"], "index": _index(current.get("index"))}
+        elif phase == "waiting_idle":
+            req["current"] = None
+        return dict(req)
+    return update(config, run)
+
+
+def stop_paused(config, user, paused_of):
+    """End every drawing of ``user`` that is under way for a grant the user has paused (its own Pause, or Pause all), or whose grant is no longer
+    allowed: nothing more is drawn, uploaded or kept for the agent. ``paused_of(grant_id)`` says it. It is not a Cancel and is not counted as one. (Nothing unuploaded exists on the server at that point: ``_discard_unuploaded`` only marks it.)"""
+    def due(data):
+        return [r["id"] for r in data["requests"].values() if r["user"] == user and r["status"] == "claimed" and paused_of(r["grant"])]
+
+    def run(data):
+        for rid in due(data):
+            req = data["requests"][rid]
+            _end(req, "cancelled", "The user paused the agent.", clock())
+            _discard_unuploaded(req)
+    if due(read(config)):      # a poll of the state writes nothing when nothing is due: the state's stamp (its ETag, its 304) must not move
+        update(config, run)
+
+
+def put_panel(config, user, rid, token, panel, body, grant, values_allowed, paused_of=None):
+    """One plot's result: its facts and, when it was drawn, its images. Once per plot, from the claim holder only."""
+    lim = limits(config)
+    if not isinstance(body, dict):
+        raise RenderError("bad_body")
+    ok = body.get("ok") is True
+    images = body.get("images") if ok else {}
+    if ok and (not isinstance(images, dict) or not images):
+        raise RenderError("no_images")
+    held = {}
+    total = 0
+    for fmt, raw in (images or {}).items():
+        data = _decode(fmt, raw, lim["image_bytes"])
+        total += len(data)
+        held[fmt] = data
+    cleaned = {
+        "subset_applied": _subset_applied(body.get("subset")),
+        "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
+        "scaled": bool(body.get("scaled") is True and panel == "layout"),
+        "ok": ok, "state": label(body.get("state") or "", 40), "message": label(body.get("message") or "", 300),
+        "reason": label(body.get("reason") or "", 300), "seconds": _num(body.get("seconds")),
+        "coverage": _small(body.get("coverage"), "coverage"), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn"), "drawn"),
+        "subset": _small(body.get("subset"), "subset"), "why": label(body.get("why") or "", 200), "browser": label(body.get("browser") or "", 80),
+        "annzarro": label(body.get("annzarro") or "", 40)}
+
+    def run(data):
+        now = clock()
+        req = find(data, user, rid)
+        claim = _holder(req, token)
+        if paused_of is not None and paused_of(req["grant"]):
+            # a Pause that came while the body was being read: the plot is not kept, the request ends. (The grants and the renders are two files, so
+            # this narrows the window to the time between this read and the write below; it cannot close it.)
+            _end(req, "cancelled", "The user paused the agent.", now)
+            return dict(req)
+        if panel not in {p["id"] for p in req["panels"]} and not (panel == "layout" and req["purpose"] == "check"):
+            raise RenderError("unknown_panel", 404)
+        if panel in req["results"]:
+            raise RenderError("already_uploaded", 409)
+        wanted = set(req["formats"]) | ({"png"} if panel == "layout" else set())
+        scope = grant["scopes"].get(req["dataset"]) or {}
+        for fmt, content in held.items():
+            if fmt not in wanted:
+                raise RenderError("format_not_requested", 400)
+            if fmt == "svg" and not (values_allowed and scope.get("values")):
+                raise RenderError("values_scope_needed", 403)
+        if req["bytes"] + total > lim["request_bytes"]:
+            raise RenderError("request_too_large", 413)
+        claim["lease_ts"] = now
+        files = {}
+        directory = root_dir(config) / rid
+        for fmt, content in held.items():
+            name = f"{panel}.{render_images.EXT[fmt]}"
+            _write(directory / name, content)
+            files[fmt] = {"file": name, "bytes": len(content)}
+        req["bytes"] += total
+        req["results"][panel] = {**cleaned, "images": files, "at": now}
+        _make_room(config, data, user, rid)
+        return dict(req)
+    return update(config, run)
+
+
+def _index(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 10000 else 0      # the page's number is not trusted to be one
+
+
+def _subset_applied(raw):
+    """Whether the filter the page applied is the one the set asked for, judged on the whole body the page sent (the stored fact is cut to 50 items a
+    list, so a filter of 60 values cannot be judged from it). ``None`` when the page reported no filter; a body that cannot be compared is "not applied"."""
+    from annzarro.agent.filter_intent import same_subset
+    if not isinstance(raw, dict) or not isinstance(raw.get("requested"), dict):
+        return None
+    try:
+        return bool(same_subset(raw["requested"], raw.get("applied")))
+    except Exception:
+        return False
+
+
+def _num(value):
+    return round(float(value), 2) if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 1e6 else 0
+
+
+#: the keys each fact the page reports may carry (app/headless-inspect.js, utils/subset-record.js); anything else is dropped
+FACT_KEYS = {
+    "coverage": {"shown", "total", "unit", "role", "complete", "headline", "lines", "gaps"},
+    "drawn": {"points", "traces", "mode", "legend_entries", "x_range", "y_range", "color_range"},
+    "subset": {"requested", "applied", "n", "n_total"},
+}
+FACT_TEXT, FACT_LIST, FACT_KEYS_MAX, FACT_DEPTH, FACT_BYTES = 100, 50, 40, 5, 8192
+
+
+def _walk(value, depth):
+    """JSON no deeper than ``FACT_DEPTH``: every string cleaned and cut at 100 characters (names and labels come from a dataset), lists and objects
+    capped, anything else (a number that is not finite, an object of another kind) dropped."""
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value if value == value and value not in (float("inf"), float("-inf")) else None
+    if isinstance(value, str):
+        return label(value, FACT_TEXT)
+    if depth >= FACT_DEPTH:
+        return None
+    if isinstance(value, list):
+        return [_walk(v, depth + 1) for v in value[:FACT_LIST]]
+    if isinstance(value, dict):
+        return {label(k, 40): _walk(v, depth + 1) for k, v in list(value.items())[:FACT_KEYS_MAX]}
+    return None
+
+
+def _small(value, kind=None):
+    """A fact the page reports (coverage, notices, drawn, subset): only the keys of its kind, every string cleaned and cut, depth and size limited
+    (8 KB, or the fact is dropped). It reaches an agent, so none of it is trusted (design invariant 5)."""
+    if value is None:
+        return None
+    if kind in FACT_KEYS:
+        if not isinstance(value, dict):
+            return None
+        value = {k: v for k, v in value.items() if k in FACT_KEYS[kind]}
+    cleaned = _walk(value, 0)
+    return cleaned if len(json.dumps(cleaned)) <= FACT_BYTES else None
+
+
+_B64 = re.compile(r"^data:[a-z/+.-]+;base64,", re.I)
+
+
+def _decode(fmt, raw, cap):
+    if fmt not in render_images.FORMATS or not isinstance(raw, str):
+        raise RenderError("bad_image")
+    if len(raw) > cap * 4 // 3 + 1024:
+        raise RenderError("image_too_large", 413)
+    try:
+        if fmt == "svg" and not _B64.match(raw):
+            data = raw.encode("utf-8")
+        else:
+            data = base64.b64decode(_B64.sub("", raw, count=1), validate=True)
+    except (ValueError, UnicodeEncodeError):
+        raise RenderError("bad_image") from None
+    if len(data) > cap:
+        raise RenderError("image_too_large", 413)
+    found = render_images.sniff(data)
+    if found is None or found[0] != fmt:
+        raise RenderError("not_that_image")                 # the bytes decide, not the name or the type a page claimed
+    if min(found[1], found[2]) < 1:
+        raise RenderError("bad_image")
+    if max(found[1], found[2]) > render_images.MAX_SIDE:
+        raise RenderError("image_too_large_side", 413)
+    return data
+
+
+def _make_room(config, data, user, keep_id):
+    """Delete the user's oldest finished results while they hold more than 128 MiB."""
+    mine = sorted((r for r in data["requests"].values() if r["user"] == user), key=lambda r: r["created_ts"])
+    total = sum(r["bytes"] for r in mine)
+    for req in mine:
+        if total <= PER_USER_BYTES:
+            break
+        if req["id"] == keep_id or req["status"] not in FINAL:
+            continue
+        total -= req["bytes"]
+        shutil.rmtree(root_dir(config) / req["id"], ignore_errors=True)
+        del data["requests"][req["id"]]
+
+
+def done(config, user, rid, token, paused_of=None):
+    def run(data):
+        now = clock()
+        req = find(data, user, rid)
+        _holder(req, token)
+        if paused_of is not None and paused_of(req["grant"]):
+            _end(req, "cancelled", "The user paused the agent.", now)      # a Pause before the end is a stop, not a result
+            return dict(req)
+        if any(p["id"] not in req["results"] for p in req["panels"]):
+            for p in req["panels"]:
+                req["results"].setdefault(p["id"], {"ok": False, "state": "", "message": "", "reason": "Not drawn.", "seconds": 0, "coverage": None,
+                                                    "notices": None, "drawn": None, "subset": None, "why": "", "browser": "", "annzarro": "", "images": {}, "at": now})
+        good = sum(1 for k, r in req["results"].items() if r["ok"] and k != "layout")
+        wanted = len(req["panels"])
+        _end(req, "done" if good == wanted else "partial" if good else "failed",
+             "" if good == wanted else next((r["reason"] or r["message"] for k, r in req["results"].items() if not r["ok"] and k != "layout"), ""), now)
+        data["cancels"].pop(req["grant"], None)
+        return dict(req)
+    return update(config, run)
+
+
+def cancel_by_user(config, user, rid):
+    """The user's Cancel. Returns ``(request, paused)``: ``paused`` is True when this was the third in a row for the agent."""
+    def run(data):
+        req = find(data, user, rid)
+        if req["status"] in FINAL:
+            return dict(req), False
+        _end(req, "cancelled", "The user cancelled it.", clock())
+        count = data["cancels"][req["grant"]] = data["cancels"].get(req["grant"], 0) + 1
+        return dict(req), count >= CANCELS_TO_PAUSE
+    req, pause = update(config, run)
+    if pause:
+        from . import store
+
+        def stop(data):
+            grants.set_paused(data, user, req["grant"], True)
+        try:
+            store.update(config, stop)
+        except grants.GrantError:
+            return req, False
+        update(config, lambda data: data["cancels"].pop(req["grant"], None))
+    return req, pause
+
+
+# ---- reading results ------------------------------------------------------------------------------------------------------------
+
+def image_path(config, req, panel, fmt) -> tuple:
+    """``(path, mime)`` of a stored image of ``req``, or a 404. The name comes from the store, never from the request."""
+    got = (req["results"].get(panel) or {}).get("images", {}).get(fmt)
+    if not got:
+        raise RenderError("not_found", 404)
+    return root_dir(config) / req["id"] / got["file"], render_images.MIME[fmt]

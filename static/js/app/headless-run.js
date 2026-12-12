@@ -11,8 +11,10 @@
  *     resize    async (width, height): make the window or frame at least this large before the plot is opened; may be absent
  *     progress  async (record) => false to stop: called once for each plot when it is finished and closed again
  *
- *   record: {panel, ok, state, message, reason, coverage, images, drawn, why, seconds}; `coverage` is the strip's (app/headless-inspect.js); `reason` is why a plot that is not `ok`
- *   has no image, in the app's words. With `progress` the images are handed over there and not kept in the result.
+ *   record: {panel, ok, state, message, reason, coverage, notices, rect, drawn, inputs, problems, subset, images, exportDraws, why, seconds};
+ *   `subset` is `{requested, applied, n, n_total}` (utils/subset-record.js): what the set asked of the cells shown and what the page applied; the
+ *   facts from `coverage` to `problems` are `inspect([id])[id]`'s, read while the plot is open (app/headless-inspect.js; `drawn` is its facts object);
+ *   `exportDraws` is how often the export drew the plot ('once'|'twice'); `reason` is why a plot that is not `ok` has no image, in the app's words. With `progress` the images are handed over there and not kept in the result.
  *   result: {status: 'success'|'timeout'|<open's status>, panels: [record], timeout: {phase, panel, waiting}, opened}
  *
  * Nothing here answers for the user: a plot that waits on a question ends as `state: 'question'` with the app's words.
@@ -26,7 +28,7 @@
  */
 export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, exportPanel, inspect }) {
     return async function run(doc, options = {}, { resize = null, progress = null } = {}) {
-        const { ids = null, formats = ['png'], timeoutMs = 0, open: openOptions = {}, ...overrides } = options;
+        const { ids = null, formats = ['png'], timeoutMs = 0, asksEnd = false, open: openOptions = {}, ...overrides } = options;
         let opened = null;
         if (doc) {
             opened = await open(doc, { ...openOptions, staged: true, timeoutMs });
@@ -38,7 +40,7 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
 
         for (const id of wanted) {
             const began = performance.now();
-            const record = { panel: id, ok: false, state: '', message: '', reason: '', coverage: null, images: null, drawn: null, why: null, seconds: 0 };
+            const record = { panel: id, ok: false, state: '', message: '', reason: '', coverage: null, notices: null, rect: null, drawn: null, inputs: null, problems: null, images: null, exportDraws: null, subset: (opened && opened.subset) || null, why: null, seconds: 0 };
             let timeout = null;
             const size = sizeOf(id, overrides);
             if (size.width && resize) await resize(size.width, size.height);
@@ -47,7 +49,7 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
                 record.reason = String(staged.message || 'the panel could not be opened');
             } else {
                 try {
-                    let done = await settled([id], { timeoutMs });
+                    let done = await settled([id], { timeoutMs, asksEnd });
                     if (!done.ok) timeout = { phase: 'settle', panel: id, waiting: done.waiting || [] };
                     let state = (done.panels || {})[id] || {};
                     if (!timeout && state.state === 'refused') {
@@ -56,14 +58,16 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
                         if (quiet.status === 'timeout') timeout = { phase: 'unstage', panel: id, waiting: quiet.waiting || [] };
                         clearCache();
                         stage(id);
-                        done = await settled([id], { timeoutMs });
+                        done = await settled([id], { timeoutMs, asksEnd });
                         if (!done.ok) timeout = { phase: 'settle', panel: id, waiting: done.waiting || [] };
                         state = (done.panels || {})[id] || {};
                     }
                     record.state = state.state || '';
                     record.message = state.message || '';
                     // what the strip under the plot states (shown of total, and why not): the plot's own value, read while it is open
-                    record.coverage = state.coverage !== undefined ? state.coverage : (inspect ? (inspect([id])[id] || {}).coverage || null : null);
+                    const facts = inspect ? (inspect([id])[id] || {}) : {};
+                    record.coverage = state.coverage !== undefined ? state.coverage : facts.coverage || null;
+                    for (const key of ['notices', 'rect', 'drawn', 'inputs', 'problems']) record[key] = facts[key] !== undefined ? facts[key] : null;
                     if (!timeout) {
                         if (state.state !== 'ready') {
                             record.reason = String(state.message || state.state || 'not drawn');
@@ -78,7 +82,7 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
                             } else {
                                 record.ok = true;
                                 record.images = Object.fromEntries(formats.filter((f) => f in images).map((f) => [f, images[f]]));
-                                record.drawn = images.drawn || null;
+                                record.exportDraws = images.drawn || null;
                                 record.why = images.why || null;
                             }
                         }
