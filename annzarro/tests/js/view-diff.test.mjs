@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diffViews, changeText, STATUS_WORDS } from "../../../static/js/utils/view-diff.js";
 import "../../../static/js/panels/summaries/index.js";
+import { registerPanelSummary } from "../../../static/js/utils/panel-summary.js";
+import { registerSavedForm } from "../../../static/js/utils/saved-form.js";
 
 const umap = (c) => ({ type: "obsm", key: "X_umap", column: String(c) });
 const plot = (extra = {}) => ({ x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" },
@@ -137,9 +139,15 @@ import { readFileSync } from "node:fs";
 function readSource() { return readFileSync(new URL("../../../static/js/utils/view-diff.js", import.meta.url), "utf8"); }
 
 test("a sparse incoming panel against a full live one: the summaries decide, so equal defaults are unchanged", () => {
-  const live = view({ open: { "cell-plot-1": plot({ flipX: false, showGrid: true, equalAspect: true }) } });
+  // Deliberate change (design D1): this live panel had `equalAspect: true`, which the plot summary reads as its default. The schema and the panel
+  // (`!settings.equalAspect`) say an absent key is off, so true against absent is a real difference (asserted below); the summary's default
+  // (summaries/plot.js) is reported to the integrator.
+  const live = view({ open: { "cell-plot-1": plot({ flipX: false, showGrid: true }) } });
   const sparse = view({ open: { "cell-plot-1": { x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } } } });
   assert.equal(diffViews(side(live), side(sparse)).same, true);
+  // a declared setting that is NOT at its default and is absent from the incoming panel is a change the card must say (it was unchanged before D1)
+  const away = view({ open: { "cell-plot-1": plot({ equalAspect: true }) } });
+  assert.equal(diffViews(side(away), side(sparse)).same, false);
 });
 
 test("the same store by a relative and an absolute path is not a dataset change; two stores of one name show their paths", () => {
@@ -181,4 +189,61 @@ test("no kept row without dormant parts, or when the incoming view is silent, nu
   assert.equal(keptRow(was, side(view())), undefined, "silent");
   assert.equal(keptRow(was, side(view({ subset: null }))), undefined, "null shows every cell and leaves the intent");
   assert.equal(keptRow(was, side(view({ subset: { n: 10 } }))), undefined, "a size alone sets no filter");
+});
+
+// ---- design D1 (review r2 M3, L7): a setting no summary shows is still a change, by its schema name; runtime state and defaults are not
+const only = (config, extra = {}) => side(view({ open: { "cell-plot-1": plot(config) }, ...extra }));
+const rowsOf = (before, after) => diffViews(before, after).panels.find(p => p.id === "cell-plot-1");
+
+test("a declared setting the summaries reduce to a count is Changed, named and without its value", () => {
+  const a = only({ subsettedCells: [1, 2, 3] });
+  const b = only({ subsettedCells: [7, 8, 9] });
+  const d = diffViews(a, b);
+  assert.equal(d.same, false);
+  assert.equal(rowsOf(a, b).status, "changed");
+  assert.deepEqual(rowsOf(a, b).changes.map(c => c.label), ["Other settings: subsettedCells"]);
+  assert.equal(changeText(rowsOf(a, b).changes[0]), "Other settings: subsettedCells");
+  assert.ok(!JSON.stringify(rowsOf(a, b)).includes("7"), "no values");
+});
+
+test("hidden levels, which the summary shows as a count, are Changed when the levels differ", () => {
+  const colour = (hidden) => ({ color: { type: "obs", key: "cell_type", column: "", hiddenLevels: hidden } });
+  const a = only(colour(["A"]));
+  const b = only(colour(["B"]));
+  assert.equal(rowsOf(a, b).status, "changed");
+});
+
+test("transient state and values at their default are not a change", () => {
+  const a = only({ viewport2D: { xrange: [0, 1], yrange: [0, 1] }, pointOpacity: undefined });
+  const b = only({ viewport2D: { xrange: [5, 6], yrange: [5, 6] } });
+  assert.equal(rowsOf(a, b).status, "unchanged", "the zoom is runtime state");
+  assert.equal(diffViews(a, b).same, true);
+  assert.equal(diffViews(only({ lockColorRange: false }), only({})).same, true, "false is the default and is not saved");
+});
+
+test("more than five other settings are named five, then 'and n more'", () => {
+  registerPanelSummary("zz-test", () => ({ short: "", inputs: [], settings: [] }));      // a type whose summary shows nothing
+  registerSavedForm("zz-test", (config) => config);
+  const at = (config) => side(view({ open: { "zz-test-1": config } }));
+  const change = diffViews(at({ a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }), at({ a: 2, b: 2, c: 2, d: 2, e: 2, f: 2, g: 2 })).panels[0].changes;
+  assert.deepEqual(change.map(c => c.label), ["Other settings: a, b, c, d, e and 2 more"]);
+});
+
+test("a different arrangement of the same panels is a layout row", () => {
+  const two = (kind) => side({ v: 2, layout: { v: 1, controlState: {}, panelConfigs: { "cell-plot-1": plot(), "cell-plot-2": plot() },
+    hierarchy: [{ type: "split", direction: kind, children: [{ type: "tile", id: "cell-plot-1" }, { type: "tile", id: "cell-plot-2" }],
+      panes: [{ percentage: 50 }, { percentage: 50 }] }] } });
+  const d = diffViews(two("horizontal"), two("vertical"));
+  assert.deepEqual(d.view.map(r => r.label), ["Layout: arrangement changed"]);
+  assert.equal(d.same, false);
+  assert.equal(diffViews(two("horizontal"), two("horizontal")).same, true);
+});
+
+test("two filters with the same words and the same count say so on the new side", () => {
+  const a = side(view({ subset: { n: 1000, where: [{ col: "cluster", op: "in", values: ["3"] }] } }));
+  const b = side(view({ subset: { n: 1000, where: [{ col: "cluster", op: "in", values: ["3"] }, { col: "batch", op: "in", values: ["a"] }] } }));
+  assert.match(subsetRow(a, b).new, /batch/);
+  const c = side(view({ subset: { n: 1000, balance: "x", seed: 1 } }));
+  const d = side(view({ subset: { n: 1000, balance: "y", seed: 2 } }));
+  assert.equal(subsetRow(c, d).new, "1,000 cells, balanced (a different filter)");
 });

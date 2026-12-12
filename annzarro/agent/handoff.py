@@ -87,8 +87,12 @@ def _tail(dataset: str, panel_set, data_dir: Optional[str]) -> str:
     if not isinstance(cleaned.get("view"), dict):
         raise HandoffError("This panel set has no view (it was saved before views existed), so it cannot be a link. "
                            "Open it in AnnZarro and save it again.")
+    view = cleaned["view"]
+    if cleaned.get("description") and not view.get("description"):
+        # the link carries the words in the view, the only place it has for them (design D2a): the set's own text is the authoring form
+        view = {**view, "description": cleaned["description"]}
     tail = ("?" + urllib.parse.urlencode({"dataset_path": _dataset_path(dataset, data_dir)})
-            + "#view=" + encode_view_payload(cleaned["view"]))
+            + "#view=" + encode_view_payload(view))
     if len(tail) > MAX_LINK_CHARS:
         raise HandoffError(f"The link would be {len(tail):,} characters; the page takes {MAX_LINK_CHARS:,}. "
                            "Give the person the panel set file, or save it in the dataset, instead.")

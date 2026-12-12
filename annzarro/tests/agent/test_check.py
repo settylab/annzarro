@@ -467,3 +467,12 @@ def test_render_records_are_cleaned_and_cut_and_stems_are_unique():
     used = set()
     stems = [render.unique_stem(s, used) for s in ("cell-plot-a-b", "cell-plot-a-b-2", "cell-plot-a-b-2", "Cell-Plot-A-B")]
     assert len(set(x.lower() for x in stems)) == 4, stems
+
+
+def test_an_obsm_column_given_by_name_is_a_note_and_a_position_is_not(facts):
+    """Design D8: a name there is not verified, so the check says so instead of passing it silently."""
+    named = found(plot(x={"type": "obsm", "key": "X_umap", "column": "UMAP_1"}), facts)[0]
+    got = [f for f in named if f["code"] == "column_name_not_checked"]
+    assert [(f["level"], f["value"], f["path"].endswith("/x/column")) for f in got] == [("note", "UMAP_1", True)]
+    assert not [f for f in found(plot(x={"type": "obsm", "key": "X_umap", "column": 1}), facts)[0] if f["code"] == "column_name_not_checked"]
+    assert not [f for f in found(plot(x={"type": "obsm", "key": "X_umap", "column": ""}), facts)[0] if f["code"] == "column_name_not_checked"]

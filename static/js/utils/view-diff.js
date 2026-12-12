@@ -26,6 +26,8 @@ import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
 import { describeCondition } from './subset.js';
+import { savedFormOf } from './saved-form.js';
+import { savedLayout } from './layout-tree.js';
 
 /** The words a panel's status is shown with. */
 export const STATUS_WORDS = Object.freeze({ new: 'New', changed: 'Changed', unchanged: 'Unchanged', closed: 'Closed by this' });
@@ -97,6 +99,12 @@ const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array
 
 const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
 
+/** The saved normal form of a view's layout, or null when it holds none. */
+function layoutOf(view) {
+    const hierarchy = view && view.layout && view.layout.hierarchy;
+    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))) : null;
+}
+
 function viewChanges(before, after) {
     const out = [];
     const was = (before.view && before.view.constants) || {};
@@ -107,8 +115,14 @@ function viewChanges(before, after) {
         if (!same(was[key] ?? null, will[key] ?? null)) out.push({ key, label, old: focusText(was[key]), new: focusText(will[key]) });
     }
     if (after.view && 'subset' in after.view && !same(before.view ? before.view.subset : undefined, after.view.subset)) {
-        out.push({ key: 'subset', label: 'Cells shown', old: subsetText(before.view ? before.view.subset : undefined), new: subsetText(after.view.subset) });
+        const old = subsetText(before.view ? before.view.subset : undefined);
+        const now = subsetText(after.view.subset);
+        // the same words for two different filters (the same count of cells): say so on the new side (review r2 L7)
+        out.push({ key: 'subset', label: 'Cells shown', old, new: old === now ? `${now} (a different filter)` : now });
     }
+    const was2 = layoutOf(before.view);
+    const will2 = layoutOf(after.view);
+    if (was2 && will2 && !same(was2, will2)) out.push({ key: 'layout', label: 'Layout: arrangement changed', old: null, new: null });
     // the user's kept filter holds parts for other datasets: an incoming filter replaces them (a view) or leaves them (a proposal)
     const kept = Array.isArray(before.dormant) ? before.dormant.length : 0;
     if (kept && after.view && setsFilter(after.view.subset)) {
@@ -139,8 +153,17 @@ function changed(was, will, titles) {
     const a = settingsOf(was.config), b = settingsOf(will.config);
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }));
     if (rows.length) return [...out, ...rows];
-    // no row names a difference: the panel is Unchanged. A setting no summary shows is not claimed as a change: a live panel carries runtime
-    // state that a link or set does not, so comparing raw settings would call identical views Changed
+    // no summary row names a difference: compare the saved forms (declared keys, no transient state, no defaults), so a setting the summaries
+    // reduce to a count or leave out is still said, by its schema name and without its value (design D1; review r2 M3)
+    const before = savedFormOf(was.type, a);
+    const after = savedFormOf(will.type, b);
+    if (before && after) {
+        const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(k => !same(before[k] ?? null, after[k] ?? null)).sort();
+        if (keys.length) {
+            const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
+            out.push({ label: `Other settings: ${named}`, old: null, new: null });
+        }
+    }
     return out;
 }
 
