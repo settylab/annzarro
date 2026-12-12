@@ -266,3 +266,13 @@ test("a source that really differs is still a change, history or not", () => {
   const link = view({ open: { "cell-plot-1": { x: umap(0), y: umap(1), color: { type: "obs", key: "other", column: "" } } } });
   assert.equal(diffViews(side(live), side(link)).same, false);
 });
+
+test("Layout: arrangement changed names only the same panels arranged otherwise, not panels that come or go", () => {
+  const tiles = (...ids) => ids.map(id => ({ type: "tile", id }));
+  const two = (hierarchy) => ({ ...view({ open: { "cell-plot-1": plot(), "cell-table-2": { title: "T" } } }), layout: { v: 1, hierarchy, controlState: {},
+    panelConfigs: { "cell-plot-1": plot(), "cell-table-2": { title: "T" } } } });
+  const rows = (a, b) => diffViews(side(two(a)), side(two(b))).view.map(r => r.label);
+  assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-table-2", "cell-plot-1")), ["Layout: arrangement changed"]);
+  assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-plot-1", "cell-table-2")), []);
+  assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-plot-1")), [], "a panel that goes is Closed by this, not a layout change");
+});

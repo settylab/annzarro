@@ -124,12 +124,18 @@ const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array
 
 const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
 
-/** The arrangement of a view's layout: which panels sit in which splits, in order. Sizes and the strips are the window's and the user's, not the arrangement. */
+/** The arrangement of a view's layout, `{shape, ids}`: which panels sit in which splits, in order, and the panels. Sizes follow the screen and the tile selector is the page's own, so neither counts. */
 function layoutOf(view) {
     const hierarchy = view && view.layout && view.layout.hierarchy;
-    // the tile selector is the page's own, not a panel; sizes follow the screen
-    const shape = (node) => (node && node.type === 'split' ? [node.direction, (node.children || []).map(shape).filter(x => x !== null)] : (node && node.id) || null);
-    return Array.isArray(hierarchy) ? savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null) : null;
+    if (!Array.isArray(hierarchy)) return null;
+    const ids = [];
+    const shape = (node) => {
+        if (node && node.type === 'split') return [node.direction, (node.children || []).map(shape).filter(x => x !== null)];
+        if (node && node.id) { ids.push(node.id); return node.id; }
+        return null;
+    };
+    const out = savedLayout(JSON.parse(JSON.stringify(hierarchy))).map(shape).filter(x => x !== null);
+    return { shape: out, ids: ids.sort() };
 }
 
 function viewChanges(before, after) {
@@ -149,7 +155,8 @@ function viewChanges(before, after) {
     }
     const was2 = layoutOf(before.view);
     const will2 = layoutOf(after.view);
-    if (was2 && will2 && !same(was2, will2)) out.push({ key: 'layout', label: 'Layout: arrangement changed', old: null, new: null });
+    // only the same panels arranged otherwise: panels that come or go are already New or Closed by this
+    if (was2 && will2 && same(was2.ids, will2.ids) && !same(was2.shape, will2.shape)) out.push({ key: 'layout', label: 'Layout: arrangement changed', old: null, new: null });
     // the user's kept filter holds parts for other datasets: an incoming filter replaces them (a view) or leaves them (a proposal)
     const kept = Array.isArray(before.dormant) ? before.dormant.length : 0;
     if (kept && after.view && setsFilter(after.view.subset)) {
