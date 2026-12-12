@@ -14,7 +14,7 @@ import { aggregateProviders, setSections, isAggregate, displayTypeIn, isGrouping
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { thresholdFields } from '../../utils/threshold-line.js';
-import { getSource, paletteLabelOf } from '../../utils/source-registry.js';
+import { getSource, paletteLabelOf, CELL_BUILT_IN_TYPES, GENE_BUILT_IN_TYPES } from '../../utils/source-registry.js';
 import { setPaletteFirst } from '../../ui/palette-select.js';
 import { Config } from '../../config.js';
 import { largeThreshold, textObsColumns, limitTextAxisOptions, limitSetOptions } from './large-plot-controls.js';
@@ -742,7 +742,7 @@ function ensureAggregationButton(columnSelect, settings) {
 }
 
 /** The built-in sources of a type menu, by the entity a value belongs to. */
-const BUILT_IN_TYPES = Object.freeze({ cells: ['obs', 'obsm', 'obsp', 'layer'], genes: ['var', 'varm', 'varp', 'layer'] });
+const BUILT_IN_TYPES = Object.freeze({ cells: CELL_BUILT_IN_TYPES, genes: GENE_BUILT_IN_TYPES });
 
 /**
  * What a type menu lists: no source for a colour, the built-in sources of the consumer's entity, then the providers

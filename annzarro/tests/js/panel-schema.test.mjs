@@ -121,9 +121,9 @@ test('settingsOf returns a fresh object each time (nothing shared with the descr
     assert.equal(b.color.type, 'none');
 });
 
-test('the corpus: 63 panel sets and 112 views of the docs hold no key the schema does not declare', () => {
+test('the corpus: 68 panel sets (5 of them the agents page stories) and 112 views of the docs hold no key the schema does not declare', () => {
     const docs = corpus();
-    assert.equal(corpusFiles(), 175, 'the docs hold 63 panel set files and 112 views');
+    assert.equal(corpusFiles(), 180, 'the docs hold 68 panel set files (63 + the 5 stories) and 112 views');
     const schema = readSchema();
     const panels = panelsOf(docs);
     assert.ok(panels.length > 400);

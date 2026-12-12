@@ -15,6 +15,7 @@ import { canModify, lockReason } from './utils/session-permissions.js';
 import { savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
+import { descriptionBlock, changesFor } from './ui/change-card.js';
 import { storeName } from './utils/view-store.js';
 import { saveTextFile } from './utils/download-file.js';
 import { currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
@@ -51,6 +52,15 @@ function hooksOf({ sessionManager, notify, done, changed, copied, apply = null }
             return found ? { canReplace: canModify(found), reason: canModify(found) ? '' : lockReason(found) } : null;
         },
         getCurrent: () => sessionManager.getCurrentDatasetInfo(),
+        // the words of a set and "What will change" for opening it here: what the strip's pop-over shows above the panels
+        extras: (set, datasetPath, panels) => {
+            const out = descriptionBlock(set && set.description);
+            const view = set && set.view;
+            const now = DataManager.getCurrentDataset();
+            out.append(changesFor(now ? { dataset: now, view: sessionManager.captureView() } : null,
+                { dataset: datasetPath, view, panels: view && view.layout ? undefined : panels }));
+            return out;
+        },
         pageReady: () => (sessionManager.isReady() ? null : sessionManager.whenReady()),
         ask: askInCard, note: dialogNote, notify, done, copied,
         changed: () => { if (changed) changed(); announceDatasetSetsChanged(); }
@@ -196,7 +206,7 @@ function drawCard(item, env) {
             if (panels.length) {
                 strip.replaceChildren(panelIconStrip(panels, { max: 7 }));
                 strip.disabled = false;
-                armSetPanels(strip, { panels, label: `"${item.name || item.key}"`, dataset: label });
+                armSetPanels(strip, { panels, label: `"${item.name || item.key}"`, dataset: label, extras: () => hooks.extras(set, datasetPath, panels) });
             } else {
                 strip.innerHTML = `<div class="panel-preview-empty">${item.styleOnly ? 'A style, no panels' : 'No panels'}</div>`;
                 disarmSetPanels(strip);

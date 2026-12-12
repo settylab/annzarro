@@ -6,7 +6,9 @@
 import { string, number, boolean, enumOf, list, object, dataRef, panelRef } from './vocabulary.js';
 import { Config } from '../../config.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
+import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
+import { TABLE_TYPE } from '../../utils/grouping-entry.js';
 import { COLOR_RANGE_UNITS } from '../../utils/array-stats.js';
 import { COLOUR_MODEL } from '../../utils/plot-theme.js';
 import { PALETTES } from '../../utils/palettes.js';
@@ -15,7 +17,7 @@ import '../plot-utilities/aesthetics-kinds.js';   // registers the 'cell-plot' k
 
 // the built-in cell sources, then the providers that accept a Cell Plot on x, y, z and color (utils/*-source.js, `consumers`)
 // 'table' is retyped: utils/cell-table-source.js:31 does not export its TYPE
-const CELL_SLOTS = ['obs', 'obsm', 'obsp', 'layer', 'table', cellGroupType(), SCORE_TYPE];
+const CELL_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, cellGroupType(), SCORE_TYPE];
 const DEFAULT_SCALE = () => (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland';
 const maps = listAvailableColormaps();
 const PALETTE_VALUES = ['uns', ...Object.keys(PALETTES), ...maps['Discrete Palettes'], ...maps['Continuous Palettes'], 'hue'];
@@ -72,7 +74,7 @@ export const descriptor = {
         hideNaN: boolean('Drops points whose color value is missing (NaN) from the plot.', { default: false }),
         hideOutliers: boolean('Ignores the extreme tails of the color values when fitting the color range.', { default: false }),
         sortByColor: boolean('Draws points in order of their color, strongest on top (2D only). false keeps the data order.', { default: true }),
-        hoverInfo: list('Columns shown when hovering a point. Entries are annotation columns {type:"obs", key:<column>} or a grouping {type:"cell-group", key:<panel id>}; '
+        hoverInfo: list('Columns shown when hovering a point. Entries are annotation columns {type:"obs", key:<column>} or a grouping {type:"' + cellGroupType() + '", key:<panel id>}; '
             + 'the first entry {type:"obs", key:"_index"} is the cell id.',
         dataRef('One hover column.', ['obs', cellGroupType()], { role: 'any' }), { default: [{ type: 'obs', key: '_index' }] }),
         hoverOff: boolean('true turns the hover label off. The panel may also store "auto" itself for a color of very many categories. '

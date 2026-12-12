@@ -12,10 +12,10 @@ import { SUBSET_OPS, MAX_NEEDLE, MAX_GROUP_DEPTH, MAX_CONDITIONS, MAX_SEED, MAX_
 import { VIEW_SCHEMA_VERSION } from '../../utils/deeplink.js';
 
 /** The name and description limits of a set (annzarro/core/dataset_panel_sets.py MAX_NAME_CHARS; the description is 2000 characters). */
-export const NAME_MAX = 100;
-export const DESCRIPTION_MAX = 2000;
+const NAME_MAX = 100;
+const DESCRIPTION_MAX = 2000;
 /** The most open panels `check` accepts without a warning (design 0.10.0; no code limit exists: a set with more still opens). */
-export const OPEN_PANELS_WARN = 24;
+const OPEN_PANELS_WARN = 24;
 
 const condition = object('One condition on an obs column.', {
     col: string('The obs column name.'),
@@ -53,6 +53,7 @@ const NODE_KEYS = {
     children: list('Split: two or more nodes, the panes in order.', object('A tile or a split (the same keys, to any depth).', {}, { open: true }))
 };
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const documentGrammar = Object.freeze({
     envelope: object('The panel set file.', {
         name: string('The set\'s name.', { maxLength: NAME_MAX }),

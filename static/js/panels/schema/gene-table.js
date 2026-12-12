@@ -1,8 +1,9 @@
 import { list, string, object, number, enumOf } from './vocabulary.js';
+import { GENE_BUILT_IN_TYPES } from '../../utils/source-registry.js';
 import { tableKeys } from './table-common.js';
 import { METHODS, DEFAULT_CLIP, DEFAULT_BINS, DEFAULT_CONTROLS, BINS_RANGE, CONTROLS_RANGE, MAX_SEED } from '../../utils/signature-options.js';
 
-const COLUMN_SLOTS = Object.freeze(['var', 'varm', 'varp', 'layer']);
+const COLUMN_SLOTS = GENE_BUILT_IN_TYPES;
 
 /** How this table's gene score is computed (a gene table stores only what differs from the defaults). */
 const SCORE_OPTIONS = object('How the table\'s gene score is computed; stored only when not at the defaults. The genes are never stored: they are the rows passing the filter.', {
@@ -18,7 +19,7 @@ const SCORE_OPTIONS = object('How the table\'s gene score is computed; stored on
     layers: list('Retired: the layers the menu offered.', string('A layer.'), { transient: true })
 }, { default: null, nullable: true, defaultNote: `defaults: clip ${DEFAULT_CLIP}, bins ${DEFAULT_BINS}, controls ${DEFAULT_CONTROLS}` });
 
-/** The Gene Table's descriptor; panels/gene-table.js builds its `_settings` defaults from it (`defaultsOf`). */
+/** The Gene Table's descriptor; the defaults are those of panels/gene-table.js `_settings`. */
 export const descriptor = Object.freeze({
     type: 'gene-table',
     label: 'Gene Table',

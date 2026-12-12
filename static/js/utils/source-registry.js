@@ -85,6 +85,9 @@
 const _providers = new Map();
 
 /** The sources every dataset has, read by plot-make.js itself; any other type is a provider's. */
+/** The built-in source types a cell axis and a gene axis offer (the type menu of a plot; the panel descriptors). `layer` is both. */
+export const CELL_BUILT_IN_TYPES = Object.freeze(['obs', 'obsm', 'obsp', 'layer']);
+export const GENE_BUILT_IN_TYPES = Object.freeze(['var', 'varm', 'varp', 'layer']);
 const BUILT_IN = new Set(['none', 'obs', 'obsm', 'obsp', 'layer', 'var', 'varm', 'varp']);
 
 /**

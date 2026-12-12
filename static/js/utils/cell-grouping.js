@@ -60,7 +60,8 @@ const STATISTIC_ALIASES = Object.freeze({ pct_expressing: 'fraction_of_cells' })
 export const canonicalStatistic = (stat) => (typeof stat === 'string' && STATISTIC_ALIASES[stat]) || stat;
 /** Whether `stat` is an old id: its stored style fields (a size or colour range) are in the old units and are dropped. */
 export const isOldStatisticId = (stat) => typeof stat === 'string' && Object.hasOwn(STATISTIC_ALIASES, stat);
-const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
+export const REST_VALUES = Object.freeze(['other', 'exclude']);
+export const SMALL_MODES = Object.freeze(['keep', 'collect', 'hide']);
 const DEFAULT_SMALL = Object.freeze({ threshold: 10, mode: 'keep' });
 const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
@@ -191,8 +192,8 @@ export function normalizePartitioning(raw, binning) {
     const out = { source };
     normalizeLevelFields(raw, out, bad);          // `levels` of an older link, `unticked`, `ticked` and `fixed`
     if (raw.rest !== undefined) {
-        if (raw.rest === 'exclude') out.rest = 'exclude';
-        else if (raw.rest !== 'other') bad('rest', 'bad_rest');
+        if (!REST_VALUES.includes(raw.rest)) bad('rest', 'bad_rest');
+        else if (raw.rest === 'exclude') out.rest = 'exclude';
     }
     if (raw.labels !== undefined) {
         if (isObject(raw.labels)) {

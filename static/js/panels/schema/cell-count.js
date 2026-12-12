@@ -6,20 +6,17 @@
  * and utils/set-plot-model.js `upsetOptions`; defaults are what those assume when the key is absent.
  */
 import { string, number, boolean, enumOf, list, object, dataRef, factor } from './vocabulary.js';
-import { COUNT_MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS } from '../../utils/count-plot-model.js';
-import { VENN_LABEL_KINDS } from '../cell-count/controls-model.js';
+import { SCORE_TYPE } from '../../utils/score-source.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
+import { HEIGHT_CHOICE, COUNT_MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS, VALUE_KINDS, SET_OPS, BIN_SPACINGS } from '../../utils/count-plot-model.js';
+import { VENN_LABEL_KINDS, LABEL_KINDS, ADJUST } from '../cell-count/controls-model.js';
+import { UPSET, TOP_MAX, UPSET_SORTS } from '../../utils/set-plot-model.js';
+import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
+import { TABLE_TYPE } from '../../utils/grouping-entry.js';
 import '../cell-count/options.js';   // registers the panel's own Plot Options fields, so fieldsOf('cell-count') works
 
-// Retyped (not exported where they live; see the report): count-plot-model.js:50 VALUE_KINDS, :51 SET_OPS, :331 BIN_SPACINGS;
-// cell-count/controls-model.js:496 LABEL_KINDS, :513 ADJUST; utils/set-plot-model.js:36-37 UPSET and TOP_MAX.
-const VALUE_KINDS = ['count', 'share', 'measure', 'top_level'];
-const SET_OPS = ['>', '>=', '<', '<='];
-const BIN_SPACINGS = ['even', 'value'];
-const LABEL_KINDS = ['none', 'count', 'share', 'percent', 'measure'];
-const UPSET_SORTS = ['size', 'degree'];
-
-/** The source types a number or a column of the dataset may come from (utils/source-registry.js; `key` of a panel source is a panel id). */
-const DATA_SLOTS = ['obs', 'obsm', 'obsp', 'layer', 'table', 'gene-score', 'cell-group'];
+/** The source types a number or a column of the dataset may come from (`key` of a panel source is a panel id). */
+const DATA_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupType()];
 
 const input = (role, doc) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, ` +
     'levels?/ticked?/unticked?/fixed? (which levels are kept), rest? (\'other\' by default, or \'exclude\'), labels? ({levelId: text}), ' +
@@ -27,6 +24,7 @@ const input = (role, doc) => factor(`${doc} A column the cells are grouped by, i
     'colors? ({palette?, overrides?})}. `source` is {type: \'obs\', key: <column>}, or {type: \'cell-group\', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.',
     { slots: DATA_SLOTS, role });
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
     type: 'cell-count',
     label: 'Cell Count Plot',
@@ -59,14 +57,14 @@ export const descriptor = {
             kind: enumOf('count: the cell count; share: a fraction of a base; measure: the statistic in `measure`; top_level: the most frequent level of `factor` (hist2d and heatmap).', VALUE_KINDS),
             of: enumOf('For kind share: what the share is of (all cells, the x level, the split level, the row, the column or the total).', SHARE_BASES, { default: 'all' }),
             factor: input('factor', 'For kind top_level: the column whose most frequent level colors each rectangle.')
-        }, { open: true }),
+        }, { open: true, requires: [{ when: { kind: 'top_level' }, key: 'factor' }] }),
         measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
             source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure' }),
             stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS),
             above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.')
         }, { open: true, nullable: true }),
         height: string('3D only: what the bars\' height shows. "count", "share:<base>" (base one of all, x, split, row, column, total) or "stat:<statistic>" ' +
-            '(a statistic of MEASURE_STATS); absent is the same as the color.', { nullable: true }),
+            '(a statistic of MEASURE_STATS); absent is the same as the color.', { nullable: true, pattern: HEIGHT_CHOICE.source }),
         view: enumOf('"3d" draws bars, a heatmap or a 2D histogram as a 3D scene; absent is the flat 2D view.', ['3d']),
         camera: object('The 3D camera as Plotly stores it; saved when the user turns the scene. Not authored.', {
             eye: object('Camera position.', { x: number('x'), y: number('y'), z: number('z') }),
@@ -95,7 +93,7 @@ export const descriptor = {
         ring: boolean('Pie: draw a ring (donut).', { default: false }),
         names: boolean('Pie: print the slice names on the slices.', { default: false }),
         fade: boolean('Density: fade by density.', { default: false }),
-        adjust: number('Density and 2D density: multiplier of the smoothing bandwidth.', { min: 0.1, max: 10, default: 1 }),
+        adjust: number('Density and 2D density: multiplier of the smoothing bandwidth.', { min: ADJUST.min, max: ADJUST.max, default: 1 }),
         scale: enumOf('Density: "level" scales each level\'s curve to the same height, "size" keeps their relative sizes.', ['level', 'size'], { default: 'level' }),
         layers: object('2D density: which layers are drawn; at least one is true. Absent: filled isolines, plus isolines when there is a Color by.', {
             image: boolean('An opacity image of the density.', { default: false }),
@@ -108,8 +106,8 @@ export const descriptor = {
         vennLabels: enumOf('Venn: what each region prints.', VENN_LABEL_KINDS, { default: 'both' }),
         vennNames: boolean('Venn: print the set names on the circles; stored only as false.', { default: true }),
         vennArea: boolean('Venn: make the circle areas follow the counts; stored only as true.', { default: false }),
-        top: number('UpSet: show at most this many intersections.', { integer: true, min: 1, max: 65535, default: 40 }),
-        minSize: number('UpSet: hide intersections with fewer cells than this.', { integer: true, min: 0, default: 0 }),
+        top: number('UpSet: show at most this many intersections.', { integer: true, min: 1, max: TOP_MAX, default: UPSET.top }),
+        minSize: number('UpSet: hide intersections with fewer cells than this.', { integer: true, min: 0, default: UPSET.minSize }),
         id: string('The panel\'s own id, copied into the stored configuration by the panel manager; the panel ignores it. Not authored.', { transient: true }),
         viewport2D: object('The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.', {}, { open: true, transient: true }),
         controlsVisible: boolean('Whether the panel\'s control strip is shown.', { transient: true })

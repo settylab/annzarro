@@ -8,17 +8,12 @@
 import { string, number, boolean, enumOf, list, object, dataRef, panelRef } from './vocabulary.js';
 import { SCALINGS, MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES } from '../../utils/cell-gene-model.js';
 import { STATISTIC_IDS } from '../../utils/cell-grouping.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
 import { Config } from '../../config.js';
+import { ROWS } from '../cell-gene/entries.js';
+import { GENE_SCOPES, GROUP_SCOPES, LINKAGES, DISTANCES, DEFAULT_CLUSTER } from '../cell-gene/options.js';
+import { DEFAULT_LAYER, DEFAULT_COLOR, DEFAULT_SIZE } from '../cell-gene/sections.js';
 import '../cell-gene/options.js';   // registers the panel's own Plot Options fields, so fieldsOf('cell-gene') works
-
-// Retyped (not exported where they live; see the report): cell-gene/entries.js:7 ROWS; cell-gene/options.js:85-90 DEFAULT_CLUSTER, GENE_SCOPES,
-// GROUP_SCOPES, LINKAGES, DISTANCES; cell-gene/sections.js:46-47 DEFAULT_LAYER, DEFAULT_COLOR, DEFAULT_SIZE.
-const ROWS = ['genes', 'set', 'both'];
-const GENE_SCOPES = ['off', 'sections'];
-const GROUP_SCOPES = ['off', 'all', 'first'];
-const LINKAGES = ['complete', 'average', 'ward'];
-const DISTANCES = ['correlation', 'euclidean'];
-const DEFAULT_LAYER = 'X';
 
 const MODES = MODE_INFO.map((m) => m.value);
 const BOXES = BOX_ARRANGEMENTS.map((b) => b.value);
@@ -35,6 +30,7 @@ const statistic = (doc, stats, dflt) => object(doc, {
     detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.')
 }, { open: true, default: dflt });
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
     type: 'cell-gene',
     label: 'Cell-Gene Plot',
@@ -47,7 +43,7 @@ export const descriptor = {
         mode: enumOf('How the matrix is drawn: dots (color and size), heatmap (color), or box, violin and swarm (the distribution of each gene, its Color statistic is the "Value").', MODES, { default: 'dots' }),
         cellAxis: dataRef('The groups of cells on the other axis: an obs column or a Cell Grouping panel (`{type: \'cell-group\', key: <panel id>}`). ' +
             'Beside type and key it holds the level choice: ticked, unticked (lists of level ids), fixed (true) and, in old links, levels. Absent: no grouping (every cell in one group).',
-            ['obs', 'cell-group'], { role: 'cellAxis', nullable: true }),
+            ['obs', cellGroupType()], { role: 'cellAxis', nullable: true }),
         sections: list('The rows of the plot, in order: each entry is a Gene Signature or Gene Table panel shown as its genes, as one row for the whole set, or as both; or a single gene.',
             object('One entry: a section {source, rows, title?} or a single gene {gene}.', {
                 source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table']),
@@ -55,8 +51,8 @@ export const descriptor = {
                 title: string('Section title; absent is the source panel\'s title.'),
                 gene: string('A single gene by name, as an entry of its own (no source, rows or title).')
             }, { open: true }), { default: [] }),
-        color: statistic('The statistic drawn as the color of a dot or heatmap cell (the "Value" of a box, violin or swarm).', STATISTIC_IDS, { stat: 'mean', layer: DEFAULT_LAYER }),
-        size: statistic('The statistic drawn as the size of a dot (dots mode only; z-score mean cannot be shown by size).', SIZE_STATS, { stat: 'fraction_of_cells', layer: DEFAULT_LAYER }),
+        color: statistic('The statistic drawn as the color of a dot or heatmap cell (the "Value" of a box, violin or swarm).', STATISTIC_IDS, DEFAULT_COLOR),
+        size: statistic('The statistic drawn as the size of a dot (dots mode only; z-score mean cannot be shown by size).', SIZE_STATS, DEFAULT_SIZE),
         scale: enumOf('Standardization of the color values: per gene across the groups (var), per group across the genes (group), or z-scores against the groups or against all grouped cells. ' +
             'Stored only when not "none"; z-score scalings are refused when Color is z-score mean.', SCALINGS.filter((s) => s !== 'none'), { nullable: true }),
         swap: boolean('Swap the axes: genes on the horizontal axis and groups on the vertical axis. Stored only as true.', { default: false }),
@@ -75,10 +71,10 @@ export const descriptor = {
             number('A diameter in px.', { min: 1, max: 40 }), { maxItems: 2, nullable: true }),
         sortGroups: boolean('Order the groups by their size instead of the grouping\'s order.', { default: false }),
         cluster: object('Hierarchical clustering of the rows (genes) and the groups; defaults are scanpy\'s.', {
-            genes: enumOf('Cluster the genes: "off", or "sections" (within each section).', GENE_SCOPES, { default: 'off' }),
-            groups: enumOf('Cluster the groups: "off", "all" (all factors together) or "first" (within the first factor).', GROUP_SCOPES, { default: 'off' }),
-            linkage: enumOf('Linkage method; "ward" forces Euclidean distance.', LINKAGES, { default: 'complete' }),
-            distance: enumOf('Distance between rows.', DISTANCES, { default: 'correlation' }),
+            genes: enumOf('Cluster the genes: "off", or "sections" (within each section).', GENE_SCOPES, { default: DEFAULT_CLUSTER.genes }),
+            groups: enumOf('Cluster the groups: "off", "all" (all factors together) or "first" (within the first factor).', GROUP_SCOPES, { default: DEFAULT_CLUSTER.groups }),
+            linkage: enumOf('Linkage method; "ward" forces Euclidean distance.', LINKAGES, { default: DEFAULT_CLUSTER.linkage }),
+            distance: enumOf('Distance between rows.', DISTANCES, { default: DEFAULT_CLUSTER.distance }),
             dendrograms: object('Which dendrograms are drawn beside the clustered blocks (an old link stored one true or false for both).', {
                 genes: boolean('Draw the genes\' dendrogram.', { default: true }),
                 groups: boolean('Draw the groups\' dendrogram.', { default: true })
@@ -87,7 +83,7 @@ export const descriptor = {
         boxes: enumOf('Box, violin and swarm: what one box holds (gene over groups, group over genes, gene over cells, group over cells). Kept while the mode is dots or heatmap.', BOXES, { default: DEFAULT_BOXES }),
         cells: enumOf('Box, violin and swarm of "gene over cells": "groups" splits the cells by the Groups; absent is every cell in one box per gene. Stored only as "groups".', ['groups']),
         view: enumOf('"3d" draws the plot as a 3D scene of bars; absent is the flat 2D view. Not for box, violin and swarm.', ['3d']),
-        height: statistic('3D only: the statistic that sets the bars\' height; absent is the same as Color.', STATISTIC_IDS, { stat: 'mean', layer: DEFAULT_LAYER }),
+        height: statistic('3D only: the statistic that sets the bars\' height; absent is the same as Color.', STATISTIC_IDS, DEFAULT_COLOR),
         heightLimits: pair('3D only: fixed range of the bars\' height.'),
         camera: object('The 3D camera as Plotly stores it; saved when the user turns the scene. Not authored.', {
             eye: object('Camera position.', { x: number('x'), y: number('y'), z: number('z') }),

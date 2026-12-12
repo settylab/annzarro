@@ -10,6 +10,7 @@ import {
 } from '../../utils/signature-options.js';
 import { RECIPE_VERSION } from '../../utils/gene-signature.js';
 
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
     type: 'gene-signature',
     label: 'Gene Signature',

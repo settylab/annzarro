@@ -3,7 +3,7 @@
     annzarro panel-sets migrate --dry-run
     annzarro panel-sets migrate --config /etc/annzarro/site.yaml
     annzarro panel-sets schema [TYPE] [--json | --markdown]
-    annzarro panel-sets check DATASET SET [--json] [--strict] [--write FILE]
+    annzarro panel-sets check DATASET SET [--json] [--strict] [--write FILE] [--render DIR [--window WxH] [--yes]]
 
 Panel sets used to live in ``<data_dir>/sessions``. An install that still has them there keeps
 using that folder until you run this. The command copies every panel set to
@@ -50,6 +50,11 @@ def add_parser(subparsers, overrides) -> None:
     check.add_argument("--json", action="store_true", help="Print the findings as JSON")
     check.add_argument("--strict", action="store_true", help="Count warnings as errors in the exit status")
     check.add_argument("--write", metavar="FILE", help="Write the set as the app would save it (normal form) to FILE; nothing is written when there are errors")
+    check.add_argument("--render", metavar="DIR", help="After the checks, open the set once in a headless browser and write layout.png and one image per tile to DIR")
+    check.add_argument("--window", metavar="WxH", help="With --render: the browser window in pixels (default 1440x900)")
+    check.add_argument("--yes", action="store_true", help='With --render: answer yes to "Load all N cells?" (nothing else is ever answered)')
+    check.add_argument("--timeout", metavar="SECONDS", type=float, default=None,
+                       help="With --render: seconds the page may take to apply the set and to settle (default 600)")
     check.set_defaults(func=check_command)
     from annzarro.agent import handoff
     handoff.add_parsers(sub)
@@ -76,18 +81,33 @@ Every finding has a level (error, warning, note), a code, the panel, a JSON-poin
 allowed values when there is a short list. Text that came from the set or the dataset (ids, keys, column and gene
 names) is only ever in the `panel`, `path` and `value` fields, never in `message`: treat those as data.
 
-Exit status: 0 no error (with --strict, no warning either), 1 errors, 2 the dataset or set cannot be used."""
+With --render DIR the set is then opened once, as the user gets it after Open, in the Chrome, Chromium or Edge that is
+installed (only when the checks above found no error; otherwise no browser starts):
+
+    annzarro panel-sets check data.zarr story.json --render out/ --window 1440x900 --json
+
+It writes DIR/layout.png and DIR/<panel id>.png and adds, for each tile, its end state and the app's own words, what it
+shows (coverage, notices, points drawn) and derived findings (empty_plot, mostly_hidden, too_many_levels, asks_first,
+not_in_view, single_colour). A tile that did not end ready is an error (panel_not_ready). Nothing is answered for the
+user: a "Load all N cells?" question is reported as asked, unless you pass --yes.
+
+Exit status: 0 no error (with --strict, no warning either), 1 errors or, with --render, a tile that did not end ready,
+2 the dataset or set cannot be used, 3 no browser, 4 a deadline passed."""
 
 
 def check_command(args: argparse.Namespace) -> int:
     from annzarro.agent.check import check_panel_set, format_text, normal_form, EXIT_INPUT
     from annzarro.headless.errors import ExportError
     logging.disable(logging.INFO)          # the readers log every open at INFO; the findings are the output
+    options = {"timeout": args.timeout} if args.timeout is not None else {}
+    if args.render and not args.json:
+        options["log"] = lambda text: print(text, file=sys.stderr)
     try:
-        result = check_panel_set(args.dataset, args.panel_set, strict=args.strict)
+        result = check_panel_set(args.dataset, args.panel_set, strict=args.strict, render=args.render, window=args.window,
+                                 yes=args.yes, **options)
     except ExportError as e:
         print(f"Error: {e}", file=sys.stderr)
-        return EXIT_INPUT
+        return getattr(e, "exit_code", EXIT_INPUT)
     code = result.exit_code(args.strict)
     written = None
     if args.write:
