@@ -250,3 +250,14 @@ def test_the_administrator_routes_refuse_a_bearer_header_even_from_a_signed_in_a
     assert (reply.status_code, reply.get_json()) == (403, {"error": "bearer_not_accepted"})
     assert alice.get("state").get_json()["grants"][0]["status"] == "pending", "nothing was revoked"
     assert root.client.get("/api/v1/admin/agents", headers={"Authorization": "Basic eDp5"}).status_code == 200, "other schemes pass (C2)"
+
+
+def test_a_grant_of_the_other_login_mode_gets_the_decoy(world):
+    """3h L4: a grant made with sign-in proves nothing on a server without it, and the other way round."""
+    app, page, client = world
+    token, gid = page.pair()
+    other = grants.OWNER if app.config["auth_enabled"] else "user:alice"
+    store.update(app.config, lambda data: data["grants"][gid].update(user=other))
+    instance = app.extensions["annzarro_agent"].instance
+    reply = prove(client, gid)
+    assert reply.status_code == 200 and reply.get_json()["proof"] != expected(token, instance, gid, NONCE)

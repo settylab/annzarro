@@ -95,3 +95,20 @@ def test_a_shared_server_behind_a_declared_proxy_judges_the_forwarded_name(build
     client = build(proxy_count=1, host="0.0.0.0", allowed_hosts=["atlas.example.org"]).test_client()
     ask = lambda name: client.get("/api/v1/datasets", headers={"Host": "127.0.0.1", "X-Forwarded-Host": name}).status_code
     assert ask("atlas.example.org") == 200 and ask("evil.example") == 403
+
+
+def test_the_body_of_a_refused_request_is_never_read(tmp_path):
+    """The rule is before every other hook: a chunked body is otherwise read up to the cap to find its length."""
+    from werkzeug.test import EnvironBuilder, run_wsgi_app
+    reads = []
+
+    class Body:
+        def read(self, *a):
+            reads.append(a)
+            return b""
+    app = create_app({**LOCAL, "data_dir": str(tmp_path), "max_request_mb": 1})
+    environ = EnvironBuilder(path="/api/v1/datasets", method="POST", headers={"Host": "evil.example", "Transfer-Encoding": "chunked"}).get_environ()
+    environ.pop("CONTENT_LENGTH", None)
+    environ["wsgi.input"] = Body()
+    _, status, _ = run_wsgi_app(app, environ, buffered=True)
+    assert status.startswith("403") and not reads

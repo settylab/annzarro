@@ -51,7 +51,8 @@ def get_state():
 
 
 def make_pairing():
-    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock()))
+    ready = pairing.prepare(store.read(_config()))                     # the slow hash, outside the store lock
+    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock(), ready))
     activity.record(_config(), user=_user(), text="You made a pairing code.", action="agent.pairing_made", address=request.remote_addr)
     return jsonify({"code": made["code"], "expires": grants.iso(made["expires_ts"])})
 

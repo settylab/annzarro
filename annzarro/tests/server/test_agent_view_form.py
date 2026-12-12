@@ -177,3 +177,17 @@ def test_an_unknown_key_is_dropped_at_any_depth_under_constants_and_session_styl
     assert view["constants"] == {"focusedGene": "g"}
     assert view["sessionStyles"] == {"cell-plot": {"fontSize": 3, "margins": {"t": 1}}}
     assert "zz_" not in json.dumps(view)
+
+
+def test_a_list_given_as_one_value_of_a_filter_is_cut_and_labelled_too():
+    where = [{"col": "a", "op": "in", "value": [HOSTILE] * 30}, {"any": [{"col": "a", "op": "in", "value": [HOSTILE] * 30}]}]
+    view, _ = view_form.normal({"v": 1, "subset": {"n": 1, "seed": 0, "where": where}}, {})
+    _assert_clean(view)
+    kept = view["subset"]["where"]
+    assert len(kept[0]["value"]) == len(kept[1]["any"][0]["value"]) == view_form.MAX_VALUES
+
+
+@pytest.mark.parametrize("raw", [{"v": 10 ** 400}, {"v": 1, "layout": {"v": -10 ** 400}}, {"v": 1, "subset": {"n": 10 ** 400, "where": [{"col": "a", "op": "in", "value": [10 ** 400]}]}}])
+def test_an_integer_too_large_for_a_float_is_dropped_not_an_error(raw):
+    view, _ = view_form.normal(raw, {})
+    assert str(10 ** 400) not in json.dumps(view)

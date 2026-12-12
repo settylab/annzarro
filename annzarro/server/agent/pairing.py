@@ -62,14 +62,21 @@ def _prune(data, now):
     data.pop("attempts", None)
 
 
-def make(data, user, now) -> dict:
+def prepare(data) -> dict:
+    """A new code, hashed. The slow part of :func:`make`: call it before the store lock is taken."""
+    salt = data.get("salt") or secrets.token_hex(16)
+    code = new_code()
+    return {"code": code, "salt": salt, "digest": digest(code, bytes.fromhex(salt))}
+
+
+def make(data, user, now, ready=None) -> dict:
     """The user's one live code (a new one voids the old): ``{"code": "K7QF-2MXD", "expires_ts"}``. The answer is the only copy."""
     _prune(data, now)
-    if "salt" not in data:
-        data["salt"] = secrets.token_hex(16)
-    code = new_code()
-    data["codes"][user] = {"digest": digest(code, bytes.fromhex(data["salt"])), "kdf": kdf(), "made_ts": now, "expires_ts": now + TTL_S}
-    return {"code": shown(code), "expires_ts": data["codes"][user]["expires_ts"]}
+    ready = ready or prepare(data)
+    if data.setdefault("salt", ready["salt"]) != ready["salt"]:      # another request made the store's salt meanwhile
+        ready = prepare(data)
+    data["codes"][user] = {"digest": ready["digest"], "kdf": kdf(), "made_ts": now, "expires_ts": now + TTL_S}
+    return {"code": shown(ready["code"]), "expires_ts": data["codes"][user]["expires_ts"]}
 
 
 def void(data, user) -> bool:
@@ -92,11 +99,12 @@ def limited(address):
 
 
 def presented(data, code):
-    """The digest of what a caller presented, hashed once, or None when it cannot be a live code (nothing is hashed then)."""
+    """The digest of what a caller presented, hashed once, or None when it is not shaped like a code (nothing is hashed then). It is
+    hashed also when no code is live, so that the time of an answer does not say whether somebody is pairing."""
     wanted = normal(code)
-    if wanted is None or not data.get("salt") or not data["codes"]:
+    if wanted is None:
         return None
-    return digest(wanted, bytes.fromhex(data["salt"]))
+    return digest(wanted, bytes.fromhex(data.get("salt") or "00" * 16))
 
 
 def holder(data, found, now):

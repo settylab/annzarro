@@ -361,16 +361,19 @@ def test_a_malformed_key_is_refused(tmp_path, key, status):
     assert reply.status_code == status
 
 
-def test_a_hundred_wrong_keys_cost_the_right_one_nothing_and_write_nothing(tmp_path):
+def test_a_hundred_wrong_keys_cost_the_right_one_nothing_and_write_nothing(tmp_path, monkeypatch):
     """3h item 7: a 128-bit key is not found by trying, so wrong tries are not counted against anybody."""
     app = make_agent_app(tmp_path, auth=False)
     client = app.test_client()
     key = unlock_key(client, app)
     held = owner.run_dir(app.config) / owner.HANDSHAKE_FILE
     before = held.read_bytes()
+    from annzarro.server import atomic_store
+    writes, real = [], atomic_store.write_json
+    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: writes.append(str(path)) or real(path, *a, **k))
     for n in range(100):
         assert client.post("/api/v1/agent/owner", json={"key": f"{n:032x}"}, headers=PAGE_OK).status_code == 403
-    assert held.read_bytes() == before
+    assert held.read_bytes() == before and not writes, "not even a rewrite of the same content"
     assert client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).status_code == 200
 
 

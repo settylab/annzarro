@@ -3,7 +3,7 @@ what each one computes. This module decides only whether a call may run (grant, 
 cleaned; it never opens a dataset the grant does not name and never a path an agent chose.
 
 Text that comes from a dataset reaches an agent only in value positions of the answers ``annzarro.agent`` builds (it cleans and cuts
-every label); a failure message is rewritten so that no server path is in it.
+every label); a failure is answered with a fixed sentence, never with what a reader said.
 """
 from __future__ import annotations
 

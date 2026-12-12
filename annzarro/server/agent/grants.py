@@ -88,12 +88,23 @@ def live(grant, now) -> bool:
     return now < (grant.get("last_used_ts") or grant["created_ts"]) + IDLE_DAYS * 86400
 
 
+_LOOK_ALIKE = str.maketrans({"I": "l", "1": "l", "|": "l", "0": "o"})
+
+
+def _alike(name) -> str:
+    """``name`` with the glyphs that are easily read for one another made equal: ``I l 1 |``, ``O 0`` and ``rn m``."""
+    return name.translate(_LOOK_ALIKE).replace("rn", "m").casefold()
+
+
 def same_name_as(data, grant, now):
-    """The id of an older pending or allowed agent of the same user with this name (case and spaces aside), or None."""
-    def folded(entry):
-        return " ".join(str(entry["name"]).split()).casefold()
+    """The id of an older pending or allowed agent of the same user with this name, or None. Case and spaces are set aside, and so
+    is the difference between characters a sans-serif font draws alike (``_alike``)."""
+    def keys(entry):
+        name = " ".join(str(entry["name"]).split())
+        return name.casefold(), _alike(name)
+    mine = keys(grant)
     older = [g for g in data["grants"].values()
-             if g["user"] == grant["user"] and g["id"] != grant["id"] and live(g, now) and folded(g) == folded(grant)
+             if g["user"] == grant["user"] and g["id"] != grant["id"] and live(g, now) and any(a == b for a, b in zip(keys(g), mine))
              and (g["status"] == "allowed" or g["created_ts"] <= grant["created_ts"])]
     older.sort(key=lambda g: (g["status"] != "allowed", g["created_ts"]))
     return older[0]["id"] if older else None
