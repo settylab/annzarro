@@ -10,8 +10,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { canonicalSubset } from '../../../static/js/utils/subset.js';
 
-import { dormantOf } from '../../../static/js/utils/subset-carry.js';
+import { dormantOf, sameSubset } from '../../../static/js/utils/subset-carry.js';
 
 const FILE = new URL('../data/filter_intent_vectors.json', import.meta.url);
 const IN = (col, values, op = 'in') => ({ col, op, values });
@@ -58,4 +59,32 @@ test('the filter intent vectors are what the page computes', () => {
     const now = compute();
     if (process.env.UPDATE_VECTORS) fs.writeFileSync(FILE, JSON.stringify(now, null, 1) + '\n');
     assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')), JSON.parse(JSON.stringify(now)));
+});
+
+// ---- the subset the page applied against the one a document asked for (`sameSubset`): annzarro/tests/data/subset_match_vectors.json
+const MATCH_FILE = new URL('../data/subset_match_vectors.json', import.meta.url);
+const W = (col, values) => ({ col, op: 'in', values });
+// `applied` is what the server answers: the canonical form of what it applied (the JS canonicalSubset, which Python's parse_spec must equal)
+const canon = (spec) => canonicalSubset(spec);
+const MATCH = [
+    ['the default spelling', { n: 50 }, canon({ n: 50 })],
+    ['values in another order', { n: 50, where: [W('cell_type', ['Kupffer', 'Hepatocyte'])] }, canon({ n: 50, where: [W('cell_type', ['Hepatocyte', 'Kupffer'])] })],
+    ['repeated values', { n: 50, where: [W('leiden', ['2', '1', '1'])] }, canon({ n: 50, where: [W('leiden', ['1', '2'])] })],
+    ['numbers for a text column', { n: 50, where: [W('leiden', [2, 1])] }, canon({ n: 50, where: [W('leiden', ['1', '2'])] })],
+    ['an empty where', { n: 50, where: [] }, canon({ n: 50 })],
+    ['a balance and a seed', { n: 50, seed: 3, balance: 'cell_type' }, canon({ n: 50, seed: 3, balance: 'cell_type' })],
+    ['another size', { n: 50 }, canon({ n: 51 })],
+    ['another filter', { n: 50, where: [W('a', ['x'])] }, canon({ n: 50, where: [W('a', ['y'])] })],
+    ['a filter dropped', { n: 50, where: [W('a', ['x'])] }, canon({ n: 50 })],
+    ['every cell shown', { n: 50 }, null],
+    ['a spec the page would refuse', { n: 5, seed: -1 }, canon({ n: 5 })],
+    ['a set that asks for nothing', undefined, null],
+    ['null (every cell)', null, null]
+];
+
+test('the subset match vectors are what the page computes', () => {
+    const now = MATCH.map(([name, requested, applied]) => ({ name, ...(requested === undefined ? {} : { requested }), applied, same: sameSubset(requested, applied) }));
+    assert.deepEqual(now.map((v) => v.same), [true, true, true, true, true, true, false, false, false, false, false, true, true]);
+    if (process.env.UPDATE_VECTORS) fs.writeFileSync(MATCH_FILE, JSON.stringify(now, null, 1) + '\n');
+    assert.deepEqual(JSON.parse(fs.readFileSync(MATCH_FILE, 'utf8')), JSON.parse(JSON.stringify(now)));
 });

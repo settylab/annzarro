@@ -44,3 +44,19 @@ def test_a_whole_number_read_as_a_float_is_the_same_value_as_the_page_reads_it(c
     got = F.dormant_of(_as_floats(case.get("where")), lambda col: col in columns,
                        lambda col: set(levels[col]) if isinstance(levels.get(col), list) else None)
     assert got == _as_floats(case["dormant"])
+
+
+MATCH = json.loads((Path(__file__).resolve().parents[1] / "data" / "subset_match_vectors.json").read_text())
+
+
+@pytest.mark.parametrize("case", MATCH, ids=[v["name"] for v in MATCH])
+def test_same_subset_matches_the_page(case):
+    """The page's `sameSubset` and `filter_intent.same_subset` agree on every vector (written by filter-intent-vectors.test.mjs)."""
+    assert F.same_subset(case.get("requested"), case["applied"]) is case["same"]
+
+
+@pytest.mark.parametrize("case", [v for v in MATCH if isinstance(v["applied"], dict)], ids=lambda v: v["name"])
+def test_the_pages_canonical_form_is_the_servers(case):
+    """`applied` in the vectors is the page's canonical form; the server's parse_spec(...).canonical() must leave it as it is."""
+    from annzarro.core.subset import parse_spec
+    assert parse_spec(case["applied"]).canonical() == case["applied"]
