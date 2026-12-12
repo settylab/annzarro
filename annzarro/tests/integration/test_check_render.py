@@ -110,3 +110,31 @@ def test_the_cli_runs_the_render_and_json_carries_findings_and_records(store, tm
     document.write_text(json.dumps(one_set("cell-plot-ready", "cell-plot-few", "cell-table-few")))
     assert main(["panel-sets", "check", store, str(document), "--render", str(out), "--timeout", "180"]) == 0
     assert "mostly_hidden" in capsys.readouterr().out
+
+
+def _with_subset(subset):
+    document = one_set("cell-plot-ready")
+    document["view"]["subset"] = subset
+    return document
+
+
+def test_a_subset_the_page_did_not_apply_is_a_record_and_a_finding(store, tmp_path):
+    """The set's subset names a column the dataset lacks: the page opens on the default, `subset` says so, `subset_not_applied` warns."""
+    missing = {"n": 50, "balance": "ghost", "where": [{"col": "ghost", "op": "in", "values": ["a"]}]}
+    result = check_panel_set(store, _with_subset(missing), render=str(tmp_path / "m"), timeout=180)
+    assert result.render["subset"]["requested"] == missing
+    assert result.render["subset"]["applied"] is None and result.render["subset"]["n"] == result.render["subset"]["n_total"] > 0
+    hit = [f for f in result.findings if f["code"] == "subset_not_applied"]
+    assert [(f["level"], f["path"]) for f in hit] == [("warning", "/view/subset")]
+    assert {f["code"] for f in result.findings} >= {"subset_not_in_dataset", "subset_sets_filter"}
+    assert not result.count("error") and {p["state"] for p in result.panels} == {"ready"}
+    assert result.as_dict()["render"]["subset"] == result.render["subset"]
+
+
+def test_a_subset_the_page_applied_has_a_record_and_no_finding(store, tmp_path):
+    result = check_panel_set(store, _with_subset({"n": 50}), render=str(tmp_path / "a"), timeout=180)
+    assert result.render["subset"]["applied"]["n"] == 50 and result.render["subset"]["n"] == 50
+    assert result.render["subset"]["n_total"] > 50
+    assert "subset_not_applied" not in {f["code"] for f in result.findings}
+    silent = check_panel_set(store, one_set("cell-plot-ready"), render=str(tmp_path / "s"), timeout=180)
+    assert silent.render["subset"]["requested"] == "default" and "subset_not_applied" not in {f["code"] for f in silent.findings}

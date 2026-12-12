@@ -40,7 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from annzarro.agent import layout_form
+from annzarro.agent import filter_intent, layout_form
 from annzarro.agent.schema import SchemaError, panel_schema
 
 __all__ = ["CheckResult", "DatasetFacts", "check_document", "check_panel_set", "finding", "normal_form", "EXIT_OK", "EXIT_ERRORS", "EXIT_INPUT"]
@@ -579,6 +579,72 @@ def _has_binning(walker: _Walker, item: Dict[str, Any], cfg: Dict[str, Any], mod
     return walker.ptype == "cell-count" and bool(parts) and parts[0] in ("x", "y") and mode in ("histogram", "hist2d", "density", "density2d")
 
 
+def _levels_of(facts: DatasetFacts) -> Callable[[Any], Optional[Set[str]]]:
+    """The complete level texts of an obs column, or None when the facts do not hold every level (as ``levelsOf`` in subset-levels.js)."""
+    obs_cols = facts.columns("obs")
+
+    def levels(col: Any) -> Optional[Set[str]]:
+        column = obs_cols.get(col) if isinstance(col, str) else None
+        labels = column.get("labels") if column else None
+        if not column or column.get("kind") != "categorical" or not isinstance(labels, list) or len(labels) != column.get("categories"):
+            return None
+        return {filter_intent.js_string(label) for label in labels}
+    return levels
+
+
+def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, Any]], None]) -> bool:
+    """The findings of a set's own subset against the dataset (design-0100-filter-intent, section 3), from the page's own reading of what a
+    dataset lacks (:func:`annzarro.agent.filter_intent.dormant_of`). Warnings and notes only: a filter that names what this dataset lacks is
+    kept for others by the page, never an error. Returns True when the page would not apply the subset here (a column is missing), so that
+    the set opens on the default."""
+    if not isinstance(subset, dict):
+        return False
+    where = subset.get("where") if isinstance(subset.get("where"), list) else []
+    balance = subset.get("balance") if isinstance(subset.get("balance"), str) else None
+    if where or balance:
+        add(finding("note", "subset_sets_filter", "This set carries a filter: opening it changes which cells every panel shows, and the filter "
+                    "the user carries to other datasets.", path=pointer("view", "subset"),
+                    hint="Leave `subset` out unless changing the cells shown is the point, and say so in `description`."))
+    obs_cols = facts.columns("obs")
+    known = facts.columns_complete("obs")
+    # an incomplete column list cannot say a column is missing (as the old error was not raised then)
+    has = (lambda col: not known or (isinstance(col, str) and col in obs_cols))
+    levels = _levels_of(facts)
+    not_applied = False
+
+    def missing(path: Tuple[Any, ...], col: Any) -> None:
+        nonlocal not_applied
+        not_applied = True
+        near = _nearest(col, obs_cols) if isinstance(col, str) else None
+        add(finding("warning", "subset_not_in_dataset", "The subset names a cell annotation column this dataset does not have: opened here, "
+                    "none of the subset applies and the default is shown.", path=pointer("view", "subset", *path), value=col, has_value=True,
+                    hint=f"Did you mean `{near}`? Or drop the condition." if near else "Take the name from `store describe`, or drop the condition."))
+
+    def walk(items: Any, where_path: Tuple[Any, ...]) -> None:
+        for i, c in enumerate(items if isinstance(items, list) else []):
+            if not isinstance(c, dict):
+                continue
+            if filter_intent.is_group(c):
+                for logic in ("any", "all"):
+                    if isinstance(c.get(logic), list):
+                        walk(c[logic], where_path + (i, logic))
+            elif not has(c.get("col")):
+                missing(where_path + (i, "col"), c.get("col"))
+
+    if balance is not None and not has(balance):
+        missing(("balance",), balance)
+    walk(where, ("where",))
+    for i, c in enumerate(where):
+        if not isinstance(c, dict) or filter_intent.is_group(c) or not has(c.get("col")):
+            continue
+        for part in filter_intent.dormant_of([c], has, levels):
+            gone = part.get("values") or []
+            add(finding("note", "subset_values_not_in_dataset", "Some values of this condition are not levels of its column here; they select nothing.",
+                        path=pointer("view", "subset", "where", i, "values"), value=", ".join(str(clean(v, 30)) for v in gone[:20]), has_value=True,
+                        hint="Check the spelling against `store describe`."))
+    return not_applied
+
+
 def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
            add: Callable[[Dict[str, Any]], None]) -> None:
     limits = schema.get("limits", {})
@@ -593,30 +659,11 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
                 add(finding("warning", "focus_not_found", f"The {'gene' if entity == 'genes' else 'cell'} named in `constants.{key}` is not in this dataset.",
                             path=pointer("view", "constants", key), value=name, hint="The panels will say it is missing; pick one the dataset has."))
     subset = doc_view.get("subset")
-    obs_cols = facts.columns("obs")
-    if isinstance(subset, dict):
-        columns: List[Tuple[Tuple[Any, ...], Any]] = []
-        if isinstance(subset.get("balance"), str):
-            columns.append((("balance",), subset["balance"]))
-
-        def conds(items: Any, where: Tuple[Any, ...]) -> None:
-            for i, c in enumerate(items if isinstance(items, list) else []):
-                if isinstance(c, dict):
-                    if "col" in c:
-                        columns.append((where + (i, "col"), c["col"]))
-                    for logic in ("any", "all"):
-                        if isinstance(c.get(logic), list):
-                            conds(c[logic], where + (i, logic))
-        conds(subset.get("where"), ("where",))
-        if facts.columns_complete("obs"):
-            for where, col in columns:
-                if isinstance(col, str) and col not in obs_cols and col != "_index":
-                    add(finding("error", "field_missing", "The subset names a cell annotation column this dataset does not have.",
-                                path=pointer("view", "subset", *where), value=col, has_value=True))
+    page_would_not_apply = _subset_findings(facts, subset, add)
     # the cells that open, against the lines the page asks at (the defaults of the base configuration)
     defaults = _site_defaults()
     effective = facts.n_obs
-    if "subset" not in doc_view:
+    if "subset" not in doc_view or page_would_not_apply:      # a subset the page refuses shows the default, as an absent one
         if facts.n_obs > defaults["subset_threshold"]:
             effective = defaults["subset_size"]
             add(finding("note", "default_subset", f"The dataset has more than {defaults['subset_threshold']:,} cells, so it opens on a "

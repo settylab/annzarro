@@ -114,6 +114,10 @@ def bad_hierarchy(node):
     return doc({"cell-plot-a": {"id": "cell-plot-a"}}, hierarchy=node)
 
 
+def with_subset(subset):
+    return {**plot(), "view": {**plot()["view"], "subset": subset}}
+
+
 NEGATIVE = [
     # tier 0: the document
     ("no view", {"name": "x"}, "error", "no_view"),
@@ -158,7 +162,14 @@ NEGATIVE = [
     ("dimension out of range", plot(x={"type": "obsm", "key": "X_umap", "column": 5}), "error", "dimension_missing"),
     ("missing layer", plot(color={"type": "layer", "key": "ghost", "column": "GENE001"}), "error", "field_missing"),
     ("focus gene not found", {**plot(), "view": {**plot()["view"], "constants": {"focusedGene": "GENE999"}}}, "warning", "focus_not_found"),
-    ("subset column missing", {**plot(), "view": {**plot()["view"], "subset": {"n": 10, "balance": "ghost"}}}, "error", "field_missing"),
+    # a deliberate change (design-0100-filter-intent, section 3): a subset column the dataset lacks was an error `field_missing`; the page opens
+    # such a set on the default and keeps the filter for other datasets, so it is a warning `subset_not_in_dataset`
+    ("subset column missing", {**plot(), "view": {**plot()["view"], "subset": {"n": 10, "balance": "ghost"}}}, "warning", "subset_not_in_dataset"),
+    ("subset where column missing", with_subset({"where": [{"col": "ghost", "op": ">", "value": 1}]}), "warning", "subset_not_in_dataset"),
+    ("subset group names a missing column", with_subset({"where": [{"any": [{"col": "total_counts", "op": ">", "value": 1}, {"col": "ghost", "op": "<", "value": 2}]}]}),
+     "warning", "subset_not_in_dataset"),
+    ("subset in with gone values", with_subset({"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer", "Gone"]}]}), "note", "subset_values_not_in_dataset"),
+    ("subset sets a filter", with_subset({"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}), "note", "subset_sets_filter"),
     ("numeric without binning", doc({"cell-count-a": {"mode": "bar", "x": {"source": {"type": "obs", "key": "total_counts"}}}}), "warning", "numeric_without_binning"),
 ]
 
@@ -174,7 +185,7 @@ def test_negative_set_gives_its_finding(facts, name, document, level, code):
 
 
 def test_negative_corpus_size():
-    assert len(NEGATIVE) >= 25
+    assert len(NEGATIVE) >= 30
 
 
 def test_a_misspelt_key_names_its_nearest_key(facts):
@@ -239,6 +250,61 @@ def test_large_dataset_notes_come_from_the_site_defaults(facts):
     assert ("warning", "large_plot_mode") in codes(nosub, big)
 
 
+# ---------------------------------------------------------------------------- the subset against the dataset
+
+def _subset_codes(subset, facts):
+    return [f for f in found(with_subset(subset), facts)[0] if f["code"].startswith("subset_")]
+
+
+@pytest.mark.parametrize("name,subset,expected", [
+    ("a levels-unknown column raises no value finding", {"where": [{"col": "total_counts", "op": "in", "values": ["x"]}]}, ["subset_sets_filter"]),
+    ("a numeric operator raises no value finding", {"where": [{"col": "total_counts", "op": ">", "value": 3}]}, ["subset_sets_filter"]),
+    ("a size alone sets no filter", {"n": 50}, []),
+    ("in with values all present", {"where": [{"col": "cell_type", "op": "in", "values": ["Kupffer"]}]}, ["subset_sets_filter"]),
+    ("balance on a missing column", {"n": 10, "balance": "ghost"}, ["subset_sets_filter", "subset_not_in_dataset"]),
+    ("a group naming a missing column", {"where": [{"all": [{"col": "ghost", "op": "==", "value": 1}]}]}, ["subset_sets_filter", "subset_not_in_dataset"]),
+    ("in with gone values", {"where": [{"col": "leiden", "op": "not_in", "values": ["9", 4, 2.0]}]}, ["subset_sets_filter", "subset_values_not_in_dataset"]),
+])
+def test_subset_findings(facts, name, subset, expected):
+    assert sorted(f["code"] for f in _subset_codes(subset, facts)) == sorted(expected)
+
+
+def test_subset_findings_never_error_and_carry_the_column_and_a_hint(facts):
+    got = _subset_codes({"where": [{"col": "cell_typ", "op": "in", "values": ["a"]}]}, facts)
+    miss = next(f for f in got if f["code"] == "subset_not_in_dataset")
+    assert miss["level"] == "warning" and miss["value"] == "cell_typ" and "cell_type" in miss["hint"]
+    assert miss["path"] == "/view/subset/where/0/col" and "cell_typ" not in miss["message"]
+    assert not any(f["level"] == "error" for f in found(with_subset({"where": [{"col": "ghost", "op": "==", "value": 1}]}), facts)[0])
+
+
+def test_gone_values_are_listed_at_most_20_and_cleaned(facts):
+    many = [f"v{i}" for i in range(30)]
+    got = _subset_codes({"where": [{"col": "cell_type", "op": "in", "values": many}]}, facts)
+    value = next(f for f in got if f["code"] == "subset_values_not_in_dataset")["value"]
+    assert value.startswith("v0, v1,") and "v19" in value and "v20" not in value
+
+
+def test_a_subset_the_page_would_not_apply_is_counted_as_the_default(facts):
+    """2,000,000 cells, `n: 1,500,000` on a missing column: the page shows the default, so 100,000 cells open and nothing is large."""
+    big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
+    got = codes(with_subset({"n": 1_500_000, "balance": "ghost"}), big)
+    assert ("note", "default_subset") in got
+    assert ("warning", "large_plot_mode") not in got and ("warning", "asks_first") not in got
+    # the same size on a column the dataset has: the page applies it, so 1,500,000 cells open
+    applied = codes(with_subset({"n": 1_500_000, "balance": "cell_type"}), big)
+    assert ("note", "default_subset") not in applied and {("warning", "large_plot_mode"), ("warning", "asks_first")} <= applied
+
+
+def test_write_keeps_the_subset_whole(tmp_path, capsys):
+    subset = {"n": 20, "where": [{"col": "ghost", "op": "in", "values": ["a", "b"]},
+                                 {"col": "cell_type", "op": "in", "values": ["Kupffer", "Gone"]}], "balance": "ghost"}
+    src, out = tmp_path / "in.json", tmp_path / "out.json"
+    src.write_text(json.dumps(with_subset(subset)))
+    rc, _ = _run([STORE, str(src), "--write", str(out)], capsys)
+    assert rc == 0 and json.loads(out.read_text())["view"]["subset"] == subset
+    assert ck.normal_form(with_subset(subset))["view"]["subset"] == subset
+
+
 # ---------------------------------------------------------------------------- --write and the CLI
 
 def test_normal_form_writes_the_hierarchy_in_normal_form_and_stamps_the_version():
@@ -299,3 +365,24 @@ def test_the_check_command_gives_the_process_its_logging_back(tmp_path):
                    "hierarchy": [{"type": "tile", "id": "cell-plot-a"}], "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}))
     main(["panel-sets", "check", STORE, str(doc), "--json"])
     assert logging.root.manager.disable == logging.NOTSET
+
+
+# ---------------------------------------------------------------------------- the render's subset record (no browser)
+
+@pytest.mark.parametrize("requested,applied,expected", [
+    ("default", None, False), (None, None, False),                                          # nothing asked for: nothing to compare
+    ({"n": 50}, {"n": 50, "seed": 0}, False),                                              # the server adds the seed
+    ({"n": 50, "balance": "ghost"}, {"n": 100000, "seed": 0}, True),                       # refused: the default shows
+    ({"n": 50}, None, True),                                                               # every cell shown
+    ({"n": 5, "where": [{"col": "a", "op": ">", "value": 1}]}, {"n": 5, "seed": 0, "where": [{"op": ">", "value": 1, "col": "a"}]}, False),
+])
+def test_subset_not_applied(requested, applied, expected):
+    from annzarro.agent import render
+    assert render.subset_not_applied({"requested": requested, "applied": applied}) is expected
+
+
+def test_the_subset_record_holds_the_sets_own_words_only():
+    from annzarro.agent import render
+    got = render.subset_record({"view": {"subset": {"n": 5}}}, {"applied": None, "n": 9, "n_total": 9, "intent": "never"})
+    assert got == {"requested": {"n": 5}, "applied": None, "n": 9, "n_total": 9}
+    assert render.subset_record({"view": {}}, {})["requested"] == "default" and render.subset_record({"view": {"subset": None}}, {})["requested"] is None

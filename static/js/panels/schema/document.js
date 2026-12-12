@@ -30,7 +30,7 @@ const group = object('A group of conditions: `any` (OR) or `all` (AND), nested a
     all: list('Conditions joined by AND.', condition)
 });
 
-const SUBSET = object('The cells every panel shows. `null` means every cell, absent means the default of the site.', {
+const SUBSET = object('The cells every panel shows. `null` means every cell, absent means the default of the site. Leave `subset` out unless changing the cells shown is the point: a set with a filter changes the cells every panel shows, and the filter the user keeps for other datasets, when it is opened.', {
     n: number('How many cells; null for every cell passing `where`.', { integer: true, min: 1, nullable: true }),
     seed: number('The random seed of the sample.', { integer: true, min: 0, max: MAX_SEED, default: 0 }),
     balance: string('An obs column to sample evenly across (needs `n`).'),

@@ -147,3 +147,38 @@ test("the same store by a relative and an absolute path is not a dataset change;
   assert.deepEqual(diffViews(side(view(), "/data/proj-x/a.zarr"), side(view(), "/data/proj-y/a.zarr")).dataset,
     { old: "/data/proj-x/a.zarr", new: "/data/proj-y/a.zarr" });
 });
+
+// ---- the filter intent (design-0100-filter-intent, M1): the conditions named, and the parts kept for other datasets
+const where = (n) => Array.from({ length: n }, (_, i) => ({ col: `c${i}`, op: ">", value: i }));
+const subsetRow = (before, after) => diffViews(before, after).view.find(r => r.key === "subset");
+const keptRow = (before, after) => diffViews(before, after).view.find(r => r.key === "filter-kept");
+const dormant = [{ col: "ghost", op: ">", value: 1 }, { col: "batch", op: "in", values: ["x"] }];
+
+test("the Cells shown row names the conditions: the first three, then 'and n more'", () => {
+  const row = subsetRow(side(view({ subset: { n: 100000 } })), side(view({ subset: { n: 100000, where: [{ col: "cluster", op: "in", values: ["3", "5"] }] } })));
+  assert.equal(row.old, "100,000 cells");
+  assert.equal(row.new, '100,000 cells, filtered by cluster in {3, 5}');
+  const many = subsetRow(side(view({ subset: null })), side(view({ subset: { n: 10, where: where(5) } })));
+  assert.equal(many.new, "10 cells, filtered by c0 > 0; c1 > 1; c2 > 2 and 2 more");
+  assert.equal(subsetRow(side(view({ subset: null })), side(view({ subset: { n: 10, where: where(3) } }))).new, "10 cells, filtered by c0 > 0; c1 > 1; c2 > 2");
+});
+
+test("kept parts: a view's filter replaces them, a proposal's leaves them, and the card says which", () => {
+  const incoming = view({ subset: { n: 10, where: where(1) } });
+  const viewRow = keptRow({ ...side(view()), dormant }, { ...side(incoming), origin: "view" });
+  assert.deepEqual(viewRow, { key: "filter-kept", label: "Kept for other datasets", old: "2 conditions", new: "replaced by this view's filter" });
+  assert.equal(keptRow({ ...side(view()), dormant }, side(incoming)).new, "replaced by this view's filter", "no origin is a view's");
+  assert.equal(keptRow({ ...side(view()), dormant }, { ...side(incoming), origin: "proposal" }).new, "kept");
+  assert.equal(keptRow({ ...side(view()), dormant: [dormant[0]] }, { ...side(incoming), origin: "proposal" }).old, "1 condition");
+  // a balance column alone is a filter too
+  assert.ok(keptRow({ ...side(view()), dormant }, side(view({ subset: { n: 5, balance: "batch" } }))));
+});
+
+test("no kept row without dormant parts, or when the incoming view is silent, null or sets no filter", () => {
+  const was = { ...side(view()), dormant };
+  assert.equal(keptRow(side(view()), side(view({ subset: { n: 10, where: where(1) } }))), undefined, "no dormant parts");
+  assert.equal(keptRow({ ...side(view()), dormant: [] }, side(view({ subset: { n: 10, where: where(1) } }))), undefined);
+  assert.equal(keptRow(was, side(view())), undefined, "silent");
+  assert.equal(keptRow(was, side(view({ subset: null }))), undefined, "null shows every cell and leaves the intent");
+  assert.equal(keptRow(was, side(view({ subset: { n: 10 } }))), undefined, "a size alone sets no filter");
+});

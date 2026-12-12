@@ -25,6 +25,7 @@ There are no staged, export-size images here: that is ``annzarro export``.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -33,7 +34,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
 
-__all__ = ["render_check", "parse_window", "findings_of", "join_render", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS"]
+__all__ = ["render_check", "parse_window", "findings_of", "join_render", "subset_record", "subset_not_applied", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS"]
 
 DEFAULT_WINDOW = "1440x900"
 #: The derived findings, in the order a record lists them.
@@ -41,6 +42,9 @@ FINDINGS = ("empty_plot", "mostly_hidden", "too_many_levels", "asks_first", "not
 #: The level each derived finding has in the check's result (`check --render`): all but a tile out of view are warnings.
 FINDING_LEVELS = {"empty_plot": "warning", "mostly_hidden": "warning", "too_many_levels": "warning", "asks_first": "warning",
                   "not_in_view": "note", "single_colour": "warning"}
+#: The finding about the set's own subset (not a tile's): the drawing shows other cells than the set asked for.
+SUBSET_FINDING = ("warning", "subset_not_applied", "The drawing shows other cells than this set's subset asked for.",
+                  "Do not describe the image as filtered; fix the subset (see the `subset_not_in_dataset` finding) or leave it out.")
 _FINDING_TEXT = {
     "empty_plot": ("Nothing is shown: 0 of the cells, or 0 points drawn.", "Check the tile's filters and its data references."),
     "mostly_hidden": ("Under 10% of the cells are shown.", "Check the filters that restrict this tile."),
@@ -71,6 +75,32 @@ def parse_window(window: Union[str, Tuple[int, int], List[int], None]) -> Tuple[
     if not parts or not all(320 <= n <= 8192 for n in parts):
         raise InputError(f"--window takes WIDTHxHEIGHT in pixels, from 320 to 8192 (for example 1440x900), not {window!r}.")
     return int(parts[0]), int(parts[1])
+
+
+def _same_json(a: Any, b: Any) -> bool:
+    return json.dumps(a, sort_keys=True, separators=(",", ":")) == json.dumps(b, sort_keys=True, separators=(",", ":"))
+
+
+def subset_record(document: Dict[str, Any], shown: Dict[str, Any]) -> Dict[str, Any]:
+    """``{requested, applied, n, n_total}``: the subset the set asked for against the one the page applied (``annzarroHeadless.subset``).
+
+    ``requested`` is the set's ``view.subset`` as written (``None`` for every cell, the text ``"default"`` when the set says nothing);
+    ``applied`` is the spec in effect (``None``: every cell). Only what the set's own document says is in it, never the user's kept filter.
+    """
+    view = document.get("view") if isinstance(document.get("view"), dict) else {}
+    return {"requested": view["subset"] if "subset" in view else "default", "applied": shown.get("applied"),
+            "n": shown.get("n"), "n_total": shown.get("n_total")}
+
+
+def subset_not_applied(record: Dict[str, Any]) -> bool:
+    """True when the set asked for a subset (an object) and the page applied something else: every key the set wrote must be what the
+    server applied (it adds the ones the set left out: the seed, the part)."""
+    requested, applied = record.get("requested"), record.get("applied")
+    if not isinstance(requested, dict):
+        return False
+    if not isinstance(applied, dict):
+        return True
+    return not all(key in applied and _same_json(applied[key], value) for key, value in requested.items())
 
 
 def findings_of(record: Dict[str, Any], window: Tuple[int, int]) -> List[str]:
@@ -117,6 +147,7 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
     Returns:
         ``{"window": [w, h], "layout": path, "panels": [record], "findings": [{"panel", "finding"}], "browser": {...}, "seconds": s}``;
         a record is ``{panel, type, title, state, message, image, image_rect, rect, coverage, notices, drawn, inputs, problems, findings, seconds}``.
+        ``"subset"`` is ``{requested, applied, n, n_total}`` (:func:`subset_record`).
 
     Raises:
         InputError: No such dataset or set, or a set the page cannot apply.
@@ -164,6 +195,7 @@ def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir
             except ExportTimeout as exc:
                 timed_out = str(exc)             # a tile that never settles is a record, not the end of the check
                 log(f"Note: {exc}")
+            result["subset"] = subset_record(resolved.document, driver.subset())
             records = driver.inspect(tiles)
             layout = out / "layout.png"
             export._write_atomic(layout, driver.screenshot())
@@ -210,7 +242,10 @@ def join_render(result: Any, rendered: Dict[str, Any]) -> None:
     from annzarro.agent.check import finding, pointer
     result.panels = list(rendered.get("panels") or [])
     result.tiers.append(3)
-    result.render = {k: rendered.get(k) for k in ("window", "layout", "browser", "seconds")}
+    result.render = {k: rendered.get(k) for k in ("window", "layout", "browser", "seconds", "subset")}
+    if isinstance(rendered.get("subset"), dict) and subset_not_applied(rendered["subset"]):
+        level, code, message, hint = SUBSET_FINDING
+        result.add(finding(level, code, message, path=pointer("view", "subset"), hint=hint))
     for record in result.panels:
         panel = record.get("panel")
         path = pointer("view", "layout", "panelConfigs", panel)

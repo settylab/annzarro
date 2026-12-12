@@ -16,6 +16,7 @@
  *                                          clearing the cache, export, unstage; what `annzarro export` makes its images with
  *   inspect(ids)                           what each open tile states, by kind: state, rect, coverage, notices, drawn facts, inputs, problems
  *                                          (app/headless-inspect.js); no ids: every open tile in layout order
+ *   subset()                               the cells shown: {applied: the spec the server applied (null: every cell), n, n_total} (app/headless-subset.js)
  *   reveal(id)                             scroll a tile into the window and give the part of it in view (for a screenshot); no id: scroll back
  *   plots(), plotState()                   the open plots' tile ids, and a signature of what is drawn (the older hooks)
  *
@@ -42,6 +43,7 @@ import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
 import { createRun } from './headless-run.js';
 import { createInspect, reveal } from './headless-inspect.js';
+import { appliedSubset } from './headless-subset.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
 /** A frame that is never painted (a hidden page) must not hold a run: the longest a frame is waited for, in ms. */
@@ -385,5 +387,5 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     const inspect = createInspect({ facts, tileIds: () => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map((t) => t.dataset.tileId) });
     const run = createRun({ open, settled, sizeOf, stage, unstage, clearCache, exportPanel, inspect });
 
-    return { open, settled, status, reopen, sizeOf, stage, unstage, clearCache, exportPanel, run, inspect, reveal, plots, plotState };
+    return { open, settled, status, reopen, sizeOf, stage, unstage, clearCache, exportPanel, run, inspect, reveal, subset: appliedSubset, plots, plotState };
 }

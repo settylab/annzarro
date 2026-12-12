@@ -50,6 +50,20 @@ def test_link_round_trips_through_view_from_link(dataset, tmp_path):
     assert "someone" not in text and "/home" not in urllib.parse.unquote(text)
 
 
+LOST = {"n": 20, "where": [{"col": "ghost", "op": "in", "values": ["a", "b"]}, {"col": "cluster", "op": "in", "values": ["1", "gone"]}], "balance": "ghost"}
+
+
+def test_link_and_save_pass_the_subset_whole(dataset, tmp_path):
+    """A column the dataset lacks and values it lacks stay in the set a link carries and a stored set holds (design-0100-filter-intent, M1)."""
+    base = sample_set("Filtered")
+    path = tmp_path / "subset-set.json"
+    path.write_text(json.dumps({**base, "view": {**base["view"], "subset": LOST}}))
+    _, view = view_from_link("http://x/" + handoff.link(dataset, str(path), config_path=config_for(tmp_path)))
+    assert view["subset"] == LOST
+    handoff.save(dataset, str(path), "Filtered")
+    assert dataset_panel_sets.read_set(dataset, "Filtered")["set"]["view"]["subset"] == LOST
+
+
 def test_link_with_base_is_the_whole_address(dataset, tmp_path):
     cfg = config_for(tmp_path)
     tail = handoff.link(dataset, set_file(tmp_path), config_path=cfg)

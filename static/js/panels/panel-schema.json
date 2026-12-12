@@ -113,7 +113,7 @@
         },
         "subset": {
           "kind": "object",
-          "doc": "The cells every panel shows. `null` means every cell, absent means the default of the site.",
+          "doc": "The cells every panel shows. `null` means every cell, absent means the default of the site. Leave `subset` out unless changing the cells shown is the point: a set with a filter changes the cells every panel shows, and the filter the user keeps for other datasets, when it is opened.",
           "nullable": true,
           "keys": {
             "n": {

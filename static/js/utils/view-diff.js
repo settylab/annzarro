@@ -9,7 +9,9 @@
  *     counts:  {new, changed, unchanged, closed, arrivesClosed},
  *     same:    boolean }                        nothing at all differs
  *
- * `before` and `after` are `{dataset?: string, view?: Object|null, panels?: Array}`: the view is a normalised view (the page's capture, a
+ * `before` and `after` are `{dataset?: string, view?: Object|null, panels?: Array}` (`before.dormant`: what the user's kept filter holds for other
+ * datasets, from `findDormant`; `after.origin`: `'view'` (a link, a set, a session) or `'proposal'` (an agent's), which decides what the card
+ * says of those kept parts): the view is a normalised view (the page's capture, a
  * link's, a saved set's); `panels` gives a panel list directly (`{id, type, title, config}`) where only the legacy `panelConfigs` of a
  * set is known. A panel is the same panel when its id is the same: a view opened from a link of one's own work keeps its tile ids, and an
  * unrelated view shares none, so all of its panels are New and all of the open ones Closed by this. That is true, and it is what Load does.
@@ -23,6 +25,7 @@
 import { linkPanels } from './portable-link.js';
 import { summarizeConfig, setTitleOf } from './panel-summary.js';
 import { sameDatasetPath } from './deeplink.js';
+import { describeCondition } from './subset.js';
 
 /** The words a panel's status is shown with. */
 export const STATUS_WORDS = Object.freeze({ new: 'New', changed: 'Changed', unchanged: 'Unchanged', closed: 'Closed by this' });
@@ -68,16 +71,29 @@ function focusText(value) {
     return named !== undefined && named !== null ? String(named) : 'a cell';
 }
 
+/** The conditions of a filter as words: the first three, then "and n more". */
+function conditionsText(where) {
+    const list = (Array.isArray(where) ? where : []).filter(c => c && typeof c === 'object');
+    if (!list.length) return '';
+    const shown = list.slice(0, 3).map(describeCondition).join('; ');
+    return list.length > 3 ? `${shown} and ${list.length - 3} more` : shown;
+}
+
 /** A short text for a subset: null shows every cell. */
 function subsetText(subset) {
     if (subset === null) return 'every cell';
     if (subset === undefined) return 'the default';
     if (typeof subset !== 'object') return String(subset);
     const parts = [Number.isFinite(subset.n) ? `${Number(subset.n).toLocaleString('en-US')} cells` : 'a subset of cells'];
-    if (subset.where) parts.push('filtered');
+    const where = conditionsText(subset.where);
+    if (where) parts.push(`filtered by ${where}`);
+    else if (subset.where) parts.push('filtered');
     if (subset.balance) parts.push('balanced');
     return parts.join(', ');
 }
+
+/** True when a subset sets a filter (a condition or a balance column). */
+const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array.isArray(subset.where) && subset.where.length > 0) || !!subset.balance);
 
 const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
 
@@ -92,6 +108,12 @@ function viewChanges(before, after) {
     }
     if (after.view && 'subset' in after.view && !same(before.view ? before.view.subset : undefined, after.view.subset)) {
         out.push({ key: 'subset', label: 'Cells shown', old: subsetText(before.view ? before.view.subset : undefined), new: subsetText(after.view.subset) });
+    }
+    // the user's kept filter holds parts for other datasets: an incoming filter replaces them (a view) or leaves them (a proposal)
+    const kept = Array.isArray(before.dormant) ? before.dormant.length : 0;
+    if (kept && after.view && setsFilter(after.view.subset)) {
+        out.push({ key: 'filter-kept', label: 'Kept for other datasets', old: `${kept} condition${kept === 1 ? '' : 's'}`,
+            new: after.origin === 'proposal' ? 'kept' : "replaced by this view's filter" });
     }
     return out;
 }
