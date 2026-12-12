@@ -152,12 +152,11 @@ const _state = new WeakMap();
 
 function stateOf(host) {
     let s = _state.get(host);
-    if (!s) {
-        s = { coverage: null, unit: 'values', persistent: false, verb: 'shown', tags: new Map(), open: null, progress: null, noCount: false };
-        _state.set(host, s);
-    }
+    if (!s) _state.set(host, s = { coverage: null, unit: 'values', persistent: false, verb: 'shown', tags: new Map(), open: null, progress: null, noCount: false });
     return s;
 }
+
+export const stripStateOf = (host) => _state.get(host) || null;       // read by app/headless-inspect.js
 
 /** Undo actions, supplied by the app (main.js); see registerStatusActions. */
 let _actions = { available: () => false, run: () => {} };
@@ -982,9 +981,8 @@ export function drawPlaceholder(host, coverage, unit, { actions, say } = {}) {
         + (todo ? `<div class="coverage-placeholder__do">${todo}</div>` : '')
         + `</div>`;
 
-    // The placeholder IS the statement here -- it occupies the whole panel
-    // body. Drop the strip left over from a previous successful render so
-    // the gap is stated once, not twice.
+    // The placeholder IS the statement: drop the strip of a previous render, so the gap is stated once.
+    stateOf(host).placeholder = { coverage: cov, say: say || null };       // read by app/headless-inspect.js
     if (stripAnchor(host)) {
         const s = stateOf(host);
         s.coverage = null;

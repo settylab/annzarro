@@ -224,13 +224,16 @@ class Driver:
                                 + _waiting_text(result.waiting, result.message) + ").")
         return result
 
-    def settle(self, ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    def settle(self, ids: List[str], asks_end: bool = False) -> Dict[str, Dict[str, Any]]:
         """``{id: {state, message, coverage?}}`` once the figures of ``ids`` are final.
+
+        ``asks_end``: a computation that waits for the user's go-ahead ends its panel as ``question`` (nothing answers it).
 
         Raises:
             ExportTimeout: Not final within the timeout; the message says which panel was still doing what.
         """
-        answer = self._eval(_js("settled", ids, {"timeoutMs": int(self.timeout * 1000)}), self.timeout + 30) or {}
+        options = {"timeoutMs": int(self.timeout * 1000), **({"asksEnd": True} if asks_end else {})}
+        answer = self._eval(_js("settled", ids, options), self.timeout + 30) or {}
         if not answer.get("ok"):
             raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s ("
                                 + _waiting_text(answer.get("waiting") or []) + ").")
@@ -296,6 +299,31 @@ class Driver:
                                     + waiting + ").")
             raise ExportTimeout(f"The figures did not finish drawing within {self.timeout:.0f} s (" + waiting + ").")
         return RunResult(answer.get("panels") or [])
+
+    def inspect(self, ids: Optional[List[str]] = None) -> Dict[str, Dict[str, Any]]:
+        """``{id: record}`` of what each tile states (``annzarroHeadless.inspect``): every open tile, in layout order, when ``ids`` is None."""
+        return self._eval(_js("inspect", list(ids) if ids else None), 60) or {}
+
+    def reveal(self, panel_id: Optional[str] = None) -> Optional[List[int]]:
+        """Scroll a tile into the window; ``[x, y, width, height]`` of the part in view (None if none). Without an id: scroll back to the top."""
+        return self._eval(_js("reveal", panel_id), 60)
+
+    def screenshot(self, clip: Optional[tuple] = None) -> bytes:
+        """The page as the browser paints it, as PNG bytes: the window, or the ``(x, y, width, height)`` rectangle of the page (CSS pixels, scale 1)."""
+        assert self.page is not None
+        params: Dict[str, Any] = {"format": "png", "fromSurface": True}
+        if clip is not None:
+            params["clip"] = {"x": clip[0], "y": clip[1], "width": clip[2], "height": clip[3], "scale": 1}
+            params["captureBeyondViewport"] = True
+        try:
+            result = self.page.call("Page.captureScreenshot", params, timeout=60)
+        except cdp.CdpClosed as exc:
+            raise NoBrowserError("The browser closed unexpectedly.") from exc
+        except cdp.CdpTimeout as exc:
+            raise ExportTimeout("The browser did not answer a screenshot within 60 s and was stopped.") from exc
+        except cdp.CdpError as exc:
+            raise ExportError(f"The screenshot failed: {exc}") from exc
+        return base64.b64decode(result.get("data") or "")
 
     def reopen(self, panel_id: str) -> None:
         answer = self._eval(_js("reopen", panel_id), 60) or {}

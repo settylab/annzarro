@@ -11,7 +11,7 @@
  *     resize    async (width, height): make the window or frame at least this large before the plot is opened; may be absent
  *     progress  async (record) => false to stop: called once for each plot when it is finished and closed again
  *
- *   record: {panel, ok, state, message, reason, coverage, images, drawn, why, seconds}; `reason` is why a plot that is not `ok`
+ *   record: {panel, ok, state, message, reason, coverage, images, drawn, why, seconds}; `coverage` is the strip's (app/headless-inspect.js); `reason` is why a plot that is not `ok`
  *   has no image, in the app's words. With `progress` the images are handed over there and not kept in the result.
  *   result: {status: 'success'|'timeout'|<open's status>, panels: [record], timeout: {phase, panel, waiting}, opened}
  *
@@ -24,7 +24,7 @@
  * @param {Object} api - the functions of app/headless.js this loop is made of
  * @returns {Function} run(doc, options, hooks)
  */
-export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, exportPanel }) {
+export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, exportPanel, inspect }) {
     return async function run(doc, options = {}, { resize = null, progress = null } = {}) {
         const { ids = null, formats = ['png'], timeoutMs = 0, open: openOptions = {}, ...overrides } = options;
         let opened = null;
@@ -62,7 +62,8 @@ export function createRun({ open, settled, sizeOf, stage, unstage, clearCache, e
                     }
                     record.state = state.state || '';
                     record.message = state.message || '';
-                    record.coverage = state.coverage === undefined ? null : state.coverage;
+                    // what the strip under the plot states (shown of total, and why not): the plot's own value, read while it is open
+                    record.coverage = state.coverage !== undefined ? state.coverage : (inspect ? (inspect([id])[id] || {}).coverage || null : null);
                     if (!timeout) {
                         if (state.state !== 'ready') {
                             record.reason = String(state.message || state.state || 'not drawn');

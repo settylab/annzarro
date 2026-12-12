@@ -8,6 +8,10 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **`annzarro export --json` says what each figure shows.** Each written file's `coverage` was always `null`; it now holds the plot's own count (`shown` of `total`, the unit, and every reason cells are not shown), as the line under the plot states it.
+- **The page can say what each open tile shows**, for scripts and agents that render a panel set (`annzarroHeadless.inspect`): state, rectangle, coverage, notices by kind, what is drawn, inputs and configuration problems. Python gets it as `annzarro.agent.render.render_check`, which writes `layout.png` and one image per tile and lists findings such as an empty plot or a question the user would be asked first.
+
 ## 0.9.1 (2026-12-10)
 
 ### Added
