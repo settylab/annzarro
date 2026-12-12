@@ -391,7 +391,7 @@ class Answer:
     def json(self):
         try:
             return json.loads(self.body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):  # a hostile body too deep to parse is no JSON (L7)
             return None
 
 

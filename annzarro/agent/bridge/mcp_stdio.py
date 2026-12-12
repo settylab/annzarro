@@ -189,7 +189,7 @@ def serve(record: dict, stdin: TextIO = None, stdout: TextIO = None, proxy: Opti
                 continue
             try:
                 message = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):  # too deep to parse is a parse error, and the bridge keeps serving (L7)
                 out = _error(None, "Parse error", -32700)
             else:
                 out = fw.forward(message)

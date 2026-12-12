@@ -133,6 +133,9 @@ class _Handler(BaseHTTPRequestHandler):
                                     "pairing": s.pairing, "protocol": 1}, hdr)
         if path == "/api/v1/agent/pair" and method == "POST":
             req = json.loads(body or b"{}")
+            if s.pair_429 > 0:  # a flood on loopback: refused before the code is looked at (M2-CONTRACT 3h item 7)
+                s.pair_429 -= 1
+                return self._send(429, {"error": "rate_limited"}, dict(hdr, **{"Retry-After": s.retry_after}))
             if s.pair_error:
                 return self._send(403, {"error": s.pair_error}, hdr)
             if req.get("code") != CODE:
@@ -197,6 +200,8 @@ class StubAnnZarro:
         self.instance, self.mode, self.pairing, self.prefix, self.secret = instance, mode, pairing, prefix, secret
         self.header_instance = self.pair_instance = self.proof_instance = None
         self.knows_token = True  # False: a copy of the id that answers ``prove`` without the token's key
+        self.pair_429 = 0  # answer this many ``pair`` requests 429 first
+        self.retry_after = "2"
         self.pair_error = None  # an ``error`` word to answer ``pair`` with, status 403
         self.mcp_error = None  # an ``error`` word to answer /mcp with, status 403
         self.drop_mcp = False  # read an /mcp request and hang up without an answer

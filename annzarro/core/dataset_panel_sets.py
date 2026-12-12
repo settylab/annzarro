@@ -131,10 +131,16 @@ def clean_description(value: Any) -> str:
     return _plain(value, MAX_DESCRIPTION_CHARS) if isinstance(value, str) else ""
 
 
+#: The keys of a view that the page's ``normalizeView`` (static/js/utils/deeplink.js) reads: the one list of what a view may hold. Every other
+#: key is dropped by ``_view_of`` at every caller (link, save, open, check), so a set cannot carry a place or text under a key nobody reads
+#: (M2-CONTRACT 3h item 2, L20). ``tests/agent/test_handoff.py`` holds this list to the schema's view keys and to ``normalizeView``.
+VIEW_KEYS = ("v", "constants", "store", "annzarro", "description", "sessionStyles", "subset", "layout", "panels")
+
+
 def _view_of(view: Dict[str, Any]) -> Dict[str, Any]:
-    """``view`` without the places it names (``store.path``, ``.abs``, ``.name``) and without the fingerprint's
-    metadata tier."""
-    out = dict(view)
+    """``view`` reduced to the keys the page knows (``VIEW_KEYS``), without the places it names (``store.path``, ``.abs``,
+    ``.name``) and without the fingerprint's metadata tier."""
+    out = {k: v for k, v in view.items() if k in VIEW_KEYS}
     if "description" in out:
         kept = clean_description(out["description"])
         if kept:

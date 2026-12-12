@@ -4,7 +4,7 @@
  */
 import { isLoopbackHost } from './connect-prompt.js';
 
-export const DOCS_URL = 'https://annzarro.readthedocs.io/agents';
+export const DOCS_URL = 'https://annzarro.readthedocs.io/en/latest/agents.html';   // the address `annzarro --help` gives too (annzarro/cli.py AGENTS_PAGE)
 
 /**
  * @param {{origin: string, hostname: string, protocol: string, port: string}} loc - window.location
