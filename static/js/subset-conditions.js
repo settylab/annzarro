@@ -226,8 +226,8 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         if (cond.any || cond.all || cond.col === CELL_NAMES) {
             // a group (an OR, or a nested AND) copied from a table: shown in words, removed as a whole. So is a condition on the cell names
             // (`_index`): the dialog offers no such column, but the server applies one that a view carries (M2-CONTRACT 3c)
-            const words = cond.col === CELL_NAMES && !(cond.any || cond.all)
-                ? `Cell names: ${(Array.isArray(cond.values) ? cond.values.length : 1).toLocaleString('en-US')} listed` : describeCondition(cond);
+            const listed = cond.col === CELL_NAMES && cond.op === 'in' && Array.isArray(cond.values);       // `not_in` or a comparison says what it does, in words
+            const words = listed ? `Cell names: ${cond.values.length.toLocaleString('en-US')} listed` : describeCondition(cond);
             el.innerHTML = `<span class="subset-group flex-grow-1 small">${escapeHtml(words)}</span>
                 <button type="button" class="btn btn-sm btn-outline-danger subset-remove" title="Remove this condition" aria-label="Remove this condition">&times;</button>`;
             el.querySelector('.subset-remove').addEventListener('click', () => remove(i));

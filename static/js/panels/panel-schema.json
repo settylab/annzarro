@@ -2700,6 +2700,7 @@
         "searchBuilderConfig": {
           "kind": "object",
           "doc": "The filter, as the DataTables SearchBuilder writes it: `{logic: \"AND\" | \"OR\", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.",
+          "summarised": true,
           "default": {
             "criteria": []
           },
@@ -2858,6 +2859,7 @@
         "searchBuilderConfig": {
           "kind": "object",
           "doc": "The filter, as the DataTables SearchBuilder writes it: `{logic: \"AND\" | \"OR\", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.",
+          "summarised": true,
           "default": {
             "criteria": []
           },

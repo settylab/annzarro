@@ -24,9 +24,11 @@ import { DEFAULT_BADGE, problemText, deleteQuestion, copiedNotice, createDataset
 
 const currentPath = () => DataManager.getCurrentDataset() || '';
 let _applier = null;
+let _keptWhere = null;
 
-/** The page's applier of a plan (main.js `_applyPanelSet`): what a card's Load ends in. Registered once at start. */
-export function setDatasetSetApplier(fn) { _applier = fn; }
+/** The page's applier of a plan (main.js `_applyPanelSet`): what a card's Load ends in, and the reader of the user's kept filter (the `where` of the
+ * intent) that every list's "What will change" says the opened view replaces. Registered once at start. */
+export function setDatasetSetApplier(fn, keptWhere = null) { _applier = fn; _keptWhere = keptWhere; }
 const _listeners = new Set();
 
 /** Be told when a set of the open dataset was deleted or saved, so another list redraws. Returns the unsubscribe function. */
@@ -57,7 +59,7 @@ function hooksOf({ sessionManager, notify, done, changed, copied, apply = null, 
         extras: (set, datasetPath, panels) => {
             const out = descriptionBlock(set && set.description);
             const view = set && set.view;
-            out.append(changesOnScreen(datasetPath, view, panels, keptWhere ? keptWhere() : undefined, sessionManager));
+            out.append(changesOnScreen(datasetPath, view, panels, (keptWhere || _keptWhere || (() => undefined))(), sessionManager));
             return out;
         },
         pageReady: () => (sessionManager.isReady() ? null : sessionManager.whenReady()),

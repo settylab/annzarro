@@ -175,6 +175,19 @@ def test_a_view_opened_from_its_own_capture_changes_nothing(server, browser):
         page.close()
 
 
+def test_a_setting_the_incoming_view_omits_is_reset_and_the_card_says_so(server, browser):
+    """Review M1-fim1-2 H1: opening a view builds the panel again from the defaults, so a setting the link leaves out is reset; the card says Changed."""
+    page, seen = open_page(browser, link(server, DATA["store"], {P1: plot(P1, hideNaN=True)}))
+    try:
+        paste(page, link(server, DATA["store"], {P1: plot(P1)}))
+        changed = page.locator(f"{CARD} .change-card li[data-status='changed']")
+        assert changed.count() == 1 and changed.get_attribute("data-panel-id") == P1
+        assert "Other settings: hideNaN" in changed.inner_text(), changed.inner_text()
+        nothing_ran(page, seen)
+    finally:
+        page.close()
+
+
 def test_the_card_says_when_a_links_filter_replaces_what_the_user_keeps_for_other_datasets(server, browser):
     """Review M1-fim1 M2 (design F3, Q-FI-1): the user's kept filter has a condition on a column this dataset lacks; a link that sets a filter of its
     own drops it, and the card says so before the link is opened."""

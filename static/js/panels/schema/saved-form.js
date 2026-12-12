@@ -21,7 +21,7 @@ export function savedFormOfDescriptor(descriptor) {
     return (config) => {
         const out = {};
         for (const [key, spec] of Object.entries(descriptor.keys)) {
-            if (spec.transient || NOT_SETTINGS.has(key)) continue;
+            if (spec.transient || spec.summarised || NOT_SETTINGS.has(key)) continue;
             if (FOLLOWS_AUTO[key] && config[FOLLOWS_AUTO[key]] !== false) continue;
             const value = config[key] !== undefined ? config[key] : ('default' in spec ? defaultOf(spec) : undefined);
             if (value !== undefined) out[key] = value;

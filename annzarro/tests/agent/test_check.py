@@ -327,6 +327,13 @@ def test_only_ascii_digits_are_a_position(facts):
         assert ("note", "column_name_not_checked") in codes_ and not any(c == "dimension_missing" for _, c in codes_)
 
 
+def test_a_condition_on_the_cell_names_is_counted_as_applied(facts):
+    """M2-CONTRACT 3c: `effective` holds the `_index` condition: 2,000,000 cells and `n: 1,500,000` open as large, not as the default."""
+    big = DatasetFacts(STORE, facts.structure, 2_000_000, facts.n_vars)
+    got = codes(with_subset({"n": 1_500_000, "where": [{"col": "_index", "op": "in", "values": ["c1"]}]}), big)
+    assert ("note", "default_subset") not in got and {("warning", "large_plot_mode"), ("warning", "asks_first")} <= got
+
+
 def test_a_condition_on_the_index_is_a_column_the_server_applies(facts):
     """Review M1-fim1 M1: the server lists `_index` among the obs columns and applies it, so it is not "missing" and the default is not forced."""
     for subset in ({"where": [{"col": "_index", "op": "in", "values": ["c1"]}]}, {"balance": "_index"}):

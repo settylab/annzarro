@@ -276,3 +276,38 @@ test("Layout: arrangement changed names only the same panels arranged otherwise,
   assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-plot-1", "cell-table-2")), []);
   assert.deepEqual(rows(tiles("cell-plot-1", "cell-table-2"), tiles("cell-plot-1")), [], "a panel that goes is Closed by this, not a layout change");
 });
+
+// ---- a setting the incoming panel omits is reset to its default on open (review M1-fim1-2 H1): the card must say so
+const sparse = () => ({ x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } });
+const rowsFor = (livePlot, incoming) => diffViews(side(view({ open: { "cell-plot-1": livePlot } })), side(view({ open: { "cell-plot-1": incoming } })));
+
+test("an omitted setting the open panel has changed reads Other settings: <key>, for every kind of setting", () => {
+  for (const key of ["hideNaN", "hideOutliers", "enableZoom", "showHoverInfo", "sortByColor", "centeringActive", "removeNonTableEntries"]) {
+    const away = { hideNaN: true, hideOutliers: true, enableZoom: false, showHoverInfo: false, sortByColor: false, centeringActive: true, removeNonTableEntries: true }[key];
+    const d = rowsFor(plot({ [key]: away }), sparse());
+    assert.equal(d.same, false, key);
+    const labels = d.panels[0].changes.map(c => c.label);
+    assert.deepEqual(labels, [`Other settings: ${key}`]);
+  }
+  const hide = rowsFor(plot({ hideNaN: true }), sparse());
+  assert.deepEqual(hide.panels[0].changes.map(c => c.label), ["Other settings: hideNaN"]);
+});
+
+test("the log scale of a data reference that the incoming panel omits is a change", () => {
+  const live = plot({ color: { type: "obsp", key: "connectivities", column: "c1", log: true } });
+  const wanted = { ...sparse(), color: { type: "obsp", key: "connectivities", column: "c1" } };
+  const d = rowsFor(live, wanted);
+  assert.equal(d.same, false);
+  assert.deepEqual(rowsFor(plot({ color: { type: "obsp", key: "connectivities", column: "c1" } }), wanted).same, true);
+});
+
+test("a size the page computes is no setting while auto is on, and is one once auto is off", () => {
+  const auto = (extra) => plot({ x: umap(0), y: umap(1), autoPointSize: true, ...extra });
+  assert.equal(rowsFor(auto({ pointSize: 3.2 }), auto({ pointSize: 6.1 })).same, true);
+  assert.equal(rowsFor(auto({ pointSize: 3.2, autoPointSize: false }), auto({ pointSize: 6.1, autoPointSize: false })).same, false);
+});
+
+test("a table's filter spelled otherwise from the default is no difference to the saved-form compare (the summary says filters)", () => {
+  const tableOf = (config) => diffViews(side(view({ open: { "cell-table-1": config } })), side(view({ open: { "cell-table-1": { title: "T" } } })));
+  assert.equal(tableOf({ title: "T", searchBuilderConfig: {} }).same, true);
+});

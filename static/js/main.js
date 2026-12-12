@@ -288,7 +288,7 @@ const App = (function() {
 
             // Loading a panel set restores its whole view through _applyView
             SessionManager.setViewApplier(_applyPanelSet);
-            setDatasetSetApplier(_applyPanelSet);
+            setDatasetSetApplier(_applyPanelSet, () => _keptIntent().where);
             SessionManager.setPanelSetHelpers({ status: _panelSetStatus, chooseDataset: _chooseDatasetForSet });
 
             // Every exported figure carries its recipe; `annzarro export`
@@ -3693,7 +3693,7 @@ const App = (function() {
         await showDatasetSets(host, {
             sessionManager: SessionManager,
             notify: _showNotification,
-            done: _hideSessionModal, keptWhere: () => _keptIntent().where,
+            done: _hideSessionModal,
             copied: () => { _loadSessionList().catch(() => {}); }
         });
         _places().refresh();

@@ -27,12 +27,12 @@ def server(tmp_path_factory):
     proc.wait(20)
 
 
-def _link(base, store):
+def _link(base, store, where=None):
     plot = {"id": PLOT, "title": PLOT, "x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"},
             "z": None, "color": {"type": "none", "key": "", "column": ""}, "pointSize": 3, "pointOpacity": 1}
     view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": PLOT, "controlsVisible": True}], "controlState": {PLOT: True},
                                "panelConfigs": {PLOT: plot}},
-            "subset": {"n": None, "where": [{"col": "_index", "op": "in", "values": ["c0", "c1", "c2"]}]}}
+            "subset": {"n": None, "where": where or [{"col": "_index", "op": "in", "values": ["c0", "c1", "c2"]}]}}
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
     return f"{base}/?dataset_path={urllib.parse.quote(store, safe='/')}#view={enc}"
 
@@ -58,6 +58,22 @@ def test_the_cell_names_condition_is_applied_shown_whole_and_removable(server):
         page.click("#subset-apply")
         page.wait_for_function("() => !document.querySelector('#subset-modal').classList.contains('show')")
         wait_count(page, "600")
+        assert not s.errors, s.errors
+    finally:
+        s.close()
+
+
+def test_excluding_cell_names_is_said_in_words_not_as_listed(server):
+    """Review M1-fim1-2 L2: "Cell names: n listed" is for the cells that are kept; `not_in` is the opposite and says what it does."""
+    s = Session(server[0], width=1400, height=900)
+    page = s.page
+    try:
+        page.goto(_link(server[0], server[1], [{"col": "_index", "op": "not_in", "values": ["c0", "c1", "c2"]}]))
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        wait_count(page, "597 of 600")
+        open_dialog(page)
+        said = row(page).inner_text()
+        assert "listed" not in said and "_index" in said, said
         assert not s.errors, s.errors
     finally:
         s.close()
