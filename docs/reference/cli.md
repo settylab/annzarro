@@ -156,6 +156,35 @@ an `https://` address. What goes into a link or a dataset is cleaned as a pasted
 Exit status 0, or 2 when the set or dataset cannot be used or the write is refused. From Python:
 `annzarro.agent.handoff.link`, `save` and `open`.
 
+## `annzarro agent` and `annzarro mcp`
+
+```text
+annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 HEX]
+annzarro agent connect URL --instance ID --code CODE [--name N] [--proxy P] [--ca FILE | --cert-sha256 HEX]
+annzarro agent connect --local [--instance ID] [--name N] [--state-dir DIR]
+annzarro agent unlock [--instance ID] [--state-dir DIR]
+annzarro mcp --connect URL [--instance ID] [--proxy P] [--state-dir DIR]
+```
+
+The agent's side of a connection, for a program that talks to AnnZarro on a person's behalf. `check` says which hop
+to a server fails and sends no code and no secret. `connect` pairs and saves a token (mode 0600) in
+`~/.annzarro/agents/`; the person then presses **Allow** in AnnZarro. `--local` pairs with an AnnZarro you started on
+this computer without a code, after the server and you have proved to each other that you share the run file.
+`unlock` prints the one-time key for the Agents panel. `mcp --connect` is a stdio MCP server that forwards to
+`URL/mcp` with the saved token.
+
+- `--instance` is the instance id from the Connect text: give all 32 hexadecimal characters. 8 or more are accepted
+  (for `--local` and `unlock` as a prefix of a running server's id), with a warning that a short id is a weak check.
+- `--cert-sha256` is the fingerprint of the server's certificate. It alone decides: the chain and the host name are
+  not checked, and the fingerprint is compared before anything is sent. There is no option that turns certificate
+  checking off.
+- A token is sent only on a connection whose far end proved, on that connection, that it is the AnnZarro the token
+  belongs to: by its certificate (HTTPS), or by the run file where you can read it (plain loopback). Plain loopback
+  without a readable run file, and plain HTTP beyond this computer, send no token. A connection that ended is never
+  reopened silently; the next one proves itself again.
+- Where the run file is readable, `connect` with a code on plain loopback is refused: use `--local`.
+- The default name shown to the person is `AnnZarro bridge`; `--name` changes it.
+
 ## `annzarro user`
 
 Manage the users file named by `auth.user_file` ({doc}`../deployment/authentication`). The
