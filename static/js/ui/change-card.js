@@ -122,7 +122,7 @@ export function changesFor(before, after) {
     out.appendChild(block);
     if (later) {
         Promise.resolve().then(later).then((list) => {
-            if (Array.isArray(list) && list.length && block.isConnected) block.replaceWith(draw(list));
+            if (Array.isArray(list) && list.length && block.parentNode) block.replaceWith(draw(list));
         }).catch(() => { /* the row is an addition: without it the card still says what changes */ });
     }
     return out;
