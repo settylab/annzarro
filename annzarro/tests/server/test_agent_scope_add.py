@@ -134,3 +134,19 @@ def test_no_other_way_adds_a_dataset(world):
     _, gid = allowed(page)
     assert page.post(f"grants/{gid}/allow", {"datasets": ["b.zarr"], "see_view": False}).status_code == 409
     assert store.read(app.config)["grants"][gid]["datasets"] == ["a.zarr"]
+
+
+@pytest.mark.parametrize("flag", [None, "no", "true", 0, 1, False, []])
+def test_only_add_true_adds_a_dataset_and_no_other_value_is_read_as_anything(world, flag):
+    app, page = world
+    _, gid = allowed(page)
+    reply = page.post(f"grants/{gid}/scope", {"dataset": "b.zarr", "add": flag})
+    assert (reply.status_code, reply.get_json()["error"]) == (400, "bad_scope")
+    assert store.read(app.config)["grants"][gid]["datasets"] == ["a.zarr"]
+
+
+def test_an_add_that_names_no_dataset_is_refused(world):
+    app, page = world
+    _, gid = allowed(page)
+    reply = page.post(f"grants/{gid}/scope", {"add": True})
+    assert (reply.status_code, reply.get_json()["error"]) == (400, "bad_scope")

@@ -416,3 +416,41 @@ def test_the_tiles_that_are_never_unasked_are_the_links_own_limit():
     source = (Path(annzarro.__file__).parent.parent / "static" / "js" / "app" / "open-view.js").read_text(encoding="utf-8")
     found = [int(m) for m in re.findall(r"const MAX_PANELS = (\d+)", source)]
     assert found == [levels.MAX_UNASKED_PANELS]
+
+
+# ---- a pause ends a level at once, wherever it comes from (invariant 8) ------------------------------------------------------
+
+def test_the_pause_of_a_third_drawing_cancel_ends_the_level_at_once(world, clock, monkeypatch):
+    from annzarro.server.agent import renders
+    from annzarro.tests.server.test_agent_renders import Env, consented
+    app, page = world
+    monkeypatch.setattr(renders, "clock", lambda: clock[0])
+    with app.app_context():
+        env = Env(app, page)
+        gid = env.agent()
+        set_level(page, gid, "change")
+        for _ in range(renders.CANCELS_TO_PAUSE):
+            reply = page.post(f"renders/{consented(env, gid)}/cancel")
+        assert reply.get_json()["paused"] is True
+        with open(levels.path(app.config)) as handle:
+            assert gid not in json.load(handle), "gone with the pause, not at the next read"
+        assert [r["detail"]["level"] for r in records(app)] == ["change", "ask"]
+        assert page.post(f"grants/{gid}/resume").status_code == 200
+        assert may(app, gid) == (False, "level_ask")
+
+
+@pytest.mark.parametrize("which", ["grant", "all"])
+def test_a_resume_does_not_bring_back_a_level_whose_pause_nothing_has_swept(world, clock, which):
+    app, page = world
+    _, gid = allowed(page)
+    set_level(page, gid, "change")
+    user = grant_of(app, gid)["user"]
+    if which == "grant":
+        store.update(app.config, lambda data: grants.set_paused(data, user, gid, True))
+        assert page.post(f"grants/{gid}/resume").status_code == 200
+    else:
+        store.update(app.config, lambda data: data["paused"].__setitem__(user, True))
+        assert page.post("pause-all", {"paused": False}).status_code == 200
+    assert may(app, gid) == (False, "level_ask")
+    set_level(page, gid, "change", renew=True)
+    assert may(app, gid) == (False, "level_ask"), "and the holder's renewal does not remake it"
