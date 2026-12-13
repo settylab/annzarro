@@ -131,7 +131,7 @@ def test_the_wait_slot_is_freed_when_the_client_goes_away(running, tool):
         assert not failed, made
     finally:
         bridge.close()
-    record = tokens.load(local.read_run_file(str(state)).instance, server.env["HOME"])
+    record = tokens.load(local.read_run_file(str(state)).instance, os.path.join(server.env["HOME"], ".annzarro"))
     headers = {"Authorization": f"Bearer {record['token']}", "Accept": "application/json"}
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": argument}}
     gone = _post(server.url, "/mcp", body, headers)
