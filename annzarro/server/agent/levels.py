@@ -92,7 +92,10 @@ def may_apply(config, grant, proposal, page):
         return False, "mode"
     if replace and proposal["has_subset"]:
         return False, "subset"                # the cells shown are the user's: any "subset" key asks
-    if (proposal["tiles"] if replace else len(proposal["panels"])) > MAX_UNASKED_PANELS:
+    count = proposal["tiles"] if replace else len(proposal["panels"])
+    if not proposal.get("counted") or not count:
+        return False, "level_ask"             # a count that is not the set's own, or zero, never means few enough
+    if count > MAX_UNASKED_PANELS:
         return False, "too_many_panels"
     return True, None
 
