@@ -17,7 +17,6 @@ import { createProposals } from './proposal-apply.js';
 import { proposalCard } from './proposal-card.js';
 import { createProposalNotices } from './proposal-notice.js';
 import { proposalHost } from '../app/proposal-host.js';
-import { viewUndecided, previewSerial } from '../app/preview-entry.js';
 import { createDormantCounter } from './dormant.js';
 
 
@@ -45,9 +44,7 @@ export function createController(env) {
         // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)
         readView: async () => (env.readView ? env.readView() : null),
         readDataset: () => { const d = env.openDatasets()[0]; return d && (!env.ready || env.ready()) ? d.path : null; },
-        // a previewed proposal waits for Keep as a link card's view waits for Open: not the user's view (3h item 2)
-        cardShowing: () => viewUndecided() || (env.cardShowing ? env.cardShowing() : false),
-        epoch: previewSerial,
+        cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
     });
 
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };

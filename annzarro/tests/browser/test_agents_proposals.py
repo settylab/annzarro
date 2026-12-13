@@ -814,6 +814,7 @@ TRANSITIONS = {
     "Forward as Discard lands": lambda page, at, mock: (_discard(page), _lands(page, at), page.evaluate("() => history.forward()")),
     "Back as Discard lands": lambda page, at, mock: (_discard(page), _lands(page, at), page.evaluate("() => history.back()")),
     "reload as Discard lands": lambda page, at, mock: (_discard(page), page.reload()),
+    "Discard at once after the user's own change": lambda page, at, mock: (page.click(f".tile[data-tile-id='{P1}'] .tile-close"), _discard(page)),
     "Discard, Undo, Redo": lambda page, at, mock: (_discard(page), _lands(page, at), page.keyboard.press("Control+z"),
                                                    page.keyboard.press("Control+Shift+Z")),
     "Discard, Forward, Back, Forward": lambda page, at, mock: (_discard(page), _lands(page, at), page.go_forward(), page.go_back(), page.go_forward()),

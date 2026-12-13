@@ -7,7 +7,7 @@ import { quoted } from './dom.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds } from './proposal-check.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
-import { beginPreview, endPreview, keepPreview } from '../app/preview-entry.js';
+import { beginPreview, endPreview, keepPreview, closePreview, previewSettled } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
@@ -156,7 +156,8 @@ export function createProposals(env) {
         busy = true;
         try {
             const { proposal, position, before } = clear();
-            try { await host().back(position, before); } finally { endPreview(); }
+            closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
+            try { await host().back(position, before); } finally { previewSettled(); }
             if (tell) await send(proposal, 'discarded', null, null);
             if (sentence) say(sentence);
         } finally {
@@ -187,9 +188,11 @@ export function createProposals(env) {
         await sendSettled(proposal, 'accepted', subset);
     }
 
-    /** The server has the acceptance and nothing was opened: the agent is told so, panel by panel. */
-    async function sendNotOpened(proposal, document) {
-        const ids = panelIdsOf(panelSetToView(document).view);
+    /** The server has the acceptance and nothing was opened: the user is told, then the agent, panel by panel. */
+    async function notOpened(proposal, document) {
+        say(`The proposal from ${from(proposal)} was accepted but not opened: the view changed meanwhile.`, 'warning');
+        const plan = panelSetToView(document);
+        const ids = [...new Set([...panelIdsOf(plan.view), ...(plan.closedPanels || []).map((p) => p.id)])].filter(Boolean);
         const records = Object.fromEntries(ids.map((id) => [id, { panel: id, state: 'error', message: 'Accepted, but the page did not open it.' }]));
         await send(proposal, 'accepted', null, records);
     }
@@ -209,7 +212,10 @@ export function createProposals(env) {
                 if (!auto) say(refusedWords(error), 'warning');
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };
             }
-            if (!onItsDataset(proposal)) return { status: 'other_dataset' };      // switched while the server answered
+            if (!onItsDataset(proposal)) {          // switched while the server answered: accepted, and nothing to open it on
+                await notOpened(proposal, got.document);
+                return { status: 'other_dataset' };
+            }
             if (proposal.mode === 'add') {
                 await host().addPanels(got.document, `from ${from(proposal)}`);
                 await send(proposal, 'accepted', null, null);
@@ -217,8 +223,7 @@ export function createProposals(env) {
             }
             const done = await host().open(got.document);
             if (done.status !== 'ok') {
-                say(`The proposal from ${from(proposal)} was accepted but not opened: the view changed meanwhile.`, 'warning');
-                await sendNotOpened(proposal, got.document);
+                await notOpened(proposal, got.document);
                 return { status: 'cancelled' };
             }
             await host().keep(done.position, done.pruned);

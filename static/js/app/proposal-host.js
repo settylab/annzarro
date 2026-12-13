@@ -9,6 +9,8 @@ import { panelSetToView } from '../utils/deeplink.js';
 import { intentAfterProposal } from '../utils/subset-carry.js';
 import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
+import { stepLanded, viewBusyWhen } from './preview-entry.js';
+import { DatasetState } from '../utils/dataset-state.js';
 
 let host = null;
 let viewWrites = 0;
@@ -29,6 +31,8 @@ const STEP_WAIT_MS = 5000;
  */
 export function createProposalHost(page) {
     const entries = createIntentEntries();
+    // a link, a set or a restore is applying (its marker holds), or a dataset is being opened
+    viewBusyWhen(() => SessionManager.restoreMarker()?.hold > 0 || DatasetState.get()?.status === 'opening');
     let last = position();
     let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
     const landed = new Set();
@@ -43,6 +47,7 @@ export function createProposalHost(page) {
         last = position();
     }, true);
     page.history.subscribe((detail) => {
+        if (detail && 'said' in detail) stepLanded();       // the step's view is on screen
         if (step && detail && 'said' in detail) {       // the step has landed (app/view-history.js emits `said` then only)
             const filter = intentAfterStep({ from: step.from, to: last, entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
             if (filter) writeFilter(filter);

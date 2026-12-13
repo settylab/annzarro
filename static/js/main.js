@@ -375,6 +375,7 @@ const App = (function() {
                 }
                 PanelManager.ensureWelcomeFallback();
             }
+            takeNoIntent();      // the boot's open is over: unspent, it must not reach a later view
 
             
             // From here the address bar follows the view (app/view-history.js)

@@ -1,18 +1,26 @@
 /**
  * The history entries an undecided preview writes (M3 contract 6.2, 6.3). A preview is not the user's view until Keep: each entry it writes
  * carries `azPreview {id, back, path}` in its history state. An entry so marked that is reached without its preview's bar (Forward after
- * Discard or Back, a reload) is not shown: the page steps back to the view before the preview. While the preview runs, and on such an entry,
- * no view is uploaded. Kept ids are remembered for the tab, as its history is.
+ * Discard or Back, a reload) is not shown: the page steps back to the view before the preview. Kept ids are remembered for the tab, as its
+ * history is.
+ *
+ * `viewSettled` is the one test of whether what is on screen may be read as the user's view (M2 contract 3h): not while a preview runs or is
+ * being taken back, not while a history step or a view is being applied, not on an undecided preview's entry.
  */
 const KEPT = 'annzarro.previewsKept';
 const NO_INTENT = 'annzarro.noIntentOnce';
 const WALL = 'annzarro.previewWall';      // {at, id}: the lowest history position ahead that holds a preview nobody decided
 /** A step the browser does not take is not waited for longer than this (chosen). */
 const STEP_WAIT_MS = 3000;
+/** A step's view is said to be applied by the history; one that never is (chosen: far above an apply) does not stop uploads for good. */
+const STEP_GIVE_UP_MS = 30000;
 
-let active = null;      // the preview this page shows (or is opening, or is taking back)
-let serial = 0;         // counts previews begun: what was read before one is not the user's view after it
+let active = null;      // the preview this page shows or is opening
+let ending = null;      // the preview being taken back: its bar is gone, the view before it is not yet on screen
+let stepping = null;    // a Back or Forward not yet applied (the timer that gives it up)
+let serial = 0;         // counts transitions begun: what was read before one is not the user's view after it
 const keptNow = new Set();
+let applying = () => false;      // the page's part: a view being applied, a dataset being opened
 
 const store = () => { try { return window.sessionStorage; } catch { return null; } };
 const kept = () => { try { return JSON.parse(store().getItem(KEPT)) || []; } catch { return []; } };
@@ -26,8 +34,24 @@ export function beginPreview() {
     return active;
 }
 
-/** The preview is over, decided or taken back. */
-export function endPreview() { active = null; }
+/** The preview's bar goes: from here a step onto its entries is stepped out of. The view is not yet the user's (`previewSettled`). */
+export function closePreview() {
+    serial += 1;
+    ending = active || ending;
+    active = null;
+}
+
+/** The view from before the preview is on screen. */
+export function previewSettled() { ending = null; }
+
+/** The preview never got on screen, or is over with nothing to take back. */
+export function endPreview() { closePreview(); previewSettled(); }
+
+/** The step under way has been applied (app/view-history.js says so to its subscribers). */
+export function stepLanded() {
+    clearTimeout(stepping);
+    stepping = null;
+}
 
 /** Keep: the preview's entries are the user's now. */
 export function keepPreview() {
@@ -75,7 +99,7 @@ export function stateFor(old, url, preview = null) {
         return { ...old, azPreview: { id: preview, back: old.azIdx || 0, path: datasetIn(url) } };
     }
     const mark = markOf(old);
-    if (!mark || (mark.id === active && mark.path === datasetIn(url))) return old;
+    if (!mark || (mark.id === (active || ending) && mark.path === datasetIn(url))) return old;
     const rest = { ...old };
     delete rest.azPreview;
     return rest;
@@ -85,6 +109,11 @@ export function stateFor(old, url, preview = null) {
 // history's own listener, which then never sees the step.
 if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('popstate', (event) => {
+        if (event.state && event.state.azPage) {      // the view history applies these; until it has, the screen is between two views
+            serial += 1;
+            stepLanded();
+            stepping = setTimeout(stepLanded, STEP_GIVE_UP_MS);
+        }
         const out = stepsOutOfPreview(event.state);
         if (!out) return;
         event.stopImmediatePropagation();
@@ -92,9 +121,16 @@ if (typeof window !== 'undefined' && window.addEventListener) {
     });
 }
 
-/** Whether what is on screen may not be the user's view: a preview runs, or its entry is under it. */
-export const viewUndecided = () => !!active || stepsOutOfPreview() !== 0;
-export const previewSerial = () => serial;
+/** How the page says that a view is being applied (app/proposal-host.js). */
+export function viewBusyWhen(test) { applying = test; }
+
+/** The one test of whether the view on screen may be read as the user's (see the top of this file). */
+export function viewSettled() {
+    if (typeof window === 'undefined') return true;
+    if (active || ending || stepping || stepsOutOfPreview() !== 0) return false;
+    return !applying();
+}
+export const viewEpoch = () => serial;
 
 /**
  * At page load, before the address is read: a reload during a preview lands on the view from before it, and that open writes no filter
@@ -105,7 +141,7 @@ export function leaveUndecidedPreview() {
     if (!steps) return Promise.resolve();
     try { store().setItem(NO_INTENT, '1'); } catch { /* storage blocked */ }
     return new Promise((resolve) => {
-        const done = () => { clearTimeout(timer); window.removeEventListener('popstate', done); resolve(); };
+        const done = () => { clearTimeout(timer); window.removeEventListener('popstate', done); stepLanded(); resolve(); };
         const timer = setTimeout(done, STEP_WAIT_MS);
         window.addEventListener('popstate', done);
         window.history.go(steps);
