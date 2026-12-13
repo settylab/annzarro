@@ -11,7 +11,7 @@ import json
 from flask import request
 
 from annzarro.server.policy import agents as settings
-from . import activity, grants, owner, pairing, reach, store, views
+from . import activity, grants, levels, owner, pairing, reach, store, views
 from .instance import instance_id
 
 PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: [], "proposals": lambda config, user: []}
@@ -27,18 +27,26 @@ def _local_connect(config) -> bool:
     return _login_off(config) and owner.read_run(config, instance_id(config)) is not None
 
 
-def etag(config, user, instance) -> str:
+def etag(config, user, instance, token=None) -> str:
     """A tag from what the answer is made of: the grant and activity stores, the live code, how many grants are live, the user."""
     now = grants.clock()
     data = store.read(config)
     parts = [store.stamp(config), activity.stamp(config), instance, user, pairing.current(data, user, now) is not None,
              sum(1 for g in grants.user_grants(data, user, now) if grants.live(g, now)), data["paused"].get(user, False),
-             views.held(config, user)]
+             views.held(config, user), levels.stamp(config), _unlock(config, token)]
     parts += [stamp(config) for stamp in STAMPS]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 
 
-def build(config, user, instance) -> dict:
+def _unlock(config, token):
+    """``{"expires", "idle_s"}`` of the asking page's owner token, or None (sign-in on, or no token)."""
+    if token is None or not _login_off(config):
+        return None
+    expires = owner.expiry_of(config, token)
+    return None if expires is None else {"expires": grants.iso(expires), "idle_s": owner.IDLE_S}
+
+
+def build(config, user, instance, token=None) -> dict:
     now = grants.clock()
     data = store.read(config)
     paused = bool(data["paused"].get(user, False))
@@ -46,7 +54,8 @@ def build(config, user, instance) -> dict:
     tail, _ = activity.of(config, user, limit=TAIL)
     public_url, note = settings.setting(config, "agent.public_url"), settings.setting(config, "agent.reach_note")
     local = _local_connect(config)
-    return {
+    unlock = _unlock(config, token)
+    return {**({"owner": unlock} if unlock else {}),
         "policy": {"images": settings.setting(config, "agent.images"), "values": settings.setting(config, "agent.values"),
                    "public_url": public_url or None, "reach_note": note or None, "reach": reach.facts(config, local_connect=local)},
         "view_held": views.held(config, user),         # false: the page that has a seeing grant sends its view again

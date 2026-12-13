@@ -120,6 +120,9 @@ def public(grant, user_paused=False, data=None, config=None) -> dict:
             "datasets": list(grant["datasets"]), **levels.of(config, grant), "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "paused": bool(grant["paused"] or user_paused),
             "expires": iso(grant["expires_ts"])}
+    if config is not None:          # the page's row: the level in force, the page that holds it and the cap
+        from . import levels
+        out.update(levels.of(config, grant))
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
         out["same_name_as"] = same_name_as(data, grant, clock())
@@ -241,6 +244,18 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
         if values and not values_on:
             raise GrantError("values_not_offered", 403)
         scope["values"] = values
+    return grant
+
+
+def add_dataset(data, user, gid, dataset, *, images_cap="on", most):
+    """One more dataset for an allowed grant, at what Allow would have given it: Images ask (off under that cap), Values off."""
+    grant = owned(data, user, gid)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    if len(grant["datasets"]) >= most:
+        raise GrantError("too_many_datasets", 403)
+    grant["datasets"].append(dataset)
+    grant["scopes"][dataset] = {"images": default_images(images_cap), "values": False}
     return grant
 
 

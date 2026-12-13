@@ -42,6 +42,11 @@ _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True:
 _declare("agent.values", Bool(), False, "Values for agents",
          "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
          "Off by default and then not offered to users.")
+_declare("agent.max_level", Enum(["ask", "add", "change"]), lambda config: "ask" if config.get("auth_enabled", False) else "change",
+         "Highest level for agents",
+         "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "
+         "arrive closed in the open tab; change: it may also replace the view there, as one step Undo takes back. Default ask with "
+         "sign-in and change without; every agent still starts at ask.")
 _declare("agent.renders_per_hour", Int(min=1, max=1000, restrictive="low"), 20, "Drawing requests per agent and hour",
          "Drawing requests one agent may make in an hour; it may ask for three times as many plots. Default 20.")
 _declare("agent.render_plot_s", Int(min=10, max=3600, restrictive="low"), 120, "Seconds per drawn plot",
@@ -58,7 +63,7 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
          "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
          "need the VPN'. Not set by default.")
 
-SETTINGS = ("agent.images", "agent.values", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note")
 
 
@@ -83,7 +88,7 @@ def setting(config: Mapping[str, Any], name: str) -> Any:
             return value
         except PolicyValueError as exc:
             logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
-    return key.default
+    return key.default_value(dict(config))
 
 
 def _plain_url(text: str) -> bool:

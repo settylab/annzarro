@@ -406,3 +406,13 @@ def test_a_level_ended_by_pause_says_so(world, clock):
     set_level(page, gid, "change")
     page.post(f"grants/{gid}/pause")
     assert [r["detail"]["level"] for r in records(app)] == ["change", "ask"]
+
+
+def test_the_tiles_that_are_never_unasked_are_the_links_own_limit():
+    """One rule, two languages: the server's number is the page's ``OPEN_LINK_MAX_PANELS``."""
+    import re
+    from pathlib import Path
+    import annzarro
+    root = Path(annzarro.__file__).parent.parent / "static" / "js"
+    found = [int(m) for f in root.rglob("*.js") for m in re.findall(r"OPEN_LINK_MAX_PANELS = (\d+)", f.read_text(encoding="utf-8"))]
+    assert found == [levels.MAX_UNASKED_PANELS]
