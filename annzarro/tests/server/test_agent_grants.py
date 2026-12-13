@@ -53,7 +53,8 @@ def test_state_has_the_documented_shape_before_any_code_exists(world):
     reply = page.get("state")
     assert reply.status_code == 200 and reply.headers["ETag"] and reply.headers["Cache-Control"] == "no-store"
     body = reply.get_json()
-    assert set(body) == STATE_KEYS
+    # without sign-in the state also says until when the page stays unlocked (M3 contract section 11)
+    assert set(body) == STATE_KEYS | (set() if app.config["auth_enabled"] else {"owner"})
     assert body["grants"] == [] and body["pairing"] is None and body["renders"] == [] and body["proposals"] == [] and body["drawn"] == [] and body["paused"] is False
     assert body["login"] is bool(app.config["auth_enabled"]) and body["owner_warning"] is (not app.config["auth_enabled"])
     policy = body["policy"]
@@ -384,7 +385,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
     assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
-    assert grant["datasets"] == [] and grant["level"] == "ask" and grant["level_page"] is None and grant["max_level"] == "ask" and grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
+    assert grant["datasets"] == [] and grant["level"] == "ask" and grant["level_page"] is None and grant["max_level"] == ("ask" if app.config["auth_enabled"] else "change") and grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
 
 
 def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(world):
