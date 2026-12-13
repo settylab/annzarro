@@ -626,6 +626,17 @@
  "annzarro/tests/browser/test_agents_real_routes.py": [
   "test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_view_after_open"
  ],
+ "annzarro/tests/browser/test_agents_ux.py": [
+  "test_a_dataset_is_named_not_pathed",
+  "test_a_pending_agent_is_asked_about_in_one_place",
+  "test_cancel_and_revoke_all_leave_the_focus_in_the_panel",
+  "test_escape_closes_the_panel_when_the_focus_has_left_it",
+  "test_one_escape_closes_a_plot_popover_and_the_next_the_panel",
+  "test_the_focus_stays_in_the_panel_after_each_decision_and_escape_closes_it",
+  "test_the_locked_button_is_agents_with_a_lock_and_unlocking_opens_the_panel",
+  "test_the_page_id_of_an_unlock_is_a_tooltip",
+  "test_with_agents_on_the_header_fits_and_keeps_the_other_labels"
+ ],
  "annzarro/tests/browser/test_app_loads.py": [
   "test_the_page_loads_with_no_module_or_script_error"
  ],
@@ -6729,6 +6740,13 @@
   "the upload carries the plot facts, and images only for a plot that was drawn",
   "tile sizes come from the layout tree, nothing is drawn to read them"
  ],
+ "annzarro/tests/js/agents-evux-page.test.mjs": [
+  "a dataset is called what the server says the dataset button calls it, the whole path its tooltip",
+  "a local connection is described without repeating where it came from",
+  "a long name is cut in the middle: its end stays",
+  "an activity sentence names the dataset, also where the server cut a long path",
+  "which page unlocked is left out of the sentence, and said under Show all"
+ ],
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
  ],
@@ -9755,10 +9773,11 @@
  ],
  "annzarro/tests/js/header-fit.test.mjs": [
   "a row a little short has the labels turned to icons and the focus inputs left whole",
+  "a row short by less than the Agents label gives up that label alone",
   "a row that fits keeps every step off",
   "a row that still does not fit wraps, with the tight layout kept",
   "the focus inputs give way only once the buttons are icons",
-  "the header has two steps before it wraps: the button labels go first, then the focus inputs tighten"
+  "the header has three steps before it wraps: the Agents label, then the button labels, then the focus inputs"
  ],
  "annzarro/tests/js/headless-problems.test.mjs": [
   "a clean configuration has no problems, for every normalised type",
@@ -13294,6 +13313,21 @@
   "test_the_decoy_proof_of_an_unknown_grant_is_the_same_in_every_worker",
   "test_the_server_keeps_K_never_the_token_and_K_does_not_open_mcp"
  ],
+ "annzarro/tests/server/test_agent_reconnect.py": [
+  "test_a_later_account_of_the_same_name_replaces_nothing_of_the_earlier_one",
+  "test_a_replaced_token_is_refused_by_the_tools_and_its_request_cannot_be_allowed",
+  "test_a_request_from_another_address_is_another_agent",
+  "test_a_restricted_user_is_not_told_a_folder_above_their_grant",
+  "test_an_agent_already_allowed_is_not_replaced",
+  "test_another_users_request_of_the_same_name_and_address_stays",
+  "test_repeated_requests_do_not_use_up_the_places_for_agents",
+  "test_the_code_of_a_replaced_request_stays_spent",
+  "test_the_newest_request_of_one_name_from_one_address_is_the_one_waiting",
+  "test_the_page_is_told_what_each_dataset_is_called",
+  "test_the_start_says_how_to_unlock_a_page",
+  "test_two_datasets_of_one_name_are_told_apart_by_their_folders_in_any_order",
+  "test_two_spellings_of_one_dataset_are_one_name"
+ ],
  "annzarro/tests/server/test_agent_render_tools.py": [
   "test_a_check_drawing_offers_its_images_inline_and_its_layout",
   "test_a_check_whose_set_had_no_layout_says_in_next_that_the_sizes_are_not_the_users",
@@ -15537,6 +15571,12 @@
   "test_structure_is_the_format_2_twins",
   "test_the_sharded_twin_is_really_sharded",
   "test_to_anndata_metadata_matches"
+ ],
+ "annzarro/tests/static/test_agents_user_guide.py": [
+  "test_the_colour_theme_reference_lands_on_the_colour_theme_section",
+  "test_the_guide_says_that_a_drawing_need_not_ask_where_always_was_chosen",
+  "test_the_page_exists_and_covers_what_a_person_does",
+  "test_the_page_is_in_the_guide_and_linked_from_the_interface_page_and_the_front_page"
  ],
  "annzarro/tests/static/test_bundle_size.py": [
   "test_bundle_within_budget",
