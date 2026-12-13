@@ -12635,6 +12635,7 @@
   "test_list_filters_pages_and_reports_usage",
   "test_lock_timeout_answers_503",
   "test_login_off_answers_404",
+  "test_new_sets_are_the_owners_alone_and_an_existing_set_keeps_its_mode",
   "test_no_limit_is_null",
   "test_reassign_by_names_is_audited_and_the_new_owner_may_modify",
   "test_reassign_does_not_rewrite_an_unreadable_file",
@@ -12642,7 +12643,6 @@
   "test_reassign_owner_takes_every_set_of_one_owner_under_the_shared_lock",
   "test_reassign_refusals_move_nothing",
   "test_rename_is_atomic_and_never_writes_through_a_link",
-  "test_sets_keep_the_mode_open_w_gave",
   "test_the_old_owner_route_still_assigns",
   "test_usage_is_what_the_quota_module_counts"
  ],
@@ -14844,6 +14844,15 @@
   "test_update_canonicalises",
   "test_update_reports_and_changes_nothing_on_error",
   "test_version_changes_with_every_layer"
+ ],
+ "annzarro/tests/server/test_private_modes.py": [
+  "test_a_log_that_is_a_device_keeps_its_mode",
+  "test_a_panel_set_in_a_folder_a_group_shares_keeps_what_the_umask_gives",
+  "test_an_existing_state_folder_keeps_its_mode_and_its_own_folders_are_closed",
+  "test_logs_of_an_earlier_start_are_closed_and_a_rotated_log_starts_closed",
+  "test_missing_parents_are_made_closed",
+  "test_nothing_the_writers_make_in_the_state_folder_is_open_to_others",
+  "test_saving_into_a_named_panel_sets_folder_leaves_it_and_its_sets_to_the_group"
  ],
  "annzarro/tests/server/test_proposal_form.py": [
   "test_a_document_is_text_of_sorted_keys_and_no_spaces",
