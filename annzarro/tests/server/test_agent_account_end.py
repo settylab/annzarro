@@ -12,6 +12,7 @@ from annzarro.server.auth import AuthManager
 from annzarro.tests.server.admin_helpers import PASSWORD, USER, login, unsafe_headers
 from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, view_of
 from annzarro.tests.server.test_agent_mcp import call, rpc
+from annzarro.tests.server.test_agent_renders import document
 
 NEW_PASSWORD = "another long password"
 
@@ -147,10 +148,8 @@ def test_a_new_password_ends_the_agents(tmp_path, world, change):
 def test_a_drawing_that_waits_does_not_outlive_the_access(tmp_path, world, end):
     app, page = world
     token, gid = _agent(app, page)
-    document = {"version": 1, "view": {}}
-    req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset="a.zarr", document=document,
-                         purpose="check", panels=[{"id": "p", "title": "t", "type": "cell-plot"}], formats=["png"], width=100,
-                         height=100, scale=1, reason="")
+    req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset="a.zarr", document=document(),
+                         purpose="figure", panels=None, formats=None, width=None, height=None, scale=None, reason="")
 
     end(tmp_path, app, page)
 
