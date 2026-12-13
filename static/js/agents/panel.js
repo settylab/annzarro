@@ -37,6 +37,8 @@ export function createPanel(ctx) {
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.modal.show, .dropdown-menu.show')) return;
+        // a dialog's own Escape: it has already dropped its `show` class by the time the key gets here
+        if (e.target && e.target.closest && e.target.closest('.modal')) return;
         if (e.target && e.target.closest && !root.contains(e.target) && e.target.closest('input, select, textarea, [contenteditable="true"]')) return;
         e.stopPropagation();
         close();
