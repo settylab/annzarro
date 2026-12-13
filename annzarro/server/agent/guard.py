@@ -129,21 +129,16 @@ def _is_ip_literal(host) -> bool:
 def host_known(config, host) -> bool:
     """Whether ``host`` (a ``Host`` header value, the port never compared) is a name this server answers to: a loopback name, any IP
     literal (DNS rebinding needs a name the attacker controls, and an address is none), the configured host when it is a name, the
-    machine's own name and fully qualified name, and the host of ``agent.public_url``. Behind a declared proxy ``request.host`` is the
+    machine's own name and fully qualified name, the host of ``agent.public_url`` and the names of ``server.allowed_hosts`` (all from the Host
+    rule's own list, ``host_rule._own_names``). Behind a declared proxy ``request.host`` is the
     host the proxy forwarded (``ProxyFix``) and it is compared with this same list: the presence of ``X-Forwarded-Host`` admits nothing."""
-    from annzarro.server.policy import agents as agent_settings
+    from annzarro.server.host_rule import _own_names
     name = _host_of(host)
     if not name:
         return False
     if name in LOOPBACK_NAMES or _is_ip_literal(name):
         return True
-    configured = _host_of(str(config.get("host") or ""))
-    if configured and configured not in WILDCARDS and name == configured:
-        return True
-    if name in _machine_names():
-        return True
-    public = agent_settings.setting(config, "agent.public_url")
-    return bool(public) and name == _host_of(public)
+    return name in _own_names(config)      # the one list of the Host rule: the machine's names, the configured host, `agent.public_url`, `server.allowed_hosts`
 
 
 def _proxy_headers() -> bool:
