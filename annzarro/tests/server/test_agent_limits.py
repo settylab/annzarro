@@ -34,37 +34,29 @@ def _file(app):
     return owner.run_dir(app.config) / limits.FILE
 
 
-def test_six_calls_in_one_worker_and_the_seventh_in_another_is_refused(tmp_path):
+def test_the_calls_of_a_budget_in_one_worker_and_the_next_in_another_is_refused(tmp_path):
     app = make_world(tmp_path)
     page = Page(app)
     client = app.test_client()
     token, gid = allowed(page)
-    for _ in range(limits.PER_MINUTE):
+    for _ in range(limits.BUDGETS["read"].per_minute):
         assert call(client, token, "panel_schema")[1] is False
     _worker()
     refused = call(client, token, "panel_schema")
     assert refused.status_code == 429 and refused.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
 
 
-def test_the_counts_of_a_caller_that_proved_nothing_are_bounded_and_kept_in_memory(tmp_path, monkeypatch):
+def test_the_tries_of_one_code_are_a_sliding_window_of_a_minute_and_write_nothing(tmp_path, monkeypatch):
     app = make_world(tmp_path)
-    for n in range(20000):
-        limits.unproven("pair:loopback", 60)
-    assert len(limits._unproven) == 1 and limits._unproven["pair:loopback"][1] == 60, "20,000 tries by one key hold one count"
-    assert not _file(app).exists()
-    monkeypatch.setattr(limits, "MAX_UNPROVEN", 10)
-    for n in range(30):
-        limits.unproven(f"pair:10.0.0.{n}", 10)
-    assert list(limits._unproven) == [f"pair:10.0.0.{n}" for n in range(20, 30)], "the oldest go"
-
-
-def test_an_unproven_count_is_a_window_of_a_minute(monkeypatch):
     real = limits.clock()
     monkeypatch.setattr(limits, "clock", lambda: real)
-    assert [limits.unproven("k", 3) for _ in range(3)] == [None, None, None]
-    assert 0 < limits.unproven("k", 3) <= 60
+    assert [limits.code_try("f") for _ in range(limits.CODE_TRIES)] == [None] * limits.CODE_TRIES
+    assert limits.code_try("f") == 60 and limits.code_try("g") is None, "a count is one code's"
+    monkeypatch.setattr(limits, "clock", lambda: real + 59)
+    assert limits.code_try("f") == 1
     monkeypatch.setattr(limits, "clock", lambda: real + 60)
-    assert limits.unproven("k", 3) is None
+    assert limits.code_try("f") is None and list(limits._code_tries) == ["f"], "a code with no try left in its minute is forgotten"
+    assert not _file(app).exists()
 
 
 def _marks(app):
@@ -109,7 +101,7 @@ def test_a_wait_that_overran_its_mark_does_not_remove_the_mark_of_the_newer_wait
 
 def test_clearing_the_per_start_files_leaves_the_lock_file_alone(tmp_path):
     app = make_world(tmp_path)
-    limits.take(app.config, "g")
+    limits.take(app.config, "g", "read")
     lock = _file(app).parent / (limits.FILE + ".lock")
     assert lock.exists()
     limits.clear(app.config)
@@ -177,21 +169,6 @@ def test_one_worker_with_one_thread_still_gives_one_wait(tmp_path):
     assert limits.begin_wait(app.config, "g1", "u1") == "given" and limits.begin_wait(app.config, "g2", "u2") == "busy"
 
 
-def test_twelve_racing_callers_at_a_limit_of_six_pass_exactly_six(tmp_path):
-    app = make_world(tmp_path)
-    results, gate = [], threading.Barrier(12)
-
-    def caller():
-        gate.wait()
-        results.append(limits._spend(app.config, "calls", "g", 1, limits.PER_MINUTE, limits.clock()))      # the file alone: no memory in front
-    threads = [threading.Thread(target=caller) for _ in range(12)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert sorted(results) == [False] * 6 + [True] * 6
-
-
 def test_a_thousand_proves_of_one_address_in_one_worker_write_the_file_at_most_31_times(tmp_path, monkeypatch):
     app = make_world(tmp_path)
     client = app.test_client()
@@ -206,20 +183,20 @@ def test_a_thousand_proves_of_one_address_in_one_worker_write_the_file_at_most_3
 def test_a_stamp_from_the_future_does_not_refuse(tmp_path):
     app = make_world(tmp_path)
     future = limits.clock() + 10 * 3600
-    atomic_store.write_json(str(_file(app)), {"calls": {"g": [[future, 1]] * 6}, "address": {}, "waiting": {"g": future}})
-    assert limits.take(app.config, "g") is True, "a clock set back locks nobody out"
+    atomic_store.write_json(str(_file(app)), {"read": {"g": [future] * 60}, "waiting": {"g": future}})
+    assert limits.take(app.config, "g", "read") is None, "a clock set back locks nobody out"
     assert limits.begin_wait(app.config, "g", "u") == "given"
 
 
-def test_fifty_out_of_scope_calls_leave_one_record_and_the_seventh_is_rate_limited(tmp_path):
+def test_sixty_out_of_scope_calls_of_one_name_leave_one_record_and_the_sixty_first_is_rate_limited(tmp_path):
     from annzarro.server.agent import activity, grants
     app = make_world(tmp_path)
     page, client = Page(app), app.test_client()
     token, gid = allowed(page)
     user = grants.user_key(None)
-    answers = [call(client, token, "describe_dataset", {"dataset": "other.zarr"}) for _ in range(50)]
+    answers = [call(client, token, "describe_dataset", {"dataset": "other.zarr"}) for _ in range(61)]
     codes = [a[0]["error"] if isinstance(a, tuple) else a.status_code for a in answers]
-    assert codes[:6] == ["not_in_scope"] * 6 and codes[6:] == [429] * 44
+    assert codes[:60] == ["not_in_scope"] * 60 and codes[60:] == [429]
     assert len([r for r in activity.of(app.config, user, limit=1000)[0] if "was not given" in r["text"]]) == 1
 
 
@@ -238,7 +215,7 @@ def test_the_decoy_is_the_same_in_every_worker_and_changes_at_a_restart(tmp_path
 def test_the_limits_file_is_0600_gone_after_a_clean_stop_and_absent_with_agents_off(tmp_path):
     app = make_world(tmp_path)
     assert not _file(app).exists(), "nothing is written until something is counted"
-    limits.take(app.config, "g")
+    limits.take(app.config, "g", "read")
     assert stat.S_IMODE(_file(app).stat().st_mode) == 0o600
     owner.stop_views(app.config)
     assert not _file(app).exists()
@@ -262,9 +239,4 @@ def test_a_count_that_cannot_be_written_refuses_the_request(tmp_path, monkeypatc
     assert call(client, token, "panel_schema").status_code == 429, "a tool call that cannot be counted does not pass"
     assert client.post("/api/v1/agent/prove", json={"grant": pgid, "nonce": "ab" * 16}).status_code == 200, "prove counts nothing"
     with pytest.raises(limits.Unavailable):
-        limits.take(app.config, "x")
-
-
-def test_an_ipv6_address_counts_by_its_64(tmp_path):
-    assert limits.address_key("prove", "2001:db8:1:2::1") == limits.address_key("prove", "2001:db8:1:2:ffff::9") != limits.address_key("prove", "2001:db8:1:3::1")
-    assert limits.address_key("prove", "203.0.113.7") == "prove:203.0.113.7"
+        limits.take(app.config, "x", "read")

@@ -74,11 +74,11 @@ def test_a_pairing_answer_from_another_instance_saves_nothing(stub, tmp_path):
 
 def test_a_wrong_code_saves_nothing(stub, tmp_path):
     with pytest.raises(connect.ConnectError, match="did not accept the code"):
-        connect.connect_with_code(stub.url, SHORT, "AAAA-BBBB", "Claude", home=str(tmp_path), env=NO_ENV)
+        connect.connect_with_code(stub.url, SHORT, "AAAA-BBBB-CCCC-DDDD", "Claude", home=str(tmp_path), env=NO_ENV)
     assert not (tmp_path / "agents").exists()
 
 
-@pytest.mark.parametrize("bad", ["", "ABC", "K7QF-2MX", "K7QF-2MXD9", "K7Q!-2MXD"])
+@pytest.mark.parametrize("bad", ["", "ABC", "K7QF-2MXD", "K7QF-2MXD-9HRT-W4PCA", "K7Q!-2MXD-9HRT-W4PC"])
 def test_a_malformed_code_is_refused_before_anything_is_sent(stub, tmp_path, bad):
     with pytest.raises(ValueError):
         connect.connect_with_code(stub.url, SHORT, bad, "Claude", home=str(tmp_path), env=NO_ENV)

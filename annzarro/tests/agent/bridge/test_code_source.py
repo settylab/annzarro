@@ -185,7 +185,7 @@ def test_an_empty_or_malformed_code_is_refused_without_echoing_it(stub, monkeypa
     monkeypatch.setattr("sys.stdin", _Stdin(line))
     assert _connect(stub, "--code-stdin") == 1
     err = capsys.readouterr().err
-    assert "8 characters" in err and "nonsense" not in err and stub.requests == []
+    assert "16 letters and digits in four groups" in err and "nonsense" not in err and stub.requests == []
 
 
 @pytest.mark.parametrize("extra", [["--code", CODE], [f"--code={CODE}"]])

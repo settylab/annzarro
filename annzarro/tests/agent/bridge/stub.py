@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OTHER_INSTANCE = "a81b00000000000000000000000000ff"
 SECRET = bytes(range(32))
-CODE = "K7QF-2MXD"
+CODE = "K7QF-2MXD-9HRT-W4PC"
 
 
 def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=True):

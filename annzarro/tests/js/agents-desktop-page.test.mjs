@@ -62,7 +62,7 @@ test('the lane host waits for no quiet moment and never reads "Waiting until you
 const laneWanted = (state) => { let told = null; createLaneReporter({ agentLane: (wanted) => { told = wanted; } })(state); return told; };
 
 const facts = (extra = {}) => ({ ...reachFacts({ origin: 'http://127.0.0.1:39487', hostname: '127.0.0.1', protocol: 'http:', port: '39487' }, '', {}, INSTANCE, true), ...extra });
-const text = (extra) => composePrompt({ facts: facts(extra), dataset: 'a.zarr', code: 'K7QF-2MXD', docsUrl: DOCS });
+const text = (extra) => composePrompt({ facts: facts(extra), dataset: 'a.zarr', code: 'K7QF-2MXD-9HRT-W4PC', docsUrl: DOCS });
 
 test("the app's Connect text is --local's with the app's words: no address, no code, the instance once", () => {
     assert.equal(questionFor(facts()), null);

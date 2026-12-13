@@ -80,7 +80,7 @@ def test_a_pairing_code_sent_unprotected_is_voided_and_a_wrong_one_voids_nothing
     page = Page(app)
     client = app.test_client()
     code = page.post("pairing").get_json()["code"]
-    wrong = "AAAA-AAAA" if code != "AAAA-AAAA" else "BBBB-BBBB"
+    wrong = "AAAA-AAAA-AAAA-AAAA" if code != "AAAA-AAAA-AAAA-AAAA" else "BBBB-BBBB-BBBB-BBBB"
     assert client.post("/api/v1/agent/pair", json={"code": wrong, "name": "x"}, environ_base=FAR).status_code == 403
     assert page.get("state").get_json()["pairing"] is not None
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=FAR).status_code == 403
