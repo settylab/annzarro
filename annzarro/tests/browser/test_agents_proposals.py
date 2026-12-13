@@ -256,7 +256,7 @@ def test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_vi
     assert mock.proposals[0]["status"] == "accepted"
     page.click("#view-undo")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
-    page.wait_for_function("(want) => (history.state || {}).azIdx === want", arg=at)
+    page.wait_for_function("(want) => ((history.state || {}).azIdx || 0) === want", arg=at)
     _wait(page, lambda: page.evaluate(CONFIGS)[P1].get("pointSize") == before[P1].get("pointSize"), "the plot is as before")
     assert list(page.evaluate(CONFIGS)) == list(before)
     ctx.close()
@@ -278,7 +278,7 @@ def test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leav
     assert page.evaluate(IDX) > at + 1
     page.click("#agents-preview-bar button:has-text('Discard')")
     page.wait_for_selector("#agents-preview-bar", state="detached")
-    page.wait_for_function("(want) => (history.state || {}).azIdx === want", arg=at)
+    page.wait_for_function("(want) => ((history.state || {}).azIdx || 0) === want", arg=at)
     page.wait_for_selector(f".tile[data-tile-id='{P1}']")
     assert _tiles(page) == [P1]
     _wait(page, lambda: "discarded" in _results(mock), "discarded is told")
@@ -437,8 +437,8 @@ def _start_filter_case(server, browser):
 
 
 def _back_to(page, at):
-    page.evaluate("(n) => history.go(n - history.state.azIdx)", at)
-    page.wait_for_function("(n) => (history.state || {}).azIdx === n", arg=at)
+    page.evaluate("(n) => history.go(n - ((history.state || {}).azIdx || 0))", at)      # the tab's first entry has no azIdx
+    page.wait_for_function("(n) => ((history.state || {}).azIdx || 0) === n", arg=at)
 
 
 def _intent_stays(page, want, why):
@@ -481,7 +481,7 @@ def test_history_around_a_previews_entry_leaves_no_intent_of_the_agents(server, 
     _own_filter(page)
     assert page.evaluate(IDX) > preview_at
     _back_to(page, preview_at)
-    _intent_stays(page, kept, "Undo back to the preview")
+    _wait(page, lambda: page.evaluate(INTENT) == kept, "Undo back to the preview gives the user's intent again")
     page.click("#agents-preview-bar button:has-text('Discard')")
     page.wait_for_selector("#agents-preview-bar", state="detached")
     _intent_stays(page, kept, "Discard from there")
