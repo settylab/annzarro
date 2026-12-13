@@ -197,7 +197,7 @@ its users file directly; otherwise pass the file: `annzarro user --config site.y
 |---|---|
 | `user add [--username NAME] [--password PW] [--admin]` | Add a user. Prompts for missing values; the password twice. `--admin` lets the user change any shared panel set, reassign its owner, clear the server's dataset cache and, with the default `server.arbitrary_paths: admins`, open any dataset path the server account can read. No dataset writes. Admins can also manage users in the admin interface ({doc}`/deployment/admin`). To confine admins, set `server.arbitrary_paths: local-only`. Exit 1 if the user exists. |
 | `user list` | Print each username and whether it is an admin. |
-| `user passwd [--username NAME] [--password PW]` | Change a password (prompted for if omitted). Ends the user's existing logins. |
+| `user passwd [--username NAME] [--password PW]` | Change a password (prompted for if omitted). Ends the user's existing logins and their agents. |
 | `user set-admin [--username NAME] [--no-admin] [--force]` | Grant admin, or revoke it with `--no-admin`. Revoking the last admin is refused unless `--force`. |
 | `user remove [--username NAME] [--force]` | Remove a user. Exit 1 if there is no such user, or if it is the last admin (`--force` allows it; the server is then left without an admin). |
 | `user unlock [--username NAME] [--address ADDR]` | Clear a user's failed-login lockouts, for one client address or all of them. |

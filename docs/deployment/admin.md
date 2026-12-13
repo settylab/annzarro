@@ -102,8 +102,9 @@ account cannot fill the log).
 The Users section lists the accounts with their last request, last sign-in, number of panel sets
 and any lockouts. An admin can add a user (with a typed password or a generated one, shown once and
 then gone), reset a password, grant or revoke admin, clear a lockout for one address or all, and remove
-a user. Resetting a password or removing a user ends that user's logins, and a running server sees
-every change without a restart.
+a user. Resetting a password or removing a user ends that user's logins and their agents (a user who
+changes their own password ends their agents too), and a running server sees every change without a
+restart.
 
 (admin-user-fields)=
 ### Fields
