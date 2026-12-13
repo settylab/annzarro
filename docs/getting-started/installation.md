@@ -230,6 +230,10 @@ and nothing else it writes lands under it. The **configuration** is read from th
 | Admin settings, audit log and health snapshots | `annzarro_admin/` beside the users file |
 | Caches (safe to delete, leave out of backups) | `<state_dir>/cache/` (`server.cache_dir`), plus `fingerprints/` and `freshness/` in the state directory |
 
+What AnnZarro writes there is its owner's alone, whatever the umask: folders are made 0700 and files 0600, and folders an
+earlier version left open are closed at the next start. The state directory's own mode is yours to set and is never changed.
+Panel sets in a folder a group shares (`server.panel_sets_dir`) and those written into a dataset keep what the umask gives.
+
 `annzarro paths` prints every one of these for the configuration you give it, and says where each
 value came from (a flag, an environment variable, a configuration file or the default). The
 state directory can also be set with `ANNZARRO_SERVER_STATE_DIR` or its older name

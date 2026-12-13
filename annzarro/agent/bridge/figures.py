@@ -21,6 +21,7 @@ from typing import Callable, Optional
 from annzarro.agent.bridge import tokens
 from annzarro.agent.bridge.transport import MAX_BODY
 from annzarro.core.user_error import UserFacingError
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -50,14 +51,12 @@ def _references(node, found: list) -> None:
 
 
 def _write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for part in (path.parent, path.parent.parent):
-        try:
-            os.chmod(part, 0o700)
-        except OSError:
-            pass
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as handle:
+    private_files.makedirs(path.parent)
+    for part in (path.parent.parent.parent, path.parent.parent, path.parent):      # figures, the connection, the request
+        if hasattr(os, "getuid") and os.stat(part).st_uid != os.getuid():       # its owner could swap what is in it
+            raise OSError(f"{part} belongs to another user")
+        private_files.tighten(part)
+    with private_files.open_private(path, "wb") as handle:
         handle.write(data)
 
 

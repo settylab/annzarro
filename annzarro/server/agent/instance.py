@@ -11,6 +11,7 @@ import re
 import secrets
 import tempfile
 from pathlib import Path
+from annzarro.utils import private_files
 
 FILE_NAME = "instance-id"
 HEADER = "X-AnnZarro-Instance"
@@ -40,7 +41,7 @@ def instance_id(config) -> str:
     found = _read(path)
     if found:
         return found
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_files.makedirs(directory)
     fresh = secrets.token_hex(16)
     fd, tmp = tempfile.mkstemp(prefix=".instance-id_", dir=str(directory))
     try:

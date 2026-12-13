@@ -25,6 +25,7 @@ from annzarro.server.policy import csp
 from annzarro.utils import process
 from . import guard, owner
 from .instance import state_dir
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ def endpoint_path() -> Path:
 def _directory_problem(directory: Path):
     """Why the file may not be written into ``directory``. It is created 0700 when absent; permissions are never changed. 0755 is fine:
     the file holds no secret and is 0600 itself."""
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    private_files.makedirs(directory)
     if not hasattr(os, "getuid"):
         return None          # Windows has no such modes
     st = directory.stat()

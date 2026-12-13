@@ -40,6 +40,7 @@ from annzarro.core import dataset_panel_sets, remote
 from annzarro.headless import sources
 from annzarro.headless.errors import ExportError, InputError
 from annzarro.headless.recipe import encode_view_payload
+from annzarro.utils import private_files
 
 __all__ = ["HandoffError", "link", "save", "open", "open_in_browser", "add_parsers"]
 
@@ -265,7 +266,7 @@ def _running(dataset: str, real: Optional[str]) -> Optional[Dict[str, Any]]:
 
 def _private_folder(path: str) -> None:
     """Create ``path`` (and its parents below ``hand-off``) as a folder of yours, mode 0700, or refuse."""
-    os.makedirs(path, mode=0o700, exist_ok=True)
+    private_files.makedirs(path)
     st = os.lstat(path)
     if not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
         raise HandoffError(f"{path} is not a folder of yours; remove it or move your state directory (--state-dir).")

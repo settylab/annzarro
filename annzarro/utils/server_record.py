@@ -15,6 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
+from annzarro.utils import private_files
 
 FILE = "server.json"
 SERVE_FILE = "serve.json"  # `annzarro serve` with sign-in and agents: a file of its own, so `panel-sets open` never takes it
@@ -30,7 +31,7 @@ def write(state_dir, host: str, port: int, data_dir: str, sign_in: bool = False,
     body = {"pid": os.getpid(), "host": host, "port": int(port), "data_dir": os.path.realpath(os.path.expanduser(str(data_dir))),
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "sign_in": bool(sign_in)}
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        private_files.makedirs(path.parent)
         # a random name made with O_EXCL | O_NOFOLLOW: a name another account planted (a link to one of your files, in a
         # group-writable state directory) is never opened, let alone truncated (review M2-bridgefix M1)
         fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + name + ".", suffix=".tmp")
