@@ -90,7 +90,8 @@ def session_whoami(client, session, how):
 
 
 def is_note(text):
-    return isinstance(text, str) and "--cert-sha256" in text and "SSH tunnel" in text and "plain HTTP" in text
+    return (isinstance(text, str) and "--cert-sha256" in text and "SSH tunnel" in text and "plain HTTP" in text
+            and "with an MCP client only" in text)      # `agent connect` sends no code through a tunnel (Q8)
 
 
 # ---- with sign-in, plain HTTP is taken -------------------------------------------------------------------------------------

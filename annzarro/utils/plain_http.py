@@ -3,5 +3,6 @@
 The server puts it in ``hello`` and in the pair result; the bridge shows its own copy (it never prints text from an answer).
 """
 
-PLAIN_HTTP_NOTE = ("This connection is over plain HTTP, so the agent's token has a shorter lifetime; for the normal lifetime, serve "
-                   "AnnZarro over HTTPS and pin its own certificate (--cert-sha256), or connect through an SSH tunnel.")
+PLAIN_HTTP_NOTE = ("This connection is over plain HTTP, so this token has a shorter lifetime; for the normal one, connect again over "
+                   "HTTPS with `annzarro agent connect` (--cert-sha256 pins the server's own certificate) or, with an MCP client only, "
+                   "through an SSH tunnel to <url>/mcp and its pair tool.")

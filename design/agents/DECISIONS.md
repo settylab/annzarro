@@ -286,4 +286,5 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   code or a token only where `hello` says `transport: "http"` and pairing is open (so a server that thinks it sees
   loopback or HTTPS, behind a port forwarder, is refused), and before the token it asks `prove` on the same connection.
   (e) Open: Q8 stands, so `agent connect` still sends no code to plain loopback without a run file and the SSH tunnel
-  works for an MCP client's `pair` tool only; a page reached through a tunnel offers no code.
+  works for an MCP client's `pair` tool only; a page reached through a tunnel offers no code. The sentence agents relay
+  says so (integrator, after the operator's rule that agents are never told something that does not work).
