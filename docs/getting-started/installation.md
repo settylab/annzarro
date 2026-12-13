@@ -216,7 +216,7 @@ inside the package, then `/etc/annzarro/config.yaml`, `~/.config/annzarro/config
 ## Where AnnZarro keeps things
 
 Three kinds of place, kept apart. The **data directory** (`--data-dir`, by default
-`~/annzarro-data`) holds your datasets, and AnnZarro is read-only there (except, if enabled, storing panel sets in a dataset; this is on in the desktop app and off on every server until it is configured, `annzarro start --allow-dataset-writes` turns it on): it can be mounted read-only,
+`~/annzarro-data`) holds your datasets, and AnnZarro is read-only there (except, if enabled, storing panel sets in a dataset; this is off everywhere until it is configured: `annzarro start --allow-dataset-writes` turns it on for a server, and `server.dataset_panel_sets.write: all` in `~/.config/annzarro/config.yaml` turns it on in the desktop app): it can be mounted read-only,
 and nothing else it writes lands under it. The **configuration** is read from the files in
 {doc}`../reference/configuration`. Everything AnnZarro **writes** goes to the state directory
 (`--state-dir`, `server.state_dir`; `~/.annzarro` by default):

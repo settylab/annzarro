@@ -20,7 +20,7 @@ a set that only you have from one that every user of the server has.
 
 | Place | What is there | Where it is stored | Who sees it | Who can change it |
 |---|---|---|---|---|
-| **In this dataset** | Sets saved with **Save in dataset** (where an administrator has allowed it; on in the desktop app, off on a server until configured) | Inside the dataset file (`uns/annzarro/panel_sets`) | Everyone who opens the dataset, on any AnnZarro, wherever the file goes | Whoever the server lets write into datasets ({ref}`in-dataset-panel-sets`) |
+| **In this dataset** | Sets saved with **Save in dataset** (where it has been switched on; off until configured, in the desktop app too) | Inside the dataset file (`uns/annzarro/panel_sets`) | Everyone who opens the dataset, on any AnnZarro, wherever the file goes | Whoever the server lets write into datasets ({ref}`in-dataset-panel-sets`) |
 | **On this server** (the desktop app: **On this computer**) | Sets saved with **Save on this server**, uploaded files you saved, copies | The server's panel-sets folder | With login: every signed-in user of the site (a restricted user: the sets on datasets they may open). Without login: anyone who can open the site. Desktop app: you | With login: the owner or an admin. Without login: anyone |
 | **In this browser only** (or **In this tab only**) | The last session and up to two earlier ones, kept automatically | This browser's storage on this computer; a site can keep it for the tab only | Only this browser; never sent to the server | This browser |
 | **A file** | **Download**, and files you upload or links you paste | Your Downloads folder; nothing until you save an uploaded file | Whoever you give the file to | You |
@@ -331,7 +331,7 @@ browser's storage. Other sites' data is never touched; the clear covers this add
 A panel set can live inside the dataset itself, under `uns/annzarro/panel_sets`, so it travels with the
 data: whoever opens the dataset gets the sets you saved with it, and the one you mark as the dataset's
 **default** is offered when the dataset opens. It is the one thing AnnZarro writes into a dataset
-(AnnZarro is read-only otherwise), so it is **on in the desktop app and off on every server until it is
+(AnnZarro is read-only otherwise), so it is **off everywhere, the desktop app included, until it is
 configured** ({ref}`dataset.panel_sets.write <policy-dataset-panel-sets-write>`). Where it is off, the **In this dataset** choice in Save is greyed out with the
 reason and everything else works as before.
 

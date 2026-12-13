@@ -3,7 +3,7 @@ Who may change a shared panel set
 ---------------------------------
 
 AnnZarro is read-only: it never writes to your data (except, if enabled, storing
-panel sets in a dataset; this is on in the desktop app and off on every server until
+panel sets in a dataset; this is off everywhere, the desktop app included, until
 it is configured). The one thing users otherwise write is panel sets, stored
 as JSON in a sessions directory that every user of the server shares. Without
 a rule, anyone who can reach the server can delete or overwrite anyone else's

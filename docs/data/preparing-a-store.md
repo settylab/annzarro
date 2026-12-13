@@ -386,8 +386,8 @@ Three more cases:
 
 A panel set can travel inside the dataset ({ref}`in-dataset-panel-sets`). If you prepare a dataset for others,
 save the views you want them to see in AnnZarro (under **Save to** in the Save Panel Set dialog: **A file on this
-computer** to download one, or **In this dataset**, which is on in the desktop app and, on a server, needs
-`--allow-dataset-writes` or `dataset.panel_sets.write`), or write them from Python before you write the file: no server and no AnnZarro install is needed.
+computer** to download one, or **In this dataset**, which is off until it is switched on with
+`--allow-dataset-writes` or `dataset.panel_sets.write`, in the desktop app too), or write them from Python before you write the file: no server and no AnnZarro install is needed.
 
 ```python
 from pathlib import Path
