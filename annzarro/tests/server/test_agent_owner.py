@@ -462,9 +462,8 @@ def test_agents_flag_turns_the_switch_on(tmp_path):
     assert agents.enabled(manager.to_flask_config()) is False
 
 
-@pytest.mark.skipif(True, reason="no second operating-system user on the nexus: the laptop queue carries the two-identity test "
-                                  "(start as one user; as another, reading the run file fails, --local fails, the page has no agent "
-                                  "routes and no pairing is possible)")
+@pytest.mark.skipif(True, reason="needs a second operating-system user; LAPTOP-QUEUE LQ11 holds the check, and the tests lane "
+                                  "gives this test a body that runs when ANNZARRO_TEST_SECOND_USER is set")
 def test_two_real_identities():
     pass
 

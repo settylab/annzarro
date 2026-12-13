@@ -130,3 +130,18 @@ Status: open | done | failed (notes) | changed | waived.
 - Check: plant a marker in a library error under each route (as `tests/server/test_error_answers.py` does) and see it
   absent from the answer.
 - Depends on it: nothing in 0.10's gate; `main`'s call whether to fix in a 0.9.x or with 0.10.0.
+
+## LQ11 (open) Amendment 4: two real operating-system identities
+- Test: `annzarro/tests/server/test_agent_owner.py::test_two_real_identities` (skipped where no second user exists;
+  the nexus has none). The tests lane gives it a real body that runs when `ANNZARRO_TEST_SECOND_USER` names a second
+  account the test can run commands as.
+- Check on a machine with two accounts A and B, agents on, login off: start AnnZarro as A. As B:
+  1. reading A's run file fails (permission denied);
+  2. `annzarro agent connect --local` fails without sending anything;
+  3. a pairing code cannot be made: B's browser on A's port gets `locked` on every page route, and the page shows no
+     agent controls until unlocked;
+  4. B cannot bind A's loopback port while A runs (both families).
+  As A, all four succeed.
+- Expected: as above. A failure is a security item for the agent lanes.
+- Why not here: the nexus sandbox has one user.
+- Depends on it: amendment 4's done criterion ("every security test of amendments 1 to 4 written and green").
