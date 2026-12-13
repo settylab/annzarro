@@ -180,6 +180,7 @@ def test_the_hosting_checklist_says_which_limit_is_a_workers():
 A_WORKERS_OWN = {
     "limits._code_tries": "a pairing code's 10 slow tries a minute; for a worker, safe for 64 (3j item 2)",
     "limits._counted": "in front of limits.json: it refuses earlier and never admits more",
+    "guard._warned_undeclared_proxy": "a log line said once a process; no decision reads it",
     "tools._REFUSED": "a bound that only saves writes: records of refused calls (3i item 4)",
 }
 

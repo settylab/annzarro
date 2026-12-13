@@ -389,7 +389,8 @@ def test_a_scheme_only_an_undeclared_forwarder_says_is_plain_http(tmp_path, cloc
     how = {**peer, "base_url": "https://localhost", "headers": {name: value}}
     assert hello(app, how).get("transport") == "http"
     page, token, gid, body = paired(app, how)
-    assert body.get("transport") == "http" and is_note(body.get("transport_note"))
+    note = body.get("transport_note", "")          # X-Forwarded-Proto is what names an undeclared proxy; the others only downgrade
+    assert body.get("transport") == "http" and ("server.proxy_count" in note if name == "X-Forwarded-Proto" else is_note(note))
     assert row(page, gid)["expires"] == grants.iso(clock[0] + DAY)
     clock[0] += 2 * HOUR + 1
     assert whoami(app, token, how) == 401
