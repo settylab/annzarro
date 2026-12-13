@@ -124,7 +124,9 @@ Status: open | done | failed (notes) | changed | waived.
   4. `annzarro/core/dataset_info.py:120`, `:686`, `:702` (`/api/v1/datasets/info`): `InfoError` quotes the library's
      error. Fixed on the 0.10 side in the error-text lane (library text to the log, our sentence to the client; a
      store_check sentence of our own is still passed through). Offered as a backport hunk: the diff of
-     `annzarro/core/dataset_info.py` in that lane's commit, sent on the laptop channel.
+     `annzarro/core/dataset_info.py` in that lane's corrected head (reviewed twice; checked on `5a620ea1`), sent on the laptop channel.
+  5. `annzarro/core/store_details.py:227`: `StoreDetailsError(f"Cannot read X as AnnData: {exc}")`, sent by
+     `annzarro/server/routes/dataset_details.py:91` as `error` in a 200 (found by the error-text lane's second review).
 - Check: plant a marker in a library error under each route (as `tests/server/test_error_answers.py` does) and see it
   absent from the answer.
 - Depends on it: nothing in 0.10's gate; `main`'s call whether to fix in a 0.9.x or with 0.10.0.
