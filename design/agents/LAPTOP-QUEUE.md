@@ -34,6 +34,11 @@ Status: open | done | failed (notes) | changed | waived.
   in 4 runs, the `.zmetadata` test in 3 runs). The failing signature shows the rewritten file with the same size and the
   same nanosecond mtime as before: Linux 5.4 stamps files with a coarse (per-tick) clock, so a same-size rewrite within
   one tick is invisible to an mtime-based signature. Newer kernels (multigrain timestamps) and APFS do not do this.
+- Also (2026-12-13): `annzarro/tests/core/test_store_confine.py::test_a_file_rewritten_in_place_with_its_times_put_back_is_scanned_again`,
+  from main `5a620ea1` (the ctime rescan). It fails in full parallel runs here: main alone (Slurm 14013589), and the 0.10
+  merges `8fd3909a` (14013045) and `f70c0d17` (14013047). It passes alone: 10 of 10 on `5a620ea1` (14013527) and on
+  `8fd3909a` (14013526), and 27 of 27 for the whole file on `5a620ea1` (14013528). Same class as above: a same-size
+  rewrite within one coarse clock tick.
 - Why not here: needs a host with fine-grained file timestamps.
 - Depends on it: nothing in M1. If it also fails on macOS, the listing signature needs a content check (a work item).
 
