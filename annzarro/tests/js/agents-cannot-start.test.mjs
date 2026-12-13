@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import test, { beforeEach, afterEach } from "node:test";
 import { install } from "./agents-minidom.mjs";
 
-let doc;
-beforeEach(() => { doc = install(); });
+beforeEach(() => { install(); });
 afterEach(() => { delete globalThis.document; delete globalThis.bootstrap; });
 
 const words = async (answer) => {
