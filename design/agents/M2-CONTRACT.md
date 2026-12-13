@@ -1051,6 +1051,123 @@ minute for an address, 60 for loopback as a whole). No route, no setting; the pa
 **For Q3.** No route, no setting. The code's shape (16 characters, four groups). Internal: the stored keys `finder`
 and `digest`.
 
+### 3k. Connect: how the code reaches the bridge, and a server with TLS on loopback (design agent, 2026-12-13, eleventh pass)
+
+Read at `cdc122ee` and against the bridge lane's two questions. Two items. No route, no setting.
+
+**1. The pairing code is never part of a command line. CHANGE (bridge lane; page for the text).**
+
+- *What a command line is.* Every user of a computer can read the arguments of every process on it. A code given
+  as an argument is readable for as long as that process lives. Reading the code from standard input keeps it
+  out of the bridge's own arguments, but an agent's shell tool runs a whole line as one argument of a shell, so a
+  line that pipes the code holds the code in that shell's arguments until the line ends. Ending the line sooner
+  does not help: whoever read the code needs one request to spend it, and the bridge needs several steps before
+  its own. So the rule cannot be about the bridge's arguments alone. It must give the agent a way to hand the
+  code over that involves **no process argument at all**.
+- *The rule.* **The code travels in a file the bridge made private first.** `annzarro agent connect URL
+  --instance ID --code-file` is run twice:
+  1. *No code file exists:* the bridge makes `<agent home>/pairing/` (mode 0700, the user's; `<agent home>` is
+     the folder of the token files, section 6) if it is missing, removes any file left there, and prints: "Write
+     the pairing code into this file with a file-writing tool, not with a shell command, then run this command
+     again:" and the absolute path, `<agent home>/pairing/<instance>.code`. It sends nothing and ends with status
+     0: this is a step, not a failure.
+  2. *The file exists:* the bridge checks that the folder is the user's, is no link and has no group or other
+     permission bits; that the file is a regular file of the user, at most 64 bytes, opened without following a
+     link. It reads the code, **removes the file before any network step**, and goes on as `connect` does today.
+     The file's own mode does not matter: the folder closes it, which is why a file tool that writes 0644 is
+     enough.
+  - A folder that is open to others when the file is read: the file is removed, the folder is set to 0700 (it is
+    the bridge's own, never the state directory), and nothing is sent: "The code file could be read by other
+    users of this computer, so the code was not used. Ask the user for a new code and run this command again."
+  - The code is in the bridge's memory for the retry of a `429` (3j) and nowhere else. A file older than the
+    code's ten minutes is removed at the next run.
+- *The other ways in, and which are gone.*
+  - `--code CODE` **is removed** (no released version has it): given, the bridge sends nothing and says "A code
+    on the command line can be read by other users of this computer. Ask the user for a new code and use
+    --code-file."
+  - `--code-stdin` stays for a program that owns the bridge's standard input (a harness that starts the process
+    itself). It is not what the Connect text leads with.
+  - On a terminal, `agent connect URL --instance ID` with no code option asks "Pairing code:" without echo.
+  - No environment variable carries a code (a variable set in a shell line is in the shell's arguments, and a
+    process's environment is readable by the same user's other processes for its whole life).
+  - The `pair` tool (an MCP client without the package) carries the code as a tool argument inside the
+    protected connection: no process argument is involved.
+- *The Connect text* (amendment 2's template; the "To connect" line becomes):
+  > To connect:
+  > 1. Run `annzarro agent connect {agent_url} --instance {instance} --code-file{proxy_flag}{cert_flag}`. It
+  >    makes a private file and prints its path.
+  > 2. Write the pairing code into that file with your file-writing tool. Never put the code into a shell
+  >    command: other users of your computer can read command lines.
+  > 3. Run the same command again.
+  >
+  > If you have no file-writing tool: `printf '%s\n' {code} | annzarro agent connect {agent_url} --instance
+  > {instance} --code-stdin{proxy_flag}{cert_flag}`. Other users of your computer can then read the code while
+  > the command runs.
+- *Residual, stated* (the agents page and the hosting checklist carry it in these terms):
+  - An agent whose only tool is a shell cannot keep anything out of the process list; for it the fallback line's
+    exposure holds: another user of the **agent's** computer who watches the process list can spend the code
+    first. The user then sees the request they expect, while their own agent reports that the code was not
+    accepted. That report, and "Allow only after your agent says it is waiting for you" (amendment 5), are what
+    is left. On a computer with one user there is nobody to read it.
+  - A file tool that itself runs a shell line (a heredoc) is the same case; the text cannot detect it.
+  - The file is as private as the home directory's file system makes it (amendment 4's residual for network
+    file systems) and readable by the user's own programs and the machine's administrator, as the token file is.
+  - Windows: "private to this user" there is the open design gap already recorded for `--local` and `--app`;
+    the code file follows whatever that rule becomes, and until then `--code-file` refuses on Windows with the
+    terminal prompt as the way in.
+- *Not chosen.* Accepting the pipe as the only way and recording the exposure: the main agent this is written
+  for has a file tool, so the hole would stay open exactly where it can be closed. A bridge that reads the code
+  and leaves the shell line at once (a detached process): it shortens the exposure to the start-up of one
+  process, which a watcher still wins. **Noted for a later amendment, not designed here:** a pairing in which
+  the code is made by the bridge and typed by the user into their own page would leave no secret on the agent's
+  side at all; it changes amendment 1's pairing and is the operator's to ask for.
+- **Tests.** Bridge: the first run makes the folder 0700, prints the path, sends nothing (the stub counts) and
+  exits 0; the second pairs, and the file is gone before the first request arrives (the stub looks for it); a
+  folder at 0755 at the second run sends nothing, removes the file, leaves the folder 0700 and prints the
+  sentence; a link in place of the file or the folder is refused; a file of another owner is refused; a file
+  written 0644 inside the 0700 folder is accepted; `--code X` sends nothing and prints its sentence; the
+  terminal prompt does not echo. For every way in, while the stub delays its answer, the process list of the
+  test's own process tree holds the code in no argument (the property, asserted where it is observable). Node:
+  the text's first three steps hold no code; the code appears in the text in exactly two places, its own line
+  and the marked fallback; every `annzarro` command of the text passes the prompt-and-bridge test (3h item 8).
+  Mutants: the file removed after the request; the folder check dropped; `--code` accepted.
+
+**2. A server that terminates TLS, reached on loopback: the page follows the bridge. CHANGE (page lane).**
+
+- *What is built.* For the loopback cases the page makes no code while Q8 is (b), whatever the scheme, and says
+  "reach AnnZarro over HTTPS" to a user whose AnnZarro already speaks HTTPS. The bridge's own rule sends a code
+  to an `https` address, loopback or not: the certificate, by its pinned fingerprint, proves the server on that
+  connection (3e item 1; amendment 5's table). The page and the bridge disagree, and the bridge is right: Q8 is
+  about **plain** loopback, as 3e already says.
+- *The rule.* 3h item 8's "no code in the loopback cases while Q8 is (b)" reads "in the **plain-HTTP** loopback
+  cases". With `reach.https` true and a well-formed `reach.cert_sha256`, the cases another account, a container
+  and the far end of a tunnel are code cases: the address is `https://127.0.0.1:{server_port}{prefix}` (for the
+  tunnel case `https://127.0.0.1:<port>{prefix}`), the text carries the certificate line and the commands
+  `--cert-sha256`, as 3e item 1 wrote. The same user on AnnZarro's machine keeps the `--local` line, which needs
+  no code under either scheme. `reach.https` true without a well-formed fingerprint stays refused (3e).
+- *One rule in two places is held by a test in both directions.* 3h item 8's test feeds the bridge every command
+  the prompt prints and fails when one is refused. Added, the converse: for every case of the prompt's table and
+  every scheme, when the bridge's `would_send` is true for the address the prompt would name, the prompt is a
+  code case and not a notice. The first direction keeps dead commands out of the text; the second keeps working
+  ways from being withheld, which is this defect.
+- *The line "Without the annzarro package".* A client that is not the bridge checks a server by its
+  certificate, with the computer's own authorities, and cannot use a fingerprint. So the line is printed **only
+  for an `https` address without a pinned certificate** (TLS ends at a site's proxy with a certificate the
+  computer trusts). It is not printed for plain HTTP (no proof of the server exists there), for a loopback
+  address (no certificate names it), or beside a pin. Its second sentence goes everywhere: the instance id is
+  public (`hello` gives it to anyone), so comparing it proves nothing, and the text must not offer it as a
+  check. The line is: "Without the annzarro package: add {agent_url}/mcp as an MCP server and call its tool pair
+  with the code. Your MCP client must verify the server's certificate; never turn that off." Amendment 2's
+  template is edited in place.
+- **Tests.** Node: each loopback case with `reach.https` true and a fingerprint is a code case with the `https`
+  address, the certificate line and the flag; without a fingerprint, no text; with `reach.https` false, as
+  today. The converse test above (fails before on the three cases). The package-less line is present only for
+  `https` without a pin; the words "make sure" and `/api/v1/agent/hello` are in no text. Browser: on a TLS
+  loopback server the page sends `POST pairing` for the other-account case. The existing test that asserts no
+  code for the TLS loopback case changes on purpose, named in the lane's report.
+
+**For Q3.** No route. The option `--code-file`, the removed option `--code`, the folder `<agent home>/pairing/`.
+
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
 - Code: 16 characters from an unambiguous 32-letter alphabet, shown `XXXX-XXXX-XXXX-XXXX`, 10 minutes, one use, one
@@ -1100,7 +1217,8 @@ paused, dataset in the grant and still readable by the user, and the budget of i
 ## 6. Client side (`annzarro/agent/bridge/`, commands under `annzarro agent …` and `annzarro mcp`)
 
 `annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 H]` (A2 steps and sentences),
-`agent connect URL --instance ID --code CODE …` and `agent connect --local [--name N]` (A4), `agent unlock` (A4),
+`agent connect URL --instance ID --code-file …` (the code never on a command line, 3k item 1) and `agent connect
+--local [--name N]` (A4), `agent unlock` (A4),
 `annzarro mcp --connect URL` (stdio MCP server forwarding to `/mcp` with the saved token; fetches figures into a
 local folder, A3). Token file `~/.annzarro/agents/<instance>.json`, 0600, records URL, instance, pin. No
 `--insecure`, ever. SOCKS through the extra `annzarro[socks]`. `--app` (desktop endpoint file) is M3.

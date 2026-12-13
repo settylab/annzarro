@@ -137,6 +137,10 @@ missing.
 
 ## The prompt
 
+*(Amended 2026-12-13, M2-CONTRACT 3k: the "To connect" line is the three steps of 3k item 1, since a code on a
+command line can be read by other users; the "Without the annzarro package" line is printed only for an `https`
+address without a pinned certificate, and no longer offers the public instance id as a check.)*
+
 One template; the UI fills the placeholders and keeps only the lines whose condition holds.
 
 ```text
@@ -151,8 +155,8 @@ One-time pairing code: {code} (valid 10 minutes, works once)
 
 To connect:  annzarro agent connect {agent_url} --instance {instance_short} --code {code}{proxy_flag}{cert_flag}
 Check first, if in doubt:  annzarro agent check {agent_url} --instance {instance_short}{proxy_flag}{cert_flag}
-Without the annzarro package: add {agent_url}/mcp as an MCP server and call its tool pair with the code;
-first open {agent_url}/api/v1/agent/hello and make sure "instance" starts with {instance_short}.
+Without the annzarro package: add {agent_url}/mcp as an MCP server and call its tool pair with the code.
+Your MCP client must verify the server's certificate; never turn that off.
 
 {if reach_note}Note from this site: {reach_note}{end}
 I will be asked in AnnZarro to allow you. If the check fails, tell me what it said; do not work around it.
