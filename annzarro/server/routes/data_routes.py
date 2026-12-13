@@ -2183,7 +2183,7 @@ def register_data_routes(app, api_version):
             })
         except Exception as e:
             logger.error(f"Error getting home directory: {e}")
-            return jsonify({"error": f"Failed to get home directory: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get home directory"}), 500
     
     @app.route(f"/api/{api_version}/directories/list", methods=["GET"])
     @access.gate("listing")
@@ -2311,7 +2311,7 @@ def register_data_routes(app, api_version):
             return jsonify(reply)
         except Exception as e:
             logger.error(f"Error listing directory {directory_path}: {e}")
-            return jsonify({"error": f"Failed to list directory: {str(e)}"}), 500
+            return jsonify({"error": "Failed to list directory"}), 500
     
     @app.route(f"/api/{api_version}/datasets", methods=["GET"])
     @access.gate("listing")
@@ -2456,7 +2456,7 @@ def register_data_routes(app, api_version):
             return jsonify(zarr_stores)
         except Exception as e:
             logger.error(f"Error listing datasets: {e}")
-            return jsonify({"error": f"Failed to list datasets: {str(e)}"}), 500
+            return jsonify({"error": "Failed to list datasets"}), 500
 
     def _get_sessions_dir():
         """
@@ -2646,7 +2646,7 @@ def register_data_routes(app, api_version):
             raise
         except Exception as e:
             logger.error(f"Error saving session: {e}")
-            return jsonify({"error": f"Failed to save session: {str(e)}"}), 500
+            return jsonify({"error": "Failed to save session"}), 500
     
     @app.route(f"/api/{api_version}/sessions/list", methods=["GET"])
     @access.gate("panelset")
@@ -2705,7 +2705,7 @@ def register_data_routes(app, api_version):
             return jsonify(sessions)
         except Exception as e:
             logger.error(f"Error listing sessions: {e}")
-            return jsonify({"error": f"Failed to list sessions: {str(e)}"}), 500
+            return jsonify({"error": "Failed to list sessions"}), 500
     
     @app.route(f"/api/{api_version}/sessions/load", methods=["GET"])
     @access.gate("panelset")
@@ -2753,7 +2753,7 @@ def register_data_routes(app, api_version):
             return jsonify(session_data)
         except Exception as e:
             logger.error(f"Error loading session: {e}")
-            return jsonify({"error": f"Failed to load session: {str(e)}"}), 500
+            return jsonify({"error": "Failed to load session"}), 500
     
     @app.route(f"/api/{api_version}/sessions/delete", methods=["DELETE"])
     @access.gate("panelset")
@@ -2815,7 +2815,7 @@ def register_data_routes(app, api_version):
             raise
         except Exception as e:
             logger.error(f"Error deleting session: {e}")
-            return jsonify({"error": f"Failed to delete session: {str(e)}"}), 500
+            return jsonify({"error": "Failed to delete session"}), 500
     
     @app.route(f"/api/{api_version}/sessions/export", methods=["GET"])
     @access.gate("panelset")
@@ -2875,7 +2875,7 @@ def register_data_routes(app, api_version):
             )
         except Exception as e:
             logger.error(f"Error exporting session: {e}")
-            return jsonify({"error": f"Failed to export session: {str(e)}"}), 500
+            return jsonify({"error": "Failed to export session"}), 500
     
     @app.route(f"/api/{api_version}/sessions/exists", methods=["GET"])
     @access.gate("panelset")
@@ -2918,7 +2918,7 @@ def register_data_routes(app, api_version):
             })
         except Exception as e:
             logger.error(f"Error checking session existence: {e}")
-            return jsonify({"error": f"Failed to check session existence: {str(e)}"}), 500
+            return jsonify({"error": "Failed to check session existence"}), 500
     
     @app.route(f"/api/{api_version}/sessions/rename", methods=["POST"])
     @access.gate("panelset")
@@ -3024,7 +3024,7 @@ def register_data_routes(app, api_version):
             raise
         except Exception as e:
             logger.error(f"Error renaming session: {e}")
-            return jsonify({"error": f"Failed to rename session: {str(e)}"}), 500
+            return jsonify({"error": "Failed to rename session"}), 500
     
     @app.route(f"/api/{api_version}/sessions/owner", methods=["POST"])
     @access.gate("admin")
@@ -3093,7 +3093,7 @@ def register_data_routes(app, api_version):
             raise
         except Exception as e:
             logger.error(f"Error assigning session owner: {e}")
-            return jsonify({"error": f"Failed to assign owner: {str(e)}"}), 500
+            return jsonify({"error": "Failed to assign owner"}), 500
 
     @app.route(f"/api/{api_version}/sessions/duplicate", methods=["POST"])
     @access.gate("panelset")
@@ -3193,7 +3193,7 @@ def register_data_routes(app, api_version):
             raise
         except Exception as e:
             logger.error(f"Error duplicating session: {e}")
-            return jsonify({"error": f"Failed to duplicate session: {str(e)}"}), 500
+            return jsonify({"error": "Failed to duplicate session"}), 500
     
     @app.route(f"/api/{api_version}/sessions/import", methods=["POST"])
     @access.gate("panelset")
@@ -3302,7 +3302,7 @@ def register_data_routes(app, api_version):
             raise
         except Exception as e:
             logger.error(f"Error importing session: {e}")
-            return jsonify({"error": f"Failed to import session: {str(e)}"}), 500
+            return jsonify({"error": "Failed to import session"}), 500
 
 
 def _parse_indices(indices_str):

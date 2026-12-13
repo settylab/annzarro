@@ -256,7 +256,7 @@ def test_a_stream_that_fails_after_it_began_ends_in_an_error_frame(client, layou
     resp = post(client, layout, grouping([{"source": CELL_TYPE}]))
     frames, _ = parse(resp.get_data())
     assert resp.status_code == 200 and frames[-1]["type"] == "error" and frames[-1]["reason"] == "read_failed"
-    assert "disk gone" in frames[-1]["message"] and "result" not in [f["type"] for f in frames]
+    assert frames[-1]["message"] == "Failed to read the dataset" and "result" not in [f["type"] for f in frames]
     assert cstream.LEDGER.held() == 0
     job = cstream.LANES.enter("light")
     assert job.running

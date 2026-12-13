@@ -50,7 +50,7 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         _roots_fn = roots_fn
         _roots_cache = (0.0, ())
         _dirs.clear()
-        _H5_JUDGED.clear()
+        _H5_SCANNED.clear()
 
 
 def active() -> bool:
@@ -176,24 +176,13 @@ def open_checked(path, mode: str = "rb"):
     return fh
 
 
-_H5_JUDGED: dict = {}
-_H5_JUDGED_MAX = 256
-_H5_DEPTH = 8
+_H5_SCANNED: dict = {}
+_H5_SCANNED_MAX = 256
 
 
-def _h5_candidates(name: str, base: str, prefix_env: str):
-    """Where HDF5 looks for the file ``name`` a link or dataset names: the directories of the prefix variable, the directory of
-    the file holding the link, the working directory (an absolute name only itself)."""
-    name = name.replace("${ORIGIN}", base)
-    if os.path.isabs(name):
-        return [name]
-    out = [os.path.join(p, name) for p in os.environ.get(prefix_env, "").split(os.pathsep) if p]
-    return out + [os.path.join(base, name), os.path.join(os.getcwd(), name)]
-
-
-def _h5_refs(handle):
-    """``(file name, kind)`` of every other file a handle points to: external links ("link"), external-storage datasets ("raw"),
-    virtual-dataset sources ("vds"). Walks the groups and datasets by hard link, once each; reads no data."""
+def _h5_has_refs(handle) -> bool:
+    """Whether an HDF5 handle holds any link to another file: an external link, an external-storage dataset or a virtual-dataset
+    source. Walks the groups and datasets by hard link, once each; reads no data. anndata writes none of them."""
     import h5py
     seen = set()
     stack = [handle]
@@ -202,8 +191,7 @@ def _h5_refs(handle):
         for name in list(group.keys()):
             link = group.get(name, getlink=True)
             if isinstance(link, h5py.ExternalLink):
-                yield link.filename, "link"
-                continue
+                return True
             if not isinstance(link, h5py.HardLink):
                 continue
             obj = group[name]
@@ -213,44 +201,9 @@ def _h5_refs(handle):
             seen.add(addr)
             if isinstance(obj, h5py.Group):
                 stack.append(obj)
-                continue
-            for ext in (getattr(obj, "external", None) or ()):
-                yield os.fsdecode(ext[0]), "raw"
-            if getattr(obj, "is_virtual", False):
-                for source in obj.virtual_sources():
-                    if source.file_name != ".":
-                        yield source.file_name, "vds"
-
-
-_PREFIX_ENV = {"link": "HDF5_EXT_PREFIX", "raw": "HDF5_EXTFILE_PREFIX", "vds": "HDF5_VDS_PREFIX"}
-
-
-def _h5_judge(handle, base: str, depth: int, chain: list, seen: set) -> None:
-    """Every file ``handle`` points to that exists at any place HDF5 would look must lie inside the data folders, and so must
-    what those files point to. ``chain`` collects what was judged: (realpath, device, inode, mtime, size)."""
-    import h5py
-    if depth > _H5_DEPTH:
-        raise StoreEscapeError()
-    for name, kind in _h5_refs(handle):
-        if "%" in name and kind == "vds":                   # a printf-style source name: not judged, so not allowed
-            raise StoreEscapeError()
-        for candidate in _h5_candidates(name, base, _PREFIX_ENV[kind]):
-            if not os.path.lexists(candidate):
-                continue
-            real = check_real(candidate)
-            st = os.stat(real)
-            chain.append((real, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size))
-            if kind == "raw" or real in seen:
-                continue
-            seen.add(real)
-            try:
-                inner = h5py.File(real, "r", locking=False)
-            except Exception:
-                continue                                    # not an HDF5 file: HDF5 will not follow it either
-            try:
-                _h5_judge(inner, os.path.dirname(real), depth + 1, chain, seen)
-            finally:
-                inner.close()
+            elif getattr(obj, "external", None) or getattr(obj, "is_virtual", False):
+                return True
+    return False
 
 
 def check_h5_path(path) -> None:
@@ -259,22 +212,11 @@ def check_h5_path(path) -> None:
         check_real(path)
 
 
-def _chain_valid(chain) -> bool:
-    try:
-        for real, dev, ino, mtime, size in chain:
-            check_real(real)
-            st = os.stat(real)
-            if (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size) != (dev, ino, mtime, size):
-                return False
-    except (OSError, StoreEscapeError):
-        return False
-    return True
-
-
 def verify_h5(handle, path) -> None:
     """After an h5ad file is opened: with the confinement on, the handle is the file that was judged (device and inode, where
-    the HDF5 driver shows a descriptor) and no file it links to, however deep the chain, lies outside the data folders. The
-    answer for a file is kept until it or one of the files in its chain changes; the chain is looked at again on every open."""
+    the HDF5 driver shows a descriptor) and the file holds no link to any other file (external link, external-storage dataset,
+    virtual-dataset source): such a file is refused, since following one would need every place HDF5 may look judged. A file
+    found clean is remembered by its device, inode, mtime and size, so a changed file is scanned again."""
     if not _active:
         return
     real = check_real(path)
@@ -286,15 +228,14 @@ def verify_h5(handle, path) -> None:
         got = None                       # a driver without a descriptor: the judgment before the open stands
     if got is not None and (got.st_dev, got.st_ino) != (st.st_dev, st.st_ino):
         raise StoreEscapeError()
-    key = (real, st.st_mtime_ns, st.st_size, _roots_cache[1])
-    chain = _H5_JUDGED.get(key)
-    if chain is not None and _chain_valid(chain):
+    key = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
+    if key in _H5_SCANNED:
         return
-    chain = []
-    _h5_judge(handle, os.path.dirname(real), 0, chain, {real})
-    if len(_H5_JUDGED) >= _H5_JUDGED_MAX:
-        _H5_JUDGED.clear()
-    _H5_JUDGED[key] = chain
+    if _h5_has_refs(handle):
+        raise StoreEscapeError()
+    if len(_H5_SCANNED) >= _H5_SCANNED_MAX:
+        _H5_SCANNED.clear()
+    _H5_SCANNED[key] = True
 
 
 _ZARR3_STORE = None
@@ -329,6 +270,18 @@ def _zarr3_class():
         async def getsize(self, key):
             self._confine.check(key)
             return await super().getsize(key)
+
+        async def exists(self, key):
+            self._confine.check(key)
+            return await super().exists(key)
+
+        def list_dir(self, prefix):
+            self._confine.check(prefix.rstrip("/"))
+            return super().list_dir(prefix)
+
+        def list_prefix(self, prefix):
+            self._confine.check(prefix.rstrip("/"))
+            return super().list_prefix(prefix)
 
         async def set(self, key, value):
             self._confine.check(key)

@@ -156,29 +156,22 @@ def test_an_h5ad_that_links_outside_the_data_folders_is_refused(tmp_path):
     for name in ("plain", "linked", "inner", "ext", "root-link"):
         h5ad_reader._open(str(data / f"{name}.h5ad")).close()
     _confine(data)
-    for name in ("plain", "inner"):
-        h5ad_reader._open(str(data / f"{name}.h5ad")).close()
-    for name in ("linked", "ext", "root-link"):
+    h5ad_reader._open(str(data / "plain.h5ad")).close()
+    for name in ("linked", "inner", "ext", "root-link"):               # any link to another file is refused, even one that stays inside
         with pytest.raises(StoreEscapeError):
             h5ad_reader._open(str(data / f"{name}.h5ad"))
 
 
-# --- .h5ad: chains, search places, a folder swapped after the first open ----------------------------------------------
+# --- .h5ad: a file that points to another file is refused ---------------------------------------------------------------
 
 @pytest.fixture
 def h5(tmp_path):
     h5py = pytest.importorskip("h5py")
-    data, outside, cwd = tmp_path / "data", tmp_path / "outside", tmp_path / "cwd"
-    for d in (data / "sub", outside, cwd / "sub"):
-        d.mkdir(parents=True)
-    with h5py.File(outside / "secret.h5", "w") as f:
-        f["s"] = np.arange(5) * 11
-    with h5py.File(cwd / "sub" / "c.h5", "w") as f:
-        f["s"] = np.arange(3)
-    with h5py.File(data / "B.h5", "w") as f:
-        f["x"] = h5py.ExternalLink(str(outside / "secret.h5"), "/s")
-    with h5py.File(data / "sub" / "x.h5", "w") as f:
-        f["s"] = np.zeros(4)
+    for d in ("data/sub", "outside", "cwd"):
+        (tmp_path / d).mkdir(parents=True)
+    for where, value in (("outside/secret.h5", 11), ("cwd/abs.h5", 5)):
+        with h5py.File(tmp_path / where, "w") as f:
+            f["s"] = np.arange(3) * value
     return tmp_path, h5py
 
 
@@ -187,58 +180,90 @@ def _open(path):
     return h5ad_reader._open(str(path))
 
 
-def test_a_chain_of_links_is_judged_to_its_end(h5):
+def _refused(path):
+    with pytest.raises(StoreEscapeError) as info:
+        _open(path)
+    assert str(path) not in str(info.value) and "secret" not in str(info.value)       # the refusal names no path
+
+
+def test_a_plain_h5ad_still_reads(h5):
     tmp, h5py = h5
+    with h5py.File(tmp / "data" / "plain.h5ad", "w") as f:
+        f["X"] = np.zeros(3)
+        f["g/y"] = np.ones(2)
+    _confine(tmp / "data")
+    with _open(tmp / "data" / "plain.h5ad") as handle:
+        assert handle["g/y"].shape == (2,)
+    with _open(tmp / "data" / "plain.h5ad"):                  # and again, from what was remembered
+        pass
+
+
+def test_any_external_link_storage_or_virtual_source_is_refused_when_following_is_off(h5):
+    tmp, h5py = h5
+    with h5py.File(tmp / "data" / "link.h5ad", "w") as f:
+        f["e"] = h5py.ExternalLink(str(tmp / "data" / "sub" / "inside.h5"), "/s")         # even one that stays inside
+    with h5py.File(tmp / "data" / "raw.h5ad", "w") as f:
+        f.create_dataset("X", shape=(3,), dtype="i8", external=[(str(tmp / "data" / "sub" / "raw.bin"), 0, 24)])
+    layout = h5py.VirtualLayout(shape=(3,), dtype="i8")
+    layout[:] = h5py.VirtualSource(str(tmp / "data" / "sub" / "inside.h5"), "s", shape=(3,))
+    with h5py.File(tmp / "data" / "vds.h5ad", "w") as f:
+        f.create_virtual_dataset("v", layout)
+    for name in ("link", "raw", "vds"):
+        _open(tmp / "data" / f"{name}.h5ad").close()          # followed by default
+    _confine(tmp / "data")
+    for name in ("link", "raw", "vds"):
+        _refused(tmp / "data" / f"{name}.h5ad")
+
+
+def test_a_chain_is_refused_at_its_first_link(h5):
+    tmp, h5py = h5
+    with h5py.File(tmp / "data" / "B.h5", "w") as f:
+        f["x"] = h5py.ExternalLink(str(tmp / "outside" / "secret.h5"), "/s")
     with h5py.File(tmp / "data" / "A.h5ad", "w") as f:
         f["ext"] = h5py.ExternalLink("B.h5", "/")
-    _open(tmp / "data" / "A.h5ad").close()             # the default follows it
     _confine(tmp / "data")
-    with pytest.raises(StoreEscapeError):
-        _open(tmp / "data" / "A.h5ad")
+    _refused(tmp / "data" / "A.h5ad")
 
 
-def test_a_link_that_would_be_found_from_the_working_directory_is_judged(h5, monkeypatch):
+def test_bypass_a_an_absolute_name_that_falls_back_to_the_base_name_is_refused(h5, monkeypatch):
     tmp, h5py = h5
-    with h5py.File(tmp / "data" / "C.h5ad", "w") as f:
-        f["c"] = h5py.ExternalLink("sub/c.h5", "/s")        # not beside the file: HDF5 then looks from the working directory
+    with h5py.File(tmp / "data" / "A.h5ad", "w") as f:
+        f["e"] = h5py.ExternalLink("/nonexistent/dir/abs.h5", "/s")         # HDF5 retries "abs.h5" from the working directory
     monkeypatch.chdir(tmp / "cwd")
     _confine(tmp / "data")
-    with pytest.raises(StoreEscapeError):
-        _open(tmp / "data" / "C.h5ad")
+    _refused(tmp / "data" / "A.h5ad")
 
 
-def test_a_search_prefix_variable_is_judged(h5, monkeypatch):
+def test_bypass_b_a_relative_name_beside_a_link_to_the_file_is_refused(h5):
     tmp, h5py = h5
-    with h5py.File(tmp / "data" / "P.h5ad", "w") as f:
-        f["p"] = h5py.ExternalLink("secret.h5", "/s")
-    monkeypatch.setenv("HDF5_EXT_PREFIX", str(tmp / "outside"))
+    with h5py.File(tmp / "data" / "sub" / "Breal.h5ad", "w") as f:
+        f["e"] = h5py.ExternalLink("bt.h5", "/s")
+    os.symlink(tmp / "data" / "sub" / "Breal.h5ad", tmp / "data" / "B.h5ad")
+    os.symlink(tmp / "outside" / "secret.h5", tmp / "data" / "bt.h5")        # beside the link, not beside the real file
     _confine(tmp / "data")
-    with pytest.raises(StoreEscapeError):
-        _open(tmp / "data" / "P.h5ad")
+    _refused(tmp / "data" / "B.h5ad")
 
 
-def test_a_virtual_dataset_source_outside_is_refused(h5):
+def test_bypass_c_a_target_that_appears_after_the_first_open_is_refused(h5):
     tmp, h5py = h5
-    layout = h5py.VirtualLayout(shape=(5,), dtype="i8")
-    layout[:] = h5py.VirtualSource(str(tmp / "outside" / "secret.h5"), "s", shape=(5,))
-    with h5py.File(tmp / "data" / "V.h5ad", "w") as f:
-        f.create_virtual_dataset("v", layout)
+    with h5py.File(tmp / "data" / "C.h5ad", "w") as f:
+        f["e"] = h5py.ExternalLink("later.h5", "/s")
     _confine(tmp / "data")
-    with pytest.raises(StoreEscapeError):
-        _open(tmp / "data" / "V.h5ad")
+    _refused(tmp / "data" / "C.h5ad")                                          # refused before the target exists
+    os.symlink(tmp / "outside" / "secret.h5", tmp / "data" / "later.h5")
+    _refused(tmp / "data" / "C.h5ad")
 
 
-def test_a_folder_swapped_for_a_link_after_the_first_open_is_refused(h5):
+def test_a_clean_file_that_gains_a_link_is_scanned_again(h5):
     tmp, h5py = h5
-    (tmp / "outside" / "x.h5").write_bytes((tmp / "data" / "sub" / "x.h5").read_bytes())
-    with h5py.File(tmp / "data" / "S.h5ad", "w") as f:
-        f["e"] = h5py.ExternalLink("sub/x.h5", "/s")
+    path = tmp / "data" / "D.h5ad"
+    with h5py.File(path, "w") as f:
+        f["X"] = np.zeros(3)
     _confine(tmp / "data")
-    _open(tmp / "data" / "S.h5ad").close()                 # judged and remembered
-    os.rename(tmp / "data" / "sub", tmp / "data" / "sub.bak")
-    os.symlink(tmp / "outside", tmp / "data" / "sub")      # S.h5ad itself is untouched
-    with pytest.raises(StoreEscapeError):
-        _open(tmp / "data" / "S.h5ad")
+    _open(path).close()
+    with h5py.File(path, "a") as f:
+        f["e"] = h5py.ExternalLink(str(tmp / "outside" / "secret.h5"), "/s")
+    _refused(path)
 
 
 # --- the open races ---------------------------------------------------------------------------------------------------
@@ -307,3 +332,22 @@ def test_the_directory_verdicts_are_kept_briefly_and_a_link_is_never_assumed_saf
     assert calls == [str(tree / "store" / "a" / "b" / "file")]      # the file only: its directories were just seen
     with pytest.raises(StoreEscapeError):
         c.check("a/out-file")
+
+
+def test_the_zarr3_store_confines_listings_and_existence(tree):
+    zarr = pytest.importorskip("zarr")
+    if int(zarr.__version__.split(".")[0]) < 3:
+        pytest.skip("zarr 3 store")
+    import asyncio
+    _confine(tree / "store")
+    store = store_confine.local_store(tree / "store")
+
+    async def run():
+        for call in (lambda: store.list_dir("a/out-dir"), lambda: store.list_prefix("a/out-dir/")):
+            with pytest.raises(StoreEscapeError):
+                [k async for k in call()]
+        with pytest.raises(StoreEscapeError):
+            await store.exists("a/out-dir/file")
+        assert await store.exists("a/b/file")
+        assert [k async for k in store.list_dir("a/b")] == ["file"]
+    asyncio.run(run())

@@ -82,7 +82,7 @@ def register_zarr_routes(app, api_version):
             logger.error(f"Error getting cache info: {str(e)}")
             return jsonify({
                 "status": "error", 
-                "message": f"Failed to get cache info: {str(e)}"
+                "message": "Failed to get cache info"
             }), 500
             
     @app.route(f"/api/{api_version}/cache/reset", methods=["POST"])
@@ -127,7 +127,7 @@ def register_zarr_routes(app, api_version):
             logger.error(f"Error clearing cache: {str(e)}")
             return jsonify({
                 "status": "error", 
-                "message": f"Failed to clear cache: {str(e)}"
+                "message": "Failed to clear cache"
             }), 500
     
     def _refresh_interval(dataset_path):
@@ -352,8 +352,8 @@ def register_zarr_routes(app, api_version):
             }), 400
         except RuntimeError as e:
             # Handle operational errors with a 500 Internal Server Error
-            error_message = str(e)
-            logger.error(f"Error processing dataset: {dataset_path}: {error_message}")
+            error_message = "Failed to process dataset"
+            logger.error(f"Error processing dataset: {dataset_path}: {e}")
             return jsonify({
                 "error": "Failed to process dataset",
                 "message": error_message,
@@ -362,7 +362,7 @@ def register_zarr_routes(app, api_version):
             }), 500
         except Exception as e:
             # Handle unexpected errors
-            error_message = str(e)
+            error_message = "Failed to get dataset metadata"
             logger.error(f"Unexpected error getting dataset metadata for {dataset_path}: {e}")
             return jsonify({
                 "error": "Failed to get dataset metadata",
@@ -437,7 +437,7 @@ def register_zarr_routes(app, api_version):
             logger.error(f"Error validating zarr URL {url}: {e}")
             return jsonify({
                 "valid": False,
-                "message": f"Error validating URL: {str(e)}",
+                "message": "Error validating URL",
                 "url": url
             }), 500
             

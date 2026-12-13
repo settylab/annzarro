@@ -110,7 +110,7 @@ server:
       security: internal
     follow_symlinks_outside:
       type: boolean
-      description: "Follow links (symlinks) in the data folders wherever they point. On (the default), anyone who can write into a data folder can make the server read any file its account can read. Off, every local read or stat for a dataset (store root, metadata, chunks, .h5ad file and the files it links to) must resolve inside data_dir, allowed_dirs or an admin-added data folder, otherwise it is refused; this also refuses a dataset that is itself a link to a place outside them. Restart to change"
+      description: "Follow links (symlinks) in the data folders wherever they point. On (the default), anyone who can write into a data folder can make the server read any file its account can read. Off, every local read or stat for a dataset (store root, metadata, chunks, .h5ad file; an .h5ad that links to another file is refused) must resolve inside data_dir, allowed_dirs or an admin-added data folder, otherwise it is refused; this also refuses a dataset that is itself a link to a place outside them. Restart to change"
       default: true
       security: internal
     static_dir:

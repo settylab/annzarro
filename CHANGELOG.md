@@ -12,7 +12,7 @@ with the release after it. Older releases are listed on
 - **A setting to keep reads inside the data folders, and a notice about links on the admin page.** `server.follow_symlinks_outside` stays on by default, as before: links in a dataset are followed wherever they point. Set it to false and the server refuses any read for a dataset that resolves outside `data_dir`, `allowed_dirs` or the folders an admin added, including a dataset that is itself a link out of them. The admin Data sources page now says, while it is on, that anyone who can write into a data folder can make the server read any file its account can read.
 
 ### Security
-- **Read errors no longer carry array sizes or library error text.** A failed read of a dataset now says only that it failed; the details stay in the server log.
+- **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
 
 ## 0.9.3 (2026-12-12)
 
