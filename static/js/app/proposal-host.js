@@ -1,0 +1,108 @@
+/**
+ * What the Agents modules ask of the page to show a proposal (M3 contract 6 and 7). The page (main.js) builds it once, with what lives in its
+ * closure; the Agents modules, loaded only when agents are on, take it from `proposalHost()`. This module draws no interface of its own and
+ * does nothing until one of those modules calls it: with agents off nothing here shows or is written.
+ */
+import { DataManager } from '../data-manager.js';
+import { SessionManager } from '../session-manager.js';
+import { panelSetToView } from '../utils/deeplink.js';
+import { intentAfterProposal } from '../utils/subset-carry.js';
+import { openDatasetFacts } from './kept-filter.js';
+import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
+
+let host = null;
+let viewWrites = 0;
+
+/** main.js says each time an applied view wrote the intent's filter: a history step at a proposal's entry asks whether it did (7.3). */
+export function noteViewFilterWrite() { viewWrites += 1; }
+
+/** The page's proposal host, or null before the page made one. */
+export const proposalHost = () => host;
+
+const position = () => (window.history.state || {}).azIdx || 0;
+/** A step that never lands (the browser refused it) is not waited for longer than this. */
+const STEP_WAIT_MS = 5000;
+
+/**
+ * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, addPanelSet: Function,
+ *   applyView: Function, notify: Function, ask: Function}} page - `open` is the opener's `openProposal`
+ */
+export function createProposalHost(page) {
+    const entries = createIntentEntries();
+    let last = position();
+    let step = null;                    // a Back or Forward under way: where it started, and the intent and write count then
+    const landed = new Set();
+    /** The stored intent with its filter replaced. */
+    const writeFilter = (filter) => {
+        const { size } = page.keptIntent();
+        page.saveIntent({ ...(size === undefined ? {} : { size }), ...filter });
+    };
+    // capture: before the view history's own listener applies anything, which may write the intent
+    window.addEventListener('popstate', () => {
+        if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
+        last = position();
+    }, true);
+    page.history.subscribe((detail) => {
+        if (step && detail && 'said' in detail) {       // the step has landed (app/view-history.js emits `said` then only)
+            const filter = intentAfterStep({ from: step.from, to: last, entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
+            if (filter) writeFilter(filter);
+            step = null;
+        } else if (!step && position() > last) {
+            entries.pushed(position());
+        }
+        if (!step) last = position();
+        for (const fn of [...landed]) fn(detail);
+    });
+
+    host = {
+        position,
+        /** The dataset on screen, or null. */
+        dataset: () => DataManager.getCurrentDataset() || null,
+        keptWhere: () => page.keptIntent().where,
+        /** Call `fn` when the history entry on screen changes; returns what stops it. */
+        onStep(fn) { landed.add(fn); return () => landed.delete(fn); },
+        notify: page.notify,
+        ask: page.ask,
+
+        /** Open a proposal's checked document on the open dataset; `before` is the view it replaces. Nothing is written to the intent. */
+        async open(document) {
+            const before = SessionManager.captureView();
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document });
+            if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
+            return { ...done, before };
+        },
+
+        /** The proposal whose entry is `at` is kept: the intent takes what it applied, and keeps what this dataset lacks (7.4). */
+        async keep(at, pruned) {
+            if (!pruned) return;
+            const entry = at ? entries.get(at) : null;
+            const now = page.keptIntent();
+            const facts = await openDatasetFacts([...(now.where || []), ...((entry && entry.before.where) || [])]);
+            const merged = intentAfterProposal(now, pruned, facts);
+            if (merged) writeFilter(filterPart(merged));
+            const after = entry && intentAfterProposal(entry.before, pruned, facts);
+            if (after) entries.record(at, entry.before, after);
+        },
+
+        /** Return to the view before the entry at `at`, however many steps were made since (Discard). */
+        back(at, before) {
+            const by = at ? at - 1 - position() : 0;
+            if (!at) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false });
+            if (!by) return Promise.resolve();
+            return new Promise((resolve) => {
+                const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(); });
+                const timer = setTimeout(finish, STEP_WAIT_MS);
+                function finish() { clearTimeout(timer); stop(); resolve(); }
+                window.history.go(by);
+            });
+        },
+
+        /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. */
+        addPanels(document, name) {
+            const plan = panelSetToView(document);
+            if (!plan) throw new Error('not a panel set');
+            return page.addPanelSet({ ...plan, datasetPath: null }, name);
+        },
+    };
+    return host;
+}

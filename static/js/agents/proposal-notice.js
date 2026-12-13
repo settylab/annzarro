@@ -1,0 +1,45 @@
+/**
+ * The notice of a new proposal (M3 contract 5.1): once per proposal, only in a page whose open dataset is the proposal's, never opening the
+ * panel and never taking the focus. It goes when the proposal does, and once the proposal is being previewed (it would lie over the tiles). Also the place a page first sees a proposal (`proposalArrived`).
+ */
+import { quoted } from './dom.js';
+import { agentHook } from './hooks.js';
+import { sameDatasetPath } from '../utils/deeplink.js';
+
+/** @param {{host: Function, openDataset: () => string|null, review: Function}} env */
+export function createProposalNotices({ host, openDataset, review }) {
+    const arrived = new Set();
+    const told = new Set();
+    const open = new Map();         // id -> the handle of the notice on screen
+
+    function withdraw(id) {
+        const handle = open.get(id);
+        open.delete(id);
+        if (handle && handle.cancel) handle.cancel();
+    }
+
+    return {
+        onState(state) {
+            const pending = state.proposals || [];
+            for (const id of [...open.keys()]) if (!pending.some((p) => p.id === id)) withdraw(id);
+            for (const proposal of pending) {
+                if (!arrived.has(proposal.id)) {
+                    arrived.add(proposal.id);
+                    const hook = agentHook('proposalArrived');
+                    if (hook) hook(proposal);
+                }
+                const here = openDataset();
+                if (told.has(proposal.id) || !host() || !here || !sameDatasetPath(here, proposal.dataset)) continue;
+                told.add(proposal.id);
+                const handle = {};
+                open.set(proposal.id, handle);
+                host().ask('Proposal', `Proposal from ${quoted(proposal.agent)}: ${quoted(proposal.description, 80)}`,
+                    [{ key: 'review', label: 'Review', primary: true }, { key: 'dismiss', label: 'Dismiss' }], { type: 'info', handle, focus: '' })
+                    .then((choice) => { open.delete(proposal.id); if (choice === 'review') review(proposal); });
+            }
+        },
+        /** Take down the notice of `id`; it is not raised again. */
+        withdraw,
+        clear() { for (const id of [...open.keys()]) withdraw(id); },
+    };
+}

@@ -12,7 +12,11 @@ import { dialogNote } from '../ui/card-dialog.js';
 import { agentHook } from './hooks.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
-import { createViewUploader } from './view-upload.js';
+import { createViewUploader, newPageId } from './view-upload.js';
+import { createProposals } from './proposal-apply.js';
+import { proposalCard } from './proposal-card.js';
+import { createProposalNotices } from './proposal-notice.js';
+import { proposalHost } from '../app/proposal-host.js';
 import { createDormantCounter } from './dormant.js';
 
 
@@ -36,17 +40,36 @@ export function createController(env) {
     let mode = 'init';
     let stopStage = null;
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
+    const pageId = newPageId();       // one per page load: the uploads and a proposal's accept and result carry it
     const uploader = createViewUploader({
-        send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked',
+        send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked', page: pageId,
         // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)
         readView: async () => (env.readView ? env.readView() : null),
         readDataset: () => { const d = env.openDatasets()[0]; return d && (!env.ready || env.ready()) ? d.path : null; },
         cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
     });
 
+    const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
+    const proposals = createProposals({
+        api, page: pageId, host: proposalHost, closePanel: () => panel.close(),
+        changed: () => {
+            if (proposals.previewing()) notices.withdraw(proposals.previewing());
+            if (latest) panel.refresh(latest);
+            poller.kick();
+        },
+    });
+    const cards = new Map();
+    const cardEnv = {
+        api, proposals, openDataset, cache: cards, keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
+        get key() { const host = proposalHost(); return `${openDataset()}|${host ? host.position() : 0}`; },
+    };
+    const notices = createProposalNotices({ host: proposalHost, openDataset, review: (proposal) => panel.review(proposal.id) });
+    let stopStep = null;
+    let paintedKey = null;
+
     let panelOpen = false;
     const poller = createPoller({
-        context: () => ({ panelOpen }),
+        context: () => ({ panelOpen, previewing: !!proposals.previewing() }),
         // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
         read: async (etag) => {
             const answer = await api.state(etag);
@@ -76,6 +99,8 @@ export function createController(env) {
         draw: (render, always) => act(null, (a) => a.consent(render.id, { always })),
         decline: (render) => act(null, (a) => a.decline(render.id)),
         cancel: (render) => act(null, (a) => a.cancelRender(render.id)),
+        proposalCard: (proposal) => proposalCard(proposal, cardEnv),
+        proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
             if (await askInCard(host, 'Revoke every agent? Their tokens stop working now.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host);
@@ -96,6 +121,17 @@ export function createController(env) {
         if (env.reportLane) env.reportLane(state);
         uploader.onState(state);
         panel.refresh(state);
+        proposals.onState(state);
+        notices.onState(state);
+        if (!stopStep && proposalHost()) stopStep = proposalHost().onStep(repaintCards);
+    }
+
+    // Another history entry or dataset: what a card compares is another view. The history also reports on every press (it writes the pending
+    // change first), so a repaint then would replace the button under the pointer and the click would be lost.
+    function repaintCards() {
+        if (!latest || cardEnv.key === paintedKey) return;
+        paintedKey = cardEnv.key;
+        panel.refresh(latest);
     }
 
     function startStage() {
@@ -107,6 +143,10 @@ export function createController(env) {
     const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
 
     function gotLocked() {
+        // a preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3)
+        proposals.discard({ tell: false });
+        notices.clear();
+        cards.clear();
         if (ownerStore) ownerStore.clear();
         mode = 'locked';
         latest = null;
@@ -129,6 +169,7 @@ export function createController(env) {
     async function lockNow() {
         poller.stop();
         lockNote = null;
+        await proposals.discard();          // while the page may still say so
         try { await api.lockOwner(); } catch (error) { if (!error || error.status === undefined) lockNote = NOT_ANSWERED; }
         gotLocked();
     }

@@ -1,0 +1,592 @@
+"""Proposals in the page (M3 contract 5, 6, 7), against the agent routes mocked through `proposal_form` (agents_mock.py): the card and the
+notice, Preview, Keep, Accept, Discard, Decline, Undo, and what a proposal's filter does to the user's own kept filter.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+import numpy as np
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.agents_mock import OWNER_TOKEN, AgentMock, grant
+from annzarro.tests.browser.test_agents_page import STORAGE_KEY
+from annzarro.tests.browser.test_escape_titles import _store as _grp_store
+from annzarro.tests.browser.test_view_diff_prediction import CAPTURED, PAIRS, SAME_OPENED, STYLES, link_of
+from annzarro.tests.browser.test_what_will_change import link, paste, plot, table, view_of
+from annzarro.tests.browser.waits import expect_stays
+from annzarro.tests.server.test_categorical_codes import _categorical
+from annzarro.tests.server.test_focus_rows import _array, _dataframe
+from annzarro.tests.zarr_compat import open_group
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+P1, P2, P3, T1 = "cell-plot-P1", "cell-plot-P2", "cell-plot-P3", "cell-table-T1"
+N = 200
+
+
+def _store(path):
+    """`cluster` (x, z; no y), `C` (1 and 2), no B and no D: the dataset of filter-intent's case."""
+    rng = np.random.default_rng(1)
+    root = open_group(str(path))
+    root.attrs.update({"encoding-type": "anndata", "encoding-version": "0.1.0"})
+    _array(root, "X", rng.random((N, 3), dtype=np.float32))
+    _array(root.create_group("obsm"), "X_umap", (rng.random((N, 2)) * 2 - 1).astype(np.float32))
+    _dataframe(root, "obs", [f"c{i}" for i in range(N)], {"C": (np.arange(N) % 4 < 2).astype(np.float64), "grp": np.arange(N).astype(np.float64)})
+    _categorical(root["obs"], "A", np.arange(N) % 2, ["x", "z"])
+    root["obs"].attrs["column-order"] = ["C", "grp", "A"]
+    _dataframe(root, "var", [f"g{i}" for i in range(3)], {"mean": np.zeros(3)})
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    data = tmp_path_factory.mktemp("proposals-data")
+    _store(data / "a.zarr")
+    _store(data / "b.zarr")
+    _grp_store(data / "m.zarr")      # the prediction pairs' store (a `grp` category)
+    home = tmp_path_factory.mktemp("proposals-home")
+    os.chmod(home, 0o700)
+    site = tmp_path_factory.mktemp("proposals-site") / "site.yaml"
+    site.write_text("agent:\n  connections: true\n")
+    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_CONFIG=str(site), ANNZARRO_HEADLESS="1",
+               PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    from annzarro.tests.browser.test_agents_page import _free_port
+    port = _free_port()
+    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--auth-disabled", "--host", "127.0.0.1", "--port", str(port),
+                             "--data-dir", str(data), "--no-browser"], env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    root = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 120
+    while True:
+        try:
+            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
+            break
+        except OSError:
+            if proc.poll() is not None or time.monotonic() > deadline:
+                proc.kill()
+                pytest.fail("server did not start")
+    yield root, str(data / "a.zarr"), str(data / "b.zarr")
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright.sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+class Mock(AgentMock):
+    """The contract's mock, which can also hold an accept back until the test lets it go."""
+    held = None
+    hold = False
+
+    def handle(self, route):
+        if self.hold and route.request.url.endswith("/accept"):
+            self.held = route
+            return
+        super().handle(route)
+
+    def release(self):
+        self.hold = False
+        super().handle(self.held)
+
+
+def _mock(dataset):
+    mock = Mock()
+    mock.grants = [grant(datasets=[dataset])]
+    return mock
+
+
+def _doc(panels, **extra):
+    return {"view": view_of(panels, **extra)}
+
+
+ONE = {P1: plot(P1, pointSize=3, autoPointSize=False)}
+CHANGED = {P1: plot(P1, pointSize=9, autoPointSize=False), P3: plot(P3)}
+
+
+def _open(browser, server, mock, panels=ONE, dataset=None, **extra):
+    root, a, _ = server
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1000})
+    mock.install(ctx)
+    ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
+    page = ctx.new_page()
+    page.goto(link(root, dataset or a, panels, **extra))
+    for pid in list(panels)[:1]:
+        page.wait_for_selector(f".tile[data-tile-id='{pid}']", timeout=60000)
+    page.wait_for_function("() => /\\d/.test(document.getElementById('cell-count').textContent)", timeout=60000)
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=30000)
+    return ctx, page
+
+
+def _card(page, row, ready=True):
+    if not page.query_selector("#agents-panel:not([hidden])"):
+        page.dispatch_event("#btn-agents", "click")      # a notice (top right) can lie over the button
+    card = f".agents-proposal[data-proposal='{row['id']}']"
+    page.wait_for_selector(card, timeout=30000)
+    if ready:
+        page.wait_for_selector(f"{card} button:has-text('Decline')")
+        page.wait_for_function("(s) => [...document.querySelectorAll(s + ' button')].every((b) => !b.disabled)", arg=card, timeout=30000)
+    return card
+
+
+def _tiles(page):
+    return page.evaluate("() => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map((t) => t.dataset.tileId).sort()")
+
+
+CONFIGS = "async () => (await import('/static/js/session-manager.js')).SessionManager.captureView().layout.panelConfigs"
+INTENT = "() => { const k = Object.keys(sessionStorage).find((x) => x.startsWith('annzarro.subsetSize:')); return k ? sessionStorage.getItem(k) : null; }"
+IDX = "() => (history.state || {}).azIdx || 0"
+CELLS = "() => document.getElementById('cell-count').textContent"
+
+
+def _results(mock):
+    return [r["body"]["phase"] for r in mock.requests if r["path"].endswith("/result")]
+
+
+def _wait(page, condition, what, timeout=30.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if condition():
+            return
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")      # lets the page and the route handlers run
+    raise AssertionError(what)
+
+
+# ------------------------------------------------------------------------------------------------------- the card and the notice (5)
+
+def test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_takes_no_focus(server, browser):
+    root, a, b = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    other_ctx, other = _open(browser, server, mock, dataset=b)
+    page.focus("#btn-open-link")
+    mock.propose(_doc(CHANGED), dataset=a, description="Look at <img src=x onerror=window.__pwned=1> the clusters.")
+    page.wait_for_function("() => [...document.querySelectorAll('.notification-title')].some((e) => e.textContent.trim() === 'Proposal')", timeout=40000)
+    assert page.evaluate("() => document.activeElement.id") == "btn-open-link", "the notice takes no focus"
+    assert page.query_selector("#agents-panel:not([hidden])") is None, "and opens no panel"
+    assert "Proposal from “Claude Code”" in page.inner_text(".notification-ask")
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 proposal is waiting"
+    card = _card(page, mock.proposals[0])
+    assert page.query_selector(f"{card} .agents-frame-block img") is None and "<img src=x" in page.inner_text(f"{card} .agents-frame-block")
+    assert page.evaluate("() => window.__pwned") is None
+    elsewhere = _card(other, mock.proposals[0], ready=False)
+    assert "which is not open in this tab." in other.inner_text(elsewhere)
+    assert other.eval_on_selector_all(f"{elsewhere} button", "(e) => e.map((b) => b.textContent)") == ["Decline"]
+    expect_stays(lambda: other.query_selector(".notification-ask") is None, "a tab on another dataset is never told", page=other, seconds=3.0)
+    ctx.close()
+    other_ctx.close()
+
+
+def test_what_will_change_on_the_card_is_what_the_link_card_says_of_the_same_document(server, browser):
+    root, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    paste(page, link(root, a, CHANGED))
+    linked = page.inner_text("#open-link-card .change-card")
+    page.click("#open-link-cancel")
+    page.wait_for_selector("#open-link-modal.show", state="hidden")
+    row = mock.propose(_doc(CHANGED), dataset=a, findings=[{"level": "warning", "code": "w", "message": "A warning.", "value": "<b>x</b>"}])
+    card = _card(page, row)
+    assert page.inner_text(f"{card} .change-card") == linked
+    assert page.query_selector(f"{card} .agents-frame-block .agents-proposal-findings") is None, "findings stand outside the agent's frame"
+    assert "A warning. “<b>x</b>”" in page.inner_text(f"{card} .agents-proposal-findings")
+    page.wait_for_selector(f"{card} .agents-proposal-strip li[data-status='new']")
+    ctx.close()
+
+
+def test_a_document_that_does_not_match_its_hash_and_a_page_without_sha256_apply_nothing(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    row["text"] = row["text"].replace('"pointSize":9', '"pointSize":8')
+    ctx, page = _open(browser, server, mock)
+    card = _card(page, row, ready=False)
+    page.wait_for_function("(s) => document.querySelector(s + ' .agents-proposal-problem').textContent.includes('did not arrive intact')", arg=card)
+    assert page.eval_on_selector_all(f"{card} button:disabled", "(e) => e.map((b) => b.textContent)") == ["Preview", "Accept"]
+    assert page.query_selector(f"{card} .change-card") is None
+    ctx.close()
+    mock = _mock(a)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    root = server[0]
+    ctx = browser.new_context()
+    mock.install(ctx)
+    ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)}); Object.defineProperty(Crypto.prototype, 'subtle', {{ get: () => undefined }});")
+    page = ctx.new_page()
+    page.goto(link(root, a, ONE))
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    card = _card(page, row, ready=False)
+    page.wait_for_function("(s) => document.querySelector(s + ' .agents-proposal-problem').textContent.includes('Open AnnZarro over HTTPS')", arg=card)
+    assert page.eval_on_selector_all(f"{card} button:disabled", "(e) => e.length") == 2
+    ctx.close()
+
+
+# ------------------------------------------------------------------------------------------------ preview, keep, discard, accept (6)
+
+def test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_view_before(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock, panels={**ONE, T1: table(T1)})
+    page.wait_for_selector(f".tile[data-tile-id='{T1}']")
+    before, at, look = page.evaluate(CAPTURED), page.evaluate(IDX), page.evaluate(STYLES)
+    row = mock.propose(_doc({**CHANGED, T1: table(T1)}), dataset=a)
+    card = _card(page, row)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    assert page.query_selector("#agents-panel:not([hidden])") is None, "Preview closes the panel"
+    assert page.evaluate(IDX) == at + 1, "one history entry"
+    assert page.eval_on_selector_all(".tile.agents-proposed", "(e) => e.map((t) => t.dataset.tileId).sort()") == [P1, P3]
+    _wait(page, lambda: _results(mock) == ["preview"], "the page sends the preview result")
+    assert not mock.count("POST", "accept")
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    assert page.query_selector(".tile.agents-proposed") is None
+    assert [r["body"]["sha256"] for r in mock.count("POST", "accept")] == [row["sha256"]]
+    _wait(page, lambda: _results(mock) == ["preview", "accepted"], "the accepted result follows")
+    assert page.evaluate(IDX) == at + 1, "Keep writes no second entry"
+    assert mock.proposals[0]["status"] == "accepted"
+    page.click("#view-undo")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    page.wait_for_function("(want) => ((history.state || {}).azIdx || 0) === want", arg=at)
+    _wait(page, lambda: page.evaluate(CONFIGS)[P1].get("pointSize") == before[P1].get("pointSize"), "the plot is as before")
+    after = page.evaluate(CONFIGS)
+    differs = page.evaluate(SAME_OPENED, {"before": before, "after": {i: after.get(i, {}) for i in before}, "looks": {"before": look, "after": page.evaluate(STYLES)}})
+    assert not any(differs.values()), f"Undo shows the view before, panel for panel: {differs}"
+    # what is on screen: the added plot stays listed, closed, in Current panels, as after any undone step (app/history-apply.js closes, never removes)
+    assert _tiles(page) == sorted(before)
+    ctx.close()
+
+
+def test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leaves_the_card(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    at = page.evaluate(IDX)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    for pid in (P3, P1):
+        entry = page.evaluate(IDX)
+        page.click(f".tile[data-tile-id='{pid}'] .tile-close")
+        page.wait_for_selector(f".tile[data-tile-id='{pid}']", state="detached")
+        page.wait_for_function("(n) => history.state.azIdx > n", arg=entry)      # the close is an entry of its own
+    _own_filter(page)                                                       # a third change, of the cells
+    assert page.evaluate(IDX) > at + 3
+    page.click("#agents-preview-bar button:has-text('Discard')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_function("(want) => ((history.state || {}).azIdx || 0) === want", arg=at)
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']")
+    assert _tiles(page) == [P1]
+    _wait(page, lambda: "discarded" in _results(mock), "discarded is told")
+    assert mock.proposals[0]["status"] == "pending" and not mock.count("POST", "decline")
+    _card(page, row)
+    ctx.close()
+
+
+def test_accept_from_the_card_asks_the_server_first_and_a_409_touches_nothing(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    at = page.evaluate(IDX)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    mock.hold = True
+    page.click(f"{card} button:has-text('Accept')")
+    _wait(page, lambda: mock.held is not None, "the accept is sent")
+    expect_stays(lambda: _tiles(page) == [P1] and page.evaluate(IDX) == at, "nothing moves until the answer comes", page=page, seconds=2.0)
+    mock.release()
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    assert page.evaluate(IDX) == at + 1
+    second = mock.propose(_doc({P2: plot(P2)}), dataset=a)
+    card = _card(page, second)
+    mock.end(second["id"], "declined")
+    page.click(f"{card} button:has-text('Accept')")
+    expect_stays(lambda: _tiles(page) == [P1, P3], "a 409 leaves the screen as it is", page=page, seconds=2.0)
+    ctx.close()
+
+
+def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    other = mock.propose(_doc({P2: plot(P2)}), dataset=a, gid="g2", agent="Other")
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.dispatch_event("#btn-agents", "click")
+    card = _card(page, other, ready=False)
+    page.wait_for_selector(f"{card} .change-card")
+    assert page.eval_on_selector_all(f"{card} button:disabled", "(e) => e.map((b) => b.textContent)") == ["Preview", "Accept"]
+    mock.end(row["id"], "withdrawn", "The agent withdrew it.")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    assert "The agent withdrew this proposal, so the preview was closed." in page.inner_text("#notification-container")
+    page.click(f"{_card(page, other)} button:has-text('Preview')")
+    page.wait_for_selector(f".tile[data-tile-id='{P2}']")
+    page.go_back()
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    _wait(page, lambda: _results(mock).count("discarded") == 1, "Back says discarded")
+    assert mock.proposals[1]["status"] == "pending"
+    page.click(f"{_card(page, other)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.reload()
+    page.wait_for_selector(f".tile[data-tile-id='{P2}']", timeout=60000)
+    assert page.query_selector("#agents-preview-bar") is None
+    page.click(f"{_card(page, other)} button:has-text('Accept')")
+    _wait(page, lambda: mock.proposals[1]["status"] == "accepted", "accepted after the reload")
+    assert _tiles(page) == [P2]
+    ctx.close()
+
+
+def test_an_add_proposal_has_no_preview_and_its_panels_arrive_closed(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    at = page.evaluate(IDX)
+    row = mock.propose(_doc({P2: plot(P2), T1: table(T1)}, subset={"n": 10, "seed": 0}), dataset=a, mode="add",
+                       findings=[{"level": "note", "code": "subset_ignored_in_add", "message": "An add proposal does not change the cells shown."}])
+    card = _card(page, row)
+    assert "Adds 2 panels to Current panels, closed. Nothing on screen changes." in page.inner_text(card)
+    assert "does not change the cells shown" in page.inner_text(card)
+    assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") [-2:] == ["Add", "Decline"]
+    cells, kept = page.evaluate(CELLS), page.evaluate(INTENT)
+    page.click(f"{card} button:has-text('Add')")
+    _wait(page, lambda: _results(mock) == ["accepted"], "the add is accepted and told")
+    assert _tiles(page) == [P1] and page.evaluate(CELLS) == cells and page.evaluate(IDX) == at
+    assert page.evaluate("() => window.PanelManager.getAllPanels().length") == 3
+    assert page.evaluate(INTENT) == kept
+    ctx.close()
+
+
+def test_declining_the_previewed_proposal_discards_the_preview_first(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.dispatch_event("#btn-agents", "click")
+    page.click(f"{_card(page, row, ready=False)} button:has-text('Decline')")
+    page.wait_for_selector(f".agents-proposal", state="detached")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    assert mock.proposals[0]["status"] == "declined"
+    ctx.close()
+
+
+def test_a_proposal_of_30_tiles_arrives_with_its_panels_closed_and_the_links_sentence(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    many = {f"cell-table-M{i}": table(f"cell-table-M{i}") for i in range(30)}
+    row = mock.propose(_doc(many), dataset=a)
+    card = _card(page, row)
+    sentence = "It has 30 panels, so they are listed closed; reopen the ones you want."
+    assert sentence in page.inner_text(card)
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    assert sentence in page.inner_text("#agents-preview-bar")
+    assert _tiles(page) == []
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- the filter (7.4)
+
+MINE = {"where": [{"col": "A", "op": "in", "values": ["x", "y"]}, {"col": "B", "op": ">", "value": 1}]}
+THEIRS = [{"col": "A", "op": "in", "values": ["x"]}, {"col": "C", "op": "==", "value": 1}, {"col": "D", "op": "==", "value": 2}]
+
+
+def _seed_intent(page, intent=MINE):
+    page.evaluate("""async (intent) => {
+        const c = await import('/static/js/utils/subset-carry.js');
+        c.saveSubsetIntent(window.sessionStorage, window.location.origin, 'local', intent);
+    }""", intent)
+
+
+def _where(page):
+    raw = page.evaluate(INTENT)
+    return {c["col"]: c for c in (json.loads(raw) or {}).get("where", [])} if raw else {}
+
+
+def _own_filter(page):
+    """The user's own Apply in the dialog: `A in {z}`."""
+    from annzarro.tests.browser.subset_menu_helpers import tick_levels
+    page.click("#subset-button")
+    page.wait_for_selector("#subset-apply", state="visible")
+    if not page.is_checked("#subset-enabled"):
+        page.check("#subset-enabled")
+    for _ in range(page.locator("#subset-conditions .subset-condition").count()):
+        page.locator("#subset-conditions .subset-condition").first.locator(".subset-remove").first.click()
+    page.click("#subset-add-condition")
+    page.locator("#subset-conditions .subset-condition").first.locator(".subset-col").select_option("A")
+    tick_levels(page, 0, on=["z"])
+    page.wait_for_function("() => !document.getElementById('subset-apply').disabled")
+    at = page.evaluate(IDX)
+    page.click("#subset-apply")
+    page.wait_for_function("(n) => history.state.azIdx > n", arg=at, timeout=30000)
+    _wait(page, lambda: _where(page).get("A", {}).get("values") == ["z"], "the user's own filter is kept")
+
+
+def _start_filter_case(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    _seed_intent(page)
+    row = mock.propose(_doc(ONE, subset={"n": None, "seed": 0, "where": THEIRS}), dataset=a)
+    return ctx, page, mock, row
+
+
+def _back_to(page, at):
+    page.evaluate("(n) => history.go(n - ((history.state || {}).azIdx || 0))", at)      # the tab's first entry has no azIdx
+    page.wait_for_function("(n) => ((history.state || {}).azIdx || 0) === n", arg=at)
+
+
+def _intent_stays(page, want, why):
+    expect_stays(lambda: page.evaluate(INTENT) == want, f"{why}: nothing is written, so there is no event to wait for", page=page, seconds=3.0)
+
+
+def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_undo_puts_it_back(server, browser):
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    kept, cells, at = page.evaluate(INTENT), page.evaluate(CELLS), page.evaluate(IDX)
+    card = _card(page, row)
+    said = page.locator(f"{card} .change-card").text_content()
+    assert "Kept for other datasets" in said and "replaced by this view's filter" not in said, "a proposal keeps what this dataset lacks"
+    page.click(f"{card} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    assert "No column 'D' here." in page.inner_text("#agents-preview-bar")
+    page.wait_for_function("(before) => document.getElementById('cell-count').textContent !== before", arg=cells)
+    assert page.evaluate(CELLS).startswith("50"), page.evaluate(CELLS)
+    assert page.evaluate(INTENT) == kept, "a preview writes no intent"
+    page.click("#agents-preview-bar button:has-text('Discard')")
+    page.wait_for_function("(want) => document.getElementById('cell-count').textContent === want", arg=cells, timeout=30000)
+    _intent_stays(page, kept, "Discard")
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    _wait(page, lambda: "C" in _where(page), "Keep writes the merged intent")
+    merged = _where(page)
+    assert sorted(merged) == ["A", "B", "C"] and sorted(merged["A"]["values"]) == ["x", "y"], merged
+    page.click("#subset-button")
+    page.wait_for_selector("#subset-apply", state="visible")
+    page.wait_for_function("() => document.querySelector('#subset-conditions').parentElement.textContent.includes('Not in this dataset')")
+    dialog = page.locator("#subset-conditions").locator("..").text_content()
+    assert "y" in dialog.split("Not in this dataset", 1)[1] and "B" in dialog and "D >" not in dialog and "D ==" not in dialog, dialog
+    page.keyboard.press("Escape")
+    at_kept = page.evaluate(IDX)
+    _back_to(page, at_kept - 1)
+    _wait(page, lambda: page.evaluate(INTENT) == kept, "Undo restores the intent byte for byte")
+    _back_to(page, at_kept)
+    _wait(page, lambda: _where(page) == merged, "Redo gives the merged one")
+    ctx.close()
+
+
+def test_history_around_a_previews_entry_leaves_no_intent_of_the_agents(server, browser):
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    kept = page.evaluate(INTENT)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    preview_at = page.evaluate(IDX)
+    _own_filter(page)
+    assert page.evaluate(IDX) > preview_at
+    _back_to(page, preview_at)
+    _wait(page, lambda: page.evaluate(INTENT) == kept, "Undo back to the preview gives the user's intent again")
+    page.click("#agents-preview-bar button:has-text('Discard')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    _intent_stays(page, kept, "Discard from there")
+    ctx.close()
+
+
+def test_after_keep_the_users_own_later_filter_and_undo_give_the_merged_intent_at_the_proposals_entry(server, browser):
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    page.click(f"{_card(page, row)} button:has-text('Accept')")
+    _wait(page, lambda: "C" in _where(page), "Accept writes the merged intent")
+    merged, proposal_at = _where(page), page.evaluate(IDX)
+    _own_filter(page)
+    mine, mine_at = _where(page), page.evaluate(IDX)
+    _back_to(page, proposal_at)
+    _wait(page, lambda: _where(page) == merged, "B and y are still there")
+    _back_to(page, mine_at)
+    _wait(page, lambda: _where(page).get("A", {}).get("values") == ["z"], f"the user's own again: {mine}")
+    ctx.close()
+
+
+def test_a_proposal_that_says_nothing_of_cells_or_asks_for_all_of_them_leaves_the_intent_alone(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    _seed_intent(page)
+    kept = page.evaluate(INTENT)
+    for extra in ({}, {"subset": None}):
+        row = mock.propose(_doc(CHANGED, **extra), dataset=a, gid=f"g{len(mock.proposals)}")
+        page.click(f"{_card(page, row)} button:has-text('Accept')")
+        _wait(page, lambda: _results(mock).count("accepted") == len(mock.proposals), "accepted")
+        assert page.evaluate(INTENT) == kept, extra
+    ctx.close()
+
+
+def test_a_locked_page_shows_nothing_of_a_proposal_and_asks_for_none(server, browser):
+    root, a, _ = server
+    mock = _mock(a)
+    mock.owner = False
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    ctx = browser.new_context()
+    mock.install(ctx)
+    page = ctx.new_page()
+    page.goto(link(root, a, ONE))
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=30000)
+    expect_stays(lambda: page.query_selector(".agents-proposal, .notification-ask, #agents-preview-bar") is None
+                 and not [r for r in mock.requests if r["path"].startswith("proposals")],
+                 "a locked page is told nothing, so there is no event to wait for", page=page, seconds=3.0)
+    assert row["status"] == "pending"
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------- the card's prediction, on the proposal path (6.4)
+
+@pytest.mark.parametrize("name,live,incoming,says", PAIRS, ids=[p[0].split(":")[0] for p in PAIRS])
+def test_the_card_predicts_what_accepting_the_proposal_does(server, browser, name, live, incoming, says):
+    root = server[0]
+    store = os.path.join(os.path.dirname(server[1]), "m.zarr")
+    open_ids, panels = incoming
+    mock = _mock(store)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1000})
+    mock.install(ctx)
+    ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
+    page = ctx.new_page()
+    page.goto(link(root, store, live) if live is not None else link_of(root, store, [P1], {}))
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    page.wait_for_load_state("networkidle")
+    before, look = page.evaluate(CAPTURED), page.evaluate(STYLES)
+    document = {"view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": i, "controlsVisible": True} for i in open_ids],
+                                            "controlState": {i: True for i in open_ids}, "panelConfigs": panels}}}
+    row = mock.propose(document, dataset=store)
+    card = _card(page, row)
+    page.wait_for_function("(s) => { const c = document.querySelector(s + ' .change-card'); return !!c && !c.textContent.includes('chosen when it opens'); }",
+                           arg=card, timeout=30000)
+    block = page.locator(f"{card} .change-card")
+    said = "changed" if block.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() else "unchanged"
+    assert said == says, f"{name}: the card says {said}: {block.text_content()}"
+    text = block.text_content()
+    page.click(f"{card} button:has-text('Accept')")
+    _wait(page, lambda: _results(mock) == ["accepted"], "accepted and drawn")
+    page.wait_for_load_state("networkidle")
+    after = page.evaluate(CAPTURED)
+    differs = page.evaluate(SAME_OPENED, {"before": before, "after": {P1: after.get(P1, {})}, "looks": {"before": look, "after": page.evaluate(STYLES)}})[P1]
+    if says == "unchanged":
+        assert not differs, f"{name}: called Unchanged, but accepting changed {differs}: {before.get(P1)} -> {after.get(P1)}"
+    elif "chosen when it opens" not in text:
+        assert differs, f"{name}: called Changed, but accepting left it equal"
+    ctx.close()

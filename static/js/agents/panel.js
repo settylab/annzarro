@@ -61,7 +61,7 @@ export function createPanel(ctx) {
         }
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, ctx));
-        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders], () => waitingSection(state, ctx));
+        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.proposals, ctx.proposalsKey()], () => waitingSection(state, ctx));
         section('agents', hosts.agents, [state.grants, state.policy, state.paused], () => agentsSection(state, ctx));
         section('drawn', hosts.drawn, [state.drawn], () => drawnSection(state, ctx));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
@@ -86,5 +86,11 @@ export function createPanel(ctx) {
         ctx.onOpen && ctx.onOpen(false);
         if (opener && opener.focus) opener.focus();
     }
-    return { el: root, refresh, open, close, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
+    /** Open the panel at a proposal's card (the notice's Review). */
+    function review(proposalId) {
+        open();
+        const card = [...root.querySelectorAll('[data-proposal]')].find((el) => el.dataset.proposal === proposalId);
+        if (card) card.scrollIntoView({ block: 'nearest' });
+    }
+    return { el: root, refresh, review, open, close, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
 }

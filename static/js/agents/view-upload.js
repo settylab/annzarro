@@ -25,6 +25,11 @@ export function viewBody(view, ids, records, dormant, page, dataset) {
     if (!PAGE_SHAPE.test(String(page))) throw new Error('the page id is 16 hex characters');
     if (typeof dataset !== 'string' || !dataset) throw new Error('the dataset is the open dataset\'s path');
     if (!Number.isInteger(dormant) || dormant < 0) throw new Error('the dormant count is a whole number');
+    return { page, dataset, view, panels: panelRecords(ids, records), dormant };
+}
+
+/** The panel records a body carries (`PUT view`, a proposal's result): for each tile what `inspect()` says of it, null when it says nothing. */
+export function panelRecords(ids, records) {
     // inspect() answers an object keyed by panel id; a list of records is read the same way
     const byId = Array.isArray(records) ? Object.fromEntries(records.filter(Boolean).map((r) => [r.panel, r])) : (records || {});
     const panels = {};
@@ -32,7 +37,7 @@ export function viewBody(view, ids, records, dormant, page, dataset) {
         const r = byId[id];
         panels[id] = r ? { state: r.state ?? null, message: r.message ?? null, coverage: r.coverage ?? null, notices: r.notices ?? [] } : null;
     }
-    return { page, dataset, view, panels: ids.length ? panels : null, dormant };
+    return ids.length ? panels : null;
 }
 
 const PAGE_SHAPE = /^[0-9a-f]{16}$/;
