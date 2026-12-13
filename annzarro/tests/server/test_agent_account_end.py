@@ -326,6 +326,18 @@ def test_a_grant_that_names_no_account_is_nobodys_with_sign_in(world):
     assert set(_status(app, token).values()) == {401}
 
 
+def test_a_grant_that_names_no_account_keeps_working_without_sign_in(tmp_path):
+    app = make_world(tmp_path, auth=False)
+    page = Page(app)
+    token, gid = page.pair(name="owner agent")
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
+    store.update(app.config, lambda data: data["grants"][gid].pop("account", None))
+    assert "account" not in store.read(app.config)["grants"][gid]
+    assert _works(app, token)
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "off"}).status_code == 200
+    assert [g["id"] for g in page.get("state").get_json()["grants"]] == [gid] and _works(app, token)
+
+
 def test_the_pages_of_an_owner_without_sign_in_purge_nothing(tmp_path):
     app = make_world(tmp_path, auth=False)
     page = Page(app)
