@@ -137,11 +137,15 @@ def cmd_check(args) -> int:
     return _fail(f"[{res.step}] {res.message}")
 
 
+def _at_a_terminal() -> bool:
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
 def _pairing_code(args) -> str:
     """The code from standard input or from a prompt that does not echo; "" where there is neither."""
     if args.code_stdin:
         return sys.stdin.readline().strip() or "-"  # an empty line is a malformed code, not "none given"
-    if sys.stdin is not None and sys.stdin.isatty():
+    if _at_a_terminal():
         try:
             return getpass.getpass("Pairing code: ")
         except (EOFError, KeyboardInterrupt):
@@ -169,6 +173,8 @@ def cmd_connect(args) -> int:
                 return _fail("connect needs URL and --instance (or --local).", 2)
             if args.code_file and WINDOWS:
                 return _fail(NO_CODE_FILE_HERE, 2)
+            if not (args.code_file or args.code_stdin or _at_a_terminal()):
+                return _fail(NO_CODE, 2)  # a usage error, whatever the address
             state_dir = _state_dir_or_none(args)
             # no code is asked for, or taken from its file, where it would not be sent
             why = connect.refusal(args.url, local.find_run_file(state_dir, args.instance) is not None, args.proxy)
