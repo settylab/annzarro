@@ -19,6 +19,7 @@ import secrets
 import threading
 import time
 
+from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core import read_guard
 from annzarro.server import atomic_store
 
@@ -26,7 +27,7 @@ PER_MINUTE = 6          # calls per agent and minute (amendment 1, limits)
 STATS_COST = 3          # ``describe_dataset`` with ``stats`` reads columns: it spends this many calls
 WINDOW_S = 60
 WAITS_PER_USER = 2
-WAIT_MARK_S = 30        # the 25 of a wait and a margin: frees a mark whose worker died
+WAIT_MARK_S = WAIT_MAX_S + 5      # the longest wait and a margin: frees a mark whose worker died
 MAX_GRANTS = 2000
 MAX_UNPROVEN = 10_000      # chosen
 FILE = "limits.json"

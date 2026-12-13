@@ -81,11 +81,12 @@ def test_a_root_at_the_top_of_the_file_system_names_from_the_datasets_own_folder
 
 def test_a_restricted_users_agent_is_told_the_name_from_the_granted_folder(tmp_path):
     app = make_world(tmp_path, auth=True)
-    make_rich_store(tmp_path / "data" / "team" / "sub" / "c.zarr")
+    entry = tmp_path / "data" / "group" / "team" / "sub" / "c.zarr"       # "group" lies above the grant: not the user's to learn
+    make_rich_store(entry)
     access.set_restricted(app.config, "bob", True)
-    access.add_grant(app.config, "bob", "dir", str(tmp_path / "data" / "team"), actor="root")
+    access.add_grant(app.config, "bob", "dir", str(tmp_path / "data" / "group" / "team"), actor="root")
     client = app.test_client()
-    token, _ = allowed(Page(app, "bob"), datasets=(str(tmp_path / "data" / "team" / "sub" / "c.zarr"),))
+    token, _ = allowed(Page(app, "bob"), datasets=(str(entry),))
     assert call(client, token, "whoami")[0]["datasets"] == ["team/sub/c.zarr"]
     assert call(client, token, "describe_dataset", {"dataset": "team/sub/c.zarr"})[1] is False
 
