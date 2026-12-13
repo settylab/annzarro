@@ -142,7 +142,7 @@ def test_an_expired_row_is_dropped_before_the_cap_drops_a_live_one(tmp_path, clo
     owner.issue_token(app.config)            # the 21st live one
     hashes = {r["hash"] for r in rows_of(app)}
     assert len(hashes) == owner.MAX_TOKENS
-    assert not [h for h in hashes if h.startswith("e")]
+    assert not hashes & {r["hash"] for r in old}       # by the rows themselves: the new token's hash may start with any letter
     assert "f" * 64 in hashes
 
 

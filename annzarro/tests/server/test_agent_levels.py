@@ -409,10 +409,10 @@ def test_a_level_ended_by_pause_says_so(world, clock):
 
 
 def test_the_tiles_that_are_never_unasked_are_the_links_own_limit():
-    """One rule, two languages: the server's number is the page's ``OPEN_LINK_MAX_PANELS``."""
+    """One rule, two languages: the server's number is the ``MAX_PANELS`` a link's view is cut at (``app/open-view.js``)."""
     import re
     from pathlib import Path
     import annzarro
-    root = Path(annzarro.__file__).parent.parent / "static" / "js"
-    found = [int(m) for f in root.rglob("*.js") for m in re.findall(r"OPEN_LINK_MAX_PANELS = (\d+)", f.read_text(encoding="utf-8"))]
+    source = (Path(annzarro.__file__).parent.parent / "static" / "js" / "app" / "open-view.js").read_text(encoding="utf-8")
+    found = [int(m) for m in re.findall(r"const MAX_PANELS = (\d+)", source)]
     assert found == [levels.MAX_UNASKED_PANELS]
