@@ -91,12 +91,10 @@ def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents
     made = tool("render", {"dataset": dataset if isinstance(dataset, str) else dataset["path"], "set": _doc()})
     assert made.get("id"), made
     _http(root, "POST", f"/api/v1/agent/renders/{made['id']}/consent", {}, owner)
-    page.goto(root + "/agent/lane")
-    for _ in range(40):
-        got = tool("wait_for_render", {"id": made["id"]})
-        if got["status"] not in ("queued", "drawing", "waiting_idle", "waiting_for_user", "waiting_for_browser"):
-            break
-        page.wait_for_timeout(2000)
+    # the lane host's own last step is the condition waited on: it says the request is done
+    with page.expect_response(lambda r: r.url.endswith(f"/renders/{made['id']}/done"), timeout=150000):
+        page.goto(root + "/agent/lane")
+    got = tool("get_render", {"id": made["id"]})
     assert got["status"] == "done", got
     assert (got["done"], got["ok"], got["total"]) == (2, 2, 2), got
     assert page.evaluate("() => document.body.innerText.trim()") == "", "a window nobody sees has no interface"
