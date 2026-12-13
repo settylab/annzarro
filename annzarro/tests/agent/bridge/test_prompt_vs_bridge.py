@@ -2,10 +2,13 @@
 table, is one the bridge would carry out (the red-team's p07 turned round). Node writes the commands; this reads them."""
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -90,3 +93,78 @@ def test_the_apps_command_is_app_with_the_instance_and_needs_no_code():
     args = _parser().parse_args(shlex.split(command.replace("<you>", "me"))[1:])
     assert (args.app, args.url, args.code, case["needsCode"]) == (True, None, None, False), command
     assert re.search(r"--instance [0-9a-f]{32} ", command), command
+
+
+def _command_lines(case):
+    """Every shell command line the text prints that runs ``annzarro``: a whole line after its label, or a backticked span."""
+    out = []
+    for line in case["lines"]:
+        out += [span for span in re.findall(r"`([^`]*annzarro [^`]*)`", line)]
+        label = re.match(r"(?:To connect|Then connect|Check first(?:, if in doubt)?):\s+(.*)$", line)
+        if label:
+            out.append(label.group(1))
+    return out
+
+
+def _segments(line):
+    lexer = shlex.shlex(line.replace("<you>", "me"), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    segments = [[]]
+    for word in lexer:
+        segments.append([]) if word == "|" else segments[-1].append(word)
+    return segments
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["case"] for c in CASES])
+def test_no_command_the_text_prints_carries_the_code_in_a_programs_arguments(case):
+    for line in _command_lines(case):
+        for words in _segments(line):
+            assert words, line
+            if words[0] == "printf":        # a builtin of the shell: it starts no process
+                continue
+            assert case["code"] not in " ".join(words), f"{case['case']}: the code is an argument of `{words[0]}`: {line}"
+            assert not any(w == "--code" or w.startswith("--code=") for w in words), line
+
+
+def test_the_printed_connect_line_gives_the_program_the_code_on_stdin_only(tmp_path):
+    """The line as a shell runs it, with a stand-in ``annzarro`` that records what it was given."""
+    seen = tmp_path / "seen.json"
+    fake = tmp_path / "bin" / "annzarro"
+    fake.parent.mkdir()
+    fake.write_text(f"#!{sys.executable}\nimport json, sys\n"
+                    f"json.dump({{'argv': sys.argv[1:], 'stdin': sys.stdin.read()}}, open({str(seen)!r}, 'w'))\n")
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+    ran = 0
+    for case in CASES:
+        if not case["needsCode"]:
+            continue
+        (line,) = [l for l in _command_lines(case) if "agent connect" in l]
+        done = subprocess.run(["sh", "-c", line], env={**os.environ, "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"},
+                              capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0, done.stderr[-500:]
+        got = json.loads(seen.read_text())
+        assert got["stdin"] == case["code"] + "\n", case["case"]
+        assert case["code"] not in " ".join(got["argv"]), case["case"]
+        args = _parser().parse_args(got["argv"])
+        assert args.code_stdin and args.code is None
+        ran += 1
+    assert ran >= 4, "the network cases make a code"
+
+
+def test_the_native_mcp_line_is_printed_only_where_the_bridge_would_send_a_code_unpinned():
+    """A native MCP client proves the server by the certificate alone: no plain HTTP, and no pinned certificate it cannot check."""
+    printed = 0
+    for case in CASES:
+        urls = re.findall(r"add (\S+)/mcp as an MCP server", case["text"] or "")
+        for url in urls:
+            assert url.startswith("https://") and connect.would_send(url, False), case["case"]
+            assert "--cert-sha256" not in case["text"], case["case"]
+            printed += 1
+        assert "/api/v1/agent/hello" not in (case["text"] or ""), "the public instance id is no proof of the server"
+    assert printed >= 3
+
+
+def test_no_text_names_local_where_there_is_no_run_file():
+    for case in CASES:
+        if not case["localConnect"]:
+            assert "--local" not in (case["text"] or ""), case["case"]

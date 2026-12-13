@@ -658,27 +658,37 @@ def _prompt(page):
 
 
 def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_makes_no_code_the_bridge_would_refuse(on_server, browser):
-    """3h item 8 (M14) while Q8 is (b): the three plain-loopback answers make no code and print no command; the texts say what works."""
+    """3h item 8 (M14) while Q8 is (b): no plain-loopback answer makes a code; a dead end is a notice above an empty box with no Copy."""
     root, port = on_server
     mock = AgentMock(reach={"server_port": port})
     ctx, page = _open(browser, root, mock)
     _panel(page)
     assert "Where does your agent run?" in page.inner_text(".agents-connect")
-    assert page.is_disabled("#agents-make-code"), "no code before the question is answered"
-    assert mock.count("POST", "pairing") == []
+    assert "SSH tunnel" in page.inner_text(".agents-question .text-muted")
+    labels = page.eval_on_selector_all(".agents-question .form-check-label", "l => l.map(x => x.textContent)")
+    assert labels == ["On this computer, as me", "On this computer, as another user", "On another computer or in the cloud"]
+    assert page.query_selector("#agents-make-code") is None, "no code to make before the question is answered"
     for where, sentence in (("server_other_user", "An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS."),
-                            ("here", "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>"),     # no tunnel between: the browser's computer is AnnZarro's (F4)
                             ("elsewhere", "An agent on another computer cannot connect over this address yet")):
         page.check(f"input[name=agents-q-where][value={where}]")
-        text = _prompt(page)
-        assert sentence in text
-        assert "K7QF" not in text and "--code" not in text and "Address:" not in text and "/mcp" not in text and "Without the annzarro package" not in text
-        assert page.query_selector("#agents-make-code") is None, "no code to make"
+        page.wait_for_selector("#agents-dead-end")
+        assert sentence in page.inner_text("#agents-dead-end")
+        assert page.inner_text(".agents-prompt") == ""
+        assert page.query_selector(".agents-connect button") is None, "no Copy and no code"
+        section = page.inner_text(".agents-connect")
+        assert "K7QF" not in section and "--code" not in section and "/mcp" not in section
+    page.check("input[name=agents-q-where][value=server_same_user]")
+    assert "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>" in _prompt(page)
+    assert page.query_selector("#agents-dead-end") is None and page.query_selector("#agents-make-code") is None
     assert mock.count("POST", "pairing") == []
-    # the answer is kept in this browser for the next time
+    # the answer is kept in this browser for the next time, and one kept from before this question's wording still selects a choice
     page.reload()
     _panel(page)
-    assert page.is_checked("input[name=agents-q-where][value=elsewhere]")
+    assert page.is_checked("input[name=agents-q-where][value=server_same_user]")
+    page.evaluate("localStorage.setItem('annzarro-agent-connect-answers', JSON.stringify({where: 'here'}))")
+    page.reload()
+    _panel(page)
+    assert page.is_checked("input[name=agents-q-where][value=server_same_user]")
     ctx.close()
 
 
@@ -699,6 +709,22 @@ def test_connect_same_account_is_not_offered_where_the_server_cannot_do_it(on_se
     ctx, page = _open(browser, root, AgentMock(reach={"local_connect": False}))
     _panel(page)
     assert page.query_selector("input[value=server_same_user]") is None
+    page.check("input[name=agents-q-where][value=here]")
+    page.wait_for_selector("#agents-dead-end")
+    assert "--local" not in page.inner_text(".agents-connect")
+    ctx.close()
+
+
+def test_connect_with_sign_in_over_plain_http_is_one_notice(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock(login=True, reach={"local_connect": False})
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.wait_for_selector("#agents-dead-end")
+    assert "has sign-in but is reached over plain HTTP" in page.inner_text("#agents-dead-end")
+    assert page.query_selector(".agents-connect input, .agents-connect button, .agents-connect pre") is None
+    assert page.get_attribute("#agents-dead-end a", "href") == "https://annzarro.readthedocs.io/en/latest/agents.html"
+    assert mock.count("POST", "pairing") == []
     ctx.close()
 
 
