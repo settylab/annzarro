@@ -79,7 +79,8 @@ def test_the_page_is_told_the_configured_ends(tmp_path, clock):
     told = page.get("state").get_json()["owner"]
     assert told == {"expires": grants.iso(clock[0] + 50 * HOUR), "idle_s": 3 * HOUR}
     from annzarro.tests.server.test_agent_owner import unlock_key
-    body = app.test_client().post("/api/v1/agent/owner", json={"key": unlock_key(app)}).get_json()
+    client = app.test_client()
+    body = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}).get_json()
     assert (body["expires"], body["idle_s"]) == (grants.iso(clock[0] + 50 * HOUR), 3 * HOUR)
 
 
