@@ -150,3 +150,22 @@ def test_the_schema_declares_both_and_publishes_neither():
     assert (props["owner_max_age_h"]["default"], props["owner_max_age_h"]["minimum"], props["owner_max_age_h"]["maximum"]) == (168, 1, 2160)
     assert (props["owner_idle_h"]["default"], props["owner_idle_h"]["minimum"], props["owner_idle_h"]["maximum"]) == (24, 1, 720)
     assert manager._get_security_level(AGE) == manager._get_security_level(IDLE) == "internal"
+
+
+@pytest.mark.parametrize("env,want", [({"MAX_AGE": "1", "IDLE": "1"}, (1, 1)), ({"MAX_AGE": "24", "IDLE": "24"}, (24, 24)),
+                                      ({"IDLE": "1"}, (168, 1))])
+def test_a_lifetime_from_the_environment_stays_a_whole_number(tmp_path, monkeypatch, env, want):
+    """``1`` is one hour, not "yes" (review L1)."""
+    for name, value in env.items():
+        monkeypatch.setenv(f"ANNZARRO_AGENT_OWNER_{name}_H", value)
+    manager = _loaded(tmp_path, monkeypatch, "agent:\n  connections: true\n")
+    got = (manager.config["agent"]["owner_max_age_h"], manager.config["agent"]["owner_idle_h"])
+    assert got == want and [type(v) for v in got] == [int, int]
+    assert manager.validate_config() == (True, [])
+
+
+@pytest.mark.parametrize("value", ["true", "no", "0", "1.5"])
+def test_an_environment_value_that_is_no_whole_number_in_bounds_still_refuses(tmp_path, monkeypatch, value):
+    monkeypatch.setenv("ANNZARRO_AGENT_OWNER_IDLE_H", value)
+    valid, errors = _loaded(tmp_path, monkeypatch, "agent:\n  connections: true\n").validate_config()
+    assert not valid and any(e.startswith(IDLE + " ") for e in errors), errors
