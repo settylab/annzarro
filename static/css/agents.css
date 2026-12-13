@@ -44,3 +44,9 @@
 .agents-proposal-mark { margin-left: 0.25rem; }
 .agents-proposal-findings { margin: 0.25rem 0; padding-left: 1.1rem; }
 .agents-proposal-image { max-width: 100%; border: 1px solid var(--az-border); }
+
+/* The notices of proposals: bottom left, so that they cover neither the toolbar nor the panel (top and right). They step aside while the
+   preview bar (bottom centre) shows, and, where the panel takes the whole width, while it is open. */
+#agents-notices { position: fixed; left: 0.6rem; bottom: 0.6rem; z-index: 1060; width: min(22rem, calc(100vw - 1.2rem)); max-height: 45vh; overflow-y: auto; }
+body:has(#agents-preview-bar) #agents-notices { display: none; }
+@media (max-width: 48rem) { body:has(#agents-panel:not([hidden])) #agents-notices { display: none; } }

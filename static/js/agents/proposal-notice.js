@@ -2,9 +2,15 @@
  * The notice of a new proposal (M3 contract 5.1): once per proposal, only in a page whose open dataset is the proposal's, never opening the
  * panel and never taking the focus. It goes when the proposal does, and once the proposal is being previewed (it would lie over the tiles). Also the place a page first sees a proposal (`proposalArrived`).
  */
-import { quoted } from './dom.js';
+import { h, quoted } from './dom.js';
 import { agentHook } from './hooks.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
+
+/** Where the notices of proposals stand: a stack of their own (agents.css), clear of the toolbar, the Agents button and its panel. */
+function stack() {
+    return document.getElementById('agents-notices')
+        || document.body.appendChild(h('div', { attrs: { id: 'agents-notices', role: 'status', 'aria-live': 'polite' } }));
+}
 
 /** @param {{host: Function, openDataset: () => string|null, review: Function}} env */
 export function createProposalNotices({ host, openDataset, review }) {
@@ -34,7 +40,7 @@ export function createProposalNotices({ host, openDataset, review }) {
                 const handle = {};
                 open.set(proposal.id, handle);
                 host().ask('Proposal', `Proposal from ${quoted(proposal.agent)}: ${quoted(proposal.description, 80)}`,
-                    [{ key: 'review', label: 'Review', primary: true }, { key: 'dismiss', label: 'Dismiss' }], { type: 'info', handle, focus: '' })
+                    [{ key: 'review', label: 'Review', primary: true }, { key: 'dismiss', label: 'Dismiss' }], { type: 'info', handle, focus: '', into: stack() })
                     .then((choice) => { open.delete(proposal.id); if (choice === 'review') review(proposal); });
             }
         },

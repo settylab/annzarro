@@ -2204,11 +2204,12 @@ const App = (function() {
      * @returns {Promise<string|null>} the chosen key, null if dismissed
      * @private
      */
-    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null, focus = undefined } = {}) {
+    function _askNotification(title, message, actions, { type = 'warning', handle = null, checkbox = null, focus = undefined, into = null } = {}) {
         return new Promise(resolve => {
             const id = _showNotification(title, message, type, 24 * 3600 * 1000);
             const el = document.getElementById(id);
             if (!el) { resolve(null); return; }
+            if (into) into.appendChild(el);       // a stack of its own, away from the toolbar
             el.classList.add('notification-ask');
             el.setAttribute('role', 'alertdialog');
             let done = false;
