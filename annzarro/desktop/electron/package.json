@@ -50,6 +50,7 @@
       "state-logic.js",
       "agents-logic.js",
       "agents-main.js",
+      "server-env.json",
       "preload.js",
       "loading.html",
       "error.html",

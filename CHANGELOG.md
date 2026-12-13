@@ -49,6 +49,9 @@ with the release after it. Older releases are listed on
 - `annzarro panel-sets link --base URL` refuses a dataset outside the data directory of the configuration. Its address would have carried a path of your computer (your user name, your folders) to a server where it does not open. Without `--base` nothing changes.
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
+### Fixed
+- **The desktop app now behaves as the desktop app.** It saves panel sets into the dataset you open by default (so a set made in one place is there on the next machine that opens the file), offers **Clear stale flag** for an .h5ad file left marked as open for writing, shows which programs have such a file open, and words its messages for one person on one computer rather than for a shared server. These features have been in the code since 0.9.x, but the app never switched them on: it did not tell its own server that it is the desktop app.
+
 ### Security
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
 
