@@ -75,8 +75,11 @@ def make(data, user, now, ready=None, account=None) -> dict:
     ready = ready or prepare(data)
     if data.setdefault("salt", ready["salt"]) != ready["salt"]:      # another request made the store's salt meanwhile
         ready = prepare(data)
-    data["codes"][user] = {"digest": ready["digest"], "kdf": kdf(), "made_ts": now, "expires_ts": now + TTL_S,
-                           "account": account}
+    data["codes"][user] = {"digest": ready["digest"], "kdf": kdf(), "made_ts": now, "expires_ts": now + TTL_S}
+    accounts = data.setdefault("code_accounts", {})       # beside the code, not in it: the users-table id it was made for
+    accounts.pop(user, None)
+    if account is not None:
+        accounts[user] = account
     return {"code": shown(ready["code"]), "expires_ts": data["codes"][user]["expires_ts"]}
 
 

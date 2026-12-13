@@ -35,7 +35,8 @@ def redeem(config, code, name, address, *, session=False, secret=None):
     found = pairing.presented(seen, code)
     holder = None if found is None else pairing.holder(seen, found, grants.clock())
     code_entry = seen["codes"].get(holder) or {}
-    if holder is None or not tokens.account_current(config, holder, code_entry.get("made_ts"), code_entry.get("account")):
+    account = seen.get("code_accounts", {}).get(holder)
+    if holder is None or not tokens.account_current(config, holder, code_entry.get("made_ts"), account):
         return "invalid_code", None, None, None
 
     def run(data):
@@ -44,7 +45,7 @@ def redeem(config, code, name, address, *, session=False, secret=None):
         if user is None:
             return "invalid_code", None, None, None
         grant, token = grants.create(data, user, name, address, now, session=session, secret=secret, via="code",
-                                     code_made=entry.get("made_ts"), account=entry.get("account"))
+                                     code_made=entry.get("made_ts"), account=account)
         return None, dict(grant), token, None
     try:
         return store.update(config, run)
