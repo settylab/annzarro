@@ -114,7 +114,7 @@ def test_a_lax_directory_leaves_agents_off_logs_why_and_is_not_repaired(tmp_path
     finally:
         logger.removeHandler(handler)
     assert agent_rules(app) == [] and "agent" not in app.blueprints and "annzarro_agent" not in app.extensions
-    fix = "chmod go-w" if which == "state" else "chmod 700"
+    fix = "chmod go-w" if which == "state" else f"rm {target}"
     assert any("Agent features are off" in m and "0770" in m and fix in m for m in seen)
     assert stat.S_IMODE(target.stat().st_mode) == mode, "never changed"
     assert not (state / "instance-id").exists()

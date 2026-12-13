@@ -103,7 +103,9 @@ def test_a_state_directory_of_another_user_is_refused(tmp_path, monkeypatch, aut
     monkeypatch.setattr(os, "getuid", lambda: real + 1)
     problem = owner.permission_problem({"state_dir": str(state)})
     assert "belongs to another user" in problem.reason and str(state) in problem.reason
-    assert problem.fix.startswith("sudo chown -R ") and problem.fix.endswith(f" {state}")
+    # not root's: taking it over would adopt what that user keeps there (their grants would become yours), so no command does that
+    assert problem.fix is None and "chown" not in problem
+    assert "ANNZARRO_SERVER_STATE_DIR" in problem.advice and "of your own" in problem.advice
     app = make_agent_app(tmp_path, auth=auth)
     assert "annzarro_agent" not in app.extensions and _mode(state) == 0o755
 
@@ -149,7 +151,9 @@ def test_a_run_directory_of_another_user_is_refused_and_not_touched(tmp_path, mo
     theirs = os.lstat(state / "run").st_ino
     monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != theirs)
     problem = owner.prepare_run_dir({"state_dir": str(state)})
-    assert "belongs to another user" in problem.reason and problem.fix.endswith(f" {state / 'run'}")
+    assert "belongs to another user" in problem.reason
+    # never chown: that would make whatever that user planted there the user's own
+    assert problem.fix == f"sudo rm -rf {state / 'run'}" and "chown" not in problem
     assert _mode(state / "run") == 0o755
 
 
@@ -160,8 +164,94 @@ def test_a_linked_run_directory_that_is_open_is_not_changed_through_the_link(tmp
     os.chmod(target, 0o755)
     (state / "run").symlink_to(target)
     problem = owner.prepare_run_dir({"state_dir": str(state)})
-    assert problem and problem.fix == f"chmod 700 {state / 'run'}"
+    # `chmod` through the link would change the very directory the refusal protects: the link goes, AnnZarro makes its own
+    assert problem and problem.fix == f"rm {state / 'run'}"
     assert _mode(target) == 0o755
+    subprocess.run(problem.fix, shell=True, check=True)
+    assert owner.prepare_run_dir({"state_dir": str(state)}) is None and target.is_dir() and _mode(state / "run") == 0o700
+
+
+@pytest.mark.parametrize("foreign_is_root", [True, False])
+def test_chown_is_advised_only_for_a_state_directory_root_made_and_nobody_else_can_write(tmp_path, monkeypatch, foreign_is_root):
+    state = _state(tmp_path, 0o755)
+    ino = os.stat(state).st_ino
+    monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != ino)
+    monkeypatch.setattr(owner, "_is_root", lambda st: foreign_is_root and st.st_ino == ino)
+    problem = owner.permission_problem({"state_dir": str(state)})
+    assert bool(problem.fix and problem.fix.startswith("sudo chown -R ") and problem.fix.endswith(f" {state}")) is foreign_is_root
+    os.chmod(state, 0o777)      # others could have planted files in it: chown would adopt them, root's or not
+    problem = owner.permission_problem({"state_dir": str(state)})
+    assert problem.fix is None and "chown" not in problem
+
+
+@pytest.mark.parametrize("name", ["a-dir", "zz-dir"])
+def test_what_someone_else_left_that_cannot_be_removed_is_refused_at_every_start(tmp_path, monkeypatch, name):
+    state = _state(tmp_path, 0o755)
+    run = state / "run"
+    run.mkdir()
+    (run / name).mkdir()
+    (run / "m-file.json").write_text("{}")
+    os.chmod(run, 0o777)
+    theirs = {os.lstat(run / name).st_ino, os.lstat(run / "m-file.json").st_ino}
+    monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino not in theirs)
+    config = {"state_dir": str(state)}
+    for start in (1, 2, 3):
+        problem = owner.prepare_run_dir(config)
+        assert problem and name in problem.reason and problem.fix == f"sudo rm -rf {run}", (start, problem)
+    assert not (run / "m-file.json").exists(), "what can go has gone, whatever order the directory was read in"
+    assert _mode(run) == 0o700
+
+
+def test_a_foreign_file_in_a_closed_run_directory_is_removed_too(tmp_path, monkeypatch):
+    state = _state(tmp_path, 0o755)
+    (state / "run").mkdir(mode=0o700)
+    planted = state / "run" / "agent-planted.json"
+    planted.write_text("{}")
+    theirs = os.lstat(planted).st_ino
+    monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != theirs)
+    assert owner.prepare_run_dir({"state_dir": str(state)}) is None and not planted.exists()
+
+
+def test_nothing_is_deleted_through_a_linked_run_directory(tmp_path, monkeypatch):
+    state = _state(tmp_path, 0o755)
+    target = tmp_path / "elsewhere"
+    target.mkdir(mode=0o700)
+    (target / "kept.txt").write_text("x")
+    (state / "run").symlink_to(target)
+    theirs = os.lstat(target / "kept.txt").st_ino
+    monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != theirs)
+    problem = owner.prepare_run_dir({"state_dir": str(state)})
+    assert problem and problem.fix == f"rm {state / 'run'}" and (target / "kept.txt").exists()
+
+
+def test_a_link_to_another_users_directory_is_removed_not_taken_over(tmp_path, monkeypatch):
+    state = _state(tmp_path, 0o755)
+    target = tmp_path / "elsewhere"
+    target.mkdir(mode=0o700)
+    (state / "run").symlink_to(target)
+    theirs = os.stat(target).st_ino
+    monkeypatch.setattr(owner, "_is_mine", lambda st: st.st_ino != theirs)
+    problem = owner.prepare_run_dir({"state_dir": str(state)})
+    assert problem.fix == f"rm {state / 'run'}" and "chown" not in problem
+
+
+def test_another_running_annzarro_is_not_answered_with_a_command_that_removes_its_file(tmp_path, monkeypatch):
+    state = _state(tmp_path, 0o755)
+    config = {"state_dir": str(state)}
+    path = owner.run_file(config, "0" * 32)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    path.write_text(json.dumps({"pid": os.getppid(), "started": None}))
+    monkeypatch.setattr(owner.process, "alive", lambda pid, started: True)
+    problem = owner.another_start(config, "0" * 32)
+    assert problem.fix is None and f"Stop the other AnnZarro (process {os.getppid()})" in problem.advice
+    assert f"rm {path}" in problem.advice and "another state directory" in problem.advice
+
+
+def test_the_sentence_reads_as_sentences(tmp_path):
+    state = _state(tmp_path, 0o775)
+    problem = owner.permission_problem({"state_dir": str(state)})
+    assert str(problem) == f"{problem.reason}. Run `chmod go-w {state}`, then restart AnnZarro."
+    assert str(owner.Problem("it is held", advice="Start it on another port")) == "it is held. Start it on another port."
 
 
 def test_a_state_directory_that_cannot_be_used_is_a_problem_and_not_a_crash(tmp_path):
