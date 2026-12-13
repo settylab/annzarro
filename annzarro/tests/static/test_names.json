@@ -14849,10 +14849,14 @@
   "test_a_log_that_is_a_device_keeps_its_mode",
   "test_a_panel_set_in_a_folder_a_group_shares_keeps_what_the_umask_gives",
   "test_an_existing_state_folder_keeps_its_mode_and_its_own_folders_are_closed",
+  "test_clearing_a_write_flag_keeps_its_undo_record_closed",
   "test_logs_of_an_earlier_start_are_closed_and_a_rotated_log_starts_closed",
+  "test_migrated_panel_sets_lose_the_mode_of_the_old_folder",
   "test_missing_parents_are_made_closed",
   "test_nothing_the_writers_make_in_the_state_folder_is_open_to_others",
-  "test_saving_into_a_named_panel_sets_folder_leaves_it_and_its_sets_to_the_group"
+  "test_saving_into_a_named_panel_sets_folder_leaves_it_and_its_sets_to_the_group",
+  "test_the_dataset_lock_of_a_zarr_store_makes_closed_folders",
+  "test_user_add_on_a_fresh_install_makes_closed_folders"
  ],
  "annzarro/tests/server/test_proposal_form.py": [
   "test_a_document_is_text_of_sorted_keys_and_no_spaces",

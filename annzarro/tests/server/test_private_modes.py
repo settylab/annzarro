@@ -7,6 +7,8 @@ gives."""
 import logging
 import os
 import stat
+import subprocess
+import sys
 
 import anndata as ad
 import numpy as np
@@ -14,6 +16,7 @@ import pytest
 
 from annzarro.server import core as server_core
 from annzarro.tests.server.admin_helpers import make_app
+from annzarro.tests.server.test_agent_desktop_start import REPO
 from annzarro.utils import paths, private_files
 
 pytestmark = pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX permissions")
@@ -219,3 +222,48 @@ def test_saving_into_a_named_panel_sets_folder_leaves_it_and_its_sets_to_the_gro
     saved = app.test_client().post(f"{SESSIONS}/save", json={"name": "s1", "dataset": str(_dataset(tmp_path))})
     assert saved.status_code == 200, saved.get_json()
     assert _mode(shared) == 0o770 and _mode(shared / "s1.json") == 0o666 & ~session_store._UMASK
+
+
+# Writers that must be the first to reach a folder: in the walk above another writer has made it already, or they are not
+# called at all. Each gets a state folder of its own.
+
+def test_the_dataset_lock_of_a_zarr_store_makes_closed_folders(tmp_path, home, umask):
+    from annzarro.core import dataset_panel_sets
+    state = home / ".annzarro"
+    with dataset_panel_sets.dataset_lock(str(_dataset(tmp_path)), str(state)):
+        pass
+    assert list((state / "dataset-locks").iterdir()) and _open_to_others(state) == []
+
+
+def test_clearing_a_write_flag_keeps_its_undo_record_closed(tmp_path, home, umask):
+    from annzarro.core import h5ad_write_flag
+    from annzarro.tests.core.test_h5ad_write_flag import make_file, writer
+    state = home / ".annzarro"
+    path = make_file(tmp_path / "flagged.h5ad")
+    killed = writer(path)                       # a killed writer leaves the file marked as open
+    killed.kill()
+    killed.wait()
+    assert h5ad_write_flag.clear_write_flag(path, state_dir=str(state))["status"] == "cleared"
+    assert list((state / "write-flag-undo").iterdir()) and _open_to_others(state) == []
+
+
+def test_migrated_panel_sets_lose_the_mode_of_the_old_folder(tmp_path, home, umask):
+    from annzarro.server import panel_sets
+    state = home / ".annzarro"
+    old = tmp_path / "data" / "sessions" / "s1.json"
+    old.parent.mkdir(parents=True)
+    old.write_text("{}")
+    old.chmod(0o664)
+    report = panel_sets.migrate({"data_dir": str(tmp_path / "data"), "state_dir": str(state)})
+    assert report.copied == ["s1.json"] and _mode(old) == 0o664, "the source is left as it is"
+    assert _open_to_others(state) == []
+
+
+def test_user_add_on_a_fresh_install_makes_closed_folders(tmp_path, home, umask):
+    env = {name: value for name, value in os.environ.items() if not name.startswith("ANNZARRO_")}
+    env.update(HOME=str(home), XDG_CONFIG_HOME=str(tmp_path / "xdg"), PYTHONPATH=REPO + os.pathsep + env.get("PYTHONPATH", ""))
+    done = subprocess.run([sys.executable, "-m", "annzarro.cli", "user", "add", "--username", "alice", "--password",
+                           "correct horse battery staple"], env=env, cwd=str(tmp_path), capture_output=True, text=True, timeout=90)
+    state = home / ".annzarro"
+    assert done.returncode == 0 and (state / "auth" / "users.json").is_file(), done.stderr[-2000:]
+    assert _open_to_others(state) == []
