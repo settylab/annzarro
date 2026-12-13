@@ -26,7 +26,7 @@ from annzarro.tests.browser.test_view_diff_prediction import CAPTURED, PAIRS, SA
 from annzarro.tests.browser.test_what_will_change import link, paste, plot, table, view_of
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.server.test_categorical_codes import _categorical
-from annzarro.tests.ui_helpers import open_dataset
+from annzarro.tests.ui_helpers import dataset_path, open_dataset, start_open_dataset, wait_for_open
 from annzarro.tests.server.test_focus_rows import _array, _dataframe
 from annzarro.tests.zarr_compat import open_group
 
@@ -936,7 +936,9 @@ def test_a_switch_does_not_wait_for_a_keep_the_server_has_not_answered(server, b
     page.click("#agents-preview-bar button:has-text('Keep')")
     _wait(page, lambda: mock.held is not None, "the accept is sent")
     since = len(mock.views)
-    open_dataset(page, b)
+    start_open_dataset(page, b)
+    _wait(page, lambda: dataset_path(page) == b, "the switch goes on although the server has not answered the Keep", timeout=20)
+    wait_for_open(page, b)
     _no_preview_on(page, mock, since)
     mock.release()
     _wait(page, lambda: _results(mock)[-1:] == ["accepted"], "the agent is told")
@@ -948,37 +950,31 @@ def test_a_switch_does_not_wait_for_a_keep_the_server_has_not_answered(server, b
 
 
 def test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up(server, browser):
+    """The card's Preview has its document by then; what is still loading is stood for by a document the server does not send."""
     _, a, b = server
-    mock = _sharing(a)
-    mock.grants = [grant(datasets=[a, b], see_view=True)]
-    ctx, page = _open(browser, server, mock)
-    row = mock.propose(_doc(CHANGED), dataset=a)
-    card = _card(page, row)
-    mock.hold_end = f"/proposals/{row['id']}"
-    mock.hold = True
-    since = len(mock.views)
-    page.click(f"{card} button:has-text('Preview')")
-    _wait(page, lambda: mock.held is not None, "the document is asked for")
-    open_dataset(page, b)                 # the server does not answer: the switch goes on after a while
-    mock.release()
-    _no_preview_on(page, mock, since)
-    ctx.close()
-
-
-def test_a_preview_still_loading_counts_as_being_opened(server, browser):
-    _, a, b = server
-    mock = _mock(a)
-    ctx, page = _open(browser, server, mock)
-    row = mock.propose(_doc(CHANGED), dataset=a)
-    card = _card(page, row)
-    mock.hold_end = f"/proposals/{row['id']}"
-    mock.hold = True
-    page.click(f"{card} button:has-text('Preview')")
-    _wait(page, lambda: mock.held is not None, "the document is asked for")
-    waits = page.evaluate("""async (path) => {
+    ctx, page = _open(browser, server, _mock(a))
+    got = page.evaluate("""async ([a, b]) => {
+        const apply = await import('/static/js/agents/proposal-apply.js');
         const entry = await import('/static/js/app/preview-entry.js');
-        window.__leaving = entry.leaveForSwitch(path);
-        return window.__leaving !== null;
-    }""", b)
-    assert waits, "a switch now has a preview to take back"
+        const text = JSON.stringify({ view: {} });
+        const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        const sha256 = [...new Uint8Array(bytes)].map((x) => x.toString(16).padStart(2, '0')).join('');
+        let answer = null;
+        let opened = 0;
+        const host = { dataset: () => a, notify() {}, keptWhere: () => undefined, open: async () => { opened += 1; return { status: 'cancelled' }; } };
+        const proposals = apply.createProposals({ api: { proposal: () => new Promise((done) => { answer = done; }) }, page: 'x', host: () => host,
+            closePanel() {}, changed() {} });
+        const preview = proposals.preview({ id: 'f'.repeat(32), sha256, dataset: a });
+        const leaving = entry.leaveForSwitch(b);
+        if (!leaving) return { waits: false };
+        const from = performance.now();
+        await leaving;
+        const waited = performance.now() - from;
+        answer({ document: text });             // late: nothing of it may open
+        await preview;
+        return { waits: true, waited, opened, previewing: proposals.previewing(), bar: !!document.getElementById('agents-preview-bar') };
+    }""", [a, b])
+    assert got["waits"], "a preview still loading is one a switch has to take back"
+    assert 4000 < got["waited"] < 9000, got
+    assert got["opened"] == 0 and got["previewing"] is None and not got["bar"], got
     ctx.close()

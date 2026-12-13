@@ -40,7 +40,7 @@ test('without the proposal modules the console has an error and each proposal a 
     const controller = await controllerFor([{ id: 'a'.repeat(32), agent: 'Claude Code', dataset: 'a.zarr' }]);
     t.after(() => controller.poller.stop());
     assert.ok(said.some((line) => line.includes('env.proposalPage')), said.join('|'));
-    const text = document.body.textContent;
+    const text = globalThis.document.body.textContent;
     assert.match(text, /An agent proposed a change, but this page cannot show it/);
     assert.doesNotMatch(text, /Nothing is waiting/);
 });
