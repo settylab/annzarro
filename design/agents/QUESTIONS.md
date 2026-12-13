@@ -137,3 +137,23 @@ security testing. The pass was finished by Opus 5.5 with the same brief, the cod
 - (b) Run the pass on Fable in a setting where its safeguards allow security testing, and compare.
 - (c) Something else.
 Meanwhile (a). Nothing in the code depends on the answer.
+
+## Q17 (2026-12-12) How long an unlocked page stays unlocked (M3-CONTRACT section 11)
+Until now an owner token ended only at a restart or at Lock.
+- (a) 7 days from the unlock, 24 hours unused, fixed (meanwhile).
+- (b) The same, as settings an administrator can shorten.
+- (c) Shorter, for example 24 hours and 2 hours, at the cost of a daily `annzarro agent unlock` on a cluster.
+Meanwhile (a).
+
+## Q18 (2026-12-12) Desktop app: agents available from the first start? (M3-CONTRACT 10.1)
+- (a) On unless the app's configuration says off, as amendments 1 and 4 state (meanwhile). Nothing opens without the
+  app's header, the run secret or a code.
+- (b) Off until the user turns agents on in the app (a switch and a server restart).
+Meanwhile (a).
+
+## Q19 (2026-12-12, laptop) Undo of an accepted proposal restores the filter intent (M3-CONTRACT 7.3)
+On `main`, Undo of a dialog filter restores the cells and keeps the intent.
+- (a) For a proposal, Undo also restores the intent, so an agent's conditions do not outlive the user's Undo (meanwhile).
+- (b) As the dialog: the intent stays merged after Undo.
+- (c) Make the dialog's Undo restore the intent too (`main`'s change).
+Meanwhile (a).
