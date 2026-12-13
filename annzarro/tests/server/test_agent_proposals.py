@@ -757,8 +757,27 @@ def _shaped(shape):
     return {"name": "t", "panelConfigs": {"gene-set-a": {**entry, **THEIRS}}, "view": {"v": 1}}
 
 
+FLAT = ["view.panels", "view.panels beside a layout"]
+
+
 @pytest.mark.parametrize("mode", ["replace", "add"])
-@pytest.mark.parametrize("shape", ["view.panels", "view.panels beside a layout", "layout.panelConfigs", "panelConfigs"])
+@pytest.mark.parametrize("shape", FLAT)
+def test_the_flat_panel_list_is_refused_and_nothing_is_stored(world, shape, mode):
+    """The card, the result and the tile limits read the layout only: a flat list would open panels nobody was shown."""
+    refused = world.refused("legacy_panels_refused", set=_shaped(shape), mode=mode)
+    assert "view.layout" in refused["message"]
+    assert world.page.get("state").get_json()["proposals"] == []
+    assert not proposals.root_dir(world.app.config).exists() or not list(proposals.root_dir(world.app.config).glob("*.json"))
+
+
+@pytest.mark.parametrize("shape", FLAT)
+def test_a_flat_panel_list_is_cleaned_all_the_same(shape):
+    text = form.canonical(form.prepare(_shaped(shape), "d"))
+    assert "consent" not in text and "autoUpdate" not in text and "gene" in text
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+@pytest.mark.parametrize("shape", ["layout.panelConfigs", "panelConfigs"])
 def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_proposal(world, shape, mode):
     pid = world.ok(set=_shaped(shape), mode=mode)["proposal"]
     text = world.page.get(f"proposals/{pid}").get_json()["document"]
