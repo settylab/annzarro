@@ -24,6 +24,8 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import store_confine
+
 __all__ = ["StaleWriteFlagError", "SIGNATURE", "lookup3", "read_superblock", "write_flag_set", "holders", "clear_write_flag", "restore_write_flag",
            "undo_path", "prune_undo_records", "UNDO_DAYS", "STALE_MESSAGE"]
 
@@ -91,8 +93,9 @@ def read_superblock(path: str) -> Optional[Dict[str, Any]]:
     flag is set, ``checksum_ok`` whether the stored checksum matches the bytes.
     """
     try:
+        store_confine.check_h5_path(path)
         size = os.path.getsize(path)
-        with open(path, "rb") as fh:
+        with store_confine.open_checked(path, "rb") as fh:
             offset = 0
             while offset + 48 <= size:
                 fh.seek(offset)
@@ -202,7 +205,7 @@ def _spans(sb: Dict[str, Any]) -> Tuple[Tuple[int, int], Tuple[int, int]]:
 
 
 def _read_bytes(path: str, sb_offset: int, sb: Dict[str, Any]) -> bytes:
-    with open(path, "rb") as fh:
+    with store_confine.open_checked(path, "rb") as fh:
         out = b""
         for at, length in _spans(sb):
             fh.seek(at)
@@ -211,7 +214,7 @@ def _read_bytes(path: str, sb_offset: int, sb: Dict[str, Any]) -> bytes:
 
 
 def _write_bytes(path: str, sb: Dict[str, Any], data: bytes) -> None:
-    with open(path, "r+b") as fh:
+    with store_confine.open_checked(path, "r+b") as fh:
         pos = 0
         for at, length in _spans(sb):
             fh.seek(at)
@@ -230,7 +233,7 @@ def _refusal(reason: str, message: str, **extra):
 
 def _cleared_bytes(sb: Dict[str, Any], path: str) -> bytes:
     """The 5 bytes the file gets: the flag byte with the write bits cleared, and the checksum recomputed over the header."""
-    with open(path, "rb") as fh:
+    with store_confine.open_checked(path, "rb") as fh:
         fh.seek(sb["offset"])
         body = bytearray(fh.read(sb["checksum_at"] - sb["offset"]))
     body[11] &= ~_WRITE_BITS & 0xFF
@@ -249,6 +252,7 @@ def clear_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check: 
     """
     from . import dataset_panel_sets as ps, h5ad_gate, h5ad_panel_sets as hp
     path = str(path)
+    store_confine.check_h5_path(path)               # nothing is written through a link out of the data folders
     if not os.path.isfile(path):
         raise ps.PanelSetError("unsupported_store", f"{path} is not a file.")
     with h5ad_gate.exclusive(path, state_dir):
@@ -285,7 +289,6 @@ def _reads_after(path: str) -> Tuple[bool, Optional[str]]:
     """Whether the file opens read-only now and its top-level groups list: ``(True, None)`` or ``(False, the error)``."""
     import h5py
     try:
-        from . import store_confine
         store_confine.check_h5_path(path)
         with h5py.File(path, "r", locking=False) as f:
             for name in list(f.keys()):
@@ -307,6 +310,7 @@ def restore_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check
     """
     from . import dataset_panel_sets as ps, h5ad_gate, h5ad_panel_sets as hp
     path = str(path)
+    store_confine.check_h5_path(path)
     record = undo_path(path, state_dir)
     try:
         with open(record, encoding="utf-8") as fh:
@@ -323,7 +327,7 @@ def restore_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check
         if state == "unknown":
             raise ps._refuse("gate_busy")
         sb = {"flag_at": offset + 11, "checksum_at": None}
-        with open(path, "rb") as fh:
+        with store_confine.open_checked(path, "rb") as fh:
             fh.seek(offset + 9)
             osize = fh.read(1)
         if not osize or osize[0] not in (2, 4, 8) or len(old) != 5:

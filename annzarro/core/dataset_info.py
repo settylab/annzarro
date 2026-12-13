@@ -91,7 +91,9 @@ def _open_on_disk(path: str):
     try:
         return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.store_arg(path), mode="r")
     except Exception as exc:
-        raise InfoError(f"Cannot open {os.path.basename(path)}: {exc}") from exc
+        import logging
+        logging.getLogger(__name__).error("Cannot open %s: %s", path, exc)
+        raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
 
 
 def _open_group(path: str, remote: bool, on_disk: bool = False):

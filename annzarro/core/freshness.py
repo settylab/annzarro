@@ -72,6 +72,8 @@ def store_fingerprint(dataset_path) -> Optional[str]:
     parts = [str(st.st_mtime_ns)]
     for member in _FINGERPRINT_MEMBERS:
         try:
+            if not store_confine.permitted(os.path.join(dataset_path, member)):
+                continue
             mst = os.stat(os.path.join(dataset_path, member))
             parts.append(f"{member}:{mst.st_mtime_ns}:{mst.st_size}")
         except OSError:

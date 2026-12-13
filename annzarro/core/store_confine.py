@@ -28,6 +28,10 @@ _active = False
 _roots_fn: Optional[Callable[[], Sequence[str]]] = None
 _roots_cache = (0.0, ())
 ROOTS_TTL_S = 2.0
+#: how long a directory found not to be a link is not looked at again (shard reads open many chunks of one directory)
+DIR_TTL_S = 2.0
+_dirs: dict = {}
+_DIRS_MAX = 50000
 
 
 class StoreEscapeError(PermissionError):
@@ -45,6 +49,8 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         _active = not follow_symlinks_outside
         _roots_fn = roots_fn
         _roots_cache = (0.0, ())
+        _dirs.clear()
+        _H5_JUDGED.clear()
 
 
 def active() -> bool:
@@ -110,16 +116,24 @@ class Confinement:
 
     def check(self, key: str) -> None:
         """Raise StoreEscapeError when, with the confinement on, the file ``key`` (``/``-separated, below the root) resolves
-        outside the data folders. A key that does not exist is fine: the store reports it absent."""
+        outside the data folders. A key that does not exist is fine: the store reports it absent. A key that is not a plain
+        relative path (a leading ``/``, ``..``, an empty component, a backslash or NUL) is refused."""
         if not _active:
             return
         self._root_ok()
-        parts = [p for p in key.split("/") if p not in ("", ".")]
-        if ".." in parts:
+        if key == "":
+            return
+        parts = key.split("/")
+        if key.startswith("/") or "\\" in key or "\0" in key or "" in parts or ".." in parts:
             raise StoreEscapeError()
+        parts = [p for p in parts if p != "."]
         path = self.root
-        for part in parts:
+        last = len(parts) - 1
+        now = time.monotonic()
+        for i, part in enumerate(parts):
             path = os.path.join(path, part)
+            if i < last and _dirs.get(path, 0.0) > now:
+                continue                                     # a real directory a moment ago (DIR_TTL_S)
             try:
                 mode = os.lstat(path).st_mode
             except (FileNotFoundError, NotADirectoryError):
@@ -128,6 +142,10 @@ class Confinement:
                 raise StoreEscapeError() from None
             if stat.S_ISLNK(mode):
                 check_real(path)
+            elif i < last and stat.S_ISDIR(mode):
+                if len(_dirs) >= _DIRS_MAX:
+                    _dirs.clear()
+                _dirs[path] = now + DIR_TTL_S
 
     def check_path(self, path) -> None:
         """``check`` for a path below the root (relative to it, or absolute)."""
@@ -139,14 +157,17 @@ class Confinement:
 
 
 def open_checked(path, mode: str = "rb"):
-    """``open(path, mode)`` for a file read with the confinement on: the path is resolved and judged, then the descriptor that
-    was opened is compared with the file judged (device and inode), so a link flipped in between is refused."""
+    """``open(path, mode)`` for a file read or written with the confinement on: the path is resolved and judged, the resolved
+    path is opened, and then it is resolved again and the descriptor must be the file that resolves now (device and inode), so
+    a component swapped for a link between the judgment and the open is refused (the file is closed before anything is read or
+    written)."""
     if not _active:
         return open(path, mode)
     real = check_real(path)
     fh = open(real, mode)
     try:
-        a, b = os.fstat(fh.fileno()), os.stat(real)
+        again = check_real(real)
+        a, b = os.fstat(fh.fileno()), os.stat(again)
         if (a.st_dev, a.st_ino) != (b.st_dev, b.st_ino):
             raise StoreEscapeError()
     except BaseException:
@@ -157,11 +178,22 @@ def open_checked(path, mode: str = "rb"):
 
 _H5_JUDGED: dict = {}
 _H5_JUDGED_MAX = 256
+_H5_DEPTH = 8
 
 
-def _h5_targets(handle, base: str):
-    """Every file an h5ad handle points to besides itself: external links, external-storage datasets, virtual-dataset sources.
-    Walks the file's groups and datasets by hard link, once each; reads no data."""
+def _h5_candidates(name: str, base: str, prefix_env: str):
+    """Where HDF5 looks for the file ``name`` a link or dataset names: the directories of the prefix variable, the directory of
+    the file holding the link, the working directory (an absolute name only itself)."""
+    name = name.replace("${ORIGIN}", base)
+    if os.path.isabs(name):
+        return [name]
+    out = [os.path.join(p, name) for p in os.environ.get(prefix_env, "").split(os.pathsep) if p]
+    return out + [os.path.join(base, name), os.path.join(os.getcwd(), name)]
+
+
+def _h5_refs(handle):
+    """``(file name, kind)`` of every other file a handle points to: external links ("link"), external-storage datasets ("raw"),
+    virtual-dataset sources ("vds"). Walks the groups and datasets by hard link, once each; reads no data."""
     import h5py
     seen = set()
     stack = [handle]
@@ -170,7 +202,7 @@ def _h5_targets(handle, base: str):
         for name in list(group.keys()):
             link = group.get(name, getlink=True)
             if isinstance(link, h5py.ExternalLink):
-                yield os.path.join(base, link.filename)
+                yield link.filename, "link"
                 continue
             if not isinstance(link, h5py.HardLink):
                 continue
@@ -183,12 +215,42 @@ def _h5_targets(handle, base: str):
                 stack.append(obj)
                 continue
             for ext in (getattr(obj, "external", None) or ()):
-                for root in (base, os.getcwd()):
-                    yield os.path.join(root, os.fsdecode(ext[0]))
+                yield os.fsdecode(ext[0]), "raw"
             if getattr(obj, "is_virtual", False):
                 for source in obj.virtual_sources():
                     if source.file_name != ".":
-                        yield os.path.join(base, source.file_name)
+                        yield source.file_name, "vds"
+
+
+_PREFIX_ENV = {"link": "HDF5_EXT_PREFIX", "raw": "HDF5_EXTFILE_PREFIX", "vds": "HDF5_VDS_PREFIX"}
+
+
+def _h5_judge(handle, base: str, depth: int, chain: list, seen: set) -> None:
+    """Every file ``handle`` points to that exists at any place HDF5 would look must lie inside the data folders, and so must
+    what those files point to. ``chain`` collects what was judged: (realpath, device, inode, mtime, size)."""
+    import h5py
+    if depth > _H5_DEPTH:
+        raise StoreEscapeError()
+    for name, kind in _h5_refs(handle):
+        if "%" in name and kind == "vds":                   # a printf-style source name: not judged, so not allowed
+            raise StoreEscapeError()
+        for candidate in _h5_candidates(name, base, _PREFIX_ENV[kind]):
+            if not os.path.lexists(candidate):
+                continue
+            real = check_real(candidate)
+            st = os.stat(real)
+            chain.append((real, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size))
+            if kind == "raw" or real in seen:
+                continue
+            seen.add(real)
+            try:
+                inner = h5py.File(real, "r", locking=False)
+            except Exception:
+                continue                                    # not an HDF5 file: HDF5 will not follow it either
+            try:
+                _h5_judge(inner, os.path.dirname(real), depth + 1, chain, seen)
+            finally:
+                inner.close()
 
 
 def check_h5_path(path) -> None:
@@ -197,10 +259,22 @@ def check_h5_path(path) -> None:
         check_real(path)
 
 
+def _chain_valid(chain) -> bool:
+    try:
+        for real, dev, ino, mtime, size in chain:
+            check_real(real)
+            st = os.stat(real)
+            if (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size) != (dev, ino, mtime, size):
+                return False
+    except (OSError, StoreEscapeError):
+        return False
+    return True
+
+
 def verify_h5(handle, path) -> None:
     """After an h5ad file is opened: with the confinement on, the handle is the file that was judged (device and inode, where
-    the HDF5 driver shows a descriptor) and none of the files it links to lies outside the data folders. A file's answer is
-    kept until it changes."""
+    the HDF5 driver shows a descriptor) and no file it links to, however deep the chain, lies outside the data folders. The
+    answer for a file is kept until it or one of the files in its chain changes; the chain is looked at again on every open."""
     if not _active:
         return
     real = check_real(path)
@@ -213,14 +287,14 @@ def verify_h5(handle, path) -> None:
     if got is not None and (got.st_dev, got.st_ino) != (st.st_dev, st.st_ino):
         raise StoreEscapeError()
     key = (real, st.st_mtime_ns, st.st_size, _roots_cache[1])
-    if key in _H5_JUDGED:
+    chain = _H5_JUDGED.get(key)
+    if chain is not None and _chain_valid(chain):
         return
-    base = os.path.dirname(real)
-    for target in _h5_targets(handle, base):
-        check_real(target)
+    chain = []
+    _h5_judge(handle, os.path.dirname(real), 0, chain, {real})
     if len(_H5_JUDGED) >= _H5_JUDGED_MAX:
         _H5_JUDGED.clear()
-    _H5_JUDGED[key] = True
+    _H5_JUDGED[key] = chain
 
 
 _ZARR3_STORE = None

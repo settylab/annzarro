@@ -267,13 +267,23 @@ before any path is looked at.
     follow_symlinks_outside: false
   ```
 
-  With it off, every local read the server makes for a dataset (the store itself, its metadata and
-  chunks, an `.h5ad` file and the files an `.h5ad` links to) must resolve inside `data_dir`,
-  `allowed_dirs` or a directory an admin added; anything else is refused with an answer that names
-  neither the file nor its size. This also refuses a dataset that is itself a link to a place
-  outside those directories, so list the target's directory in `allowed_dirs` for such datasets.
-  The change takes effect on restart. The admin page **Data sources** shows a notice while links
-  are followed.
+  With it off, every local file the server opens or measures for a dataset must resolve inside
+  `data_dir`, `allowed_dirs` or a directory an admin added; anything else is refused with an answer
+  that names neither the file nor its size. That covers a zarr store's root, metadata, chunks and
+  listings, an `.h5ad` file, every file an `.h5ad` links to (external links, external-storage
+  datasets and virtual-dataset sources, however long the chain, and wherever HDF5 would look for
+  them, including the working directory and the `HDF5_*_PREFIX` variables), the modification times
+  and listings used to tell whether a dataset changed, and the write-flag routes of the desktop app.
+  A dataset that is itself a link to a place outside those directories is refused too, so list the
+  target's directory in `allowed_dirs` for such datasets. The change takes effect on restart. The
+  admin page **Data sources** shows a notice while links are followed.
+
+  What this does not do: zarr and HDF5 open most files themselves, so for them the check and the
+  open are two steps, and someone who can write into a data directory can swap a link in between;
+  a directory found not to be a link is trusted for two seconds. Keep data directories writable by
+  trusted accounts only, whatever this setting is. The `.h5ad` handle is compared with the file that
+  was checked where the HDF5 driver exposes a file descriptor. Reading with the setting off costs
+  a few microseconds per chunk (one `lstat` of the chunk file, the directories being remembered).
 - Only `s3://`, `gs://`, `gcs://`, `http://` and `https://` count as remote stores; they skip
   this check and follow the remote-store policy below. Any other `scheme://` path (`file://`,
   `ftp://`) is checked as a local path, so on a shared server it is refused.

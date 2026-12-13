@@ -173,6 +173,8 @@ def list_local_chunks(array_dir: str) -> Listing:
     """The finished chunks of the array at ``array_dir``: ``stat`` of each file, no read. A missing directory lists
     nothing (every chunk holds the fill value)."""
     out: Listing = {}
+    if not store_confine.permitted(array_dir):
+        return out
     stack: List[Tuple[str, Tuple[str, ...]]] = [(array_dir, ())]
     while stack:
         folder, prefix = stack.pop()

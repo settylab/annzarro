@@ -235,7 +235,7 @@ def _reader_error_response(exc, dataset_path):
     if is_timeout(exc):
         return jsonify({
             "error": (timeout_message(dataset_path) if is_remote_path(dataset_path)
-                      else f"Timed out reading {dataset_path}: {exc}"),
+                      else f"Timed out reading {dataset_path}"),
             "reason": "remote_timeout",
             "exception": type(exc).__name__,
         }), 504
@@ -275,8 +275,9 @@ def _reader_error_response(exc, dataset_path):
             "exception": type(exc).__name__,
         }), 400
     if isinstance(exc, ValueError):
+        logger.warning("Unsupported dataset type for %s: %s", dataset_path, exc)
         return jsonify({
-            "error": f"Unsupported dataset type for {dataset_path}: {exc}",
+            "error": f"Unsupported dataset type for {dataset_path}",
             "reason": "unsupported_type",
             "exception": type(exc).__name__,
         }), 400

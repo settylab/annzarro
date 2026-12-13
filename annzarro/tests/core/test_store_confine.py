@@ -161,3 +161,149 @@ def test_an_h5ad_that_links_outside_the_data_folders_is_refused(tmp_path):
     for name in ("linked", "ext", "root-link"):
         with pytest.raises(StoreEscapeError):
             h5ad_reader._open(str(data / f"{name}.h5ad"))
+
+
+# --- .h5ad: chains, search places, a folder swapped after the first open ----------------------------------------------
+
+@pytest.fixture
+def h5(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    data, outside, cwd = tmp_path / "data", tmp_path / "outside", tmp_path / "cwd"
+    for d in (data / "sub", outside, cwd / "sub"):
+        d.mkdir(parents=True)
+    with h5py.File(outside / "secret.h5", "w") as f:
+        f["s"] = np.arange(5) * 11
+    with h5py.File(cwd / "sub" / "c.h5", "w") as f:
+        f["s"] = np.arange(3)
+    with h5py.File(data / "B.h5", "w") as f:
+        f["x"] = h5py.ExternalLink(str(outside / "secret.h5"), "/s")
+    with h5py.File(data / "sub" / "x.h5", "w") as f:
+        f["s"] = np.zeros(4)
+    return tmp_path, h5py
+
+
+def _open(path):
+    from annzarro.core import h5ad_reader
+    return h5ad_reader._open(str(path))
+
+
+def test_a_chain_of_links_is_judged_to_its_end(h5):
+    tmp, h5py = h5
+    with h5py.File(tmp / "data" / "A.h5ad", "w") as f:
+        f["ext"] = h5py.ExternalLink("B.h5", "/")
+    _open(tmp / "data" / "A.h5ad").close()             # the default follows it
+    _confine(tmp / "data")
+    with pytest.raises(StoreEscapeError):
+        _open(tmp / "data" / "A.h5ad")
+
+
+def test_a_link_that_would_be_found_from_the_working_directory_is_judged(h5, monkeypatch):
+    tmp, h5py = h5
+    with h5py.File(tmp / "data" / "C.h5ad", "w") as f:
+        f["c"] = h5py.ExternalLink("sub/c.h5", "/s")        # not beside the file: HDF5 then looks from the working directory
+    monkeypatch.chdir(tmp / "cwd")
+    _confine(tmp / "data")
+    with pytest.raises(StoreEscapeError):
+        _open(tmp / "data" / "C.h5ad")
+
+
+def test_a_search_prefix_variable_is_judged(h5, monkeypatch):
+    tmp, h5py = h5
+    with h5py.File(tmp / "data" / "P.h5ad", "w") as f:
+        f["p"] = h5py.ExternalLink("secret.h5", "/s")
+    monkeypatch.setenv("HDF5_EXT_PREFIX", str(tmp / "outside"))
+    _confine(tmp / "data")
+    with pytest.raises(StoreEscapeError):
+        _open(tmp / "data" / "P.h5ad")
+
+
+def test_a_virtual_dataset_source_outside_is_refused(h5):
+    tmp, h5py = h5
+    layout = h5py.VirtualLayout(shape=(5,), dtype="i8")
+    layout[:] = h5py.VirtualSource(str(tmp / "outside" / "secret.h5"), "s", shape=(5,))
+    with h5py.File(tmp / "data" / "V.h5ad", "w") as f:
+        f.create_virtual_dataset("v", layout)
+    _confine(tmp / "data")
+    with pytest.raises(StoreEscapeError):
+        _open(tmp / "data" / "V.h5ad")
+
+
+def test_a_folder_swapped_for_a_link_after_the_first_open_is_refused(h5):
+    tmp, h5py = h5
+    (tmp / "outside" / "x.h5").write_bytes((tmp / "data" / "sub" / "x.h5").read_bytes())
+    with h5py.File(tmp / "data" / "S.h5ad", "w") as f:
+        f["e"] = h5py.ExternalLink("sub/x.h5", "/s")
+    _confine(tmp / "data")
+    _open(tmp / "data" / "S.h5ad").close()                 # judged and remembered
+    os.rename(tmp / "data" / "sub", tmp / "data" / "sub.bak")
+    os.symlink(tmp / "outside", tmp / "data" / "sub")      # S.h5ad itself is untouched
+    with pytest.raises(StoreEscapeError):
+        _open(tmp / "data" / "S.h5ad")
+
+
+# --- the open races ---------------------------------------------------------------------------------------------------
+
+def test_open_checked_refuses_a_directory_swapped_between_the_check_and_the_open(tmp_path, monkeypatch):
+    data, outside = tmp_path / "data", tmp_path / "outside"
+    (data / "ds" / "arr").mkdir(parents=True)
+    (outside / "d").mkdir(parents=True)
+    (data / "ds" / "arr" / "0").write_text("inside")
+    (outside / "d" / "0").write_text("OUTSIDE SECRET")
+    _confine(data)
+    real_check, swapped = store_confine.check_real, []
+
+    def racing(path):
+        result = real_check(path)
+        if not swapped:                                    # the attacker swaps once, right after the first judgment
+            swapped.append(True)
+            os.rename(data / "ds" / "arr", data / "ds" / "arr.bak")
+            os.symlink(outside / "d", data / "ds" / "arr")
+        return result
+    monkeypatch.setattr(store_confine, "check_real", racing)
+    with pytest.raises(StoreEscapeError):
+        store_confine.open_checked(data / "ds" / "arr" / "0")
+    assert swapped
+
+
+def test_open_checked_refuses_a_descriptor_that_is_not_the_file_that_resolves_now(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "f").write_text("one")
+    _confine(data)
+    real_open = open
+
+    def swapping_open(path, mode="r", *a, **k):
+        fh = real_open(path, mode, *a, **k)
+        os.rename(data / "f", data / "f.old")              # another file takes the name after ours was opened
+        (data / "f").write_text("two")
+        return fh
+    monkeypatch.setattr("builtins.open", swapping_open)
+    with pytest.raises(StoreEscapeError):
+        store_confine.open_checked(data / "f")
+
+
+# --- keys -------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("key", ["/etc/passwd", "a//b", "a/../../b", "a\\b", "a\0b", "../x"])
+def test_keys_that_are_not_plain_relative_paths_are_refused(tree, key):
+    _confine(tree / "store")
+    with pytest.raises(StoreEscapeError):
+        Confinement(tree / "store").check(key)
+
+
+def test_the_directory_verdicts_are_kept_briefly_and_a_link_is_never_assumed_safe(tree):
+    _confine(tree / "store")
+    c = Confinement(tree / "store")
+    c.check("a/b/file")
+    calls = []
+    real_lstat = os.lstat
+
+    def counting(p, *a, **k):
+        calls.append(str(p))
+        return real_lstat(p, *a, **k)
+    import unittest.mock as mock
+    with mock.patch("os.lstat", counting):
+        c.check("a/b/file")
+    assert calls == [str(tree / "store" / "a" / "b" / "file")]      # the file only: its directories were just seen
+    with pytest.raises(StoreEscapeError):
+        c.check("a/out-file")

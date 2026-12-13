@@ -31,7 +31,7 @@ _ZARR3 = int(zarr.__version__.split('.')[0]) >= 3
 
 from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
-from . import freshness, nested_columns, unconsolidated, zarr_open
+from . import freshness, nested_columns, store_confine, unconsolidated, zarr_open
 from . import axis_length, cancel, read_guard
 from . import string_chunks
 from . import categories as category_rules
@@ -181,7 +181,7 @@ def store_read_error(node, exc, dataset_path=None) -> StoreReadError:
 
 def _json(path):
     import json
-    with open(path, encoding="utf-8") as f:
+    with store_confine.open_checked(path, "r") as f:
         return json.load(f)
 
 
@@ -198,6 +198,8 @@ def consolidated_staleness(dataset_path) -> Optional[str]:
     only metadata files, so it runs on a refresh, not on every open.
     """
     if not dataset_path or is_remote_path(dataset_path) or not os.path.isdir(dataset_path):
+        return None
+    if not store_confine.permitted(dataset_path):
         return None
     root = Path(dataset_path)
     try:
@@ -222,6 +224,8 @@ def consolidated_staleness(dataset_path) -> Optional[str]:
         for group in sorted(groups):
             folder = root / group if group else root
             try:
+                if not store_confine.permitted(folder):
+                    return None
                 children = sorted(e.name for e in os.scandir(folder) if e.is_dir())
             except OSError:
                 return f"{group or 'the root group'} is listed but no longer on disk"

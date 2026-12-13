@@ -123,10 +123,9 @@ def _tested_compressor(config) -> bool:
 class _LocalVlenArray:
     """Raw chunk access to a local, 1-D, zarr-format-2 ``vlen-utf8`` array."""
 
-    def __init__(self, directory: str, meta: dict, root: Optional[str] = None):
+    def __init__(self, directory: str, meta: dict):
         import numcodecs
         self.directory = directory
-        self.confine = store_confine.Confinement(root or directory)
         self.chunk = int(meta["chunks"][0])
         compressor = meta.get("compressor")
         self.codec = numcodecs.get_codec(compressor) if compressor else None
@@ -136,8 +135,7 @@ class _LocalVlenArray:
         if not directory:
             return None
         try:
-            store_confine.Confinement(root or directory).check_path(os.path.join(directory, ".zarray"))
-            with open(os.path.join(directory, ".zarray")) as fh:
+            with store_confine.open_checked(os.path.join(directory, ".zarray"), "r") as fh:
                 meta = json.load(fh)
         except (OSError, ValueError):
             return None
@@ -147,7 +145,7 @@ class _LocalVlenArray:
                 or not _tested_compressor(meta.get("compressor"))):
             return None
         try:
-            return cls(directory, meta, root)
+            return cls(directory, meta)
         except Exception as exc:  # an unknown compressor id
             logger.debug("No raw chunk access for %s: %s", directory, exc)
             return None
@@ -155,8 +153,7 @@ class _LocalVlenArray:
     def items(self, chunk_index: int, positions: np.ndarray,
               valid: Optional[int] = None) -> Optional[List[str]]:
         try:
-            self.confine.check_path(os.path.join(self.directory, str(chunk_index)))
-            with open(os.path.join(self.directory, str(chunk_index)), "rb") as fh:
+            with store_confine.open_checked(os.path.join(self.directory, str(chunk_index)), "rb") as fh:
                 data = fh.read()
             if self.codec is not None:
                 data = self.codec.decode(data)
@@ -240,8 +237,7 @@ def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = No
         got = None
         if raw is not None:
             try:
-                raw.confine.check_path(os.path.join(raw.directory, str(lo // chunk)))
-                with open(os.path.join(raw.directory, str(lo // chunk)), "rb") as fh:
+                with store_confine.open_checked(os.path.join(raw.directory, str(lo // chunk)), "rb") as fh:
                     data = fh.read()
                 if raw.codec is not None:
                     data = raw.codec.decode(data)

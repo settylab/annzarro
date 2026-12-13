@@ -471,7 +471,8 @@ def register_zarr_routes(app, api_version):
                 "uns_structure": uns_structure
             })
         except ValueError as e:
-            return jsonify({"error": f"Cannot open dataset: {e}", "reason": "unsupported_type"}), 400
+            logger.error(f"Cannot open dataset {dataset_path}: {e}")
+            return jsonify({"error": "Cannot open dataset", "reason": "unsupported_type"}), 400
         except Exception as e:
             logger.error(f"Error getting uns structure for {dataset_path}: {e}")
             return jsonify({"error": "Failed to get uns structure"}), 500
