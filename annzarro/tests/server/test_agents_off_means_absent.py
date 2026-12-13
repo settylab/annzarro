@@ -180,3 +180,13 @@ def test_the_admin_page_says_it_has_agents_only_when_they_are_on(tmp_path, on):
     assert ('name="annzarro-agents"' in html) is on
     if not on:
         assert AGENT_WORD.findall(html) == []
+
+
+def test_off_there_is_no_proposal_rule_no_proposal_tool_and_no_proposal_store(tmp_path):
+    state = tmp_path / "state"
+    app = make_app(tmp_path, auth=False, state_dir=str(state))
+    client, _ = _page(app)
+    client.get("/api/v1/agent/state"), client.get("/api/v1/agent/proposals/" + "0" * 32)
+    client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "propose_view", "arguments": {}}})
+    assert [r.rule for r in app.url_map.iter_rules() if "proposal" in r.rule] == []
+    assert not (state / "agent-proposals").exists()

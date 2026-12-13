@@ -1,6 +1,6 @@
 """``GET state``: everything the page needs in one answer, with an ``ETag`` computed from the stores' stamps (M2-CONTRACT 3, 3a).
 
-The drawing lane adds ``renders`` and ``drawn`` through ``PROVIDERS`` (each ``fn(config, user) -> list``) and the stamps of its own
+The drawing lane adds ``renders`` and ``drawn``, proposals add ``proposals``, through ``PROVIDERS`` (each ``fn(config, user) -> list``) and the stamps of its own
 stores through ``STAMPS`` (each ``fn(config) -> anything``), so that a change of theirs changes the tag.
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ from annzarro.server.policy import agents as settings
 from . import activity, grants, owner, pairing, reach, store, views
 from .instance import instance_id
 
-PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: []}
+PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: [], "proposals": lambda config, user: []}
 STAMPS = []
 TAIL = 20
 
@@ -52,10 +52,11 @@ def build(config, user, instance) -> dict:
         "view_held": views.held(config, user),         # false: the page that has a seeing grant sends its view again
         "login": not _login_off(config),
         "owner_warning": _login_off(config) and not reach.desktop(),
-        "grants": [grants.public(g, paused, data) for g in grants.user_grants(data, user, now)],
+        "grants": [grants.public(g, paused, data, config=config) for g in grants.user_grants(data, user, now)],
         "pairing": None if code is None else {"live": True, "expires": grants.iso(code["expires_ts"])},      # the code is shown once
         "renders": PROVIDERS["renders"](config, user),
         "drawn": PROVIDERS["drawn"](config, user),
+        "proposals": PROVIDERS["proposals"](config, user),
         "activity_tail": tail,
         "paused": paused,
     }

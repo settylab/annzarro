@@ -491,6 +491,24 @@ check off. Over plain HTTP beyond the computer AnnZarro runs on, an agent does n
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
 remote agents, and Activity records what was done.
 
+## Propose a view
+
+An agent that has been allowed changes nothing on the user's screen by itself. It proposes, and the user decides.
+
+| Tool | What it does |
+|---|---|
+| `propose_view` | Sends a panel set (the document, or the name of a stored set) with `mode` (`replace` opens it in place of the view, `add` puts its panels, closed, into Current panels), a `description` (at most 2,000 characters in 20 lines) and a `reason` (at most 500), both required. |
+| `get_proposal` | Says whether the proposal is pending, accepted, declined, expired, superseded or withdrawn, and what the user's page reported of it. |
+| `wait_for_decision` | The same, after waiting up to 25 seconds for something to change. One wait at a time, drawings included. |
+| `withdraw_proposal` | Takes back a pending proposal. A paused agent may still do this. |
+
+- The set is checked first. An error refuses the proposal and nothing is kept; warnings and notes come back and are shown to the user.
+- Write panels under `view.layout`; a proposal with the flat `view.panels` list is refused.
+- Leave `subset` out unless changing the cells shown is the point.
+- To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
+- A proposal waits 30 minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
+- What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
+
 ## Where to go next
 
 - The {doc}`schema reference <reference/panel-schema>` lists every panel type, key and allowed value (generated from the app's own schema).

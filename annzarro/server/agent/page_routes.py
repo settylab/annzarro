@@ -9,7 +9,7 @@ import re
 
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, pairing, state as state_module, store, views
+from . import activity, datasets, grants, guard, pairing, proposals, state as state_module, store, views
 from annzarro.server.policy import agents as settings
 
 BASE = "/api/v1/agent"
@@ -78,7 +78,7 @@ def _decide(action, mutate, text, extra=None):
         return _error(error)
     _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
     data = store.read(_config())
-    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data))
+    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data, config=_config()))
 
 
 def _clean_datasets(raw):
@@ -109,6 +109,8 @@ def allow(gid):
 
 def deny(gid):
     reply = _decide("deny", lambda data: grants.deny(data, _user(), gid, grants.clock()), 'You denied "{name}".')
+    if reply.status_code == 200:
+        proposals.end_for_grant(_config(), gid)
     _stop_drawings()
     return reply
 
@@ -121,6 +123,8 @@ def _stop_drawings():
 
 def revoke(gid):
     reply = _decide("revoke", lambda data: grants.revoke(data, _user(), gid), 'You revoked "{name}".')
+    if reply.status_code == 200:
+        proposals.end_for_grant(_config(), gid)
     views.drop(_config(), _user())
     _stop_drawings()
     return reply
@@ -184,6 +188,8 @@ def revoke_all():
                 ended.append(grant["id"])
         return ended
     ended = store.update(_config(), run)
+    for gid in ended:
+        proposals.end_for_grant(_config(), gid)
     views.drop(_config(), _user())
     _stop_drawings()
     activity.record(_config(), user=_user(), text=f"You revoked all agents ({len(ended)}).", action="agent.revoke_all",

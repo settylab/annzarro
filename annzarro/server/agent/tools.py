@@ -13,7 +13,7 @@ import re
 
 from annzarro.agent.describe import label
 
-from . import activity, datasets, grants, limits, pair as pairing_tool, views
+from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +173,8 @@ def whoami(ctx, args):
         raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
             "datasets": list(grant["datasets"]), "see_view": bool(grant["see_view"]),
-            "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "level": "ask", "expires": grants.iso(grant["expires_ts"])}
+            "scopes": {d: dict(s) for d, s in grant["scopes"].items()},
+            **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"])}
 
 
 def describe_dataset(ctx, args):
@@ -371,7 +372,7 @@ def _wait_for_render(module, ctx, args):
     except limits.Unavailable:
         taken = "busy"           # the mark cannot be written: the agent gets the status now and no wrong reason
     if taken == "own":
-        raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
+        raise ToolError("rate_limited", "This agent is already waiting. One wait at a time.", 429)
     if taken == "busy":
         unwaited = getattr(module, "unwaited_render", None)
         return unwaited(ctx.config, ctx.user, ctx.grant, rid, first=answer) if unwaited else {**answer, "next": BUSY_NEXT}

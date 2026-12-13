@@ -901,3 +901,17 @@ def test_a_render_store_that_is_locked_does_not_fail_a_pause(env, monkeypatch):
     monkeypatch.setattr(renders, "stop_paused", locked)
     assert env.page.post(f"grants/{gid}/pause").status_code == 200, "the grants write committed: the heartbeat sweep finishes the job"
     assert store.read(env.app.config)["grants"][gid]["paused"] is True
+
+
+def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_drawing(env):
+    """The flat ``view.panels`` list is settings too: a layout that opens nothing leaves the page to build it (review H1)."""
+    theirs = {"consent": {"selection": "x", "hosts": ["h"]}, "autoUpdate": True}
+    wanted = document("cell-plot-a")
+    wanted["view"]["panels"] = [{"type": "gene-set", "config": dict(theirs), **theirs}, {"type": "gene_set", "config": dict(theirs)}]
+    wanted["panelConfigs"] = {"gene-set-z": {"type": "gene-set", "config": dict(theirs)}}
+    gid = env.agent()
+    with env.app.app_context():
+        made = env.make(gid, document=wanted)
+        kept = renders.document_of(env.app.config, made["id"])
+    text = json.dumps(kept)
+    assert "gene_set" in text and "consent" not in text and "autoUpdate" not in text

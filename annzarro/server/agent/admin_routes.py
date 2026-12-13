@@ -8,11 +8,11 @@ from flask import Blueprint, current_app, jsonify, request, session
 
 from annzarro.server.admin.guard import require_admin
 
-from . import activity, grants, guard, store, views
+from . import activity, grants, guard, proposals, store, views
 
 
 def _row(grant, paused):
-    row = grants.public(grant, paused)
+    row = grants.public(grant, paused, config=current_app.config)
     row["user"] = grant["user"][5:] if grant["user"].startswith("user:") else None      # None: the owner of a server without login
     return row
 
@@ -52,6 +52,7 @@ def revoke_agent(gid):
     except grants.GrantError as error:
         return guard.refuse(error.code, error.status)
     views.drop(config, ended["user"])
+    proposals.end_for_grant(config, gid)
     activity.record(config, user=ended["user"], text=activity.phrase('An administrator revoked "{name}".', name=ended["name"]),
                     action="agent.admin_revoke", grant=gid, agent=ended["name"], via="web", address=request.remote_addr,
                     actor=session.get("user_id"))

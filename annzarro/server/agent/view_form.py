@@ -296,8 +296,18 @@ class _Form:
 
 def normal(view, panels):
     """``(view, panels)`` as the server keeps them; ``panels`` may be None, and a panel's record may be None."""
+    return _Form().view(view if isinstance(view, dict) else {}), panel_records(panels)
+
+
+def panel_records(panels):
+    """The page's per-panel records in their normal form (None for no records); ids that name no panel type are dropped."""
+    if not isinstance(panels, dict):
+        return None
     form = _Form()
-    records = None
-    if isinstance(panels, dict):
-        records = {k: form.record(v) for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)}
-    return form.view(view if isinstance(view, dict) else {}), records
+    return {k: form.record(v) for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)}
+
+
+def subset_of(value):
+    """A subset spec (a set's ``view.subset``, or what the page applied) in its normal form, or None."""
+    made = _Form().subset(value)
+    return None if made is _DROP else made

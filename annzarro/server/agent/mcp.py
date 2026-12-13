@@ -152,7 +152,8 @@ def end_session():
     ended = store.update(current_app.config, run)
     if ended is None:
         return guard.refuse("unauthorized", 401)
-    from . import activity, views
+    from . import activity, proposals, views
+    proposals.end_for_grant(current_app.config, ended["id"])
     activity.record(current_app.config, user=ended["user"], text=activity.phrase('"{name}" ended its session.', name=ended["name"]),
                     action="agent.session_end", grant=ended["id"], agent=ended["name"], via="agent", address=request.remote_addr)
     views.drop(current_app.config, ended["user"])
