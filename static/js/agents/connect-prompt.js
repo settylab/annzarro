@@ -65,6 +65,20 @@ function isPrivateHost(hostname) {
 }
 
 /**
+ * The program's path as one word of a shell command: as it stands when it needs no quoting, else quoted for the platform's shell
+ * (single quotes; double quotes on Windows). A path that cannot be quoted safely, or none, is the plain command name.
+ */
+function shellWord(path, platform) {
+    const plain = 'annzarro';
+    if (typeof path !== 'string' || !path || path.length > 1000 || /[\p{C}\u2028\u2029`]/u.test(path)) return plain;
+    if (platform === 'win32') {
+        if (/^[A-Za-z0-9_\\/.:-]+$/.test(path)) return path;
+        return /["%$!^&|<>]/.test(path) ? plain : `"${path}"`;
+    }
+    return /^[A-Za-z0-9_/.-]+$/.test(path) ? path : `'${path.replace(/'/g, "'\\''")}'`;
+}
+
+/**
  * The proxy the user typed, checked. Credentials are refused with the design's sentence; anything outside the plain
  * `scheme://address:port` form is refused too, because the value is placed in a shell command.
  * @returns {{ok: true, value: string} | {ok: false, message: string}} an empty field is ok with value ''
@@ -156,7 +170,7 @@ function loopbackNoCode(which, facts, name, machine, closing, tail) {
 
 /**
  * @param {object} p
- * @param {object} p.facts - desktop, loopbackBrowser, plainHttpBeyondLoopback, browserAddress (origin + prefix), browserHostname,
+ * @param {object} p.facts - desktop (with cli and platform: the program the app ships), loopbackBrowser, plainHttpBeyondLoopback, browserAddress (origin + prefix), browserHostname,
  *   browserPort, serverPort, prefix, instance (32 hex), certSha256|null, machine|null, inJob, publicUrl|null, reachNote|null
  * @param {object} p.answers - {where?, reach?, proxy?}
  * @param {string} p.dataset - the open dataset's name (data: cleaned here)
@@ -198,22 +212,22 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         return { kind: 'prompt', case: which, needsCode: false, text: loopbackNoCode(which, facts, name, machine, closing, tail) };
     }
 
+    // the desktop app: `--local`'s row with the app's words; no address (it changes at each start) and no code (M3-CONTRACT 10.4)
+    if (which === 'desktop') {
+        return { kind: 'prompt', case: which, needsCode: false, text: [
+            intro, '',
+            `Run \`${shellWord(facts.cli, facts.platform)} agent connect --app --instance ${checked(facts.instance, INSTANCE_SHAPE, 'the instance id')} --name <you>\` on this computer. It needs no code: it proves that you run under my account.`,
+            'I will then allow you in AnnZarro.',
+            ...tail,
+        ].join('\n') };
+    }
+
     const codeText = checked(code, CODE_SHAPE, 'the pairing code');
     const instance = checked(facts.instance, INSTANCE_SHAPE, 'the instance id');
     const prefix = checked(facts.prefix || '', PREFIX_SHAPE, 'the path prefix');
     const pin = facts.certSha256 ? checked(facts.certSha256, PIN_SHAPE, 'the certificate fingerprint') : null;
     const certFlag = pin ? ` --cert-sha256 ${pin}` : '';
     const browserUrl = checked(facts.browserAddress, /^https?:\/\/[A-Za-z0-9.\-:[\]]+(?:\/[A-Za-z0-9._~-]+)*$/, 'the browser address');
-
-    if (which === 'desktop') {
-        return { kind: 'prompt', case: which, needsCode: true, text: [
-            intro, '',
-            `One-time pairing code: ${codeText} (valid 10 minutes, works once)`, '',
-            'AnnZarro runs as an app on my computer. You must run on the same computer; the command finds it.', '',
-            `To connect:  annzarro agent connect --app --code ${codeText}`,
-            ...tail,
-        ].join('\n') };
-    }
 
     let url = browserUrl;
     let paragraph;

@@ -17,6 +17,8 @@ import { isLoopbackHost } from './connect-prompt.js';
 import { appRoot } from '../utils/app-url.js';
 import { registerDrawLane } from './draw-boot.js';
 import { SessionManager } from '../session-manager.js';
+import { isDesktop } from '../utils/host-words.js';
+import { createLaneReporter } from './desktop-page.js';
 
 /** The stage document (the drawing lane's hidden frame) never runs this interface: it would poll, start a second stage and upload the stage's view. */
 const inStage = (doc) => !!doc.querySelector('meta[name="annzarro-stage"]');
@@ -47,11 +49,15 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     const button = mountAgentsButton(anchor);
     const controller = createController({
         api, button, ownerStore: store, instance: hello.instance, location: loc,
+        desktop: isDesktop(doc), reportLane: createLaneReporter(globalThis.api),
         readView: () => SessionManager.captureView(),
         ready: () => SessionManager.isReady(),
         cardShowing: () => !!doc.querySelector('#open-link-modal.show'),     // the card that asks "open this?" (a link, a set): its view is not the user's yet
         openDatasets: () => { const d = DatasetState.get(); return d && d.path && d.status === 'open' ? [{ path: d.path, label: d.label || d.path }] : []; },
     });
+
+    // File ▸ Agents… of the desktop app's menu (desktop/electron/dataset-open.js): taken once the interface is ready
+    doc.addEventListener('annzarro:open-agents', (event) => { if (controller.openPanel()) event.preventDefault(); });
 
     if (key) {
         try { await controller.unlock(key); return controller; } catch { /* locked below */ }

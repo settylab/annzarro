@@ -3,8 +3,12 @@
  */
 const CLAIMABLE = ['queued', 'waiting_for_browser'];
 
-/** The next request this page may claim: the oldest that needs no consent. */
-export function claimable(state, { hold = () => false } = {}) {
+/**
+ * The next request this page may claim: the oldest that needs no consent. In the desktop app only the lane host (`lane`, the hidden
+ * window) claims; the main window's page shows the status and draws nothing (M3-CONTRACT 10.3).
+ */
+export function claimable(state, { hold = () => false, lane = false } = {}) {
+    if (!lane && state && state.policy && state.policy.reach && state.policy.reach.desktop) return null;
     const paused = (state && state.paused) ? null : new Set(((state && state.grants) || []).filter((g) => g.paused).map((g) => g.id));
     if (!paused) return null;              // Pause all: nothing is claimed
     return ((state && state.renders) || []).find((r) => CLAIMABLE.includes(r.status) && !r.consent_needed && !paused.has(r.grant) && !hold(r.id)) || null;
