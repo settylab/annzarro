@@ -153,7 +153,7 @@ def test_add_with_a_subset_says_it_is_ignored(world):
 
 
 @pytest.mark.parametrize("args,code", [
-    ({"description": None}, "text_required"), ({"reason": ""}, "text_required"), ({"description": "\x07‮ \n "}, "text_required"),
+    ({"description": None}, "bad_arguments"), ({"reason": ""}, "text_required"), ({"description": "\x07‮ \n "}, "text_required"),
     ({"description": "x" * 2001}, "text_too_long"), ({"reason": "x" * 501}, "text_too_long"), ({"description": "a\n" * 21 + "a"}, "text_too_long"),
     ({"mode": "merge"}, "bad_arguments"), ({"set": None}, "bad_arguments"), ({"accept": True}, "bad_arguments"),
     ({"set": "/etc/passwd"}, "source_refused"), ({"set": "https://evil.example/s.json"}, "source_refused"),
