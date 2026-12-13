@@ -197,7 +197,13 @@ def test_a_thousand_proves_of_one_address_write_nothing(tmp_path, monkeypatch):
     client = app.test_client()
     writes = []
     real = atomic_store.write_json
-    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: (writes.append(os.path.basename(path)), real(path, *a, **k))[1])
+    mine = threading.current_thread()      # the test client answers in this thread; the metrics snapshots have their own
+
+    def counted(path, *a, **k):
+        if threading.current_thread() is mine:
+            writes.append(os.path.basename(path))
+        return real(path, *a, **k)
+    monkeypatch.setattr(atomic_store, "write_json", counted)
     answers = {client.post("/api/v1/agent/prove", json={"grant": "x" * 8, "nonce": "ab" * 16}).status_code for _ in range(1000)}
     assert answers == {200}, "every one reached the proof"
     assert writes == [], (len(writes), sorted(set(writes)))
