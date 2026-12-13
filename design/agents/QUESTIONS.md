@@ -289,3 +289,10 @@ server itself reads for a request. M2-CONTRACT 3l has the design.
 
 **Meanwhile:** nothing is built; M2-CONTRACT 3h item 1 names the rule as pending. **If answered (a):** one lane
 on `core/store_confine.py`, with 3l's tests.
+
+## Q24 (2026-12-13, integrator; the desktop lane's M2 gap) What is "private to this user" on Windows?
+
+`--local`, `--app` and `--code-file` rely on a file only the user who started AnnZarro can read (the run file, the code file). The test for that uses POSIX owners and modes, so on Windows `--local` and `--app` fail and `--code-file` is refused; the desktop app ships for Windows, so agents there cannot connect by `--app`.
+
+- (a) Windows: an ACL check (owner is the user, no other principal may read), with a test on a Windows runner.
+- (b) Windows: pairing codes only (`--code-stdin` or the prompt), and the docs say so. **Meanwhile: (b), which is what the code does now.**
