@@ -106,6 +106,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         assert owner and len([r for r in sent if r.method == "POST" and r.url.endswith("/owner")]) == 13
         assert page.evaluate("document.cookie") == "" and context.cookies() == [], "the owner token is never a cookie"
         proof = {"X-AnnZarro-Owner": owner}
+        unlocked_from = len(sent)                    # what a locked page asks carries no proof: it has none
 
         # -- an agent pairs; with no dataset open the user cannot Allow it
         code = _http(root, "POST", "/api/v1/agent/pairing", {}, proof)["code"]
@@ -171,8 +172,9 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
             assert recipe["panel"] == result["panel"] and result["panel"] in recipe["panel_set"]["view"]["layout"]["panelConfigs"], recipe
 
         # -- the header is the only proof the page ever sends
-        before_lock = [r for r in sent if not r.url.endswith(("/agent/hello", "/agent/owner", "/agent/pair"))]
-        assert before_lock and all(r.headers.get("x-annzarro-owner") == owner for r in before_lock)
+        before_lock = [r for r in sent[unlocked_from:] if not r.url.endswith(("/agent/hello", "/agent/owner"))]
+        assert any(r.method == "GET" and "/agent/state" in r.url for r in before_lock)
+        assert [(r.method, r.url) for r in before_lock if r.headers.get("x-annzarro-owner") != owner] == []
         assert all("authorization" not in r.headers for r in sent)
         assert [c for c in context.cookies() if "owner" in c["name"].lower() or "agent" in c["name"].lower()] == []
 
