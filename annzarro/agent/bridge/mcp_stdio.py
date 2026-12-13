@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import sys
 from typing import Optional, TextIO
@@ -16,6 +17,9 @@ from typing import Optional, TextIO
 from annzarro.agent.bridge import figures, local, tokens
 from annzarro.agent.bridge.reach import HELLO_PATH, unknown_host_message
 from annzarro.agent.bridge.transport import Connection, StepError, error_word, parse_url
+from annzarro.core.user_error import UserFacingError
+
+logger = logging.getLogger(__name__)
 
 MCP_PATH = "/mcp"
 ERR_BRIDGE = -32000
@@ -66,8 +70,11 @@ class Forwarder:
         """
         try:
             return self._open_proved()
-        except ValueError as e:  # a record this build would not have written (e.g. a pin on an http:// address)
+        except UserFacingError as e:  # a record this build would not have written (e.g. a pin on an http:// address)
             raise StepError(f"The saved connection cannot be used: {e}") from None
+        except ValueError as e:
+            logger.warning("The saved connection cannot be used: %s", e)
+            raise StepError("The saved connection cannot be used. Connect again.") from None
 
     def _open_proved(self) -> Connection:
         rec = self.record
