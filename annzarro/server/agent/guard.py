@@ -375,6 +375,11 @@ def open_route(view, *, proof=False, host=False, browser=True):
     return _mark(guarded, "proof" if proof else "open")
 
 
+def own_checks(view):
+    """Mark a route that makes its checks itself and reads the session (``cannot_start``: open_route would drop the cookies)."""
+    return _mark(view, "open")
+
+
 def _mark(guarded, kind):
     guarded._annzarro_agent_guard = kind
     csrf.exempt(guarded)      # it does its own forgery check (page) or has no browser caller (agent)

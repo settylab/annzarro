@@ -388,19 +388,20 @@ def test_owner_tokens_are_bounded(tmp_path):
     assert not owner.token_valid(app.config, tokens[0]) and owner.token_valid(app.config, tokens[-1])
 
 
-def test_the_run_directory_is_made_0700_and_a_lax_one_is_refused_and_never_repaired(tmp_path):
+def test_the_run_directory_is_made_0700_tightened_when_lax_and_the_state_directory_is_never_changed(tmp_path):
     config = {"state_dir": str(tmp_path / "s")}
     assert owner.prepare_run_dir(config) is None
     assert stat.S_IMODE((tmp_path / "s" / "run").stat().st_mode) == 0o700
     assert stat.S_IMODE((tmp_path / "s").stat().st_mode) == 0o700
-    for lax in (tmp_path / "s", tmp_path / "s" / "run"):
-        os.chmod(lax, 0o750)
+    for lax in (0o750, 0o707):
+        os.chmod(tmp_path / "s" / "run", lax)
+        assert owner.prepare_run_dir(config) is None
+        assert stat.S_IMODE((tmp_path / "s" / "run").stat().st_mode) == 0o700
+    for lax in (0o775, 0o707):
+        os.chmod(tmp_path / "s", lax)
         problem = owner.prepare_run_dir(config)
-        assert problem and "0750" in problem and str(lax) in problem
-        assert stat.S_IMODE(lax.stat().st_mode) == 0o750, "the server never loosens or repairs permissions"
-        os.chmod(lax, 0o700)
-    os.chmod(tmp_path / "s" / "run", 0o707)
-    assert owner.prepare_run_dir(config)
+        assert problem and f"{lax:04o}" in problem and str(tmp_path / "s") in problem
+        assert stat.S_IMODE((tmp_path / "s").stat().st_mode) == lax, "the server never changes the state directory"
 
 
 # ---- the cache of the agent files ------------------------------------------------------------------------------------------

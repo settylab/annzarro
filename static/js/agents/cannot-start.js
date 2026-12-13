@@ -1,0 +1,20 @@
+/**
+ * What the "could not start" dialog says, from the server's `cannot-start` answer. Server text is placed as text, never as markup.
+ */
+import { h } from './dom.js';
+
+export const CANNOT_START = 'Agents are switched on but could not start.';
+
+/** The dialog's body. An answer without a reason is for someone who is not told paths of this computer. */
+export function cannotStartParts({ reason, fix, advice } = {}) {
+    if (!reason) return [h('p', { text: 'Ask whoever runs this AnnZarro. The reason is in its log.' })];
+    const parts = [h('p', { text: `${reason}.` })];
+    if (advice) parts.push(h('p', { text: `${advice}.` }));
+    if (fix) {
+        parts.push(h('p', { text: 'Run this on the computer where AnnZarro runs, then restart AnnZarro:' }),
+            h('pre', { class: 'agents-fix border rounded p-2 text-wrap user-select-all' }, h('code', { text: fix })));
+    } else {
+        parts.push(h('p', { text: 'Then restart AnnZarro.' }));
+    }
+    return parts;
+}
