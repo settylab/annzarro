@@ -39,7 +39,7 @@ test("loopback, agent on this computer: the browser's address, plain sentence", 
     assert.match(r.text, /^Address: http:\/\/localhost:8765$/m);
     assert.match(r.text, /This address is local to my computer, where you run too\./);
     assert.doesNotMatch(r.text, /SSH tunnel that I keep open/);
-    assert.match(r.text, /^To connect:  printf '%s\\n' K7QF-2MXD \| annzarro agent connect http:\/\/localhost:8765 --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-stdin$/m);
+    assert.match(r.text, /^To connect: {2}printf '%s\\n' K7QF-2MXD \| annzarro agent connect http:\/\/localhost:8765 --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-stdin$/m);
 });
 
 test("loopback, agent on this computer, ports differ: the tunnel hint", () => {
