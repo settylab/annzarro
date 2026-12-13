@@ -71,3 +71,20 @@ Status: open | done | failed (notes) | changed | waived.
   opens the declined view with no question. 0.10.0 fixes it in the page lane.
 - Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
 - Depends on it: whether a 0.9.x backport is wanted (operator's call).
+
+## LQ9 (open) Desktop app agents: the hidden window on a real display
+- Commit: the M3 desktop lane (local/v0100-m3-desktop or its merge). Needs a built or `npm start` app on a machine with a display.
+- Check: with a dataset open, **File ▸ Agents…**, connect an agent with the panel's Connect text, **Allow** it with images on,
+  and have it ask for a drawing (contract M3 10.3, 10.5):
+  1. the drawing is made while the main window is minimised: a window with `show: false` and `backgroundThrottling: false`
+     draws the WebGL plots and they settle (if not, the offscreen mode is the alternative);
+  2. the hidden window is a renderer process of its own (`app.getAppMetrics()` or the task manager: two renderer process ids);
+  3. drawing a large plot leaves the main window's input latency where it was.
+  Also, not testable here because Electron does not run on the nexus: the Agents button is there with no unlock step; a `curl`
+  to `/api/v1/agent/state` from outside the app answers `locked`; `annzarro agent connect --app` pairs; the menu item opens the
+  panel; `details.frame.origin` and `.parent` in `onBeforeSendHeaders` behave as agents-logic.js `requesterOrigin` assumes (the
+  stage frame gets the header only for its own navigation); closing the main window quits the app while a drawing is queued.
+  On Windows: the Connect text's quoted program path runs in PowerShell (a quoted path there needs `&`) and in cmd.
+- Expected: all pass.
+- Why not here: no display and no Electron on the nexus.
+- Depends on it: the release of the desktop app with agents; Q20 (LQ8) is separate.

@@ -460,6 +460,15 @@ An agent can do something only for a user who has allowed it, and the server dec
 the user **signs in** (login on), the user is in the **desktop app**, or the user **unlocks** the page. The last is for a server
 without sign-in, started by that user on their own machine. Nothing here changes what an agent may do once it is allowed.
 
+**The desktop app.** Agent connections are on in the app unless its configuration says `agent: {connections: false}` (or
+`ANNZARRO_AGENT_CONNECTIONS=false`); then there is no menu item, no hidden window and nothing else of agents. The app's own
+windows are the owner, so there is no lock and nothing to unlock. **File ▸ Agents…** opens the panel. The panel's Connect text
+tells your agent to run `annzarro agent connect --app --instance ID --name NAME` (or `annzarro mcp --connect --app`), with the
+path of the program the app ships. It needs no code and no address, which changes at each start: it reads
+`~/.annzarro/agent-endpoint.json`, which points at the app's state directory, and then does what `--local` does. You still press
+**Allow**. While you have an allowed agent that is not paused, AnnZarro draws in the background, in a window you do not see;
+drawing starts at once and does not wait for you to pause. Nothing is drawn once the app's window is closed.
+
 **Unlock.** On the machine where AnnZarro runs, as the user who started it, `annzarro agent unlock` prints a one-time key and
 the port it belongs to:
 
