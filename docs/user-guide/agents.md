@@ -74,7 +74,8 @@ not last as long: by default a day, and two hours without a request, instead of 
 The Allow dialog and the agent's row say **over plain HTTP**. Someone who can read your network's
 traffic could read that token, as they could already read your password and your sign-in cookie. For
 the longer lifetimes, ask whoever runs AnnZarro to serve it over HTTPS (their own certificate is
-enough), or let your agent reach it through an SSH tunnel.
+enough). An SSH tunnel keeps them too, for an agent that connects with an MCP client rather than with
+`annzarro agent connect`.
 
 ## Plots it draws
 
