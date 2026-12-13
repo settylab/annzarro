@@ -12,6 +12,7 @@ import os
 import re
 
 from annzarro.agent.describe import label
+from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
 from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
@@ -405,7 +406,7 @@ def register_drawing():
              ("dataset",))
     register("get_render", _drawing(_get_render), "The state of a drawing request and, when done, its figures as references.",
              {"id": {"type": "string"}}, ("id",))
-    register("wait_for_render", _drawing(_wait_for_render), "Wait up to 25 seconds for a drawing request to change or end. Answers at once when AnnZarro is busy; then call get_render after the pause it names.",
+    register("wait_for_render", _drawing(_wait_for_render), f"Wait up to {WAIT_MAX_S} seconds for a drawing request to change or end. Answers at once when AnnZarro is busy; then call get_render after the pause it names.",
              {"id": {"type": "string"}}, ("id",))
     register("cancel_render", _drawing(_cancel_render), "Cancel a drawing request of this agent.", {"id": {"type": "string"}}, ("id",))
     return True
