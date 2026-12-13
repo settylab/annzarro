@@ -536,8 +536,9 @@ another.
 - A call with an argument the tool does not take, a wrong type, a missing one, or an unknown tool name costs one `read`.
 - Otherwise a call costs one of its tool's budget, also when it is then refused: not allowed, paused, a dataset you were not
   given, a set that fails its check. Run `check_panel_set` before `propose_view`.
-- A call refused for its budget answers `rate_limited` with `budget`, `per_minute` and `retry_after_s`. Wait that long and call
-  again; the refused call was not counted.
+- A call refused for its budget answers `rate_limited` with `budget`, `per_minute` and `retry_after_s` (a figure read has them in
+  the error's `data`, and the bridge puts the wait into that figure's `fetch_error`). Wait that long and call again; the refused
+  call was not counted.
 - One wait at a time: a second `wait_for_render` or `wait_for_decision` is refused until the first has answered.
 
 Drawings also count against `agent.renders_per_hour`. `whoami` lists these numbers for the running server.
