@@ -134,7 +134,7 @@ def open_group(path) -> Any:
     """The root group of the local zarr store at ``path``, read-only. A drop-in for ``zarr.open_group(path, mode="r")``."""
     path = str(path)
     if not listing_bug_possible():
-        return zarr.open_group(store_confine.local_store(path), mode="r")
+        return zarr.open_group(store_confine.store_arg(path), mode="r")
     LocalStore = store_confine.store_class()
     from . import unconsolidated
     try:

@@ -285,6 +285,8 @@ def _reads_after(path: str) -> Tuple[bool, Optional[str]]:
     """Whether the file opens read-only now and its top-level groups list: ``(True, None)`` or ``(False, the error)``."""
     import h5py
     try:
+        from . import store_confine
+        store_confine.check_h5_path(path)
         with h5py.File(path, "r", locking=False) as f:
             for name in list(f.keys()):
                 member = f[name]

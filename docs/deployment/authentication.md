@@ -256,6 +256,24 @@ before any path is looked at.
   Admin status is read from the users file on every request, so `annzarro user set-admin
   --no-admin` takes effect at once. `GET /api/v1/auth/me` reports `may_open_any_path` for the
   current user.
+- **Links are followed by default.** Datasets are often provided as links, so a symlink in a data
+  directory, or inside a store, is followed wherever it points, and the server reads with its own
+  account's permissions. Anyone who can write into a data directory can therefore make the server
+  read any file that account can read. Run the server under an account with only the permissions
+  it needs, keep the data directories writable by trusted accounts only, or switch following off:
+
+  ```yaml
+  server:
+    follow_symlinks_outside: false
+  ```
+
+  With it off, every local read the server makes for a dataset (the store itself, its metadata and
+  chunks, an `.h5ad` file and the files an `.h5ad` links to) must resolve inside `data_dir`,
+  `allowed_dirs` or a directory an admin added; anything else is refused with an answer that names
+  neither the file nor its size. This also refuses a dataset that is itself a link to a place
+  outside those directories, so list the target's directory in `allowed_dirs` for such datasets.
+  The change takes effect on restart. The admin page **Data sources** shows a notice while links
+  are followed.
 - Only `s3://`, `gs://`, `gcs://`, `http://` and `https://` count as remote stores; they skip
   this check and follow the remote-store policy below. Any other `scheme://` path (`file://`,
   `ftp://`) is checked as a local path, so on a shared server it is refused.

@@ -89,7 +89,7 @@ def _open_on_disk(path: str):
     if not any(os.path.exists(os.path.join(path, f)) for f in (".zgroup", ".zarray", "zarr.json")):
         raise InfoError(f"{os.path.basename(path)} does not look like a zarr store (no .zgroup or zarr.json)")
     try:
-        return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.local_store(path), mode="r")
+        return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.store_arg(path), mode="r")
     except Exception as exc:
         raise InfoError(f"Cannot open {os.path.basename(path)}: {exc}") from exc
 

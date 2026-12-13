@@ -52,7 +52,8 @@ def _open(path):
     "unable to lock file, errno = 38"). Reading does not need the lock, so a read retries without it rather than
     refusing the file; a write never does (``dataset_panel_sets``).
     """
-    from . import h5ad_gate
+    from . import h5ad_gate, store_confine
+    store_confine.check_h5_path(path)               # with server.follow_symlinks_outside off: the file lies in the data folders
     hold = h5ad_gate.shared(path)
 
     def refuse_flagged(exc):
@@ -76,6 +77,11 @@ def _open(path):
             except OSError as again:
                 refuse_flagged(again)               # a live writer holds the lock; the retry without it meets the mark
                 raise
+        try:
+            store_confine.verify_h5(handle, path)    # the handle is the file judged, and links no file outside the folders
+        except BaseException:
+            handle.close()
+            raise
     except BaseException:
         if hold is not None:
             hold.release()
