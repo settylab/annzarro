@@ -144,6 +144,11 @@ def _own(ctx, pid):
         raise tools.ToolError(error.code, "No such proposal.") from None
 
 
+def _need_dataset(ctx, row) -> None:
+    if datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, row["dataset"]) is None:
+        raise tools.ToolError("not_in_scope", "That dataset is no longer one this agent may use.")
+
+
 def _told(ctx, pid) -> dict:
     """The agent form, with the grant, the pause and the dataset read again now (the wait asks this at every look)."""
     data = store.read(ctx.config)
@@ -153,8 +158,7 @@ def _told(ctx, pid) -> dict:
     tools._need_allowed(ctx)
     proposals.stop_ended(ctx.config, ctx.user)
     row = _own(ctx, pid)
-    if datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, row["dataset"]) is None:
-        raise tools.ToolError("not_in_scope", "That dataset is no longer one this agent may use.")
+    _need_dataset(ctx, row)
     # decided at the hand-out (contract 4.3): a panel's state is always told, the rest only where its images or its view would be
     detail = bool(ctx.grant["see_view"]) or renders.may_draw(ctx.config, ctx.grant, row["dataset"]).answer == "on"
     return form.public(row, "agent", now=proposals.clock(), detail=detail)
@@ -203,8 +207,9 @@ def withdraw_proposal(ctx, args):
         raise tools.ToolError("not_allowed", "The user has not allowed this agent.")
     tools._spend(ctx)
     pid = _pid(args)
-    ctx.dataset = _own(ctx, pid)["dataset"]
-    before = _own(ctx, pid)["status"]
+    found = _own(ctx, pid)
+    ctx.dataset, before = found["dataset"], found["status"]
+    _need_dataset(ctx, found)
     row = proposals.withdraw(ctx.config, ctx.user, ctx.grant["id"], pid)
     if before == form.PENDING and row["status"] == "withdrawn":
         _record(ctx, '"{agent}" withdrew a proposal for {dataset}.', "agent.proposal_withdraw", proposal=pid)

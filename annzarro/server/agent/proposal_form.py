@@ -198,9 +198,8 @@ def _own_spec(spec, document_spec):
     """``spec`` cut to the conditions the proposal's own document names, so that nothing of the user's filter reaches the agent."""
     if spec is None:
         return None
-    out = {k: v for k, v in spec.items() if k in ("n", "seed")}
-    if "balance" in spec and spec["balance"] == (document_spec or {}).get("balance"):
-        out["balance"] = spec["balance"]
+    asked = document_spec or {}
+    out = {k: v for k, v in spec.items() if k in ("n", "seed", "balance") and k in asked and v == asked[k]}
     if "where" in spec:
         out["where"] = _named(spec["where"], _leaves((document_spec or {}).get("where"), {}))
     return out

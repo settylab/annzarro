@@ -45,8 +45,11 @@ def _body(validate, limit):
     return found
 
 
-def _event(row, text, action, **detail):
-    activity.record(_config(), user=_user(), text=activity.phrase(text, agent=row["agent"], dataset=row["dataset"]), action=action,
+def _event(row, text, action, *, unasked=False, **detail):
+    said = activity.phrase(text, agent=row["agent"], dataset=row["dataset"])
+    if unasked and g.get("agent_page"):          # ``record`` names the page only in a sentence that starts with "You "
+        said = f"{said.rstrip('.')} (page {g.agent_page})."
+    activity.record(_config(), user=_user(), text=said, action=action,
                     grant=row["grant"], agent=row["agent"], via="web", address=request.remote_addr,
                     detail={"proposal": row["id"], "sha256": row["sha256"], "mode": row["mode"], "dataset": row["dataset"][:100], **detail})
 
@@ -89,7 +92,8 @@ def accept(pid):
         upload = _body(form.accept_body, MAX_DECISION)
         row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"])
         _event(row, 'A proposal of "{agent}" for {dataset} was applied without asking.' if upload["auto"]
-               else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"])
+               else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"],
+               unasked=upload["auto"])
         return jsonify({"status": row["status"]})
     return _answer(run)
 

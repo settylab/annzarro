@@ -128,8 +128,26 @@ def document_of(config, pid) -> tuple:
     return (held["document"], held["findings"]) if held else (None, [])
 
 
+def _size(row) -> int:
+    """What one proposal holds on disk: its document and its row in the index, results included."""
+    return row["bytes"] + len(json.dumps(row, ensure_ascii=False).encode("utf-8"))
+
+
+def _trim(ended, total, dropped) -> int:
+    """Take the documents and results of the ``ended`` rows, oldest first, until ``total`` is within the budget; the new total."""
+    for old in ended:
+        if total <= USER_BYTES:
+            break
+        before = _size(old)
+        if old["bytes"]:
+            dropped.append(old["id"])
+        old["bytes"], old["results"] = 0, {}
+        total -= before - _size(old)
+    return total
+
+
 def _make_room(data, new, dropped):
-    """The bounds of one user (contract 4.2): 50 rows and 16 MiB of documents. The oldest ended go first."""
+    """The bounds of one user (contract 4.2): 50 rows and 16 MiB, documents and index rows together. The oldest ended go first."""
     mine = sorted((r for r in data["proposals"].values() if r["user"] == new["user"]), key=lambda r: r["created_ts"])
     ended = [r for r in mine if r["status"] != form.PENDING]
     while len(mine) >= MAX_PER_USER:
@@ -139,15 +157,7 @@ def _make_room(data, new, dropped):
         mine.remove(old)
         del data["proposals"][old["id"]]
         dropped.append(old["id"])
-    total = sum(r["bytes"] for r in mine) + new["bytes"]
-    for old in ended:
-        if total <= USER_BYTES:
-            break
-        if old["bytes"]:
-            total -= old["bytes"]
-            old["bytes"] = 0
-            dropped.append(old["id"])
-    if total > USER_BYTES:
+    if _trim(ended, sum(map(_size, mine)) + _size(new), dropped) > USER_BYTES:
         raise ProposalError("store_full", 429)
 
 
@@ -232,11 +242,13 @@ def accept(config, user, pid, sha256, page, auto=False) -> dict:
         if sha256 != row["sha256"]:
             raise ProposalError("hash_mismatch", 409)
         lost = _lost(config, row)
+        grant = store.read(config)["grants"].get(row["grant"]) if auto and not lost else None
+        if auto and not lost and grant is None:          # gone between the two reads
+            lost = "grant"
         if lost:
             _finish(row, "withdrawn", form.WHY_ACCESS, clock())
             return dict(row), lost
         if auto:
-            grant = store.read(config)["grants"][row["grant"]]
             may, why = levels.may_apply(config, grant, dict(row), page)
             if not may:
                 raise ProposalError("level", 403, why=why)
@@ -272,7 +284,10 @@ def withdraw(config, user, gid, pid) -> dict:
 
 def result(config, user, pid, upload) -> bool:
     """Keep what the page says of the proposal (``upload``: ``proposal_form.result_body``). False when it has ended: the page has
-    nothing to repair."""
+    nothing to repair. False too when what the page reports does not fit the user's budget: the review mark is set all the
+    same."""
+    dropped = []
+
     def run(data):
         row = find(data, user, pid)
         if upload["sha256"] != row["sha256"]:
@@ -286,5 +301,12 @@ def result(config, user, pid, upload) -> bool:
         elif phase == "discarded":
             row["reviewing_until"] = None
         row["results"][phase] = {"at": now, **form.own_result(row, upload)}
+        mine = sorted((r for r in data["proposals"].values() if r["user"] == user), key=lambda r: r["created_ts"])
+        ended = [r for r in mine if r["status"] != form.PENDING and r["id"] != pid]
+        if _trim(ended, sum(map(_size, mine)), dropped) > USER_BYTES:
+            row["results"][phase] = {"at": now, "panels": None, "subset": None}
+            return False
         return True
-    return update(config, run)
+    kept = update(config, run)
+    _remove_documents(config, dropped)
+    return kept

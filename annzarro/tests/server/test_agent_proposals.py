@@ -734,3 +734,109 @@ def test_the_four_tools_hand_out_no_name_inside_a_sentence(world, monkeypatch):
     records = activity.of(world.app.config, world.user, limit=50)[0]
     _check(records, "activity")
     assert all(HOSTILE[:6] not in r["text"] for r in records)
+
+
+# ---- review of 8daf9bc6: H1 and L1 to L4 --------------------------------------------------------------------------------------
+
+THEIRS = {"consent": {"selection": "x", "hosts": ["h"]}, "autoUpdate": True}
+
+
+def _shaped(shape):
+    """A set with the user's own keys in one of the places the page reads panel settings from."""
+    entry = {"type": "gene-set", "config": {**THEIRS, "title": "kept"}}
+    if shape == "view.panels":
+        return {"name": "t", "view": {"v": 1, "panels": [entry, {**entry, "type": "gene_set"}]}}
+    if shape == "view.panels beside a layout":
+        made = doc()
+        made["view"]["panels"] = [{**entry, **THEIRS}]
+        return made
+    if shape == "layout.panelConfigs":
+        made = doc("gene-set-a")
+        made["view"]["layout"]["panelConfigs"]["gene-set-a"].update(THEIRS, title="kept")
+        return made
+    return {"name": "t", "panelConfigs": {"gene-set-a": {**entry, **THEIRS}}, "view": {"v": 1}}
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+@pytest.mark.parametrize("shape", ["view.panels", "view.panels beside a layout", "layout.panelConfigs", "panelConfigs"])
+def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_proposal(world, shape, mode):
+    pid = world.ok(set=_shaped(shape), mode=mode)["proposal"]
+    text = world.page.get(f"proposals/{pid}").get_json()["document"]
+    assert "consent" not in text and "autoUpdate" not in text and "gene" in text
+
+
+def test_a_result_holds_the_users_n_and_seed_no_more_than_their_filter(world):
+    mine = {"col": "a_column", "op": "==", "value": "x"}
+    for spec, kept in (({"where": [mine]}, {"where": [mine]}), ({"where": [mine], "n": 100, "seed": 1}, {"where": [mine], "n": 100, "seed": 1})):
+        pid = world.ok(set=doc(subset=spec))["proposal"]
+        applied = {"where": [mine], "n": 100, "seed": 1}
+        requested = {"where": [mine], "n": 4321, "seed": 99}
+        world.result(pid, "preview", subset={"requested": requested, "applied": applied, "n": 5, "n_total": 9})
+        told = world.get(pid)["result"]["subset"]
+        assert told["requested"] == {"where": [mine]} and told["applied"] == kept
+        world.page.post(f"proposals/{pid}/decline", {})
+
+
+@pytest.mark.parametrize("auth", [True, False])
+def test_an_unasked_accept_is_recorded_with_the_pages_name_and_id(tmp_path, monkeypatch, auth):
+    from annzarro.server.admin import state_dir as admin_dir
+    from annzarro.server.agent import levels
+    monkeypatch.setattr(levels, "may_apply", lambda *a: (True, None))
+    world = World(tmp_path, auth=auth)
+    pid = world.ok()["proposal"]
+    assert world.accept(pid, auto=True).status_code == 200
+    rows = [json.loads(line) for line in open(os.path.join(admin_dir(world.app.config), "audit.jsonl"))]
+    [made] = [r for r in rows if r["action"] == "agent.proposal_accept"]
+    assert made["detail"]["page"] == PAGE and made["detail"]["applied"] == "unasked"
+    [said] = [r["text"] for r in activity.of(world.app.config, world.user)[0] if "without asking" in r["text"]]
+    second = world.ok()["proposal"]
+    world.accept(second)
+    [byhand] = [r["text"] for r in activity.of(world.app.config, world.user, limit=50)[0] if r["text"].startswith("You ")
+                and "accepted" in r["text"]]
+    if auth:
+        assert "(page " not in said
+    else:
+        name = byhand[byhand.index("(page "):byhand.index(")") + 1]
+        assert said.endswith(f"{name}."), said
+
+
+def _result_row(world, pid):
+    world.page.post(f"proposals/{pid}/result", {**world.body(pid), "phase": "preview", "panels": {TILE: RECORD}})
+    return world.rows()[pid]
+
+
+def test_the_rows_count_in_the_16_mib_as_the_documents_do(world, monkeypatch):
+    size = len(form.canonical(form.prepare(doc(), "Two plots.")))
+    monkeypatch.setattr(proposals, "USER_BYTES", size + 50)        # the document fits, its row does not
+    world.refused("store_full")
+    assert not list(proposals.root_dir(world.app.config).glob("?" * 32 + ".json"))
+
+
+def test_a_result_that_does_not_fit_is_not_kept_and_the_review_still_stands(world, monkeypatch):
+    pid = world.ok()["proposal"]
+    row = world.rows()[pid]
+    monkeypatch.setattr(proposals, "USER_BYTES", proposals._size(row) + 200)
+    reply = world.result(pid, "preview", panels={TILE: RECORD})
+    assert (reply.status_code, reply.get_json()) == (200, {"kept": False})
+    row = world.rows()[pid]
+    assert row["reviewing_until"] and row["results"]["preview"]["panels"] is None
+    assert proposals._size(row) <= proposals.USER_BYTES
+
+
+def test_an_ended_proposal_gives_up_its_document_and_result_for_a_newer_result(world, monkeypatch):
+    old = world.ok()["proposal"]
+    _result_row(world, old)
+    world.page.post(f"proposals/{old}/decline", {})
+    pid = world.ok()["proposal"]
+    monkeypatch.setattr(proposals, "USER_BYTES", sum(proposals._size(r) for r in world.rows().values()) + 200)
+    assert world.result(pid, "preview", panels={TILE: RECORD}).get_json() == {"kept": True}
+    rows = world.rows()
+    assert rows[old]["results"] == {} and rows[old]["bytes"] == 0 and rows[pid]["results"]["preview"]["panels"]
+    assert not (proposals.root_dir(world.app.config) / f"{old}.json").exists()
+
+
+def test_withdraw_checks_the_dataset_again(world):
+    pid = world.ok()["proposal"]
+    store.update(world.app.config, lambda data: data["grants"][world.gid].update(datasets=["b.zarr"]))
+    payload, is_error = world.tool("withdraw_proposal", pid)
+    assert is_error and payload["error"] == "not_in_scope", payload
