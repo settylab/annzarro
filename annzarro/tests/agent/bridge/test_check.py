@@ -55,7 +55,9 @@ def test_connection_step_names_the_tunnel_case():
     assert res.step == "connection"
     assert res.message.startswith(f"Nothing answers at `127.0.0.1:{port}` from this machine")
     assert "tunnel exists on their computer, not here" in res.message
-    assert res.message.endswith("Ask where AnnZarro runs, or for a tunnel of your own.")
+    # only ways that work: `agent connect` sends no code through a tunnel to plain loopback (Q8)
+    assert res.message.endswith("Ask where AnnZarro runs: `agent connect` works over HTTPS (--cert-sha256 pins the server's own "
+                                "certificate), or with --local on that computer where AnnZarro has no sign-in.")
 
 
 def test_proxy_step_http_proxy_refusing_connection_is_the_proxys_sentence(stubs):
@@ -83,6 +85,7 @@ def test_proxy_credentials_never_appear_in_a_message():
 
 def test_a_working_http_proxy_carries_the_whole_check(stubs):
     s = stubs()
+    s.transport = "http"      # plain HTTP beyond loopback: the server must say it takes it
     proxy = StubProxy(s.port)
     res = check_reach(f"http://stub.example:{s.port}", SHORT, proxy=f"http://127.0.0.1:{proxy.port}", env=NO_ENV)
     assert res.ok and proxy.connects == [f"CONNECT stub.example:{s.port} HTTP/1.1"]
@@ -139,6 +142,7 @@ def test_socks_refusal_is_a_proxy_failure_and_the_name_goes_to_the_proxy_for_soc
 def test_socks_carries_the_check_when_it_accepts(stubs):
     pytest.importorskip("socks")
     s = stubs()
+    s.transport = "http"      # plain HTTP beyond loopback: the server must say it takes it
     socks_proxy = StubSocks5(s.port, refuse=False)
     res = check_reach(f"http://stub.example:{s.port}", SHORT, proxy=f"socks5h://127.0.0.1:{socks_proxy.port}", env=NO_ENV)
     assert res.ok

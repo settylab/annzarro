@@ -303,8 +303,9 @@ def test_a_token_directory_owned_by_someone_else_is_not_used(stub, tmp_path, mon
 
 # ----------------------------------------------- review M2-bridgefix M2 and M3, L1: the client applies the rules itself
 
-def test_a_code_is_never_sent_over_plain_http_beyond_loopback_whatever_the_far_end_says(tmp_path):
-    """M2 (P1): a machine in the middle answers pairing "open"; the client refuses before it opens anything."""
+def test_a_code_is_not_sent_over_plain_http_beyond_loopback_unless_the_server_says_it_takes_it(tmp_path):
+    """M2 (P1), as the item 13 ruling has it: pairing "open" alone is not enough over plain HTTP; the server has to say the request
+    came over plain HTTP (a server with sign-in). The stub says no transport: the client asks ``hello`` and sends no code."""
     from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE
     from annzarro.tests.agent.bridge.stub import StubProxy
     s = StubAnnZarro()
@@ -314,7 +315,7 @@ def test_a_code_is_never_sent_over_plain_http_beyond_loopback_whatever_the_far_e
             connect.connect_with_code(f"http://annz.example:{s.port}", SHORT, CODE, "Claude", proxy=f"http://127.0.0.1:{proxy.port}",
                                       home=str(tmp_path), env=NO_ENV)
         assert str(e.value) == PLAIN_HTTP_MESSAGE
-        assert s.requests == [] and proxy.connects == [] and not (tmp_path / "agents").exists()
+        assert s.paths() == ["/api/v1/agent/hello"] and not (tmp_path / "agents").exists()
     finally:
         s.stop()
         proxy.stop()

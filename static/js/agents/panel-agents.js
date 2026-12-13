@@ -6,7 +6,7 @@ import { h, button, clock, framed, quoted } from './dom.js';
 import { agentName } from './frame.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
-import { fromWords } from './allow-facts.js';
+import { fromWords, transportWords } from './allow-facts.js';
 
 const IMAGE_CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 
@@ -35,7 +35,8 @@ function row(grant, ctx) {
     const lines = [];
     {
         const used = grant.last_used ? ` · last active ${clock(grant.last_used)}${grant.last_address ? ` from ${fromWords(grant.last_address)}` : ''}` : ' · not used yet';
-        lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}`));
+        const over = transportWords(grant) ? ` · ${transportWords(grant)}` : '';
+        lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}${over}`));
         for (const d of grant.datasets || []) lines.push(scopeRow(grant, d, policy, act, names));
         // the row's tick after Allow: a scope of its own, `{see_view}` alone (contract C9)
         const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });

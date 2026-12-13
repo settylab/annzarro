@@ -384,7 +384,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     body = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "Claude Code"}).get_json()
-    assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
+    assert set(body) == {"token", "grant", "instance", "status", "transport"} and body["status"] == "pending"
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
     assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
@@ -399,6 +399,11 @@ def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"},
                        base_url="https://localhost").status_code == 200, "and none of those refusals spent the code"
     code = page.post("pairing").get_json()["code"]
+    if app.config["auth_enabled"]:          # with sign-in, plain HTTP is refused only where the sign-in itself is (item 13)
+        reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"})
+        assert (reply.status_code, reply.get_json()["transport"]) == (200, "http")
+        code = page.post("pairing").get_json()["code"]
+        app.config["cookie_secure"] = True
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
 
 

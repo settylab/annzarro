@@ -183,9 +183,13 @@ this computer without a code, after the server and you have proved to each other
   checking off.
 - A token is sent only on a connection whose far end proved, on that connection, that it is the AnnZarro the token
   belongs to: by its certificate (HTTPS), or by the run file where you can read it (plain loopback). Plain loopback
-  without a readable run file, and plain HTTP beyond this computer, send no token. A connection that ended is never
+  without a readable run file sends no token. Plain HTTP beyond this computer sends one only to a server that says it takes
+  agents over it (sign-in on) and proves, on that connection, that it holds it; this does not protect against someone who can
+  read or relay the network traffic. A connection that ended is never
   reopened silently; the next one proves itself again.
-- `connect` with a code is refused, before anything is sent, on plain HTTP beyond this computer or through a proxy, and on plain loopback: where the run file is readable use `--local`; where it is not, the saved token could not be used (no token goes over plain loopback without a run file), so no code is spent and the command says "The code was not sent" and why: run it on the machine where AnnZarro runs, or use the https address. A pin (`--cert-sha256`) or `--ca` with an `http://` address is refused.
+- Over plain HTTP beyond this computer, `connect` sends a code only where `hello` says the request came over plain HTTP and
+  pairing is open, which is a server with sign-in; it then prints the one-sentence note on the shorter lifetime.
+- `connect` with a code is refused, before anything is sent, on a loopback address through a proxy, and on plain loopback: where the run file is readable use `--local`; where it is not, the saved token could not be used (no token goes over plain loopback without a run file), so no code is spent and the command says "The code was not sent" and why: run it on the machine where AnnZarro runs, or use the https address. A pin (`--cert-sha256`) or `--ca` with an `http://` address is refused.
 - The default name shown to the person is `AnnZarro bridge`; `--name` changes it.
 
 ## `annzarro user`

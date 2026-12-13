@@ -323,6 +323,7 @@ def test_a_try_that_cannot_be_counted_is_refused_and_hashes_nothing(world, hashe
 #: caller gets it once for each worker.
 A_WORKERS_OWN = {
     "limits._counted": "in front of limits.json: it refuses earlier and never admits more",
+    "guard._warned_undeclared_proxy": "a log line said once a process; no decision reads it",
     "tools._REFUSED": "a bound that only saves writes: records of refused calls (3i item 4)",
 }
 

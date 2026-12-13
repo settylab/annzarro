@@ -48,6 +48,12 @@ _declare("agent.owner_max_age_h", Int(min=1, max=2160, restrictive="low"), 168, 
 _declare("agent.owner_idle_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an unused unlock lasts",
          "Without sign-in: the hours without a request from the page after which it is locked again. Default 24. Not above "
          "agent.owner_max_age_h.")
+_declare("agent.http_max_age_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an agent over plain HTTP lasts",
+         "With sign-in: the hours after which an agent that reaches AnnZarro over plain HTTP has to pair again, counted from its "
+         "first use over plain HTTP. Default 24. Over HTTPS or an SSH tunnel an agent's token lasts 30 days.")
+_declare("agent.http_idle_h", Int(min=1, max=168, restrictive="low"), 2, "Hours an unused agent over plain HTTP lasts",
+         "With sign-in: the hours without a request after which an agent that used plain HTTP has to pair again. Default 2. Not "
+         "above agent.http_max_age_h. Over HTTPS or an SSH tunnel it is 7 days.")
 _declare("agent.renders_per_hour", Int(min=1, max=1000, restrictive="low"), 20, "Drawing requests per agent and hour",
          "Drawing requests one agent may make in an hour; it may ask for three times as many plots. Default 20.")
 _declare("agent.render_plot_s", Int(min=10, max=3600, restrictive="low"), 120, "Seconds per drawn plot",
@@ -64,7 +70,8 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
          "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
          "need the VPN'. Not set by default.")
 
-SETTINGS = ("agent.images", "agent.values", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+SETTINGS = ("agent.images", "agent.values", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.http_max_age_h",
+            "agent.http_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note")
 
 
@@ -110,22 +117,30 @@ def unknown_keys(config: Mapping[str, Any]) -> list:
 
 
 def lifetime_problems(config: Mapping[str, Any]) -> list:
-    """Why the owner-token lifetimes do not allow a start, one sentence each. Unlike a bad value of another ``agent.*`` key, which is
-    ignored with a warning, these stop it: a lifetime an administrator meant to shorten must not silently stay long."""
+    """Why the lifetimes (owner tokens; agents over plain HTTP) do not allow a start, one sentence each. Unlike a bad value of another
+    ``agent.*`` key, which is ignored with a warning, these stop it: a lifetime an administrator meant to shorten must not silently
+    stay long."""
     from annzarro.server.policy import REGISTRY, config_lookup
     if not enabled(config):
         return []
-    problems, values = [], []
-    for name in ("agent.owner_max_age_h", "agent.owner_idle_h"):
-        key = REGISTRY.get(name)
-        found, raw = config_lookup(config, key.config_path)
-        try:
-            values.append(key.type.validate(raw) if found and raw is not None else key.default_value(dict(config)))
-        except PolicyValueError:
-            problems.append(f"{name} must be a whole number of hours from {key.type.min} to {key.type.max}, not {raw!r}")
-    if not problems and values[1] > values[0]:
-        problems.append(f"agent.owner_idle_h ({values[1]}) must not be above agent.owner_max_age_h ({values[0]})")
+    problems = []
+    for absolute, idle in (("agent.owner_max_age_h", "agent.owner_idle_h"), ("agent.http_max_age_h", "agent.http_idle_h")):
+        values = []
+        for name in (absolute, idle):
+            key = REGISTRY.get(name)
+            found, raw = config_lookup(config, key.config_path)
+            try:
+                values.append(key.type.validate(raw) if found and raw is not None else key.default_value(dict(config)))
+            except PolicyValueError:
+                problems.append(f"{name} must be a whole number of hours from {key.type.min} to {key.type.max}, not {raw!r}")
+        if len(values) == 2 and values[1] > values[0]:
+            problems.append(f"{idle} ({values[1]}) must not be above {absolute} ({values[0]})")
     return problems
+
+
+def http_lifetimes(config: Mapping[str, Any]) -> tuple:
+    """``(absolute seconds, idle seconds)`` of a grant that went over plain HTTP."""
+    return setting(config, "agent.http_max_age_h") * 3600, setting(config, "agent.http_idle_h") * 3600
 
 
 def _plain_url(text: str) -> bool:

@@ -475,6 +475,20 @@ agent:
       description: "Without sign-in: hours without a request from the page after which it is locked again; not above owner_max_age_h"
       default: 24
       security: internal
+    http_max_age_h:
+      type: integer
+      minimum: 1
+      maximum: 720
+      description: "With sign-in: hours after its first use over plain HTTP at which an agent has to pair again"
+      default: 24
+      security: internal
+    http_idle_h:
+      type: integer
+      minimum: 1
+      maximum: 168
+      description: "With sign-in: hours without a request after which an agent that used plain HTTP has to pair again; not above http_max_age_h"
+      default: 2
+      security: internal
 
 # Authentication configuration
 auth:
