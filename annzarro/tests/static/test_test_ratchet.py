@@ -1,8 +1,9 @@
 """No test leaves the suites unnoticed: ``test_names.json`` lists the tests of every test file, and a listed one that is gone fails here.
 
-Removing or renaming a test is therefore an edit of the manifest, which a reviewer reads. After adding, renaming or (deliberately)
-removing tests: ``python annzarro/tests/static/test_test_ratchet.py --write``. A name is what the source says: a parametrised test
-or a loop that makes many is one name, and a skip is not seen.
+Removing or renaming a test is therefore an edit of the manifest, which a reviewer reads. After adding tests, or a merge:
+``python annzarro/tests/static/test_test_ratchet.py --write``, which only ever adds (a deletion that came with the merge still
+fails). To take tests out on purpose (a rename too): ``... --lower <file> [<file> ...]``, which prints the names it takes out.
+A name is what the source says: a parametrised test or a loop that makes many is one name, and a skip is not seen.
 """
 import ast
 import collections
@@ -69,12 +70,56 @@ def missing(listed, now):
     return gone
 
 
+def raised(listed, now):
+    """``listed`` with what ``now`` has more of, new files included. Nothing is ever taken out."""
+    return {f: sorted((collections.Counter(listed.get(f, [])) | collections.Counter(now.get(f, []))).elements())
+            for f in set(listed) | set(now)}
+
+
+def lowered(listed, now, files):
+    """``(manifest, {file: names taken out})``: each of ``files`` set to what it holds now. A named file that lost nothing is a mistake."""
+    gone = missing(listed, now)
+    idle = [f for f in files if f not in gone]
+    if idle or not files:
+        raise ValueError("nothing to lower in: %s (files with tests gone: %s)" % (", ".join(idle) or "no file named",
+                                                                                  ", ".join(sorted(gone)) or "none"))
+    out = dict(listed)
+    for f in files:
+        if f in now:
+            out[f] = sorted(now[f])
+        else:
+            del out[f]
+    return out, {f: gone[f] for f in files}
+
+
+def report(gone):
+    return "\n".join("  %s: %d fewer: %s" % (f, len(t), "; ".join(t)) for f, t in sorted(gone.items()))
+
+
+def main(argv, manifest=MANIFEST, root=REPO):
+    listed = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    now = current(root)
+    if argv == ["--write"]:
+        new = raised(listed, now)
+    elif argv[:1] == ["--lower"]:
+        try:
+            new, taken = lowered(listed, now, argv[1:])
+        except ValueError as exc:
+            return str(exc)
+        print("taken out of %s:\n%s" % (manifest.name, report(taken)))
+    else:
+        return "usage: test_test_ratchet.py --write | --lower <file> [<file> ...]"
+    manifest.write_text(json.dumps(new, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    if missing(new, now):
+        print("still listed and gone (--lower <file> if deliberate):\n%s" % report(missing(new, now)))
+    return 0
+
+
 def test_no_listed_test_is_gone():
     listed = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert len(listed) > 200 and sum(map(len, listed.values())) > 5000, "the manifest lists the suites"
     gone = missing(listed, current())
-    assert not gone, "tests gone (deliberate? then edit %s):\n%s" % (
-        MANIFEST.name, "\n".join("  %s: %d fewer: %s" % (f, len(t), "; ".join(t)) for f, t in sorted(gone.items())))
+    assert not gone, "tests gone (deliberate? then --lower <file>):\n%s" % report(gone)
 
 
 def test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file():
@@ -88,7 +133,37 @@ def test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file():
     assert missing(now, now) == {}
 
 
+def test_write_only_adds_and_lower_takes_out_the_named_file_alone(tmp_path, capsys):
+    suite = tmp_path / "annzarro" / "tests"
+    suite.mkdir(parents=True)
+    manifest = tmp_path / "names.json"
+    (suite / "test_a.py").write_text("def test_one():\n    pass\n\ndef test_two():\n    pass\n")
+    (suite / "test_b.py").write_text("def test_three():\n    pass\n")
+    (suite / "test_c.py").write_text("def test_four():\n    pass\n")
+    a, b, c = ("annzarro/tests/test_%s.py" % x for x in "abc")
+
+    def listed():
+        return json.loads(manifest.read_text())
+
+    assert main(["--write"], manifest, tmp_path) == 0 and listed() == {a: ["test_one", "test_two"], b: ["test_three"], c: ["test_four"]}
+    # a merge deletes a test and a file, and brings a new test
+    (suite / "test_a.py").write_text("def test_one():\n    pass\n\ndef test_new():\n    pass\n")
+    (suite / "test_b.py").unlink()
+    capsys.readouterr()
+    assert main(["--write"], manifest, tmp_path) == 0
+    assert listed() == {a: ["test_new", "test_one", "test_two"], b: ["test_three"], c: ["test_four"]}, "added, nothing taken out"
+    said = capsys.readouterr().out
+    assert "test_two" in said and "test_three" in said
+
+    before = manifest.read_text()
+    for argv in (["--lower"], ["--lower", c], ["--lower", a, "annzarro/tests/test_typo.py"], [], ["--write", a]):
+        assert main(argv, manifest, tmp_path) != 0 and manifest.read_text() == before, argv
+    capsys.readouterr()
+    assert main(["--lower", a], manifest, tmp_path) == 0
+    assert listed() == {a: ["test_new", "test_one"], b: ["test_three"], c: ["test_four"]}, "the named file alone"
+    assert "test_two" in capsys.readouterr().out
+    assert main(["--lower", b], manifest, tmp_path) == 0 and listed() == {a: ["test_new", "test_one"], c: ["test_four"]}
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] != ["--write"]:
-        sys.exit("usage: test_test_ratchet.py --write")
-    MANIFEST.write_text(json.dumps(current(), indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    sys.exit(main(sys.argv[1:]))
