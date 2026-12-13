@@ -1,5 +1,5 @@
 """The desktop app's part of the agent interface (M3-CONTRACT 10), added only where agents are on **and** the server is the app's
-(``ANNZARRO_ELECTRON_MODE=1``): on every other server none of this exists.
+(``reach.desktop()``): on every other server none of this exists.
 
 ``GET <root>/agent/lane``
     The lane-host document: a page with no interface that runs M2's drawing lane, which the app loads in a window nobody sees. Behind

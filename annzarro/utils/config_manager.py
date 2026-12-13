@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Union, Tuple
 from copy import deepcopy
 
-from annzarro.utils import paths
+from annzarro.utils import host_words, paths
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,8 @@ class ConfigManager:
     Layers, lowest to highest precedence (later layers win):
 
     1. built-in defaults: ``annzarro/config/base.yaml`` then ``<env>.yaml``
-       (package data, independent of the working directory)
+       (package data, independent of the working directory); on the desktop
+       app's own server one more layer, ``defaults:desktop``
     2. system file ``/etc/annzarro/config.yaml``
     3. user file ``~/.config/annzarro/config.yaml`` (``$XDG_CONFIG_HOME`` honoured)
     4. project file ``./config.yaml`` in the directory annzarro is started from
@@ -200,6 +201,7 @@ class ConfigManager:
         if not os.path.exists(env_file):
             raise ValueError(f"Unknown environment {env!r}: no built-in {env}.yaml")
         self._load_yaml_config(env_file, f"defaults:{env}")
+        self._apply_desktop_defaults()
 
         # Step 3-5: system, user and project files, each optional
         self._load_yaml_config(self.SYSTEM_CONFIG_PATH, "system")
@@ -228,6 +230,15 @@ class ConfigManager:
 
         logger.debug(f"Configuration loaded from sources: {', '.join(self.sources.keys())}")
         return self.config
+
+    def _apply_desktop_defaults(self) -> None:
+        """The desktop app's own default, above the built-in files and below everything a user or operator writes: agent
+        connections are on (M3-CONTRACT 10.1). Not ``--agents``: a flag is applied last and would beat a file that says false."""
+        if not host_words.is_desktop():
+            return
+        self._merge({"agent": {"connections": True}}, "defaults:desktop")
+        self.sources["defaults:desktop"] = "the desktop app"
+        self._record("defaults:desktop", None, "loaded")
 
     def _record(self, name: str, path: Optional[str], status: str, detail: str = "") -> None:
         self.layers.append({"name": name, "path": path, "status": status, "detail": detail})
