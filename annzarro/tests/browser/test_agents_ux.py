@@ -157,6 +157,7 @@ def test_one_escape_closes_a_plot_popover_and_the_next_the_panel(view):
         box.id = 'probe';
         box.append(host);
         document.body.append(box);
+        surface.renderCoverageNotice(host, null, 'cells', { persistent: true });      // a strip is painted only where there is one to state
         surface.setStatusTag(host, 'large', { text: 'Large', pop: { text: 'why', actions: [] } });
         document.querySelector('#probe .ps-tag').click();
     }""")
