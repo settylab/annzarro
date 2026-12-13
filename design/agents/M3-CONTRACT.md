@@ -74,7 +74,7 @@ M3 adds four:
 | `proposal_routes.py` | the page routes of section 3; registers `PROVIDERS["proposals"]` and its stamp as `render_routes.py` does | propose-core |
 | `levels.py` | `<state_dir>/run/levels.json`: the level a page holds for a grant, its lease; `of(config, grant)`, `set`, `may_apply`; `agent.max_level` | levels-owner |
 | `owner.py` | lifetimes of an owner token (section 11) | levels-owner |
-| `desktop.py` | registered only when agents are on **and** `ANNZARRO_ELECTRON_MODE=1`: the lane-host document, the endpoint file | desktop |
+| `desktop.py` | registered only when agents are on **and** the server is the app's (`host_words.is_desktop()`, section 10.0): the lane-host document, the endpoint file | desktop |
 
 One setting is declared in M3, in the policy registry with its configuration-reference and hosting-checklist rows:
 `agent.max_level` (amendment 1), values `ask`, `add`, `change`. Its default is `ask` with sign-in and `change`
@@ -168,6 +168,18 @@ No route is added for the agent side. `POST owner` answers `{"token", "instance"
    `partial`, its document hash equals this proposal's, and `renders.may_draw` does not answer `no` now. Else tool
    error `render_mismatch` (with which of the four failed, as a fixed word). An agent draws first, then proposes the
    same document (amendment 3 "Proposals").
+   **"Its document hash equals" (decided, tenth pass; found by the core lane, confirmed at `b2a06fd2`).** The two
+   stored hashes are never compared: a drawing's `sha256` (`renders.document_hash`, `renders.py` 337) is of its own
+   document with the agent's description and `ensure_ascii`, a proposal's is of the canonical text of step 4's
+   document with the description replaced, so they differ for every pair. The test is: step 4, whole, applied to
+   the drawing's stored document (`document.json` of the request) with **this proposal's** description, gives the
+   proposal's canonical hash (`proposal_form.digest(canonical(prepare(…)))`). "The same document" therefore means
+   equal after the proposal's cleaning and up to the description, which no plot draws. A drawing whose document is
+   gone or is no longer a set fails as a mismatch, with the word of the document. The drawing lane, its hash and
+   its records are unchanged; the two `sha256` fields name different texts and no text of ours invites an agent to
+   compare them (`render` takes the request's id). Tests: a drawing and a proposal of one document with different
+   descriptions and a name outside ASCII are linked; one changed panel setting is `render_mismatch`; mutant: the
+   stored hashes compared (nothing is ever linked).
 7. Stored under the lock: id, hash, `pending`, `expires` = now + 30 minutes. A pending proposal of the same grant
    for the same dataset becomes `superseded` in the same step and its id is returned as `replaces`, **unless it is
    being reviewed** (4.3): then nothing is stored and the tool error is `being_reviewed` with `next`: "The user is
@@ -431,34 +443,76 @@ seam:
 5. **`add` never applies a subset** and never touches the intent.
 6. **The result** carries `{requested, applied, n, n_total}`.
 
-### 7.3 Undo and the intent (decided; Q19)
+### 7.3 History steps and the intent (decided; Q19; rewritten in the tenth pass)
 
-`history-apply.js` restores the cells shown and never writes the intent (read at `9e6bc093`: `saveKept` has three
-callers in `main.js`, none on a history step). For a filter the user set in the dialog that is `main`'s behaviour
-and stays. For a proposal it would leave the agent's conditions in the user's intent after the user undid the
-proposal, to be applied to the next dataset: the hole R4 closes, through the back door. So:
+**Correction.** The ninth pass said that a history step never writes the intent. It does (read at `b4228358`, and
+the same on `main` `42508628`): a step of kind `reload` (other cells, or another dataset) runs `host.applyLink`
+(`history-apply.js` 59), then `_applyDeepLink`, `_applyView`, `_applyViewNow`, which calls `_keepViewFilter(subset)`
+when the landed view has a filter or a balance (`main.js` 1106; `main` 1100). So `main`'s rule is: **the intent's
+filter follows the view a step lands on** (`intentAfterView`: `where` and `balance` are replaced, the parts this
+dataset lacks are dropped, which is Q-FI-1; `size` stays); a step that lands on a view without a filter writes
+nothing. That rule stays for every entry that is the user's own.
 
-- At Keep and Accept the page remembers, for that history entry, `{before, after}`: the intent it replaced and the
-  one it wrote (page memory, the last 10 entries, chosen).
-- When a history step moves from at or after that entry to before it, and the stored intent still equals `after`,
-  the page writes `before`. When a step moves forward over it again and the intent equals `before`, it writes
-  `after`. An intent the user has changed since is never touched.
-- The lane hooks this where `main.js` applies a history entry. If that cannot be done without changing
-  `view-history.js`'s contract, it stops and reports.
+At a proposal's entry it does two things the design forbids. Landing on the entry writes the pruned spec as the
+whole filter: `intentAfterView` where item 4 demands `intentAfterProposal` (HANDOVER 9b: "never shrink the intent
+to what one dataset applies"), and during a preview it is a write at all (item 3). And a step from the entry down
+to a view without a filter leaves the agent's conditions in the intent, to be applied to the next dataset: the
+hole R4 closes, through the back door. So:
+
+- **What is remembered.** At Preview, for the preview's entry: `{before, after}` with `after` equal to `before`.
+  At Keep, `after` becomes `intentAfterProposal(before, pruned, dataset)`, or stays `before` when that is `null`.
+  At Accept from the card the entry gets both at once. Page memory, the last 10 entries (chosen). `before` and
+  `after` are the intent's `where` and `balance` only: this rule never compares and never writes `size`. (What
+  Keep writes to the store is item 4, the merge into the intent as it is then; it equals `after` unless the user
+  changed the filter while previewing.)
+- **The snapshot.** When a history step begins, before anything is applied, the page reads the stored intent.
+- **After the step has landed**, in this order:
+  1. *Crossed downward* (from at or above a remembered entry to below it; several entries: the highest first).
+     If the filter, the snapshot's for the first entry and the one just written for the next, equals that entry's
+     `after`, the filter becomes its `before`, whatever `main`'s step wrote. The first entry where it does not
+     equal ends the chain, and `main`'s write stands: the user has changed the filter since.
+  2. *Landed on a remembered entry*, from either side: where `main`'s step wrote the landed view's filter, the
+     page writes the entry's `after` in its place. Where `main` wrote nothing (the proposal showed every cell),
+     nothing is written. No condition on the snapshot: this is `main`'s rule with the parts the merge kept, and at
+     a preview's entry it writes `before`, so a preview still leaves no intent of its own.
+  3. *Every other step*, among them a step upward from a remembered entry to one of the user's own: `main`'s
+     behaviour, unchanged.
+- **Discard** is a step of case 1 for the preview's entry: the intent is byte-identical to the one before the
+  preview unless the user changed the filter while previewing, and then `main`'s rule decides.
+- The rule is one pure function, `intentAfterStep({from, to, entries, snapshot, mainWrote})`, returning the filter
+  to write or `null`. The lane hooks it where `main.js` applies a history entry (the host of `history-apply.js`);
+  `view-history.js`'s contract and `_applyViewNow` are unchanged for every other caller. If that cannot be done,
+  it stops and reports.
+
+**Not taken** (each asked by the page lane): writing the snapshot back after any step that touches a proposal's
+entry without crossing it (after Undo of the user's own later filter the screen would show the proposal's cells
+and the next dataset would get the undone filter; `main`'s rule exists to prevent that); `after` only when the
+snapshot equals `before` (the other branch is `main`'s write of the pruned spec, the mutant of 7.4); history steps
+that pass `keepFilter: false` (changes `main` for every filter of every user; that is Q-FI-1's ground and the
+laptop's).
 
 ### 7.4 Tests
 
 - **Node:** `intentAfterProposal` over the shared vectors (JavaScript only: Python holds no intent); the
-  `{before, after}` rule as a pure function: back restores, forward writes again, an edited intent is left alone.
+  `intentAfterStep` as a pure function: down over an entry with the filter equal to `after` gives `before`; down
+  with another filter gives `null`; landing on an entry gives `after` when `mainWrote` and `null` when not; up from
+  an entry to a later one gives `null`; two entries crossed in one step chain, and stop at the first that does not
+  match; a different `size` in the snapshot changes no answer.
 - **Browser, end to end** (filter-intent's case, unchanged): intent `[A in {x, y(gone)}, B(missing) > 1]`;
   proposal `where: [A in {x}, C == 1, D(missing) == 2]`. At Preview: the cells are those of `[A in {x}, C == 1]`,
   the bar names `D` as not applied, the stored intent is byte-identical to before. Discard: cells and intent as
   before. Keep: the intent is `[A in {x, y}, C == 1, B > 1]`, `D` is nowhere, the dialog shows `y` and `B` under
   "Not in this dataset". Undo: the cells before, and the intent byte-identical to the one before the proposal.
-  Redo: the merged one. A proposal with `subset: null`: every cell, intent untouched. A proposal without the key:
+  Redo: the merged one. **History around the entry** (7.3; each step here is of kind `reload`): at Preview the
+  user sets another filter in the dialog, then Undo back to the preview: the intent is byte-identical to the one
+  before the preview; Discard from there: the same. After Keep the user sets another filter, then Undo to the
+  proposal's entry: the intent is the merged one, with `y` and `B`; Redo to the user's own entry: that entry's
+  filter, as `main` writes it. A proposal with `subset: null`: every cell, intent untouched. A proposal without the key:
   neither changes. An `add` with a subset: neither changes and the card shows the note.
 - **Mutants:** the subset applied all or nothing (the `D` case shows the default); `intentAfterView` in place of
-  `intentAfterProposal` (`B` and `y` are gone); the pruned part entering the intent (`D` is found); Undo leaving
+  `intentAfterProposal` (`B` and `y` are gone); case 2 of 7.3 removed, so that `main`'s write stands at the
+  proposal's entry (`B` and `y` are gone after the Undo back to it, and a preview has written an intent); the
+  pruned part entering the intent (`D` is found); Undo leaving
   the merged intent.
 
 ## 8. P5: levels above Ask (levels-owner)
@@ -564,13 +618,54 @@ M2 left it to M3 (3b: "Allow offers only the open dataset … a decision for M3 
 
 Amendment 1 names four differences of the app; amendment 4 replaced the third. Amendment 3 adds the hidden window.
 
+### 10.0 Which server is the app's (decided, tenth pass; Q20)
+
+**Found by the desktop lane, confirmed.** Every "the app's server" in this section, `reach.desktop`, and four
+things `main` already ships are keyed on `ANNZARRO_ELECTRON_MODE=1`: the desktop words on the server side
+(`host_words.is_desktop`), the default `all` of `dataset.panel_sets.write` with its silent start
+(`dataset_sets_policy.py`), the write-flag routes (`routes/dataset_panel_sets.py` 148), `holders`
+(`core/h5ad_write_flag.py` 138) and `electron_mode` in the page's configuration (`routes/core.py` 157). The
+Electron shell never sets it: `serverEnv` (`state-logic.js` 43) and `smoke_server.py` set `ANNZARRO_ELECTRON_APP`
+only, which two other readers use (no browser, the update check). Read at `b4228358` and at `main` `42508628`, the
+same. `host_words.py` says "the Electron shell, which sets `ANNZARRO_ELECTRON_MODE=1`": the intent is written
+down, the line that does it is missing, and every test of those four sets the variable itself. In the released
+app the page takes its desktop words from the preload (`<html data-desktop>`) while its server answers as a web
+server does.
+
+- **One notion of "the app's server".** `host_words.is_desktop()` is its one reader. `reach.desktop()` returns
+  it; `desktop.py`, the lane route, the endpoint file and the default of 10.1 ask it. No M3 code reads either
+  variable itself (a source test: the two names occur in `host_words.py`, `config_manager.py`'s list of switches
+  and the two older `ELECTRON_APP` readers, nowhere under `server/agent/`).
+- **The shell sets it.** `serverEnv` gains `ANNZARRO_ELECTRON_MODE: '1'` and keeps `ANNZARRO_ELECTRON_APP`;
+  `smoke_server.py` does the same; `desktop-state.test.mjs` asserts both. This is the lane's **first commit, alone**
+  (those lines and nothing else), so that `main` can take it as a 0.9.x fix or the integrator can revert it.
+- **What that commit turns on in the app besides agents**, all of it `main`'s design and none of it run in a real
+  app so far: saving panel sets into a dataset is on by default; the write-flag routes exist; `holders` runs `lsof`
+  (1 s) or reads `/proc`; server sentences use the desktop words; the page gets `electron_mode: true`. Whether
+  the released app should gain these is `main`'s and the laptop's decision: Q20, with the check LQ8 (section 15).
+  **Meanwhile:** the commit is in, on the integration branch only; 0.10.0 is not released before Q20 is answered.
+- **Not taken:** a second variable for agents (b), or reading `ANNZARRO_ELECTRON_APP` in agent code (c). Either
+  leaves an app whose agent texts say "AnnZarro on this computer" from a server that says "server" in every other
+  sentence and refuses the save its page offers, and gives the next reader two predicates to choose between. (c)
+  is the fallback of Q20, at one function.
+
 ### 10.1 On or off
 
 The app's server reads `agent.connections` as every server does; for the desktop app the key's default is **on**
-(amendment 1 and 4, deployment tables: "available": the app starts its server with `--agents`), and an explicit `false` in the app's configuration is off and
+(amendment 1 and 4, deployment tables: "available"), and an explicit `false` in the app's configuration is off and
 absent: no route, no menu item, no hidden window, no endpoint file. Before the user's first use the running app
 then has: the agent routes, the run file, `hello`. None opens anything without the owner header, a pairing code or
 the run secret. This is Q18.
+
+**How the default is on (decided, tenth pass; found by the desktop lane, confirmed).** Not by `--agents`: a flag
+is applied last (`_apply_cli_args`, `config_manager.py` 445) and beats every file, so the `false` above would be
+ignored; and `base.yaml` 536 sets `connections: false` itself, so "unset" cannot be told from "off" afterwards.
+Instead `ConfigManager.load_config` gains one layer, **`defaults:desktop`**, merged directly after the two
+built-in files and before the system file, only when `host_words.is_desktop()`: `{agent: {connections: true}}`
+and nothing else in M3. The system, user and project files, `--config`, `ANNZARRO_AGENT_CONNECTIONS` and the flags
+all come later and win; "the app's configuration" is those. `annzarro config show` names the layer as the source of
+the value. `serverArgs` is unchanged (no `--agents`); the flag stays what M2 made it for every other server. Other
+desktop defaults (`dataset.panel_sets.write` has its own, in the policy registry) do not move here in M3.
 
 ### 10.2 The app's windows are the owner
 
@@ -604,7 +699,7 @@ the run secret. This is Q18.
   frame down. The stage cannot be the window's top document: it refuses to run without a parent that holds a
   claim, and the code that drives it lives in the parent; putting that parent in the main window would need script
   access across windows, which keeps both in one process and gives the stutter back.
-- The route exists only when agents are on and the server is the app's (`ANNZARRO_ELECTRON_MODE=1`), under
+- The route exists only when agents are on and the server is the app's (10.0), under
   `page_guard`, with `frame-ancestors 'none'` and the stage's `connect-src 'self'`. On every other server it is
   `404`: servers gain no surface.
 - **Who draws.** With `reach.desktop` true the main window's page never claims (`draw-pick.js`: one condition). The
@@ -655,7 +750,12 @@ the run secret. This is Q18.
   frame does not, another port on `127.0.0.1` does not, a data route does not, a header the page set is removed;
   the lane-window policy as a pure function of `{wanted, mainWindows, serverUp, lastCrash}`; renewal at a quarter
   of the lifetime and on `locked`.
-- **Server:** `agent/lane` is `404` without `ANNZARRO_ELECTRON_MODE`, `404` with agents off, `locked` without the
+- **Configuration (10.0, 10.1):** with `ANNZARRO_ELECTRON_MODE=1` and no file, `agent.connections` is true and its
+  source is `defaults:desktop`; a user file with `connections: false` gives false, and so does
+  `ANNZARRO_AGENT_CONNECTIONS=false`; without the variable the value is false and the layer is not among the
+  sources; `ANNZARRO_ELECTRON_APP=true` alone changes nothing; `serverArgs` holds no `--agents` and `serverEnv`
+  holds both variables (Node); the off-means-absent test runs once as the app with the user file saying `false`.
+- **Server:** `agent/lane` is `404` on a server that is not the app's (10.0), `404` with agents off, `locked` without the
   header, and carries the two policy headers; the endpoint file is 0600, names the state directory, holds no key
   named `url`, `secret`, `token` or `key`, is not written into a `~/.annzarro` of mode 0755, is absent with agents
   off and on a server that is not the app's, and is gone after a clean stop; the route-reach test lists the rule.
@@ -811,8 +911,9 @@ code (the model as Q13 stands); `/security-review`. M3 ends with no open high fi
 
 ## 15. Questions, and names for Q3
 
-Q14 to Q16 are in the private section and join QUESTIONS.md at release. These three are new; the integrator copies
-them to QUESTIONS.md.
+Q14 to Q16 are in the private section and join QUESTIONS.md at release. These four are new; the integrator copies
+them to QUESTIONS.md. Tenth pass (2026-12-12, three gaps reported by the desktop and page lanes, each confirmed in
+the code at `b4228358` and `main` `42508628`): Q19 reworded, Q20 and LQ8 added, sections 7.3, 10.0 and 10.1.
 
 **Q17 (operator; section 11). How long does an unlocked page stay unlocked?** A server without sign-in trusts a
 page that holds an owner token; until now the token ended only at a restart or at Lock. Choices: (a) 7 days from
@@ -828,12 +929,46 @@ own header, the run secret or a code. Choices: (a) as designed, on unless the ap
 which needs a switch in the app and a restart of its server. **If answered otherwise:** one preference in the app
 and its menu item; nothing on the server changes.
 
-**Q19 (laptop; section 7.3). Undo of an accepted proposal restores the filter intent.** Undo of a filter set in the
-dialog restores the cells and leaves the intent, on `main`. For a proposal the page also puts the intent back, so
-that an agent's conditions do not outlive the user's Undo. Choices: (a) as written (recommended; **meanwhile**);
-(b) as the dialog: the intent stays merged after Undo, and the user removes the conditions in the dialog; (c) make
-the dialog's Undo restore the intent too, which is `main`'s to change. **If answered otherwise:** (b) removes one
-page-memory rule; (c) moves it into `history-apply.js`.
+**Q19 (laptop; section 7.3; reworded in the tenth pass, the ninth described `main` wrongly). History steps at a
+proposal's entry keep the filter intent whole.** On `main` a history step that changes the cells shown makes the
+intent's filter the one of the view it lands on, without the parts that dataset lacks, and a step to a view
+without a filter leaves the intent alone. At a proposal's entry the page instead writes the intent the entry had
+(the merged one, with those parts), and Undo of a proposal puts back the intent from before it, so that an
+agent's conditions neither replace what the user kept nor outlive the user's Undo. Every other step is `main`'s.
+Choices: (a) as written (recommended; **meanwhile**); (b) `main`'s rule alone: stepping back onto an accepted
+proposal reduces the intent to what this dataset applied, and Undo to an unfiltered view leaves the agent's
+conditions for the next dataset; (c) `main` remembers the intent of every history entry and restores it, for the
+dialog's filters too, which is `main`'s to change and settles Q-FI-1 for history steps. **If answered otherwise:**
+(b) removes `intentAfterStep` and its page memory; (c) moves it into `history-apply.js` for all entries.
+
+**Q20 (laptop; section 10.0). Should the desktop app's server know that it is the desktop app's?** The app has
+never set `ANNZARRO_ELECTRON_MODE=1`, the switch its server reads; so in 0.9.x the app's server does not save
+panel sets into a dataset by default, has no write-flag routes, names no program that holds a file open, and words
+its sentences as a web server does, while the page in the app already uses the desktop words. 0.10.0's agents in
+the app need the same switch. Choices: (a) the app sets it: one line in `serverEnv`; the four 0.9.x behaviours
+start in the app with it, after LQ8 has passed, and `main` may take the line as a 0.9.x fix (recommended;
+**meanwhile**, on the integration branch only, as a commit of its own); (b) the app sets it, and saving into a
+dataset stays off in the app until it has been tried there (the default of `dataset.panel_sets.write` reads a
+setting of its own); (c) the app does not set it, and agents in the app key on `ANNZARRO_ELECTRON_APP`: nothing
+of 0.9.x changes, the app's server keeps the web words outside agent texts, and `main`'s four stay dead. **If
+answered otherwise:** (b) one policy default; (c) the first commit is reverted, `host_words` gains `is_app()`
+reading the other variable, `reach.desktop()` and the `defaults:desktop` layer ask it, and agent texts pass
+`desktop=True` to `words`.
+
+**For LAPTOP-QUEUE** (the integrator copies it; the design agent commits this file only):
+
+> **LQ8 (open) The desktop app with `ANNZARRO_ELECTRON_MODE=1`** (M3-CONTRACT 10.0, Q20)
+> - Commit: the desktop lane's first commit (`serverEnv` sets the variable), on the integration branch.
+> - Check, in the built app on macOS and on Windows: (1) Save Panel Set offers "in the dataset" without any
+>   setting, a save lands in the file and a second save asks as designed; (2) a dataset open in another program:
+>   the write-flag notice names it on macOS (`lsof`), names nothing on Windows, and no step waits visibly;
+>   (3) no sentence from the server says "server", "host", "upload" or "remote" (a refused save, a failed open);
+>   (4) the server's log holds no warning about saving without login; (5) the same four in the 0.9.x app with the
+>   one line cherry-picked, if `main` wants the fix there.
+> - Expected: as `design-091-desktop-words.md` and the dataset panel sets design describe for the desktop app.
+> - Why not here: no display and no packaged app on the nexus; the server-side tests set the variable themselves,
+>   which is how the missing line went unseen.
+> - Depends on it: Q20, and with it the release of 0.10.0's desktop agents. Not M3's gate on the nexus.
 
 **Decided here, open to a veto** (each is inside the design; listed so that the operator sees it at validation):
 Pause keeps pending cards (4.2); a reviewed proposal is not superseded and does not expire (4.3); a result's detail
