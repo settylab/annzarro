@@ -459,6 +459,7 @@ STORAGE_KEYS = {
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events (annzarro:edit-step, annzarro:edit-copy: the desktop Edit menu asks the page to undo, redo or copy), file names, metadata in exported files
 NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
+               "annzarro:open-agents",   # the desktop menu's DOM event (File > Agents...): nothing is stored under it
                "annzarro:memory-changed", "annzarro:notify", "annzarro:try-3d", "annzarro:panels-changed", "annzarro:table-filtered", "annzarro:themechange", "annzarro_plot", "annzarro-recipe",
                "annzarro-view",   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
                "annzarro-stage", "annzarro-agents"}   # meta marks: the stage frame (M2-CONTRACT 3c) and agents on (admin page)
