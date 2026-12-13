@@ -87,7 +87,7 @@ State that several workers must agree on stays out of a worker's memory (M2 sect
 
 ## 3. Routes and tools
 
-### Tools on `/mcp` (`agent_guard`; each call spends the tool limit before anything is resolved, 3c item 2)
+### Tools on `/mcp` (`agent_guard`; each call spends the budget of its kind before anything is resolved, M2-CONTRACT 3i)
 
 | Tool | In | Out | Needs |
 |---|---|---|---|
@@ -147,8 +147,9 @@ No route is added for the agent side. `POST owner` answers `{"token", "instance"
 
 ### 4.1 `propose_view`, step by step
 
-1. `agent_guard`; the tool limit (6 a minute for the grant, counted first). There is no second counter for
-   proposals: amendment 1's "6 proposals a minute" is this limit.
+1. `agent_guard`; the shape of the call; then the `propose` budget: 6 a minute for the grant, amendment 1's "6
+   proposals a minute", counted before anything is resolved and apart from the budgets of reads, checks, waits
+   and drawings (M2-CONTRACT 3i). `get_proposal` and `withdraw_proposal` spend `read`, `wait_for_decision` `wait`.
 2. The grant is allowed and not paused ("paused by the user"); `dataset` is in the grant and readable by the user
    (`datasets.in_grant`; else `not_in_scope`, 3h item 6 C2).
 3. `mode` is `replace` or `add`. `description` and `reason` are required strings, at most 2,000 and 500 characters
@@ -896,7 +897,7 @@ the owner-token lifetime and the dataset of a grant. It is under the 1.5 times o
 | An agent accepts its own proposal | two worlds (run 7); no tool; `auto` is honoured only for a live lease of a page | an agent running as the user (amendment 4's residual risk, unchanged) |
 | A level left on | one page, visible only, ends with the tab, 150 s lease, never stored, three Undos, shown in every tab with Stop, the cap | a user who watches nothing while a level is on in a visible tab; each change is one Undo |
 | An agent's filter travels to other datasets | carried, pruned, merged, undone with the proposal; unasked never with a `subset` | none known |
-| A flood of proposals | the tool limit; one pending per grant and dataset; 50 per user; Pause; no notice outside the dataset's tabs | a nuisance of cards until Pause |
+| A flood of proposals | the `propose` budget (6 a minute, M2-CONTRACT 3i); one pending per grant and dataset; 50 per user; Pause; no notice outside the dataset's tabs | a nuisance of cards until Pause |
 | Supersede as a way to move the target under the user's cursor | a reviewed proposal is not superseded; Accept names a hash | an unreviewed card can be replaced by a newer one; the newer card is a new id and is read again |
 | A result tells the agent about the user's page | normal form; `state` only unless Images is on or the view is shared; nothing of other panels | the agent learns whether its own panels drew |
 | The app's owner token | main process memory only; header added for the server's origin, agent paths and same-origin frames; lifetimes | a program running as the user (unchanged) |

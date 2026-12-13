@@ -314,15 +314,17 @@ filter-intent M1 `420bd246` (local tip; `origin` holds `71c0863d`), bridge `e1a4
   with agents off). Counting and spending are one locked step, so two workers at the edge cannot both pass.
   Windows are 60 seconds of wall-clock time (`time.time()`, the same in every worker); a stamp more than a window
   ahead of now is dropped, so a clock set back locks nobody out.
-- What is counted there: tool calls per grant, with `describe_dataset`'s `stats` cost; `prove` per address;
+- What is counted there: tool calls per grant, by the budgets of 3i (which replace the one limit of 6 a minute
+  and the `stats` cost named in this item); `prove` per address;
   `local/hello` per address, **30 a minute (chosen: the number `prove` has)**. An IPv6 address counts by its /64,
   as `read_guard.address_requester` does. At most 2,000 address keys are kept (chosen: the lane's figure); beyond that the
   oldest go.
 - A flood must not turn into file writes. Each worker keeps today's in-memory counter in front of the file, with
   the same limit and counting every try it saw: once a worker has seen a key's limit in the window it refuses
   without touching the file. One key therefore costs at most limit × workers locked writes a minute.
-- The tool limit is taken **before** anything of the call is resolved, and a refused or out-of-scope call spends
-  too (L2). An out-of-scope refusal writes at most one activity and one audit record per grant and dataset name a
+- The tool's budget is taken **before** anything of the call is resolved, and a refused or out-of-scope call spends
+  too (L2; 3i item 2 gives the order, and the one case that costs a `read` instead).
+  An out-of-scope refusal writes at most one activity and one audit record per grant and dataset name a
   minute; the calls between are counted by the limit only.
 - One wait per grant: the wait writes `waiting[<grant id>] = now + 30 s` in the same file under the lock when no
   live mark exists, and removes it when it ends; a second wait in any worker is `429`. The 30 seconds (the 25 of
@@ -335,7 +337,8 @@ filter-intent M1 `420bd246` (local tip; `origin` holds `71c0863d`), bridge `e1a4
 - Not chosen: dividing each limit by the number of workers. Requests are not spread evenly, so an honest agent
   would be refused at a fraction of its limit, and a recycled worker would start a fresh count.
 - Tests, each with two "workers": two processes, or the module's memory reset between calls, on one state
-  directory. Six calls in A, the seventh in B is refused; the 31st `prove` and the 31st `local/hello` likewise; a
+  directory. (The numbers of the tool limit below are 3i's since the eleventh pass: a budget's last call in A,
+  the next in B is refused.) Six calls in A, the seventh in B is refused; the 31st `prove` and the 31st `local/hello` likewise; a
   wait in A makes a wait in B `429`, and B may wait once A's mark is 31 seconds old without release; 12 racing
   callers at a limit of 6 pass exactly 6; 1,000 `prove` calls of one address in one worker write the file at most
   31 times (count the writes); a stamp from the future does not refuse; 50 out-of-scope calls leave one activity
@@ -477,8 +480,8 @@ them is item 1 here. The view-diff refactor and the Equal aspect row are not M2:
   grant stays the `429` of 3c: that one is the agent's own mistake.
 - Why not a refusal: a refused wait teaches an agent to retry the wait; an answer with the status gives it what it
   asked for. Why this cannot turn into a busy loop: every call, the unwaited answer included, spends the tool
-  limit of 3c item 2 (6 a minute for the grant, counted before anything is resolved), so an agent that ignores
-  `next` is refused by the seventh call of the minute.
+  `wait` budget of 3i (20 a minute for the grant, counted before anything is resolved), so an agent that ignores
+  `next` is refused by its 21st wait of the minute.
 - A request that is already over (`done`, `partial`, `declined`, `cancelled`, `expired`, `failed`) is answered
   before any mark is taken: it holds no thread and uses no room.
 - Every waiting tool uses this one rule and these marks. In M2 that is `wait_for_render`; M3's
@@ -496,10 +499,10 @@ them is item 1 here. The view-diff refactor and the Equal aspect row are not M2:
   `next` text and no mark; one user with three allowed grants: two wait, the third answers at once, and another
   user's wait is still given room; 12 racing callers at room for 4 leave exactly 4 marks; a mark 31 seconds old
   without release gives its room back; a wait that ends removes its mark (the count returns to 0 after 20
-  rounds: a leak fails here); the unwaited answer is counted (the seventh in a minute is `rate_limited`); a
+  rounds: a leak fails here); the unwaited answer is counted (the 21st wait in a minute is `rate_limited`, 3i); a
   finished request takes no mark and answers with all room taken; the second wait of one grant is still `429`;
   with `server.threads` 1 and one worker one wait is given room. Mutants: the count taken outside the lock; the
-  bound for a user dropped; the unwaited path not spending the tool limit.
+  bound for a user dropped; the unwaited path not spending the `wait` budget.
 
 **What each lane changes.**
 
@@ -814,6 +817,130 @@ and from `design-0100-view-diff.md` section 12 the functions `completeAxis` (`da
 `settleSource` (`gene-set-utilities/state.js`, and the plots' rule beside `fillFromDataset`) and the card input
 `before.sourceOrder`. The docs sentence of `check` changes as item 1 gives it.
 
+### 3i. Call budgets (design agent, 2026-12-13, eleventh pass)
+
+Read at `cdc122ee`. One item. It **replaces** the single tool limit of 3c item 2 ("tool calls per grant, 6 a
+minute, `stats` costs 3") and every sentence that leans on it (3d item 1's "refused by the seventh call", section 5,
+M3-CONTRACT 4.1 step 1). Where a limit is counted (3c item 2: once for the server, in `run/limits.json`, one locked
+step, the in-memory counter in front) does not change. No route, no setting.
+
+**Why.** Amendment 1 gives one number for an agent's calls: "6 proposals a minute". 3c applied it to every tool
+call. An agent that reads a dataset before it writes a set makes five or six reads in a row (`whoami`, a dataset,
+its statistics, the schema, the stored sets), so the limit met for proposals stopped the reading that must come
+before one. The costs differ by two orders of magnitude: a read answers from metadata; a proposal or a drawing puts
+a card in front of the user. One number cannot be right for both.
+
+**1. The budgets.** Each is per grant, in a sliding window of 60 seconds, and separate: spending one never touches
+another.
+
+| Budget | A minute | Tools | Why this number |
+|---|---|---|---|
+| `read` | **60** (chosen) | `whoami`, `describe_dataset` without `stats`, `panel_schema`, `list_panel_sets`, `get_view`, `get_render`, `cancel_render`; M3: `get_proposal`, `withdraw_proposal` | answers from metadata, a cached file or one row of a store. A model makes one call a step and a step takes seconds, so 60 is beyond any honest loop and still a bound: one user's five agents together make at most five small reads a second |
+| `work` | **12** (chosen) | `describe_dataset` with `stats`, `check_panel_set` | reads columns under `describe`'s time budget, or walks a document of up to 1 MiB against the dataset. One every five seconds lets an agent check each revision of a set it is writing |
+| `wait` | **20** (chosen), and one at a time (3c, 3d) | `wait_for_render`; M3: `wait_for_decision` | a wait that runs its 25 seconds uses three a minute; one that returns at every change of a 12-plot drawing uses about fifteen. 20 covers both and stops a loop of waits that return at once |
+| `draw` | **6** (chosen: the number amendment 1 gives proposals), besides amendment 3's limits (`agent.renders_per_hour`, one running and one waiting) | `render` | each request can put a consent card before the user and work on their browser |
+| `propose` | **6** (amendment 1) | M3: `propose_view` | amendment 1's number, now for what it was written for |
+| `figures` | **40** (as built, DECISIONS 2026-12-12), besides the hourly byte cap | `resources/read` | unchanged: one 12-plot result must be fetchable |
+
+- `pair` belongs to no budget: its caller has no grant (section 4, 3j).
+- `STATS_COST` goes: a call costs one unit of its budget. The difference it stood for is the `work` budget.
+- There is no sum over a user's grants and no number for the whole server (chosen): a user has at most 5 agents,
+  every one allowed by them, and Pause all ends all of it at once. Waits and drawings keep their bounds for the
+  user and the server (3d, amendment 3), because those hold a thread or the user's browser.
+- No budget is a setting (chosen). An administrator's levers stay `agent.renders_per_hour`, Pause and Revoke. A
+  site that needs other numbers is a question for the operator, not a key this pass invents.
+
+**2. What a call costs, in order.** For every `tools/call` that passed `agent_guard`:
+
+1. *The shape of the call.* The tool exists, and the arguments fit its `inputSchema`: no unknown argument, each of
+   its type, the required ones present. Nothing is looked up for this: no dataset, no set, no grant state. A call
+   that fails here answers `unknown_tool` or `bad_arguments` and **spends one `read`**, whatever tool it named. So
+   a malformed `render` never costs a drawing, and a loop of malformed calls is still bounded.
+2. *The budget of the tool* is spent, one unit, before anything of the call is resolved (3c item 2's rule, kept:
+   what a refusal says about a name must not be free to ask).
+3. *Everything else*: the grant is allowed and not paused, the dataset is in the grant and readable, the document
+   is clean, the check passes. A call refused here (`not_allowed`, `paused`, `not_in_scope`, `set_not_found`,
+   `check_failed`, `render_mismatch`, …) **has spent its unit**. A refused proposal costs a proposal: the agent is
+   told to run `check_panel_set` first, which costs `work`.
+4. *A call the budget itself refuses spends nothing*, of this budget or any other, and writes nothing. Retrying
+   early does not push the end of the wait back.
+
+As built, `not_allowed` and `paused` are answered before the count, so a paused agent's loop is not bounded by
+anything. **CHANGE:** step 2 comes first. `whoami` is `read` for a pending grant too.
+
+**3. The refusal.** HTTP `429` with `Retry-After`, and the tool result (`isError`):
+`{"error": "rate_limited", "budget": "read", "per_minute": 60, "retry_after_s": 14, "message": "Too many read
+calls this minute (60 allowed). Wait 14 seconds, then call again. The refused call was not counted."}`.
+`retry_after_s` is computed, never a constant: the seconds until enough of the window's stamps are older than 60
+seconds for this call to fit, at least 1. `Retry-After` carries the same number. The second wait of one grant keeps
+its own answer (3c), with `"budget": "wait"` and `retry_after_s` the life left of the live mark.
+
+**4. Records of refused calls.** 3c item 2 bounds the records of out-of-scope calls to one per grant and dataset
+name a minute. With 60 reads a minute and a new name each time that would be 60 activity and 60 audit records a
+minute for one grant, which pushes a user's own records out of the 1,000 kept. Added: **at most 6 such records a
+minute for a grant in all** (chosen: what the one limit allowed before). The calls beyond are counted by the
+budget and by nothing else. This bound saves writes and is kept in each worker (3j item 2).
+
+**5. How an agent learns the limits.** One table in the server (`limits.BUDGETS`: name, number, tools) is the
+source of all four places; no number is typed twice.
+
+- **`whoami`** (amendment 1's table already lists "limits" in its answer) gains
+  `"limits": {"per_minute": {"read": 60, "work": 12, "wait": 20, "draw": 6, "figures": 40}, "waits_at_once": 1,
+  "renders_per_hour": <the setting>, "note": "A refused call says how long to wait and is not counted."}`;
+  `propose` joins when M3's tool is registered. It gives the limits, not what is left (chosen: the count would be
+  stale by the next call, and the refusal says exactly how long to wait).
+- **`tools/list`**: every tool's description ends with its budget, generated: "Budget: read, 60 calls a minute."
+- **`initialize`**: the `instructions` gain: "Calls are limited per minute by kind; whoami lists the limits."
+- **The docs**: the tool reference on the agents page (the docs lane's item) has the table of item 1, built from
+  the same source, and the four sentences of item 2 in an agent's words.
+- **Not `hello`** (chosen). `hello` is the open probe a bridge reads before it has a grant; the limits belong to a
+  grant and are read by the model, which sees tool descriptions and `whoami` and never sees `hello`.
+
+**6. Counting.** `limits.json` holds one section for each budget in place of `calls` (the file is emptied at every
+start, so no migration); `take(config, grant, budget)` replaces `take(config, key, cost)`. Each section keeps at
+most 2,000 grants, as today. `PER_MINUTE` and `STATS_COST` go.
+
+**7. What changes in the earlier text.** 3c item 2: "tool calls per grant, with `describe_dataset`'s `stats`
+cost" reads "the budgets of 3i". 3d item 1: the unwaited answer spends one `wait`, and an agent that ignores
+`next` is refused by its 21st wait of the minute. Section 5: "rate limits" are these budgets. M3-CONTRACT 4.1
+step 1: `propose_view` spends `propose`. All four are edited in place.
+
+**Tests (the limits lane writes them; each with two "workers" on one state directory where it counts).**
+
+- *Separate budgets:* 60 reads pass and the 61st is refused, in the other worker too; after that a
+  `check_panel_set`, a `render` and a `wait_for_render` of the same grant still pass. 12 `work` calls, then the
+  13th refused while `whoami` passes. 6 `render` calls, the 7th refused while reads pass. 20 waits that return at
+  once, the 21st refused.
+- *The laptop's loop:* `whoami`, `describe_dataset`, `describe_dataset` with `stats`, `panel_schema`,
+  `list_panel_sets`, `check_panel_set`, `render`, `wait_for_render`, `get_render`, then the same once more,
+  without a pause: no call is refused.
+- *Shape first:* a `render` with an unknown argument answers `bad_arguments`, the `draw` count is unchanged and
+  the `read` count is one higher; 61 malformed calls: the 61st is `rate_limited` with `"budget": "read"`; an
+  unknown tool name the same.
+- *Refusals spend:* an out-of-scope `describe_dataset` spends one `read`; a paused grant's 61st `get_render` is
+  `rate_limited`, not `paused` (mutant: the allowed check before the count).
+- *The limit spends nothing:* at a full budget, 100 refused calls, then the clock moved to the first stamp's
+  61st second: the next call passes (mutant: a refused call that appends a stamp); `limits.json` was not written
+  by the refused calls (count the writes).
+- *The refusal's text:* the result holds `budget`, `per_minute`, `retry_after_s`; `Retry-After` equals
+  `retry_after_s`; with an injected clock the call passes at that second and is refused one second before
+  (mutant: the constant 30).
+- *Records:* 60 out-of-scope calls with 60 names leave 6 activity records; 60 with one name leave one.
+- *Telling the agent:* `whoami.limits.per_minute` equals `limits.BUDGETS`; every tool of `tools/list` ends with
+  the sentence of its own budget and every registered tool is in exactly one budget (a tool without one fails the
+  test, so a new tool cannot arrive unmetered); `initialize` holds the sentence; the docs table equals the source
+  (the docs test).
+- *Still for the server:* 12 racing callers at `draw` pass exactly 6; an unwritable `limits.json` refuses.
+- **Tests this changes on purpose** (each named in the lane's report with the old and the new assertion, none
+  removed): 3c's "six calls in A, the seventh in B is refused" (now by budget); 3c's "50 out-of-scope calls
+  leave one activity record and the 7th is `rate_limited`" (the 61st); 3d's "the unwaited answer is counted (the
+  seventh in a minute)" (the 21st wait); the tests of `STATS_COST`; M3's tests that the tool limit covers
+  `propose_view` (now `propose`: the 7th proposal of a minute is refused while reads pass).
+
+**Lanes.** limits (server: items 1 to 6); bridge: nothing (it forwards the result; its own retry of a `429` on
+`pair` is 3j's); docs: item 5's table. **For Q3:** no route. Fields: `whoami.limits`; the refusal's `budget`,
+`per_minute`, `retry_after_s`; the error `unknown_tool` if the lane finds none exists today (to verify).
+
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
 - Code: 8 characters from an unambiguous 32-letter alphabet (40 bits), shown `XXXX-XXXX`, 10 minutes, one use, void
@@ -853,7 +980,8 @@ and from `design-0100-view-diff.md` section 12 the functions `completeAxis` (`da
 `get_proposal`, `wait_for_decision`, `withdraw_proposal` (M3). `https://` set sources are refused in tools (original
 design, MCP specifics): a tool's `set` is a document or the name of a stored set, never a path, an address or a
 figure file, and `dataset` is a name of the user's listing. Every tool checks, at every call: grant allowed, not
-paused, dataset in the grant and still readable by the user, rate limits. `whoami` answers for any live token.
+paused, dataset in the grant and still readable by the user, and the budget of its kind (3i: `read`, `work`,
+`wait`, `draw`, `figures`, each its own number a minute). `whoami` answers for any live token.
 `get_view` returns `{view, panels, dormant}`. Subset findings of `check_panel_set` and `render` are warnings and notes
 (`design-0100-filter-intent.md` section 5) and never end a request. One waiting tool call at a time per grant. Waits are also bounded for the server and for each user, and a wait without room answers at once (3d item 1).
 
