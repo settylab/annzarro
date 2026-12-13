@@ -50,7 +50,11 @@ export function createController(env) {
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
     const proposals = createProposals({
         api, page: pageId, host: proposalHost, closePanel: () => panel.close(),
-        changed: () => { if (latest) panel.refresh(latest); poller.kick(); },
+        changed: () => {
+            if (proposals.previewing()) notices.withdraw(proposals.previewing());
+            if (latest) panel.refresh(latest);
+            poller.kick();
+        },
     });
     const cards = new Map();
     const cardEnv = {

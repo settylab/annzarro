@@ -130,7 +130,7 @@ def _open(browser, server, mock, panels=ONE, dataset=None, **extra):
 
 def _card(page, row, ready=True):
     if not page.query_selector("#agents-panel:not([hidden])"):
-        page.click("#btn-agents")
+        page.dispatch_event("#btn-agents", "click")      # a notice (top right) can lie over the button
     card = f".agents-proposal[data-proposal='{row['id']}']"
     page.wait_for_selector(card, timeout=30000)
     if ready:
@@ -158,7 +158,7 @@ def _wait(page, condition, what, timeout=30.0):
     while time.monotonic() < end:
         if condition():
             return
-        page.wait_for_timeout(100)
+        page.evaluate("() => new Promise((r) => requestAnimationFrame(r))")      # lets the page and the route handlers run
     raise AssertionError(what)
 
 
@@ -271,9 +271,10 @@ def test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leav
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']")
     for pid in (P3, P1):
+        entry = page.evaluate(IDX)
         page.click(f".tile[data-tile-id='{pid}'] .tile-close")
         page.wait_for_selector(f".tile[data-tile-id='{pid}']", state="detached")
-        page.wait_for_timeout(500)
+        page.wait_for_function("(n) => history.state.azIdx > n", arg=entry)      # the close is an entry of its own
     assert page.evaluate(IDX) > at + 1
     page.click("#agents-preview-bar button:has-text('Discard')")
     page.wait_for_selector("#agents-preview-bar", state="detached")
@@ -316,7 +317,7 @@ def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(
     other = mock.propose(_doc({P2: plot(P2)}), dataset=a, gid="g2", agent="Other")
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
-    page.click("#btn-agents")
+    page.dispatch_event("#btn-agents", "click")
     card = _card(page, other, ready=False)
     page.wait_for_selector(f"{card} .change-card")
     assert page.eval_on_selector_all(f"{card} button:disabled", "(e) => e.map((b) => b.textContent)") == ["Preview", "Accept"]
@@ -365,7 +366,7 @@ def test_declining_the_previewed_proposal_discards_the_preview_first(server, bro
     row = mock.propose(_doc(CHANGED), dataset=a)
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
-    page.click("#btn-agents")
+    page.dispatch_event("#btn-agents", "click")
     page.click(f"{_card(page, row, ready=False)} button:has-text('Decline')")
     page.wait_for_selector(f".agents-proposal", state="detached")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
@@ -420,9 +421,10 @@ def _own_filter(page):
     page.locator("#subset-conditions .subset-condition").first.locator(".subset-col").select_option("A")
     tick_levels(page, 0, on=["z"])
     page.wait_for_function("() => !document.getElementById('subset-apply').disabled")
+    at = page.evaluate(IDX)
     page.click("#subset-apply")
-    page.wait_for_function("() => document.querySelector('#subset-button[aria-busy=\"true\"]') === null", timeout=30000)
-    page.wait_for_timeout(1000)
+    page.wait_for_function("(n) => history.state.azIdx > n", arg=at, timeout=30000)
+    _wait(page, lambda: _where(page).get("A", {}).get("values") == ["z"], "the user's own filter is kept")
 
 
 def _start_filter_case(server, browser):
@@ -437,7 +439,10 @@ def _start_filter_case(server, browser):
 def _back_to(page, at):
     page.evaluate("(n) => history.go(n - history.state.azIdx)", at)
     page.wait_for_function("(n) => (history.state || {}).azIdx === n", arg=at)
-    page.wait_for_timeout(1500)
+
+
+def _intent_stays(page, want, why):
+    expect_stays(lambda: page.evaluate(INTENT) == want, f"{why}: nothing is written, so there is no event to wait for", page=page, seconds=3.0)
 
 
 def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_undo_puts_it_back(server, browser):
@@ -451,8 +456,7 @@ def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_u
     assert page.evaluate(INTENT) == kept, "a preview writes no intent"
     page.click("#agents-preview-bar button:has-text('Discard')")
     page.wait_for_function("(want) => document.getElementById('cell-count').textContent === want", arg=cells, timeout=30000)
-    page.wait_for_timeout(1000)
-    assert page.evaluate(INTENT) == kept
+    _intent_stays(page, kept, "Discard")
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     page.click("#agents-preview-bar button:has-text('Keep')")
@@ -462,9 +466,9 @@ def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_u
     assert sorted(merged) == ["A", "B", "C"] and sorted(merged["A"]["values"]) == ["x", "y"], merged
     at_kept = page.evaluate(IDX)
     _back_to(page, at_kept - 1)
-    assert page.evaluate(INTENT) == kept, "Undo restores the intent byte for byte"
+    _wait(page, lambda: page.evaluate(INTENT) == kept, "Undo restores the intent byte for byte")
     _back_to(page, at_kept)
-    assert _where(page) == merged, "Redo gives the merged one"
+    _wait(page, lambda: _where(page) == merged, "Redo gives the merged one")
     ctx.close()
 
 
@@ -477,11 +481,10 @@ def test_history_around_a_previews_entry_leaves_no_intent_of_the_agents(server, 
     _own_filter(page)
     assert page.evaluate(IDX) > preview_at
     _back_to(page, preview_at)
-    assert page.evaluate(INTENT) == kept, "Undo back to the preview"
+    _intent_stays(page, kept, "Undo back to the preview")
     page.click("#agents-preview-bar button:has-text('Discard')")
     page.wait_for_selector("#agents-preview-bar", state="detached")
-    page.wait_for_timeout(1500)
-    assert page.evaluate(INTENT) == kept, "Discard from there"
+    _intent_stays(page, kept, "Discard from there")
     ctx.close()
 
 
@@ -493,9 +496,9 @@ def test_after_keep_the_users_own_later_filter_and_undo_give_the_merged_intent_a
     _own_filter(page)
     mine, mine_at = _where(page), page.evaluate(IDX)
     _back_to(page, proposal_at)
-    assert _where(page) == merged, "B and y are still there"
+    _wait(page, lambda: _where(page) == merged, "B and y are still there")
     _back_to(page, mine_at)
-    assert _where(page).get("A", {}).get("values") == ["z"], mine
+    _wait(page, lambda: _where(page).get("A", {}).get("values") == ["z"], f"the user's own again: {mine}")
     ctx.close()
 
 
