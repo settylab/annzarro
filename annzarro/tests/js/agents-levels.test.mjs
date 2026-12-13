@@ -227,7 +227,7 @@ test('the row offers the levels under the cap, the other tab its Stop, and Add t
     const { levelLines } = await load('agents/panel-levels.js');
     const ctx = { pageId: PAGE, openPath: '/data/proj-x/b.zarr', policy: { images: 'on' } };
     const grant = { id: 'g1', name: 'Claude', datasets: ['/data/proj-x/a.zarr'], level: 'ask', level_page: null, max_level: 'add' };
-    const draw = (g, c = ctx) => { const host = document.createElement('div'); host.append(...levelLines(g, c, host)); return host; };
+    const draw = (g, c = ctx) => { const host = globalThis.document.createElement('div'); host.append(...levelLines(g, c, host)); return host; };
     const values = (host) => host.all().filter((n) => n.tagName === 'OPTION').map((n) => n.getAttribute('value'));
     assert.deepEqual(values(draw(grant)), ['ask', 'add']);
     assert.deepEqual(values(draw({ ...grant, max_level: 'change' })), ['ask', 'add', 'change']);
