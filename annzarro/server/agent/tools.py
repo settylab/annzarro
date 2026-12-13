@@ -380,9 +380,9 @@ def _wait_for_render(module, ctx, args):
         return unwaited(ctx.config, ctx.user, ctx.grant, rid, first=answer) if unwaited else {**answer, "next": BUSY_NEXT}
     try:
         import inspect
-        if "first" in inspect.signature(module.wait_for_render).parameters:      # the status already read need not be read again
-            return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid, first=answer, gone=ctx.gone)
-        return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid)
+        takes = inspect.signature(module.wait_for_render).parameters
+        more = {name: value for name, value in (("first", answer), ("gone", ctx.gone)) if name in takes}   # the status already read
+        return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid, **more)                       # need not be read again
     finally:
         limits.end_wait(ctx.config, ctx.grant["id"], taken)
 

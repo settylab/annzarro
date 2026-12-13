@@ -37,6 +37,6 @@ def test_a_run_files_plain_http_address_must_be_a_loopback_literal(url, expected
 
 def test_only_the_shared_helper_asks_ipaddress_about_loopback():
     asking = sorted(str(p.relative_to(PACKAGE)) for p in PACKAGE.rglob("*.py")
-                    if "tests" not in p.parts and "node_modules" not in p.parts and re.search(r"\.is_loopback\b(?!_)", p.read_text("utf-8"))
-                    and re.search(r"ip_address\([^\n]*\)\.is_loopback|\(mapped or address\)\.is_loopback", p.read_text("utf-8")))
+                    if "tests" not in p.relative_to(PACKAGE).parts and "node_modules" not in p.parts
+                    and re.search(r"\bip_address\(", p.read_text("utf-8")) and re.search(r"\.is_loopback\b", p.read_text("utf-8")))
     assert asking == ["utils/loopback.py"]

@@ -533,7 +533,8 @@ def test_tool_calls_are_activity_and_audit_records_with_the_agent_as_actor_and_n
     doc["name"] = marker
     call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": doc})
     texts = [r["text"] for r in page.get("activity").get_json()["records"]]
-    for needle in ("described a.zarr", "listed the panel sets of a.zarr", "checked a panel set of a.zarr"):
+    entry = on_disk(app, "a.zarr")      # the user's records name the dataset as the grant does
+    for needle in (f"described {entry}", f"listed the panel sets of {entry}", f"checked a panel set of {entry}"):
         assert any("Claude Code" in t and needle in t for t in texts), needle
     directory = admin_dir(app.config)
     assert audit.verify(directory)["ok"] is True
