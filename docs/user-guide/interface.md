@@ -75,6 +75,11 @@ to cite AnnZarro (the paper and the software's DOI), who develops it (the Setty 
 Hutch Cancer Center, with the Fred Hutch logo in the desktop app), and the funding statement. Escape or the close button closes it and puts focus back on the name.
 
 (colour-theme)=
+## Agents
+
+With agent connections on, the header also has an **Agents** button. It opens the panel where you
+connect an AI agent and decide what it may do: {doc}`agents`.
+
 ## Light and dark theme
 
 AnnZarro follows your system's light or dark setting. Switch the system setting while the page is

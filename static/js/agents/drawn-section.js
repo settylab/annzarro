@@ -8,7 +8,7 @@
  */
 import { h, button, clock, quoted } from './dom.js';
 import { agentText, agentName } from './frame.js';
-import { oneLine } from './connect-prompt.js';
+import { datasetElement } from './dataset-name.js';
 import { copyText } from '../utils/clipboard.js';
 import { closedEntry } from './draw-pick.js';
 import { kindLabel } from './panel-kinds.js';
@@ -41,17 +41,18 @@ function plotRow(api, drawn, panel, note) {
             note('Added to Current panels, closed.');
         } catch { note('That plot could not be added.'); }
     };
-    return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-center mb-1' }, thumb(api, panel.urls[first], panel.title || panel.id),
-        h('div', { class: 'small flex-grow-1' }, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''),
-        h('div', { class: 'd-flex gap-1 flex-wrap' }, button('Download', save), button('Copy Python', copy), button('Add to view', add)));
+    return h('div', { class: 'agents-drawn-plot d-flex gap-2 align-items-start mb-2' }, thumb(api, panel.urls[first], panel.title || panel.id),
+        h('div', { class: 'small flex-grow-1' }, h('div', {}, kindLabel(panel.type), panel.title ? ` ${quoted(panel.title)}` : ''),
+            h('div', { class: 'd-flex gap-1 flex-wrap mt-1' }, button('Add to view', add, { kind: 'primary' }), button('Download', save),
+                button('Copy Python', copy, { attrs: { title: 'Copy the Python code that draws this plot' } }))));
 }
 
 /** The `drawn` hook of the panel (agents/hooks.js). */
-export function fillDrawn(mount, { drawn, api }) {
+export function fillDrawn(mount, { drawn, api, names }) {
     const live = h('div', { class: 'small text-muted', attrs: { role: 'status' } });
     const note = (text) => { live.textContent = text; };
     mount.replaceChildren(...drawn.map((d) => h('div', { class: 'agents-card', data: { drawn: d.id } },
-        h('div', { class: 'small text-muted' }, agentName(d.agent), ` · ${oneLine(d.dataset, 60)} · ${clock(d.at)}`),
+        h('div', { class: 'small text-muted' }, agentName(d.agent), ' · ', datasetElement(d.dataset, names), ` · ${clock(d.at)}`),
         d.description ? agentText(d.agent, d.description) : null,
         ...(d.panels || []).map((p) => plotRow(api, d, p, note)))), live);
 }

@@ -240,6 +240,14 @@ body {
     display: none;
 }
 
+.app-header.agents-compact .header-actions .agents-button .btn-label {
+    display: none;
+}
+.app-header.agents-compact .header-actions .agents-button {
+    padding-left: 0.45rem;
+    padding-right: 0.45rem;
+}
+
 @media (max-width: 767.98px) {
     .header-actions .btn:not(.show-label) .btn-label {
         display: none;

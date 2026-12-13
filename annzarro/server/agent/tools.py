@@ -246,7 +246,7 @@ def get_view(ctx, args):
         raise ToolError("not_in_scope", "The user did not let this agent see their view.")
     # the newest kept view of a dataset this grant holds, asked again now: what another tab shows is not this agent's
     found = views.get(ctx.config, ctx.user, lambda path: datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, path))
-    _log(ctx, "looked at the view of", None)
+    _log(ctx, "looked at your view", None)
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."}
     return {**found, "note": VIEW_DATA_NOTE}
@@ -254,8 +254,8 @@ def get_view(ctx, args):
 
 def _log(ctx, what, dataset):
     text = activity.phrase('"{agent}" {what} {dataset}.', agent=ctx.grant["name"], what=what, dataset=dataset) if dataset else \
-        activity.phrase('"{agent}" {what} the user.', agent=ctx.grant["name"], what=what)
-    activity.record(ctx.config, user=ctx.user, text=text, action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"],
+        activity.phrase('"{agent}" {what}.', agent=ctx.grant["name"], what=what)
+    activity.record(ctx.config, user=ctx.user, text=text, action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=dataset,
                     via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
 
 

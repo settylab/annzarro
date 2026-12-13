@@ -82,7 +82,7 @@ def render(config, user, user_name, grant, args) -> dict:
         raise _refuse(error) from None
     activity.record(config, user=user, text=activity.phrase('"{agent}" asked to draw {n} plots of {dataset}.', agent=grant["name"],
                                                            dataset=given, n=str(len(made["panels"]))),
-                    action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
+                    action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None, dataset=given,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
     return {**renders.shown(config, made), "next": NEXT_AFTER_RENDER}
 
