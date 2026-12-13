@@ -147,6 +147,7 @@ def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, monkeypatch, extr
     procs = []
     try:
         monkeypatch.setenv("ANNZARRO_AGENT_CONNECTIONS", "1")          # the master inherits it (test_listeners.py)
+        (tmp_path / "home").mkdir(mode=0o700)      # the cluster's state folder: agents stay off where others can write it
         cluster = start_cluster(tmp_path, workers=1, extra_server=extra, procs=procs)
         request = urllib.request.Request(cluster.url + "/api/v1/agent/hello", headers={"X-Forwarded-Proto": "https"})
         told = json.load(urllib.request.urlopen(request, timeout=10))
