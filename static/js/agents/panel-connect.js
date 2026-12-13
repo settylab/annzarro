@@ -91,7 +91,7 @@ export function createConnectSection(env) {
         const syncMake = () => { make.disabled = !settled || !validateProxy(answers.proxy).ok; };
         syncMake();
         try {
-            const probe = settled ? composePrompt({ facts, answers, dataset: env.dataset(), code: 'AAAA-AAAA', docsUrl: DOCS_URL }) : null;
+            const probe = settled ? composePrompt({ facts, answers, dataset: env.dataset(), code: 'AAAA-AAAA-AAAA-AAAA', docsUrl: DOCS_URL }) : null;
             const needsCodeNow = !!(probe && probe.needsCode);
             if (probe && probe.kind === 'refused') {
                 parts.push(notice(probe.text), h('pre', { class: 'agents-prompt', attrs: { 'aria-label': 'Text to give your agent: none for this choice' } }));

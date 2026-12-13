@@ -377,3 +377,23 @@ def test_cli_link_save_open(dataset, tmp_path, capsys, no_window):
     with pytest.raises(SystemExit):                                                                 # one or the other
         main(["panel-sets", "open", dataset, "dataset:Agent figure", "--config", cfg, "--print", "--start"])
     assert main(["panel-sets", "link", dataset, "nothing", "--config", cfg]) == 2
+
+
+def test_cli_link_save_open_print_json(dataset, tmp_path, capsys, no_window):
+    cfg, file = config_for(tmp_path), set_file(tmp_path)
+
+    def printed(*argv):
+        try:
+            status = main(["panel-sets", *argv, "--json"])
+        except SystemExit as refused:                # a command without the option is a usage error
+            status = refused.code
+        assert status == 0, argv
+        return json.loads(capsys.readouterr().out)
+
+    assert printed("link", dataset, file, "--config", cfg) == {"link": handoff.link(dataset, file, config_path=cfg)}
+    saved = printed("save", dataset, file, "--name", "Agent figure", "--default")
+    assert saved["name"] == "Agent figure" and saved["created"] is True and saved["default"] and saved["key"] and saved["bytes"] > 0
+    opened = printed("open", dataset, "dataset:Agent figure", "--print", "--config", cfg)
+    assert set(opened) == {"url", "server", "browser_opened", "note"} and opened["server"] == "would_start"
+    assert main(["panel-sets", "link", dataset, "nothing", "--config", cfg, "--json"]) == 2
+    assert capsys.readouterr().out == ""                                       # a failure prints no document

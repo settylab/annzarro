@@ -507,6 +507,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
         
         # Store auth manager in app for access in routes
         app.auth_manager = auth_manager
+        auth_manager.agent_config = app.config
+        app.config["AUTH_MANAGER"] = auth_manager    # not a setting; agent/tokens.py reads it without a request
     
     # Set up routes
     register_routes(app)

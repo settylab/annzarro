@@ -102,8 +102,9 @@ account cannot fill the log).
 The Users section lists the accounts with their last request, last sign-in, number of panel sets
 and any lockouts. An admin can add a user (with a typed password or a generated one, shown once and
 then gone), reset a password, grant or revoke admin, clear a lockout for one address or all, and remove
-a user. Resetting a password or removing a user ends that user's logins, and a running server sees
-every change without a restart.
+a user. Resetting a password or removing a user ends that user's logins and their agents (a user who
+changes their own password ends their agents too), and a running server sees every change without a
+restart.
 
 (admin-user-fields)=
 ### Fields
@@ -574,9 +575,10 @@ ways, and the address a request comes from never counts, loopback included:
 - **Login off:** the *owner*: a page unlocked with a one-time key. `annzarro start --agents` opens the browser at an address that
   carries the key (in the fragment, which no log sees); later, `annzarro agent unlock` on the machine where AnnZarro runs, as the user
   who started it, prints a new one to paste into the page. The proof that the requester is that operating-system user is a per-run
-  secret in `<state_dir>/run/`, a folder only that user may read. If the state directory or `run/` belongs to someone else or is open to
-  group or others, the server logs why (and the `chmod 700` that fixes it) and starts with agent features **off**; it never repairs
-  permissions. An unlocked page stays unlocked for 7 days at most, and 24 hours unused
+  secret in `<state_dir>/run/`, a folder only that user may read: AnnZarro makes it with mode 0700 and closes it again when it is the
+  user's and open. The state directory itself must belong to that user and not be writable by group or others (0755 is fine), and
+  AnnZarro never changes its mode. Otherwise agent features stay **off**: the start says why, and the Agents button shows the reason
+  and the command that fixes it (to an administrator, or to a page opened on the same machine). An unlocked page stays unlocked for 7 days at most, and 24 hours unused
   ({ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`).
 - **The desktop app:** its own window.
 

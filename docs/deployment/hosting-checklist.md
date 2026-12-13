@@ -76,6 +76,10 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
+- **Agent limits and workers.** Limits on agents that have connected (calls a minute, waits, drawings) hold for the whole
+  server, whatever the number of workers. One limit is counted in each worker: how often a pairing code may be tried. With W
+  workers a code can be tried 10 × W times a minute by someone who already holds its first half; a code has 2^80 values and lives
+  ten minutes, so no number of workers makes it guessable.
 - **Pairing codes and shared agent computers.** An agent with a file-writing tool hands its code over in a private file
   (`annzarro agent connect --code-file`). An agent whose only tool is a shell cannot keep it out of the process list: another
   user of the agent's computer who watches that list can spend the code first, and the owner then sees the request they expect
@@ -126,6 +130,21 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   32 KB). The bundled gunicorn configuration sets no limit of its own (`server.limit_request_line:
   0`); do not add `--limit-request-line` to the command, as a value of 8190 or less refuses the
   long URLs the web client builds ({doc}`lab-server`).
+
+## Sign-in cookies on a shared host without HTTPS
+
+A browser keeps cookies by host name, not by port: the sign-in cookie of `http://node.example.org:8000` is also sent to
+whatever listens on `http://node.example.org:9000`. On a host where other people can run programs, one of them can
+listen on another port, get your browser to request it (following a link there is enough) and use the cookie it
+receives to act as you, an administrator's rights included.
+
+- **Put HTTPS in front** of a sign-in server on such a host. The cookie is then marked `Secure` and a plain HTTP port
+  never receives it. Set `auth.cookie_secure: true` to refuse sign-in over plain HTTP altogether.
+- **Through an SSH tunnel** the browser's host is `localhost`, so the cookie goes to every port on your own computer
+  that the browser requests, not to the other users of the server.
+- A cookie mounted under a path (`server.url_prefix`) is sent to that path only, on every port.
+- **If a cookie may have been seen**, change the password (`annzarro user passwd`): that ends the user's existing
+  logins. Signing out clears the cookie of your browser, not a copy of it.
 
 ## What users can and cannot do
 

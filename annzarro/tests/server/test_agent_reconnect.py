@@ -146,3 +146,14 @@ def test_a_restricted_user_is_not_told_a_folder_above_their_grant(tmp_path, monk
 def test_the_start_says_how_to_unlock_a_page():
     from annzarro.server import agent
     assert "run `annzarro agent unlock` and paste the key into the page." in agent.NO_SIGN_IN
+
+
+def test_a_later_account_of_the_same_name_replaces_nothing_of_the_earlier_one():
+    data = {"grants": {}, "tokens": {}, "paused": {}}
+    now = grants.clock()
+    a, ta = grants.create(data, "user:alice", "Claude Code", "10.0.0.1", now, via="code", account="first")
+    b, _ = grants.create(data, "user:alice", "Claude Code", "10.0.0.1", now, via="code", account="second")
+    assert a["status"] == "pending" and b["replaced"] == 0 and b["account"] == "second"
+    assert grants.token_hash(ta) in data["tokens"]
+    c, _ = grants.create(data, "user:alice", "Claude Code", "10.0.0.1", now, via="code", account="second")
+    assert b["status"] == "denied" and c["replaced"] == 1 and c["account"] == "second" and a["status"] == "pending"

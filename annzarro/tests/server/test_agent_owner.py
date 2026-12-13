@@ -94,7 +94,13 @@ def test_a_lax_directory_leaves_agents_off_logs_why_and_is_not_repaired(tmp_path
     if which == "run":
         (state / "run").mkdir(mode=0o700)
     target = state if which == "state" else state / "run"
-    os.chmod(target, 0o750)
+    mode = 0o770
+    os.chmod(target, mode)
+    if which == "run":
+        target.rmdir()
+        (tmp_path / "elsewhere").mkdir()
+        os.chmod(tmp_path / "elsewhere", mode)
+        target.symlink_to(tmp_path / "elsewhere")       # a run/ of your own is tightened; through a link it is not
     seen = []
 
     class Catch(logging.Handler):
@@ -108,8 +114,9 @@ def test_a_lax_directory_leaves_agents_off_logs_why_and_is_not_repaired(tmp_path
     finally:
         logger.removeHandler(handler)
     assert agent_rules(app) == [] and "agent" not in app.blueprints and "annzarro_agent" not in app.extensions
-    assert any("Agent features are off" in m and "0750" in m and "chmod 700" in m for m in seen)
-    assert stat.S_IMODE(target.stat().st_mode) == 0o750, "never loosened or repaired"
+    fix = "chmod go-w" if which == "state" else f"rm {target}"
+    assert any("Agent features are off" in m and "0770" in m and fix in m for m in seen)
+    assert stat.S_IMODE(target.stat().st_mode) == mode, "never changed"
     assert not (state / "instance-id").exists()
     assert app.test_client().get("/api/v1/agent/hello").status_code == 404
 
@@ -732,7 +739,7 @@ def test_on_exit_with_login_off_removes_the_run_file_the_tokens_and_the_per_star
     monkeypatch.setattr(owner.os, "getppid", lambda: master)          # a worker: its parent is the master
     owner.stop_run(config, instance)
     assert owner.start_run(config, instance) is None and owner.issue_token(config)
-    limits.take(config, "g")
+    limits.take(config, "g", "read")
     keep_view(config, "owner")
     run = owner.run_dir(config)
     assert (run / limits.FILE).exists() and list(run.glob("view-*.json")) and owner.run_file(config, instance).exists()
@@ -751,7 +758,7 @@ def test_on_exit_with_login_on_removes_the_kept_views_the_counts_and_the_decoy_s
     from annzarro.server.agent import limits, views
     app = make_agent_app(tmp_path, auth=True)
     config = app.config
-    limits.take(config, "g")
+    limits.take(config, "g", "read")
     keep_view(config, "user:alice")
     app.test_client().post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "ab" * 16})
     run = owner.run_dir(config)

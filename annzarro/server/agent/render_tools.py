@@ -173,7 +173,7 @@ def unwaited_render(config, user, grant, rid, first=None) -> dict:
 
 
 def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.sleep, first=None, gone=None) -> dict:
-    """Up to 25 seconds: returns when the request is over or its status changes, else the status it has. ``first`` is the status the caller has
+    """Up to ``WAIT_MAX_S``: returns when the request is over or its status changes, else the status it has. ``first`` is the status the caller has
     already read to decide whether to wait at all (a finished request needs no waiting thread), so it is not read twice. ``gone`` says
     whether the caller has left: the wait then ends, and with it the slot."""
     end = clock() + WAIT_MAX_S

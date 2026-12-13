@@ -135,7 +135,7 @@ def test_every_tool_but_pair_needs_a_token(world):
 
 def test_a_wrong_token_is_refused_even_for_pair(world):
     app, page, client = world
-    reply = call(client, BEARER, "pair", {"code": "AAAA-AAAA", "name": "x"})
+    reply = call(client, BEARER, "pair", {"code": "AAAA-AAAA-AAAA-AAAA", "name": "x"})
     assert (reply.status_code, reply.get_json()) == (401, {"error": "unauthorized"})
     reply = rpc(client, "tools/list", token=BEARER)
     assert reply.status_code == 401
@@ -164,11 +164,11 @@ def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
     session = new_session(client)
-    wrong = "AAAA-AAAA" if code != "AAAA-AAAA" else "BBBB-BBBB"
-    for _ in range(pairing.LOOPBACK_TRIES - 1):
+    wrong = code[:-1] + ("A" if code[-1] != "A" else "B")          # the first half finds the code, the second is wrong
+    for _ in range(limits.CODE_TRIES - 1):
         payload, is_error = call(client, None, "pair", {"code": wrong, "name": "x"}, session=session)
         assert is_error and payload["error"] == "invalid_code"
-    assert app.test_client().post("/api/v1/agent/pair", json={"code": wrong, "name": "x"}).status_code == 403, "the sixtieth, by HTTP"
+    assert app.test_client().post("/api/v1/agent/pair", json={"code": wrong, "name": "x"}).status_code == 403, "the tenth, by HTTP"
     reply = rpc(client, "tools/call", {"name": "pair", "arguments": {"code": code, "name": "x"}}, session=session)
     assert reply.status_code == 429 and 0 < int(reply.headers["Retry-After"]) <= 60
     assert reply.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
@@ -468,10 +468,10 @@ def test_get_view_shows_one_user_only_their_own_view(tmp_path):
 
 # ---- limits ----------------------------------------------------------------------------------------------------------------
 
-def test_the_seventh_call_in_a_minute_is_refused_with_retry_after_and_a_minute_later_it_works(world, monkeypatch):
+def test_the_sixty_first_read_in_a_minute_is_refused_with_retry_after_and_a_minute_later_it_works(world, monkeypatch):
     app, page, client = world
     token, gid = allowed(page)
-    for _ in range(limits.PER_MINUTE):
+    for _ in range(limits.BUDGETS["read"].per_minute):
         assert call(client, token, "panel_schema")[1] is False
     refused = call(client, token, "panel_schema")
     assert refused.status_code == 429 and refused.headers.get("Retry-After") and refused.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
@@ -480,25 +480,25 @@ def test_the_seventh_call_in_a_minute_is_refused_with_retry_after_and_a_minute_l
     assert call(client, token, "panel_schema")[1] is False
 
 
-def test_stats_cost_more_and_a_refused_call_spends_too(world):
+def test_stats_are_counted_apart_from_reads_and_a_refused_call_spends_too(world):
     app, page, client = world
     token, gid = allowed(page)
-    assert not call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})[1]
-    assert not call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})[1]
-    third = call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})
-    assert third.status_code == 429, "two stats calls spend the minute"
+    stats = {"dataset": "a.zarr", "stats": True}
+    for _ in range(limits.BUDGETS["work"].per_minute):
+        assert not call(client, token, "describe_dataset", stats)[1]
+    assert call(client, token, "describe_dataset", stats).status_code == 429, "the work calls of the minute are spent"
     limits.reset(app.config)
-    for _ in range(limits.PER_MINUTE):
+    for _ in range(limits.BUDGETS["read"].per_minute):
         assert call(client, token, "describe_dataset", {"dataset": "b.zarr"})[0]["error"] == "not_in_scope", "an out-of-scope call is counted..."
-    assert call(client, token, "describe_dataset", {"dataset": "b.zarr"}).status_code == 429, "...so six of them spend the minute (3c, 2)"
-    assert call(client, token, "whoami")[1] is False, "whoami is not metered"
+    assert call(client, token, "describe_dataset", {"dataset": "b.zarr"}).status_code == 429, "...so they spend the minute (3c, 2)"
+    assert call(client, token, "whoami").status_code == 429, "whoami is a read"
 
 
 def test_the_limit_is_per_agent_not_per_user(world):
     app, page, client = world
     t1, _ = allowed(page, name="one")
     t2, _ = allowed(page, name="two")
-    for _ in range(limits.PER_MINUTE):
+    for _ in range(limits.BUDGETS["read"].per_minute):
         call(client, t1, "panel_schema")
     assert call(client, t1, "panel_schema").status_code == 429 and call(client, t2, "panel_schema")[1] is False
 
@@ -656,7 +656,7 @@ def test_every_drawing_tool_has_the_checks_every_tool_has(world, drawing):
         assert call(client, token, tool, args[tool])[0]["error"] == "paused", tool
     page.post(f"grants/{gid}/resume")
     limits.reset(app.config)
-    for _ in range(limits.PER_MINUTE):
+    for _ in range(limits.BUDGETS["read"].per_minute):
         call(client, token, "get_render", {"id": "r1"})
     assert call(client, token, "get_render", {"id": "r1"}).status_code == 429
 
@@ -728,9 +728,9 @@ def test_the_unwaited_answer_spends_the_tool_limit(world, drawing):
     app.config["workers"], app.config["threads"] = 1, 1
     token, gid = allowed(page)
     limits.begin_wait(app.config, "someone-else", "other-user")
-    for _ in range(limits.PER_MINUTE):
+    for _ in range(limits.BUDGETS["wait"].per_minute):
         assert call(client, token, "wait_for_render", {"id": "r1"})[0]["next"]
-    assert call(client, token, "wait_for_render", {"id": "r1"}).status_code == 429, "an agent that ignores `next` is refused at the seventh"
+    assert call(client, token, "wait_for_render", {"id": "r1"}).status_code == 429, "an agent that ignores `next` is refused at the twenty-first"
 
 
 def test_a_finished_request_is_answered_before_any_mark_is_taken(world, drawing):
@@ -747,7 +747,8 @@ def test_the_wait_tool_describes_the_busy_answer(world, drawing):
     app, page, client = world
     listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
     assert listed["wait_for_render"]["description"] == ("Wait up to 25 seconds for a drawing request to change or end. "
-                                                        "Answers at once when AnnZarro is busy; then call get_render after the pause it names.")
+                                                        "Answers at once when AnnZarro is busy; then call get_render after the pause it names."
+                                                        " Budget: wait, 20 calls a minute.")
 
 
 def owner_run(app):
@@ -856,9 +857,9 @@ def test_out_of_scope_calls_spend_the_rate_limit_and_are_logged_once_a_minute(wo
     user = grants.user_key("alice" if app.config["auth_enabled"] else None)
     limits.reset(app.config)
     before = len(activity.of(app.config, user, limit=1000)[0])
-    answers = [call(client, token, "describe_dataset", {"dataset": "b.zarr"}) for _ in range(20)]
+    answers = [call(client, token, "describe_dataset", {"dataset": "b.zarr"}) for _ in range(61)]
     codes = [a[0]["error"] if isinstance(a, tuple) else a.status_code for a in answers]
-    assert codes[:limits.PER_MINUTE] == ["not_in_scope"] * limits.PER_MINUTE and set(codes[limits.PER_MINUTE:]) == {429}, codes
+    assert codes[:60] == ["not_in_scope"] * 60 and codes[60:] == [429], codes
     after = len(activity.of(app.config, user, limit=1000)[0])
     assert after - before == 1, "the same refusal is written once a minute, not once a call"
     limits.reset(app.config)
@@ -997,8 +998,9 @@ def test_calls_refused_for_a_malformed_argument_an_unknown_key_or_a_missing_tick
     assert call(client, token, "get_view")[0]["error"] == "not_in_scope"
     assert call(client, token, "list_panel_sets", {"dataset": "a.zarr", "x": 1})[0]["error"] == "bad_arguments"
     assert call(client, token, "panel_schema", {"nope": 1})[0]["error"] == "bad_arguments"
-    assert limits.take(app.config, gid) is False, "the six calls of the minute were spent by refusals"
-    assert call(client, token, "describe_dataset", {"dataset": "a.zarr"}).status_code == 429
+    for _ in range(limits.BUDGETS["read"].per_minute - 6):
+        call(client, token, "panel_schema")
+    assert call(client, token, "panel_schema").status_code == 429, "six of the reads of the minute were spent by refusals"
 
 
 def test_a_wait_whose_mark_cannot_be_written_answers_the_status_and_not_a_wrong_reason(world, drawing, monkeypatch):

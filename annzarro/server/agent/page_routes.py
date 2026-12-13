@@ -9,7 +9,7 @@ import re
 
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, owner, pairing, proposals, state as state_module, store, views
+from . import activity, datasets, grants, guard, owner, pairing, proposals, state as state_module, store, tokens, views
 from annzarro.server.policy import agents as settings
 
 BASE = "/api/v1/agent"
@@ -63,7 +63,8 @@ def get_state():
 
 def make_pairing():
     ready = pairing.prepare(store.read(_config()))                     # the slow hash, outside the store lock
-    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock(), ready))
+    account = tokens.account_of(_config(), _user())
+    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock(), ready, account))
     activity.record(_config(), user=_user(), text="You made a pairing code.", action="agent.pairing_made", address=request.remote_addr)
     return jsonify({"code": made["code"], "expires": grants.iso(made["expires_ts"])})
 

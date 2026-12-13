@@ -121,7 +121,7 @@ test("the pairing code is shown once: after a reload the panel has a sentence an
     const store = new Map();
     const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
     store.set("annzarro-agent-connect-answers", JSON.stringify({ reach: "yes" }));
-    const section = createConnectSection({ api: { makePairing: async () => ({ code: "K7QF-2MXD", expires }), voidPairing: async () => {} }, getState: () => state, instance: () => "3f9c21ab6d0e4c57a1b2c3d4e5f60718", dataset: () => "a.zarr", location: loc, storage, onChanged: () => {} });
+    const section = createConnectSection({ api: { makePairing: async () => ({ code: "K7QF-2MXD-9HRT-W4PC", expires }), voidPairing: async () => {} }, getState: () => state, instance: () => "3f9c21ab6d0e4c57a1b2c3d4e5f60718", dataset: () => "a.zarr", location: loc, storage, onChanged: () => {} });
     section.refresh();
     const t = text(section.el);
     assert.doesNotMatch(t, /K7QF/);

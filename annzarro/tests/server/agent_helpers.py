@@ -45,11 +45,12 @@ def make_agent_app(tmp_path, auth=False, probes=False, **config):
 def make_token(app, user=None, name="Test agent", allow=True, datasets=None, **allow_options):
     """A real token of a new grant for ``user`` (a login name, or None for the owner). Allowed with ``datasets`` unless ``allow`` is
     False: the grant is made through the store, as ``pair`` does, and allowed as the page's Allow does."""
-    from annzarro.server.agent import grants, store
+    from annzarro.server.agent import grants, store, tokens
     config = app.config
 
     def run(data):
-        grant, token = grants.create(data, grants.user_key(user), name, "127.0.0.1", grants.clock())
+        grant, token = grants.create(data, grants.user_key(user), name, "127.0.0.1", grants.clock(),
+                                     account=tokens.account_of(config, grants.user_key(user)))
         if allow:
             grants.allow(data, grants.user_key(user), grant["id"], datasets or [], allow_options.get("see_view", False), grants.clock())
         return grant["id"], token

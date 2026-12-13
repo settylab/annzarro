@@ -1,42 +1,53 @@
-"""Rate limits of the agent interface, counted once for the whole server (M2-CONTRACT 3c, 2).
+"""Rate limits of the agent interface, each counted where the party it limits can be told apart (M2-CONTRACT 3i, 3j).
 
-Tool calls per grant (6 a minute; ``describe_dataset`` with ``stats`` spends 3) and the one wait per grant live in
-``<state_dir>/run/limits.json`` (0600, through ``atomic_store`` and its lock; it goes with the run directory). Counting and spending are
-one locked step, so two workers at the edge cannot both pass. The windows are 60 seconds of wall-clock time, the same in every worker; a
-stamp more than a window ahead of now is dropped, so a clock set back locks nobody out. Each worker keeps a counter in memory in front of
-the file, with the same limit: once a worker has seen a grant's limit in the window it refuses without touching the file. A count that
-cannot be written refuses the request: it never passes uncounted (:class:`Unavailable`).
+**A party that has proved itself** (a grant) is counted once for the whole server. :data:`BUDGETS` is the one table of the calls it may
+make in 60 seconds, by kind; the counts and the one wait per grant live in ``<state_dir>/run/limits.json`` (0600, through
+``atomic_store`` and its lock; it goes with the run directory). Counting and spending are one locked step, so two workers at the edge
+cannot both pass. The windows are 60 seconds of wall-clock time, the same in every worker; a stamp more than a window ahead of now is
+dropped, so a clock set back locks nobody out. Each worker keeps the calls it counted in memory in front of the file: it refuses earlier
+from them and never admits more. A count that cannot be written refuses the request: it never passes uncounted (:class:`Unavailable`).
 
-A caller who has **not proved itself** (a pairing code to try) is counted in the worker's memory alone (:func:`unproven`; M2-CONTRACT 3h
-item 7): a refusal writes nothing, one entry per key, ``MAX_UNPROVEN`` keys, the oldest out. With N workers a caller gets up to N times
-the limit, which the guessing arithmetic of the codes allows for.
+**A caller that has proved nothing** writes nothing (3h item 7). The one count left for it is a pairing code's tries
+(:func:`code_try`), kept in each worker's memory: with W workers a code can be tried ``CODE_TRIES`` x W times a minute, and only by
+who already holds the half that finds it.
 """
 from __future__ import annotations
 
 import collections
+import math
 import os
 import secrets
 import threading
 import time
 
 from annzarro.agent.wait import WAIT_MAX_S
-from annzarro.core import read_guard
 from annzarro.server import atomic_store
 
-PER_MINUTE = 6          # calls per agent and minute (amendment 1, limits)
-STATS_COST = 3          # ``describe_dataset`` with ``stats`` reads columns: it spends this many calls
+Budget = collections.namedtuple("Budget", "per_minute tools")
+
+#: The calls a grant may make in 60 seconds, by kind (3i item 1). The one source of the refusals, ``whoami.limits``, the tool
+#: descriptions and the table on the agents page. ``name:stats`` is a call of ``name`` with ``stats`` true.
+BUDGETS = {
+    "read": Budget(60, ("whoami", "describe_dataset", "panel_schema", "list_panel_sets", "get_view", "get_render", "cancel_render",
+                        "get_proposal", "withdraw_proposal")),
+    "work": Budget(12, ("describe_dataset:stats", "check_panel_set")),
+    "wait": Budget(20, ("wait_for_render", "wait_for_decision")),
+    "draw": Budget(6, ("render",)),
+    "propose": Budget(6, ("propose_view",)),
+    "figures": Budget(40, ("resources/read",)),
+}
+CODE_TRIES = 10          # slow tries of one pairing code, a minute and worker (chosen)
 WINDOW_S = 60
 WAITS_PER_USER = 2
 WAIT_MARK_S = WAIT_MAX_S + 5      # the longest wait and a margin: frees a mark whose worker died
 MAX_GRANTS = 2000
-MAX_UNPROVEN = 10_000      # chosen
 FILE = "limits.json"
 
 clock = time.time       # wall-clock time: the one clock every worker shares
 
 _lock = threading.Lock()
-_tries = {"calls": {}, "reads": {}}
-_unproven = collections.OrderedDict()      # key -> (window, count)
+_counted = {name: {} for name in BUDGETS}      # budget -> grant -> stamps this worker put into the file
+_code_tries = {}                               # a code's finder -> stamps of its slow tries in this worker
 
 
 class Unavailable(Exception):
@@ -48,49 +59,28 @@ def _path(config) -> str:
     return str(owner.run_dir(config) / FILE)
 
 
-def address_key(prefix: str, address) -> str:
-    """``prefix:address``, an IPv6 address counted by its /64 (one host holds a whole /64), as the reads' fair share does."""
-    return f"{prefix}:{read_guard.address_requester(address or '')}"
-
-
-def _fresh(stamps, now):
-    return [(t, c) for t, c in stamps if now - WINDOW_S < t <= now + WINDOW_S]
-
-
-def unproven(key, limit):
-    """One try of a caller who has proved nothing: None when it fits its ``limit`` a minute, else the seconds until it does again.
-    Refused tries are not counted, so a limit delays and never grows."""
-    now = clock()
-    window = int(now // WINDOW_S)
-    with _lock:
-        seen, count = _unproven.get(key, (window, 0))
-        if seen != window:
-            count = 0
-        if count >= limit:
-            return max(1, int((window + 1) * WINDOW_S - now) + 1)
-        _unproven[key] = (window, count + 1)
-        _unproven.move_to_end(key)
-        while len(_unproven) > MAX_UNPROVEN:
-            _unproven.popitem(last=False)
+def budget_of(tool, args):
+    """The budget one call of ``tool`` spends, or None (``pair``, whose caller has no grant)."""
+    wanted = f"{tool}:stats" if isinstance(args, dict) and args.get("stats") is True else tool
+    for key in (wanted, tool):
+        for name, budget in BUDGETS.items():
+            if key in budget.tools:
+                return name
     return None
 
 
-def _in_memory(section, key, cost, limit, now) -> bool:
-    """Count this try when it fits, and say whether it did."""
-    with _lock:
-        calls = _fresh(_tries[section].get(key, []), now)
-        fits = sum(c for _, c in calls) + cost <= limit
-        if fits:
-            calls.append((now, cost))
-        _tries[section][key] = calls
-        if len(_tries[section]) > 2 * MAX_GRANTS:
-            for stale in [k for k, v in _tries[section].items() if not _fresh(v, now)]:
-                del _tries[section][stale]
-        return fits
+def _fresh(stamps, now):
+    return [t for t in stamps if isinstance(t, (int, float)) and now - WINDOW_S < t <= now + WINDOW_S]
 
 
-def _spend(config, section, key, cost, limit, now) -> bool:
-    path = _path(config)
+def _until_room(stamps, limit, now) -> int:
+    """The seconds until a window that holds ``stamps`` (at least ``limit``) has room for one more."""
+    return max(1, math.ceil(sorted(stamps)[len(stamps) - limit] + WINDOW_S - now))
+
+
+def _spend(config, budget, grant, now):
+    """The locked step on the server's file: None when the call was counted, else the seconds until one fits (nothing is written)."""
+    path, limit = _path(config), BUDGETS[budget].per_minute
     try:
         with atomic_store.locked(path):
             try:
@@ -98,40 +88,54 @@ def _spend(config, section, key, cost, limit, now) -> bool:
             except ValueError:
                 data = {}
             data = data if isinstance(data, dict) else {}
-            rows = data.get(section) if isinstance(data.get(section), dict) else {}
-            data[section] = rows
-            calls = _fresh([tuple(x) for x in rows.get(key, []) if isinstance(x, (list, tuple)) and len(x) == 2], now)
-            if sum(c for _, c in calls) + cost > limit:
-                return False
-            calls.append((now, cost))
-            rows[key] = [list(x) for x in calls]
-            for stale in [k for k, v in rows.items() if k != key and not _fresh([tuple(x) for x in v], now)]:
+            rows = data.get(budget) if isinstance(data.get(budget), dict) else {}
+            data[budget] = rows
+            calls = _fresh(rows.get(grant, []), now)
+            if len(calls) >= limit:
+                return _until_room(calls, limit, now)
+            rows[grant] = calls + [now]
+            for stale in [k for k, v in rows.items() if k != grant and not _fresh(v, now)]:
                 del rows[stale]
             if len(rows) > MAX_GRANTS:       # the oldest go
-                newest = {k: max((x[0] for x in v), default=0) for k, v in rows.items()}
-                for old in sorted(newest, key=newest.get)[:len(rows) - MAX_GRANTS]:
+                for old in sorted(rows, key=lambda k: max(rows[k]))[:len(rows) - MAX_GRANTS]:
                     del rows[old]
             atomic_store.write_json(path, data, durable=False)
-            return True
+            return None
     except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
         raise Unavailable() from None
 
 
-def take(config, key, cost=1) -> bool:
-    """Spend ``cost`` calls of grant ``key``'s minute for the whole server; False when that would pass the limit. Raises Unavailable."""
-    now = clock()
-    if not _in_memory("calls", key, cost, PER_MINUTE, now):
-        return False
-    return _spend(config, "calls", key, cost, PER_MINUTE, now)
+def take(config, grant, budget):
+    """Spend one call of ``grant``'s ``budget`` for the whole server: None, or the seconds until one fits. A refused call spends
+    nothing and writes nothing. Raises Unavailable."""
+    now, limit = clock(), BUDGETS[budget].per_minute
+    counted = _counted[budget]
+    with _lock:
+        mine = _fresh(counted.get(grant, []), now)
+    if len(mine) >= limit:
+        return _until_room(mine, limit, now)
+    wait = _spend(config, budget, grant, now)
+    if wait is None:
+        with _lock:
+            counted[grant] = _fresh(counted.get(grant, []), now) + [now]
+            if len(counted) > MAX_GRANTS:
+                for stale in [k for k, v in counted.items() if not _fresh(v, now)]:
+                    del counted[stale]
+    return wait
 
 
-def take_read(config, key, limit) -> bool:
-    """One figure read of grant ``key``, of ``limit`` a minute for the whole server, counted apart from the tool calls
-    (DECISIONS 2026-12-12, "Figure reads are metered on their own"). Raises Unavailable."""
+def code_try(finder):
+    """Count one slow try of the code ``finder`` finds: None when it may be made, else the seconds to wait. A refused try is not
+    counted, so a limit delays and never grows. Only a live code has a finder, so only live codes have a count."""
     now = clock()
-    if not _in_memory("reads", key, 1, limit, now):
-        return False
-    return _spend(config, "reads", key, 1, limit, now)
+    with _lock:
+        for stale in [k for k, v in _code_tries.items() if not _fresh(v, now)]:
+            del _code_tries[stale]
+        tries = _fresh(_code_tries.get(finder, []), now)
+        if len(tries) >= CODE_TRIES:
+            return _until_room(tries, CODE_TRIES, now)
+        _code_tries[finder] = tries + [now]
+    return None
 
 
 def wait_room(config) -> int:
@@ -167,9 +171,11 @@ def _live_marks(marks, now):
     return live
 
 
-class Given(str):
-    """``"given"``, with the mark that was written: only the wait that took it may remove it (:func:`end_wait`)."""
+class Taken(str):
+    """What :func:`begin_wait` answers. ``"given"`` carries the mark that was written (only the wait that took it may remove it,
+    :func:`end_wait`); ``"own"`` carries ``retry_after``, the seconds the grant's live mark has left."""
     mark = None
+    retry_after = None
 
 
 def begin_wait(config, grant, user) -> str:
@@ -187,14 +193,16 @@ def begin_wait(config, grant, user) -> str:
             marks = data.get("waiting") if isinstance(data.get("waiting"), dict) else {}
             live = _live_marks(marks, now)
             if grant in live:
-                return "own"
+                own = Taken("own")
+                own.retry_after = max(1, math.ceil(marks[grant]["until"] - now))
+                return own
             if len(live) >= wait_room(config) or sum(1 for u in live.values() if u == user) >= WAITS_PER_USER:
                 return "busy"
             data["waiting"] = {g: marks[g] for g in live}
             mark = secrets.token_hex(8)
             data["waiting"][grant] = {"until": now + WAIT_MARK_S, "user": user, "id": mark}
             atomic_store.write_json(path, data, durable=False)
-            given = Given("given")
+            given = Taken("given")
             given.mark = mark
             return given
     except (OSError, atomic_store.LockTimeout, TypeError, ValueError):
@@ -231,8 +239,8 @@ def clear(config) -> None:
 def reset(config=None):
     """Forget this process's counts, and with ``config`` the server's too (tests: a second worker is a process with empty memory)."""
     with _lock:
-        for section in _tries.values():
-            section.clear()
-        _unproven.clear()
+        for counted in _counted.values():
+            counted.clear()
+        _code_tries.clear()
     if config is not None:
         clear(config)

@@ -100,7 +100,7 @@ def _logged_in(app):
     client = app.test_client()
     with client.session_transaction() as sess:
         sess["user_id"] = "alice"
-        sess["last_activity"] = 9e12
+        sess["last_activity"] = sess["login_at"] = 9e12
     return client
 
 

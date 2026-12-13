@@ -8,44 +8,32 @@
       "v": 1,
       "hierarchy": [
         {
+          "type": "tile",
+          "id": "cell-plot-a",
+          "height": 540
+        },
+        {
           "type": "split",
-          "direction": "vertical",
+          "direction": "horizontal",
           "children": [
             {
               "type": "tile",
-              "id": "cell-plot-a"
+              "id": "cell-count-b"
             },
             {
-              "type": "split",
-              "direction": "horizontal",
-              "children": [
-                {
-                  "type": "tile",
-                  "id": "cell-count-b"
-                },
-                {
-                  "type": "tile",
-                  "id": "cell-count-c"
-                }
-              ],
-              "panes": [
-                {
-                  "percentage": 50
-                },
-                {
-                  "percentage": 50
-                }
-              ]
+              "type": "tile",
+              "id": "cell-count-c"
             }
           ],
           "panes": [
             {
-              "percentage": 60
+              "percentage": 50
             },
             {
-              "percentage": 40
+              "percentage": 50
             }
-          ]
+          ],
+          "height": 360
         }
       ],
       "controlState": {},

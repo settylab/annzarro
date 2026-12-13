@@ -236,10 +236,9 @@ def spend_exposed() -> None:
             owner.revoke_token(config, value)
         elif kind == "key" and not config.get("auth_enabled", False):
             owner.forget_key(config, value)
-        elif kind == "code" and pairing.limited(request.remote_addr or "") is None:     # the caller's limit, before any hash
-            seen = store.read(config)
-            found = pairing.presented(seen, value)
-            if found is not None and pairing.holder(seen, found, grants.clock()) is not None:
+        elif kind == "code":
+            holder, found, _ = pairing.look(store.read(config), value, grants.clock())       # the code's own limit, before the hash
+            if holder is not None:
                 def void(data, found=found):
                     user, _ = pairing.redeem(data, found, grants.clock())
                     return user
@@ -332,6 +331,8 @@ def page_guard(view):
                 csrf.log_refusal(session.get("user_id"))
                 return csrf.refuse()
             g.agent_user = session.get("user_id")
+            from . import accounts, grants
+            accounts.purge_strangers(current_app.config, grants.user_key(g.agent_user))
         else:
             # a cookie never substitutes: only the header a page set itself from a key it was given
             if not _transport_ok():
@@ -366,6 +367,11 @@ def open_route(view, *, proof=False, host=False, browser=True):
         _no_cookies()
         return view(*args, **kwargs)
     return _mark(guarded, "proof" if proof else "open")
+
+
+def own_checks(view):
+    """Mark a route that makes its checks itself and reads the session (``cannot_start``: open_route would drop the cookies)."""
+    return _mark(view, "open")
 
 
 def _mark(guarded, kind):
