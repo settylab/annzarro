@@ -1,18 +1,22 @@
 """``annzarro agent check | connect | unlock`` and ``annzarro mcp --connect``: the command line of the bridge.
 
     annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 H]
-    annzarro agent connect URL --instance ID --code CODE [--name N] [--proxy P] [--ca FILE | --cert-sha256 H]
+    annzarro agent connect URL --instance ID [--code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect --local [--name N]
     annzarro agent connect --app [--instance ID] [--name N]
     annzarro agent unlock
     annzarro mcp --connect URL
     annzarro mcp --connect --app
 
+The pairing code is read from standard input (``--code-stdin``), from ANNZARRO_PAIRING_CODE, or asked for at a terminal:
+a command line is readable by every user of the machine. ``--code`` still works and warns.
+
 There is no option that turns certificate checking off, and there never will be.
 """
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 import sys
 
@@ -24,6 +28,11 @@ EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for ht
 
 DEFAULT_NAME = "AnnZarro bridge"  # no account name: it is sent to the server and shown in its grant list (D5)
 SHORT_ID = "A short instance id is a weak check; use the full 32 characters from the Connect text."
+CODE_ENV = "ANNZARRO_PAIRING_CODE"
+CODE_IN_ARGV = ("Warning: --code puts the pairing code on the command line, where other users of this computer can read it. "
+                "Use --code-stdin or " + CODE_ENV + " instead.")
+NO_CODE = ("connect needs the pairing code: give --code-stdin and write the code to standard input, set " + CODE_ENV +
+           ", or run this at a terminal to be asked for it.")
 
 
 def _default_name() -> str:
@@ -79,7 +88,10 @@ def add_parsers(subparsers) -> None:
     con = sub.add_parser("connect", help="Pair with an AnnZarro and save the token (mode 0600)")
     con.add_argument("url", nargs="?")
     con.add_argument("--instance", help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
-    con.add_argument("--code", help="The one-time pairing code (XXXX-XXXX)")
+    code = con.add_mutually_exclusive_group()
+    code.add_argument("--code-stdin", action="store_true", help="Read the one-time pairing code from standard input "
+                      "(without it: " + CODE_ENV + ", else a prompt at a terminal)")
+    code.add_argument("--code", help="The pairing code on the command line, where other users of this computer can read it")
     con.add_argument("--local", action="store_true",
                      help="Connect to an AnnZarro you started on this computer, without a code (the owner still presses Allow)")
     con.add_argument("--app", action="store_true",
@@ -120,22 +132,42 @@ def cmd_check(args) -> int:
     return _fail(f"[{res.step}] {res.message}")
 
 
+def _pairing_code(args) -> str:
+    """The code from ``--code`` (with a warning), standard input, the environment or a prompt; "" where there is none."""
+    if args.code:
+        print(CODE_IN_ARGV, file=sys.stderr)
+        return args.code
+    if args.code_stdin:
+        return sys.stdin.readline().strip() or "-"  # an empty line is a malformed code, not "none given"
+    if os.environ.get(CODE_ENV):
+        return os.environ[CODE_ENV]
+    if sys.stdin is not None and sys.stdin.isatty():
+        try:
+            return getpass.getpass("Pairing code (XXXX-XXXX): ")
+        except (EOFError, KeyboardInterrupt):
+            return ""
+    return ""
+
+
 def cmd_connect(args) -> int:
     name = args.name or _default_name()
     try:
         if args.app:
-            if args.url or args.code or args.local:
+            if args.url or args.code or args.code_stdin or args.local:
                 return _fail("--app takes no address, no code and no --local.", 2)
             run = app.read_endpoint(args.instance)
             out = connect.connect_local(app.state_dir_of(run), name, instance=run.instance)
         elif args.local:
-            if args.url or args.code:
+            if args.url or args.code or args.code_stdin:
                 return _fail("--local takes no address and no code.", 2)
             out = connect.connect_local(_state_dir(args), name, instance=args.instance)
         else:
-            if not (args.url and args.instance and args.code):
-                return _fail("connect needs URL, --instance and --code (or --local).", 2)
-            out = connect.connect_with_code(args.url, args.instance, args.code, name, proxy=args.proxy,
+            if not (args.url and args.instance):
+                return _fail("connect needs URL and --instance (or --local).", 2)
+            code = _pairing_code(args)
+            if not code:
+                return _fail(NO_CODE, 2)
+            out = connect.connect_with_code(args.url, args.instance, code, name, proxy=args.proxy,
                                             ca_file=args.ca, pin=args.cert_sha256, state_dir=_state_dir_or_none(args))
     except (ValueError, connect.ConnectError, local.LocalError, tokens.TokenFileError, transport.StepError) as e:
         return _fail(getattr(e, "message", None) or str(e))
@@ -147,7 +179,7 @@ def cmd_connect(args) -> int:
 def cmd_unlock(args) -> int:
     try:
         data = connect.unlock(_state_dir(args), instance=args.instance)
-    except (local.LocalError, ValueError) as e:
+    except (local.LocalError, ValueError, connect.ConnectError) as e:
         return _fail(str(e))
     port = data["port"]
     print(f"Unlock key (one use, valid for a few minutes): {data['key']}\n"

@@ -70,7 +70,8 @@ test("the app's Connect text is --local's with the app's words: no address, no c
     assert.equal(r.case, 'desktop');
     assert.equal(r.needsCode, false);
     assert.ok(r.text.includes(`Run \`annzarro agent connect --app --instance ${INSTANCE} --name <you>\` on this computer. It needs no code: it proves that you run under my account.`), r.text);
-    assert.match(r.text, /I will then allow you in AnnZarro\./);
+    assert.match(r.text, /I will be asked in AnnZarro to allow you\./);
+    assert.equal((r.text.match(/allow/gi) || []).length, 1, "said once");
     assert.equal(r.text.split(INSTANCE).length, 2, 'the instance once');
     assert.doesNotMatch(r.text, /https?:\/\/127|Address:|K7QF|--code|--local|server/i);
     assert.equal(composePrompt({ facts: facts(), dataset: 'a.zarr', docsUrl: DOCS }).needsCode, false, 'no code is needed to make it');

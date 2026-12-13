@@ -485,13 +485,17 @@ Paste the key into the lock dialog of a page that reaches that port, and nowhere
 restarted may now lead to another program on the old port, which could read the key; make the tunnel again first.
 
 **Pairing with a code.** The Agents panel makes a pairing code (eight characters, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
-`annzarro agent connect URL --instance ID --code CODE`, which first checks that the address answers as the AnnZarro the
-Connect text names and only then sends the code. The connection stays pending until the user presses **Allow**. The Allow
+`printf '%s\n' CODE | annzarro agent connect URL --instance ID --code-stdin`, which first checks that the address answers as
+the AnnZarro the Connect text names and only then sends the code. The code goes in on standard input because a command line is
+readable by every user of the machine: the command also takes it from `ANNZARRO_PAIRING_CODE` or asks for it at a terminal,
+and `--code` still works with a warning. A shell that is itself started with the whole line (`sh -c`, as some agent tools do)
+shows it in its own arguments while the command runs; the code works once, and you still press **Allow**. The connection stays pending until the user presses **Allow**. The Allow
 dialog names the agent, the address it came from, how it came (with a code, or from this computer without one) and when. Allow
 only after your agent says it is waiting for you: a code that was spent somewhere else would show as a failed pairing on the agent's side.
 
 **`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
 state directory, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
+A server with sign-in writes no run file, so `--local` does not apply to it: use a pairing code, which needs HTTPS.
 The owner still presses **Allow**. The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
 `https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
 anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."

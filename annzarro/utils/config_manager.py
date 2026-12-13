@@ -92,6 +92,8 @@ class ConfigManager:
         "ANNZARRO_HEADLESS", "ANNZARRO_AUTH_DISABLED",
         "ANNZARRO_ELECTRON_APP", "ANNZARRO_ELECTRON_MODE", "ANNZARRO_LOCAL_MODE",
         "ANNZARRO_ENV", "ANNZARRO_CONFIG",
+        # the one-time code `annzarro agent connect` pairs with (agent/bridge/command.py CODE_ENV)
+        "ANNZARRO_PAIRING_CODE",
         # read by GET /api/v1/config (routes/core.py), over integrations.external_requests
         "ANNZARRO_EXTERNAL_REQUESTS",
     }

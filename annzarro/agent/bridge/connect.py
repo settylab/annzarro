@@ -29,6 +29,9 @@ def normalise_code(code: str) -> str:
 CODE_NOT_SENT_ON_LOOPBACK = ("The code was not sent: this connection is to plain loopback and the server cannot prove itself "
                              "without its run file. Run this on the machine where AnnZarro runs, or use its https address.")
 LOCAL_INSTEAD = "Use `annzarro agent connect --local`: it needs no code."
+SIGN_IN_NO_LOCAL = ("This AnnZarro has sign-in, so `--local` does not apply. Use the pairing code from its Agents panel; "
+                    "that needs AnnZarro served over HTTPS.")
+SIGN_IN_NO_UNLOCK = "This AnnZarro has sign-in, so there is nothing to unlock: sign in on its page."
 
 
 RETRY_429_S = 60.0   # M2-CONTRACT 3h item 7: a flood on loopback delays pairing, so the bridge waits it out
@@ -118,8 +121,18 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
         sleep(pause)
 
 
+def _run_file(state_dir: str, instance: Optional[str], sign_in_message: str) -> "local.RunFile":
+    """The run file; where there is none because the server has sign-in (it writes none then), the sentence says that."""
+    try:
+        return local.read_run_file(state_dir, instance)
+    except local.LocalError:
+        if local.has_sign_in(state_dir):
+            raise ConnectError(sign_in_message) from None
+        raise
+
+
 def connect_local(state_dir: str, name: str, instance: Optional[str] = None, home: Optional[str] = None) -> dict:
-    run = local.read_run_file(state_dir, instance)
+    run = _run_file(state_dir, instance, SIGN_IN_NO_LOCAL)
     with local.LocalSession(run) as session:
         session.verify_server()
         data = session.connect(name)
@@ -130,7 +143,7 @@ def connect_local(state_dir: str, name: str, instance: Optional[str] = None, hom
 
 
 def unlock(state_dir: str, instance: Optional[str] = None) -> dict:
-    run = local.read_run_file(state_dir, instance)
+    run = _run_file(state_dir, instance, SIGN_IN_NO_UNLOCK)
     with local.LocalSession(run) as session:
         session.verify_server()
         data = session.unlock_key()

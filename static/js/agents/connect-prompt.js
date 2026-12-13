@@ -27,6 +27,11 @@ const PROXY_SHAPE = /^(socks5h?|socks4a?|https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z
 
 const PROXY_CREDENTIALS_MESSAGE = 'Give your agent proxy credentials separately.';
 const PROXY_SHAPE_MESSAGE = 'Use the form socks5h://127.0.0.1:1080 (scheme, address and port, nothing else).';
+/** Sign-in and plain HTTP: the run file is not written and a pairing code is not sent, so no answer the user could give changes it. */
+const LOGIN_PLAIN_HTTP_SENTENCE = 'Agents cannot connect to this AnnZarro yet. It has sign-in but is reached over plain HTTP, and a pairing '
+    + 'code is not sent over plain HTTP. Ask whoever runs this AnnZarro to serve it over HTTPS.';
+const loginOverPlainHttp = (facts) => !!(facts.login && !facts.desktop && /^http:\/\//i.test(facts.browserAddress || ''));
+
 const PLAIN_HTTP_SENTENCE = (address) => `This AnnZarro is reached over plain HTTP at ${address}. An agent's token would cross the network `
     + 'unprotected, so agents cannot connect this way. Use an SSH tunnel to it, or ask for HTTPS.';
 
@@ -100,8 +105,22 @@ export function validateProxy(input) {
  */
 export function questionFor(facts) {
     if (facts.desktop) return null;
-    if (facts.plainHttpBeyondLoopback || facts.hostUnknown) return null;
+    if (loginOverPlainHttp(facts) || facts.plainHttpBeyondLoopback || facts.hostUnknown) return null;
     return facts.loopbackBrowser ? 'where' : 'reach';
+}
+
+/** The choices of the "where" question, as [answer, label]. "As me" means `--local` where there is a run file to prove it with. */
+export function whereChoices(facts) {
+    return [
+        [facts.localConnect ? ANSWER_WHERE.sameUser : ANSWER_WHERE.here, 'On this computer, as me'],
+        [ANSWER_WHERE.otherUser, 'On this computer, as another user'],
+        [ANSWER_WHERE.elsewhere, 'On another computer or in the cloud'],
+    ];
+}
+
+/** An answer (perhaps kept from an earlier visit) as the choice that stands for it now. */
+export function whereAnswer(facts, where) {
+    return where === ANSWER_WHERE.here || where === ANSWER_WHERE.sameUser ? whereChoices(facts)[0][0] : where;
 }
 
 /** Whether `answers` settle the question `facts` raise (a proxy answer without a valid proxy field still counts: the text then says "ask me"). */
@@ -119,6 +138,7 @@ export function isAnswered(facts, answers) {
 /** The case the facts and answers fall in: a key of the design's table, or 'needs_answer'. */
 function caseOf(facts, answers = {}) {
     if (facts.desktop) return 'desktop';
+    if (loginOverPlainHttp(facts)) return 'login_plain_http';
     if (facts.plainHttpBeyondLoopback) return 'plain_http';
     if (facts.hostUnknown) return 'host_unknown';
     if (!isAnswered(facts, answers)) return 'needs_answer';
@@ -156,16 +176,24 @@ const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serv
 // export-unused-ok: the Node tests hold the rule's current value
 export const PROVE_ON_LOOPBACK = false;
 
-/** The text of a plain-loopback case while no code goes there: what works instead, as amendment 4 words it (M14). */
-function loopbackNoCode(which, facts, name, machine, closing, tail) {
-    const intro = `Connect to my AnnZarro to help me with “${name}”.`;
-    const here = machine || 'the computer where AnnZarro runs';
+/**
+ * The notice of a plain-loopback case while no code goes there: what works instead, for the user (nothing to give the agent).
+ * `--local` is named only where there is a run file for it.
+ */
+function loopbackNoCode(which, facts, machine, note) {
+    const local = facts.localConnect;
+    const https = 'Reach AnnZarro over HTTPS.';
     const body = {
-        loopback_here: ['An agent on this computer cannot use the tunnel yet. Run the agent on the machine where AnnZarro runs (`annzarro agent connect --local`), or reach AnnZarro over HTTPS.'],
-        loopback_server_other_user: ['An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS.'],
-        loopback_elsewhere: [`An agent on another computer cannot connect over this address yet: AnnZarro runs on ${here}. Run the agent there (\`annzarro agent connect --local\`), or reach AnnZarro over HTTPS.`],
+        loopback_here: local
+            ? 'An agent on this computer cannot use the tunnel yet. Run the agent on the machine where AnnZarro runs (`annzarro agent connect --local`), or reach AnnZarro over HTTPS.'
+            : `An agent cannot connect over this address yet. ${https}`,
+        loopback_server_other_user: local
+            ? 'An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS. Under your account, choose “On this computer, as me”.'
+            : `An agent under another account cannot connect over this address yet. ${https}`,
+        loopback_elsewhere: `An agent on another computer cannot connect over this address yet${machine ? `: AnnZarro runs on ${machine}` : ''}. `
+            + (local ? `Run the agent ${machine ? 'there' : 'on the computer where AnnZarro runs'} (\`annzarro agent connect --local\`), or reach AnnZarro over HTTPS.` : https),
     }[which];
-    return [intro, '', ...body, '', ...tail.filter((line) => line !== closing[0])].join('\n');
+    return note ? `${body}\n\nNote from this site: ${note}` : body;
 }
 
 /**
@@ -183,6 +211,7 @@ function loopbackNoCode(which, facts, name, machine, closing, tail) {
 export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, proveOnLoopback = PROVE_ON_LOOPBACK }) {
     const which = caseOf(facts, answers);
     if (which === 'needs_answer') return { kind: 'needs_answer', case: which, needsCode: false };
+    if (which === 'login_plain_http') return { kind: 'refused', case: which, needsCode: false, text: LOGIN_PLAIN_HTTP_SENTENCE };
     if (which === 'host_unknown') return { kind: 'refused', case: which, needsCode: false, text: HOST_UNKNOWN_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
     if (which === 'plain_http') return { kind: 'refused', case: which, needsCode: false, text: PLAIN_HTTP_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
 
@@ -201,7 +230,6 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         return { kind: 'prompt', case: which, needsCode: false, text: [
             intro, '',
             `Run \`annzarro agent connect --local --instance ${checked(facts.instance, INSTANCE_SHAPE, 'the instance id')} --name <you>\` on ${machine || 'the computer where AnnZarro runs'}. It needs no code: it proves that you run under my account.`,
-            'I will then allow you in AnnZarro.',
             ...closing,
         ].join('\n') };
     }
@@ -209,7 +237,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
     // While the bridge proves no server on plain loopback (Q8 (b)), these three cases make no code and print no command it would refuse
     // (M2-CONTRACT 3h item 8, M14). The flag is the bridge's `mcp_stdio.PROVE_ON_LOOPBACK`; when it becomes true the code cases return.
     if (!proveOnLoopback && (which === 'loopback_here' || which === 'loopback_server_other_user' || which === 'loopback_elsewhere')) {
-        return { kind: 'prompt', case: which, needsCode: false, text: loopbackNoCode(which, facts, name, machine, closing, tail) };
+        return { kind: 'refused', case: which, needsCode: false, text: loopbackNoCode(which, facts, machine, note) };
     }
 
     // the desktop app: `--local`'s row with the app's words; no address (it changes at each start) and no code (M3-CONTRACT 10.4)
@@ -217,7 +245,6 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         return { kind: 'prompt', case: which, needsCode: false, text: [
             intro, '',
             `Run \`${shellWord(facts.cli, facts.platform)} agent connect --app --instance ${checked(facts.instance, INSTANCE_SHAPE, 'the instance id')} --name <you>\` on this computer. It needs no code: it proves that you run under my account.`,
-            'I will then allow you in AnnZarro.',
             ...tail,
         ].join('\n') };
     }
@@ -241,7 +268,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         break;
     case 'loopback_server_other_user':
         url = `${serverSchemeOf(facts)}://127.0.0.1:${serverPortOf(facts)}${prefix}`;
-        paragraph = `You run on the machine where AnnZarro runs (${machine || 'the machine where AnnZarro runs'}), under another account than mine. Use its own address there, not the one in my browser.`;
+        paragraph = `You run on the machine where AnnZarro runs${machine ? ` (${machine})` : ''}, under another account than mine. Use its own address there, not the one in my browser.`;
         break;
     case 'loopback_elsewhere': {
         const scheme = serverSchemeOf(facts);
@@ -279,10 +306,12 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         ...(pin ? [`Certificate SHA-256: ${pin}`] : []),
         ...(paragraph ? ['', paragraph] : []),
         '',
-        `To connect:  annzarro agent connect ${url} --instance ${instance} --code ${codeText}${proxyFlag}${certFlag}`,
+        // printf is a builtin of the shell, so the code is in no program's arguments; CODE_SHAPE has nothing a shell reads
+        `To connect:  printf '%s\\n' ${codeText} | annzarro agent connect ${url} --instance ${instance} --code-stdin${proxyFlag}${certFlag}`,
         `Check first, if in doubt:  annzarro agent check ${url} --instance ${instance}${proxyFlag}${certFlag}`,
-        `Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code;`,
-        `first open ${url}/api/v1/agent/hello and make sure "instance" is exactly ${instance}.`,
+        // A native MCP client proves the server by its certificate alone, so the line stands only where the bridge would send
+        // the code (never over plain HTTP) and needs no pinned fingerprint, which such a client cannot compare
+        ...(url.startsWith('https://') && !pin ? [`Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code.`] : []),
         ...tail,
     ];
     if (which === 'network_unsure') {
