@@ -223,7 +223,8 @@ def test_tools_list_names_the_four_and_none_that_decides(world):
 
 def test_whoami_gives_the_level_and_the_cap(world):
     who = call(world.client, world.token, "whoami")[0]
-    assert who["level"] == "ask" and who["max_level"] == "ask" and "level_page" not in who
+    # no sign-in here, so the cap's default is "change" (M3 contract section 8); the grant itself is at ask
+    assert who["level"] == "ask" and who["max_level"] == "change" and "level_page" not in who
 
 
 # ---- supersede and review --------------------------------------------------------------------------------------------------------
