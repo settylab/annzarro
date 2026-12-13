@@ -384,7 +384,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     body = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "Claude Code"}).get_json()
-    assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
+    assert set(body) == {"token", "grant", "instance", "status", "transport"} and body["status"] == "pending"
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
     assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"

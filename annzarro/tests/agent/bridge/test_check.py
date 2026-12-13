@@ -82,7 +82,7 @@ def test_proxy_credentials_never_appear_in_a_message():
 
 
 def test_a_working_http_proxy_carries_the_whole_check(stubs):
-    s = stubs()
+    s = stubs(transport="http")      # plain HTTP beyond loopback: the server must say it takes it
     proxy = StubProxy(s.port)
     res = check_reach(f"http://stub.example:{s.port}", SHORT, proxy=f"http://127.0.0.1:{proxy.port}", env=NO_ENV)
     assert res.ok and proxy.connects == [f"CONNECT stub.example:{s.port} HTTP/1.1"]
@@ -138,7 +138,7 @@ def test_socks_refusal_is_a_proxy_failure_and_the_name_goes_to_the_proxy_for_soc
 
 def test_socks_carries_the_check_when_it_accepts(stubs):
     pytest.importorskip("socks")
-    s = stubs()
+    s = stubs(transport="http")      # plain HTTP beyond loopback: the server must say it takes it
     socks_proxy = StubSocks5(s.port, refuse=False)
     res = check_reach(f"http://stub.example:{s.port}", SHORT, proxy=f"socks5h://127.0.0.1:{socks_proxy.port}", env=NO_ENV)
     assert res.ok

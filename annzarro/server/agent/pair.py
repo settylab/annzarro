@@ -13,9 +13,9 @@ from . import activity, grants, guard, pairing, store, owner, tokens
 BASE = "/api/v1/agent"
 
 
-def _answer(grant, token):
+def _answer(grant, token, **more):
     return jsonify({"token": token, "grant": grant["id"], "instance": current_app.extensions["annzarro_agent"].instance,
-                    "status": "pending", **guard.transport_fields()})
+                    "status": "pending", **more})
 
 
 def _announce(user, grant, how):
@@ -73,7 +73,7 @@ def pair():
     if failure:
         return guard.refuse(failure, 403)
     _announce(grant["user"], grant, "code")
-    return _answer(grant, token)
+    return _answer(grant, token, **guard.transport_fields())
 
 
 def local_connect():

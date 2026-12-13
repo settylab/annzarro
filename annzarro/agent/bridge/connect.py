@@ -30,7 +30,7 @@ CODE_NOT_SENT_ON_LOOPBACK = ("The code was not sent: this connection is to plain
                              "without its run file. Run this on the machine where AnnZarro runs, or use its https address.")
 LOCAL_INSTEAD = "Use `annzarro agent connect --local`: it needs no code."
 SIGN_IN_NO_LOCAL = ("This AnnZarro has sign-in, so `--local` does not apply. Use the pairing code from its Agents panel, with "
-                    "the address in the Connect text.")
+                    "the HTTPS or network address in the Connect text.")
 SIGN_IN_NO_UNLOCK = "This AnnZarro has sign-in, so there is nothing to unlock: sign in on its page."
 
 

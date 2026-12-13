@@ -148,7 +148,7 @@ def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world
     reply = rpc(client, "tools/call", {"name": "pair", "arguments": {"code": code, "name": "Claude Code"}}, session=session)
     assert "azagt_" not in reply.get_data(as_text=True) and session not in reply.get_data(as_text=True), "no secret in a tool result (C1)"
     payload, is_error = reply.get_json()["result"]["structuredContent"], reply.get_json()["result"]["isError"]
-    assert not is_error and payload["status"] == "pending" and set(payload) == {"grant", "status", "note"}
+    assert not is_error and payload["status"] == "pending" and set(payload) == {"grant", "status", "note", "transport"}
     grant = page.get("state").get_json()["grants"][0]
     assert grant["id"] == payload["grant"] and grant["status"] == "pending"
     from datetime import datetime, timezone
