@@ -6,11 +6,13 @@ exception with the sentence the agent can act on. There is no switch to skip cer
 from __future__ import annotations
 
 import base64
+import errno
 import hashlib
 import hmac
 import http.client
 import ipaddress
 import json
+import logging
 import os
 import re
 import select
@@ -19,6 +21,10 @@ import ssl
 import urllib.parse
 from dataclasses import dataclass
 from typing import Optional
+
+from annzarro.core.user_error import UserFacingError
+
+logger = logging.getLogger(__name__)
 
 TIMEOUT_S = 15.0
 MAX_BODY = 8 * 1024 * 1024
@@ -96,13 +102,13 @@ def is_loopback_host(host: str) -> bool:
 def parse_url(url: str) -> Target:
     parts = urllib.parse.urlsplit(url.strip())
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError(f"'{url}' is not an http:// or https:// address.")
+        raise UserFacingError(f"'{url}' is not an http:// or https:// address.")
     if parts.username or parts.password:
-        raise ValueError("The address must not carry a user name or password.")
+        raise UserFacingError("The address must not carry a user name or password.")
     try:
         port = parts.port or (443 if parts.scheme == "https" else 80)
     except ValueError:
-        raise ValueError(f"'{url}' has an invalid port.") from None
+        raise UserFacingError(f"'{url}' has an invalid port.") from None
     return Target(parts.scheme, parts.hostname, port, parts.path.rstrip("/"))
 
 
@@ -131,14 +137,14 @@ def parse_proxy(value: str) -> Proxy:
     parts = urllib.parse.urlsplit(value.strip() if "://" in value else "http://" + value.strip())
     scheme = parts.scheme.lower()
     if scheme not in ("http", "socks4", "socks4a", "socks5", "socks5h"):
-        raise ValueError(f"The proxy scheme '{scheme}' is not supported (http, socks4, socks4a, socks5, socks5h).")
+        raise UserFacingError(f"The proxy scheme '{scheme}' is not supported (http, socks4, socks4a, socks5, socks5h).")
     if not parts.hostname:
-        raise ValueError("The proxy address has no host.")
+        raise UserFacingError("The proxy address has no host.")
     default = 1080 if scheme.startswith("socks") else 8080
     try:
         port = parts.port or default
     except ValueError:
-        raise ValueError("The proxy address has an invalid port.") from None
+        raise UserFacingError("The proxy address has an invalid port.") from None
     return Proxy(scheme, parts.hostname, port, urllib.parse.unquote(parts.username) if parts.username else None,
                  urllib.parse.unquote(parts.password) if parts.password else None)
 
@@ -204,10 +210,25 @@ def _connect_direct(target: Target) -> socket.socket:
         f"your own.")
 
 
+#: our words for a network failure; the library's text goes to the log (stderr), never into a message an agent reads
+_FAILURES = ((socket.timeout, "timed out"), (TimeoutError, "timed out"), (ConnectionRefusedError, "connection refused"),
+             (ConnectionResetError, "connection reset"), (ConnectionAbortedError, "connection aborted"), (BrokenPipeError, "connection closed"),
+             (socket.gaierror, "the name does not resolve"), (FileNotFoundError, "no such file"), (PermissionError, "permission denied"),
+             (ssl.SSLError, "TLS error"))
+#: OpenSSL's verification results a user can act on
+_VERIFY = {9: "certificate not yet valid", 10: "certificate has expired", 18: "self-signed certificate",
+           19: "self-signed certificate in the chain", 20: "its issuer is not known here", 21: "its issuer is not known here",
+           62: "the certificate names another host", 64: "the certificate names another address"}
+
+
 def _reason(e: Optional[BaseException]) -> str:
-    if isinstance(e, (socket.timeout, TimeoutError)):
-        return "timed out"
-    return (getattr(e, "strerror", None) or str(e) or "failed").lower() if e else "failed"
+    if not e:
+        return "failed"
+    logger.warning("Network failure: %s: %s", type(e).__name__, e)
+    for kind, words in _FAILURES:
+        if isinstance(e, kind):
+            return words
+    return errno.errorcode.get(getattr(e, "errno", None), "failed")
 
 
 def _proxy_failure(proxy: Proxy, why: str = "") -> ProxyFailed:
@@ -275,7 +296,8 @@ def _connect_via_socks(target: Target, proxy: Proxy) -> socket.socket:
         raise _proxy_failure(proxy) from None
     except socks.ProxyError as e:
         sock.close()
-        raise _proxy_failure(proxy, str(getattr(e, "msg", e))) from None
+        logger.warning("SOCKS proxy: %s", e)
+        raise _proxy_failure(proxy, "the proxy refused the request") from None
     except OSError as e:
         sock.close()
         raise _proxy_failure(proxy, _reason(e)) from None
@@ -306,7 +328,7 @@ def fingerprint(der: bytes) -> str:
 def normalise_pin(value: str) -> str:
     pin = value.strip().lower().replace(":", "")
     if len(pin) != 64 or any(c not in "0123456789abcdef" for c in pin):
-        raise ValueError("The certificate fingerprint must be 64 hexadecimal digits (SHA-256).")
+        raise UserFacingError("The certificate fingerprint must be 64 hexadecimal digits (SHA-256).")
     return pin
 
 
@@ -333,8 +355,10 @@ def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: O
         return ctx.wrap_socket(sock, server_hostname=target.host)
     except ssl.SSLCertVerificationError as e:
         sock.close()
+        logger.warning("Certificate of %s: %s", target.host, e)
+        why = _VERIFY.get(getattr(e, "verify_code", None), "verification failed")
         raise TlsFailed(
-            f"The certificate of `{target.host}` is not trusted here ({e.verify_message or 'verification failed'}). "
+            f"The certificate of `{target.host}` is not trusted here ({why}). "
             f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`), or use "
             f"the fingerprint from the Connect text (`--cert-sha256`).") from None
     except (ssl.SSLError, OSError) as e:
@@ -407,7 +431,7 @@ class Connection:
                  pin: Optional[str] = None, env=None):
         self.target = parse_url(url)
         if self.target.scheme == "http" and (ca_file or pin):
-            raise ValueError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
+            raise UserFacingError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
                              "this address is plain http://, where neither would be used.")
         self.proxy = parse_proxy(proxy) if proxy else proxy_from_environment(self.target, env)
         self.ca_file = ca_file

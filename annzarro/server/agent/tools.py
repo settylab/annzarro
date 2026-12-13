@@ -12,8 +12,9 @@ import os
 import re
 
 from annzarro.agent.describe import label
+from annzarro.utils.host_words import hw
 
-from . import activity, datasets, grants, limits, pair as pairing_tool, views
+from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ def resolve_set(config, user_name, dataset_path, value):
     if not text or len(text) > MAX_SET_NAME or any(ord(c) < 32 for c in text):
         raise ToolError("bad_arguments", "set must be a panel set document (an object) or the name of a set stored in the dataset.")
     if re.match(r"^https?:", text, re.I):
-        raise ToolError("source_refused", "https:// sources are not read by this server. Pass the document itself.")
+        raise ToolError("source_refused", f"https:// sources are not read by {hw('thisActor')}. Pass the document itself.")
     if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", text) or "/" in text or "\\" in text or text.lower().endswith(".json") or text.startswith((".", "~")):
         raise ToolError("source_refused", "Only the name of a set stored in the dataset, or the document itself, is accepted.")
     return "dataset:" + text
@@ -173,7 +174,8 @@ def whoami(ctx, args):
         raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
             "datasets": list(grant["datasets"]), "see_view": bool(grant["see_view"]),
-            "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "level": "ask", "expires": grants.iso(grant["expires_ts"])}
+            "scopes": {d: dict(s) for d, s in grant["scopes"].items()},
+            **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"])}
 
 
 def describe_dataset(ctx, args):
@@ -200,7 +202,7 @@ def panel_schema(ctx, args):
         return schema(wanted)
     except SchemaError:
         if wanted is None:
-            raise ToolError("cannot_read", "The panel schema cannot be read on this server.") from None
+            raise ToolError("cannot_read", f"The panel schema cannot be read {hw('onHere')}.") from None
         raise ToolError("unknown_panel_type", "There is no panel type of that name; `panel_types` lists them.",
                         data={"panel_types": sorted(schema()["panelTypes"])}) from None
 
@@ -371,7 +373,7 @@ def _wait_for_render(module, ctx, args):
     except limits.Unavailable:
         taken = "busy"           # the mark cannot be written: the agent gets the status now and no wrong reason
     if taken == "own":
-        raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
+        raise ToolError("rate_limited", "This agent is already waiting. One wait at a time.", 429)
     if taken == "busy":
         unwaited = getattr(module, "unwaited_render", None)
         return unwaited(ctx.config, ctx.user, ctx.grant, rid, first=answer) if unwaited else {**answer, "next": BUSY_NEXT}

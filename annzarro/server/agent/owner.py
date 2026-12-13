@@ -36,6 +36,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from annzarro.server import atomic_store
+from annzarro.utils import process
 from .files import cached
 from .instance import state_dir
 
@@ -210,15 +211,6 @@ def guard_is_loopback(host) -> bool:
     return (mapped or address).is_loopback
 
 
-def _alive(pid) -> bool:
-    try:
-        os.kill(int(pid), 0)
-    except PermissionError:
-        return True
-    except (OSError, ValueError, TypeError, OverflowError):
-        return False
-    return int(pid) > 0
-
 
 def another_start(config, instance):
     """Why this start leaves agent features off because another live one holds the run file, or None (M2-CONTRACT 3h, L3): writing
@@ -226,10 +218,10 @@ def another_start(config, instance):
     path = run_file(config, instance)
     try:
         current = json.loads(path.read_text(encoding="utf-8"))
-        pid = current.get("pid")
+        pid, started = current.get("pid"), current.get("started")
     except (OSError, ValueError, AttributeError):
         return None
-    if pid != owner_pid() and _alive(pid):
+    if pid != owner_pid() and process.alive(pid, started):
         return (f"another AnnZarro (process {pid}) is running with this state directory. If that process is not AnnZarro, "
                 f"remove {path}")
     return None

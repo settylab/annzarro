@@ -300,7 +300,7 @@ def test_a_failure_after_the_stream_began_is_an_error_frame(client, layout, monk
     resp = post(client, layout, {"recipe": {"genes": NAMES}})
     frames, vector = parse(resp.get_data())
     assert resp.status_code == 200 and [f["type"] for f in frames] == ["progress", "error"]
-    assert frames[-1]["reason"] == "read_failed" and "disk gone" in frames[-1]["message"] and vector is None
+    assert frames[-1]["reason"] == "read_failed" and frames[-1]["message"] == "Failed to read the dataset" and vector is None
     assert route._slot.acquire(blocking=False)                       # the slot is free again
     route._slot.release()
 

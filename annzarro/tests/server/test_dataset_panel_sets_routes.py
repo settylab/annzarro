@@ -180,6 +180,13 @@ def test_the_desktop_app_has_saving_on(tmp_path, monkeypatch, kind):
     assert saved.status_code == 200 and saved.get_json()["key"] == "Overview" and saved.get_json()["status"] == "saved"
 
 
+def test_the_desktop_app_saves_when_set_to_all_explicitly(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    app, client, store = make_client(tmp_path, "v2", **write_on("all"))
+    assert client.get(BASE, query_string=q(store)).get_json()["can_write"] is True
+    assert post(client, "save", store, {"name": "B", "set": sample_set("B")}).status_code == 200
+
+
 def test_the_desktop_app_can_still_turn_it_off(tmp_path, monkeypatch):
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     app, client, store = make_client(tmp_path, "v2", **write_on("off"))

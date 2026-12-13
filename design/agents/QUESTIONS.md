@@ -144,16 +144,43 @@ Until now an owner token ended only at a restart or at Lock.
 - (b) The same, as settings an administrator can shorten.
 - (c) Shorter, for example 24 hours and 2 hours, at the cost of a daily `annzarro agent unlock` on a cluster.
 Meanwhile (a).
+**Answered 2026-12-13 (operator):** 7 days absolute and 24 hours idle stay the defaults, configurable: `agent.owner_max_age_h` (168; 1 to 2160) and `agent.owner_idle_h` (24; 1 to 720, not above the absolute).
 
 ## Q18 (2026-12-12) Desktop app: agents available from the first start? (M3-CONTRACT 10.1)
 - (a) On unless the app's configuration says off, as amendments 1 and 4 state (meanwhile). Nothing opens without the
   app's header, the run secret or a code.
 - (b) Off until the user turns agents on in the app (a switch and a server restart).
 Meanwhile (a).
+**Answered 2026-12-13 (operator):** on from the first start, on condition that the Host-header rule ships in the same release; no commit on a release path has desktop agents on without it (checked: every desktop-lane commit descends from the Host rule `aaf334a9`). A test pins that the app's server refuses a foreign Host with agents on.
 
-## Q19 (2026-12-12, laptop) Undo of an accepted proposal restores the filter intent (M3-CONTRACT 7.3)
-On `main`, Undo of a dialog filter restores the cells and keeps the intent.
-- (a) For a proposal, Undo also restores the intent, so an agent's conditions do not outlive the user's Undo (meanwhile).
-- (b) As the dialog: the intent stays merged after Undo.
-- (c) Make the dialog's Undo restore the intent too (`main`'s change).
-Meanwhile (a).
+## Q19 (2026-12-12, reworded in the tenth design pass) History steps at a proposal's entry keep the filter intent whole
+**Q19 (laptop; section 7.3; reworded in the tenth pass, the ninth described `main` wrongly). History steps at a
+proposal's entry keep the filter intent whole.** On `main` a history step that changes the cells shown makes the
+intent's filter the one of the view it lands on, without the parts that dataset lacks, and a step to a view
+without a filter leaves the intent alone. At a proposal's entry the page instead writes the intent the entry had
+(the merged one, with those parts), and Undo of a proposal puts back the intent from before it, so that an
+agent's conditions neither replace what the user kept nor outlive the user's Undo. Every other step is `main`'s.
+Choices: (a) as written (recommended; **meanwhile**); (b) `main`'s rule alone: stepping back onto an accepted
+proposal reduces the intent to what this dataset applied, and Undo to an unfiltered view leaves the agent's
+conditions for the next dataset; (c) `main` remembers the intent of every history entry and restores it, for the
+dialog's filters too, which is `main`'s to change and settles Q-FI-1 for history steps. **If answered otherwise:**
+(b) removes `intentAfterStep` and its page memory; (c) moves it into `history-apply.js` for all entries.
+**Answered 2026-12-13 (operator):** (a), the history entry keeps the filter as stated, whole.
+
+## Q20 (2026-12-12, laptop) Should the desktop app's server know that it is the desktop app's?
+**Q20 (laptop; section 10.0). Should the desktop app's server know that it is the desktop app's?** The app has
+never set `ANNZARRO_ELECTRON_MODE=1`, the switch its server reads; so in 0.9.x the app's server does not save
+panel sets into a dataset by default, has no write-flag routes, names no program that holds a file open, and words
+its sentences as a web server does, while the page in the app already uses the desktop words. 0.10.0's agents in
+the app need the same switch. Choices: (a) the app sets it: one line in `serverEnv`; the four 0.9.x behaviours
+start in the app with it, after LQ8 has passed, and `main` may take the line as a 0.9.x fix (recommended;
+**meanwhile**, on the integration branch only, as a commit of its own); (b) the app sets it, and saving into a
+dataset stays off in the app until it has been tried there (the default of `dataset.panel_sets.write` reads a
+setting of its own); (c) the app does not set it, and agents in the app key on `ANNZARRO_ELECTRON_APP`: nothing
+of 0.9.x changes, the app's server keeps the web words outside agent texts, and `main`'s four stay dead. **If
+answered otherwise:** (b) one policy default; (c) the first commit is reverted, `host_words` gains `is_app()`
+reading the other variable, `reach.desktop()` and the `defaults:desktop` layer ask it, and agent texts pass
+`desktop=True` to `words`.
+**Answered 2026-12-13 (operator, via the laptop):** the app sets `ANNZARRO_ELECTRON_MODE=1` on `main` (branch
+`dominik/s37-electron-mode`); 0.10 takes main's line when it merges, in place of its own commit. The desktop default of
+`dataset.panel_sets.write` stays `all` (corrected 2026-12-13: an earlier relay said OFF). Q17 to Q19: interim answers kept while the operator reviews them.

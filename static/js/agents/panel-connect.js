@@ -41,9 +41,16 @@ export function createConnectSection(env) {
     const el = h('section', { class: 'agents-connect', attrs: { 'aria-label': 'Connect an agent' } });
     const save = () => { try { storage.setItem(STORE, JSON.stringify({ ...answers, proxy: keptProxy(answers.proxy) })); } catch { /* not kept */ } };
 
+    // the desktop app's own program, for the command its Connect text prints (the preload's getAppInfo)
+    let program = {};
+    const shell = globalThis.api;
+    if (shell && typeof shell.getAppInfo === 'function') {
+        Promise.resolve(shell.getAppInfo()).then((info) => { program = { cli: info && info.cliPath, platform: shell.platform }; if (env.getState()) render(); }, () => {});
+    }
+
     function render() {
         const state = env.getState() || {};
-        const facts = reachFacts(loc, appRoot(), state.policy, env.instance(), isDesktop());
+        const facts = reachFacts(loc, appRoot(), state.policy, env.instance(), isDesktop(), program);
         const live = state.pairing && state.pairing.live === true && Date.parse(state.pairing.expires) > now() ? state.pairing : null;
         // the server no longer holds it (redeemed, voided, expired): the text goes. A code made a moment ago may not be in the state yet: it stays until the state has shown it once
         if (shown && live && live.expires === shown.expires) shown.seen = true;

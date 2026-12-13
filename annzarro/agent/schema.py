@@ -69,9 +69,10 @@ def user_owned_keys() -> frozenset:
 
 
 def drop_user_keys(document: Any) -> Any:
-    """A copy of ``document`` without the user's own keys in any panel's settings: ``view.layout.panelConfigs`` and the pre-0.4
-    ``panelConfigs`` (an entry and its ``config``), the two places the page reads settings from, whatever the panel's type. A map
-    inside a setting (colours by category, say) keeps a key that happens to have such a name."""
+    """A copy of ``document`` without the user's own keys in any panel's settings, whatever the panel's type: every place the page
+    reads settings from, which are ``view.layout.panelConfigs``, the flat ``view.panels`` list and the pre-0.4 ``panelConfigs``
+    (each an entry and its ``config``). A map inside a setting (colours by category, say) keeps a key that happens to have such a
+    name."""
     owned = user_owned_keys()
 
     def settings(config):
@@ -93,9 +94,14 @@ def drop_user_keys(document: Any) -> Any:
     if "panelConfigs" in out:
         out["panelConfigs"] = panels(out["panelConfigs"])
     view = out.get("view")
-    layout = view.get("layout") if isinstance(view, dict) else None
-    if isinstance(layout, dict) and "panelConfigs" in layout:
-        out["view"] = {**view, "layout": {**layout, "panelConfigs": panels(layout["panelConfigs"])}}
+    if isinstance(view, dict):
+        view = dict(view)
+        layout = view.get("layout")
+        if isinstance(layout, dict) and "panelConfigs" in layout:
+            view["layout"] = {**layout, "panelConfigs": panels(layout["panelConfigs"])}
+        if "panels" in view:
+            view["panels"] = panels(view["panels"])
+        out["view"] = view
     return out
 
 

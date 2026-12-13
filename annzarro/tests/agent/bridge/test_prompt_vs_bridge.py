@@ -81,3 +81,12 @@ def test_every_command_the_text_prints_parses_with_the_bridges_own_arguments():
             parsed += 1
     assert parsed >= 5, "the cases print their commands"
     assert any("--local" in c for case in CASES for c in case["commands"]), "a --local command is among them"
+
+
+def test_the_apps_command_is_app_with_the_instance_and_needs_no_code():
+    """M3-CONTRACT 10.4: no address and no code, so there is nothing `would_send` could refuse; the parser takes it as `--app`."""
+    case = next(c for c in CASES if c["case"] == "desktop")
+    (command,) = case["commands"]
+    args = _parser().parse_args(shlex.split(command.replace("<you>", "me"))[1:])
+    assert (args.app, args.url, args.code, case["needsCode"]) == (True, None, None, False), command
+    assert re.search(r"--instance [0-9a-f]{32} ", command), command

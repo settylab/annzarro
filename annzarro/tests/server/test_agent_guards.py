@@ -520,3 +520,28 @@ def test_the_start_line_about_public_url_is_logged_once_and_only_where_it_applie
         log.removeHandler(handler)
         log.setLevel(before[0])
         log.disabled = before[1]
+
+
+# ---- item 4 and item 7: one list of names for both Host rules (review of 3h-core: `host_known` lacked `server.allowed_hosts`) ----------
+
+@pytest.mark.parametrize("route,body", [("local/hello", {}), ("prove", {"grant": "unknown0", "nonce": "ab" * 16}), ("_probe_proof", {})])
+def test_a_hosted_server_answers_the_proof_routes_under_a_listed_name_and_refuses_an_unlisted_one(tmp_path, route, body):
+    app = make_agent_app(tmp_path, probes=True, host="127.0.0.1", hosted=True, allowed_hosts=["lab.internal.example"])
+
+    def asked(name):
+        reply = app.test_client().post(f"/api/v1/agent/{route}", json=body, environ_base=REMOTE_TLS, base_url=f"https://{name}")
+        return reply.status_code, (reply.get_json(silent=True) or {})
+    status, said = asked("lab.internal.example:8443")
+    assert said.get("error") != "unknown_host", (route, status, said)
+    assert asked("Lab.Internal.Example")[1].get("error") != "unknown_host", "case is not a name"
+    assert asked("other.internal.example") == (403, {"error": "unknown_host"})
+
+
+def test_host_known_and_the_host_rule_share_one_list_of_names(tmp_path):
+    from annzarro.server import host_rule
+    from annzarro.server.agent import guard
+    app = make_agent_app(tmp_path, probes=True, host="lab.example.org", hosted=True, allowed_hosts=["a.example", "b.example:9"],
+                         agent={"connections": True, "public_url": "https://az.example.org/x"})
+    for name in sorted(host_rule._own_names(app.config)):
+        assert guard.host_known(app.config, name), name
+    assert not guard.host_known(app.config, "c.example")

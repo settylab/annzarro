@@ -460,6 +460,19 @@ An agent can do something only for a user who has allowed it, and the server dec
 the user **signs in** (login on), the user is in the **desktop app**, or the user **unlocks** the page. The last is for a server
 without sign-in, started by that user on their own machine. Nothing here changes what an agent may do once it is allowed.
 
+**The desktop app.** Agent connections are on in the app unless its configuration says `agent: {connections: false}` (or
+`ANNZARRO_AGENT_CONNECTIONS=false`); then there is no menu item, no hidden window and nothing else of agents. The app's own
+windows are the owner, so there is no lock and nothing to unlock. **File ▸ Agents…** opens the panel. The panel's Connect text
+tells your agent to run `annzarro agent connect --app --instance ID --name NAME` (or `annzarro mcp --connect --app`), with the
+path of the program the app ships. It needs no code and no address, which changes at each start: it reads
+`~/.annzarro/agent-endpoint.json`, which points at the app's state directory, and then does what `--local` does. You still press
+**Allow**. With `mcp --connect --app` and no saved connection, the bridge asks for one first, and you allow it in the app.
+Two things to know about the program's path. On Linux, the AppImage is mounted at a new place at each launch, so a path
+saved in your agent's configuration stops working at the next one: install `annzarro` and use that name there. On Windows,
+PowerShell runs a quoted path only with `&` in front of it (`cmd` does not need it).
+While you have an allowed agent that is not paused, AnnZarro draws in the background, in a window you do not see;
+drawing starts at once and does not wait for you to pause. Nothing is drawn once the app's window is closed.
+
 **Unlock.** On the machine where AnnZarro runs, as the user who started it, `annzarro agent unlock` prints a one-time key and
 the port it belongs to:
 
@@ -490,6 +503,24 @@ check off. Over plain HTTP beyond the computer AnnZarro runs on, an agent does n
 **The limit.** An agent that runs as the user who started AnnZarro can read the run file, unlock a page for itself and allow
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
 remote agents, and Activity records what was done.
+
+## Propose a view
+
+An agent that has been allowed changes nothing on the user's screen by itself. It proposes, and the user decides.
+
+| Tool | What it does |
+|---|---|
+| `propose_view` | Sends a panel set (the document, or the name of a stored set) with `mode` (`replace` opens it in place of the view, `add` puts its panels, closed, into Current panels), a `description` (at most 2,000 characters in 20 lines) and a `reason` (at most 500), both required. |
+| `get_proposal` | Says whether the proposal is pending, accepted, declined, expired, superseded or withdrawn, and what the user's page reported of it. |
+| `wait_for_decision` | The same, after waiting up to 25 seconds for something to change. One wait at a time, drawings included. |
+| `withdraw_proposal` | Takes back a pending proposal. A paused agent may still do this. |
+
+- The set is checked first. An error refuses the proposal and nothing is kept; warnings and notes come back and are shown to the user.
+- Write panels under `view.layout`; a proposal with the flat `view.panels` list, or with `panelConfigs` or `panels` and no `view`, is refused.
+- Leave `subset` out unless changing the cells shown is the point.
+- To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
+- A proposal waits 30 minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
+- What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
 
 An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that. A preview is
 not the user's view: agents do not see it, and it sets no filter of the user's. A reload or a switch of dataset during a

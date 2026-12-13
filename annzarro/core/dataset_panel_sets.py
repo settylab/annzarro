@@ -30,6 +30,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -38,6 +39,7 @@ import threading
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from . import dataset_info, dataset_schema
+from .user_error import UserFacingError
 from ..utils.host_words import hw
 
 __all__ = ["GROUP", "SUBTREE", "SETS", "DEFAULT", "VERSION", "CURRENT_VERSION", "SUPPORTED_VIEW_VERSION",
@@ -223,7 +225,7 @@ def _size_text(size: int) -> str:
 
 
 def _refuse_constant(name):
-    raise ValueError(f"{name} is not JSON")
+    raise UserFacingError(f"{name} is not JSON")
 
 
 def _parse(text: str, key: str) -> Dict[str, Any]:
@@ -814,7 +816,7 @@ def _replace(path: str, fmt: int, parts: Tuple[str, ...], value) -> None:
             with contextlib.suppress(OSError):
                 os.rename(old, target)
         _rmtree(stage)
-        raise _refuse("write_failed", why=exc.strerror or str(exc)) from exc
+        raise _refuse("write_failed", why=_why(exc)) from exc
     except Exception:
         if parked and not os.path.lexists(target):
             with contextlib.suppress(OSError):
@@ -824,6 +826,13 @@ def _replace(path: str, fmt: int, parts: Tuple[str, ...], value) -> None:
     _fsync_path(parent)
     _rmtree(old)
     _rmtree(stage)
+
+
+def _why(exc: OSError) -> str:
+    """The reason a write failed that a client may be told: the operating system's wording ("No space left on device"), which
+    names no path; the full error goes to the log."""
+    logging.getLogger(__name__).error("Writing a panel set failed: %s", exc)
+    return exc.strerror or "the file system refused the write"
 
 
 def _remove(path: str, parts: Tuple[str, ...]) -> bool:
@@ -837,7 +846,7 @@ def _remove(path: str, parts: Tuple[str, ...]) -> bool:
     try:
         os.rename(target, old)
     except OSError as exc:
-        raise _refuse("write_failed", why=exc.strerror or str(exc)) from exc
+        raise _refuse("write_failed", why=_why(exc)) from exc
     _fsync_path(parent)
     _rmtree(old)
     return True
@@ -1000,7 +1009,7 @@ def _patch_listing(path: str, fmt: int) -> bool:
     except OSError as exc:
         with contextlib.suppress(OSError):
             os.remove(temp)
-        raise _refuse("write_failed", why=exc.strerror or str(exc)) from exc
+        raise _refuse("write_failed", why=_why(exc)) from exc
     _fsync_path(path)
     return True
 
@@ -1122,7 +1131,7 @@ def remove_member(path: str, parts: Tuple[str, ...], state_dir: Optional[str] = 
 
 def _only_ours(parts) -> None:
     if tuple(parts[:2]) != ("uns", GROUP) or len(parts) < 3 or any(not isinstance(p, str) or not p or "/" in p or p.startswith(".") for p in parts):
-        raise ValueError(f"{tuple(parts)!r} is not a member of uns/{GROUP}")
+        raise UserFacingError(f"{tuple(parts)!r} is not a member of uns/{GROUP}")
 
 
 def _state(path: str) -> Dict[str, Any]:

@@ -256,6 +256,35 @@ before any path is looked at.
   Admin status is read from the users file on every request, so `annzarro user set-admin
   --no-admin` takes effect at once. `GET /api/v1/auth/me` reports `may_open_any_path` for the
   current user.
+- **Links are followed by default.** Datasets are often provided as links, so a symlink in a data
+  directory, or inside a store, is followed wherever it points, and the server reads with its own
+  account's permissions. Anyone who can write into a data directory can therefore make the server
+  read any file that account can read. Run the server under an account with only the permissions
+  it needs, keep the data directories writable by trusted accounts only, or switch following off:
+
+  ```yaml
+  server:
+    follow_symlinks_outside: false
+  ```
+
+  With it off, every local file the server opens or measures for a dataset must resolve inside
+  `data_dir`, `allowed_dirs` or a directory an admin added; anything else is refused with an answer
+  that names neither the file nor its size. That covers a zarr store's root, metadata, chunks,
+  listings and existence checks, an `.h5ad` file, the modification times and listings used to tell
+  whether a dataset changed, and the write-flag routes of the desktop app. A dataset that is itself a
+  link to a place outside those directories is refused too, so list the target's directory in
+  `allowed_dirs` for such datasets. An `.h5ad` file that contains an external link, an
+  external-storage dataset or a virtual dataset (anndata writes none of them) is refused outright,
+  whether the file it points to is inside the folders or not. The change takes effect on restart. The
+  admin page **Data sources** shows a notice while links are followed.
+
+  What this does not do: zarr and HDF5 open most files themselves, so for them the check and the
+  open are two steps, and someone who can write into a data directory can swap a link in between;
+  a directory found not to be a link is trusted for two seconds. Keep data directories writable by
+  trusted accounts only, whatever this setting is. The `.h5ad` handle is compared with the file that
+  was checked where the HDF5 driver exposes a file descriptor (not verified on Windows or network
+  file systems). Reading with the setting off costs a few microseconds per chunk (one `lstat` of the
+  chunk file, the directories being remembered).
 - Only `s3://`, `gs://`, `gcs://`, `http://` and `https://` count as remote stores; they skip
   this check and follow the remote-store policy below. Any other `scheme://` path (`file://`,
   `ftp://`) is checked as a local path, so on a shared server it is refused.

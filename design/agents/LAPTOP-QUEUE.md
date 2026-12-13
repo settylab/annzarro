@@ -34,6 +34,11 @@ Status: open | done | failed (notes) | changed | waived.
   in 4 runs, the `.zmetadata` test in 3 runs). The failing signature shows the rewritten file with the same size and the
   same nanosecond mtime as before: Linux 5.4 stamps files with a coarse (per-tick) clock, so a same-size rewrite within
   one tick is invisible to an mtime-based signature. Newer kernels (multigrain timestamps) and APFS do not do this.
+- Also (2026-12-13): `annzarro/tests/core/test_store_confine.py::test_a_file_rewritten_in_place_with_its_times_put_back_is_scanned_again`,
+  from main `5a620ea1` (the ctime rescan). It fails in full parallel runs here: main alone (Slurm 14013589), and the 0.10
+  merges `8fd3909a` (14013045) and `f70c0d17` (14013047). It passes alone: 10 of 10 on `5a620ea1` (14013527) and on
+  `8fd3909a` (14013526), and 27 of 27 for the whole file on `5a620ea1` (14013528). Same class as above: a same-size
+  rewrite within one coarse clock tick.
 - Why not here: needs a host with fine-grained file timestamps.
 - Depends on it: nothing in M1. If it also fails on macOS, the listing signature needs a content check (a work item).
 
@@ -71,3 +76,57 @@ Status: open | done | failed (notes) | changed | waived.
   opens the declined view with no question. 0.10.0 fixes it in the page lane.
 - Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
 - Depends on it: whether a 0.9.x backport is wanted (operator's call).
+
+## LQ8 (open) The desktop app with `ANNZARRO_ELECTRON_MODE=1` (M3-CONTRACT 10.0, Q20)
+- Commit: the desktop lane's first commit (`serverEnv` sets the variable), on the integration branch.
+- Check, in the built app on macOS and on Windows: (1) Save Panel Set offers "in the dataset" without any
+  setting, a save lands in the file and a second save asks as designed; (2) a dataset open in another program:
+  the write-flag notice names it on macOS (`lsof`), names nothing on Windows, and no step waits visibly;
+  (3) no sentence from the server says "server", "host", "upload" or "remote" (a refused save, a failed open);
+  (4) the server's log holds no warning about saving without login; (5) the same four in the 0.9.x app with the
+  one line cherry-picked, if `main` wants the fix there.
+- Expected: as `design-091-desktop-words.md` and the dataset panel sets design describe for the desktop app.
+- Why not here: no display and no packaged app on the nexus; the server-side tests set the variable themselves,
+  which is how the missing line went unseen.
+- Depends on it: Q20, and with it the release of 0.10.0's desktop agents. Not M3's gate on the nexus.
+
+## LQ9 (open) Desktop app agents: the hidden window on a real display
+- Commit: the M3 desktop lane (local/v0100-m3-desktop or its merge). Needs a built or `npm start` app on a machine with a display.
+- Check: with a dataset open, **File ▸ Agents…**, connect an agent with the panel's Connect text, **Allow** it with images on,
+  and have it ask for a drawing (contract M3 10.3, 10.5):
+  1. the drawing is made while the main window is minimised: a window with `show: false` and `backgroundThrottling: false`
+     draws the WebGL plots and they settle (if not, the offscreen mode is the alternative);
+  2. the hidden window is a renderer process of its own (`app.getAppMetrics()` or the task manager: two renderer process ids);
+  3. drawing a large plot leaves the main window's input latency where it was.
+  Also, not testable here because Electron does not run on the nexus: the Agents button is there with no unlock step; a `curl`
+  to `/api/v1/agent/state` from outside the app answers `locked`; `annzarro agent connect --app` pairs; the menu item opens the
+  panel; `details.frame.origin` and `.parent` in `onBeforeSendHeaders` behave as agents-logic.js `requesterOrigin` assumes (the
+  stage frame gets the header only for its own navigation); closing the main window quits the app while a drawing is queued.
+  Record which frame Electron gives for a sub-frame navigation (`details.frame`: the frame that navigates, or its parent): if it
+  is the one that navigates, a foreign iframe inside a server page that sends itself to `<origin>/agent/stage` would get the
+  header (the content security policy forbids such an iframe today). Press Cancel on a drawing while it runs, several times: no
+  request of the app's session hangs when its frame is torn down, and the log shows at most "A request goes without the owner
+  header". On Windows: quit and restart the app; no other process ends (the old server's PID is only asked about).
+  On Windows: the Connect text's quoted program path runs in PowerShell (a quoted path there needs `&`) and in cmd.
+- Expected: all pass.
+- Why not here: no display and no Electron on the nexus.
+- Depends on it: the release of the desktop app with agents; Q20 (LQ8) is separate.
+
+## LQ10 (open) `main`: library error text still reaches clients in four places
+- Found by the 0.10 error-text lane (operator rule of `5a620ea1`: no library exception text to a client or an agent), read
+  at `main` `5a620ea1`. The 0.10 branch changes none of `main`'s lines below except item 4.
+- Sites:
+  1. `annzarro/server/routes/dataset_panel_sets.py:117`: `_from_read_error` answers 500 "Failed to read the dataset's
+     panel sets: {exc}" for any exception; also `:270` "The dataset could not be written: {exc}", and `:107`, `:111`,
+     `:260`, `:268` pass `str(exc)` (some are our own classes; check each).
+  2. `annzarro/core/dataset_panel_sets.py:793`, `:816`, `:979`: `write_failed` carries `exc.strerror or str(exc)` as `why`.
+  3. `annzarro/server/site.py:280`, `:289`: admin problem strings carry `exc.strerror or exc` and `{exc}` (admin page only).
+  4. `annzarro/core/dataset_info.py:120`, `:686`, `:702` (`/api/v1/datasets/info`): `InfoError` quotes the library's
+     error. Fixed on the 0.10 side in the error-text lane (library text to the log, our sentence to the client; a
+     store_check sentence of our own is still passed through). Offered as a backport hunk: the diff of
+     `annzarro/core/dataset_info.py` in that lane's corrected head (reviewed twice; checked on `5a620ea1`), sent on the laptop channel.
+  5. `annzarro/core/store_details.py:227`: `StoreDetailsError(f"Cannot read X as AnnData: {exc}")`, sent by
+     `annzarro/server/routes/dataset_details.py:91` as `error` in a 200 (found by the error-text lane's second review).
+- Check: plant a marker in a library error under each route (as `tests/server/test_error_answers.py` does) and see it
+  absent from the answer.
+- Depends on it: nothing in 0.10's gate; `main`'s call whether to fix in a 0.9.x or with 0.10.0.

@@ -3,8 +3,10 @@
     annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect URL --instance ID --code CODE [--name N] [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect --local [--name N]
+    annzarro agent connect --app [--instance ID] [--name N]
     annzarro agent unlock
     annzarro mcp --connect URL
+    annzarro mcp --connect --app
 
 There is no option that turns certificate checking off, and there never will be.
 """
@@ -14,7 +16,7 @@ import argparse
 import os
 import sys
 
-from annzarro.agent.bridge import connect, local, mcp_stdio, reach, tokens, transport
+from annzarro.agent.bridge import app, connect, local, mcp_stdio, reach, tokens, transport
 
 EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for http://), else ALL_PROXY; NO_PROXY is "
               "honoured. A SOCKS proxy (socks5h://host:port) needs the extra annzarro[socks].")
@@ -80,6 +82,8 @@ def add_parsers(subparsers) -> None:
     con.add_argument("--code", help="The one-time pairing code (XXXX-XXXX)")
     con.add_argument("--local", action="store_true",
                      help="Connect to an AnnZarro you started on this computer, without a code (the owner still presses Allow)")
+    con.add_argument("--app", action="store_true",
+                     help="Connect to the AnnZarro desktop app running on this computer, without a code (the owner still presses Allow)")
     con.add_argument("--name", help="The name the user will see when asked to allow you")
     _tls_args(con)
     _where_args(con)
@@ -91,7 +95,9 @@ def add_parsers(subparsers) -> None:
     unl.set_defaults(func=cmd_unlock)
 
     mcp = subparsers.add_parser("mcp", help="Run a stdio MCP server that forwards to an AnnZarro")
-    mcp.add_argument("--connect", required=True, metavar="URL", help="The address saved by `annzarro agent connect`")
+    mcp.add_argument("--connect", required=True, nargs="?", const=None, metavar="URL",
+                     help="The address saved by `annzarro agent connect`; or give --app instead")
+    mcp.add_argument("--app", action="store_true", help="The AnnZarro desktop app running on this computer")
     mcp.add_argument("--instance", help="Which saved connection, if more than one has this address")
     mcp.add_argument("--proxy", help="Proxy to reach the server through. " + EXTRA_HELP)
     _where_args(mcp)
@@ -117,7 +123,12 @@ def cmd_check(args) -> int:
 def cmd_connect(args) -> int:
     name = args.name or _default_name()
     try:
-        if args.local:
+        if args.app:
+            if args.url or args.code or args.local:
+                return _fail("--app takes no address, no code and no --local.", 2)
+            run = app.read_endpoint(args.instance)
+            out = connect.connect_local(app.state_dir_of(run), name, instance=run.instance)
+        elif args.local:
             if args.url or args.code:
                 return _fail("--local takes no address and no code.", 2)
             out = connect.connect_local(_state_dir(args), name, instance=args.instance)
@@ -146,7 +157,22 @@ def cmd_unlock(args) -> int:
 
 
 def cmd_mcp(args) -> int:
+    if bool(args.connect) == args.app:
+        return _fail("mcp --connect takes an address, or --app: one of the two.", 2)
     try:
+        if args.app:
+            return _mcp_app(args)
         return mcp_stdio.run(args.connect, instance=args.instance, proxy=args.proxy, state_dir=_state_dir_or_none(args))
-    except tokens.TokenFileError as e:
-        return _fail(str(e))
+    except (tokens.TokenFileError, local.LocalError, connect.ConnectError, transport.StepError) as e:
+        return _fail(getattr(e, "message", None) or str(e))
+
+
+def _mcp_app(args) -> int:
+    """The saved connection of the running app, over the address of its run file; with none saved, ``--local``'s pending grant first
+    (stdout stays the protocol's)."""
+    run = app.read_endpoint(args.instance)
+    state = app.state_dir_of(run)
+    if not tokens.token_path(run.instance).exists():
+        connect.connect_local(state, DEFAULT_NAME, instance=run.instance)
+        print("Connected. The user must press Allow in AnnZarro.", file=sys.stderr)
+    return mcp_stdio.serve(tokens.load(run.instance), state_dir=state)

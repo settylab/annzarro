@@ -51,7 +51,7 @@ export function startDrawLane({ state, owner }, deps = {}) {
         timer = null;
         if (stopped) return;
         if (!busy) {
-            const next = claimable(state(), { hold: (rid) => (held.get(rid) || 0) > Date.now() });
+            const next = claimable(state(), { lane: deps.lane, hold: (rid) => (held.get(rid) || 0) > Date.now() });
             if (next) {
                 busy = true;
                 try { await draw(next); } catch (error) { console.warn('Drawing lane:', error); } finally { busy = false; }

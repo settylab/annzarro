@@ -48,8 +48,8 @@ def _wrapper_class():
 
 def open_group(path):
     """The root group of the local store at ``path``, read-only, every group from its own metadata (zarr 3 only)."""
-    from zarr.storage import LocalStore
-    store = _wrapper_class()(LocalStore(str(path), read_only=True))
+    from . import store_confine
+    store = _wrapper_class()(store_confine.local_store(path))
     return zarr.open_group(store, mode="r", use_consolidated=False)
 
 

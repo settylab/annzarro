@@ -243,6 +243,17 @@ Directories from the YAML cannot be removed here.
 Keep the parents writable by trusted accounts only: whoever can write there can swap a directory
 for a link between the check and the read.
 
+(policy-follow-symlinks-outside)=
+
+By default the server follows links (symlinks) in the data directories, inside stores too, wherever
+they point, because datasets are often provided as links. The server reads with its own account's
+permissions, so anyone who can write into a data directory can make it read any file that account can
+read. The section says so in a notice while this is on. Run the server under an account with the
+least permissions it needs, or set `server.follow_symlinks_outside: false` and restart: every local
+read for a dataset must then resolve inside `data_dir`, `allowed_dirs` or an added directory, and a
+dataset that is itself a link to somewhere outside them is refused as well
+({doc}`authentication`).
+
 (admin-remote-datasets)=
 ### Remote datasets
 

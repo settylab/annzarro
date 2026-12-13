@@ -67,7 +67,7 @@ from typing import Any, Dict, Iterable, Optional
 
 import numpy as np
 
-from . import freshness
+from . import freshness, store_confine
 from .remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -124,7 +124,7 @@ def _zarr_local_metadata(root: str) -> Dict[str, Any]:
             if not os.path.isfile(path):
                 continue
             try:
-                with open(path, "rb") as fh:
+                with store_confine.open_checked(path, "rb") as fh:
                     doc = json.loads(fh.read().decode("utf-8"))
             except (OSError, ValueError):
                 continue
@@ -138,6 +138,8 @@ def _zarr_local_metadata(root: str) -> Dict[str, Any]:
         if is_array:
             continue
         try:
+            if not store_confine.permitted(here):
+                continue
             entries = sorted(os.listdir(here))
         except OSError:
             continue
@@ -223,6 +225,8 @@ def _listing_matches(root: str, docs: Dict[str, Any]) -> bool:
     for group in ("", *(g for g in FIELD_GROUPS if g in listed)):
         folder = os.path.join(root, group) if group else root
         try:
+            if not store_confine.permitted(folder):
+                return None
             with os.scandir(folder) as entries:
                 on_disk = {e.name for e in entries if not e.name.startswith(".") and e.is_dir()}
         except OSError:
@@ -243,11 +247,11 @@ def _zarr_local_consolidated(root: str) -> Optional[Dict[str, Any]]:
     if freshness.recorded(root).get("consolidated_stale"):
         return None
     try:
-        with open(os.path.join(root, ".zmetadata"), "rb") as fh:
+        with store_confine.open_checked(os.path.join(root, ".zmetadata"), "rb") as fh:
             docs = _docs_of_zmetadata(fh.read())
     except FileNotFoundError:
         try:
-            with open(os.path.join(root, "zarr.json"), "rb") as fh:
+            with store_confine.open_checked(os.path.join(root, "zarr.json"), "rb") as fh:
                 docs = _docs_of_consolidated_zarr_json(fh.read())
         except (OSError, ValueError):
             return None

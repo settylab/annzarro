@@ -12,8 +12,9 @@ export const DOCS_URL = 'https://annzarro.readthedocs.io/en/latest/agents.html';
  * @param {object} policy - state.policy
  * @param {string} instance - the instance id
  * @param {boolean} desktopFlag - the page is the desktop app's
+ * @param {{cli?: string|null, platform?: string|null}} [program] - the program the desktop app ships, and its platform
  */
-export function reachFacts(loc, root, policy, instance, desktopFlag) {
+export function reachFacts(loc, root, policy, instance, desktopFlag, program = {}) {
     const reach = (policy && policy.reach) || {};
     const hints = Array.isArray(reach.hints) ? reach.hints : [];
     const loopbackBrowser = isLoopbackHost(loc.hostname);
@@ -21,6 +22,8 @@ export function reachFacts(loc, root, policy, instance, desktopFlag) {
     const publicUrl = (policy && policy.public_url) || null;
     return {
         desktop,
+        cli: desktop ? program.cli || null : null,
+        platform: program.platform || null,
         loopbackBrowser,
         plainHttpBeyondLoopback: loc.protocol === 'http:' && !loopbackBrowser,
         browserAddress: `${loc.origin}${root}`,

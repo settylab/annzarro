@@ -386,7 +386,7 @@ def register_core_routes(app, api_version):
             return jsonify({
                 "server": {
                     "status": "error",
-                    "error": str(e)
+                    "error": "The status could not be read"
                 }
             }), 500
 

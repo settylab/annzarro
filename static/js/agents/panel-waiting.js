@@ -45,8 +45,10 @@ export function drawingSection(state, ctx) {
     const drawing = (state.renders || []).filter((r) => r.status === 'drawing' || r.status === 'waiting_idle');
     if (!drawing.length) return [];
     const mount = h('div', { class: 'agents-drawing', attrs: { role: 'status' } });
+    // the desktop app draws in a window of its own, so what a tab would be told about itself does not apply (M3-CONTRACT 10.3)
+    const inTheApp = state.policy && state.policy.reach && state.policy.reach.desktop ? [h('p', { class: 'small text-muted mb-0', text: 'AnnZarro draws in the background.' })] : [];
     const hook = agentHook('drawing');
-    if (hook) { hook(mount, { renders: drawing, api: ctx.api, cancel: ctx.cancel }); return [mount]; }
+    if (hook) { hook(mount, { renders: drawing, api: ctx.api, cancel: ctx.cancel }); return [mount, ...inTheApp]; }
     for (const r of drawing) {
         const total = Math.max(1, Number(r.total) || 1);
         const where = r.current ? ` ${panelWords({ type: r.current.type || ((r.panels || []).find((x) => x.id === r.current.panel) || {}).type, title: r.current.title }, 40)} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
@@ -54,7 +56,7 @@ export function drawingSection(state, ctx) {
             h('span', { class: 'flex-grow-1 small' }, ...(r.status === 'waiting_idle' ? ['Waiting until you pause'] : ['Drawing for ', framed(r.agent), `…${where}`])),
             button('Cancel', () => ctx.cancel(r), { focusKey: `cancel-${r.id}` })));
     }
-    return [mount];
+    return [mount, ...inTheApp];
 }
 
 export function waitingSection(state, ctx) {

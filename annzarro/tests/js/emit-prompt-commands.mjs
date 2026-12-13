@@ -11,6 +11,7 @@ const cases = [
     ["loopback_here_tunnel", { ...local, browserAddress: "http://localhost:9000", browserPort: "9000" }, { where: "here" }],
     ["loopback_server_https", { ...local, https: true, certSha256: "a".repeat(64) }, { where: "server_other_user" }],
     ["network_reach", base, { reach: "yes" }], ["network_proxy", base, { reach: "proxy", proxy: "socks5h://127.0.0.1:1080" }], ["network_unsure", base, { reach: "unsure" }],
+    ["desktop", { ...local, desktop: true }, {}],
     ["public_url", { ...base, publicUrl: "https://agents.example.org/annzarro" }, { reach: "yes" }],
 ];
 const out = [];

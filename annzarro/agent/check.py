@@ -35,6 +35,7 @@ from __future__ import annotations
 import copy
 import difflib
 import json
+import logging
 import math
 import os
 import re
@@ -43,6 +44,9 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 from annzarro.agent import describe, filter_intent, layout_form
 from annzarro.agent.schema import SchemaError, panel_schema
+from annzarro.core.user_error import UserFacingError
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["CheckResult", "DatasetFacts", "check_document", "check_panel_set", "finding", "normal_form", "EXIT_OK", "EXIT_ERRORS", "EXIT_INPUT"]
 
@@ -852,7 +856,11 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
         try:
             facts = DatasetFacts.read(dataset)
         except (dataset_info.InfoError, OSError, ValueError) as e:
-            raise InputError(f"The dataset cannot be read: {e}") from e
+            # InfoError and UserFacingError carry our own words; anything else is a library's text, for the log only
+            ours = isinstance(e, (dataset_info.InfoError, UserFacingError))
+            if not ours:
+                logger.error("The dataset cannot be read: %s", e)
+            raise InputError(f"The dataset cannot be read: {e}" if ours else "The dataset cannot be read.") from e
     result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values)
     for note in resolved.notes:
         result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))

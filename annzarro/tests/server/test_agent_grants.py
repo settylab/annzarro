@@ -16,8 +16,8 @@ from annzarro.server.agent import activity, grants, limits, owner, pairing, stor
 from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
 
 CODE = re.compile(r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
-STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held"}
-GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "see_view", "scopes", "paused", "expires"}
+STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals"}
+GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect", "host_known"}
 
@@ -54,7 +54,7 @@ def test_state_has_the_documented_shape_before_any_code_exists(world):
     assert reply.status_code == 200 and reply.headers["ETag"] and reply.headers["Cache-Control"] == "no-store"
     body = reply.get_json()
     assert set(body) == STATE_KEYS
-    assert body["grants"] == [] and body["pairing"] is None and body["renders"] == [] and body["drawn"] == [] and body["paused"] is False
+    assert body["grants"] == [] and body["pairing"] is None and body["renders"] == [] and body["proposals"] == [] and body["drawn"] == [] and body["paused"] is False
     assert body["login"] is bool(app.config["auth_enabled"]) and body["owner_warning"] is (not app.config["auth_enabled"])
     policy = body["policy"]
     assert set(policy) == {"images", "values", "public_url", "reach_note", "reach"}
@@ -384,7 +384,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
     assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
-    assert grant["datasets"] == [] and grant["level"] == "ask" and grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
+    assert grant["datasets"] == [] and grant["level"] == "ask" and grant["level_page"] is None and grant["max_level"] == "ask" and grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
 
 
 def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(world):

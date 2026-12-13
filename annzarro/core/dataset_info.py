@@ -20,6 +20,7 @@ after the store has said how big it is). Never X, never a matrix.
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -28,8 +29,12 @@ from urllib.parse import quote
 
 import numpy as np
 
+from ..server import atomic_store
 from . import dataset_schema, store_details, unconsolidated
 from .dataset_schema import FIELDS, MAX_FIELD_BYTES, contact_url as _contact_url, http_url as _http_url
+from .h5ad_write_flag import StaleWriteFlagError
+from .store_confine import StoreEscapeError
+from .user_error import UserFacingError, public_message
 
 __all__ = ["PARTS", "MAX_README_BYTES", "read_info", "InfoError"]
 
@@ -70,8 +75,24 @@ TREE_CHILDREN = 100
 TREE_LIST = 500
 
 
+_log = logging.getLogger(__name__)
+
+
 class InfoError(RuntimeError):
-    """The store cannot be read as AnnData; the message says why."""
+    """The store cannot be read as AnnData; the message says why, in our own words: routes and agents are shown it."""
+
+
+#: errors AnnZarro raises itself while it opens or reads a store: a flagged, busy or refused file must not be told as a broken one
+_OWN_ERRORS = (UserFacingError, StaleWriteFlagError, atomic_store.LockTimeout, StoreEscapeError)
+
+
+def _cannot_read(path: str, exc: BaseException) -> InfoError:
+    """The InfoError for ``exc``: with its words when they are ours; a library's text goes to the log only."""
+    said = f"Cannot read {os.path.basename(path)} as AnnData"
+    if isinstance(exc, _OWN_ERRORS):
+        return InfoError(f"{said}: {exc}")
+    _log.error("Cannot read %s as AnnData: %s", path, exc)
+    return InfoError(public_message(said, exc))
 
 
 # ---- opening ---------------------------------------------------------------------------------
@@ -80,6 +101,7 @@ def _open_on_disk(path: str):
     """The root group of the local zarr store at ``path``, read from the files on disk, never from its
     consolidated listing: what is read is what is on disk now, and nothing else of the store is visited."""
     import zarr
+    from . import store_confine
     from .store_check import _ZARR3
     from .zarr_reader import zarr_format_problem
     problem = zarr_format_problem(path)
@@ -88,9 +110,10 @@ def _open_on_disk(path: str):
     if not any(os.path.exists(os.path.join(path, f)) for f in (".zgroup", ".zarray", "zarr.json")):
         raise InfoError(f"{os.path.basename(path)} does not look like a zarr store (no .zgroup or zarr.json)")
     try:
-        return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(path, mode="r")
+        return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.store_arg(path), mode="r")
     except Exception as exc:
-        raise InfoError(f"Cannot open {os.path.basename(path)}: {exc}") from exc
+        _log.error("Cannot open %s: %s", path, exc)
+        raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
 
 
 def _open_group(path: str, remote: bool, on_disk: bool = False):
@@ -114,7 +137,10 @@ def _open_group(path: str, remote: bool, on_disk: bool = False):
     try:
         root, _remote, _consolidated = _open(path, None)
     except StoreCheckError as exc:
-        raise InfoError(str(exc)) from exc
+        if exc.safe:
+            raise InfoError(str(exc)) from exc
+        _log.error("Cannot open %s: %s", path, exc)
+        raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
     return root, (lambda: None)
 
 
@@ -680,7 +706,7 @@ def read_info(path: str, parts=PARTS, remote: bool = False, on_disk: bool = Fals
     except Exception as exc:
         if remote:
             raise
-        raise InfoError(f"Cannot read {os.path.basename(path)} as AnnData: {exc}") from exc
+        raise _cannot_read(path, exc) from exc
     try:
         uns = root["uns"] if _has(root, "uns") and _is_group(root["uns"]) else None
         out: Dict[str, Any] = {}
@@ -696,6 +722,6 @@ def read_info(path: str, parts=PARTS, remote: bool = False, on_disk: bool = Fals
     except Exception as exc:
         if remote:
             raise
-        raise InfoError(f"Cannot read {os.path.basename(path)} as AnnData: {exc}") from exc
+        raise _cannot_read(path, exc) from exc
     finally:
         close()

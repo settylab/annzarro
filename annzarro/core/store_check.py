@@ -45,7 +45,14 @@ _ZARR3 = int(zarr.__version__.split(".")[0]) >= 3
 
 
 class StoreCheckError(RuntimeError):
-    """The store cannot be opened or is not a zarr store; the message says why."""
+    """The store cannot be opened or is not a zarr store; the message says why.
+
+    ``safe`` is whether the message is AnnZarro's own sentence (it may be shown to a client); a message that carries a library's
+    error text is not, and the routes then say only that the store could not be opened."""
+
+    def __init__(self, message, safe=True):
+        super().__init__(message)
+        self.safe = safe
 
 
 class _BudgetReached(Exception):
@@ -111,7 +118,7 @@ def _open(path: str, max_read_mb: Optional[float]):
         stale = consolidated_staleness(path)
         root = unconsolidated.open_group(path) if stale and _ZARR3 else zarr_open.open_group(path)
     except Exception as exc:
-        raise StoreCheckError(f"Cannot open {path}: {exc}") from exc
+        raise StoreCheckError(f"Cannot open {path}: {exc}", safe=False) from exc
     if os.path.exists(os.path.join(path, ".zmetadata")):
         consolidated = True
     else:
