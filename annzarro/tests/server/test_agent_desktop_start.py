@@ -1,5 +1,5 @@
 """A real ``annzarro start`` as the desktop app runs it (M3-CONTRACT 10.0, 10.1, 10.4; review of the lane, B1): the arguments of
-``serverArgs`` and the variables of ``serverEnv`` (desktop/electron/state-logic.js), no ``--agents``. The configuration layer, the
+``serverArgs`` and the variables of desktop/electron/server-env.json, no ``--agents``. The configuration layer, the
 registration of the routes, the endpoint file, ``--app`` and a stop by SIGTERM, together: a test that reads the merged dictionary or
 builds the app from one does not ask the policy resolver what the server asks it."""
 import json
@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 REPO = str(Path(__file__).resolve().parents[3])
-APP = {"ANNZARRO_ELECTRON_APP": "true", "ANNZARRO_ELECTRON_MODE": "1", "ANNZARRO_AUTH_DISABLED": "true", "ANNZARRO_HEADLESS": "1"}
+# the variables the app sets, from the file the app reads (desktop/electron/server-env.json), as scripts/smoke_server.py loads them
+APP = json.loads((Path(REPO) / "annzarro" / "desktop" / "electron" / "server-env.json").read_text())
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="stops the server with SIGTERM")
 
 
