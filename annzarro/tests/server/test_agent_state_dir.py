@@ -181,7 +181,7 @@ def test_chown_is_advised_only_for_a_state_directory_root_made_and_nobody_else_c
     assert bool(problem.fix and problem.fix.startswith("sudo chown -R ") and problem.fix.endswith(f" {state}")) is foreign_is_root
     os.chmod(state, 0o777)      # others could have planted files in it: chown would adopt them, root's or not
     problem = owner.permission_problem({"state_dir": str(state)})
-    assert problem.fix is None and "chown" not in problem
+    assert problem.fix is None and "chown -R" not in problem      # "chown" alone is in this test's own tmp path
 
 
 @pytest.mark.parametrize("name", ["a-dir", "zz-dir"])
