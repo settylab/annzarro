@@ -150,7 +150,8 @@ def test_a_new_password_ends_the_agents(tmp_path, world, change):
     assert app.test_client().post("/api/v1/agent/pair", json={"code": waiting, "name": "late"}).status_code != 200
     texts = [r["text"] for r in activity.of(app.config, "user:bob")[0]]
     assert "Your password changed: 1 agent ended." in texts
-    assert _audit(app, "agent.password_reset")[-1]["detail"] == {"agents": 1}
+    record = _audit(app, "agent.password_reset")[-1]
+    assert record["detail"] == {"agents": 1} and record["actor"] == "annzarro", "not the user: an administrator may have done it"
 
 
 @pytest.mark.parametrize("end", REMOVALS + CHANGES)

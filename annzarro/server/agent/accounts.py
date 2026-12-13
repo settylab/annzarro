@@ -52,4 +52,4 @@ def end_agents(config, name, *, removed) -> None:
         proposals.end_for_grant(config, gid)
     if count:
         activity.record(config, user=user, text=f"Your password changed: {count} agent{'' if count == 1 else 's'} ended.",
-                        action="agent.password_reset", via="server", detail=detail)
+                        action="agent.password_reset", via="server", actor="annzarro", detail=detail)
