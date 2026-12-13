@@ -478,3 +478,44 @@ def test_the_accept_route_asks_may_apply_before_it_applies_unasked(world):
     assert (reply.status_code, reply.get_json()["error"], reply.get_json()["why"]) == (403, "level", "level_ask")
     set_level(page, gid, "change")
     assert page.post(f"proposals/{pid}/accept", body).status_code == 200
+
+
+# ---- a count that did not come from view.layout is not a count ----------------------------------------------------------------
+
+def _proposal_of(document, mode):
+    record, _ = proposal_form.row(pid="2" * 32, user="owner", grant="0" * 16, agent="a", dataset="a.zarr", mode=mode, description="d",
+                                  reason="r", document=document, findings=[], now=grants.clock())
+    return record
+
+
+def _laid_out(**view):
+    layout = {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-a"}], "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}
+    return {"name": "p", "view": {"v": 1, "layout": layout, **view}}
+
+
+FLAT = [{"type": "cell-plot"}] * 40
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+@pytest.mark.parametrize("document", [
+    {"name": "p", "view": {"v": 1, "panels": FLAT}},                              # the flat list alone: the card counts 0 tiles
+    _laid_out(panels=FLAT),                                                       # one tile counted, forty more beside it
+    {**_laid_out(), "panelConfigs": {"cell-plot-b": {}}},                         # the old place for panel settings
+    {**_laid_out(), "panels": FLAT},
+    {"name": "p", "view": {"v": 1, "layout": {"v": 1, "hierarchy": [], "panelConfigs": {}}}},      # counted, and nothing
+    {"name": "p", "view": {"v": 1}},
+])
+def test_a_set_whose_panels_are_not_all_counted_from_the_layout_asks(world, clock, mode, document):
+    app, page = world
+    _, gid = allowed(page)
+    set_level(page, gid, "change")
+    assert may(app, gid, _proposal_of(document, mode)) == (False, "level_ask")
+    assert may(app, gid, _proposal_of(_laid_out(), mode)) == (True, None), "the control: the same level, a counted set"
+
+
+def test_a_row_that_does_not_say_how_it_was_counted_asks(world, clock):
+    app, page = world
+    _, gid = allowed(page)
+    set_level(page, gid, "change")
+    older = {k: v for k, v in _proposal_of(_laid_out(), "replace").items() if k != "counted"}
+    assert may(app, gid, older) == (False, "level_ask")
