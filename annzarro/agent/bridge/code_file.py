@@ -22,6 +22,7 @@ NOT_OWN_FOLDER = ("`{path}` is a link, is not a folder or is not yours, so the c
                   "and run this command again.")
 NOT_PLAIN = ("The code file is not a small plain file of yours, so it was not used and was removed. Run this command "
              "again.")
+A_FOLDER = ("`{path}` is a folder, so it was not used and nothing was sent. Remove it and run this command again.")
 WRITE_HERE = ("Write the pairing code into this file with a file-writing tool, not with a shell command, then run this "
               "command again:\n{path}")
 
@@ -61,6 +62,8 @@ def take(instance: str, home: Optional[str] = None) -> Optional[str]:
     """
     path = path_of(instance, home)
     mode = stat.S_IMODE(_folder(path.parent).st_mode)
+    if os.path.isdir(path) and not os.path.islink(path):  # not removed: what is in it is not the bridge's to delete
+        raise CodeFileError(A_FOLDER.format(path=path))
     for left in path.parent.iterdir():
         if time.time() - left.lstat().st_mtime > CODE_LIFE_S:
             _remove(left)

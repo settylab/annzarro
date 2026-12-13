@@ -123,9 +123,12 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
 
 
 def has_sign_in(state_dir: str) -> bool:
-    """Whether the live server of yours that runs from ``state_dir`` says it has sign-in (``server.json``)."""
-    record = server_record.read(Path(state_dir).expanduser())
-    return bool(record and record.get("sign_in") is True and server_record.process_is_mine(record["pid"]))
+    """Whether a live server of yours that runs from ``state_dir`` says it has sign-in (``start``'s record or ``serve``'s)."""
+    for name in (server_record.FILE, server_record.SERVE_FILE):
+        record = server_record.read(Path(state_dir).expanduser(), name)
+        if record and record.get("sign_in") is True and server_record.process_is_mine(record["pid"]):
+            return True
+    return False
 
 
 def find_run_file(state_dir: Optional[str], instance: str) -> Optional[RunFile]:

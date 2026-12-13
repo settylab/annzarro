@@ -167,9 +167,14 @@ def cmd_connect(args) -> int:
         else:
             if not (args.url and args.instance):
                 return _fail("connect needs URL and --instance (or --local).", 2)
+            if args.code_file and WINDOWS:
+                return _fail(NO_CODE_FILE_HERE, 2)
+            state_dir = _state_dir_or_none(args)
+            # no code is asked for, or taken from its file, where it would not be sent
+            why = connect.refusal(args.url, local.find_run_file(state_dir, args.instance) is not None, args.proxy)
+            if why:
+                return _fail(why)
             if args.code_file:
-                if WINDOWS:
-                    return _fail(NO_CODE_FILE_HERE, 2)
                 named = reach.normalise_instance(args.instance)  # hexadecimal: a plain file name
                 code = code_file.take(named)
                 if code is None:  # a step, not a failure: nothing was sent
@@ -180,7 +185,7 @@ def cmd_connect(args) -> int:
             if not code:
                 return _fail(NO_CODE, 2)
             out = connect.connect_with_code(args.url, args.instance, code, name, proxy=args.proxy,
-                                            ca_file=args.ca, pin=args.cert_sha256, state_dir=_state_dir_or_none(args))
+                                            ca_file=args.ca, pin=args.cert_sha256, state_dir=state_dir)
     except (ValueError, code_file.CodeFileError, connect.ConnectError, local.LocalError, tokens.TokenFileError,
             transport.StepError) as e:
         return _fail(getattr(e, "message", None) or str(e))

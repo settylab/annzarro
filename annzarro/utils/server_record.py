@@ -17,22 +17,23 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 FILE = "server.json"
+SERVE_FILE = "serve.json"  # `annzarro serve` with sign-in and agents: a file of its own, so `panel-sets open` never takes it
 
 
-def record_path(state_dir) -> Path:
-    return Path(state_dir) / FILE
+def record_path(state_dir, name: str = FILE) -> Path:
+    return Path(state_dir) / name
 
 
-def write(state_dir, host: str, port: int, data_dir: str, sign_in: bool = False) -> Optional[Path]:
+def write(state_dir, host: str, port: int, data_dir: str, sign_in: bool = False, name: str = FILE) -> Optional[Path]:
     """Write the record of this process (mode 0600); ``None`` when the state directory cannot be written."""
-    path = record_path(state_dir)
+    path = record_path(state_dir, name)
     body = {"pid": os.getpid(), "host": host, "port": int(port), "data_dir": os.path.realpath(os.path.expanduser(str(data_dir))),
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "sign_in": bool(sign_in)}
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         # a random name made with O_EXCL | O_NOFOLLOW: a name another account planted (a link to one of your files, in a
         # group-writable state directory) is never opened, let alone truncated (review M2-bridgefix M1)
-        fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + FILE + ".", suffix=".tmp")
+        fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix="." + name + ".", suffix=".tmp")
         try:
             with os.fdopen(fd, "w") as handle:  # the descriptor is the handle's from here: nothing below leaks it
                 os.fchmod(handle.fileno(), 0o600)
@@ -49,20 +50,20 @@ def write(state_dir, host: str, port: int, data_dir: str, sign_in: bool = False)
     return path
 
 
-def remove(state_dir, only_pid: Optional[int] = None) -> None:
+def remove(state_dir, only_pid: Optional[int] = None, name: str = FILE) -> None:
     """Delete the record (of ``only_pid`` when given: a server never removes the record of its successor)."""
-    path = record_path(state_dir)
+    path = record_path(state_dir, name)
     try:
-        if only_pid is not None and (read(state_dir) or {}).get("pid") != only_pid:
+        if only_pid is not None and (read(state_dir, name) or {}).get("pid") != only_pid:
             return
         path.unlink()
     except OSError:
         pass
 
 
-def read(state_dir) -> Optional[Dict[str, Any]]:
+def read(state_dir, name: str = FILE) -> Optional[Dict[str, Any]]:
     """The record in ``state_dir``, or ``None``: absent, not a plain file of yours, or not shaped as written."""
-    path = record_path(state_dir)
+    path = record_path(state_dir, name)
     try:
         st = path.lstat()
         if not stat.S_ISREG(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):

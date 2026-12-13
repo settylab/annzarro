@@ -320,7 +320,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         // A client that is not the bridge proves the server by its certificate, with the computer's own authorities: no plain HTTP,
         // no loopback address (no certificate names it), no pinned fingerprint (it cannot compare one)
         ...(url.startsWith('https://') && !pin && !isLoopbackHost(/^https:\/\/(\[[^\]]*\]|[^/:]*)/.exec(url)[1])
-            ? [`Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code. Your MCP client must verify the certificate; never turn that off.`] : []),
+            ? [`Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code. Your MCP client must verify the server's certificate; never turn that off.`] : []),
         ...tail,
     ];
     if (which === 'network_unsure') {
