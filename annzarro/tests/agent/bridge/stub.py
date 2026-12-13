@@ -142,7 +142,8 @@ class _Handler(BaseHTTPRequestHandler):
             if req.get("code") != CODE:
                 return self._send(403, {"error": "bad_code"}, hdr)
             return self._send(200, {"token": s.token, "grant": "g1", "instance": s.pair_instance or s.instance,
-                                    "status": "pending", **({"transport": s.transport} if s.transport else {})}, hdr)
+                                    "status": "pending",
+                                    **({"transport": s.transport} if s.transport and not s.pair_without_transport else {})}, hdr)
         if path == "/api/v1/agent/local/hello" and method == "POST":
             req = json.loads(body or b"{}")
             sn = s.next_nonce()
@@ -201,6 +202,7 @@ class StubAnnZarro:
         self.instance, self.mode, self.pairing, self.prefix, self.secret = instance, mode, pairing, prefix, secret
         self.header_instance = self.pair_instance = self.proof_instance = None
         self.transport = None  # ``hello``'s and ``pair``'s ``transport``, where set
+        self.pair_without_transport = False  # something on the path takes ``transport`` out of the ``pair`` answer
         self.knows_token = True  # False: a copy of the id that answers ``prove`` without the token's key
         self.pair_429 = 0  # answer this many ``pair`` requests 429 first
         self.retry_after = "2"

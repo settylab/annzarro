@@ -142,3 +142,11 @@ def test_the_refusal_names_only_ways_that_work():
     from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE
     assert "tunnel" not in PLAIN_HTTP_MESSAGE
     assert "--cert-sha256" in PLAIN_HTTP_MESSAGE and "`annzarro agent connect --local` on the computer it runs on" in PLAIN_HTTP_MESSAGE
+
+
+def test_the_note_cannot_be_taken_out_of_the_answer(stub, proxy, monkeypatch, capsys):
+    """The bridge knows its own URL is plain HTTP beyond loopback; it does not wait to be told."""
+    monkeypatch.setattr("sys.stdin", io.StringIO(CODE + "\n"))
+    stub.pair_without_transport = True
+    assert main(["agent", "connect", proxy.url, "--proxy", proxy.address, "--instance", SHORT, "--code-stdin", "--name", "Claude"]) == 0
+    assert capsys.readouterr().out.count("--cert-sha256") == 1
