@@ -276,7 +276,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   no more exposed than the session cookie, which reaches further than the token does. Login off, loopback and `--local`
   are unchanged. Readings taken by the implementing lane: (a) "where a server accepts sign-in over plain HTTP" means
   `auth.enabled` and `auth.cookie_secure` not forced on; (b) "plain HTTP" is `not request.is_secure` (behind the declared
-  `server.proxy_count`) and not loopback by the L1 rule, so an undeclared proxy is plain HTTP; a secret sent so is no
+  `server.proxy_count`) and not loopback by the L1 rule, so an undeclared proxy is plain HTTP (under gunicorn too:
+  `forwarded_allow_ips` is empty unless `server.proxy_count` is above 0); a secret sent so is no
   longer spent on a sign-in server. (c) Lifetimes, chosen: `agent.http_max_age_h` 24 (1 to 720),
   `agent.http_idle_h` 2 (1 to 168, not above the other), a value outside stops the start (as Q17); otherwise 30 days
   and 7 days. A grant takes them at its making over plain HTTP, or at its first use over it: from then on, sticky, the
