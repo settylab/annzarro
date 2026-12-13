@@ -108,3 +108,30 @@ def test_off_is_absent_in_a_real_start(tmp_path, how):
         assert not server.endpoint.parent.exists()
     finally:
         server.stop()
+
+
+def test_the_apps_server_refuses_a_foreign_host_on_every_kind_of_agent_route(tmp_path):
+    """Q18: agents are on in the app from the first start only with the Host rule (a page at another name that resolves to 127.0.0.1
+    must get nothing). A real start as the app, agents on by the ``defaults:desktop`` layer alone."""
+    server = Server(tmp_path, APP)
+    try:
+        def ask(path, host, method="GET"):
+            headers = {"Content-Type": "application/json", **({"Host": host} if host else {})}
+            request = urllib.request.Request(server.url + path, headers=headers, method=method, data=b"{}" if method == "POST" else None)
+            try:
+                with urllib.request.urlopen(request, timeout=10) as reply:
+                    return reply.status, reply.read().decode()
+            except urllib.error.HTTPError as error:
+                return error.code, error.read().decode()
+
+        routes = [("/api/v1/agent/hello", "GET"), ("/api/v1/agent/state", "GET"), ("/api/v1/agent/pair", "POST"), ("/mcp", "POST"),
+                  ("/agent/lane", "GET")]
+        port = server.url.rsplit(":", 1)[1]
+        own = ask("/api/v1/agent/hello", None)
+        assert own[0] == 200, "the app's own name is answered, so agents really are on"
+        for path, method in routes:
+            for host in ("evil.example", f"evil.example:{port}"):
+                status, body = ask(path, host, method)
+                assert (status, json.loads(body)) == (403, {"error": "unknown_host"}), (path, host, status, body)
+    finally:
+        server.stop()
