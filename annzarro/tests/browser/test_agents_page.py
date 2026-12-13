@@ -758,7 +758,7 @@ def test_connect_on_a_network_address_asks_about_reach_and_the_proxy_field_refus
     page.wait_for_function("() => !document.querySelector('#agents-make-code').disabled")
     page.click("#agents-make-code")
     text = _prompt(page)
-    assert text.count("--proxy socks5h://127.0.0.1:1080") == 2
+    assert text.count("--proxy socks5h://127.0.0.1:1080") == 3      # the file step, the marked fallback and the check
     assert f"Address: {root}" in text
     assert "Note from this site: Agents outside the campus network need the VPN." in text
     assert "secret" not in text and "user:" not in text
