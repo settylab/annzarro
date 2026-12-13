@@ -184,13 +184,23 @@ def test_the_hosting_checklist_says_which_limit_is_a_workers():
 WORKER = """
 import json, sys, time
 from pathlib import Path
+from annzarro.server import atomic_store
 from annzarro.server.agent import limits, owner
 owner.under_gunicorn = lambda: True      # the parent is the master: a second worker of one start clears no count
 from annzarro.tests.server.agent_helpers import make_agent_app
 client = make_agent_app(Path(sys.argv[1]), auth=True).test_client()
 print("ready", flush=True)
+read = atomic_store.read_json
+slow = [0]
+
+def slow_read(path, *a, **k):
+    data = read(path, *a, **k)
+    if Path(path).name == limits.FILE:
+        time.sleep(slow[0])          # between the read and the write of the count
+    return data
+atomic_store.read_json = slow_read
 for line in sys.stdin:
-    ahead, codes = json.loads(line)
+    ahead, codes, slow[0] = json.loads(line)
     limits.clock = lambda: time.time() + ahead
     replies = [client.post("/api/v1/agent/pair", json={"code": c, "name": "x"}) for c in codes]
     print("answer " + json.dumps([[r.status_code, r.headers.get("Retry-After")] for r in replies]), flush=True)
@@ -208,8 +218,8 @@ class _Worker:
                 return line[len(start):]
         raise AssertionError(f"the worker ended (exit {self.proc.wait()})")
 
-    def send(self, codes, ahead=0):
-        self.proc.stdin.write(json.dumps([ahead, codes]) + "\n")
+    def send(self, codes, ahead=0, slow=0):
+        self.proc.stdin.write(json.dumps([ahead, codes, slow]) + "\n")
         self.proc.stdin.flush()
 
     def answer(self):
@@ -255,11 +265,14 @@ def test_tries_refused_in_one_worker_are_not_counted_in_the_other(world, workers
 
 
 def test_two_worker_processes_racing_one_code_make_exactly_ten_tries(world, workers):
+    """Ten rounds, one try of each worker in each. Every read of the count is followed by a pause (0.3 s, chosen: far above the skew
+    of two sends), so without one lock around the read and the write both workers count from the same file."""
     code = _code(world[1])
-    wrong = [_second_half_wrong(code, n) for n in range(10)]
-    for worker in workers:
-        worker.send(wrong)
-    statuses = [s for worker in workers for s, _ in worker.answer()]
+    statuses = []
+    for n in range(10):
+        for worker in workers:
+            worker.send([_second_half_wrong(code, n)], slow=0.3)
+        statuses += [s for worker in workers for s, _ in worker.answer()]
     assert sorted(statuses) == [403] * 10 + [429] * 10
 
 

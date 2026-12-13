@@ -12847,6 +12847,7 @@
   "test_a_token_sent_unprotected_from_beyond_the_machine_ends_its_grant_and_says_so",
   "test_an_owner_token_sent_unprotected_is_ended",
   "test_an_unlock_key_sent_unprotected_opens_nothing",
+  "test_an_unprotected_code_is_voided_though_its_try_cannot_be_counted_and_a_wrong_one_voids_nothing",
   "test_behind_a_declared_proxy_a_request_without_forwarded_for_is_refused_and_nothing_is_spent",
   "test_every_proxy_header_of_an_undeclared_proxy_refuses_plain_http",
   "test_over_tls_nothing_is_spent"
