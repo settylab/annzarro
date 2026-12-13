@@ -204,7 +204,7 @@ def cmd_connect(args) -> int:
     print(f"Connected as '{name}' to instance {out['instance'][:8]}. The connection is {out['status']}: the user must "
           f"press Allow in AnnZarro. Token saved in {out['path']}.{_short_id_note(args.instance)}")
     # its own knowledge of the address first: the answer's field can be taken out on the way
-    address = None if args.local else transport.parse_url(args.url)
+    address = transport.parse_url(args.url) if args.url else None          # --local and --app take none
     if (address is not None and address.scheme == "http" and not address.is_loopback) or out.get("plain_http"):
         print(f"Tell the user: {PLAIN_HTTP_NOTE}")
     return 0
