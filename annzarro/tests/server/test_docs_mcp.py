@@ -1,0 +1,156 @@
+"""The agent docs against the server: the ``/mcp`` tool reference is generated from the tool table and must describe what the tools
+answer; the HTTP API page names every agent route; the layouts an agent is told to copy check clean."""
+import importlib.util
+import json
+import types
+from pathlib import Path
+
+import pytest
+
+from annzarro.server.agent import limits, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.test_agent_mcp import allowed, call, new_session
+from annzarro.tests.server.test_agent_proposals import doc
+
+ROOT = Path(__file__).resolve().parents[3]
+DOCS = ROOT / "docs"
+
+
+def page_module():
+    source = DOCS / "_tools" / "mcp_page.py"
+    assert source.exists(), "the generator of the /mcp tool reference is missing"
+    spec = importlib.util.spec_from_file_location("mcp_page", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def section(text, name):
+    return text.split(f"\n## `{name}`\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_the_reference_has_every_tool_with_every_argument_of_its_input_schema():
+    module = page_module()
+    text = module.render()
+    assert set(module.TOOL_NOTES) == set(tools.TOOLS)
+    for tool in tools.listing():
+        part = section(text, tool["name"])
+        schema = tool["inputSchema"]
+        for name in schema["properties"]:
+            need = "yes" if name in schema["required"] else "no"
+            assert f"| `{name}` |" in part and f"| `{name}` | " in part, (tool["name"], name)
+            assert any(line.startswith(f"| `{name}` |") and f"| {need} |" in line for line in part.splitlines()), (tool["name"], name)
+        if not schema["properties"]:
+            assert "Takes no arguments." in part, tool["name"]
+
+
+def test_every_error_code_of_a_tool_has_a_meaning():
+    module = page_module()
+    named = {code for _, _, errors in module.TOOL_NOTES.values() for code in errors}
+    assert named <= set(module.ERRORS), named - set(module.ERRORS)
+
+
+def test_the_call_budgets_are_read_from_the_server():
+    module = page_module()
+    table = types.SimpleNamespace(BUDGETS={"read": limits.collections.namedtuple("B", "per_minute tools")(61, ("whoami",))},
+                                  WAITS_PER_USER=2)
+    assert "| `read` | 61 | `whoami` |" in module.budget_text(table, None)
+    flat = types.SimpleNamespace(PER_MINUTE=7, STATS_COST=3, WAITS_PER_USER=2)
+    assert "7 tool calls a minute" in module.budget_text(flat, 40) and "40 figure reads" in module.budget_text(flat, 40)
+
+
+def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_path, monkeypatch):
+    module = page_module()
+    for name in ("take", "take_read"):
+        if hasattr(limits, name):
+            monkeypatch.setattr(limits, name, lambda *a, **k: True if name == "take_read" or hasattr(limits, "PER_MINUTE") else None)
+    app = make_world(tmp_path, auth=False)
+    page, client = Page(app, "alice"), app.test_client()
+    token, _ = allowed(page, datasets=("a.zarr",), see_view=True)
+    seen = {}
+
+    def ask(name, args, by=token, session=None):
+        payload, is_error = call(client, by, name, args, session=session)
+        documented = module.TOOL_NOTES[name]
+        if is_error:
+            assert payload["error"] in documented[2] + module.COMMON_ERRORS, (name, payload)
+        else:
+            fields = set(documented[0])
+            assert set(payload) - {"_inline"} <= fields, (name, sorted(set(payload) - fields))
+            seen.setdefault(name, set()).update(payload)
+        return payload
+
+    session = new_session(client)
+    ask("pair", {"code": page.post("pairing").get_json()["code"], "name": "Claude"}, by=None, session=session)
+    ask("pair", {"code": "AAAA-AAAA", "name": "x"}, by=None, session=new_session(client))
+    ask("whoami", {})
+    ask("describe_dataset", {"dataset": "a.zarr", "stats": True})
+    ask("describe_dataset", {"dataset": "not-given.zarr"})
+    ask("panel_schema", {})
+    ask("panel_schema", {"panel_type": "cell-plot"})
+    ask("panel_schema", {"panel_type": "no-such"})
+    ask("list_panel_sets", {"dataset": "a.zarr"})
+    ask("check_panel_set", {"dataset": "a.zarr", "set": doc()})
+    ask("check_panel_set", {"dataset": "a.zarr", "set": "no such set"})
+    ask("check_panel_set", {"dataset": "a.zarr", "set": "https://example.org/x.json"})
+    ask("get_view", {})
+    drawn = ask("render", {"dataset": "a.zarr", "set": doc(), "purpose": "check"})
+    ask("get_render", {"id": drawn["id"]})
+    ask("cancel_render", {"id": drawn["id"]})
+    ask("wait_for_render", {"id": drawn["id"]})
+    ask("get_render", {"id": "nothing"})
+    made = ask("propose_view", {"dataset": "a.zarr", "set": doc(), "mode": "replace", "description": "Two.", "reason": "To see."})
+    ask("get_proposal", {"proposal": made["proposal"]})
+    monkeypatch.setattr(proposal_tools, "WAIT_MAX_S", 0)
+    ask("wait_for_decision", {"proposal": made["proposal"]})
+    ask("withdraw_proposal", {"proposal": made["proposal"]})
+    ask("get_proposal", {"proposal": "nothing"})
+    assert set(seen) == set(tools.TOOLS), set(tools.TOOLS) - set(seen)      # every tool answered at least once
+
+
+def test_the_http_api_page_names_every_agent_route(tmp_path):
+    text = (DOCS / "reference" / "http-api.md").read_text(encoding="utf-8")
+    missing = []
+    for auth in (False, True):
+        app = make_world(tmp_path / str(auth), auth=auth)
+        for rule in app.url_map.iter_rules():
+            if not rule.endpoint.startswith(("agent.", "admin_agents.")):
+                continue
+            shown = rule.rule.replace("<", "{").replace(">", "}")
+            for method in sorted(rule.methods - {"HEAD", "OPTIONS"}):
+                if f"| `{method} {shown}` |" not in text:
+                    missing.append(f"{method} {shown}")
+    assert not missing, sorted(set(missing))
+
+
+def test_the_reference_is_in_the_contents_and_not_tracked():
+    assert "\nmcp-tools\n" in (DOCS / "reference" / "index.md").read_text(encoding="utf-8")
+    assert "reference/mcp-tools.md" in (DOCS / ".gitignore").read_text(encoding="utf-8").split()
+
+
+@pytest.mark.parametrize("name", sorted(p.name for p in (DOCS / "_snippets" / "agents").glob("*.json") if p.name != "with-slips.json"))
+def test_a_layout_to_copy_checks_clean(name):
+    from annzarro.agent.check import check_panel_set
+    result = check_panel_set(str(ROOT / "annzarro" / "tests" / "data" / "fixture_small.zarr"),
+                             json.loads((DOCS / "_snippets" / "agents" / name).read_text(encoding="utf-8"))).as_dict()
+    assert [f for f in result["findings"] if f["level"] != "note"] == []
+
+
+def flat(path):
+    return " ".join((DOCS / path).read_text(encoding="utf-8").split())
+
+
+def test_the_personal_server_page_says_a_loopback_server_is_open_to_every_user_of_the_machine():
+    text = flat("deployment/personal-server.md")
+    assert "needs no login" not in text
+    assert "Every user of that machine can open it" in text and "annzarro agent unlock" in text
+
+
+def test_the_sign_in_cookie_on_a_shared_host_without_https_is_written_down():
+    assert "## Sign-in cookies on a shared host without HTTPS" in (DOCS / "deployment" / "hosting-checklist.md").read_text(encoding="utf-8")
+
+
+def test_the_agents_page_shows_the_first_line_of_unlock_and_says_where_errors_come_first():
+    text = flat("agents.md")
+    assert "Unlock key (one use, valid for a few minutes): <key>" in text
+    assert "`as_dict()` and `--json` list errors first" in text
