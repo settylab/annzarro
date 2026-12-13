@@ -246,9 +246,8 @@ transport rule, and on loopback because nothing there proves which program answe
 does not exist there either: with sign-in the server writes no run file.
 
 - **(a) Agents need HTTPS there** (recommended; **meanwhile**). The page says so once, in a notice outside the
-  copy box, with no question and no Copy: "Agents cannot connect to this AnnZarro yet. It has sign-in but is
-  reached over plain HTTP, and a pairing code is not sent over plain HTTP. Ask whoever runs this AnnZarro to serve
-  it over HTTPS." The bridge never prints `--local` for such a server, and its own refusal says why. A server that
+  copy box, with no question and no Copy: that no agent can connect here yet, because this AnnZarro has sign-in
+  and is reached without HTTPS, and that its administrator can change that (the sentence is the page lane's). The bridge never prints `--local` for such a server, and its own refusal says why. A server that
   terminates TLS itself is enough, also on loopback (M2-CONTRACT 3k item 2).
 - **(b) Let `--local` work with sign-in on.** This is a new trust path, not a switch, and it needs a design pass
   (an amendment) before any code. What it would have to settle:
