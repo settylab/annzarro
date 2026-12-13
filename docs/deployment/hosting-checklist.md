@@ -127,6 +127,21 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   0`); do not add `--limit-request-line` to the command, as a value of 8190 or less refuses the
   long URLs the web client builds ({doc}`lab-server`).
 
+## Sign-in cookies on a shared host without HTTPS
+
+A browser keeps cookies by host name, not by port: the sign-in cookie of `http://node.example.org:8000` is also sent to
+whatever listens on `http://node.example.org:9000`. On a host where other people can run programs, one of them can
+listen on another port, get your browser to request it (following a link there is enough) and use the cookie it
+receives to act as you, an administrator's rights included.
+
+- **Put HTTPS in front** of a sign-in server on such a host. The cookie is then marked `Secure` and a plain HTTP port
+  never receives it. Set `auth.cookie_secure: true` to refuse sign-in over plain HTTP altogether.
+- **Through an SSH tunnel** the browser's host is `localhost`, so the cookie goes to every port on your own computer
+  that the browser requests, not to the other users of the server.
+- A cookie mounted under a path (`server.url_prefix`) is sent to that path only, on every port.
+- **If a cookie may have been seen**, change the password (`annzarro user passwd`): that ends the user's existing
+  logins. Signing out clears the cookie of your browser, not a copy of it.
+
 ## What users can and cannot do
 
 | A signed-in user can | A signed-in user cannot |
