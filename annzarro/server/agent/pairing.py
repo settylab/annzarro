@@ -9,7 +9,7 @@ the other 40 behind the slow hash).
 **The limit belongs to the code.** A try is hashed once, fast, and compared with every live code's finder; one that finds none is
 refused there: nothing hashed slowly, counted or written. One that finds a code spends one of that code's tries
 (:func:`limits.code_try`) before the slow hash. So a caller who was never given the finder can delay nobody, and no count is kept by
-address. **A wrong try voids nobody's code.** Pure operations on the store's dict (see ``grants``).
+address. The count is the server's, not a worker's. **A wrong try voids nobody's code.** Pure operations on the store's dict (see ``grants``).
 """
 from __future__ import annotations
 
@@ -115,9 +115,10 @@ def _matching(data, key, value, now):
     return found
 
 
-def look(data, value, now):
+def look(config, data, value, now):
     """One try of what a caller presented: ``(user, digest, None)`` when it is a live code, ``(None, None, wait)`` when the code it
-    finds has no try left for ``wait`` seconds, else ``(None, None, None)``. The slow hash: call it before the store lock is taken."""
+    finds has no try left for ``wait`` seconds, else ``(None, None, None)``. The slow hash: call it before the store lock is taken.
+    Raises limits.Unavailable when the try of a found code cannot be counted."""
     wanted = normal(value)
     if wanted is None:
         return None, None, None
@@ -125,12 +126,25 @@ def look(data, value, now):
     finder = finder_of(wanted, salt)
     if not _matching(data, "finder", finder, now):
         return None, None, None
-    wait = limits.code_try(finder)
+    wait = limits.code_try(config, finder)
     if wait is not None:
         return None, None, wait
     found = digest(wanted, salt)
     users = _matching(data, "digest", found, now)
     return (users[-1], found, None) if users else (None, None, None)
+
+
+def uncounted(data, value, now):
+    """The digest of ``value`` when it finds a live code, else None, **without** counting a try. Only for voiding a code that arrived
+    unprotected when no try can be had for it (used up, or not countable): such a code is never left live, and :func:`redeem` still
+    voids only on all 16."""
+    wanted = normal(value)
+    if wanted is None:
+        return None
+    salt = bytes.fromhex(data.get("salt") or "00" * 16)
+    if not _matching(data, "finder", finder_of(wanted, salt), now):
+        return None
+    return digest(wanted, salt)
 
 
 def redeem(data, found, now):

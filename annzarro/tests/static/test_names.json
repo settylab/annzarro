@@ -12847,6 +12847,8 @@
   "test_a_token_sent_unprotected_from_beyond_the_machine_ends_its_grant_and_says_so",
   "test_an_owner_token_sent_unprotected_is_ended",
   "test_an_unlock_key_sent_unprotected_opens_nothing",
+  "test_an_unprotected_code_is_voided_though_its_tries_are_used_up_and_the_answer_and_a_miss_tell_nothing",
+  "test_an_unprotected_code_is_voided_though_its_try_cannot_be_counted_and_a_wrong_one_voids_nothing",
   "test_behind_a_declared_proxy_a_request_without_forwarded_for_is_refused_and_nothing_is_spent",
   "test_every_proxy_header_of_an_undeclared_proxy_refuses_plain_http",
   "test_over_tls_nothing_is_spent"
@@ -13211,15 +13213,21 @@
  "annzarro/tests/server/test_agent_pairing_code.py": [
   "test_a_code_is_sixteen_characters_in_four_groups",
   "test_a_code_of_eight_characters_is_invalid_and_costs_nothing",
+  "test_a_count_goes_with_its_code",
   "test_a_flood_of_wrong_codes_delays_nobody",
+  "test_a_found_try_writes_the_count_once_and_a_refused_one_writes_nothing",
+  "test_a_try_that_cannot_be_counted_is_refused_and_hashes_nothing",
   "test_a_wrong_try_with_the_right_first_half_leaves_the_stored_code_as_it_was",
   "test_no_new_per_process_state_arrives_unlisted",
   "test_ten_tries_of_a_found_code_a_minute_then_429_and_the_code_stays",
+  "test_ten_tries_split_across_two_worker_processes_are_ten_in_all",
   "test_the_hosting_checklist_says_which_limit_is_a_workers",
   "test_the_same_flood_under_a_declared_proxy_delays_nobody",
   "test_the_store_holds_two_hashes_and_no_part_of_a_code",
+  "test_tries_refused_in_one_worker_are_not_counted_in_the_other",
   "test_tries_that_find_no_code_are_counted_nowhere_and_written_nowhere",
-  "test_two_codes_with_their_second_halves_exchanged_are_both_refused"
+  "test_two_codes_with_their_second_halves_exchanged_are_both_refused",
+  "test_two_worker_processes_racing_one_code_make_exactly_ten_tries"
  ],
  "annzarro/tests/server/test_agent_poisoned.py": [
   "test_a_record_names_the_dataset_as_the_grant_does_not_as_the_agent_wrote_it",

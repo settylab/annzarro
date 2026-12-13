@@ -24,7 +24,7 @@ REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cer
 
 @pytest.fixture(autouse=True)
 def _fresh_limits():
-    """The limits are in this process's memory: a test starts with an empty minute (``local/hello`` allows 30 a minute per address)."""
+    """A worker keeps some counts in memory: a test starts with an empty one."""
     from annzarro.server.agent import limits
     limits.reset()
     yield
@@ -1107,12 +1107,13 @@ def test_no_slow_hash_is_computed_under_the_store_lock(world, monkeypatch):
     assert len(held) == 3 and not any(held), held
 
 
-def test_two_first_codes_made_at_once_share_the_salt_that_was_written_first():
+def test_two_first_codes_made_at_once_share_the_salt_that_was_written_first(world):
+    app, page = world
     data = {"codes": {}}
     first, second = pairing.prepare(data), pairing.prepare(data)     # both read a store without a salt
     one, two = pairing.make(data, "user:a", 0.0, first), pairing.make(data, "user:b", 0.0, second)
     for user, made in (("user:a", one), ("user:b", two)):
-        assert pairing.look(data, made["code"], 1.0)[0] == user
+        assert pairing.look(app.config, data, made["code"], 1.0)[0] == user
 
 
 def test_a_pair_body_over_sixteen_kibibytes_is_refused_before_anything_else(world):

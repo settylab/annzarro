@@ -11,7 +11,7 @@ import threading
 import pytest
 
 from annzarro.server import atomic_store
-from annzarro.server.agent import limits, owner
+from annzarro.server.agent import limits, owner, store
 from annzarro.tests.server.agent_helpers import Page, make_agent_app, make_world
 from annzarro.tests.server.test_agent_mcp import allowed, call
 
@@ -47,16 +47,25 @@ def test_the_calls_of_a_budget_in_one_worker_and_the_next_in_another_is_refused(
 
 
 def test_the_tries_of_one_code_are_a_sliding_window_of_a_minute_and_write_nothing(tmp_path, monkeypatch):
+    """A refused try writes nothing. Counted tries are in the server's file (operator, 2026-12-13, item 4)."""
     app = make_world(tmp_path)
+    atomic_store.write_json(store.path(app.config), {"codes": {u: {"finder": u} for u in ("f", "g")}})      # two live codes
     real = limits.clock()
     monkeypatch.setattr(limits, "clock", lambda: real)
-    assert [limits.code_try("f") for _ in range(limits.CODE_TRIES)] == [None] * limits.CODE_TRIES
-    assert limits.code_try("f") == 60 and limits.code_try("g") is None, "a count is one code's"
+
+    def tried(finder):
+        _worker()                                                        # every try in a worker of its own
+        return limits.code_try(app.config, finder)
+
+    assert [tried("f") for _ in range(limits.CODE_TRIES)] == [None] * limits.CODE_TRIES
+    before = _file(app).read_bytes()
+    assert tried("f") == 60 and _file(app).read_bytes() == before
+    assert tried("g") is None, "a count is one code's"
     monkeypatch.setattr(limits, "clock", lambda: real + 59)
-    assert limits.code_try("f") == 1
+    assert tried("f") == 1
     monkeypatch.setattr(limits, "clock", lambda: real + 60)
-    assert limits.code_try("f") is None and list(limits._code_tries) == ["f"], "a code with no try left in its minute is forgotten"
-    assert not _file(app).exists()
+    assert tried("f") is None and list(json.loads(_file(app).read_text())["codes"]) == ["f"], \
+        "a code with no try left in its minute is forgotten"
 
 
 def _marks(app):
