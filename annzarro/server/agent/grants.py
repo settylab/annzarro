@@ -120,9 +120,6 @@ def public(grant, user_paused=False, data=None, config=None) -> dict:
             "datasets": list(grant["datasets"]), **levels.of(config, grant), "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "paused": bool(grant["paused"] or user_paused),
             "expires": iso(grant["expires_ts"])}
-    if config is not None:          # the page's row: the level in force, the page that holds it and the cap
-        from . import levels
-        out.update(levels.of(config, grant))
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
         out["same_name_as"] = same_name_as(data, grant, clock())
