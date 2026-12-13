@@ -146,7 +146,8 @@ def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, extra, transport)
     from annzarro.tests.server.multiworker_helpers import start_cluster, stop_all
     procs = []
     try:
-        cluster = start_cluster(tmp_path, workers=1, extra_server=extra, procs=procs)
+        agents_on = "agent:\n  connections: true\n"      # a block of its own, after the server keys
+        cluster = start_cluster(tmp_path, workers=1, extra_server=extra + agents_on, procs=procs)
         request = urllib.request.Request(cluster.url + "/api/v1/agent/hello", headers={"X-Forwarded-Proto": "https"})
         told = json.load(urllib.request.urlopen(request, timeout=10))
     finally:
