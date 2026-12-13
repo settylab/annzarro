@@ -75,7 +75,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
-import { leaveUndecidedPreview, takeNoIntent } from './app/preview-entry.js';
+import { leaveUndecidedPreview, takeNoIntent, leaveForSwitch } from './app/preview-entry.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
 import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
@@ -2767,6 +2767,9 @@ const App = (function() {
      */
     function _openDataset(datasetPath, { source = 'user' } = {}) {
         if (!datasetPath) return Promise.resolve();
+        // a switch during a preview is a Discard first: the new dataset opens on the user's own layout
+        const leaving = leaveForSwitch(datasetPath);
+        if (leaving) return leaving.then(() => _openDataset(datasetPath, { source }));
         const seq = ++_switchSeq;
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did

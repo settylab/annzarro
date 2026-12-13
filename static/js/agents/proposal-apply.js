@@ -7,7 +7,7 @@ import { quoted } from './dom.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds } from './proposal-check.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
-import { beginPreview, endPreview, keepPreview, closePreview, previewSettled } from '../app/preview-entry.js';
+import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
@@ -64,7 +64,21 @@ export function createProposals(env) {
     let preview = null;                 // {proposal, dataset, position, before, pruned, subset}
     let busy = false;
     let stopStep = null;
-    const bar = createPreviewBar({ keep: () => keep(), discard: () => discard() });
+    let running = Promise.resolve();      // the preview step under way: a switch waits for it
+    const tracked = (step) => (...args) => {
+        const done = step(...args);
+        running = done.catch(() => {});
+        return done;
+    };
+    const bar = createPreviewBar({ keep: tracked(() => keep()), discard: tracked(() => discard()) });
+    // the user switches dataset during a preview: a Discard, as a reload is. A preview being opened or kept is waited for first
+    let switching = false;
+    beforeSwitch((path) => {
+        const under = preview ? preview.dataset : (busy ? host().dataset() : null);
+        if (switching || !under || sameDatasetPath(path, under)) return null;
+        switching = true;       // the step back may open datasets of its own: those are not the user's switch
+        return running.then(() => discard({ tell: false, then: 'discarded' })).finally(() => { switching = false; });
+    });
 
     function load(proposal) {
         const key = `${proposal.id}:${proposal.sha256}`;
@@ -151,7 +165,7 @@ export function createProposals(env) {
         send(proposal, 'discarded', null, null);
     }
 
-    async function discard({ say: sentence = null, tell = true } = {}) {
+    async function discard({ say: sentence = null, tell = true, then = null } = {}) {
         if (!preview || busy) return;
         busy = true;
         try {
@@ -159,6 +173,7 @@ export function createProposals(env) {
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
             try { await host().back(position, before); } finally { previewSettled(); }
             if (tell) await send(proposal, 'discarded', null, null);
+            if (then) send(proposal, then, null, null);      // not waited for: a switch is not held up by the server
             if (sentence) say(sentence);
         } finally {
             busy = false;
@@ -259,9 +274,9 @@ export function createProposals(env) {
 
     active = {
         load,
-        preview: startPreview,
-        keep,
-        discard,
+        preview: tracked(startPreview),
+        keep: tracked(keep),
+        discard: tracked(discard),
         accept,
         decline,
         onState,

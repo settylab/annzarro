@@ -492,8 +492,9 @@ itself. The operating system does not separate a user from their own programs. A
 remote agents, and Activity records what was done.
 
 An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that. A preview is
-not the user's view: agents do not see it, and it sets no filter of the user's. A reload during a preview is a **Discard**: the page lands
-on the view from before it, and the proposal still waits on its card.
+not the user's view: agents do not see it, and it sets no filter of the user's. A reload or a switch of dataset during a
+preview is a **Discard**: the page lands on (or opens the new dataset with) the view from before it, and the proposal still waits on its
+card.
 
 ## Where to go next
 

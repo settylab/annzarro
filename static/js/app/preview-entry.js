@@ -47,6 +47,13 @@ export function previewSettled() { ending = null; }
 /** Discard's step is on its way: a change not yet written belongs to the preview, and goes with it. */
 export const previewEnding = () => !!ending;
 
+/** How the page takes a preview back before the user's switch to the dataset at `path` (agents/proposal-apply.js). */
+let takeBack = null;
+export function beforeSwitch(fn) { takeBack = fn; }
+
+/** A promise of the Discard a switch to `path` waits for, or null when there is nothing to take back. */
+export const leaveForSwitch = (path) => (takeBack ? takeBack(path) : null);
+
 /** The preview never got on screen, or is over with nothing to take back. */
 export function endPreview() { closePreview(); previewSettled(); }
 
