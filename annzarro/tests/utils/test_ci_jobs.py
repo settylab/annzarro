@@ -301,3 +301,51 @@ def test_the_list_is_capped():
     with pytest.raises(targeted.Malformed, match="more than 6 sections"):
         targeted.parse(section("ubuntu-24.04", 1) * 7)
     assert (targeted.MAX_IDS, targeted.MAX_RUNNERS, targeted.MAX_SECTIONS) == (50, 3, 6)
+
+
+# ---- a browser test is one wherever it lives -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("body, browser", [
+    ("import playwright.sync_api\n", True),
+    ("from playwright.sync_api import sync_playwright\n", True),
+    ("import pytest\nplaywright = pytest.importorskip('playwright.sync_api')\n", True),
+    ("def test_a():\n    import pytest\n    pytest.importorskip('playwright.sync_api')\n", True),
+    ("SCRIPT = 'from playwright.sync_api import sync_playwright'\n", True),
+    ("def test_a(page):\n    pass\n", True),
+    ("class TestA:\n    def test_a(self, browser):\n        pass\n", True),
+    ("import pytest\n@pytest.mark.asks_before_links\ndef test_a():\n    pass\n", True),
+    ("from annzarro.tests.headless.need_browser import require_browser\n", True),
+    ("from annzarro.tests.headless import need_browser\n", True),
+    ("from annzarro.tests import helper\n", True),
+    ("from annzarro.tests.helper import thing\n", True),
+    ("import os\n# playwright is not used here\ndef test_a(tmp_path):\n    '''a page'''\n", False),
+    ("from annzarro.tests import plain\n", False),
+    ("from ..helper import thing\n", True),
+    ("from .beside import server  # a fixture\n", True),
+    ("from . import beside\n", True),
+    ("from ..plain import thing\n", False)])
+def test_a_browser_test_is_known_by_what_it_uses_not_by_its_folder(tmp_path, body, browser):
+    tests = tmp_path / "annzarro" / "tests"
+    (tests / "server").mkdir(parents=True)
+    (tests / "helper.py").write_text("from playwright.sync_api import Page\n")
+    (tests / "plain.py").write_text("import os\n")
+    (tests / "server" / "test_a.py").write_text(body)
+    (tests / "server" / "beside.py").write_text("from playwright import sync_api\n")
+    for listed in ("annzarro/tests/server/test_a.py", "annzarro/tests/server/test_a.py::test_a", "annzarro/tests/server"):
+        section = {"os": "ubuntu-24.04", "flags": [], "ids": [listed]}
+        assert targeted.is_browser(section, root=str(tmp_path)) is browser, listed
+
+
+def test_the_browser_tests_of_this_tree_are_recognised():
+    def browser(*ids):
+        return targeted.is_browser({"flags": [], "ids": list(ids)})
+    assert browser(SECOND_PAGE), "the second user's page check, under tests/server"
+    assert browser("annzarro/tests/integration/test_render_check.py")
+    assert not browser(LISTENERS), "the demonstration needs no browser"
+    assert not browser("annzarro/tests/static/test_bundle_size.py")
+    for name in ("test_dataset_stale_load.py", "test_address_names_dataset.py", "test_part_step_browser.py"):
+        assert browser(f"annzarro/tests/e2e/{name}"), "takes its browser from a module beside it"
+    unseen = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "annzarro" / "tests" / "browser").glob("test_*.py"))
+              if not browser(p.relative_to(ROOT).as_posix())]
+    # those that run the page's scripts under Node and open no browser
+    assert all("playwright" not in (ROOT / p).read_text(encoding="utf-8") for p in unseen), unseen

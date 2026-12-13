@@ -6,11 +6,13 @@
 
 An empty or malformed file is an error: a run that tests nothing must not read green.
 """
+import ast
 import json
 import os
 import re
 import subprocess
 import sys
+import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FILE = os.path.join(ROOT, ".github", "targeted-tests.txt")
@@ -30,12 +32,6 @@ MAX_IDS, MAX_RUNNERS, MAX_SECTIONS = 50, 3, 6
 
 class Malformed(ValueError):
     pass
-
-
-def _browser_path(path):
-    """Ids that hold browser tests whatever the flags say."""
-    path = path.rstrip("/")
-    return path in ("annzarro", "annzarro/tests") or (path + "/").startswith(("annzarro/tests/browser/", "annzarro/tests/e2e/"))
 
 
 def parse(text, root=ROOT):
@@ -86,8 +82,72 @@ def parse(text, root=ROOT):
     return sections
 
 
-def is_browser(section):
-    return "browser" in section["flags"] or any(_browser_path(i.split("::", 1)[0]) for i in section["ids"])
+#: a test function that asks for one of these has a browser (pytest-playwright's names, and this suite's own fixtures)
+BROWSER_FIXTURES = {"browser", "page", "playwright"}
+#: modules whose import alone says a browser is driven
+BROWSER_MODULES = ("playwright", "annzarro.tests.headless.need_browser")
+
+
+def _signals(source, package):
+    """``(uses a browser itself, modules of the tests it imports)`` of one Python file of ``package``, read and not run."""
+    uses, imported = False, []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)       # an old test's escape is not this reader's subject
+        tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            # ``from .beside import x`` and ``from .. import y`` are read against the file's own package
+            above = package[:len(package) - node.level + 1] if node.level else []
+            module = ".".join(above + ([node.module] if node.module else []))
+            names = [module] + [f"{module}.{a.name}" for a in node.names]
+        else:
+            names = []
+        uses = uses or any(n == m or n.startswith(m + ".") for n in names for m in BROWSER_MODULES)
+        imported += [n for n in names if n.startswith("annzarro.tests.")]
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+            uses = uses or bool(BROWSER_FIXTURES & {a.arg for a in node.args.args + node.args.kwonlyargs})
+        elif isinstance(node, ast.Attribute) and node.attr == "asks_before_links":
+            uses = True
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            # importorskip("playwright.sync_api"), and a script a test runs in another process
+            uses = uses or "playwright.sync_api" in node.value or "from playwright" in node.value
+    return uses, imported
+
+
+def _uses_browser(path, root, seen):
+    """``path`` or a test module it imports drives a browser. ``conftest.py`` is not followed: the root one patches Playwright
+    for whoever has it."""
+    if path in seen or os.path.basename(path) == "conftest.py":
+        return False
+    seen.add(path)
+    with open(path, encoding="utf-8") as fh:
+        uses, imported = _signals(fh.read(), os.path.relpath(os.path.dirname(path), root).split(os.sep))
+    if uses:
+        return True
+    for module in imported:
+        file = os.path.join(root, *module.split(".")) + ".py"
+        if os.path.isfile(file) and _uses_browser(file, root, seen):
+            return True
+    return False
+
+
+def _test_files(path):
+    if os.path.isfile(path):
+        return [path]
+    return [os.path.join(folder, name) for folder, _, names in os.walk(path) for name in names
+            if name.startswith("test_") and name.endswith(".py")]
+
+
+def is_browser(section, root=ROOT):
+    """The ``browser`` flag, or a listed file (a directory: any test file under it) that drives a browser, wherever it lives.
+    By file, not by case: one browser test in a listed file is enough."""
+    if "browser" in section["flags"]:
+        return True
+    seen = set()
+    return any(_uses_browser(file, root, seen) for i in section["ids"]
+               for file in _test_files(os.path.join(root, i.split("::", 1)[0])))
 
 
 def matrix(sections):

@@ -7,7 +7,7 @@
 #   # ...                 a comment (whole line); blank lines are ignored
 #
 # Runners: ubuntu-24.04 ubuntu-latest macos-latest macos-15 macos-14 macos-15-intel windows-latest windows-2025 windows-2022
-# Flags:   browser      install Chromium and WebKit, ANNZARRO_REQUIRE_BROWSER=1, -n 2 (implied by ids under tests/browser or tests/e2e)
+# Flags:   browser      install Chromium and WebKit, ANNZARRO_REQUIRE_BROWSER=1, -n 2 (implied when a listed file drives a browser, in any folder)
 #          lint         install Node and ESLint, ANNZARRO_REQUIRE_LINT=1
 #          lo0-alias    (macOS) add 127.0.0.2 to lo0 first
 #          second-user  (Ubuntu) add a second user for sudo -n -u
