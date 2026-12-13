@@ -209,6 +209,43 @@ def test_local_and_app_take_no_code(extra, option, capsys):
     assert "no code" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("when", ["before the first run", "after the first run"])
+def test_a_folder_where_the_code_file_belongs_is_named_with_the_way_out(stub, folder, capsys, when):
+    path = folder / f"{SHORT}.code"
+    if when == "after the first run":
+        _first_run(stub, folder, capsys)
+    else:
+        folder.mkdir(parents=True, mode=0o700)
+        os.chmod(folder.parent, 0o700)
+    path.mkdir()
+    (path / "inside").write_text("x")
+    old = time.time() - 700
+    os.utime(path, (old, old))
+    assert _connect(stub, "--code-file") == 1
+    err = capsys.readouterr().err
+    assert f"`{path}` is a folder" in err and "Remove it" in err and "was removed" not in err
+    assert stub.requests == [] and path.is_dir()
+    (path / "inside").unlink()
+    path.rmdir()                                  # the way out the sentence names
+    _first_run(stub, folder, capsys)
+
+
+@pytest.mark.parametrize("url, sentence", [("http://192.0.2.10:8765", "plain HTTP over a network"),
+                                           ("loopback", "The code was not sent: this connection is to plain loopback")])
+def test_no_code_is_asked_for_where_the_second_run_would_not_send_it(stub, folder, capsys, monkeypatch, url, sentence):
+    monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", False)
+    url = stub.url if url == "loopback" else url
+    words = ["agent", "connect", url, "--instance", SHORT, "--code-file"]
+    assert main(words) == 1
+    out = capsys.readouterr()
+    assert sentence in out.err and ".code" not in out.out and not folder.exists() and stub.requests == []
+    folder.mkdir(parents=True, mode=0o700)        # a code already written is not spent or lost by the refusal
+    os.chmod(folder.parent, 0o700)
+    (folder / f"{SHORT}.code").write_text(CODE)
+    assert main(words) == 1
+    assert (folder / f"{SHORT}.code").read_text() == CODE and stub.requests == []
+
+
 # ------------------------------------------------------------------------ the property: no process argument holds the code
 
 def _argv_of_the_tree(pid):

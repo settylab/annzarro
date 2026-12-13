@@ -437,7 +437,7 @@ test("the three steps hold no code; the code is in its own line and the marked f
 });
 
 test("the package-less MCP line: https without a pin, not loopback; never the instance as proof", () => {
-    const line = /^Without the annzarro package: add https:\/\/lab\.example\.org\/annzarro\/mcp as an MCP server and call its tool pair with the code\. Your MCP client must verify the certificate; never turn that off\.$/m;
+    const line = /^Without the annzarro package: add https:\/\/lab\.example\.org\/annzarro\/mcp as an MCP server and call its tool pair with the code\. Your MCP client must verify the server's certificate; never turn that off\.$/m;
     assert.match(make(base, { reach: "yes" }).text, line);
     const none = [make({ ...base, certSha256: "ab".repeat(32) }, { reach: "yes" }),
         make({ ...base, publicUrl: "http://agents.example.org" }, { reach: "yes" }),

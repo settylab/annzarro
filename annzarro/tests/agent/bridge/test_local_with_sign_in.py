@@ -62,22 +62,27 @@ def test_without_a_live_record_of_a_sign_in_server_the_sentence_is_the_other_use
     assert rc == 1 and "started by another user" in err and "sign-in" not in err
 
 
-def test_a_started_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys):
-    """End to end: ``annzarro start`` with sign-in writes the record the sentence comes from."""
+@pytest.mark.parametrize("how", ["start", "serve"])
+def test_a_running_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys, how):
+    """End to end, for ``annzarro start`` and for ``annzarro serve`` (gunicorn, the hosted shape): the bridge says why ``--local``
+    does not apply, and a stopped server leaves nothing that still says so."""
+    if how == "serve":
+        pytest.importorskip("gunicorn")
     home = tmp_path / "home"
     home.mkdir(mode=0o700)
     (tmp_path / "data").mkdir()
-    (tmp_path / "site.yaml").write_text("agent:\n  connections: true\n")
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_CONFIG=str(tmp_path / "site.yaml"), ANNZARRO_AUTH_ENABLED="true",
-               ANNZARRO_HEADLESS="1", PYTHONPATH=str(REPO))
-    env.pop("ANNZARRO_AUTH_DISABLED", None)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
+    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_AGENT_CONNECTIONS="1", ANNZARRO_AUTH_ENABLED="true",
+               ANNZARRO_SERVER_HOST="127.0.0.1", ANNZARRO_SERVER_PORT=str(port), ANNZARRO_SERVER_DATA_DIR=str(tmp_path / "data"),
+               ANNZARRO_EXIT_WITH_PARENT=str(os.getpid()), ANNZARRO_HEADLESS="1", PYTHONPATH=str(REPO))
+    env.pop("ANNZARRO_AUTH_DISABLED", None)
+    env.pop("ANNZARRO_CONFIG", None)
+    words = ["serve"] if how == "serve" else ["start", "--no-browser"]
     log = tmp_path / "server.log"
     with open(log, "wb") as out:
-        proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port),
-                                 "--data-dir", str(tmp_path / "data"), "--no-browser"], env=env, cwd=REPO, stdout=out,
+        proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", *words], env=env, cwd=REPO, stdout=out,
                                 stderr=subprocess.STDOUT)
     try:
         for _ in range(240):
@@ -94,9 +99,12 @@ def test_a_started_server_with_sign_in_is_what_the_bridge_reads(tmp_path, capsys
                     pass
         else:
             pytest.fail("server did not start")
-        assert server_record.read(home)["sign_in"] is True, log.read_text()[-2000:]
         rc, err = _run(capsys, home, "connect", "--local")
-        assert rc == 1 and "has sign-in, so `--local` does not apply" in err, err
+        assert rc == 1 and "has sign-in, so `--local` does not apply" in err, err + log.read_text()[-2000:]
+        rc, err = _run(capsys, home, "unlock")
+        assert rc == 1 and "there is nothing to unlock" in err, err
     finally:
         proc.terminate()
         proc.wait(30)
+    rc, err = _run(capsys, home, "connect", "--local")
+    assert rc == 1 and "sign-in" not in err, "a stopped server's record is gone or is not believed: " + err
