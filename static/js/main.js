@@ -2765,11 +2765,11 @@ const App = (function() {
      * data opens on the dataset chosen. Every other source loads it as it is.
      * @private
      */
-    function _openDataset(datasetPath, { source = 'user' } = {}) {
+    function _openDataset(datasetPath, { source = 'user', tookBack = false } = {}) {
         if (!datasetPath) return Promise.resolve();
         // a switch during a preview is a Discard first: the new dataset opens on the user's own layout
-        const leaving = leaveForSwitch(datasetPath);
-        if (leaving) return leaving.then(() => _openDataset(datasetPath, { source }));
+        const leaving = tookBack ? null : leaveForSwitch(datasetPath);      // asked once per switch
+        if (leaving) return leaving.then(() => _openDataset(datasetPath, { source, tookBack: true }));
         const seq = ++_switchSeq;
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did

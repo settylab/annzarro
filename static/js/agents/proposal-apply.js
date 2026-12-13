@@ -73,8 +73,9 @@ export function createProposals(env) {
     const bar = createPreviewBar({ keep: tracked(() => keep()), discard: tracked(() => discard()) });
     // the user switches dataset during a preview: a Discard, as a reload is. A preview being opened or kept is waited for first
     let switching = false;
+    let openingOn = null;      // the dataset a preview is being opened on
     beforeSwitch((path) => {
-        const under = preview ? preview.dataset : (busy ? host().dataset() : null);
+        const under = preview ? preview.dataset : openingOn;
         if (switching || !under || sameDatasetPath(path, under)) return null;
         switching = true;       // the step back may open datasets of its own: those are not the user's switch
         return running.then(() => discard({ tell: false, then: 'discarded' })).finally(() => { switching = false; });
@@ -141,6 +142,7 @@ export function createProposals(env) {
             if (!onItsDataset(proposal)) return;
             const id = beginPreview();      // from here what is on screen is not the user's view
             let done = null;
+            openingOn = host().dataset();
             try { done = await host().open(got.document, { preview: id }); } finally { if (!done || done.status !== 'ok') endPreview(); }
             if (done.status !== 'ok') return;
             preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, pruned: done.pruned, subset: done.subset };
@@ -151,6 +153,7 @@ export function createProposals(env) {
             env.changed();
             sendSettled(proposal, 'preview', done.subset);
         } finally {
+            openingOn = null;
             busy = false;
         }
     }
