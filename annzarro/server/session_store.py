@@ -11,6 +11,7 @@ import os
 from typing import Optional
 
 from . import atomic_store, permissions
+from annzarro.utils import private_files
 
 
 def _read_umask() -> int:
@@ -24,14 +25,17 @@ _UMASK = _read_umask()
 
 
 def write(path: str, data, like: Optional[str] = None) -> None:
-    """Write a set atomically with the mode it would have had under ``open(path, 'w')``:
-    an existing file keeps its mode, a new one gets ``0o666 & ~umask``. ``like``
+    """Write a set atomically. An existing file keeps its mode. A new one is 0600 in a folder closed to group and
+    others; in a folder a group shares it gets what ``open(path, 'w')`` gives, ``0o666 & ~umask``. ``like``
     names the file whose mode a new ``path`` inherits (a renamed set keeps its mode).
     The caller holds :func:`locked`. A symlink at ``path`` is replaced, not followed."""
     if os.path.islink(path):
         os.unlink(path)
     source = path if os.path.exists(path) else like
-    mode = (os.stat(source).st_mode & 0o777) if source and os.path.exists(source) else 0o666 & ~_UMASK
+    if source and os.path.exists(source):
+        mode = os.stat(source).st_mode & 0o777
+    else:       # in a folder closed to others (the default, in the state directory) the set is the owner's alone
+        mode = private_files.FILE_MODE if private_files.closed(os.path.dirname(os.path.abspath(path))) else 0o666 & ~_UMASK
     atomic_store.write_json(path, data, mode=mode)
 
 

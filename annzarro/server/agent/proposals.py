@@ -17,6 +17,7 @@ from annzarro.server import atomic_store
 
 from . import datasets, grants, levels, proposal_form as form, store, tokens
 from .instance import state_dir
+from annzarro.utils import private_files
 
 DIR = "agent-proposals"
 INDEX = "index.json"
@@ -90,7 +91,7 @@ def update(config, mutate):
     """``mutate(data)`` under the store's lock, after :func:`sweep`. If it raises, nothing is written."""
     directory = root_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
         os.chmod(directory, 0o700)
     dropped = []
 
@@ -166,7 +167,7 @@ def create(config, row, text, findings) -> "str | None":
     returned), unless the user is looking at it: then nothing is kept (``being_reviewed``)."""
     directory = root_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
         os.chmod(directory, 0o700)
     path = directory / f"{row['id']}.json"
     atomic_store.write_json(str(path), {"document": text, "findings": findings})      # on disk before any page can see the row

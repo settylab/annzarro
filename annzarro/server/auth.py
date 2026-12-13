@@ -23,6 +23,7 @@ from flask import session
 # (gunicorn workers, or the server and `annzarro user add`) must not
 # interleave their read-modify-write, and a reader must never see half a file.
 from . import atomic_store
+from annzarro.utils import private_files
 
 class UnsupportedPasswordHash(RuntimeError):
     """A stored password hash this Python cannot verify (scrypt without
@@ -135,7 +136,7 @@ class AuthManager:
         self.agent_config = {}
         
         # Create directory if needed
-        os.makedirs(os.path.dirname(os.path.abspath(self.user_file)), exist_ok=True)
+        private_files.makedirs(os.path.dirname(os.path.abspath(self.user_file)))
         
         # Log the absolute path being used
         logging.info(f"Auth using user file: {os.path.abspath(self.user_file)}")

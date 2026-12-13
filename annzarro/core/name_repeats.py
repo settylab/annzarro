@@ -17,6 +17,7 @@ import numpy as np
 
 from . import name_index, read_guard
 from .name_index import NameChunks
+from annzarro.utils import private_files
 
 #: Cells above which the names are not checked (8 bytes a name, twice while sorted).
 MAX_NAMES = 20_000_000
@@ -102,9 +103,9 @@ def repeats(dataset_path: str, load_names: Callable, n_hint=None) -> Dict:
                 else:
                     result = {"known": True, "repeats": count_repeats(source), "n": None if n is None else int(n), "limit": MAX_NAMES}
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
+            private_files.private_dir(os.path.dirname(path))
             tmp = f"{path}.{os.getpid()}.tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
+            with private_files.open_private(tmp, "w", encoding="utf-8") as fh:
                 json.dump({"signature": sig, "result": result}, fh)
             os.replace(tmp, path)
         except OSError:

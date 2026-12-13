@@ -20,6 +20,7 @@ from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
 from . import store, tokens
 from .instance import state_dir
+from annzarro.utils import private_files
 
 FILE = "agent-activity.json"
 KEEP = 1000
@@ -50,7 +51,7 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
         text = f"You (page {page}) {text[4:]}"
     directory = state_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
     # an agent's line is of the account its grant was made for, so one written late does not pass to a later account of the name
     if grant is None:
         account = tokens.account_of(config, user)

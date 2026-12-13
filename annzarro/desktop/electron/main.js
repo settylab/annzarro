@@ -214,6 +214,8 @@ async function startServerOn(port, dataDir) {
     const fullArgs = args.concat(stateLogic.serverArgs({ port, host: HOST, dataDir, stateDir: stateDir() }));
     log.info(`Starting server: ${command} ${fullArgs.join(' ')}`);
     fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    // It holds recent dataset paths, settings, the log and the server's state: the user's alone, whatever the umask
+    try { fs.chmodSync(app.getPath('userData'), 0o700); } catch (err) { log.warn(`Could not close the app folder: ${err.message}`); }
     if (path.isAbsolute(command) && !fs.existsSync(command)) {
         throw new Error(`AnnZarro's program was not found: ${command}`);
     }

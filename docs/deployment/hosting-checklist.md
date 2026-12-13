@@ -189,6 +189,8 @@ Things to know:
 - **Access logs show which datasets are opened** (the `dataset_path` query parameter). The view
   in a share link is in the URL fragment and never reaches the server or its logs.
 - **Logs name usernames** of failed and successful sign-ins.
+- **The server log file is private.** `server.log_file` is made with mode 0600, readable by the account that runs AnnZarro
+  only: read it as that account, or through the service manager's journal.
 - **Lockout.** Five wrong passwords from one client address lock that username for that
   address for 15 minutes.
 

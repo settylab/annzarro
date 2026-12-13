@@ -41,6 +41,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import h5py
 
 from . import dataset_schema, h5ad_gate
+from annzarro.utils import private_files
 
 __all__ = ["try_clone", "CLONE_ENABLED", "lock_state", "lock_info", "H5Backend", "marker_path", "interrupted_write", "repair", "sweep_clones", "NOT_LOCKED_STATES"]
 
@@ -146,7 +147,7 @@ def marker_path(path: str, state_dir: Optional[str] = None) -> str:
 def _write_marker(path: str, state_dir: Optional[str], group: str) -> None:
     from ..server import atomic_store
     name = marker_path(path, state_dir)
-    os.makedirs(os.path.dirname(name), exist_ok=True)
+    private_files.private_dir(os.path.dirname(name))
     atomic_store.write_json(name, {"path": os.path.realpath(path), "group": group, "time": time.time()})
 
 

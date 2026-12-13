@@ -14,6 +14,7 @@ import os
 from annzarro.server import atomic_store
 from .files import cached
 from .instance import state_dir
+from annzarro.utils import private_files
 
 FILE = "agents.json"
 EMPTY = {"version": 1, "grants": {}, "tokens": {}, "codes": {}, "paused": {}}
@@ -42,7 +43,7 @@ def update(config, mutate):
     """``mutate(data)`` under the store's lock; what it returns is returned. If it raises or changes nothing, nothing is written."""
     directory = state_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
 
     with atomic_store.locked(path(config)):
         data = atomic_store.read_json(path(config), copy.deepcopy(EMPTY))

@@ -20,6 +20,7 @@ import logging
 import os
 import secrets
 import tempfile
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ def _create_key(path):
     reads the complete key the first one wrote -- never a half-written file.
     """
     directory = os.path.dirname(path)
-    os.makedirs(directory, exist_ok=True)
+    private_files.makedirs(directory)
     key = secrets.token_hex(32)
     fd, tmp = tempfile.mkstemp(prefix=".annzarro_secret_", dir=directory)
     try:

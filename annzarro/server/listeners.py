@@ -14,6 +14,7 @@ import logging
 import os
 import socket
 import sys
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +199,7 @@ def note_port(directory, port):
     except (OSError, ValueError):
         last = None
     try:
-        with open(path, "w", encoding="ascii") as handle:
+        with private_files.open_private(path, "w", encoding="ascii") as handle:
             handle.write(str(port))
     except OSError as error:
         logger.warning("Could not remember the port in %s: %s", path, type(error).__name__)

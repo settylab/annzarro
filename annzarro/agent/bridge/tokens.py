@@ -11,6 +11,7 @@ import re
 import tempfile
 from pathlib import Path
 from typing import Optional
+from annzarro.utils import private_files
 
 _INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -33,7 +34,7 @@ def token_path(instance: str, home: Optional[str] = None) -> Path:
 def save(record: dict, home: Optional[str] = None) -> Path:
     """Write the record atomically with mode 0600 (never briefly wider)."""
     path = token_path(record["instance"], home)
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    private_files.makedirs(path.parent)
     try:
         os.chmod(path.parent, 0o700)
     except OSError:

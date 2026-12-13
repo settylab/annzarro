@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from annzarro.agent.bridge import tokens
+from annzarro.utils import private_files
 
 MAX_BYTES = 64
 CODE_LIFE_S = 600  # the code's ten minutes
@@ -45,10 +46,13 @@ def _remove(path: Path) -> None:
 
 def _folder(directory: Path) -> os.stat_result:
     """The folder as it stands (made 0700 where it is missing), never through a link and never another user's."""
+    agents = directory.parent
+    private_files.makedirs(agents)
+    private_files.tighten(agents)
+    if os.stat(agents).st_uid != os.getuid():      # its owner could swap the folder the code is written into
+        raise CodeFileError(NOT_OWN_FOLDER.format(path=agents))
     if not os.path.lexists(directory):
-        directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        directory.mkdir(mode=0o700, exist_ok=True)
-        os.chmod(directory, 0o700)
+        private_files.makedirs(directory)
     st = os.lstat(directory)
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
         raise CodeFileError(NOT_OWN_FOLDER.format(path=directory))
