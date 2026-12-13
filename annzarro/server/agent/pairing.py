@@ -134,6 +134,18 @@ def look(config, data, value, now):
     return (users[-1], found, None) if users else (None, None, None)
 
 
+def uncounted(data, value, now):
+    """The digest of ``value`` when it finds a live code, else None, **without** counting a try. Only for voiding a code that arrived
+    unprotected while its try cannot be counted: such a code is never left live, and :func:`redeem` still voids only on all 16."""
+    wanted = normal(value)
+    if wanted is None:
+        return None
+    salt = bytes.fromhex(data.get("salt") or "00" * 16)
+    if not _matching(data, "finder", finder_of(wanted, salt), now):
+        return None
+    return digest(wanted, salt)
+
+
 def redeem(data, found, now):
     """Spend the code with the digest ``found``: ``(user, entry)``, or ``(None, None)``."""
     users = _matching(data, "digest", found, now)

@@ -239,9 +239,11 @@ def spend_exposed() -> None:
         elif kind == "code":
             try:
                 holder, found, _ = pairing.look(config, store.read(config), value, grants.clock())     # the code's limit, before the hash
-            except limits.Unavailable:
-                continue            # the request is refused all the same
-            if holder is not None:
+                if holder is None:
+                    found = None
+            except limits.Unavailable:          # a try that cannot be counted must not leave an exposed code live
+                found = pairing.uncounted(store.read(config), value, grants.clock())
+            if found is not None:
                 def void(data, found=found):
                     user, _ = pairing.redeem(data, found, grants.clock())
                     return user
