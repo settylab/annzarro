@@ -23,7 +23,7 @@ from .files import cached
 FILE = "levels.json"
 LEVELS = ("ask", "add", "change")      # ordered: each includes the ones before it
 LEASE_S = 150                          # chosen (contract 8.1); the page renews every 30 s
-#: More tiles than this arrive closed and are never applied unasked: the link's own rule (``OPEN_LINK_MAX_PANELS`` in the page).
+#: More tiles than this arrive closed and are never applied unasked: the link's own rule (``app/open-view.js MAX_PANELS`` in the page).
 MAX_UNASKED_PANELS = 24
 
 TEXT = {"add": 'You let "{name}" add panels without asking.', "change": 'You let "{name}" change this view without asking.'}

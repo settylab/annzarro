@@ -140,6 +140,7 @@ def pause(gid):
 
 
 def resume(gid):
+    levels.sweep(_config())      # a pause ends a level; one not yet swept must not survive the end of the pause
     return _decide("resume", lambda data: grants.set_paused(data, _user(), gid, False), 'You resumed "{name}".')
 
 
@@ -160,7 +161,7 @@ def level(gid):
 
 def _add_dataset(gid, body):
     """"Add this dataset" (contract section 9): the one way an allowed grant gains a dataset, resolved under the user's own access."""
-    dataset = body["dataset"]
+    dataset = body.get("dataset")
     if set(body) != {"dataset", "add"} or not isinstance(dataset, str):
         return guard.refuse("bad_scope", 400)
     real = datasets.resolve(_config(), g.agent_user, dataset)
@@ -187,8 +188,8 @@ def _add_dataset(gid, body):
 
 def scope(gid):
     body = guard.body()
-    if body.get("add", False) is not False:
-        return _add_dataset(gid, body)
+    if "add" in body:
+        return _add_dataset(gid, body) if body["add"] is True else guard.refuse("bad_scope", 400)
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
         if set(body) != {"see_view"}:
             return guard.refuse("bad_scope", 400)
@@ -216,6 +217,8 @@ def pause_all():
     paused = guard.body().get("paused", True)
     if not isinstance(paused, bool):
         return guard.refuse("bad_paused", 400)
+    if not paused:
+        levels.sweep(_config())      # as in ``resume``
     store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
     if paused:
         views.drop(_config(), _user())       # a paused agent has no view to look at, and none is kept for later

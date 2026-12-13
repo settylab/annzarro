@@ -816,6 +816,8 @@ def cancel_by_user(config, user, rid):
             return req, False
         update(config, lambda data: data["cancels"].pop(req["grant"], None))
         stop_paused(config, user)          # what the paused agent still has queued ends with it
+        from . import levels
+        levels.sweep(config)               # and so does a level it was given (invariant 8)
     return req, pause
 
 
