@@ -23,6 +23,7 @@ from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
 from . import nested_columns
 from . import read_guard
+from .user_error import UserFacingError
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
 logger = logging.getLogger(__name__)
@@ -675,7 +676,7 @@ class h5adReader(CacheSettings):
         metadata = {}
         with _open(dataset_path) as file:
             if isinstance(file.get("obs"), h5py.Dataset) or isinstance(file.get("var"), h5py.Dataset):
-                raise ValueError(
+                raise UserFacingError(
                     "This .h5ad was written by anndata older than 0.7 (obs/var as "
                     "compound datasets), which AnnZarro does not read. Re-save it with "
                     "a current anndata: anndata.read_h5ad(path).write_h5ad(new_path).")

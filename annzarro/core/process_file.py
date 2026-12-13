@@ -5,6 +5,7 @@ from .remote import raise_if_timeout
 from .array_response import (array_response, binary_response, categorical_response, numeric_array,
                              check_names_json, stream_names, name_streams, once)
 from .read_guard import ReadBusyError
+from .user_error import public_message
 from . import categories as category_rules
 from typing import Literal, Optional
 import logging
@@ -156,7 +157,7 @@ def extract_metadata(dataset_path: str, reader: Reader):
         raise_if_timeout(e)
         _raise_if_store_error(e)
         logger.exception(f"Error building dataset structure for path {dataset_path}")
-        return jsonify({"error": "Failed to get dataset structure"}), 500
+        return jsonify({"error": public_message("Failed to get dataset structure", e)}), 500
 
 def _axis_length(reader, dataset_path: str, type: str) -> Optional[int]:
     """How many names the axis has, from the metadata; None when it cannot say."""
@@ -427,7 +428,7 @@ def extract_obs_var(dataset_path: str, reader: Reader, indices: list[int], colum
         raise_if_timeout(e)
         _raise_if_store_error(e)
         logger.error(f"Error getting {'obs' if type == 'cells' else 'var'} data for {dataset_path}: {e}")
-        return jsonify({"error": f"Failed to get {'obs' if type == 'cells' else 'var'} data",
+        return jsonify({"error": public_message(f"Failed to get {'obs' if type == 'cells' else 'var'} data", e),
                         "reason": "read_failed"}), 500
     
 
@@ -459,7 +460,7 @@ def extract_obsm_varm(dataset_path: str, reader: Reader, key, indices, column_in
         raise_if_timeout(e)
         _raise_if_store_error(e)
         logger.error(f"Error getting {'obsm' if entity_type == 'cells' else 'varm'}/{key} data for {dataset_path}: {e}")
-        return jsonify({"error": f"Failed to get {'obsm' if entity_type == 'cells' else 'varm'} data",
+        return jsonify({"error": public_message(f"Failed to get {'obsm' if entity_type == 'cells' else 'varm'} data", e),
                         "reason": "read_failed"}), 500
 
 
@@ -481,7 +482,7 @@ def extract_uns(uns_key: str, dataset_path: str, reader: Reader):
         raise_if_timeout(e)
         _raise_if_store_error(e)
         logger.error(f"Error getting uns/{uns_key} data for {dataset_path}: {e}")
-        return jsonify({"error": "Failed to get uns data"}), 500
+        return jsonify({"error": public_message("Failed to get uns data", e)}), 500
     
 def extract_X(dataset_path: str, row_indices, col_indices, reader: Reader, binary: bool = False):
     try:
@@ -495,7 +496,7 @@ def extract_X(dataset_path: str, row_indices, col_indices, reader: Reader, binar
         raise_if_timeout(e)
         _raise_if_store_error(e)
         logger.error(f"Error getting X data for {dataset_path}: {e}")
-        return jsonify({"error": "Failed to get X data"}), 500
+        return jsonify({"error": public_message("Failed to get X data", e)}), 500
 
 def extract_layer(dataset_path: str, layer_name: str, row_indices, col_indices, reader: Reader, binary: bool = False):
     try:
@@ -509,7 +510,7 @@ def extract_layer(dataset_path: str, layer_name: str, row_indices, col_indices, 
         raise_if_timeout(e)
         _raise_if_store_error(e)
         logger.error(f"Error getting layer {layer_name} data for {dataset_path}: {e}")
-        return jsonify({"error": "Failed to get layer data"}), 500
+        return jsonify({"error": public_message("Failed to get layer data", e)}), 500
 
 def extract_obsp_varp(dataset_path: str, key: str, row_indices, col_indices, entity_type: Literal["cells", "genes"], reader: Reader, binary: bool = False):
     try:
@@ -528,4 +529,4 @@ def extract_obsp_varp(dataset_path: str, key: str, row_indices, col_indices, ent
         raise_if_timeout(e)
         _raise_if_store_error(e)
         logger.error(f"Error getting {'obsp' if entity_type == 'cells' else 'varp'}/{key} data for {dataset_path}: {e}")
-        return jsonify({"error": f"Failed to get {'obsp' if entity_type == 'cells' else 'varp'} data"}), 500
+        return jsonify({"error": public_message(f"Failed to get {'obsp' if entity_type == 'cells' else 'varp'} data", e)}), 500

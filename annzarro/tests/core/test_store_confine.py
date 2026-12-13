@@ -351,3 +351,26 @@ def test_the_zarr3_store_confines_listings_and_existence(tree):
         assert await store.exists("a/b/file")
         assert [k async for k in store.list_dir("a/b")] == ["file"]
     asyncio.run(run())
+
+
+def test_a_file_rewritten_in_place_with_its_times_put_back_is_scanned_again(h5):
+    tmp, h5py = h5
+    path = tmp / "data" / "E.h5ad"
+    with h5py.File(path, "w") as f:
+        f["X"] = np.zeros(3)
+        f["pad"] = np.zeros(64)
+    _confine(tmp / "data")
+    _open(path).close()                                           # clean, remembered
+    before = os.stat(path)
+    donor = tmp / "donor.h5ad"
+    with h5py.File(donor, "w") as f:
+        f["X"] = np.zeros(3)
+        f["pad"] = np.zeros(64)
+        f["e"] = h5py.ExternalLink(str(tmp / "outside" / "secret.h5"), "/s")
+    blob = donor.read_bytes()
+    with open(path, "r+b") as fh:                                  # the same inode and size, new content
+        fh.write(blob[:before.st_size].ljust(before.st_size, b"\0"))
+    if os.stat(path).st_size != before.st_size:
+        pytest.skip("the rewritten file changed size")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))    # mtime put back; ctime cannot be
+    _refused(path)

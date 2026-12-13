@@ -216,7 +216,7 @@ def verify_h5(handle, path) -> None:
     """After an h5ad file is opened: with the confinement on, the handle is the file that was judged (device and inode, where
     the HDF5 driver shows a descriptor) and the file holds no link to any other file (external link, external-storage dataset,
     virtual-dataset source): such a file is refused, since following one would need every place HDF5 may look judged. A file
-    found clean is remembered by its device, inode, mtime and size, so a changed file is scanned again."""
+    found clean is remembered by its device, inode, mtime, ctime and size (ctime cannot be set back), so a changed file is scanned again."""
     if not _active:
         return
     real = check_real(path)
@@ -228,7 +228,7 @@ def verify_h5(handle, path) -> None:
         got = None                       # a driver without a descriptor: the judgment before the open stands
     if got is not None and (got.st_dev, got.st_ino) != (st.st_dev, st.st_ino):
         raise StoreEscapeError()
-    key = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
+    key = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
     if key in _H5_SCANNED:
         return
     if _h5_has_refs(handle):

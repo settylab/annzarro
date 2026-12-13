@@ -5,6 +5,7 @@ This module contains routes for accessing AnnData matrix data,
 including X, obs, var, obsm, varm, obsp, varp, etc.
 """
 
+import errno
 import os
 import logging
 import time
@@ -17,6 +18,7 @@ import re
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from ...core import zarr_reader
+from ...core.user_error import public_message
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
 from ...core import process_file
 from ...core import get_reader
@@ -276,8 +278,10 @@ def _reader_error_response(exc, dataset_path):
         }), 400
     if isinstance(exc, ValueError):
         logger.warning("Unsupported dataset type for %s: %s", dataset_path, exc)
+        from ...core.user_error import UserFacingError
         return jsonify({
-            "error": f"Unsupported dataset type for {dataset_path}",
+            "error": (f"Unsupported dataset type for {dataset_path}: {exc}" if isinstance(exc, UserFacingError)
+                      else f"Unsupported dataset type for {dataset_path}"),
             "reason": "unsupported_type",
             "exception": type(exc).__name__,
         }), 400
@@ -290,7 +294,7 @@ def _reader_error_response(exc, dataset_path):
         }), 500
     logger.exception("Unhandled error serving %s", dataset_path)
     return jsonify({
-        "error": f"Failed to read {dataset_path}",
+        "error": public_message(f"Failed to read {dataset_path}", exc),
         "reason": "read_failed",
         "exception": type(exc).__name__,
     }), 500
@@ -772,7 +776,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, (ZarrFormatError, StaleWriteFlagError)):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting dataset info for path {dataset_path}: {e}")
-            return jsonify({"error": "Failed to get dataset info"}), 500
+            return jsonify({"error": public_message("Failed to get dataset info", e)}), 500
     
     @app.route(f"/api/{api_version}/data/fingerprint", methods=["GET"])
     @access.gate("dataset")
@@ -1547,7 +1551,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, ZarrFormatError):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting paginated data for {dataset_path}: {e}")
-            return jsonify({"error": "Failed to get paginated data"}), 500
+            return jsonify({"error": public_message("Failed to get paginated data", e)}), 500
     
     @app.route(f"/api/{api_version}/data/genes", methods=["GET"])
     @access.gate("dataset")
@@ -1995,7 +1999,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, ZarrFormatError):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting statistics for {dataset_path}: {e}")
-            return jsonify({"error": "Failed to get statistics"}), 500
+            return jsonify({"error": public_message("Failed to get statistics", e)}), 500
             
     @app.route(f"/api/{api_version}/data/obsm_dataframe_columns", methods=["GET"])
     @access.gate("dataset")
@@ -2040,7 +2044,7 @@ def register_data_routes(app, api_version):
             if access.missing_store(dataset_path):
                 return access.not_found(dataset_path)
             logger.error(f"Error getting obsm dataframe columns for {obsm_key} in {dataset_path}: {e}")
-            return jsonify({"error": "Failed to get obsm dataframe columns"}), 500
+            return jsonify({"error": public_message("Failed to get obsm dataframe columns", e)}), 500
             
     @app.route(f"/api/{api_version}/data/varm_dataframe_columns", methods=["GET"])
     @access.gate("dataset")
@@ -2085,7 +2089,7 @@ def register_data_routes(app, api_version):
             if access.missing_store(dataset_path):
                 return access.not_found(dataset_path)
             logger.error(f"Error getting varm dataframe columns for {varm_key} in {dataset_path}: {e}")
-            return jsonify({"error": "Failed to get varm dataframe columns"}), 500
+            return jsonify({"error": public_message("Failed to get varm dataframe columns", e)}), 500
             
     @app.route(f"/api/{api_version}/data/by_path", methods=["GET"])
     @access.gate("dataset")
@@ -2160,7 +2164,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, ZarrFormatError):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting data at path {data_path} in {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get data at path {data_path}"}), 500
+            return jsonify({"error": public_message(f"Failed to get data at path {data_path}", e)}), 500
     
     @app.route(f"/api/{api_version}/directories/home", methods=["GET"])
     @access.gate("listing")
@@ -2183,7 +2187,7 @@ def register_data_routes(app, api_version):
             })
         except Exception as e:
             logger.error(f"Error getting home directory: {e}")
-            return jsonify({"error": "Failed to get home directory"}), 500
+            return jsonify({"error": public_message("Failed to get home directory", e)}), 500
     
     @app.route(f"/api/{api_version}/directories/list", methods=["GET"])
     @access.gate("listing")
@@ -2309,6 +2313,9 @@ def register_data_routes(app, api_version):
                               "note": f"The directory has more than {scan_limit:,} entries "
                                       "(server.dataset_scan_max_entries); only the first are listed."})
             return jsonify(reply)
+        except PermissionError as e:
+            logger.error(f"Error listing directory {directory_path}: {e}")
+            return jsonify({"error": "Permission denied", "reason": "permission_denied"}), 403
         except Exception as e:
             logger.error(f"Error listing directory {directory_path}: {e}")
             return jsonify({"error": "Failed to list directory"}), 500
@@ -2644,6 +2651,11 @@ def register_data_routes(app, api_version):
             }))
         except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout):
             raise
+        except OSError as e:
+            logger.error(f"Error saving session: {e}")
+            if e.errno == errno.ENOSPC:
+                return jsonify({"error": "No space left on the server", "reason": "no_space"}), 507
+            return jsonify({"error": "Failed to save session"}), 500
         except Exception as e:
             logger.error(f"Error saving session: {e}")
             return jsonify({"error": "Failed to save session"}), 500

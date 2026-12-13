@@ -34,6 +34,7 @@ from .caching import CacheSettings, DatasetCache, cached_method
 from . import freshness, nested_columns, store_confine, unconsolidated, zarr_open
 from . import axis_length, cancel, read_guard
 from . import string_chunks
+from .user_error import UserFacingError
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
 from annzarro.utils import refresh_words
@@ -115,9 +116,11 @@ class StoreReadError(RuntimeError):
     else ``read_failed``.
     """
 
-    def __init__(self, message, reason="read_failed"):
+    def __init__(self, message, reason="read_failed", public=None):
         super().__init__(message)
         self.reason = reason
+        #: what a client may be told: our own words only (the message may carry the library's text, with sizes and paths)
+        self.public = message if reason == "stale_metadata" else public
 
 
 class MissingKeyError(KeyError):
@@ -176,7 +179,7 @@ def store_read_error(node, exc, dataset_path=None) -> StoreReadError:
         hint = (" The array is sharded and is read by HTTP range requests: if the store is served "
                 "over HTTP, the server must honour the Range header (nginx, S3 and GCS do; "
                 "`python -m http.server` does not).")
-    return StoreReadError(f"Failed to read {where}: {exc}{hint}")
+    return StoreReadError(f"Failed to read {where}: {exc}{hint}", public=hint.strip() or None)
 
 
 def _json(path):
@@ -861,7 +864,7 @@ class ZarrReader(CacheSettings):
                 if not path_obj.is_dir():
                     # Check if it's a zarr file
                     if not dataset_path.endswith(('.zarr', '.zr')):
-                        raise ValueError(f"Path is not a directory or zarr file: {dataset_path}")
+                        raise UserFacingError(f"Path is not a directory or zarr file: {dataset_path}")
                 
                 # For directories, check if it appears to be a zarr directory
                 # by looking for .zarray or .zgroup files
@@ -869,7 +872,7 @@ class ZarrReader(CacheSettings):
                 # (zarr_format_problem above rejects it under zarr 2).
                 if path_obj.is_dir() and not any((path_obj / file).exists() 
                                               for file in ['.zarray', '.zgroup', 'zarr.json']):
-                    raise ValueError(f"Directory does not appear to be a zarr dataset: {dataset_path}")
+                    raise UserFacingError(f"Directory does not appear to be a zarr dataset: {dataset_path}")
                 
                 try:
                     # Use regular open_group for existing paths, which works better with various zarr formats.
@@ -883,7 +886,7 @@ class ZarrReader(CacheSettings):
                     raise_if_timeout(e)
                     # Check the error message to identify specific error types
                     if "path not found" in str(e).lower():
-                        raise ValueError(f"Not a valid zarr dataset: {dataset_path}")
+                        raise UserFacingError(f"Not a valid zarr dataset: {dataset_path}")
                     else:
                         raise ValueError(f"Failed to open zarr dataset: {dataset_path}, error: {e}")
         
