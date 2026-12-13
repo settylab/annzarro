@@ -10,7 +10,8 @@ def account_of(config, user):
     activity line, and compared as it is: no clock is read."""
     if user == grants.OWNER:
         return None
-    found = config["AUTH_MANAGER"].get_user(user[5:])
+    manager = config.get("AUTH_MANAGER")        # absent without sign-in, where a signed-in user's leftover grant is nobody's
+    found = None if manager is None else manager.get_user(user[5:])
     return None if found is None else [found.id, found.password_changed_at]
 
 
