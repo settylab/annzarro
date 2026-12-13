@@ -178,3 +178,6 @@ of 0.9.x changes, the app's server keeps the web words outside agent texts, and 
 answered otherwise:** (b) one policy default; (c) the first commit is reverted, `host_words` gains `is_app()`
 reading the other variable, `reach.desktop()` and the `defaults:desktop` layer ask it, and agent texts pass
 `desktop=True` to `words`.
+**Answered 2026-12-13 (operator, via the laptop):** the app sets `ANNZARRO_ELECTRON_MODE=1` on `main` (branch
+`dominik/s37-electron-mode`); 0.10 takes main's line when it merges, in place of its own commit. The desktop default of
+`dataset.panel_sets.write` becomes OFF (no longer `all`). Q17 to Q19: interim answers kept while the operator reviews them.
