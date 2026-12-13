@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -19,6 +20,9 @@ from typing import Callable, Optional
 
 from annzarro.agent.bridge import tokens
 from annzarro.agent.bridge.transport import MAX_BODY
+from annzarro.core.user_error import UserFacingError
+
+logger = logging.getLogger(__name__)
 
 PREFIX = "annzarro-render://"
 _REFERENCE = re.compile(r"^annzarro-render://([0-9a-f]{1,32})/([A-Za-z0-9][\w.:-]{0,127})\.(png|jpg|webp|svg)$")
@@ -62,13 +66,13 @@ def _fetch(read: Callable[[str], Optional[dict]], uri: str) -> bytes:
     contents = (answer or {}).get("result", {}).get("contents") if isinstance(answer, dict) else None
     blob = contents[0].get("blob") if isinstance(contents, list) and contents and isinstance(contents[0], dict) else None
     if not isinstance(blob, str):
-        raise ValueError("The server did not return the figure.")
+        raise UserFacingError("The server did not return the figure.")
     if len(blob) > MAX_BYTES * 4 // 3 + 16:
-        raise ValueError("The figure is larger than the bridge takes.")
+        raise UserFacingError("The figure is larger than the bridge takes.")
     try:
         return base64.b64decode(blob, validate=True)
     except (binascii.Error, ValueError):
-        raise ValueError("The figure was not valid.") from None
+        raise UserFacingError("The figure was not valid.") from None
 
 
 def localise(result: dict, read: Callable[[str], Optional[dict]], instance: str, home: Optional[str] = None) -> dict:
@@ -103,8 +107,11 @@ def localise(result: dict, read: Callable[[str], Optional[dict]], instance: str,
         try:
             _write(target, _fetch(read, uri))
             return {"path": str(target)}
+        except UserFacingError as error:
+            return {"fetch_error": str(error)}
         except (ValueError, OSError) as error:
-            return {"fetch_error": str(error)[:200]}
+            logger.warning("A figure could not be saved: %s", error)
+            return {"fetch_error": "The figure could not be saved on this computer."}
 
     for item in targets:
         if item["uri"] not in done:
