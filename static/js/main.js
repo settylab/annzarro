@@ -946,7 +946,7 @@ const App = (function() {
     createProposalHost({
         open: _viewOpener.openProposal, history: _history, applyView: _applyView, keptIntent: () => _keptIntent(),
         saveIntent: (intent) => saveKept(_recentsUserKey, intent),
-        addPanelSet: (plan, name) => _addPanelSet(plan, name), notify: _showNotification, ask: _askNotification
+        addPanelSet: (plan, name) => _addPanelSet(plan, name), notify: _showNotification, ask: _askNotification, panels: PanelManager
     });
 
     /**
