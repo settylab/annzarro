@@ -56,7 +56,7 @@ def test_factory_defaults_to_login_and_confinement(layout):
     app.auth_manager.create_user("alice", "pw")
     with client.session_transaction() as sess:
         sess["user_id"] = "alice"
-        sess["last_activity"] = 9e12
+        sess["last_activity"] = sess["login_at"] = 9e12
     outside = client.get("/api/v1/data/dataset_structure",
                          query_string={"dataset_path": str(layout / "outside" / "secret.zarr")})
     assert outside.status_code == 403
