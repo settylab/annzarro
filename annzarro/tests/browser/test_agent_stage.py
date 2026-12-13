@@ -96,8 +96,9 @@ def _snapshot(page):
 
 
 def _start(page):
-    page.goto(page.root + "/")
-    page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
+    parent = getattr(page, "parent", "/")          # test_agent_lane.py runs these under the desktop app's lane-host document
+    page.goto(page.root + parent)
+    page.wait_for_function("() => !!window.annzarroHeadless" if parent == "/" else "() => document.readyState === 'complete'", timeout=60000)
     page.evaluate(HOST, [page.owner])
 
 
