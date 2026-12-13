@@ -59,6 +59,20 @@ def test_the_call_budgets_are_read_from_the_server():
     assert "7 tool calls a minute" in module.budget_text(flat, 40) and "40 figure reads" in module.budget_text(flat, 40)
 
 
+def test_the_reference_states_the_hourly_drawing_limit_and_what_panel_schema_cannot_read():
+    from annzarro.server.agent import renders
+    from annzarro.server.policy import agents
+    text = page_module().render()
+    hourly = agents.setting({}, "agent.renders_per_hour")
+    assert f"{hourly} drawing requests and {hourly * renders.PLOTS_PER_REQUEST_FACTOR} plots an hour" in text
+    assert "| `cannot_read` | the panel schema cannot be read on this server |" in section(text, "panel_schema")
+
+
+def test_the_http_api_page_names_the_desktop_apps_route():
+    from annzarro.server.agent import desktop
+    assert f"| `GET {desktop.ROUTE}` |" in (DOCS / "reference" / "http-api.md").read_text(encoding="utf-8")
+
+
 def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_path, monkeypatch):
     module = page_module()
     # no call is refused for its count here: ``take`` says "go" as the module it belongs to says it (one count: True; budgets: None)
@@ -67,7 +81,7 @@ def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_pat
         monkeypatch.setattr(limits, "take_read", lambda *a, **k: True)
     app = make_world(tmp_path, auth=False)
     page, client = Page(app, "alice"), app.test_client()
-    token, _ = allowed(page, datasets=("a.zarr",), see_view=True)
+    token, gid = allowed(page, datasets=("a.zarr",), see_view=True)
     seen = {}
 
     def ask(name, args, by=token, session=None):
@@ -100,6 +114,9 @@ def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_pat
     ask("cancel_render", {"id": drawn["id"]})
     ask("wait_for_render", {"id": drawn["id"]})
     ask("get_render", {"id": "nothing"})
+    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "off"}).status_code == 200
+    ask("get_render", {"id": drawn["id"]})          # the user took drawings away after the request
+    ask("wait_for_render", {"id": drawn["id"]})
     made = ask("propose_view", {"dataset": "a.zarr", "set": doc(), "mode": "replace", "description": "Two.", "reason": "To see."})
     ask("get_proposal", {"proposal": made["proposal"]})
     monkeypatch.setattr(proposal_tools, "WAIT_MAX_S", 0)
@@ -144,7 +161,8 @@ def flat(path):
 def test_the_personal_server_page_says_a_loopback_server_is_open_to_every_user_of_the_machine():
     text = flat("deployment/personal-server.md")
     assert "needs no login" not in text
-    assert "Every user of that machine can open it" in text and "annzarro agent unlock" in text
+    assert "any user of that machine can open any dataset path that the account running the server can read" in text
+    assert "annzarro agent unlock" in text
 
 
 def test_the_sign_in_cookie_on_a_shared_host_without_https_is_written_down():
