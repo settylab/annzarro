@@ -8,7 +8,7 @@ def account_of(config, user):
     """The users-table id behind the user key ``user`` now, or None (the owner, or an account that is not there)."""
     if user == grants.OWNER:
         return None
-    found = config["_auth_manager"].get_user(user[5:])
+    found = config["AUTH_MANAGER"].get_user(user[5:])
     return None if found is None else found.id
 
 
@@ -22,7 +22,7 @@ def account_current(config, user, since, account) -> bool:
     if user == grants.OWNER:
         return True
     held = account_of(config, user)
-    return held is not None and account in (None, held) and config["_auth_manager"].session_is_current(user[5:], since)
+    return held is not None and account in (None, held) and config["AUTH_MANAGER"].session_is_current(user[5:], since)
 
 
 def authenticate(config, bearer, address):
