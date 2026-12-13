@@ -52,7 +52,7 @@ def test_every_command_the_text_prints_is_one_the_bridge_sends(case):
 
 def test_the_plain_loopback_cases_print_no_code_command_at_all():
     for case in CASES:
-        if case["case"] in ("loopback_here", "loopback_server_other_user", "loopback_elsewhere", "loopback_here_tunnel", "loopback_server_https"):
+        if case["case"] in ("loopback_here", "loopback_server_other_user", "loopback_elsewhere", "loopback_here_tunnel"):
             assert not case["needsCode"] and not any("--code" in c for c in case["commands"]), case["case"]
             assert "/mcp" not in case["text"] and "K7QF" not in case["text"]
 
@@ -138,7 +138,7 @@ def test_the_printed_connect_line_gives_the_program_the_code_on_stdin_only(tmp_p
     for case in CASES:
         if not case["needsCode"]:
             continue
-        (line,) = [l for l in _command_lines(case) if "agent connect" in l]
+        (line,) = [l for l in _command_lines(case) if l.startswith("printf ")]        # the marked fallback
         done = subprocess.run(["sh", "-c", line], env={**os.environ, "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}"},
                               capture_output=True, text=True, timeout=60)
         assert done.returncode == 0, done.stderr[-500:]
@@ -146,7 +146,7 @@ def test_the_printed_connect_line_gives_the_program_the_code_on_stdin_only(tmp_p
         assert got["stdin"] == case["code"] + "\n", case["case"]
         assert case["code"] not in " ".join(got["argv"]), case["case"]
         args = _parser().parse_args(got["argv"])
-        assert args.code_stdin and args.code is None
+        assert args.code_stdin and not args.code_file and args.code is None
         ran += 1
     assert ran >= 4, "the network cases make a code"
 
@@ -168,3 +168,25 @@ def test_no_text_names_local_where_there_is_no_run_file():
     for case in CASES:
         if not case["localConnect"]:
             assert "--local" not in (case["text"] or ""), case["case"]
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c["case"] != "desktop"], ids=[c["case"] for c in CASES if c["case"] != "desktop"])
+def test_wherever_the_bridge_would_send_a_code_the_text_is_a_code_case(case):
+    """The converse of the first test (3k item 2): a working way is not withheld. ``--local`` needs no code and is exempt."""
+    if any("--local" in c for c in case["commands"]) and case["kind"] == "prompt":
+        return
+    assert case["needsCode"] == connect.would_send(case["address"], False), f"{case['case']}: {case['address']}"
+
+
+def test_the_code_stands_in_its_own_line_and_the_marked_fallback_only():
+    ran = 0
+    for case in CASES:
+        if not case["needsCode"]:
+            continue
+        holding = [line for line in case["lines"] if case["code"] in line]
+        assert len(holding) == 2 and holding[0].startswith("One-time pairing code: "), (case["case"], holding)
+        assert holding[1].startswith("If you have no file-writing tool: ") and "can then read the code" in holding[1], holding[1]
+        (first,) = [l for l in _command_lines(case) if "--code-file" in l]
+        assert _parser().parse_args(shlex.split(first)[1:]).code_file
+        ran += 1
+    assert ran >= 6

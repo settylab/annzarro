@@ -715,6 +715,20 @@ def test_connect_same_account_is_not_offered_where_the_server_cannot_do_it(on_se
     ctx.close()
 
 
+def test_connect_on_a_tls_loopback_page_makes_a_code_for_another_account(tls_server, browser):
+    """3k item 2: the certificate proves a TLS server on loopback, so the page follows the bridge and makes a code."""
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port, "https": True, "cert_sha256": "ab" * 32, "local_connect": False})
+    ctx, page = _open(browser, root.replace("lab.example.org", "localhost"), mock)
+    _panel(page)
+    page.check("input[name=agents-q-where][value=server_other_user]")
+    page.click("#agents-make-code")
+    text = _prompt(page)
+    assert f"https://127.0.0.1:{port}" in text and "--code-file --cert-sha256 " + "ab" * 32 in text
+    assert mock.count("POST", "pairing") != []
+    ctx.close()
+
+
 def test_connect_with_sign_in_over_plain_http_is_one_notice(on_server, browser):
     root, _ = on_server
     mock = AgentMock(login=True, reach={"local_connect": False})
