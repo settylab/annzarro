@@ -71,3 +71,16 @@ Status: open | done | failed (notes) | changed | waived.
   opens the declined view with no question. 0.10.0 fixes it in the page lane.
 - Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
 - Depends on it: whether a 0.9.x backport is wanted (operator's call).
+
+## LQ8 (open) The desktop app with `ANNZARRO_ELECTRON_MODE=1` (M3-CONTRACT 10.0, Q20)
+- Commit: the desktop lane's first commit (`serverEnv` sets the variable), on the integration branch.
+- Check, in the built app on macOS and on Windows: (1) Save Panel Set offers "in the dataset" without any
+  setting, a save lands in the file and a second save asks as designed; (2) a dataset open in another program:
+  the write-flag notice names it on macOS (`lsof`), names nothing on Windows, and no step waits visibly;
+  (3) no sentence from the server says "server", "host", "upload" or "remote" (a refused save, a failed open);
+  (4) the server's log holds no warning about saving without login; (5) the same four in the 0.9.x app with the
+  one line cherry-picked, if `main` wants the fix there.
+- Expected: as `design-091-desktop-words.md` and the dataset panel sets design describe for the desktop app.
+- Why not here: no display and no packaged app on the nexus; the server-side tests set the variable themselves,
+  which is how the missing line went unseen.
+- Depends on it: Q20, and with it the release of 0.10.0's desktop agents. Not M3's gate on the nexus.
