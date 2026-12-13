@@ -136,7 +136,8 @@ def look(config, data, value, now):
 
 def uncounted(data, value, now):
     """The digest of ``value`` when it finds a live code, else None, **without** counting a try. Only for voiding a code that arrived
-    unprotected while its try cannot be counted: such a code is never left live, and :func:`redeem` still voids only on all 16."""
+    unprotected when no try can be had for it (used up, or not countable): such a code is never left live, and :func:`redeem` still
+    voids only on all 16."""
     wanted = normal(value)
     if wanted is None:
         return None

@@ -238,10 +238,12 @@ def spend_exposed() -> None:
             owner.forget_key(config, value)
         elif kind == "code":
             try:
-                holder, found, _ = pairing.look(config, store.read(config), value, grants.clock())     # the code's limit, before the hash
+                holder, found, wait = pairing.look(config, store.read(config), value, grants.clock())  # the code's limit, before the hash
                 if holder is None:
                     found = None
-            except limits.Unavailable:          # a try that cannot be counted must not leave an exposed code live
+            except limits.Unavailable:
+                wait = limits.WINDOW_S
+            if wait is not None:        # no try to be had (used up, or not countable): an exposed code is still never left live
                 found = pairing.uncounted(store.read(config), value, grants.clock())
             if found is not None:
                 def void(data, found=found):
