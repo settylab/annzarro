@@ -183,4 +183,4 @@ reading the other variable, `reach.desktop()` and the `defaults:desktop` layer a
 `desktop=True` to `words`.
 **Answered 2026-12-13 (operator, via the laptop):** the app sets `ANNZARRO_ELECTRON_MODE=1` on `main` (branch
 `dominik/s37-electron-mode`); 0.10 takes main's line when it merges, in place of its own commit. The desktop default of
-`dataset.panel_sets.write` becomes OFF (no longer `all`). Q17 to Q19: interim answers kept while the operator reviews them.
+`dataset.panel_sets.write` stays `all` (corrected 2026-12-13: an earlier relay said OFF). Q17 to Q19: interim answers kept while the operator reviews them.
