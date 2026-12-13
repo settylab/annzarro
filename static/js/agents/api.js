@@ -76,6 +76,11 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             if (response.status === 404) return null;
             return json(response);
         },
+        /** Why agents are switched on and could not start (the route exists only then). null when there is no answer to show. */
+        async cannotStart() {
+            const response = await call('GET', 'cannot-start');
+            return response.ok ? readJson(response) : null;
+        },
         /** The state answer, with the ETag sent back; `unchanged` on 304. */
         async state(etag) {
             const response = await call('GET', 'state', undefined, etag ? { 'If-None-Match': etag } : {});

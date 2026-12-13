@@ -38,6 +38,7 @@ def register_static_routes(app, api_version):
             stage=stage,
             stage_csp=csp.STAGE_POLICY,
             agents_on="annzarro_agent" in app.extensions,      # not merely configured: they can be off at start
+            agents_blocked="annzarro_agent_problem" in app.extensions,
         )
         user = permissions.current_user()[0]
         return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True, framed_by_self=stage)

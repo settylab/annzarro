@@ -51,6 +51,7 @@ with the release after it. Older releases are listed on
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
 ### Fixed
+- **Switching agents on works with an ordinary state directory, and says so when it cannot.** A state directory that others can read (0755, as on most installs) no longer turns agent connections off silently; only one that others can write, or that belongs to someone else, does. `run/`, which holds the secrets, is made and kept 0700. Where agents could not start, the Agents button (in the desktop app, **File > Agents…**) says why and gives the command that fixes it.
 - **The desktop app now behaves as the desktop app.** It saves panel sets into the dataset you open by default (so a set made in one place is there on the next machine that opens the file), offers **Clear stale flag** for an .h5ad file left marked as open for writing, shows which programs have such a file open, and words its messages for one person on one computer rather than for a shared server. These features have been in the code since 0.9.x, but the app never switched them on: it did not tell its own server that it is the desktop app.
 
 ### Security
