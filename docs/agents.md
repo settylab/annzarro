@@ -491,6 +491,10 @@ check off. Over plain HTTP beyond the computer AnnZarro runs on, an agent does n
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
 remote agents, and Activity records what was done.
 
+An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that. If the
+page is reloaded during a preview, the previewed view stays on screen (the address holds it), your own filter is as it was, and the
+proposal still waits: **Accept** on its card opens the same view again.
+
 ## Where to go next
 
 - The {doc}`schema reference <reference/panel-schema>` lists every panel type, key and allowed value (generated from the app's own schema).
