@@ -43,6 +43,7 @@ const chrome = require('./window-chrome');
 const logic = require('./dataset-open-logic');
 const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
+const { createAgents } = require('./agents-main');
 
 log.transports.file.level = 'info';
 log.transports.console.level = 'info';
@@ -94,6 +95,15 @@ function initDataDir() {
 /** Where the server writes (logs, caches, panel sets): inside the app's own profile. */
 function stateDir() {
     return stateLogic.stateDirFor(app.getPath('userData'));
+}
+
+// Agent connections: the owner header of the app's own requests and the hidden window that draws (agents-main.js)
+let agents = null;
+function setupAgents() {
+    agents = createAgents({
+        BrowserWindow, log, stateDir, session: session.defaultSession,
+        mainWindows: () => (mainWindow && !mainWindow.isDestroyed() ? 1 : 0),
+    });
 }
 
 /**
@@ -229,7 +239,10 @@ async function startServerOn(port, dataDir) {
     proc.on('error', (err) => log.error(`Server process error: ${err.message}`));
     proc.on('exit', (code, signal) => {
         log.info(`Server exited (code ${code}, signal ${signal || 'none'})`);
-        if (serverProcess === proc) serverProcess = null;
+        if (serverProcess === proc) {
+            serverProcess = null;
+            agents.stop();
+        }
         if (!isQuitting && mainWindow && serverUrl) {
             showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
         }
@@ -255,6 +268,9 @@ async function startServerOn(port, dataDir) {
     log.info(`Server ready at ${url}`);
     // A stable line for scripts that launch the app and wait for it.
     console.log(`ANNZARRO_DESKTOP_READY ${url}`);
+    // before the page loads, so its first agent request already carries the owner token
+    const agentsOn = await agents.start(url);
+    if (opener) opener.setAgents(agentsOn);
     await applyRefreshSetting(url);
 }
 
@@ -282,6 +298,7 @@ function stopServer() {
     const proc = serverProcess;
     serverProcess = null;
     serverUrl = null;
+    if (agents) agents.stop();      // a quit can come before the app is ready
     if (!proc || proc.exitCode !== null) return Promise.resolve();
     return new Promise((resolve) => {
         const timer = setTimeout(() => {
@@ -529,6 +546,7 @@ function createWindow() {
 
     mainWindow.on('closed', () => {
         mainWindow = null;
+        agents.reconcile();      // never unseen: the hidden window goes with the last main window
     });
 }
 
@@ -581,6 +599,12 @@ function setupIpcHandlers() {
         if (!mainWindow || event.sender !== mainWindow.webContents) return false;
         return opener.datasetOpened(p);
     });
+    // The page: an allowed agent that is not paused exists, so a hidden window may draw (static/js/agents/desktop-page.js)
+    ipcMain.handle('app:agentLane', (event, wanted) => {
+        if (!mainWindow || event.sender !== mainWindow.webContents) return false;
+        agents.setWanted(wanted);
+        return true;
+    });
     // Kept until the page's folder button moves to app:openDataset
     ipcMain.handle('app:selectDirectory', async () => {
         const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
@@ -592,6 +616,8 @@ function setupIpcHandlers() {
         serverUrl,
         appDataPath,
         serverCommand: serverCommand().command,
+        // the program the app ships, for the command of the Agents panel's Connect text; none for a source checkout's `python -m`
+        cliPath: serverCommand().args.length ? null : serverCommand().command,
         logFile: log.transports.file.getFile().path,
     }));
     ipcMain.handle('app:getSystemInfo', () => ({
@@ -636,6 +662,7 @@ if (!app.requestSingleInstanceLock()) {
             });
         }
         setupIpcHandlers();
+        setupAgents();
         opener = createDatasetOpener({
             app, dialog, Menu, log,
             getWindow: () => mainWindow,

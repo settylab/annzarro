@@ -1,0 +1,172 @@
+/**
+ * The desktop app's part of the agent interface with Electron around it (M3-CONTRACT 10.2, 10.3); the rules are agents-logic.js.
+ *
+ *   - after the server answers: whether agents are on (`hello`), then the run file of the app's own state directory and amendment 4's
+ *     handshake; the owner token stays in this process;
+ *   - the token goes on the requests of the app's own windows, in `onBeforeSendHeaders` (a page never holds it);
+ *   - the hidden window that draws, while the page wants one.
+ *
+ * With agents off nothing here does anything: no listener, no window, no timer.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const logic = require('./agents-logic');
+
+/** One handshake at most per this long, ms (chosen: a page asks again every 2 s while it is locked). */
+const HANDSHAKE_EVERY_MS = 5000;
+const ASK_MS = 5000;
+
+/**
+ * @param {object} deps - BrowserWindow, session (the main window's), log, stateDir() and mainWindows() (how many are open);
+ *   now/setTimer/clearTimer for tests
+ */
+function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    let origin = null;          // the server's, while agents are on
+    let instance = null;
+    let token = null;
+    let shakenAt = null;
+    let renewing = false;
+    let listening = false;
+    let wanted = false;
+    let lane = null;
+    let crashed = false;
+    let madeAt = 0;
+    let renewTimer = null;
+    let laneTimer = null;
+
+    /** The run file's record, when it is this server's and only this user can read it; else null. */
+    function readRun() {
+        const file = path.join(stateDir(), 'run', `agent-${instance}.json`);
+        try {
+            const stat = fs.lstatSync(file);
+            const open = process.getuid && (stat.uid !== process.getuid() || (stat.mode & 0o077));
+            if (!stat.isFile() || open) return null;
+            return logic.parseRunFile(fs.readFileSync(file, 'utf8'), { instance, origin });
+        } catch {
+            return null;
+        }
+    }
+
+    async function handshake() {
+        if (!origin || renewing) return;
+        if (shakenAt !== null && now() - shakenAt < HANDSHAKE_EVERY_MS) return;
+        renewing = true;
+        shakenAt = now();
+        const at = origin;
+        try {
+            const run = readRun();
+            if (!run) throw new Error('there is no run file of this server that only you can read');
+            const owner = await logic.ownerToken(run);
+            if (origin !== at) return;                 // the server was stopped meanwhile
+            token = owner.token;
+            clearTimer(renewTimer);
+            const delay = logic.renewDelay(owner.expires, now());
+            if (delay !== null) renewTimer = setTimer(() => { shakenAt = null; handshake(); }, delay);
+        } catch (err) {
+            log.warn(`Agents stay locked in the app: ${err.message}`);
+        } finally {
+            renewing = false;
+        }
+    }
+
+    /** An agent route refused one of our requests: when the reason is the token, replace it. */
+    async function probe() {
+        if (!origin || renewing) return;
+        try {
+            const reply = await fetch(`${origin}/api/v1/agent/state`, { headers: logic.withOwner({}, true, token), signal: AbortSignal.timeout(ASK_MS) });
+            const body = await reply.json().catch(() => ({}));
+            if (body.error === 'locked') await handshake();
+        } catch (err) {
+            log.warn(`Could not ask AnnZarro about the agents: ${err.message}`);
+        }
+    }
+
+    function listen() {
+        if (listening) return;
+        listening = true;
+        session.webRequest.onBeforeSendHeaders((details, callback) => {
+            const isAppNav = details.resourceType === 'mainFrame' && Boolean(lane) && details.webContentsId === lane.webContents.id
+                && details.url === `${origin}/agent/lane`;
+            const give = logic.wantsOwner({ url: details.url, frameOrigin: logic.requesterOrigin(details), isAppNav }, origin);
+            callback({ requestHeaders: logic.withOwner(details.requestHeaders, give, token) });
+        });
+        session.webRequest.onCompleted((details) => {
+            if (origin && details.statusCode === 403 && details.url.startsWith(`${origin}/api/v1/agent/`)) probe();
+        });
+    }
+
+    function destroyLane() {
+        const window = lane;
+        lane = null;
+        if (window && !window.isDestroyed()) window.destroy();
+    }
+
+    function createLane() {
+        const window = new BrowserWindow({
+            show: false, skipTaskbar: true, width: 1280, height: 800,
+            webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false },
+        });
+        lane = window;
+        madeAt = now();
+        const lost = (why) => {
+            if (lane !== window) return;
+            log.warn(`The drawing window stopped (${why}).`);
+            crashed = true;
+            destroyLane();
+            reconcile();
+        };
+        window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        window.webContents.on('will-navigate', (event) => event.preventDefault());
+        window.webContents.on('render-process-gone', (event, details) => lost(details.reason));
+        window.on('closed', () => { if (lane === window) lane = null; });
+        window.loadURL(`${origin}/agent/lane`).catch((err) => lost(err.message));
+    }
+
+    /** Make, keep or destroy the hidden window, as laneAction says. */
+    function reconcile() {
+        clearTimer(laneTimer);
+        const next = logic.laneAction({ wanted, mainWindows: mainWindows(), serverUp: Boolean(origin), exists: Boolean(lane), crashed, madeAt, now: now() });
+        if (next.action === 'create') createLane();
+        else if (next.action === 'destroy') destroyLane();
+        else if (next.action === 'wait') laneTimer = setTimer(reconcile, next.ms);
+    }
+
+    return {
+        /** The server at `url` answers: resolves to whether it has agents on; then the token is there before the page is. */
+        async start(url) {
+            try {
+                const reply = await fetch(`${url}/api/v1/agent/hello`, { signal: AbortSignal.timeout(ASK_MS) });
+                const hello = reply.ok ? await reply.json() : null;
+                if (!hello || !/^[0-9a-f]{32}$/.test(hello.instance)) return false;
+                origin = url;
+                instance = hello.instance;
+            } catch (err) {
+                log.warn(`Could not ask AnnZarro whether agents are on: ${err.message}`);
+                return false;
+            }
+            shakenAt = null;
+            listen();
+            await handshake();
+            return true;
+        },
+        /** The server stops: forget the token and close the drawing window. */
+        stop() {
+            origin = null;
+            token = null;
+            wanted = false;
+            crashed = false;
+            clearTimer(renewTimer);
+            reconcile();
+        },
+        /** The page: an allowed agent that is not paused exists, or none does. */
+        setWanted(value) {
+            wanted = value === true;
+            reconcile();
+        },
+        reconcile,
+    };
+}
+
+module.exports = { createAgents };

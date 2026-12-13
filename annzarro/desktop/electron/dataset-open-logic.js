@@ -193,7 +193,7 @@ function createOpenQueue(flush) {
  * dialog for a file or a folder; Windows and Linux cannot show one, so
  * they get an item each.
  */
-function fileMenuItems({ platform, recents, canRefresh = true }) {
+function fileMenuItems({ platform, recents, canRefresh = true, agents = false }) {
     const items = [
         { id: 'open-dataset', label: 'Open Dataset...', accelerator: 'CmdOrCtrl+O', action: 'open-browser' },
     ];
@@ -216,6 +216,10 @@ function fileMenuItems({ platform, recents, canRefresh = true }) {
     if (canRefresh) {
         items.push({ type: 'separator' });
         items.push({ id: 'refresh-dataset', label: 'Refresh Dataset', action: 'refresh' });
+    }
+    // only when the server has agent connections on (agents-main.js asks it): the page opens its Agents panel
+    if (agents) {
+        items.splice(canRefresh ? -2 : items.length, 0, { type: 'separator' }, { id: 'agents', label: 'Agents…', action: 'open-agents' });
     }
     return items;
 }
@@ -245,10 +249,10 @@ function editMenuItems({ platform }) {
  * The in-app updates add their items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu).
  */
-function menuTemplate({ platform, recents, canRefresh = true }) {
+function menuTemplate({ platform, recents, canRefresh = true, agents = false }) {
     const mac = platform === 'darwin';
     const file = [
-        ...fileMenuItems({ platform, recents, canRefresh }),
+        ...fileMenuItems({ platform, recents, canRefresh, agents }),
         { type: 'separator' },
         mac ? { role: 'close' } : { role: 'quit' },
     ];

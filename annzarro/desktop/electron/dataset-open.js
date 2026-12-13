@@ -30,6 +30,7 @@ function createDatasetOpener(deps) {
     let recents = [];
     // whether the app's configuration leaves Refresh on (dataset.refresh); it cannot change while the app runs
     let canRefresh = true;
+    let agents = false;
 
     const queue = logic.createOpenQueue((paths) => {
         const { path: first, extra } = logic.pickOpenTarget(paths);
@@ -279,6 +280,7 @@ function createDatasetOpener(deps) {
     const actions = {
         'open-browser': () => openBrowser(),
         'open-link': () => openLinkDialog(),
+        'open-agents': () => openAgents(),
         'open-path': () => openDialog(undefined),
         'open-h5ad': () => openDialog('h5ad'),
         'open-zarr': () => openDialog('zarr'),
@@ -307,7 +309,7 @@ function createDatasetOpener(deps) {
     }
 
     function buildMenu() {
-        const template = logic.menuTemplate({ platform, recents, canRefresh });
+        const template = logic.menuTemplate({ platform, recents, canRefresh, agents });
         for (const label of ['File', 'Edit']) {
             const menu = template.find((i) => i.label === label);
             menu.submenu = toElectron(menu.submenu);
@@ -323,6 +325,16 @@ function createDatasetOpener(deps) {
         canRefresh = next;
         buildMenu();
     }
+
+    /** File > Agents... is there while the server has agent connections on. */
+    function setAgents(value) {
+        if (Boolean(value) === agents) return;
+        agents = Boolean(value);
+        buildMenu();
+    }
+
+    /** File > Agents...: the page opens its Agents panel (static/js/agents/boot.js). */
+    const openAgents = () => editAsk('annzarro:open-agents', null, () => {});
 
     function start() {
         loadRecents();
@@ -346,6 +358,7 @@ function createDatasetOpener(deps) {
         },
         buildMenu,
         setCanRefresh,
+        setAgents,
         get recents() { return recents.slice(); },
     };
 }
