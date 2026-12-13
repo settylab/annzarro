@@ -100,8 +100,7 @@ export function createProposalHost(page) {
         /** Every panel's id, closed ones included: what an `add` brought is told by the difference. */
         panelIds: () => page.panels.getAllPanels().map((p) => p.getId()),
         removePanels(ids) {
-            for (const id of ids) { page.panels.closePanel(id); page.panels.removePanel(id); }
-            page.panels.updateSourcePanelSelection();
+            for (const id of ids) page.panels.deletePanel(id);
         },
 
         /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. */

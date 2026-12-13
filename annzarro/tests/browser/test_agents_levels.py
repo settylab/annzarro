@@ -164,7 +164,7 @@ def _set_level(world, page, level):
     page.click(".session-card-ask button:has-text('Let it')")
     _shown(page, level)
     assert world.grant()["level"] == level
-    page.click("#agents-panel .btn-close")
+    page.evaluate("() => document.querySelector('#agents-panel .btn-close').click()")
 
 
 def test_the_menu_asks_first_and_a_cancel_leaves_ask(world):
