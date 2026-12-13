@@ -18,3 +18,14 @@ def test_the_page_is_in_the_guide_and_linked_from_the_interface_page_and_the_fro
     assert re.search(r"^agents$", (DOCS / "user-guide" / "index.md").read_text(encoding="utf-8"), re.M)
     assert "{doc}`agents`" in (DOCS / "user-guide" / "interface.md").read_text(encoding="utf-8")
     assert "user-guide/agents" in (DOCS / "index.md").read_text(encoding="utf-8")
+
+
+def test_the_colour_theme_reference_lands_on_the_colour_theme_section():
+    """Sphinx resolves a label to whatever heading follows it, and `-W` says nothing when a new section slips in between."""
+    text = (DOCS / "user-guide" / "interface.md").read_text(encoding="utf-8")
+    assert re.search(r"^\(colour-theme\)=\n+## Light and dark theme$", text, re.M)
+
+
+def test_the_guide_says_that_a_drawing_need_not_ask_where_always_was_chosen():
+    text = " ".join(PAGE.read_text(encoding="utf-8").split())
+    assert "Each drawing asks you first, unless you chose Always for that dataset" in text

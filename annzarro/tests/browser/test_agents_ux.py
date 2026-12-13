@@ -146,3 +146,40 @@ def test_the_page_id_of_an_unlock_is_a_tooltip(view):
     _panel(page)
     line = page.locator(".agents-activity-list li").first
     assert "page 1a2b" not in line.text_content() and line.get_attribute("title") == "You (page 1a2b)"
+
+
+def test_one_escape_closes_a_plot_popover_and_the_next_the_panel(view):
+    page = view(AgentMock())
+    _panel(page)
+    page.evaluate("""async () => {
+        const surface = await import('/static/js/utils/panel-surface.js');
+        const box = document.createElement('div'), host = document.createElement('div');
+        box.id = 'probe';
+        box.append(host);
+        document.body.append(box);
+        surface.setStatusTag(host, 'large', { text: 'Large', pop: { text: 'why', actions: [] } });
+        document.querySelector('#probe .ps-tag').click();
+    }""")
+    popover = "() => document.querySelector('#probe .ps-pop--tag').hidden"
+    assert page.evaluate(popover) is False
+    page.keyboard.press("Escape")
+    assert page.evaluate(popover) is True and page.is_visible("#agents-panel"), "that Escape was the popover's"
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#agents-panel", state="hidden")
+
+
+def test_cancel_and_revoke_all_leave_the_focus_in_the_panel(view):
+    mock = AgentMock()
+    mock.grants = [grant("g1")]
+    mock.renders = [{"id": "r1", "grant": "g1", "agent": "Claude Code", "status": "waiting_idle", "total": 1, "dataset": "fixture_small.zarr",
+                     "panels": [], "current": None}]
+    page = view(mock)
+    _panel(page)
+    held = "() => document.querySelector('#agents-panel').contains(document.activeElement) && !document.querySelector('.agents-drawing')"
+    page.click(".agents-drawing button:has-text('Cancel')")
+    mock.renders = []
+    mock.bump()
+    page.wait_for_function(held)
+    page.click(".agents-foot button:has-text('Revoke all')")
+    page.click(".agents-foot .session-card-ask button:has-text('Revoke all')")
+    page.wait_for_function("() => !document.querySelector('.agents-row') && document.activeElement.matches('#agents-panel .agents-heading')")

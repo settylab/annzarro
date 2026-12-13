@@ -205,10 +205,10 @@ test('Draw now waives the quiet seconds for that request only: input goes on, a 
 });
 
 test('only the page that holds a request shows Draw now, and only while it waits for quiet', () => {
-    const renders = [{ id: 'a', status: 'waiting_idle' }, { id: 'b', status: 'waiting_idle' }, { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current: { title: 'UMAP\nby type', index: 2 } }, { id: 'd', status: 'queued' }];
+    const renders = [{ id: 'a', status: 'waiting_idle', agent: 'Claude Code' }, { id: 'b', status: 'waiting_idle' }, { id: 'c', status: 'drawing', agent: 'Claude  Code', total: 3, current: { title: 'UMAP\nby type', index: 2 } }, { id: 'd', status: 'queued' }];
     const rows = statusRows(renders, (id) => id === 'a');
     assert.deepEqual(rows.map((r) => [r.id, r.drawNow]), [['a', true], ['b', false], ['c', false]], 'a second tab (holds nothing) has the text and no button');
-    assert.equal(rows[0].text, '1 plot for “” will be drawn when you pause.');
+    assert.equal(rows[0].text, '1 plot for “Claude Code” will be drawn when you pause.');
     assert.equal(rows[2].text, 'Drawing for “Claude Code”… Panel “UMAP by type” (2 of 3)', 'a current with no type and no panel list reads Panel');
     const typed = statusRows([{ id: 'e', status: 'drawing', agent: 'A', total: 2, current: { panel: 'p2', title: 'Cells', index: 2 }, panels: [{ id: 'p2', type: 'cell-count' }] },
         { id: 'f', status: 'drawing', agent: 'A', total: 1, current: { panel: 'p', type: 'cell-plot', title: 'UMAP', index: 1 } }], () => false);
