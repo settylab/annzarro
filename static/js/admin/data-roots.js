@@ -12,6 +12,11 @@ import { grantedToText } from './access.js';
 import { controlHelp } from './help-catalog.js';
 import { KEY as REMOTE_KEY, renderRemoteDatasets } from './remote-datasets.js';
 
+/** Shown while `server.follow_symlinks_outside` is on (the default). */
+export const FOLLOW_LINKS_NOTICE = 'Links (symlinks) inside the data folders are followed wherever they point, so anyone who can write '
+    + 'into a data folder can make the server read any file the server\'s account can read. Set server.follow_symlinks_outside to false '
+    + 'to keep reads inside the data folders.';
+
 const SOURCE_TEXT = { data_dir: 'data_dir', config: 'config', admin: 'admin' };
 
 /** What the server's `inactive_reason` codes mean; anything else is shown as sent. */
@@ -294,6 +299,9 @@ async function load(fetchRoots = true) {
                 data.overlay.error ? h('code', { text: data.overlay.error }) : null)
             : null,
         notice && !ctxRef.toast ? h('div', { class: `alert alert-${notice.level}`, role: 'status', text: notice.text }) : null,
+        data.follow_symlinks_outside === true
+            ? h('div', { class: 'alert alert-warning', role: 'note', id: 'data-follow-links-notice', text: FOLLOW_LINKS_NOTICE })
+            : null,
         h('h2', { class: 'h5', id: 'local-data-heading', text: 'Local data directories' }),
         h('div', { class: 'mb-3', data: { setting: 'data.parents' } },
             h('h2', { class: 'h6' }, 'Allowed parents (server.admin_data_roots)', controlHelp('data.parents')),

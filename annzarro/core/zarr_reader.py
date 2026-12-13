@@ -31,9 +31,10 @@ _ZARR3 = int(zarr.__version__.split('.')[0]) >= 3
 
 from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
-from . import freshness, nested_columns, unconsolidated, zarr_open
+from . import freshness, nested_columns, store_confine, unconsolidated, zarr_open
 from . import axis_length, cancel, read_guard
 from . import string_chunks
+from .user_error import UserFacingError
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
 from annzarro.utils import refresh_words
@@ -115,9 +116,11 @@ class StoreReadError(RuntimeError):
     else ``read_failed``.
     """
 
-    def __init__(self, message, reason="read_failed"):
+    def __init__(self, message, reason="read_failed", public=None):
         super().__init__(message)
         self.reason = reason
+        #: what a client may be told: our own words only (the message may carry the library's text, with sizes and paths)
+        self.public = message if reason == "stale_metadata" else public
 
 
 class MissingKeyError(KeyError):
@@ -176,12 +179,12 @@ def store_read_error(node, exc, dataset_path=None) -> StoreReadError:
         hint = (" The array is sharded and is read by HTTP range requests: if the store is served "
                 "over HTTP, the server must honour the Range header (nginx, S3 and GCS do; "
                 "`python -m http.server` does not).")
-    return StoreReadError(f"Failed to read {where}: {exc}{hint}")
+    return StoreReadError(f"Failed to read {where}: {exc}{hint}", public=hint.strip() or None)
 
 
 def _json(path):
     import json
-    with open(path, encoding="utf-8") as f:
+    with store_confine.open_checked(path, "r") as f:
         return json.load(f)
 
 
@@ -198,6 +201,8 @@ def consolidated_staleness(dataset_path) -> Optional[str]:
     only metadata files, so it runs on a refresh, not on every open.
     """
     if not dataset_path or is_remote_path(dataset_path) or not os.path.isdir(dataset_path):
+        return None
+    if not store_confine.permitted(dataset_path):
         return None
     root = Path(dataset_path)
     try:
@@ -222,6 +227,8 @@ def consolidated_staleness(dataset_path) -> Optional[str]:
         for group in sorted(groups):
             folder = root / group if group else root
             try:
+                if not store_confine.permitted(folder):
+                    return None
                 children = sorted(e.name for e in os.scandir(folder) if e.is_dir())
             except OSError:
                 return f"{group or 'the root group'} is listed but no longer on disk"
@@ -857,7 +864,7 @@ class ZarrReader(CacheSettings):
                 if not path_obj.is_dir():
                     # Check if it's a zarr file
                     if not dataset_path.endswith(('.zarr', '.zr')):
-                        raise ValueError(f"Path is not a directory or zarr file: {dataset_path}")
+                        raise UserFacingError(f"Path is not a directory or zarr file: {dataset_path}")
                 
                 # For directories, check if it appears to be a zarr directory
                 # by looking for .zarray or .zgroup files
@@ -865,7 +872,7 @@ class ZarrReader(CacheSettings):
                 # (zarr_format_problem above rejects it under zarr 2).
                 if path_obj.is_dir() and not any((path_obj / file).exists() 
                                               for file in ['.zarray', '.zgroup', 'zarr.json']):
-                    raise ValueError(f"Directory does not appear to be a zarr dataset: {dataset_path}")
+                    raise UserFacingError(f"Directory does not appear to be a zarr dataset: {dataset_path}")
                 
                 try:
                     # Use regular open_group for existing paths, which works better with various zarr formats.
@@ -879,7 +886,7 @@ class ZarrReader(CacheSettings):
                     raise_if_timeout(e)
                     # Check the error message to identify specific error types
                     if "path not found" in str(e).lower():
-                        raise ValueError(f"Not a valid zarr dataset: {dataset_path}")
+                        raise UserFacingError(f"Not a valid zarr dataset: {dataset_path}")
                     else:
                         raise ValueError(f"Failed to open zarr dataset: {dataset_path}, error: {e}")
         
@@ -3124,7 +3131,7 @@ class ZarrReader(CacheSettings):
             except Exception as e:
                 raise_if_timeout(e)
                 logger.error(f"Error getting encoding type for uns/{key}: {e}")
-                uns_structure[key] = {"encoding-type": "error", "error": str(e)}
+                uns_structure[key] = {"encoding-type": "error", "error": "could not be read"}
         
         return uns_structure
     
@@ -3269,7 +3276,7 @@ class ZarrReader(CacheSettings):
         local_dir = None
         if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
             local_dir = os.path.join(dataset_path, obj, index_column)
-        return string_chunks.iter_chunks(member, local_dir)
+        return string_chunks.iter_chunks(member, local_dir, dataset_path)
 
     def count_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
         """How many names the axis has, from the length of its index array
@@ -3313,7 +3320,7 @@ class ZarrReader(CacheSettings):
             local_dir = None
             if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
                 local_dir = os.path.join(dataset_path, obj, index_column)
-            return string_chunks.take(member, rows, local_dir)
+            return string_chunks.take(member, rows, local_dir, dataset_path)
         except Exception as e:
             raise_if_timeout(e)
             logger.error(f"Error reading names from {dataset_path}: {type(e).__name__}: {e}")
@@ -3475,7 +3482,7 @@ class ZarrReader(CacheSettings):
             raise_if_timeout(e)
             logger.error(f"Error calculating statistics: {e}")
             return {
-                "error": str(e)
+                "error": "Could not calculate the statistics"
             }
     
     def get_anndata_structure(self, root: zarr.Group, metadata: Dict[str, Any]) -> Dict[str, Any]:
@@ -3643,7 +3650,7 @@ class ZarrReader(CacheSettings):
                 except Exception as e:
                     raise_if_timeout(e)
                     logger.error(f"Error getting encoding type for uns/{key}: {e}")
-                    uns_structure[key] = {"encoding-type": "error", "error": str(e)}
+                    uns_structure[key] = {"encoding-type": "error", "error": "could not be read"}
             
             if uns_structure:
                 result["uns_structure"] = uns_structure

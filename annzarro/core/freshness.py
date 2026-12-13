@@ -46,6 +46,7 @@ import threading
 import time
 from typing import Optional
 
+from . import store_confine
 from .remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -60,6 +61,8 @@ def store_fingerprint(dataset_path) -> Optional[str]:
     """A stat()-only fingerprint of a local store or file; None if unavailable."""
     if not dataset_path or is_remote_path(dataset_path):
         return None
+    if not store_confine.permitted(dataset_path):
+        return None
     try:
         st = os.stat(dataset_path)
     except OSError:
@@ -69,6 +72,8 @@ def store_fingerprint(dataset_path) -> Optional[str]:
     parts = [str(st.st_mtime_ns)]
     for member in _FINGERPRINT_MEMBERS:
         try:
+            if not store_confine.permitted(os.path.join(dataset_path, member)):
+                continue
             mst = os.stat(os.path.join(dataset_path, member))
             parts.append(f"{member}:{mst.st_mtime_ns}:{mst.st_size}")
         except OSError:
@@ -197,6 +202,8 @@ def deep_fingerprint(dataset_path, budget_s: float = DEEP_BUDGET_S):
     """
     if not dataset_path or is_remote_path(dataset_path):
         return None, True
+    if not store_confine.permitted(dataset_path):
+        return None, True
     try:
         st = os.stat(dataset_path)
     except OSError:
@@ -210,6 +217,8 @@ def deep_fingerprint(dataset_path, budget_s: float = DEEP_BUDGET_S):
         folder = stack.pop()
         if time.monotonic() > deadline:
             return None, False
+        if not store_confine.permitted(folder):
+            continue
         try:
             with os.scandir(folder) as entries:
                 for entry in sorted(entries, key=lambda e: e.name):

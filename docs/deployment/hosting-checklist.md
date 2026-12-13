@@ -35,6 +35,10 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   (`server.arbitrary_paths: admins`) an admin may open any path the service account can read,
   and each such open is logged with the admin's name; other users stay confined to the trees
   above. Keep the admin list short, or lock admins in too with `server.arbitrary_paths: none`.
+- **Links in the data directories are followed.** By default a symlink in a data directory or inside a
+  store is followed wherever it points, so anyone who can write there can make the server read any file
+  its account can read. Run it under an account with the least permissions it needs, or set
+  `server.follow_symlinks_outside: false` ({doc}`authentication`).
 - **Threaded workers.** The bundled gunicorn configuration, which `annzarro serve` runs, uses
   `gthread` (`server.threads`, default 4); keep it if you start gunicorn with your own options.
 - **The server does not stop itself.** `server.idle_stop_min` is `0` (the default): a server that people use stays up. A value above 0 ends `annzarro start` after that many minutes without a request, which `annzarro panel-sets open --start` uses (120) for the short-lived, sign-in-free server it starts for one dataset; never set it on a hosted server.

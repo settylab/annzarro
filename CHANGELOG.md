@@ -9,6 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Added
+- **A setting to keep reads inside the data folders, and a notice about links on the admin page.** `server.follow_symlinks_outside` stays on by default, as before: links in a dataset are followed wherever they point. Set it to false and the server refuses any read for a dataset that resolves outside `data_dir`, `allowed_dirs` or the folders an admin added, including a dataset that is itself a link out of them. The admin Data sources page now says, while it is on, that anyone who can write into a data folder can make the server read any file its account can read.
 - **"What will change" says what opening really does.** The card now reads a view the way the page opens it, so it no longer calls a plot Changed when opening would leave it as it is (a chooser-made plot against a link that leaves out its axes), and no longer calls it Unchanged when opening would change it (a size set by hand against an automatic one, a plot that follows a closed table whose filter differs). New rows: "Zoom: reset" and "Zoom: changed", "Follows <table>, which changes", "Default plot look", and "chosen when it opens" for what the page picks from the dataset.
 - **`panel-sets check` notes a Cell Plot on one embedding with no `equalAspect`.** Written axes open with Equal aspect off (only the chooser turns it on); the note `equal_aspect_unset` says so, and a value written as `false` gets none.
 - **An Agents button, where an administrator switched agent connections on.** It sits after **Open link…** and shows, in its name, who is connected, what waits for you and, while an agent has plots drawn for it, a progress ring. Its panel lists each agent with **Allow**, **Deny**, **Pause** and **Revoke** (asked once), the datasets each may read and, per dataset, whether it may receive images; a section **Connect an agent** asks at most two questions (where your agent runs; whether it can reach this address) and writes the text to give your agent, with a one-time code, the right address and the proxy if you use one; and the foot has **Pause all agents** and **Revoke all**. Whatever an agent wrote (its name, its reasons) is shown only as plain text in a dashed frame labelled with its name. Where the server has no sign-in, a page must first be unlocked: until then a small lock icon (on this computer's own addresses only) asks for the key that `annzarro agent unlock` prints, and the panel says that other users of the computer can open this AnnZarro. Off, the page holds none of this.
@@ -42,6 +43,9 @@ with the release after it. Older releases are listed on
 - A server started with `annzarro start` now keeps a record of itself, `server.json` (process, address, port, data directory), in its state directory while it runs.
 - `annzarro panel-sets link --base URL` refuses a dataset outside the data directory of the configuration. Its address would have carried a path of your computer (your user name, your folders) to a server where it does not open. Without `--base` nothing changes.
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
+
+### Security
+- **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
 
 ## 0.9.3 (2026-12-12)
 

@@ -100,6 +100,8 @@ def lock_info(path: str, state_dir: Optional[str] = None) -> Dict[str, Any]:
 
 def _probe_flock(path: str) -> str:
     import fcntl
+    from . import store_confine
+    store_confine.check_h5_path(path)
     try:
         fd = os.open(path, os.O_RDWR)
     except PermissionError:
@@ -176,6 +178,8 @@ def interrupted_write(path: str, state_dir: Optional[str] = None) -> Optional[Di
         return None
     group = marker.get("group") if isinstance(marker, dict) else None
     try:
+        from . import store_confine
+        store_confine.check_h5_path(path)
         with h5py.File(path, "r", locking=False) as f:
             ok = isinstance(group, str) and group in f and _reads(f[group])
     except Exception:
@@ -322,7 +326,8 @@ class H5Backend:
     def _file(self):
         if self.file is not None:
             return self.file
-        from . import dataset_panel_sets as ps
+        from . import dataset_panel_sets as ps, store_confine
+        store_confine.check_h5_path(self.path)      # the file to be written lies inside the data folders
         if self.work == self.path:
             clone = try_clone(self.path)
             if clone:
@@ -606,6 +611,8 @@ def repair(path: str, state_dir: Optional[str] = None, no_lock_check: bool = Fal
         if state == "undetectable" and not no_lock_check:
             raise ps._refuse("cannot_lock")
         locking = True if state == "free" else "best-effort"
+        from . import store_confine
+        store_confine.check_h5_path(path)
         try:
             f = h5py.File(path, "r+", locking=locking)
         except TypeError:
