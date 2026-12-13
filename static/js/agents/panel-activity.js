@@ -1,7 +1,7 @@
 /** The Activity section (amendment 1 item 4): the user's own records, newest first, filtered by agent, "Show all" pages back. Record text is shown as text. */
 import { h, button, clock, repaint, framed, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
-import { datasetElement, knownPaths } from './dataset-name.js';
+import { datasetElement } from './dataset-name.js';
 
 /**
  * @param {{api: object, getState: () => object}} env
@@ -40,6 +40,7 @@ export function createActivitySection(env) {
     const el = h('section', { class: 'agents-activity', attrs: { 'aria-label': 'Activity' } });
     let filter = '';
     let older = [];
+    let olderNames = {};               // `dataset_names` of the pages fetched with Show all
     let exhausted = false;
     let failed = false;
     let cursor = null;                 // `before` of the last answer: sent back as it came (ids are text to the page)
@@ -68,6 +69,7 @@ export function createActivitySection(env) {
         try {
             const page = await env.api.activity({ before });
             const got = (page && page.records) || [];
+            olderNames = { ...olderNames, ...((page && page.dataset_names) || {}) };
             const have = new Set(known.map((r) => r.id));
             const fresh = got.filter((r) => !have.has(r.id));
             const at = known.findIndex((r) => r.id === before);       // the oldest record of the new tail: what was fetched goes right after it
@@ -86,6 +88,7 @@ export function createActivitySection(env) {
             const got = (page && page.records) || [];
             expanded = true;
             older = [...older, ...got];
+            olderNames = { ...olderNames, ...((page && page.dataset_names) || {}) };
             cursor = page && typeof page.before === 'string' ? page.before : null;
             exhausted = cursor === null;       // `null`: nothing older exists (contract 3b)
             failed = false;
@@ -103,7 +106,7 @@ export function createActivitySection(env) {
         repaint(el, () => [
             h('div', { class: 'd-flex align-items-center gap-2' }, h('h3', { class: 'agents-heading mb-0', text: 'Activity' }), names.length > 1 ? select : null),
             rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', { attrs: { title: (/^You \(page [0-9a-f]{4}\)/.exec(r.text) || [null])[0] } },
-                `${clock(r.at)} `, ...activityParts(r, { names: { ...(env.names ? env.names() : {}), known: knownPaths(state) }, full: expanded })))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
+                `${clock(r.at)} `, ...activityParts(r, { names: { ...olderNames, ...state.dataset_names }, full: expanded })))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
             exhausted ? null : button('Show all', more, { kind: 'link', focusKey: 'activity-more' }),
             failed ? h('div', { class: 'small text-danger', text: 'Could not load more.', attrs: { role: 'alert' } }) : null].filter(Boolean));
     }

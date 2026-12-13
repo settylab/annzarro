@@ -69,7 +69,7 @@ export function createController(env) {
     }
 
     const panel = createPanel({
-        api, instance: () => instance, dataset: () => { const d = env.openDatasets()[0]; return d ? d.label : ''; }, openDatasets: () => env.openDatasets(),
+        api, instance: () => instance, dataset: () => { const d = env.openDatasets()[0]; return d ? d.label : ''; },
         act,
         askAllowFor: async (grant) => {
             const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });

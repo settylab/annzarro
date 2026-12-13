@@ -9,8 +9,7 @@ import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { createConnectSection } from './panel-connect.js';
 import { createActivitySection } from './panel-activity.js';
-import { USER_DOCS_URL } from './facts.js';
-import { knownPaths } from './dataset-name.js';
+import { GUIDE_URL } from './facts.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
@@ -29,8 +28,7 @@ export function createPanel(ctx) {
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const hosts = { drawing: h('div'), waiting: h('div'), agents: h('div'), drawn: h('div') };
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
-    const names = () => ({ open: ctx.openDatasets ? ctx.openDatasets() : [], known: knownPaths(state) });
-    const activity = createActivitySection({ api: ctx.api, getState: () => state, names });
+    const activity = createActivitySection({ api: ctx.api, getState: () => state });
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
     root.append(header, warning, hosts.drawing, hosts.waiting, hosts.drawn, hosts.agents, connect.el, activity.el, foot);
@@ -70,15 +68,14 @@ export function createPanel(ctx) {
         warning.hidden = !state.owner_warning;
         if (state.owner_warning && !warning.firstChild) {
             warning.append(h('strong', { text: OWNER_WARNING }), ' ', OWNER_WARNING_TAIL, ' ',
-                h('a', { text: 'Learn more', attrs: { href: USER_DOCS_URL, target: '_blank', rel: 'noopener noreferrer' } }));
+                h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } }));
         }
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
-        const context = { ...ctx, names: names() };
-        const open = context.names.open.map((d) => d.path);
+        const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));
-        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, open], () => waitingSection(state, context));
-        section('agents', hosts.agents, [state.grants, state.policy, state.paused, open], () => agentsSection(state, context));
-        section('drawn', hosts.drawn, [state.drawn, open], () => drawnSection(state, context));
+        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.dataset_names], () => waitingSection(state, context));
+        section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names], () => agentsSection(state, context));
+        section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
         if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }
         activity.refresh();
@@ -117,7 +114,7 @@ export function createPanel(ctx) {
     function focusAfter(place) {
         if (!place || root.hidden) return;
         const active = document.activeElement;
-        if (active && active !== document.body && active.isConnected && root.contains(active)) return;
+        if (active && active !== document.body && root.contains(active)) return;
         const row = place.id && [...hosts.agents.querySelectorAll('[data-grant]')].find((n) => n.dataset.grant === place.id);
         const items = [...hosts[place.name].querySelectorAll('[data-grant], [data-render]')];
         const target = row || items[Math.min(place.at, items.length - 1)] || hosts[place.name].querySelector('.agents-heading') || root;

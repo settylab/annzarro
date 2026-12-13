@@ -39,6 +39,14 @@ def _event(grant, text, action, **detail):
 
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
 
+def _dataset_names(rows):
+    """``{path: the name the dataset button shows}`` for every dataset these rows carry (the name an agent is told, ``datasets.names``)."""
+    paths = []
+    for row in rows:
+        paths += row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])
+    return datasets.names(_config(), g.agent_user, {"datasets": list(dict.fromkeys(paths))})
+
+
 def get_state():
     token = request.headers.get(owner.HEADER)
     tag = state_module.etag(_config(), _user(), _instance(), token)
@@ -46,7 +54,9 @@ def get_state():
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
-        reply = jsonify(state_module.build(_config(), _user(), _instance(), token))
+        body = state_module.build(_config(), _user(), _instance(), token)
+        body["dataset_names"] = _dataset_names([row for key in ("grants", "renders", "drawn", "proposals", "activity_tail") for row in body[key]])
+        reply = jsonify(body)
     reply.headers.update(headers)
     return reply
 
@@ -244,7 +254,7 @@ def get_activity():
     except ValueError:
         return guard.refuse("bad_before", 400)
     rows, more = activity.of(_config(), _user(), grant=request.args.get("agent") or None, before=cursor)
-    reply = jsonify({"records": rows, "before": more})
+    reply = jsonify({"records": rows, "before": more, "dataset_names": _dataset_names(rows)})
     reply.headers["Cache-Control"] = "no-store"
     return reply
 

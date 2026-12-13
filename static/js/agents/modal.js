@@ -28,7 +28,7 @@ export function openDialog({ title, body, footer, onHidden = () => {} }) {
         el.remove();
         // back to the control that opened the dialog, or to the one a repaint put in its place
         const key = opener && opener.dataset && opener.dataset.focusKey;
-        const again = opener && opener.isConnected ? opener : key && document.querySelector(`[data-focus-key="${key}"]`);
+        const again = opener && document.body.contains(opener) ? opener : key && document.querySelector(`[data-focus-key="${key}"]`);
         if (again && again.focus) again.focus({ preventScroll: true });
         onHidden();
     });

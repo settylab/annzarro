@@ -59,6 +59,12 @@ less (no plots); the panel offers only what is allowed.
 Names, labels and pictures from a dataset can carry identifying information. What an agent reads or
 receives goes wherever that agent runs, which for a hosted model is the model provider.
 
+## When an agent cannot connect
+
+The panel says so instead of giving you a text to copy. The usual reason is plain HTTP across a
+network: an agent's token would travel unprotected. Use an SSH tunnel to the computer AnnZarro runs
+on, or ask whoever runs it to serve it over HTTPS. A server with sign-in always needs HTTPS for agents.
+
 ## Plots it draws
 
 Each drawing asks you first, because the picture leaves AnnZarro for the agent. Your browser tab
