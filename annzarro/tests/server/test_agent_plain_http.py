@@ -374,3 +374,28 @@ def test_the_pair_tools_note_says_the_plain_http_lifetime(tmp_path, settings, wo
 def test_the_pair_tools_note_keeps_the_normal_lifetime_elsewhere(tmp_path, how):
     told = mcp_pair(world(tmp_path), how)[3]
     assert told["note"].startswith("This session is paired for at most 12 hours. The user must allow this agent")
+
+
+# ---- stricter than the cookie: a scheme that only an undeclared forwarder says does not count -------------------------------
+
+#: what gunicorn hands on once it has believed such a header from a loopback peer: an https request that still carries it
+SCHEME_HEADERS = [("X-Forwarded-Proto", "https"), ("X-Forwarded-Protocol", "ssl"), ("X-Forwarded-Ssl", "on")]
+
+
+@pytest.mark.parametrize("peer", [FAR, LOOPBACK], ids=["far", "loopback"])
+@pytest.mark.parametrize("name,value", SCHEME_HEADERS, ids=[n for n, _ in SCHEME_HEADERS])
+def test_a_scheme_only_an_undeclared_forwarder_says_is_plain_http(tmp_path, clock, peer, name, value):
+    app = world(tmp_path)
+    how = {**peer, "base_url": "https://localhost", "headers": {name: value}}
+    assert hello(app, how).get("transport") == "http"
+    page, token, gid, body = paired(app, how)
+    assert body.get("transport") == "http" and is_note(body.get("transport_note"))
+    assert row(page, gid)["expires"] == grants.iso(clock[0] + DAY)
+    clock[0] += 2 * HOUR + 1
+    assert whoami(app, token, how) == 401
+
+
+def test_without_sign_in_a_scheme_only_an_undeclared_forwarder_says_opens_no_pairing(tmp_path):
+    app = make_world(tmp_path, auth=False)
+    how = {**FAR, "base_url": "https://localhost", "headers": {"X-Forwarded-Proto": "https"}}
+    assert hello(app, how).get("pairing") == "insecure"

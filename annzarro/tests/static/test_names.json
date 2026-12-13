@@ -13243,6 +13243,7 @@
   "test_a_pair_tool_session_made_over_https_is_shortened_by_a_use_over_plain_http",
   "test_a_plain_http_lifetime_from_the_environment_stays_a_whole_number",
   "test_a_plain_http_lifetime_out_of_bounds_stops_the_start_and_names_the_key",
+  "test_a_scheme_only_an_undeclared_forwarder_says_is_plain_http",
   "test_a_token_over_plain_http_is_not_spent_where_the_sign_in_is_taken_there",
   "test_after_one_use_over_plain_http_the_two_hours_unused_hold_over_https_too",
   "test_an_environment_value_that_is_no_whole_number_refuses",
@@ -13259,6 +13260,7 @@
   "test_the_plain_http_defaults_are_a_day_and_two_hours",
   "test_the_record_says_plain_http_while_pending_and_after_allow",
   "test_with_the_secure_cookie_forced_a_sign_in_server_refuses_plain_http",
+  "test_without_sign_in_a_scheme_only_an_undeclared_forwarder_says_opens_no_pairing",
   "test_without_sign_in_plain_http_from_beyond_loopback_is_refused_as_before"
  ],
  "annzarro/tests/server/test_agent_poisoned.py": [
@@ -14306,6 +14308,8 @@
   "test_the_stream"
  ],
  "annzarro/tests/server/test_gunicorn_config.py": [
+  "test_a_loopback_peer_saying_https_under_gunicorn",
+  "test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say",
   "test_control_socket_is_disabled_where_gunicorn_has_one",
   "test_deploy_files_use_the_importable_config",
   "test_every_setting_in_the_module_is_valid_for_gunicorn",

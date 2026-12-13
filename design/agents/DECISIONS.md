@@ -275,7 +275,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   admins keep traffic inside the campus readable to themselves only; the login protects against peers; an agent token is
   no more exposed than the session cookie, which reaches further than the token does. Login off, loopback and `--local`
   are unchanged. Readings taken by the implementing lane: (a) "where a server accepts sign-in over plain HTTP" means
-  `auth.enabled` and `auth.cookie_secure` not forced on; (b) "plain HTTP" is `not request.is_secure` (behind the declared
+  `auth.enabled` and `auth.cookie_secure` not forced on; (b) "plain HTTP" is not HTTPS (as below, behind the declared
   `server.proxy_count`) and not loopback by the L1 rule, so an undeclared proxy is plain HTTP; a secret sent so is no
   longer spent on a sign-in server. (c) Lifetimes, chosen: `agent.http_max_age_h` 24 (1 to 720),
   `agent.http_idle_h` 2 (1 to 168, not above the other), a value outside stops the start (as Q17); otherwise 30 days
@@ -288,3 +288,9 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (e) Open: Q8 stands, so `agent connect` still sends no code to plain loopback without a run file and the SSH tunnel
   works for an MCP client's `pair` tool only; a page reached through a tunnel offers no code. The sentence agents relay
   says so (integrator, after the operator's rule that agents are never told something that does not work).
+
+  For agents, "HTTPS" is stricter than the session cookie's `Secure` flag (integrator, after review): a request counts
+  as HTTPS only where the server terminates TLS itself or `server.proxy_count` declares the proxy. gunicorn believes
+  `X-Forwarded-Proto: https` from any peer on the same machine, which would give an agent behind an undeclared forwarder
+  the 30-day lifetimes. The cookie and CSRF keep following `request.is_secure`: distrusting the header there would break
+  a working 0.9 deployment behind an undeclared TLS proxy (every change refused), which item 13 does not ask for.

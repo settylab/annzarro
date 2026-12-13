@@ -70,7 +70,9 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   {ref}`Agents over plain HTTP <agents-plain-http>`); set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any other name); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
   through any sign-in wall in front; have a declared proxy (`server.proxy_count`) send `X-Forwarded-For`, because a
   request without it is not taken as coming from this machine, and declare any proxy that speaks plain HTTP (one that
-  adds no header at all cannot be seen, and every client behind it looks local); and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
+  adds no header at all cannot be seen, and every client behind it looks local); set `server.proxy_count` behind any proxy, also one
+  on the same machine that holds the certificate, because an agent counts as on HTTPS only where AnnZarro terminates TLS itself
+  or the proxy is declared, and otherwise gets the plain-HTTP lifetimes (without sign-in it is refused); and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
   the server to wherever the agent runs; `agent.values` is off by default). A drawing is made by the user's own browser, one at a
   time, and the server keeps the images only for `agent.render_keep_min` minutes: check `agent.renders_per_hour`,
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image

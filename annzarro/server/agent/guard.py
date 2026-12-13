@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import ssl
 from functools import wraps
 from urllib.parse import urlsplit
 
@@ -152,10 +153,26 @@ def _from_loopback() -> bool:
     return is_loopback(request.remote_addr)
 
 
+#: the headers from which gunicorn, by default, believes a loopback peer that the request came over HTTPS
+_SCHEME_HEADERS = ("X-Forwarded-Proto", "X-Forwarded-Protocol", "X-Forwarded-Ssl")
+
+
+def _https() -> bool:
+    """Whether an agent's request counts as HTTPS: the server terminates TLS itself, or ``server.proxy_count`` declares the proxy
+    that says so. Stricter than the session cookie's ``Secure`` flag, which follows ``request.is_secure`` alone: gunicorn also
+    believes a scheme header from a forwarder on this machine that nobody declared."""
+    if not request.is_secure:
+        return False
+    if current_app.config.get("proxy_count", 0):
+        return True
+    sock = request.environ.get("gunicorn.socket") or request.environ.get("werkzeug.socket")
+    return isinstance(sock, ssl.SSLSocket) or not any(h in request.headers for h in _SCHEME_HEADERS)
+
+
 def transport() -> str:
-    """``https``, ``loopback`` (not TLS, from this machine: an SSH tunnel ends here too) or ``http`` (plain HTTP from anywhere else).
-    ``https`` is ``request.is_secure``, so it is read behind the declared proxy, as the session cookie's ``Secure`` flag is."""
-    if request.is_secure:
+    """``https`` (:func:`_https`), ``loopback`` (not TLS, from this machine: an SSH tunnel ends here too) or ``http`` (plain HTTP from
+    anywhere else)."""
+    if _https():
         return "https"
     return "loopback" if _from_loopback() else "http"
 
