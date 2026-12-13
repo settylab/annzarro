@@ -178,7 +178,7 @@ def _moved(answer):
 
 
 def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
-    """Up to 25 seconds, until the status, the review mark or the result changes. A proposal that has ended is answered at once; a
+    """Up to ``WAIT_MAX_S``, until the status, the review mark or the result changes. A proposal that has ended is answered at once; a
     wait with no room answers at once with what ``get_proposal`` says (M2-CONTRACT 3d)."""
     tools._need_allowed(ctx)
     pid = _pid(args)
@@ -233,6 +233,6 @@ tools.register("propose_view", propose_view,
                ("dataset", "set", "mode", "description", "reason"))
 tools.register("get_proposal", get_proposal, "What became of a proposal of this agent: pending, accepted, declined or ended, and what "
                "the user's page reported of it.", {"proposal": PROPOSAL}, ("proposal",))
-tools.register("wait_for_decision", wait_for_decision, "Wait up to 25 seconds for the user to look at or decide a proposal. Answers at "
+tools.register("wait_for_decision", wait_for_decision, f"Wait up to {WAIT_MAX_S} seconds for the user to look at or decide a proposal. Answers at "
                "once when AnnZarro is busy; then call get_proposal after the pause it names.", {"proposal": PROPOSAL}, ("proposal",))
 tools.register("withdraw_proposal", withdraw_proposal, "Take back a pending proposal of this agent.", {"proposal": PROPOSAL}, ("proposal",))
