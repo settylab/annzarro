@@ -46,6 +46,8 @@ from typing import Iterator, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
+from . import store_confine
+
 logger = logging.getLogger(__name__)
 
 
@@ -121,18 +123,20 @@ def _tested_compressor(config) -> bool:
 class _LocalVlenArray:
     """Raw chunk access to a local, 1-D, zarr-format-2 ``vlen-utf8`` array."""
 
-    def __init__(self, directory: str, meta: dict):
+    def __init__(self, directory: str, meta: dict, root: Optional[str] = None):
         import numcodecs
         self.directory = directory
+        self.confine = store_confine.Confinement(root or directory)
         self.chunk = int(meta["chunks"][0])
         compressor = meta.get("compressor")
         self.codec = numcodecs.get_codec(compressor) if compressor else None
 
     @classmethod
-    def open(cls, directory: Optional[str]):
+    def open(cls, directory: Optional[str], root: Optional[str] = None):
         if not directory:
             return None
         try:
+            store_confine.Confinement(root or directory).check_path(os.path.join(directory, ".zarray"))
             with open(os.path.join(directory, ".zarray")) as fh:
                 meta = json.load(fh)
         except (OSError, ValueError):
@@ -143,7 +147,7 @@ class _LocalVlenArray:
                 or not _tested_compressor(meta.get("compressor"))):
             return None
         try:
-            return cls(directory, meta)
+            return cls(directory, meta, root)
         except Exception as exc:  # an unknown compressor id
             logger.debug("No raw chunk access for %s: %s", directory, exc)
             return None
@@ -151,6 +155,7 @@ class _LocalVlenArray:
     def items(self, chunk_index: int, positions: np.ndarray,
               valid: Optional[int] = None) -> Optional[List[str]]:
         try:
+            self.confine.check_path(os.path.join(self.directory, str(chunk_index)))
             with open(os.path.join(self.directory, str(chunk_index)), "rb") as fh:
                 data = fh.read()
             if self.codec is not None:
@@ -162,7 +167,7 @@ class _LocalVlenArray:
             return None
 
 
-def take(array, rows: Sequence[int], local_dir: Optional[str] = None) -> List:
+def take(array, rows: Sequence[int], local_dir: Optional[str] = None, root: Optional[str] = None) -> List:
     """``array[rows]`` as a list, for sorted ``rows``, one chunk at a time.
 
     ``array`` is a 1-D zarr array; ``local_dir`` is its directory when the
@@ -173,7 +178,7 @@ def take(array, rows: Sequence[int], local_dir: Optional[str] = None) -> List:
         return []
     chunk = int(array.chunks[0]) or 1
     size = int(array.shape[0])
-    raw = _LocalVlenArray.open(local_dir)
+    raw = _LocalVlenArray.open(local_dir, root)
     if raw is not None and raw.chunk != chunk:
         raw = None
     out: List = []
@@ -220,14 +225,14 @@ def joined_items(chunk_bytes, valid: Optional[int] = None) -> Optional[Tuple[byt
     return out[keep].tobytes(), lengths
 
 
-def iter_chunks(array, local_dir: Optional[str] = None) -> Iterator[Union[Tuple[bytes, np.ndarray], List[str]]]:
+def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = None) -> Iterator[Union[Tuple[bytes, np.ndarray], List[str]]]:
     """Every entry of a 1-D string array, one zarr chunk at a time: a
     ``(joined, lengths)`` pair (joined_items) for a chunk read raw, else the
     chunk's entries as a list of strings (read through zarr). Memory stays
     bounded by one chunk; nothing holds every entry at once."""
     chunk = int(array.chunks[0]) or 1
     size = int(array.shape[0])
-    raw = _LocalVlenArray.open(local_dir)
+    raw = _LocalVlenArray.open(local_dir, root)
     if raw is not None and raw.chunk != chunk:
         raw = None
     for lo in range(0, size, chunk):
@@ -235,6 +240,7 @@ def iter_chunks(array, local_dir: Optional[str] = None) -> Iterator[Union[Tuple[
         got = None
         if raw is not None:
             try:
+                raw.confine.check_path(os.path.join(raw.directory, str(lo // chunk)))
                 with open(os.path.join(raw.directory, str(lo // chunk)), "rb") as fh:
                     data = fh.read()
                 if raw.codec is not None:

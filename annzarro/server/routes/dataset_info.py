@@ -135,7 +135,7 @@ def register_dataset_info_routes(app_, api_version):
             if data_routes.remote.find_deadline_exceeded(exc) is not None:
                 return data_routes._reader_error_response(exc, path)
             logger.error(f"Error reading the information of {path}: {exc}")
-            return jsonify({"error": f"Failed to read the dataset information: {exc}"}), 500
+            return jsonify({"error": "Failed to read the dataset information"}), 500
         response = jsonify({"name": os.path.basename(path.rstrip("/").rstrip(os.sep)) or path, **result})
         if etag is not None:
             response.set_etag(etag, weak=True)

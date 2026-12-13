@@ -3124,7 +3124,7 @@ class ZarrReader(CacheSettings):
             except Exception as e:
                 raise_if_timeout(e)
                 logger.error(f"Error getting encoding type for uns/{key}: {e}")
-                uns_structure[key] = {"encoding-type": "error", "error": str(e)}
+                uns_structure[key] = {"encoding-type": "error", "error": "could not be read"}
         
         return uns_structure
     
@@ -3269,7 +3269,7 @@ class ZarrReader(CacheSettings):
         local_dir = None
         if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
             local_dir = os.path.join(dataset_path, obj, index_column)
-        return string_chunks.iter_chunks(member, local_dir)
+        return string_chunks.iter_chunks(member, local_dir, dataset_path)
 
     def count_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
         """How many names the axis has, from the length of its index array
@@ -3313,7 +3313,7 @@ class ZarrReader(CacheSettings):
             local_dir = None
             if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
                 local_dir = os.path.join(dataset_path, obj, index_column)
-            return string_chunks.take(member, rows, local_dir)
+            return string_chunks.take(member, rows, local_dir, dataset_path)
         except Exception as e:
             raise_if_timeout(e)
             logger.error(f"Error reading names from {dataset_path}: {type(e).__name__}: {e}")
@@ -3475,7 +3475,7 @@ class ZarrReader(CacheSettings):
             raise_if_timeout(e)
             logger.error(f"Error calculating statistics: {e}")
             return {
-                "error": str(e)
+                "error": "Could not calculate the statistics"
             }
     
     def get_anndata_structure(self, root: zarr.Group, metadata: Dict[str, Any]) -> Dict[str, Any]:
@@ -3643,7 +3643,7 @@ class ZarrReader(CacheSettings):
                 except Exception as e:
                     raise_if_timeout(e)
                     logger.error(f"Error getting encoding type for uns/{key}: {e}")
-                    uns_structure[key] = {"encoding-type": "error", "error": str(e)}
+                    uns_structure[key] = {"encoding-type": "error", "error": "could not be read"}
             
             if uns_structure:
                 result["uns_structure"] = uns_structure

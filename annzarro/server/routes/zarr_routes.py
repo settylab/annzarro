@@ -405,7 +405,7 @@ def register_zarr_routes(app, api_version):
             if access.missing_store(dataset_path):
                 return access.not_found(dataset_path)
             logger.error(f"Error getting AnnData structure for {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get AnnData structure: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get AnnData structure"}), 500
     
     @app.route(f"/api/{api_version}/zarr/url", methods=["GET"])
     @access.gate("remote")
@@ -474,7 +474,7 @@ def register_zarr_routes(app, api_version):
             return jsonify({"error": f"Cannot open dataset: {e}", "reason": "unsupported_type"}), 400
         except Exception as e:
             logger.error(f"Error getting uns structure for {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get uns structure: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get uns structure"}), 500
             
     @app.route(f"/api/{api_version}/datasets/uns/<path:uns_key>", methods=["GET"])
     @access.gate("dataset")
@@ -527,7 +527,7 @@ def register_zarr_routes(app, api_version):
             if access.missing_store(dataset_path):
                 return access.not_found(dataset_path)
             logger.error(f"Error getting uns data for {dataset_path}/{uns_key}: {e}")
-            return jsonify({"error": f"Failed to get uns data: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get uns data"}), 500
         
     @app.route(f"/api/{api_version}/datasets/<path:dataset_path>/uns/<path:uns_key>", methods=["GET"])
     @access.gate("dataset")
@@ -571,4 +571,4 @@ def register_zarr_routes(app, api_version):
             if isinstance(e, ZarrFormatError):
                 return jsonify({"error": str(e), "reason": "unsupported_type"}), 400
             logger.error(f"Error getting uns data for {dataset_path}/{uns_key}: {e}")
-            return jsonify({"error": f"Failed to get uns data: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get uns data"}), 500

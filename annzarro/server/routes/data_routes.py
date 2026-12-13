@@ -289,7 +289,7 @@ def _reader_error_response(exc, dataset_path):
         }), 500
     logger.exception("Unhandled error serving %s", dataset_path)
     return jsonify({
-        "error": f"Failed to read {dataset_path}: {exc}",
+        "error": f"Failed to read {dataset_path}",
         "reason": "read_failed",
         "exception": type(exc).__name__,
     }), 500
@@ -771,7 +771,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, (ZarrFormatError, StaleWriteFlagError)):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting dataset info for path {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get dataset info: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get dataset info"}), 500
     
     @app.route(f"/api/{api_version}/data/fingerprint", methods=["GET"])
     @access.gate("dataset")
@@ -1546,7 +1546,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, ZarrFormatError):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting paginated data for {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get paginated data: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get paginated data"}), 500
     
     @app.route(f"/api/{api_version}/data/genes", methods=["GET"])
     @access.gate("dataset")
@@ -1994,7 +1994,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, ZarrFormatError):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting statistics for {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get statistics: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get statistics"}), 500
             
     @app.route(f"/api/{api_version}/data/obsm_dataframe_columns", methods=["GET"])
     @access.gate("dataset")
@@ -2039,7 +2039,7 @@ def register_data_routes(app, api_version):
             if access.missing_store(dataset_path):
                 return access.not_found(dataset_path)
             logger.error(f"Error getting obsm dataframe columns for {obsm_key} in {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get obsm dataframe columns: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get obsm dataframe columns"}), 500
             
     @app.route(f"/api/{api_version}/data/varm_dataframe_columns", methods=["GET"])
     @access.gate("dataset")
@@ -2084,7 +2084,7 @@ def register_data_routes(app, api_version):
             if access.missing_store(dataset_path):
                 return access.not_found(dataset_path)
             logger.error(f"Error getting varm dataframe columns for {varm_key} in {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get varm dataframe columns: {str(e)}"}), 500
+            return jsonify({"error": "Failed to get varm dataframe columns"}), 500
             
     @app.route(f"/api/{api_version}/data/by_path", methods=["GET"])
     @access.gate("dataset")
@@ -2159,7 +2159,7 @@ def register_data_routes(app, api_version):
             if isinstance(e, ZarrFormatError):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting data at path {data_path} in {dataset_path}: {e}")
-            return jsonify({"error": f"Failed to get data at path {data_path}: {str(e)}"}), 500
+            return jsonify({"error": f"Failed to get data at path {data_path}"}), 500
     
     @app.route(f"/api/{api_version}/directories/home", methods=["GET"])
     @access.gate("listing")

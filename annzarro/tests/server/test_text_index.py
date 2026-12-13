@@ -970,8 +970,11 @@ def test_a_store_with_nothing_to_index_costs_only_its_signature_and_so_does_a_re
     # for them; the release zarr runs it in CI, "pytest (Python 3.11, release zarr)")
     import zarr
     old_v3 = ZARR_V3 and tuple(int(p) for p in zarr.__version__.split(".")[:2]) < (3, 4)
-    names_cost = ({"stat": 7, "list": 0, "open": 4} if old_v3 else {"stat": 8, "list": 0, "open": 4}) if ZARR_V3 \
-        else {"stat": 127, "list": 7, "open": 23}
+    # (since the store confinement of 0.9.4 every key a store reads costs one lstat for each path component below the store
+    # root, to refuse a symlink that leaves the store: 4 more stats here on zarr 3, which reads 4 root-level files, and 98 more on
+    # zarr 2, which reads many keys two to four components deep: measured 12 and 225 stats, same lists and opens)
+    names_cost = ({"stat": 11, "list": 0, "open": 4} if old_v3 else {"stat": 12, "list": 0, "open": 4}) if ZARR_V3 \
+        else {"stat": 225, "list": 7, "open": 23}
     assert first["plain.zarr"]["list"] == names_cost["list"] and first["plain.zarr"]["open"] == names_cost["open"]
     # re-checking an unchanged store costs the same signature stats whether it has text or not, and opens nothing
     assert second["plain.zarr"] == second["liver.zarr"]

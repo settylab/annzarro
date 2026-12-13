@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Security
+- **The server no longer follows a symlink inside a store to files outside it, and no longer reports array sizes in read errors.** A link that stays inside the store keeps working; a read that fails now says only that it failed.
+
 ## 0.9.3 (2026-12-12)
 
 ### Fixed

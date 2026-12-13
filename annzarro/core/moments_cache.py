@@ -51,7 +51,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import numpy as np
 
-from . import cost_limits
+from . import cost_limits, store_confine
 from . import gene_score as gs
 from .remote import is_remote_path
 
@@ -514,15 +514,21 @@ def _unsupported(label: str, encoding) -> Exception:
 def _open_local_zarr(dataset_path: str, input_name: str) -> LayerView:
     """The layer opened from the files' own metadata (never ``.zmetadata``): reads and signatures agree on what is on disk
     now, whatever a stale consolidated copy says."""
-    import zarr
     node_dir = _node_dir(dataset_path, input_name)
     label = "X" if input_name == "X" else f"layer '{input_name}'"
-    docs = _node_docs(node_dir)
+    confine = store_confine.Confinement(dataset_path)
+
+    def node_docs(directory: str) -> Optional[dict]:
+        for name in (".zarray", ".zgroup", ".zattrs", "zarr.json"):
+            confine.check_path(os.path.join(directory, name))     # a metadata file linked out of the store is refused
+        return _node_docs(directory)
+
+    docs = node_docs(node_dir)
     if docs is None:
         raise gs.ScoreError(404, "key_not_found", f"This dataset has no {label}.")
 
     def array(parent: str, name: str):
-        return zarr.open_array(os.path.join(parent, name), mode="r")
+        return store_confine.open_array(dataset_path, os.path.join(parent, name))
 
     if docs["kind"] == "group":
         encoding = docs["attrs"].get("encoding-type")
@@ -531,8 +537,8 @@ def _open_local_zarr(dataset_path: str, input_name: str) -> LayerView:
             raise _unsupported(label, encoding)
         n_obs, n_var = (int(v) for v in shape)
         parts = {n: array(node_dir, n) for n in ("data", "indices", "indptr")}
-        data_doc = (_node_docs(os.path.join(node_dir, "data")) or {"doc": {}})["doc"]
-        idx_doc = (_node_docs(os.path.join(node_dir, "indices")) or {"doc": {}})["doc"]
+        data_doc = (node_docs(os.path.join(node_dir, "data")) or {"doc": {}})["doc"]
+        idx_doc = (node_docs(os.path.join(node_dir, "indices")) or {"doc": {}})["doc"]
         unit = _chunk_shape(data_doc)[0]
         layout = "csc" if encoding == "csc_matrix" else "csr"
         if layout == "csc":
@@ -552,7 +558,7 @@ def _open_local_zarr(dataset_path: str, input_name: str) -> LayerView:
     if not shape or len(shape) != 2:
         raise _unsupported(label, docs["attrs"].get("encoding-type"))
     n_obs, n_var = int(shape[0]), int(shape[1])
-    arr = zarr.open_array(node_dir, mode="r")
+    arr = store_confine.open_array(dataset_path, node_dir)
     source = gs._DenseSource(arr, n_obs, n_var, False, "zarr", None)
     height = _chunk_shape(doc)[0]
     sig = _digest({"encoding": "array", "n_var": n_var, "array": _array_doc(doc), "v": ALGORITHM_VERSION})
