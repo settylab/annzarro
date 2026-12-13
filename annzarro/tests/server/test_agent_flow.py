@@ -68,7 +68,8 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     paired = client.post("/api/v1/agent/pair", json={"code": made["code"].replace("-", "").lower(), "name": "Claude Code"})
     assert paired.status_code == 200
     body = paired.get_json()
-    assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
+    assert set(body) == {"token", "grant", "instance", "status", "transport"} and body["status"] == "pending"
+    assert body["transport"] == "loopback"
     token, gid = body["token"], body["grant"]
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", token) and body["instance"] == app.extensions["annzarro_agent"].instance
     again = client.post("/api/v1/agent/pair", json={"code": made["code"], "name": "two"})
