@@ -22,6 +22,7 @@ from typing import Optional
 from annzarro.agent.bridge import transport
 from annzarro.agent.bridge.reach import normalise_instance
 from annzarro.agent.bridge.transport import Connection, StepError
+from annzarro.utils import process
 
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
@@ -80,18 +81,6 @@ def _private(path: Path, directory: bool) -> None:
         raise PermissionError(str(path))
 
 
-def _pid_alive(pid) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
 def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     """The run file of the server this user started in ``state_dir``.
 
@@ -111,7 +100,7 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
             ok = (isinstance(data, dict) and _INSTANCE.match(str(data.get("instance", "")))
                   and p.name == f"agent-{data['instance']}.json" and _HEX64.match(str(data.get("secret", "")))
                   and isinstance(data.get("port"), int))
-            if not ok or not _pid_alive(data.get("pid")):
+            if not ok or not process.alive(data.get("pid"), data.get("started")):
                 continue
             if prefix is None or data["instance"].startswith(prefix):
                 found.append((p, data))

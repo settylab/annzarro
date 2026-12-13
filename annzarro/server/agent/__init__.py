@@ -103,7 +103,7 @@ def register(app, config) -> None:
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
     from . import stage
     stage.add_to(bp)
-    from . import mcp, page_routes, pair, proposal_routes, prove, render_routes
+    from . import mcp, page_routes, pair, proposal_routes, prove, reach, render_routes
     from . import proposal_tools  # noqa: F401  (registers its tools)
     render_routes.add_to(bp)
     proposal_routes.add_to(bp)
@@ -115,6 +115,9 @@ def register(app, config) -> None:
         from . import owner_routes
         owner_routes.add_to(bp)
         pair.add_local(bp)
+    if reach.desktop():
+        from . import desktop
+        desktop.add_to(bp, config, instance)
     app.register_blueprint(bp)
     from . import admin_routes
     admin_routes.add_to(app)

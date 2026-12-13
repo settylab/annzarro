@@ -90,6 +90,28 @@ Status: open | done | failed (notes) | changed | waived.
   which is how the missing line went unseen.
 - Depends on it: Q20, and with it the release of 0.10.0's desktop agents. Not M3's gate on the nexus.
 
+## LQ9 (open) Desktop app agents: the hidden window on a real display
+- Commit: the M3 desktop lane (local/v0100-m3-desktop or its merge). Needs a built or `npm start` app on a machine with a display.
+- Check: with a dataset open, **File ▸ Agents…**, connect an agent with the panel's Connect text, **Allow** it with images on,
+  and have it ask for a drawing (contract M3 10.3, 10.5):
+  1. the drawing is made while the main window is minimised: a window with `show: false` and `backgroundThrottling: false`
+     draws the WebGL plots and they settle (if not, the offscreen mode is the alternative);
+  2. the hidden window is a renderer process of its own (`app.getAppMetrics()` or the task manager: two renderer process ids);
+  3. drawing a large plot leaves the main window's input latency where it was.
+  Also, not testable here because Electron does not run on the nexus: the Agents button is there with no unlock step; a `curl`
+  to `/api/v1/agent/state` from outside the app answers `locked`; `annzarro agent connect --app` pairs; the menu item opens the
+  panel; `details.frame.origin` and `.parent` in `onBeforeSendHeaders` behave as agents-logic.js `requesterOrigin` assumes (the
+  stage frame gets the header only for its own navigation); closing the main window quits the app while a drawing is queued.
+  Record which frame Electron gives for a sub-frame navigation (`details.frame`: the frame that navigates, or its parent): if it
+  is the one that navigates, a foreign iframe inside a server page that sends itself to `<origin>/agent/stage` would get the
+  header (the content security policy forbids such an iframe today). Press Cancel on a drawing while it runs, several times: no
+  request of the app's session hangs when its frame is torn down, and the log shows at most "A request goes without the owner
+  header". On Windows: quit and restart the app; no other process ends (the old server's PID is only asked about).
+  On Windows: the Connect text's quoted program path runs in PowerShell (a quoted path there needs `&`) and in cmd.
+- Expected: all pass.
+- Why not here: no display and no Electron on the nexus.
+- Depends on it: the release of the desktop app with agents; Q20 (LQ8) is separate.
+
 ## LQ10 (open) `main`: library error text still reaches clients in four places
 - Found by the 0.10 error-text lane (operator rule of `5a620ea1`: no library exception text to a client or an agent), read
   at `main` `5a620ea1`. The 0.10 branch changes none of `main`'s lines below except item 4.

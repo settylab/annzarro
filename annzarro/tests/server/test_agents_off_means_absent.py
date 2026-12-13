@@ -190,3 +190,22 @@ def test_off_there_is_no_proposal_rule_no_proposal_tool_and_no_proposal_store(tm
     client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "propose_view", "arguments": {}}})
     assert [r.rule for r in app.url_map.iter_rules() if "proposal" in r.rule] == []
     assert not (state / "agent-proposals").exists()
+
+
+def test_off_in_the_desktop_app_by_the_users_file_is_absent_too(tmp_path, monkeypatch):
+    """The app's default is on (M3-CONTRACT 10.1); a user file saying false gives the same nothing as a server."""
+    from annzarro.utils.config_manager import ConfigManager
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    user = tmp_path / "user.yaml"
+    user.write_text("agent:\n  connections: false\n")
+    monkeypatch.setattr(ConfigManager, "USER_CONFIG_PATH", str(user))
+    monkeypatch.delenv("ANNZARRO_AGENT_CONNECTIONS", raising=False)
+    manager = ConfigManager()
+    manager.load_config(env="production")
+    app = make_app(tmp_path, auth=False, agent=manager.config["agent"], state_dir=str(tmp_path / "state"))
+    client, html = _page(app)
+    assert agent_rules(app) == [] and AGENT_WORD.findall(html) == []
+    assert client.get("/agent/lane").get_data() == client.get("/").get_data(), "answered as any unknown address"
+    assert not (tmp_path / "home" / ".annzarro" / "agent-endpoint.json").exists()
+    assert not (tmp_path / "state").exists() or [p for p in _tree(tmp_path / "state") if AGENT_FILE.search(p)] == []

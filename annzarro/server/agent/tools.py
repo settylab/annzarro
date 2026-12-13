@@ -12,6 +12,7 @@ import os
 import re
 
 from annzarro.agent.describe import label
+from annzarro.utils.host_words import hw
 
 from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
 
@@ -138,7 +139,7 @@ def resolve_set(config, user_name, dataset_path, value):
     if not text or len(text) > MAX_SET_NAME or any(ord(c) < 32 for c in text):
         raise ToolError("bad_arguments", "set must be a panel set document (an object) or the name of a set stored in the dataset.")
     if re.match(r"^https?:", text, re.I):
-        raise ToolError("source_refused", "https:// sources are not read by this server. Pass the document itself.")
+        raise ToolError("source_refused", f"https:// sources are not read by {hw('thisActor')}. Pass the document itself.")
     if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", text) or "/" in text or "\\" in text or text.lower().endswith(".json") or text.startswith((".", "~")):
         raise ToolError("source_refused", "Only the name of a set stored in the dataset, or the document itself, is accepted.")
     return "dataset:" + text
@@ -201,7 +202,7 @@ def panel_schema(ctx, args):
         return schema(wanted)
     except SchemaError:
         if wanted is None:
-            raise ToolError("cannot_read", "The panel schema cannot be read on this server.") from None
+            raise ToolError("cannot_read", f"The panel schema cannot be read {hw('onHere')}.") from None
         raise ToolError("unknown_panel_type", "There is no panel type of that name; `panel_types` lists them.",
                         data={"panel_types": sorted(schema()["panelTypes"])}) from None
 

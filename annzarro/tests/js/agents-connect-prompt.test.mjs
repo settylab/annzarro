@@ -26,9 +26,10 @@ test("desktop app: no address, the --app command, nothing asked", () => {
     const r = make(facts);
     assert.equal(r.kind, "prompt");
     assert.equal(r.case, "desktop");
-    assert.match(r.text, /annzarro agent connect --app --code K7QF-2MXD/);
-    assert.match(r.text, /runs as an app on my computer/);
-    assert.doesNotMatch(r.text, /Address:|Instance:|--instance/);
+    assert.equal(r.needsCode, false);      // M3-CONTRACT 10.4: the run file proves the account, so no code
+    assert.match(r.text, new RegExp(`annzarro agent connect --app --instance ${INSTANCE} --name <you>`));
+    assert.match(r.text, /It needs no code: it proves that you run under my account\./);
+    assert.doesNotMatch(r.text, /Address:|Instance:|--code|K7QF/);
 });
 
 test("loopback, agent on this computer: the browser's address, plain sentence", () => {

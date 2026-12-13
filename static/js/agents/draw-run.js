@@ -27,7 +27,8 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
         const id = render.id;
         const claim = claimed.claim;
         const limits = claimed.limits;
-        let phase = 'waiting_idle';
+        const waiting = gate.immediate ? 'drawing' : 'waiting_idle';     // the desktop app's lane host waits for no quiet moment
+        let phase = waiting;
         let current = null;
         let stop = false;
         const heartbeat = async () => {
@@ -58,7 +59,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
             };
             const hooks = {
                 before: async () => {          // checked again just before the plot is sized: input since the turn was taken ends the wait
-                    phase = 'waiting_idle';
+                    phase = waiting;
                     if (!await gate.whenIdle(() => stop || isStopped(), id)) throw new Error('stopped');
                     phase = 'drawing';
                 },
@@ -86,7 +87,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 if (stop || isStopped()) break;
                 n += 1;
                 const at = places && places[panel];
-                phase = 'waiting_idle'; current = { panel, index: n };
+                phase = waiting; current = { panel, index: n };
                 if (!await gate.whenIdle(() => stop || isStopped(), id)) break;
                 const turn = await guard.admit(panel, cells);        // the visible page's memory guard, and a place in its queue of heavy draws
                 if (!turn.ok) { await upload(panel, uploadBody({ panel, ok: false, state: 'refused', reason: turn.why, subset: opened.subset }, { browser: browserName(), version })); current = null; continue; }

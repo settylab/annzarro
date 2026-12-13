@@ -13,6 +13,7 @@ import ssl
 
 from flask import request
 
+from annzarro.utils import host_words
 from . import guard
 
 
@@ -61,7 +62,8 @@ def _hints():
 
 
 def desktop() -> bool:
-    return os.environ.get("ANNZARRO_ELECTRON_MODE", "0") == "1"
+    """Whether this is the desktop app's server: utils/host_words is the one reader (M3-CONTRACT 10.0)."""
+    return host_words.is_desktop()
 
 
 def facts(config, *, local_connect: bool) -> dict:

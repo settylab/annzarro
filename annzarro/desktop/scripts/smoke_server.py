@@ -65,7 +65,8 @@ def main(argv=None):
     data_dir = os.path.join(tmp, "data")
     os.makedirs(os.path.join(data_dir, "datasets"))
     env = dict(os.environ, ANNZARRO_HOME=os.path.join(tmp, "state"),
-               ANNZARRO_ELECTRON_APP="true", ANNZARRO_HEADLESS="1")
+               ANNZARRO_ELECTRON_APP="true", ANNZARRO_ELECTRON_MODE="1",
+               ANNZARRO_HEADLESS="1")
     # Same arguments as annzarro/desktop/electron/main.js.
     cmd = [os.path.abspath(args.server), "start", "--host", "127.0.0.1", "--port", str(port),
            "--data-dir", data_dir, "--auth-disabled", "--no-browser"]

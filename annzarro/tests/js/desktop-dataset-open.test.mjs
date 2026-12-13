@@ -247,3 +247,14 @@ test('the File menu leaves Refresh Dataset and its separator out when the config
         assert.equal(file.some((i) => i.id === 'refresh-dataset'), false);
     }
 });
+
+test('File > Agents... is there only when agents are on (M3-CONTRACT 10.4)', () => {
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const off = logic.fileMenuItems({ platform, recents: [] });
+        assert.equal(off.some((i) => i.id === 'agents'), false, platform);
+        const file = logic.menuTemplate({ platform, recents: [], agents: true }).find((i) => i.label === 'File').submenu;
+        const item = file.find((i) => i.id === 'agents');
+        assert.deepEqual([item.label, item.action], ['Agents…', 'open-agents'], platform);
+        assert.notEqual(logic.fileMenuItems({ platform, recents: [], agents: true, canRefresh: false }).at(-1).type, 'separator');
+    }
+});

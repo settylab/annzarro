@@ -13,6 +13,7 @@ import base64
 import time
 
 from annzarro.agent.describe import label
+from annzarro.utils.host_words import words
 
 from . import activity, datasets, grants, render_images, render_linkage, renders
 
@@ -33,7 +34,7 @@ class ToolRefusal(Exception):
 
 SENTENCES = {
     "not_in_scope": "That dataset is not one of the datasets the user allowed.",
-    "images_not_offered": "This server does not let agents receive drawings.",
+    "images_not_offered": "{ThisActor} does not let agents receive drawings.",
     "values_scope_needed": "SVG carries exact coordinates and needs the Values scope, which the user has not given for this dataset.",
     "too_many_requests": "This agent has a drawing running and one waiting. Wait for one to finish.",
     "rate_limited": "This agent has used its drawings for this hour.",
@@ -42,12 +43,16 @@ SENTENCES = {
     "unknown_panel": "A panel named in `panels` is not a plot of the set.",
 }
 
+def sentence(code) -> str:
+    """The sentence for a refusal's code, in the words of this host (the app never says "server")."""
+    return SENTENCES.get(code, code.replace("_", " ")).format(**words())
+
 
 def _refuse(error):
     extra = {"retry_after": error.retry_after} if error.retry_after is not None else {}
     if error.detail:
         extra.update(error.detail)
-    return ToolRefusal(error.code, SENTENCES.get(error.code, error.code.replace("_", " ")), error.status, extra)
+    return ToolRefusal(error.code, sentence(error.code), error.status, extra)
 
 
 def render(config, user, user_name, grant, args) -> dict:
@@ -118,7 +123,7 @@ def _need_may_draw(config, grant, req):
     verdict = renders.may_draw(config, grant, req["dataset"])
     if verdict.answer == "no":
         if verdict.code == "unreadable":      # the agent learns what it learns of any dataset outside its grant, not that access was taken
-            raise ToolRefusal("not_in_scope", SENTENCES["not_in_scope"], 403)
+            raise ToolRefusal("not_in_scope", sentence("not_in_scope"), 403)
         raise ToolRefusal(verdict.code, verdict.why, 403)
 
 

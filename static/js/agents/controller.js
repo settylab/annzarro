@@ -25,6 +25,8 @@ import { createDormantCounter } from './dormant.js';
  * @param {{hostname: string}} [env.location]
  * @param {() => number} [env.now]
  * @param {string} env.instance
+ * @param {boolean} [env.desktop] - the desktop app's page: it has no lock and no unlock dialog (the app holds the owner token)
+ * @param {(state: object) => void} [env.reportLane] - the desktop app is told when a drawing window is wanted
  */
 export function createController(env) {
     const { api, button, ownerStore, instance } = env;
@@ -91,6 +93,7 @@ export function createController(env) {
             startStage();
         }
         button.show(buttonState(state, now()));
+        if (env.reportLane) env.reportLane(state);
         uploader.onState(state);
         panel.refresh(state);
     }
@@ -100,12 +103,21 @@ export function createController(env) {
         if (stage && !stopStage) stopStage = stage({ state: () => latest, api, owner: ownerStore ? ownerStore.get() : null }) || null;
     }
 
+    const later = env.later || ((fn, ms) => globalThis.setTimeout(fn, ms));
+    const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
+
     function gotLocked() {
         if (ownerStore) ownerStore.clear();
         mode = 'locked';
         latest = null;
         if (stopStage) { stopStage(); stopStage = null; }
         panel.close();
+        if (env.desktop) {
+            // the app adds the header and replaces a token that ended: nothing for the user to do, so nothing is shown meanwhile
+            button.hide();
+            later(() => { mode = 'init'; poller.kick(); }, RELOOK_MS);
+            return;
+        }
         // the lock icon shows only on a loopback page; elsewhere nothing is shown at all (amendment 4)
         if (isLoopbackHost(loc.hostname)) button.lock(); else button.hide();
     }
@@ -143,6 +155,8 @@ export function createController(env) {
         start: () => poller.kick(),
         unlock,
         mode: () => mode,
+        /** File ▸ Agents… of the app's menu. False before the interface is ready. */
+        openPanel: () => { if (mode !== 'ready') return false; panel.open(); return true; },
         panel,
         poller,
     };

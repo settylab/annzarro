@@ -48,6 +48,8 @@
       "dataset-open.js",
       "dataset-open-logic.js",
       "state-logic.js",
+      "agents-logic.js",
+      "agents-main.js",
       "preload.js",
       "loading.html",
       "error.html",

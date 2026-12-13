@@ -63,6 +63,8 @@ DOCUMENTED = {"/api/v1/agent/" + leaf for leaf in (
     "proposals/<pid>", "proposals/<pid>/image", "proposals/<pid>/accept", "proposals/<pid>/decline", "proposals/<pid>/result")} | {"/mcp", "/agent/stage"}
 #: Only where login is off: the owner's proof (with login on the session is the proof).
 DOCUMENTED_LOGIN_OFF = {"/api/v1/agent/owner", "/api/v1/agent/local/hello", "/api/v1/agent/local/unlock", "/api/v1/agent/local/connect"}
+#: Only on the desktop app's own server (M3-CONTRACT 10.3): the document of its hidden drawing window.
+DOCUMENTED_APP = {"/agent/lane"}
 
 
 @pytest.mark.parametrize("auth", [True, False])
@@ -70,6 +72,13 @@ def test_the_agent_set_on_is_exactly_the_documented_one(tmp_path, auth):
     app = make_agent_app(tmp_path, auth=auth)
     assert {r.rule for r in agent_rules(app)} == DOCUMENTED | (set() if auth else DOCUMENTED_LOGIN_OFF)
     assert all(r.endpoint.startswith("agent.") for r in agent_rules(app))
+
+
+def test_on_the_apps_own_server_there_is_one_route_more(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))                  # the endpoint file is written under the home folder
+    app = make_agent_app(tmp_path / "app")
+    assert {r.rule for r in agent_rules(app)} == DOCUMENTED | DOCUMENTED_LOGIN_OFF | DOCUMENTED_APP
 
 
 @pytest.mark.parametrize("auth", [True, False])
