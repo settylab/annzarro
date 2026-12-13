@@ -58,7 +58,8 @@ the design only): `agent.images` (A3; on/off/ask, default as A3's table), `agent
 memory: grants and the digests of codes in `agents.json`; unlock keys, owner-token hashes, used handshake nonces,
 uploaded views, and a grant's budgets and wait marks (3i, 3d item 1) in the run directory. (A caller that has
 proved nothing is counted, where it is counted at all, in a worker: 3h item 7, 3j item 2.) The run directory is 0700 with files 0600, emptied at start and at a clean stop, and exists whenever agents are on; all through
-`atomic_store`.
+`atomic_store`. Which files a dataset read may reach is `main`'s setting `server.follow_symlinks_outside`
+(DECISIONS 2026-12-13); the one rule this contract proposes beside it is 3l.
 
 ## 2. Guards
 
@@ -356,10 +357,10 @@ filter-intent M1 `420bd246` (local tip; `origin` holds `71c0863d`), bridge `e1a4
   would be refused at a fraction of its limit, and a recycled worker would start a fresh count.
 - Tests, each with two "workers": two processes, or the module's memory reset between calls, on one state
   directory. (The numbers of the tool limit below are 3i's since the eleventh pass: a budget's last call in A,
-  the next in B is refused.) Six calls in A, the seventh in B is refused; the 31st `prove` and the 31st `local/hello` likewise; a
+  the next in B is refused.) Six calls in A, the seventh in B is refused; the 31st `prove` and the 31st `local/hello` likewise (history: 3h item 7; neither is limited now); a
   wait in A makes a wait in B `429`, and B may wait once A's mark is 31 seconds old without release; 12 racing
   callers at a limit of 6 pass exactly 6; 1,000 `prove` calls of one address in one worker write the file at most
-  31 times (count the writes); a stamp from the future does not refuse; 50 out-of-scope calls leave one activity
+  31 times (count the writes; history: 3h item 7, 0 writes now); a stamp from the future does not refuse; 50 out-of-scope calls leave one activity
   record and the 7th is `rate_limited`; A and B give the same decoy proof for one unknown grant and nonce, and a
   restart changes it; the file is 0600, absent after a clean stop and absent with agents off; an unwritable file
   refuses. Mutant: a `take` that counts in memory only must fail the first test.
@@ -858,14 +859,14 @@ every step that acts on them, and an event that ends a right ends what is queued
   hash is recovered by anyone who reads the file, in less time than the code lives. The stored record names the
   hash and its parameters. (3j item 1 adds the code's first half as a second, fast digest.)
 - **What the store may hold in the clear, by name:** the run file's `secret` and each grant's `proof_key`,
-  because the server computes with them. Both are residual risks of amendments 4 and 5, unchanged: whoever reads
-  those files is the server's own user or the machine's administrator.
+  because the server computes with them. Both are residual risks of amendments 4 and 5. The file modes of section 1
+  keep other accounts from opening them. Modes do not govern what the server itself reads for a request; that
+  is 3l's rule, which is pending the operator (Q23).
 - **A code is shown once.** `POST pairing` returns `{"code", "expires"}`. `GET state` never carries it:
   `state.pairing` is `{"live": true, "expires"}` or null. The panel keeps the code in the page's memory while it
   is open; after a reload it says "A pairing code is live until 14:12. It was shown once. Make a new one if you
   no longer have it." (a new one voids the old). `GET state` and `GET activity` are `Cache-Control: no-store`.
-- Which files a dataset reader may follow is not this contract's: it is `main`'s rule and setting
-  (`server.follow_symlinks_outside`; DECISIONS 2026-12-13), and the agent branch adds none.
+- (Which files a dataset read may reach: section 1 and 3l.)
 - Tests: after a full pairing (code made, redeemed, allowed, a tool call, an unlock) every file under the state
   directory is searched for each secret the test saw on the wire, and none is found; `GET state` holds no code; a
   right code pairs and a code with one character changed does not; the page after a reload shows the sentence
@@ -1173,8 +1174,9 @@ another.
 4. *A call the budget itself refuses spends nothing*, of this budget or any other, and writes nothing. Retrying
    early does not push the end of the wait back.
 
-As built, `not_allowed` and `paused` are answered before the count, so a paused agent's loop is not bounded by
-anything. **CHANGE:** step 2 comes first. `whoami` is `read` for a pending grant too.
+**CHANGE, two parts.** Step 1 spends a `read`: as built, an unknown tool and arguments that are not an object are
+answered before any count. And step 2 comes before step 3: as built, `not_allowed` and `paused` are answered
+before the count, so a paused agent's calls are not counted. `whoami` is `read` for a pending grant too.
 
 **3. The refusal.** HTTP `429` with `Retry-After`, and the tool result (`isError`):
 `{"error": "rate_limited", "budget": "read", "per_minute": 60, "retry_after_s": 14, "message": "Too many read
@@ -1247,7 +1249,7 @@ step 1: `propose_view` spends `propose`. All four are edited in place.
 
 **Lanes.** limits (server: items 1 to 6); bridge: nothing (it forwards the result; its own retry of a `429` on
 `pair` is 3j's); docs: item 5's table. **For Q3:** no route. Fields: `whoami.limits`; the refusal's `budget`,
-`per_minute`, `retry_after_s`; the error `unknown_tool` if the lane finds none exists today (to verify).
+`per_minute`, `retry_after_s`.
 
 ### 3j. The pairing budget, and where a limit is counted (design agent, 2026-12-13, eleventh pass)
 
@@ -1256,13 +1258,11 @@ minute for an address, 60 for loopback as a whole). No route, no setting; the pa
 
 **1. A pairing budget only the holder of the code can spend. CHANGE (limits lane: server, page, bridge, docs).**
 
-- *The defect of a budget by address.* Every local user and every tunnel reaches the server from the loopback
-  address, so a budget for that address is one budget for all of them: whoever spends it first delays everyone
-  else's pairing for as long as they keep spending. A caller that has proved nothing cannot be told from the
-  owner's agent by its address, and nothing else about it is known. The two repairs proposed with the finding do
-  not end this: saying in the `429` that `--local` needs no code helps only an agent that runs as the server's own
-  user, and charging only well-formed wrong codes still lets a caller who sends well-formed wrong codes spend the
-  shared budget.
+- *Why not a budget by address.* Every local user and every tunnel reaches the server from the loopback address,
+  so a budget for that address is shared by all of them and cannot belong to the owner's agent. A caller that has
+  proved nothing cannot be told apart by its address. Two smaller alternatives were weighed and do not settle
+  this: a hint in the `429` that `--local` needs no code helps only an agent that runs as the server's own user,
+  and charging only well-formed wrong codes still shares one budget among all callers.
 - *The rule.* **The budget belongs to the code, and a try reaches it only by naming that code.** The code gains a
   first half that finds it:
   - A code is **16 characters** of the same 32-letter alphabet, shown `XXXX-XXXX-XXXX-XXXX` (chosen). The first 8
@@ -1312,7 +1312,7 @@ minute for an address, 60 for loopback as a whole). No route, no setting; the pa
 - **Tests** (each fails before, or is new with a mutant):
   - 600 well-formed wrong codes with random first halves from loopback inside one minute, then the user's right
     code from loopback at once: paired, no `429`, and the slow hash ran once in all (the hash function is
-    counted). Before: the right code is `429`.
+    counted).
   - The same flood from 300 addresses and under a declared proxy: the same answer.
   - 10 tries with the right first half and a wrong second: each `invalid_code`; the 11th is `429` with
     `Retry-After`, the code is still live, and after the window the right code pairs. With two "workers": 10 in
@@ -1344,8 +1344,8 @@ minute for an address, 60 for loopback as a whole). No route, no setting; the pa
     11): a worker's. With W workers the server writes up to W times the number. The text says so and no safety
     argument rests on it.
   - A new limit that fits none of the three is a design question, not a lane's choice.
-- *What this ends.* The table of unproven callers is gone (item 1), and with it the case of a caller that resets
-  its own count by filling the table from many addresses.
+- *What this ends.* The table of unproven callers is gone (item 1), and with it any question of how large it may
+  grow.
 - *Hosting checklist, one row* (docs lane; wording to keep): "Limits on agents that have connected (calls a
   minute, waits, drawings) hold for the whole server, whatever the number of workers. One limit is counted in
   each worker: how often a pairing code may be tried. With W workers a code can be tried 10 × W times a minute
@@ -1368,9 +1368,7 @@ Read at `cdc122ee` and against the bridge lane's two questions. Two items. No ro
 - *What a command line is.* Every user of a computer can read the arguments of every process on it. A code given
   as an argument is readable for as long as that process lives. Reading the code from standard input keeps it
   out of the bridge's own arguments, but an agent's shell tool runs a whole line as one argument of a shell, so a
-  line that pipes the code holds the code in that shell's arguments until the line ends. Ending the line sooner
-  does not help: whoever read the code needs one request to spend it, and the bridge needs several steps before
-  its own. So the rule cannot be about the bridge's arguments alone. It must give the agent a way to hand the
+  line that pipes the code holds the code in that shell's arguments until the line ends. Shortening the time the code is visible does not close the gap: a code that can be read can be used. So the rule cannot be about the bridge's arguments alone. It must give the agent a way to hand the
   code over that involves **no process argument at all**.
 - *The rule.* **The code travels in a file the bridge made private first.** `annzarro agent connect URL
   --instance ID --code-file` is run twice:
@@ -1413,10 +1411,9 @@ Read at `cdc122ee` and against the bridge lane's two questions. Two items. No ro
   > the command runs.
 - *Residual, stated* (the agents page and the hosting checklist carry it in these terms):
   - An agent whose only tool is a shell cannot keep anything out of the process list; for it the fallback line's
-    exposure holds: another user of the **agent's** computer who watches the process list can spend the code
-    first. The user then sees the request they expect, while their own agent reports that the code was not
-    accepted. That report, and "Allow only after your agent says it is waiting for you" (amendment 5), are what
-    is left. On a computer with one user there is nobody to read it.
+    exposure holds: other users of the **agent's** computer can read the code while the command runs. What remains is
+    the agent's own report when its code is not accepted, and amendment 5's "Allow only after your agent says it
+    is waiting for you". On a computer with one user there is nobody to read it.
   - A file tool that itself runs a shell line (a heredoc) is the same case; the text cannot detect it.
   - The file is as private as the home directory's file system makes it (amendment 4's residual for network
     file systems) and readable by the user's own programs and the machine's administrator, as the token file is.
@@ -1426,7 +1423,7 @@ Read at `cdc122ee` and against the bridge lane's two questions. Two items. No ro
 - *Not chosen.* Accepting the pipe as the only way and recording the exposure: the main agent this is written
   for has a file tool, so the hole would stay open exactly where it can be closed. A bridge that reads the code
   and leaves the shell line at once (a detached process): it shortens the exposure to the start-up of one
-  process, which a watcher still wins. **Noted for a later amendment, not designed here:** a pairing in which
+  process, which still leaves it readable. **Noted for a later amendment, not designed here:** a pairing in which
   the code is made by the bridge and typed by the user into their own page would leave no secret on the agent's
   side at all; it changes amendment 1's pairing and is the operator's to ask for.
 - **Tests.** Bridge: the first run makes the folder 0700, prints the path, sends nothing (the stub counts) and
@@ -1475,6 +1472,60 @@ Read at `cdc122ee` and against the bridge lane's two questions. Two items. No ro
   code for the TLS loopback case changes on purpose, named in the lane's report.
 
 **For Q3.** No route. The option `--code-file`, the removed option `--code`, the folder `<agent home>/pairing/`.
+
+### 3l. The server's own files are never dataset content (design agent, 2026-12-13, eleventh pass; **pending the operator, QUESTIONS Q23**)
+
+Recommended by the integrator to the laptop; nothing is built until the operator answers, because the rule sits
+beside the operator's decision that links in datasets stay followed (DECISIONS 2026-12-13). No route, no setting.
+
+- *The reason.* File modes decide which accounts may open the server's files. They do not decide what the server
+  itself reads when a request names a dataset: a dataset is a folder of files, and with links followed a file of a
+  dataset may be a link. The server's own folders hold what it computes with (3h item 1) and what it must not
+  serve. So the protection of those files cannot rest on modes alone; the readers must know that these folders are
+  not data.
+- *The rule (a).* **A read for a dataset whose final real path lies inside the state directory, the cache folder
+  or the configuration folder is refused, whether links are followed or not.** Every other link is followed
+  exactly as today: `server.follow_symlinks_outside` keeps its meaning and its default, and no dataset outside
+  those three folders opens differently.
+- *Where it lives.* In `main`'s one module for what a dataset read may reach, `core/store_confine.py`, through
+  which every local reader already goes (`local_store`, `Confinement.check` and `check_path`, `open_checked`,
+  `check_h5_path` and `verify_h5`). `configure` takes a second function, the real paths of the server's own
+  folders, beside the data folders. The module then has two questions for the real path of a file about to be
+  opened: *is it in one of the server's own folders* (asked always), and *is it inside the data folders* (asked
+  only with `follow_symlinks_outside` false, as today). One `realpath` of the opened file answers both; the walk
+  with one `lstat` for each component and its cache of directories are the ones the module has. With links
+  followed the walk is no longer skipped, which is this rule's cost; the lane measures it on small uncompressed
+  chunks and reports the number.
+- *A data folder inside one of those folders* (a `data_dir` under the state directory): that subtree is data and
+  stays readable; a file in it that leads back into the rest of the folder is refused like any other. The start
+  log names the arrangement once.
+- *What the refusal says.* The module's existing refusal, with its own fixed text ("refusing to read AnnZarro's
+  own files"), answered to the client as the confined read is today: the same status and error word, naming
+  neither the target nor its size, and never a library's message (DECISIONS 2026-12-13). The server log has the
+  dataset and the element, not the content.
+- *Limits, stated.* As the module says of itself: between the check and the open, a writer of the folder could
+  change a component, and only the readers that open a file here compare the descriptor. Remote stores are not
+  concerned. A file the server's account can read anywhere else is still served when a dataset links to it: that
+  is the operator's decision on links, unchanged, and the hosting docs say it.
+- **Tests.** With links followed (the default), login off and on, agents on and off: a dataset in which a chunk,
+  an attributes file, or the dataset's root is a link into the state directory is refused on every read route
+  and by every agent tool that reads a dataset, for each file kind the state directory holds (the run directory's
+  files, the grant store, the user table, a log); the answer and the log hold none of the file's bytes (the test
+  searches both for a marker it wrote into the target). The same through an `.h5ad` with an external link. The
+  cache and configuration folders likewise. **And nothing else changes:** a dataset that is a link to a folder
+  elsewhere, and one with a chunk linked elsewhere, open as before with links followed, and are refused as before
+  with links confined; a data folder inside the state directory serves its datasets. The fail-before case is the
+  first test. Mutants: the own-folder question asked only when confinement is on; asked of the path as written
+  and not of its real path; the `.h5ad` path left out.
+- *Alternatives, for the operator.* **(b)** Confine reads to the data folders whenever agents are on and login is
+  off (the setting forced false in that state): closes the same case and more, but changes which datasets open on
+  the very servers where the operator decided links stay followed, and leaves the server's files readable as data
+  whenever agents are off. **(c)** Accept and document: the hosting docs say that whoever can write into a data
+  folder can make the server read any file its account can read, its own included, and amendment 4's sentence
+  that the agent channel is closed to other local users gains that condition. (a) is recommended: it is the one
+  that no existing dataset can notice.
+- *What waits on the answer.* 3h item 1's sentence on what the store holds in the clear, and amendment 4's
+  sentence on other local users, are true as written only under (a) or (b).
 
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 

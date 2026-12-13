@@ -222,7 +222,8 @@ every user of the machine, so a limit by address there is a switch in everyone's
   depth by numbers. Nothing known is opened: the secrets of rows 2 to 4 cannot be guessed at any rate a server
   answers, and row 1 keeps a bound that delays.
 - **(b) Restore them as designed, and accept the lockout.** Anyone who can reach the route can then void the
-  owner's pairing code with five requests, and keep the owner from unlocking a page, from `connect --local` and
+  owner's pairing code with five requests (today's code; once 3j is built, only a holder of the code's first half
+  could), and keep the owner from unlocking a page, from `connect --local` and
   from any agent's reconnect over a tunnel, for as long as they keep sending. On a shared machine that is every
   other user. Row 1 is the exception since 3j: a "wrong try" is now only a try that named the code, so voiding
   after 5 could be restored there at no cost to the owner from strangers.
@@ -272,3 +273,19 @@ does not exist there either: with sign-in the server writes no run file.
 
 **Meanwhile: (a).** **If answered (b):** the design pass above, then a lane; nothing of (a)'s notice changes for
 servers where no agent runs as the service's user. The cure for the common case stays HTTPS, or answering Q8 (a).
+
+## Q23 (2026-12-13, integrator's recommendation; text by the design agent) Are the server's own files ever dataset content?
+
+Links in datasets stay followed by default (operator, 2026-12-13). The server's own folders (state, cache,
+configuration) hold what it computes with and what it must not serve, and file modes do not decide what the
+server itself reads for a request. M2-CONTRACT 3l has the design.
+- **(a) Never** (recommended): a read for a dataset whose final real path lies in the state, cache or
+  configuration folder is refused, links followed or not. Every other link is followed as today; no existing
+  dataset opens differently.
+- **(b) Confine when agents are on and login is off:** reads stay inside the data folders in that state. It
+  changes which datasets open there, and does nothing while agents are off.
+- **(c) Accept and document:** the hosting docs state the condition, and amendment 4's sentence about other
+  local users gains it.
+
+**Meanwhile:** nothing is built; M2-CONTRACT 3h item 1 names the rule as pending. **If answered (a):** one lane
+on `core/store_confine.py`, with 3l's tests.

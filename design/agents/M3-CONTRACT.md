@@ -163,7 +163,8 @@ No route is added for the agent side. `POST owner` answers `{"token", "instance"
    pasted link is (`clean_set`: 1 MiB, depth 64), then: `owner: "user"` keys dropped, the id rule applied (3h item
    5), any dataset or store path the document carries dropped (invariant 11), its `description` **replaced** by the
    argument (one text, in one place).
-   **Only panels the layout lists (decided, eleventh pass; found by the core lane, integrator's rulings).** The
+   **Only panels the layout lists (decided, eleventh pass; found by the core lane, integrator's rulings; built at
+   `cdc122ee`).** The
    card, the limit of 24 panels and the levels count a proposal's panels from `view.layout`. The page also opens
    panels that older forms name elsewhere: a flat `view.panels` list, or a top-level `panelConfigs` or `panels`.
    A proposal in such a form would show no tiles on its card and open panels on Accept. So: a document with a
@@ -207,8 +208,7 @@ accept."
   all 50 are pending the tool error is `too_many_pending`. Documents are dropped 24 hours after `created`; the index
   row stays 7 days (chosen) so that `get_proposal` can still say what happened; the audit record stays.
 - What the store holds for one user is at most 16 MiB together (chosen: 50 times 1 MiB would be the bound
-  otherwise). The sum is of the documents, the index rows and the kept results (eleventh pass: as built; first
-  written as "documents"). Beyond it, ended proposals give up their document and their results first, oldest
+  otherwise). The sum is of the documents, the index rows and the kept results (eleventh pass: built at `cdc122ee`; first written as "documents"). Beyond it, ended proposals give up their document and their results first, oldest
   first; then a new proposal is `store_full`, and a `result` that does not fit is not kept and answers `{"kept":
   false}` without an error (4.3).
 - Every change of state is one locked step that reads the row again. `expired` is written by whoever reads a
@@ -395,7 +395,8 @@ comparison, which models that path, is right for it.
   bar remembers the position `_history.begin` returned), removes the bar and the outlines, sends `result` with
   phase `discarded`. The proposal stays pending and its card stays. Discard is not Decline. The panels the
   proposal added leave the view and stay **closed in Current panels**, as after undoing Open link (integrator's
-  ruling: `main`'s undo model, not changed here); Undo of a kept or accepted proposal does the same. For the
+  ruling: `main`'s undo model, not changed here; to build: propose-page lane, not in the integration branch at
+  `cdc122ee`); Undo of a kept or accepted proposal does the same. For the
   operator to confirm (VALIDATION).
 - **Accept** (on the card, without Preview). Checks the hash, sends `accept` **first**, and only on `200` opens the
   document (`_openProposal`), then writes the intent and sends the result. On `409` nothing is opened and the card
@@ -414,7 +415,8 @@ layout, focus, the cells shown (`history-apply.js`), and the filter intent (sect
 - The proposal ends on the server (seen at the next poll): closed as Discard, with the sentence.
 - The user goes Back past the preview's entry, or switches dataset: **a Discard** (integrator's ruling for the
   dataset switch): the bar and the outlines go; nothing is sent but `discarded`; the proposal stays pending.
-- The page is reloaded: **a Discard** (rewritten on the eleventh pass; integrator's ruling). The first text said
+- The page is reloaded: **a Discard** (rewritten on the eleventh pass; integrator's ruling; to build: propose-page
+  lane, not in the integration branch at `cdc122ee`). The first text said
   that the address keeps the previewed view and "no intent was written". That premise was false for a proposal
   with a `subset`: a reload opens the address as a link, and opening a link makes its filter the user's intent,
   so an agent's conditions would have become the user's filter without Accept. The rule: the page marks the
@@ -554,7 +556,8 @@ Amendment 1's three levels, per agent, set by the user in the agent's row (a men
   holds a level sends `POST grants/<id>/level` with the same level every 30 seconds (chosen) and the lease is 150
   seconds (chosen: a hidden tab's timers run once a minute, so two renewals may be late before the level falls).
   On `pagehide` the page sends `{"level": "ask"}` with `keepalive`; the lease is what holds when that is lost.
-- **A renewal is not a choice (decided, eleventh pass; found by the levels lane, integrator's ruling).** The route
+- **A renewal is not a choice (decided, eleventh pass; found by the levels lane, integrator's ruling; to build:
+  levels lane, not in the integration branch at `cdc122ee`).** The route
   serves two callers: the user's press in the menu, and the page's timer. They must not be one request, or a
   timer that fires after the level ended would set it again: after **Stop** in another tab, after Pause and
   Resume, after a restart with sign-in on, after another page took the level. So the timer sends `"renew":
@@ -613,7 +616,7 @@ Amendment 1's list, and how each line is held:
 | more than 24 panels | `may_apply` refuses a `replace` whose layout names more than 24 tiles, and an `add` that brings more than 24 panels (`why: "too_many_panels"`) |
 | **changing the cells shown** (filter-intent section 3) | `may_apply` refuses a `replace` whose view has a `subset` key, whatever its value (`why: "subset"`) |
 
-One line more, behind the table (decided, eleventh pass): `may_apply` refuses, with `why: "not_counted"`, any
+One line more, behind the table (decided, eleventh pass; to build: levels lane): `may_apply` refuses, with `why: "not_counted"`, any
 document whose panels were not counted from `view.layout` (4.1 step 4). No stored proposal is in such a form any
 more; the rule is the second guard, so that nothing a count did not see is ever applied unasked.
 
