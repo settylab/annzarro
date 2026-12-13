@@ -15,6 +15,8 @@ itself (:func:`accepts_plain_http`), and gives such a grant a shorter lifetime (
 from __future__ import annotations
 
 import ipaddress
+import json
+import logging
 import re
 import ssl
 from functools import wraps
@@ -24,7 +26,12 @@ from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf
 from annzarro.utils.loopback import is_loopback
+from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY, UNDECLARED_PROXY_NOTE
 from . import owner
+
+logger = logging.getLogger(__name__)
+#: the warning about an undeclared proxy is logged once a process
+_warned_undeclared_proxy = False
 from .instance import HEADER as INSTANCE_HEADER
 
 #: ``azagt_`` and 32 bytes in base64url without padding (43 characters).
@@ -177,6 +184,19 @@ def transport() -> str:
     return "loopback" if _from_loopback() else "http"
 
 
+def undeclared_proxy() -> bool:
+    """Whether a proxy that ``server.proxy_count`` does not declare says this request came over HTTPS. **Advice only**: it names the
+    cause in a refusal, in ``hello`` and the pair result, and once in the log; no decision reads it."""
+    global _warned_undeclared_proxy
+    if current_app.config.get("proxy_count", 0) or request.headers.get("X-Forwarded-Proto", "").strip().lower() != "https" or _https():
+        return False
+    if not _warned_undeclared_proxy:
+        _warned_undeclared_proxy = True
+        logger.warning("Agents: a request says X-Forwarded-Proto: https, but server.proxy_count is 0, so it counts as plain HTTP. "
+                       "If a proxy in front of AnnZarro holds the certificate, set server.proxy_count.")
+    return True
+
+
 def accepts_plain_http(config) -> bool:
     """Agents follow the login's transport rule (operator, 2026-12-13, item 13): a server with sign-in takes pairing and tokens over
     plain HTTP, unless ``auth.cookie_secure`` is forced on, which refuses the sign-in itself there. Without sign-in: never."""
@@ -285,18 +305,27 @@ def spend_exposed() -> None:
                 store.update(config, void)
 
 
+def _insecure_transport():
+    """``403 insecure_transport``, with ``reason`` where an undeclared proxy is why."""
+    response = refuse("insecure_transport", 403)
+    if undeclared_proxy():
+        response.set_data(json.dumps({"error": "insecure_transport", "reason": UNDECLARED_PROXY}))
+    return response
+
+
 def _transport_refusal():
     spend_exposed()
-    return refuse("insecure_transport", 403)
+    return _insecure_transport()
 
 
 def transport_fields() -> dict:
-    """What ``hello`` and a pair result say of the transport: ``transport``, and where the server takes plain HTTP and this request
-    used it, ``transport_note``, one sentence for the agent to relay."""
-    from annzarro.utils.plain_http import PLAIN_HTTP_NOTE
+    """What ``hello`` and a pair result say of the transport: ``transport``; where the server takes plain HTTP and this request
+    used it, ``transport_note``, one sentence for the agent to relay; and ``transport_reason`` where an undeclared proxy is why."""
     found = transport()
+    why = undeclared_proxy()
     note = found == "http" and accepts_plain_http(current_app.config)
-    return {"transport": found, **({"transport_note": PLAIN_HTTP_NOTE} if note else {})}
+    return {"transport": found, **({"transport_reason": UNDECLARED_PROXY} if why else {}),
+            **({"transport_note": UNDECLARED_PROXY_NOTE if why else PLAIN_HTTP_NOTE} if note else {})}
 
 
 def pairing_state() -> str:
@@ -331,7 +360,7 @@ def agent_guard(view=None, *, token=True):
             if not host_known(current_app.config, request.host):
                 return refuse("unknown_host", 403)
             if not _transport_ok():
-                return refuse("insecure_transport", 403)
+                return _insecure_transport()
             _no_cookies()
             g.agent_grant = None
             g.agent_session = None
@@ -386,7 +415,7 @@ def page_guard(view):
         else:
             # a cookie never substitutes: only the header a page set itself from a key it was given
             if not _transport_ok():
-                return refuse("insecure_transport", 403)     # the owner token is stronger than an agent token
+                return _insecure_transport()     # the owner token is stronger than an agent token
             if not owner.token_valid(current_app.config, request.headers.get(owner.HEADER)):
                 return refuse("locked", 403)
             g.agent_user = None
@@ -413,7 +442,7 @@ def open_route(view, *, proof=False, host=False, browser=True):
         if proof and browser and not csrf.origin_ok():
             return refuse("browser_request", 403)
         if proof and not _transport_ok():
-            return refuse("insecure_transport", 403)
+            return _insecure_transport()
         _no_cookies()
         return view(*args, **kwargs)
     return _mark(guarded, "proof" if proof else "open")

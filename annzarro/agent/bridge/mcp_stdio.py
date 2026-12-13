@@ -18,6 +18,7 @@ from annzarro.agent.bridge import figures, local, tokens
 from annzarro.agent.bridge.reach import HELLO_PATH, unknown_host_message
 from annzarro.agent.bridge.transport import Connection, StepError, error_word, parse_url
 from annzarro.core.user_error import UserFacingError
+from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
 logger = logging.getLogger(__name__)
 
@@ -192,7 +193,10 @@ class Forwarder:
         if ans.status in (202, 204) and not ans.body:
             return None
         if ans.status in (401, 403):
-            err = error_word((ans.json() or {}).get("error")) if isinstance(ans.json(), dict) else None
+            said = ans.json() if isinstance(ans.json(), dict) else {}
+            err = error_word(said.get("error"))
+            if said.get("reason") == UNDECLARED_PROXY:  # the token is kept: the server's setting is wrong, not the token
+                return _error(msg_id, UNDECLARED_PROXY_MESSAGE) if needs_answer else None
             if err == "unknown_host":  # the token file is kept: the name is wrong, not the token
                 return _error(msg_id, unknown_host_message(parse_url(self.record["url"]).host)) if needs_answer else None
             return _error(msg_id, f"AnnZarro refused the token ({ans.status}{': ' + err if err else ''}). "

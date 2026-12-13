@@ -399,3 +399,58 @@ def test_without_sign_in_a_scheme_only_an_undeclared_forwarder_says_opens_no_pai
     app = make_world(tmp_path, auth=False)
     how = {**FAR, "base_url": "https://localhost", "headers": {"X-Forwarded-Proto": "https"}}
     assert hello(app, how).get("pairing") == "insecure"
+
+
+# ---- an undeclared proxy is said, as advice only -----------------------------------------------------------------------------
+
+SAYS_HTTPS = {"headers": {"X-Forwarded-Proto": "https"}}          # what a TLS proxy adds; server.proxy_count is 0
+WHY = "undeclared_proxy"
+
+
+def test_with_sign_in_the_agent_learns_that_an_undeclared_proxy_shortened_its_lifetime(tmp_path):
+    app = world(tmp_path)
+    how = {**FAR, **SAYS_HTTPS}
+    _, _, _, body = paired(app, how)
+    for told in (hello(app, how), body, mcp_pair(app, how)[3]):
+        assert told.get("transport") == "http" and told.get("transport_reason") == WHY
+        note = told.get("transport_note", "")
+        assert "a proxy in front of it is not declared" in note and "server.proxy_count" in note
+        assert "connect again over HTTPS" not in note          # the user is on HTTPS already: that would not help
+
+
+def test_without_sign_in_the_refusal_says_the_proxy_is_not_declared(tmp_path):
+    app = make_world(tmp_path, auth=False)
+    how = {**FAR, **SAYS_HTTPS}
+    said = hello(app, how)
+    assert said.get("pairing") == "insecure" and said.get("transport_reason") == WHY
+    for reply in (send_pair(app, "A" * 16, how), rpc(app.test_client(), "tools/list", {}, **how)):
+        assert reply.status_code == 403 and reply.get_json() == {"error": "insecure_transport", "reason": WHY}
+
+
+@pytest.mark.parametrize("config,how", [({}, FAR), ({}, {**FAR, "headers": {"X-Forwarded-Proto": "http"}}),
+                                        ({"proxy_count": 1, "hosted": True}, {"headers": {"X-Forwarded-For": "203.0.113.7",
+                                                                                          "X-Forwarded-Proto": "http"}}),
+                                        ({}, {**HTTPS})], ids=["no-header", "says-http", "declared", "own-https"])
+def test_no_proxy_reason_where_no_undeclared_proxy_says_https(tmp_path, config, how):
+    assert "transport_reason" not in hello(world(tmp_path, **config), how)
+
+
+def test_the_header_is_advice_and_changes_nothing_else(tmp_path, clock):
+    app = world(tmp_path)
+    plain, proxied = paired(app, FAR), paired(app, {**FAR, **SAYS_HTTPS})
+    assert [row(p, g)["expires"] for p, _, g, _ in (plain, proxied)] == [grants.iso(clock[0] + DAY)] * 2
+    said, told = hello(app, FAR), hello(app, {**FAR, **SAYS_HTTPS})
+    assert {k for k in told if said.get(k) != told[k]} == {"transport_note", "transport_reason"}
+
+
+def test_the_server_warns_once_that_a_proxy_is_not_declared(tmp_path, monkeypatch):
+    import logging
+    from annzarro.server.agent import guard
+    said = []
+    monkeypatch.setattr(guard, "_warned_undeclared_proxy", False, raising=False)
+    monkeypatch.setattr(logging.getLogger("annzarro.server.agent.guard"), "warning", lambda message, *args, **kw: said.append(message % args if args else message))
+    app = world(tmp_path)
+    hello(app, FAR)
+    for _ in range(3):
+        hello(app, {**FAR, **SAYS_HTTPS})
+    assert len([line for line in said if "server.proxy_count" in line]) == 1, said

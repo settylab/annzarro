@@ -150,3 +150,33 @@ def test_the_note_cannot_be_taken_out_of_the_answer(stub, proxy, monkeypatch, ca
     stub.pair_without_transport = True
     assert main(["agent", "connect", proxy.url, "--proxy", proxy.address, "--instance", SHORT, "--code-stdin", "--name", "Claude"]) == 0
     assert capsys.readouterr().out.count("--cert-sha256") == 1
+
+
+# ---- a proxy the server was not told of -------------------------------------------------------------------------------------
+
+def says_the_proxy_is_not_declared(text):
+    return "a proxy in front of it is not declared" in text and "server.proxy_count" in text and "Use HTTPS" not in text
+
+
+def test_a_refusal_behind_an_undeclared_proxy_names_it(stub, proxy, home):
+    stub.pairing, stub.why = "insecure", "undeclared_proxy"
+    with pytest.raises(connect.ConnectError) as e:
+        connect.connect_with_code(proxy.url, SHORT, CODE, "Claude", proxy=proxy.address, home=str(home), env=NO_ENV)
+    assert says_the_proxy_is_not_declared(str(e.value)), str(e.value)
+    assert stub.paths() == [HELLO]
+
+
+def test_connect_says_why_the_lifetime_is_short_behind_an_undeclared_proxy(stub, monkeypatch, capsys):
+    """An address that is not plain HTTP beyond this machine (the user's own end): the server's reason decides the sentence."""
+    monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", True)          # the stub stands for the far end (test_connect.py)
+    monkeypatch.setattr("sys.stdin", io.StringIO(CODE + "\n"))
+    stub.why = "undeclared_proxy"
+    assert main(["agent", "connect", stub.url, "--instance", SHORT, "--code-stdin", "--name", "Claude"]) == 0
+    out = capsys.readouterr().out
+    assert says_the_proxy_is_not_declared(out) and "--cert-sha256" not in out
+
+
+def test_a_refused_message_behind_an_undeclared_proxy_does_not_blame_the_token(stub, proxy):
+    stub.mcp_error, stub.why = "insecure_transport", "undeclared_proxy"
+    said = forward(record(stub, proxy), proxy)["error"]["message"]
+    assert says_the_proxy_is_not_declared(said) and "revoked" not in said, said

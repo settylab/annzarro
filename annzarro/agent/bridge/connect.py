@@ -10,6 +10,7 @@ from typing import Optional
 from annzarro.agent.bridge import local, mcp_stdio, tokens, transport
 from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE, check_reach, unknown_host_message
 from annzarro.agent.bridge.transport import StepError
+from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
 PAIR_PATH = "/api/v1/agent/pair"
 
@@ -106,6 +107,8 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
                     err = transport.error_word(data.get("error")) if isinstance(data, dict) else None
                     if err == "unknown_host":
                         raise ConnectError(unknown_host_message(conn.target.host))
+                    if isinstance(data, dict) and data.get("reason") == UNDECLARED_PROXY:
+                        raise ConnectError(UNDECLARED_PROXY_MESSAGE)
                     if ans.status == 429:
                         raise ConnectError("AnnZarro is limiting how often pairing codes are tried from this address and "
                                            "did not accept this one in time. Try again in a minute.")
@@ -118,11 +121,12 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
                           "token": data["token"], "grant": data.get("grant"), "name": name}
                 path = tokens.save(record, home)
                 over_http = data.get("transport") == "http"
+                undeclared = data.get("transport_reason") == UNDECLARED_PROXY
         finally:
             conn.close()
         if pause is None:
             return {"path": str(path), "instance": reach.instance, "status": data.get("status", "pending"),
-                    "plain_http": over_http}
+                    "plain_http": over_http, "undeclared_proxy": undeclared}
         sleep(pause)
 
 

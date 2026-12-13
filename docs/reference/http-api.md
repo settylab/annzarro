@@ -1026,7 +1026,9 @@ pairing and local routes; the page routes are the Agents panel's, and they refus
 
 A request with a browser's `Origin` or `Sec-Fetch-Site` is refused (`403` `browser_request`). Without sign-in, so is plain
 HTTP from another machine (`403` `insecure_transport`); with sign-in it is accepted unless `auth.cookie_secure` is `true`, and
-the grant gets the shorter lifetimes ({ref}`Agents over plain HTTP <agents-plain-http>`).
+the grant gets the shorter lifetimes ({ref}`Agents over plain HTTP <agents-plain-http>`). Where a proxy that `server.proxy_count`
+does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, and `hello` and the pair result have
+`transport_reason`.
 
 | Route | What it does |
 |---|---|

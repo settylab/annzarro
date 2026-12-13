@@ -12,6 +12,7 @@ from typing import Optional
 
 from annzarro.agent.bridge import transport
 from annzarro.agent.bridge.transport import Connection, StepError
+from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
 HELLO_PATH = "/api/v1/agent/hello"
 MIN_INSTANCE_CHARS = 8
@@ -107,8 +108,8 @@ def check_reach(url: str, instance: str, proxy: Optional[str] = None, ca_file: O
     pairing = hello.get("pairing")
     if pairing == "insecure":
         conn.close()
-        return Reach(False, "pairing",
-                     PLAIN_HTTP_MESSAGE, instance=actual, hello=hello)
+        why = UNDECLARED_PROXY_MESSAGE if hello.get("transport_reason") == UNDECLARED_PROXY else PLAIN_HTTP_MESSAGE
+        return Reach(False, "pairing", why, instance=actual, hello=hello)
     if pairing == "unknown_host":
         conn.close()
         return Reach(False, "pairing", unknown_host_message(conn.target.host), instance=actual, hello=hello)

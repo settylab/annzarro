@@ -22,7 +22,7 @@ import os
 import sys
 
 from annzarro.agent.bridge import app, code_file, connect, local, mcp_stdio, reach, tokens, transport
-from annzarro.utils.plain_http import PLAIN_HTTP_NOTE
+from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY_NOTE
 
 EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for http://), else ALL_PROXY; NO_PROXY is "
               "honoured. A SOCKS proxy (socks5h://host:port) needs the extra annzarro[socks].")
@@ -205,8 +205,10 @@ def cmd_connect(args) -> int:
           f"press Allow in AnnZarro. Token saved in {out['path']}.{_short_id_note(args.instance)}")
     # its own knowledge of the address first: the answer's field can be taken out on the way
     address = transport.parse_url(args.url) if args.url else None          # --local and --app take none
-    if (address is not None and address.scheme == "http" and not address.is_loopback) or out.get("plain_http"):
+    if address is not None and address.scheme == "http" and not address.is_loopback:
         print(f"Tell the user: {PLAIN_HTTP_NOTE}")
+    elif out.get("plain_http"):     # the user's end may be HTTPS: then the server's reason says what would help
+        print(f"Tell the user: {UNDECLARED_PROXY_NOTE if out.get('undeclared_proxy') else PLAIN_HTTP_NOTE}")
     return 0
 
 
