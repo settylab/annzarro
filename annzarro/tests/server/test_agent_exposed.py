@@ -3,9 +3,11 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
+from annzarro.server import atomic_store
 from annzarro.server.agent import grants, limits, owner, pairing, store
 from annzarro.tests.server.agent_helpers import Page, make_agent_app, make_token, make_world
 from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, rpc
@@ -86,6 +88,55 @@ def test_a_pairing_code_sent_unprotected_is_voided_and_a_wrong_one_voids_nothing
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=FAR).status_code == 403
     assert page.get("state").get_json()["pairing"] is None
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}).get_json() == {"error": "invalid_code"}
+
+
+def test_an_unprotected_code_is_voided_though_its_try_cannot_be_counted_and_a_wrong_one_voids_nothing(tmp_path, monkeypatch):
+    app = make_world(tmp_path)
+    page = Page(app)
+    client = app.test_client()
+    code = page.post("pairing").get_json()["code"]
+    wrong = code[:-1] + ("A" if code[-1] != "A" else "B")          # the first half finds the code, the second is wrong
+    real = atomic_store.write_json
+
+    def broken(path, *a, **k):
+        if Path(path).name == limits.FILE:
+            raise OSError("read-only")
+        return real(path, *a, **k)
+    monkeypatch.setattr(atomic_store, "write_json", broken)
+    assert client.post("/api/v1/agent/pair", json={"code": wrong, "name": "x"}, environ_base=FAR).status_code == 403
+    assert page.get("state").get_json()["pairing"] is not None, "only the code itself spends the code"
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base=FAR).status_code == 403
+    assert page.get("state").get_json()["pairing"] is None, "never left live"
+
+
+def test_an_unprotected_code_is_voided_though_its_tries_are_used_up_and_the_answer_and_a_miss_tell_nothing(tmp_path, monkeypatch):
+    """A secret that arrives on a refused transport is spent (5-L2), also when the code's ten tries of the minute are gone."""
+    app = make_world(tmp_path)
+    page = Page(app)
+    client = app.test_client()
+    now = [limits.clock()]
+    monkeypatch.setattr(limits, "clock", lambda: now[0])
+    code = page.post("pairing").get_json()["code"]
+    wrong = code[:-1] + ("A" if code[-1] != "A" else "B")          # the first half finds the code, the second is wrong
+    miss = "AAAA-AAAA-AAAA-AAAA" if not code.startswith("AAAA-AAAA") else "BBBB-BBBB-BBBB-BBBB"
+    for _ in range(limits.CODE_TRIES):
+        assert client.post("/api/v1/agent/pair", json={"code": wrong, "name": "x"}).status_code == 403
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}).status_code == 429, "the tries are used up"
+
+    def sent_far(value):
+        reply = client.post("/api/v1/agent/pair", json={"code": value, "name": "x"}, environ_base=FAR)
+        return reply.status_code, reply.get_data(), sorted(k for k, _ in reply.headers)
+    writes, real = [], atomic_store.write_json
+    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: writes.append(Path(path).name) or real(path, *a, **k))
+    missed, wronged = sent_far(miss), sent_far(wrong)
+    assert not {limits.FILE, "agents.json"} & set(writes), writes
+    assert page.get("state").get_json()["pairing"] is not None, "only the code itself spends the code"
+    voided = sent_far(code)
+    assert voided == wronged == missed and voided[0] == 403
+    assert "agents.json" in writes and limits.FILE not in writes
+    now[0] += 61
+    assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}).get_json() == {"error": "invalid_code"}
+    assert page.get("state").get_json()["pairing"] is None
 
 
 def test_a_code_given_to_the_pair_tool_unprotected_is_voided(tmp_path):

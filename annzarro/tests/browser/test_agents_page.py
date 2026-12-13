@@ -787,16 +787,19 @@ def test_connect_on_a_tls_loopback_page_makes_a_code_for_another_account(tls_ser
     ctx.close()
 
 
-def test_connect_with_sign_in_over_plain_http_is_one_notice(on_server, browser):
-    root, _ = on_server
-    mock = AgentMock(login=True, reach={"local_connect": False})
+def test_connect_with_sign_in_over_plain_http_offers_pairing_at_the_pages_own_address(on_server, browser):
+    _, port = on_server
+    root = f"http://lab.example.org:{port}"
+    mock = AgentMock(login=True, reach={"server_port": port, "local_connect": False})
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.wait_for_selector("#agents-dead-end")
-    assert "has sign-in but is reached over plain HTTP" in page.inner_text("#agents-dead-end")
-    assert page.query_selector(".agents-connect input, .agents-connect button, .agents-connect pre") is None
-    assert page.get_attribute("#agents-dead-end a", "href") == "https://annzarro.readthedocs.io/en/latest/user-guide/agents.html"
-    assert mock.count("POST", "pairing") == []
+    page.wait_for_selector("input[name=agents-q-reach], #agents-dead-end")
+    assert page.query_selector("#agents-dead-end") is None
+    page.check("input[name=agents-q-reach][value=yes]")
+    page.click("#agents-make-code")
+    text = _prompt(page)
+    assert f"Address: {root}" in text and "--code-file" in text
+    assert "--local" not in text
     ctx.close()
 
 

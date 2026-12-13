@@ -148,7 +148,7 @@ def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world
     reply = rpc(client, "tools/call", {"name": "pair", "arguments": {"code": code, "name": "Claude Code"}}, session=session)
     assert "azagt_" not in reply.get_data(as_text=True) and session not in reply.get_data(as_text=True), "no secret in a tool result (C1)"
     payload, is_error = reply.get_json()["result"]["structuredContent"], reply.get_json()["result"]["isError"]
-    assert not is_error and payload["status"] == "pending" and set(payload) == {"grant", "status", "note"}
+    assert not is_error and payload["status"] == "pending" and set(payload) == {"grant", "status", "note", "transport"}
     grant = page.get("state").get_json()["grants"][0]
     assert grant["id"] == payload["grant"] and grant["status"] == "pending"
     from datetime import datetime, timezone
@@ -160,7 +160,7 @@ def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world
 
 
 @pytest.mark.usefixtures("one_minute")
-def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
+def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world, monkeypatch):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
     session = new_session(client)
@@ -173,7 +173,8 @@ def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
     assert reply.status_code == 429 and 0 < int(reply.headers["Retry-After"]) <= 60
     assert reply.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
     assert app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"}).status_code == 429
-    limits.reset()
+    later = limits.clock() + 61
+    monkeypatch.setattr(limits, "clock", lambda: later)
     assert not call(client, None, "pair", {"code": code, "name": "x"}, session=session)[1], "no wrong try voided it"
 
 
@@ -510,6 +511,9 @@ def test_mcp_refuses_a_browser_a_foreign_host_and_plain_remote_http_before_it_re
     app, page, client = world
     token, gid = allowed(page)
     assert rpc(client, "ping", token=token, base_url="https://localhost", environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
+    if app.config["auth_enabled"]:          # with sign-in, plain HTTP is refused only where the sign-in itself is (item 13)
+        assert rpc(client, "ping", token=token, environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
+        app.config["cookie_secure"] = True
     for headers, kwargs, error in (({"Origin": OTHER_SITE}, {}, "browser_request"), ({"Sec-Fetch-Site": "cross-site"}, {}, "browser_request"),
                                    ({"Host": "evil.example"}, {}, "unknown_host"),
                                    ({}, {"environ_base": {"REMOTE_ADDR": "203.0.113.7"}}, "insecure_transport")):

@@ -10,6 +10,7 @@ from typing import Optional
 from annzarro.agent.bridge import local, mcp_stdio, tokens, transport
 from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE, check_reach, unknown_host_message
 from annzarro.agent.bridge.transport import StepError
+from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
 PAIR_PATH = "/api/v1/agent/pair"
 
@@ -29,8 +30,8 @@ def normalise_code(code: str) -> str:
 CODE_NOT_SENT_ON_LOOPBACK = ("The code was not sent: this connection is to plain loopback and the server cannot prove itself "
                              "without its run file. Run this on the machine where AnnZarro runs, or use its https address.")
 LOCAL_INSTEAD = "Use `annzarro agent connect --local`: it needs no code."
-SIGN_IN_NO_LOCAL = ("This AnnZarro has sign-in, so `--local` does not apply. Use the pairing code from its Agents panel; "
-                    "that needs AnnZarro served over HTTPS.")
+SIGN_IN_NO_LOCAL = ("This AnnZarro has sign-in, so `--local` does not apply. Use the pairing code from its Agents panel, with "
+                    "the HTTPS or network address in the Connect text.")
 SIGN_IN_NO_UNLOCK = "This AnnZarro has sign-in, so there is nothing to unlock: sign in on its page."
 
 
@@ -41,13 +42,16 @@ RETRY_PAUSE_S = (1.0, 10.0)
 def refusal(url: str, run_file_readable: bool, proxy: Optional[str] = None) -> Optional[str]:
     """The sentence for why ``connect_with_code`` would send no code to ``url``, or None when it would.
 
+    Plain HTTP beyond loopback is decided by the server: ``check_reach`` goes on only where its ``hello`` says the request came over
+    plain HTTP and pairing is open, which is a server with sign-in (operator ruling, item 13).
+
     Pure: the one place the rule lives, shared by ``connect_with_code`` and by the test that feeds it every command the
     Connect prompt prints (M2-CONTRACT 3h item 8; red-team M14).
     """
     target = transport.parse_url(url)
-    if target.scheme == "http" and (not target.is_loopback or proxy):  # the client applies amendment 1's rule itself
-        return PLAIN_HTTP_MESSAGE  # (a proxy hop is plain text too: "loopback" would be the proxy's)
-    if target.scheme == "http":
+    if target.scheme == "http" and target.is_loopback and proxy:
+        return PLAIN_HTTP_MESSAGE  # a proxy hop is plain text: "loopback" would be the proxy's
+    if target.scheme == "http" and target.is_loopback:
         if run_file_readable:
             return LOCAL_INSTEAD
         if not mcp_stdio.PROVE_ON_LOOPBACK:  # Q8 (b): a token would never be sent from here, so no code is spent
@@ -103,6 +107,8 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
                     err = transport.error_word(data.get("error")) if isinstance(data, dict) else None
                     if err == "unknown_host":
                         raise ConnectError(unknown_host_message(conn.target.host))
+                    if isinstance(data, dict) and data.get("reason") == UNDECLARED_PROXY:
+                        raise ConnectError(UNDECLARED_PROXY_MESSAGE)
                     if ans.status == 429:
                         raise ConnectError("AnnZarro is limiting how often pairing codes are tried from this address and "
                                            "did not accept this one in time. Try again in a minute.")
@@ -114,10 +120,13 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
                 record = {"url": conn.target.url, "instance": reach.instance, "pin": conn.pin, "ca": ca_file,
                           "token": data["token"], "grant": data.get("grant"), "name": name}
                 path = tokens.save(record, home)
+                over_http = data.get("transport") == "http"
+                undeclared = data.get("transport_reason") == UNDECLARED_PROXY
         finally:
             conn.close()
         if pause is None:
-            return {"path": str(path), "instance": reach.instance, "status": data.get("status", "pending")}
+            return {"path": str(path), "instance": reach.instance, "status": data.get("status", "pending"),
+                    "plain_http": over_http, "undeclared_proxy": undeclared}
         sleep(pause)
 
 

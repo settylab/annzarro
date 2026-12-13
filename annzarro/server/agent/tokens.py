@@ -1,6 +1,8 @@
 """From a bearer token to a grant: the one place a token is checked (``guard.agent_guard`` calls it for every agent request)."""
 from __future__ import annotations
 
+from annzarro.server.policy import agents as settings
+
 from . import grants, store
 
 
@@ -33,18 +35,35 @@ def account_current(config, user, account) -> bool:
     return user == grants.OWNER or (account is not None and account == account_of(config, user))
 
 
-def authenticate(config, bearer, address):
+def authenticate(config, bearer, address, *, plain_http=False):
     """A copy of the live grant that ``bearer`` belongs to (pending or allowed; never an ended, expired or idle one), or None.
-    Its last use and address are written at most every ``grants.TOUCH_S`` seconds."""
+    Its last use and address are written at most every ``grants.TOUCH_S`` seconds. The first use over plain HTTP (``plain_http``)
+    is written at once and shortens the grant's lifetimes (``grants.mark_plain_http``)."""
     now = grants.clock()
     found = grants.find(store.read(config), bearer, now)
     if found is None or not account_current(config, found["user"], found.get("account")):
         return None
-    if grants.needs_touch(found, address, now):
+    mark = plain_http and found.get("http_since_ts") is None
+    if mark or grants.needs_touch(found, address, now):
         def touch(data):
             current = grants.find(data, bearer, now)
             if current is not None:
                 grants.touch(current, address, now)
+                if mark:
+                    grants.mark_plain_http(current, now, *settings.http_lifetimes(config))
             return dict(current) if current is not None else None
         return store.update(config, touch)
     return dict(found)
+
+
+def reapply_http_limits(config):
+    """At a start: the configured plain-HTTP lifetimes on every grant that has them (the settings take a restart to change)."""
+    if not any(g.get("http_since_ts") is not None for g in store.read(config)["grants"].values()):
+        return
+    max_s, idle_s = settings.http_lifetimes(config)
+
+    def run(data):
+        for grant in data["grants"].values():
+            if grant.get("http_since_ts") is not None:
+                grants.apply_http_limits(grant, max_s, idle_s)
+    store.update(config, run)

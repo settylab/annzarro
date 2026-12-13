@@ -39,7 +39,7 @@ def root() -> str:
 
 def _answer_hello():
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + "/mcp",
-                        "pairing": guard.pairing_state(), "protocol": PROTOCOL})
+                        "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields()})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
     return response
 
@@ -116,7 +116,8 @@ def register(app, config) -> None:
     if login_off:
         logger.warning(NO_SIGN_IN)
     instance = app.extensions["annzarro_agent"].instance
-    from . import pairing
+    from . import pairing, tokens
+    tokens.reapply_http_limits(config)
     if pairing.kdf()["name"] != "scrypt":
         logger.warning("Agents: this Python has no hashlib.scrypt; pairing codes are kept as %s hashes.", pairing.kdf()["name"])
     bp = Blueprint("agent", __name__)

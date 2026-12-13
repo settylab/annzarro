@@ -6,7 +6,7 @@
  */
 import { h, button, repaint } from './dom.js';
 import { ANSWER_REACH, composePrompt, questionFor, validateProxy, isAnswered, whereChoices, whereAnswer } from './connect-prompt.js';
-import { reachFacts, DOCS_URL, GUIDE_URL } from './facts.js';
+import { reachFacts, DOCS_URL } from './facts.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
 import { isDesktop } from '../utils/host-words.js';
@@ -66,7 +66,7 @@ export function createConnectSection(env) {
         // no answer changes these: one notice, no question, nothing to copy
         const always = q === null && !facts.desktop ? composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL }) : null;
         if (always && always.kind === 'refused') {
-            parts.push(notice(always.text, always.case === 'login_plain_http'));
+            parts.push(notice(always.text));
             repaint(el, () => parts);
             return;
         }
@@ -115,10 +115,9 @@ export function createConnectSection(env) {
     }
 
     /** Why no agent can connect this way: said to the user, outside any text to copy. */
-    function notice(text, learnMore = false) {
+    function notice(text) {
         return h('div', { class: 'alert alert-secondary small mb-1', attrs: { id: 'agents-dead-end', role: 'status' } },
-            ...text.split('\n\n').map((part) => h('div', { text: part })),
-            learnMore ? h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener' } }) : null);
+            ...text.split('\n\n').map((part) => h('div', { text: part })));
     }
 
     function pick(key) {

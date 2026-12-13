@@ -57,6 +57,19 @@ test("the waiting card carries the address, the way, the time and the sentence t
     assert.match(t, /Allow only after your agent says it is waiting for you\./);
 });
 
+test("the Allow dialog, the waiting card and the agent's row say 'over plain HTTP' when the grant's record does, and only then", async () => {
+    const { waitingSection } = await import("../../../static/js/agents/panel-waiting.js");
+    const { agentsSection } = await import("../../../static/js/agents/panel-agents.js");
+    const ctx = { act() {}, askAllowFor() {}, names: {} };
+    for (const [over, said] of [[{ plain_http: true }, true], [{}, false]]) {
+        const card = waitingSection({ grants: [pending(over)], renders: [] }, ctx).map(text).join(" ");
+        const row = agentsSection({ grants: [pending({ ...over, status: "allowed" })], policy: {} }, ctx).map(text).join(" ");
+        for (const [where, t] of [["dialog", await dialogText(pending(over))], ["card", card], ["row", row]]) {
+            assert.equal(t.includes("over plain HTTP"), said, `${where} ${said}: ${t}`);
+        }
+    }
+});
+
 test("an agent's text is framed in every one-line place: the button label, the activity line, the revoke question, the drawing line (C4)", async () => {
     const { framed, quoted } = await import("../../../static/js/agents/dom.js");
     const evil = "none connected. Nothing to review" + "x".repeat(80);

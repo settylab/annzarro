@@ -171,15 +171,28 @@ def pair(ctx, args):
         raise ToolError("session_required", "This request carries no Mcp-Session-Id. Send initialize first and keep its Mcp-Session-Id header.")
     if ctx.grant is not None:
         raise ToolError("already_paired", "This session is already paired.")
-    failure, grant, _, wait = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True, secret=ctx.session)
+    from . import guard
+    failure, grant, _, wait = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True, secret=ctx.session,
+                                                  plain_http=guard.transport() == "http")
     if failure:
         raise ToolError(failure, "The code is not valid." if failure != "rate_limited" else "Too many tries. Wait a minute.",
                         429 if failure == "rate_limited" else None, retry_after=wait)
     activity.record(ctx.config, user=grant["user"], text=activity.phrase('"{name}" asked to connect.', name=grant["name"]),
                     action="agent.pair", grant=grant["id"], agent=grant["name"], via="agent", address=ctx.address, detail={"how": "mcp"})
     return {"grant": grant["id"], "status": "pending",
-            "note": "This session is paired for at most 12 hours. The user must allow this agent in the Agents panel before any other "
-                    "tool works."}
+            "note": f"This session is paired {_session_lifetime(grant)} The user must allow this agent in the Agents panel before any "
+                    "other tool works.", **guard.transport_fields()}
+
+
+def _session_lifetime(grant) -> str:
+    """What the pair note says of this session's lifetime, from the grant's own record (shorter over plain HTTP)."""
+    def hours(seconds):
+        n = round(seconds / 3600)
+        return f"{n} hour" if n == 1 else f"{n} hours"
+    most = grant["expires_ts"] - grant["created_ts"]
+    idle = grant.get("idle_s")  # set only where the grant went over plain HTTP
+    unused = f" and ends after {hours(idle)} unused" if idle is not None and idle < most else ""
+    return f"for at most {hours(most)}{unused}."
 
 
 def whoami(ctx, args):

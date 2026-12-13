@@ -74,7 +74,9 @@ _PROPOSED = ("proposal", "dataset", "mode", "status", "created", "expires", "sha
 
 #: tool -> (fields of the answer, what they say, codes it refuses with beyond COMMON_ERRORS)
 TOOL_NOTES = {
-    "pair": (("grant", "status", "note"), "The grant's id and `pending`: the user must still allow it.",
+    "pair": (("grant", "status", "note", "transport", "transport_note"),
+             "The grant's id and `pending`: the user must still allow it. `transport` says how the request came (`https`, `loopback` "
+             "or `http`); over plain HTTP `transport_note` is one sentence for the user about the shorter lifetime.",
              ("name_required", "session_required", "already_paired", "invalid_code", "too_many_agents")),
     "whoami": (("grant", "name", "status", "paused", "datasets", "see_view", "scopes", "level", "max_level", "expires", "limits"),
                "Who the token is, whether it is allowed and not paused, the datasets by name, what each lets it do, and when it ends. "

@@ -1024,16 +1024,19 @@ pairing and local routes; the page routes are the Agents panel's, and they refus
 
 ### For an agent
 
-A request with a browser's `Origin` or `Sec-Fetch-Site` is refused (`403` `browser_request`), and so is plain HTTP from
-another machine (`403` `insecure_transport`).
+A request with a browser's `Origin` or `Sec-Fetch-Site` is refused (`403` `browser_request`). Without sign-in, so is plain
+HTTP from another machine (`403` `insecure_transport`); with sign-in it is accepted unless `auth.cookie_secure` is `true`, and
+the grant gets the shorter lifetimes ({ref}`Agents over plain HTTP <agents-plain-http>`). Where a proxy that `server.proxy_count`
+does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, and `hello` and the pair result have
+`transport_reason`.
 
 | Route | What it does |
 |---|---|
 | `POST /mcp` | JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/read` ({doc}`mcp-tools`). A token or a paired `Mcp-Session-Id` for everything but the first three and `pair` |
 | `DELETE /mcp` | ends the grant of the `Mcp-Session-Id` sent (`204`) |
-| `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, pairing, protocol}`: which server this is. Open |
+| `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, pairing, protocol, transport}` (`https`, `loopback` or `http`; over plain HTTP where it is accepted also `transport_note`, one sentence for the user): which server this is. Open |
 | `POST /api/v1/agent/prove` | the server proves it holds its secret to a client that reads the run file or the fingerprint |
-| `POST /api/v1/agent/pair` | `{"code", "name"}`: spends a pairing code for a token of a grant that still needs **Allow** |
+| `POST /api/v1/agent/pair` | `{"code", "name"}`: spends a pairing code for a token of a grant that still needs **Allow**; the answer says `transport` (and `transport_note`) as `hello` does |
 | `POST /api/v1/agent/local/hello` | without sign-in only: the handshake of a program that can read the run file |
 | `POST /api/v1/agent/local/connect` | without sign-in only: `agent connect --local`, a pending grant without a code |
 | `POST /api/v1/agent/local/unlock` | without sign-in only: `agent unlock`, a one-time key for a page |

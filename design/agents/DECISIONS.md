@@ -276,3 +276,30 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   tests of agent text as markup, of the header over HTTPS, of off and of a hidden `hello` stay. The browser lane's planned
   budget in the manifest goes from 753.3 to 760 worker seconds (the pick budgets 1553 and 945 stay).
 - 2026-12-13 (M2 eval items 10, 12; review of lane ev-wait) Agents receive dataset names, never server paths: every string of a tool's answer is rewritten at the MCP boundary, in one pass, so a label or agent-supplied text that quotes a server path reaches the agent altered (accepted for the goal). The one shared loopback predicate (`utils/loopback.is_loopback`) also accepts a zone suffix (`127.0.0.1%x`, `::1%`) for every caller and answers False for no address where two callers raised; neither changes a reachable case. Guard and routes core read an IPv4-mapped loopback as not loopback (fail closed), as before.
+- 2026-12-13 (operator, item 4) Three limits that contract 3h dropped stay dropped: the pairing code voided after 5 wrong tries, the unlock key at 5 a minute, and `prove` and `local/hello` at 30 a minute. Why: any unauthenticated caller could trip them to void the owner's code or lock the owner out. Brute force is already hopeless against 128-bit secrets and against a 40-bit code that works once and expires within 10 minutes. The budgets on mass guessing stay; no single local user may be able to exhaust a pairing budget (item 5-L1).
+- 2026-12-13 (operator, item 4) Restored: the tries of a pairing code are counted once for the whole server, so N gunicorn workers give one budget of 10 a minute, not N (supersedes the per-worker count of M2-CONTRACT 3j item 2). How: `limits.code_try` keeps the stamps in `<state_dir>/run/limits.json` under `codes`, keyed by the code's finder, under the file's lock, beside the call budgets. Only a try that finds a live code counts; a try that finds none hashes nothing slowly and writes nothing; a refused try is not counted; a count goes when it is stale or its code is gone; the slow hash runs outside the lock; a try that cannot be counted is refused.
+- 2026-12-13 (operator, item 13) **Agents follow the login's transport rule.** This supersedes amendment 1's transport
+  rule (no pairing and no token over plain HTTP from beyond loopback) for servers with sign-in on, and the interim that
+  refused agents there. Why, in the operator's words relayed: campus networks often cannot get trusted certificates, and
+  admins keep traffic inside the campus readable to themselves only; the login protects against peers; an agent token is
+  no more exposed than the session cookie, which reaches further than the token does. Login off, loopback and `--local`
+  are unchanged. Readings taken by the implementing lane: (a) "where a server accepts sign-in over plain HTTP" means
+  `auth.enabled` and `auth.cookie_secure` not forced on; (b) "plain HTTP" is not HTTPS (as below, behind the declared
+  `server.proxy_count`) and not loopback by the L1 rule, so an undeclared proxy is plain HTTP; a secret sent so is no
+  longer spent on a sign-in server. (c) Lifetimes, chosen: `agent.http_max_age_h` 24 (1 to 720),
+  `agent.http_idle_h` 2 (1 to 168, not above the other), a value outside stops the start (as Q17); otherwise 30 days
+  and 7 days. A grant takes them at its making over plain HTTP, or at its first use over it: from then on, sticky, the
+  absolute time counted from that moment (never later than its old end), the idle time from each use. Counting from the
+  first plain-HTTP use, not from the grant's making, is so that an older grant is not ended by the request that marks
+  it. The setting is re-applied to marked grants at each start. (d) The bridge: beyond loopback over plain HTTP it sends a
+  code or a token only where `hello` says `transport: "http"` and pairing is open (so a server that thinks it sees
+  loopback or HTTPS, behind a port forwarder, is refused), and before the token it asks `prove` on the same connection.
+  (e) Open: Q8 stands, so `agent connect` still sends no code to plain loopback without a run file and the SSH tunnel
+  works for an MCP client's `pair` tool only; a page reached through a tunnel offers no code. The sentence agents relay
+  says so (integrator, after the operator's rule that agents are never told something that does not work).
+
+  For agents, "HTTPS" is stricter than the session cookie's `Secure` flag (integrator, after review): a request counts
+  as HTTPS only where the server terminates TLS itself or `server.proxy_count` declares the proxy. gunicorn believes
+  `X-Forwarded-Proto: https` from any peer on the same machine, which would give an agent behind an undeclared forwarder
+  the 30-day lifetimes. The cookie and CSRF keep following `request.is_secure`: distrusting the header there would break
+  a working 0.9 deployment behind an undeclared TLS proxy (every change refused), which item 13 does not ask for.

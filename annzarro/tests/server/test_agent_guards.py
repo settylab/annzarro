@@ -303,7 +303,7 @@ def test_hello_says_what_it_is_and_nothing_else(tmp_path):
     reply = app.test_client().get("/api/v1/agent/hello")
     assert reply.status_code == 200
     assert reply.get_json() == {"annzarro": True, "instance": app.extensions["annzarro_agent"].instance, "mcp": "/mcp",
-                                "pairing": "open", "protocol": 1}
+                                "pairing": "open", "protocol": 1, "transport": "loopback"}
     assert reply.headers["Cache-Control"] != "public"
 
 
@@ -484,8 +484,11 @@ def test_hello_says_unknown_host_under_a_refused_name_and_open_under_the_public_
     hello = lambda forwarded, **kw: _forwarded(app, forwarded, path="/api/v1/agent/hello", token=False, **kw).get_json()
     assert hello("evil.example")["pairing"] == "unknown_host"
     assert hello("az.example.org")["pairing"] == "open"
-    plain = app.test_client().get("/api/v1/agent/hello", headers={"X-Forwarded-Host": "evil.example"}, environ_base={"REMOTE_ADDR": "203.0.113.7"})
-    assert plain.get_json()["pairing"] == "insecure", "insecure is said first when both hold"
+    both = {"headers": {"X-Forwarded-Host": "evil.example"}, "environ_base": {"REMOTE_ADDR": "203.0.113.7"}}
+    assert app.test_client().get("/api/v1/agent/hello", **both).get_json()["pairing"] == "unknown_host", "sign-in takes plain HTTP (item 13)"
+    strict = make_agent_app(tmp_path / "strict", auth=True, probes=True, proxy_count=1, host="127.0.0.1", hosted=True, cookie_secure=True,
+                            agent={"connections": True, "public_url": "https://az.example.org"})
+    assert strict.test_client().get("/api/v1/agent/hello", **both).get_json()["pairing"] == "insecure", "insecure is said first when both hold"
 
 
 def test_state_carries_whether_the_name_of_the_request_would_pass(tmp_path):
