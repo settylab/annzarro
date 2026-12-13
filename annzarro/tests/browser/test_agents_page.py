@@ -203,6 +203,7 @@ def test_off_the_page_loads_no_agent_script_and_sends_no_agent_request(off_serve
     page.wait_for_function("() => document.querySelector('.app-title') !== null")
     expect_stays(lambda: [u for u in seen if "agent" in u.lower() or "/mcp" in u] == [], "off means absent: nothing goes out, so there is no event to wait for", page=page, seconds=1.5)
     assert page.query_selector("#btn-agents") is None and page.query_selector("#agents-panel") is None
+    assert page.query_selector("#agents-preview-bar, .agents-proposal") is None, "no proposal interface either"
     assert page.evaluate("() => [...document.scripts].filter(s => /agent/i.test(s.src)).length") == 0
     ctx.close()
 
