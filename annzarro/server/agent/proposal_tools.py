@@ -24,7 +24,8 @@ SENTENCES = {
     "too_many_pending": "Too many proposals are waiting for the user. Wait until some are decided.",
     "store_full": "The store of proposals is full. Wait until some are decided.",
     "render_mismatch": "That drawing does not show this proposal. Draw the same set with render, then propose it.",
-    "legacy_panels_refused": "Use view.layout.panelConfigs; the flat view.panels list is not accepted in a proposal.",
+    "legacy_panels_refused": ("Use view.layout.panelConfigs; a flat view.panels list, or panelConfigs or panels without a view, is not "
+                              "accepted in a proposal."),
 }
 BEING_REVIEWED_NEXT = ("The user is looking at your pending proposal. Wait for the decision with wait_for_decision, or withdraw it "
                        "first.")
@@ -91,7 +92,7 @@ def propose_view(ctx, args):
     document = _set_document(ctx, real, wanted["set"])
     from annzarro.agent.check import check_panel_set, finding
     from annzarro.headless.errors import InputError
-    if isinstance(document, dict) and isinstance(document.get("view"), dict) and document["view"].get("panels"):
+    if form.names_panels_outside(document):
         raise tools.ToolError("legacy_panels_refused", SENTENCES["legacy_panels_refused"])
     try:
         prepared = form.prepare(document, wanted["description"])

@@ -54,3 +54,23 @@ def test_the_newest_result_is_told_and_without_detail_only_the_state():
                                   {"sha256": "a" * 64, "page": "0" * 16, "phase": "preview", "panels": []}])
 def test_a_result_body_of_another_shape_is_refused(body):
     assert form.result_body(body) is None
+
+
+@pytest.mark.parametrize("elsewhere", ["view.panels", "view.panels empty", "panels", "panelConfigs"])
+def test_a_set_that_names_panels_outside_its_layout_is_not_counted(elsewhere):
+    """``may_apply`` asks for a set whose ``tiles`` and ``panels`` may not be all it opens."""
+    made = {"view": {**DOC["view"]}}
+    flat = [] if elsewhere.endswith("empty") else [{"type": "gene-set"}]
+    if elsewhere.startswith("view.panels"):
+        made["view"]["panels"] = flat
+    else:
+        made[elsewhere] = flat if elsewhere == "panels" else {"gene-set-z": {"type": "gene-set"}}
+    assert form.counted_by_layout(made) is False
+    assert form.row(pid="1", user="o", grant="g", agent="A", dataset="a", mode="add", description="d", reason="r", findings=[], now=0,
+                    document=made)[0]["counted"] is False
+
+
+@pytest.mark.parametrize("document,counted", [(DOC, True), ({"view": {"v": 1}}, False), ({"panelConfigs": {}}, False)])
+def test_only_a_set_with_a_layout_of_panels_is_counted(document, counted):
+    assert form.counted_by_layout(document) is counted
+    assert _row()[0]["counted"] is True

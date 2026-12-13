@@ -781,7 +781,8 @@ def test_a_flat_panel_list_is_cleaned_all_the_same(shape):
 def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_proposal(world, shape, mode):
     pid = world.ok(set=_shaped(shape), mode=mode)["proposal"]
     text = world.page.get(f"proposals/{pid}").get_json()["document"]
-    assert "consent" not in text and "autoUpdate" not in text and "gene" in text
+    assert "consent" not in text and "autoUpdate" not in text
+    assert ("gene" in text) is (shape == "layout.panelConfigs"), "a top-level copy beside a view is not kept at all"
 
 
 def test_a_result_holds_the_users_n_and_seed_no_more_than_their_filter(world):
@@ -859,3 +860,25 @@ def test_withdraw_checks_the_dataset_again(world):
     store.update(world.app.config, lambda data: data["grants"][world.gid].update(datasets=["b.zarr"]))
     payload, is_error = world.tool("withdraw_proposal", pid)
     assert is_error and payload["error"] == "not_in_scope", payload
+
+
+@pytest.mark.parametrize("mode", ["replace", "add"])
+@pytest.mark.parametrize("key", ["panelConfigs", "panels"])
+def test_a_set_without_a_view_that_names_panels_at_its_top_is_refused(world, key, mode):
+    """The page opens those panels and the card, which reads ``view.layout``, would show none."""
+    entry = {"type": "gene-set", "config": {}}
+    refused = world.refused("legacy_panels_refused", set={"name": "t", key: {"gene-set-a": entry} if key == "panelConfigs" else [entry]}, mode=mode)
+    assert "view.layout" in refused["message"]
+    assert world.page.get("state").get_json()["proposals"] == []
+    assert not proposals.root_dir(world.app.config).exists() or not list(proposals.root_dir(world.app.config).glob("*.json"))
+
+
+def test_a_set_as_the_app_saves_it_is_proposed_without_its_old_top_level_copy(world):
+    """``Save in dataset`` writes ``panelConfigs`` beside ``view``; with a view the page reads the view's own, so the copy goes and
+    what is stored is what the card counts."""
+    saved = doc()
+    saved["panelConfigs"] = {"gene-set-z": {"type": "gene-set", "config": {}}}
+    pid = world.ok(set=saved)["proposal"]
+    held = json.loads(world.page.get(f"proposals/{pid}").get_json()["document"])
+    assert "panelConfigs" not in held and world.rows()[pid]["counted"] is True
+    assert [p["id"] for p in world.rows()[pid]["panels"]] == [TILE]

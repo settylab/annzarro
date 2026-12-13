@@ -92,6 +92,8 @@ def prepare(document, description) -> dict:
     """The document a proposal holds: cleaned as a pasted link is (``clean_set``), without the user's own keys, and with one
     description, the proposal's. No dataset and no store path is left in it. Raises ``PanelSetError`` for what is not a set."""
     made = drop_user_keys(clean_set(document))
+    if isinstance(made.get("view"), dict):
+        made.pop("panelConfigs", None)      # the pre-0.4 copy ``Save in dataset`` writes: the view's own is read (``check.normal_form``)
     view = made.get("view")
     if isinstance(view, dict) and "description" in view:
         made["view"] = {k: v for k, v in view.items() if k != "description"}
@@ -144,6 +146,26 @@ def panels_of(document) -> list:
     return out
 
 
+def counted_by_layout(document) -> bool:
+    """Whether every panel the set holds is listed by ``view.layout``, so that ``tiles`` and ``panels`` of the row count them. A set that
+    also names panels elsewhere (``view.panels``, a top-level ``panels`` or ``panelConfigs``) may open more than either says."""
+    view = document.get("view")
+    if not isinstance(view, dict) or "panels" in view or "panels" in document or "panelConfigs" in document:
+        return False
+    return isinstance(_layout(document).get("panelConfigs"), dict)
+
+
+def names_panels_outside(document) -> bool:
+    """Whether the page would open panels of this set that no layout lists: a flat ``view.panels``, or ``panelConfigs`` or ``panels``
+    at the top of a set without a ``view`` (with a view, the page reads the view's own)."""
+    if not isinstance(document, dict):
+        return False
+    view = document.get("view")
+    if isinstance(view, dict):
+        return bool(view.get("panels"))
+    return bool(document.get("panelConfigs") or document.get("panels"))
+
+
 def has_subset(document) -> bool:
     """Whether the set has a ``subset`` key at all, ``null`` included: it says which cells to show (contract 8.4)."""
     return isinstance(document.get("view"), dict) and "subset" in document["view"]
@@ -155,6 +177,7 @@ def row(*, pid, user, grant, agent, dataset, mode, description, reason, document
     return {"id": pid, "user": user, "grant": grant, "agent": agent, "dataset": dataset, "mode": mode, "status": PENDING,
             "created_ts": now, "expires_ts": now + EXPIRES_S, "description": description, "reason": reason,
             "sha256": digest(text), "panels": panels_of(document), "tiles": len(tiles_of(document)),
+            "counted": counted_by_layout(document),
             "has_subset": has_subset(document), "subset": view_form.subset_of(document["view"]["subset"]) if has_subset(document) else None,
             "warnings": sum(1 for f in findings if f.get("level") == "warning"),
             "render": render, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
