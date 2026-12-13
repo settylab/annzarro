@@ -217,6 +217,7 @@ NOT_A_COUNT.update({
     "state.PROVIDERS": "filled at import by the lanes",
     "state.STAMPS": "filled at import by the lanes",
     "tools.TOOLS": "the registry of tools, filled at import",
+    "tools._TYPES": "the types of an input schema, a table",
 })
 
 

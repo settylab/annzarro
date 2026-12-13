@@ -305,7 +305,7 @@ def _budget_sentence(name):
 
 def _limits(config):
     """``whoami.limits``: what the grant may do a minute, for the budgets whose tools this build has. The limits, not what is left."""
-    from annzarro.server import settings
+    from annzarro.server.policy import agents as settings
     offered = set(TOOLS) | {"resources/read"}
     return {"per_minute": {name: budget.per_minute for name, budget in limits.BUDGETS.items()
                            if offered & {tool.split(":")[0] for tool in budget.tools}},

@@ -736,7 +736,8 @@ def test_the_wait_tool_describes_the_busy_answer(world, drawing):
     app, page, client = world
     listed = {t["name"]: t for t in rpc(client, "tools/list").get_json()["result"]["tools"]}
     assert listed["wait_for_render"]["description"] == ("Wait up to 25 seconds for a drawing request to change or end. "
-                                                        "Answers at once when AnnZarro is busy; then call get_render after the pause it names.")
+                                                        "Answers at once when AnnZarro is busy; then call get_render after the pause it names."
+                                                        " Budget: wait, 20 calls a minute.")
 
 
 def owner_run(app):

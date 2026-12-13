@@ -74,7 +74,7 @@ def _check(value, where):
 
 
 def test_no_answer_and_no_record_holds_a_name_inside_a_sentence(tmp_path, monkeypatch):
-    monkeypatch.setattr(limits, "take", lambda *a, **k: True)          # the walk makes more calls than a minute allows
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)          # the walk makes more calls than a minute allows
     app = make_world(tmp_path)
     path = str(tmp_path / "data" / "a.zarr")
     _poison(path)

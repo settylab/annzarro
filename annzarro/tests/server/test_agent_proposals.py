@@ -33,10 +33,10 @@ WARNING_DOC = doc(subset={"where": [{"col": "nothing_of_that_name", "op": "==", 
 
 @pytest.fixture(autouse=True)
 def _unmetered(monkeypatch, request):
-    """The tool limit is 6 a minute; every test but those of the limit itself makes more calls than that."""
+    """A grant has 6 proposals a minute; every test but those of the limit itself makes more calls than that."""
     limits.reset()
     if "metered" not in request.keywords:
-        monkeypatch.setattr(limits, "take", lambda *a, **k: True)
+        monkeypatch.setattr(limits, "take", lambda *a, **k: None)
     yield
     limits.reset()
 
@@ -182,11 +182,13 @@ def test_a_pending_or_paused_grant_may_not_propose(world):
 
 
 @pytest.mark.metered
-def test_the_seventh_call_of_a_minute_is_refused_before_anything_is_looked_at(world):
+def test_the_seventh_proposal_of_a_minute_is_refused_before_anything_is_looked_at_while_reads_pass(world):
     for _ in range(6):
         world.refused("bad_arguments", mode="x")
-    reply = rpc(world.client, "tools/call", {"name": "propose_view", "arguments": {"set": "x"}}, world.token)
-    assert reply.status_code == 429
+    arguments = {"dataset": "not-given.zarr", "set": "x", "mode": "x", "description": "d", "reason": "r"}
+    reply = rpc(world.client, "tools/call", {"name": "propose_view", "arguments": arguments}, world.token)
+    assert reply.status_code == 429 and reply.get_json()["result"]["structuredContent"]["budget"] == "propose"
+    assert call(world.client, world.token, "whoami")[1] is False
 
 
 def test_neither_the_users_consent_nor_a_path_is_stored(world):

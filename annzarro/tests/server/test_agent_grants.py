@@ -15,7 +15,7 @@ from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, owner, pairing, store, views
 from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
 
-CODE = re.compile(r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
+CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
@@ -134,7 +134,7 @@ def test_state_shows_only_the_requesters_own_grants_pairing_and_activity(tmp_pat
 
 # ---- pairing codes ---------------------------------------------------------------------------------------------------------
 
-def test_a_code_is_eight_unambiguous_characters_and_lives_ten_minutes(world):
+def test_a_code_is_sixteen_unambiguous_characters_and_lives_ten_minutes(world):
     app, page = world
     made = page.post("pairing").get_json()
     assert CODE.match(made["code"]) and set(made) == {"code", "expires"}
