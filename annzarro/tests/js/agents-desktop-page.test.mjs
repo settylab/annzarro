@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { claimable } from '../../../static/js/agents/draw-pick.js';
 import { createDrawer } from '../../../static/js/agents/draw-run.js';
@@ -153,4 +155,17 @@ test('the drawing status in the app says where it draws', async (t) => {
     const words = (state) => drawingSection(state, { api: {}, cancel() {} }).map((n) => n.textContent).join(' ');
     assert.match(words({ renders, policy: { reach: { desktop: true } } }), /AnnZarro draws in the background/);
     assert.doesNotMatch(words({ renders, policy: { reach: {} } }), /in the background/);
+});
+
+test('no text of an agent module says "server" for itself: the app has the words of its host', () => {
+    const dir = path.resolve(import.meta.dirname, '../../../static/js/agents');
+    const bad = [];
+    for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+        const code = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, '$1');
+        for (const m of code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
+            const said = (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, '');
+            if (/\s/.test(said) && /\bservers?\b/i.test(said)) bad.push(`${name}: ${said}`);
+        }
+    }
+    assert.deepEqual(bad, []);
 });

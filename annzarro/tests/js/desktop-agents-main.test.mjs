@@ -22,11 +22,12 @@ async function until(check, what) {
 
 /** The server's half: `on` is agents on; `tokens` are the valid owner tokens. */
 async function stub({ on = true, expiresIn = 3600 } = {}) {
-    const server = { handshakes: 0, tokens: new Set(), log: [] };
+    const server = { handshakes: 0, tokens: new Set(), log: [], held: null };      // held: the first local/hello waits for it
     const listener = http.createServer((req, res) => {
         let data = '';
         req.on('data', (d) => { data += d; });
-        req.on('end', () => {
+        req.on('end', async () => {
+            if (req.url === '/api/v1/agent/local/hello' && server.held) { const wait = server.held; server.held = null; await wait; }
             const body = data ? JSON.parse(data) : {};
             const send = (status, json) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(json)); };
             server.log.push(`${req.method} ${req.url}`);
@@ -203,4 +204,27 @@ test('every module main.js needs is shipped', () => {
     walk('main.js');
     assert.deepEqual([...seen].filter((name) => !shipped.includes(name)), []);
     assert.ok(seen.has('agents-main.js'), 'main.js uses the wiring');
+});
+
+test('a request whose frame is gone still goes out, without the header', async (t) => {
+    const a = await app(t);
+    await a.agents.start(a.server.url);
+    const frame = { get origin() { throw new Error('Render frame was disposed'); } };
+    const out = a.headers({ url: `${a.server.url}/api/v1/agent/state`, frame, requestHeaders: { 'X-AnnZarro-Owner': 'page' } });
+    assert.deepEqual(out, {});
+});
+
+test('a restart during a handshake gets its own token at once', async (t) => {
+    const a = await app(t);
+    let release;
+    a.server.held = new Promise((resolve) => { release = resolve; });
+    const first = a.agents.start(a.server.url);
+    await until(() => a.server.log.includes('POST /api/v1/agent/local/hello'), 'the first handshake is in flight');
+    a.agents.stop();
+    await a.agents.start(a.server.url);
+    const state = { url: `${a.server.url}/api/v1/agent/state` };
+    assert.equal(a.headers(state)[HEADER], 'azown_1', 'the second start did its own handshake');
+    release();
+    await first;
+    assert.equal(a.headers(state)[HEADER], 'azown_1', 'the one of the stopped server changes nothing');
 });

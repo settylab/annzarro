@@ -16,6 +16,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import (  # noqa: E402,F401  (helpers, and the tests run again below)
     CONFIG, INSTRUMENT, _owner,
     test_a_drawing_in_the_stage_frame_leaves_the_view_untouched,
@@ -98,3 +99,31 @@ def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents
     assert got["status"] == "done", got
     assert (got["done"], got["ok"], got["total"]) == (2, 2, 2), got
     assert page.evaluate("() => document.body.innerText.trim()") == "", "a window nobody sees has no interface"
+
+
+#: what the app's preload does to the page (desktop/electron/preload.js markRoot)
+AS_THE_APP = """
+(() => {
+    const mark = () => document.documentElement && (document.documentElement.setAttribute('data-desktop', ''), true);
+    if (!mark()) new MutationObserver((_, watch) => mark() && watch.disconnect()).observe(document, { childList: true });
+})();
+"""
+
+
+def test_the_apps_page_keeps_no_owner_token_and_sends_no_header_of_its_own(browser, agents):
+    """10.2: the app adds the header; a `#owner=` address in its window is not exchanged and nothing goes into page storage."""
+    root, state = agents
+    key = owner.make_unlock_key(state)[0]
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    context.add_init_script(AS_THE_APP)
+    page = context.new_page()
+    sent = []
+    page.on("request", lambda r: sent.append((r.url, r.headers.get("x-annzarro-owner"))) if "/api/v1/agent/" in r.url else None)
+    try:
+        with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/state"), timeout=60000):
+            page.goto(f"{root}/#owner={key}")
+        assert [url for url, header in sent if header] == [] and not [url for url, _ in sent if url.endswith("/api/v1/agent/owner")], sent
+        assert page.evaluate("() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => k.includes('agent-owner'))") == []
+        assert "owner=" not in page.url
+    finally:
+        context.close()

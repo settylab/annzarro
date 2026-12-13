@@ -60,3 +60,13 @@ def test_one_reader_says_which_server_is_the_apps():
     """No agent code names either variable: it asks utils/host_words (through reach.desktop())."""
     named = [str(p.relative_to(PACKAGE)) for p in (PACKAGE / "server" / "agent").rglob("*.py") if "ANNZARRO_ELECTRON" in p.read_text()]
     assert named == []
+
+
+@pytest.mark.parametrize("user,expected", [(None, True), ("agent:\n  connections: false\n", False)])
+def test_the_server_that_is_built_from_it_agrees(clean, monkeypatch, user, expected):
+    """What the server asks is the policy resolver, which passes over the package's own defaults: this layer is not one of those."""
+    from annzarro.server.policy import agents
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    if user:
+        (clean / "user.yaml").write_text(user)
+    assert agents.enabled(_load().to_flask_config()) is expected
