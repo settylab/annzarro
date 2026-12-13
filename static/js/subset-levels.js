@@ -39,11 +39,16 @@ export async function fillCategories(columns, col, datalist) {
  * @param {{name: string, nCategories: number|null}[]} columns - the dataset's obs columns
  */
 export async function findDormant(where, columns) {
+    return dormantOf(where, await datasetOf(where, columns));
+}
+
+/** `dormantOf`'s view of the open dataset for a filter `where`: which columns it has, and the levels of the text columns the filter names. */
+export async function datasetOf(where, columns) {
     const levels = {};
     for (const c of where || []) {
         if (c.any || c.all || (c.op !== 'in' && c.op !== 'not_in') || levels[c.col] !== undefined) continue;
         const all = await levelsOf(columns, c.col);
         levels[c.col] = all ? new Set(all.map(String)) : null;
     }
-    return dormantOf(where, { has: (col) => columns.some(x => x.name === col), levels: (col) => levels[col] || null });
+    return { has: (col) => columns.some(x => x.name === col), levels: (col) => levels[col] || null };
 }

@@ -73,6 +73,7 @@ import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
+import { createViewOpener } from './app/open-view.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
 import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
@@ -660,9 +661,6 @@ const App = (function() {
 
     // ── Open link… (utils/open-link.js; design-next/portable-links.md) ────────
 
-    /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
-    const OPEN_LINK_MAX_PANELS = 24;
-
     /**
      * What a pasted text would open, in one line: its dataset, its panels, the version that saved it, where it came from, and whether
      * the dataset is here. `handle` is what _openLink takes. Nothing is opened.
@@ -717,42 +715,14 @@ const App = (function() {
         };
     }
 
-    /**
-     * Open a link the preview accepted: it replaces the view on screen, in the page, as one history step. The change of the view before
-     * it is written first, so the view on screen is its own entry and Back returns to it; a notice says where the link came from.
-     * @param {{datasetPath: string, view: Object|null, host: string|null}} handle
-     * @private
-     */
-    async function _openLink({ datasetPath, view: linkView, host }, choice = {}) {
-        // a heavy link's "Open N cells": the same view, on a subset of that size
-        const view = choice.size && linkView ? withSubsetSize(linkView, choice.size, (_linkDefaults().seed || 0)) : linkView;
-        // the card was a memory block that the user opened anyway: the plots it draws pass the guard once each, 2D, without a second question
-        endLoadGrant();
-        if (choice.grant) grantLoad(choice.grant);
-        let plan = { datasetPath, view: view || { v: VIEW_SCHEMA_VERSION }, closedPanels: choice.closed || [] };
-        const tiles = view && view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
-        const tooMany = tiles > OPEN_LINK_MAX_PANELS;
-        if (tooMany) plan = closePlanPanels(plan);
-        const located = await _locateStore(datasetPath, plan.view);
-        if (await _history.begin({ path: located.path ? _labelOf(located.path) : '', view: plan.view, label: choice.label || 'open link' }) === null) return;     // the pending change is its own entry, then the link's: both exist at once, not once its load has settled; a Back meanwhile ends it
-        const incoming = new Set([
-            ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
-            ...plan.closedPanels.map(p => p.id).filter(Boolean)
-        ]);
-        PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
-        incoming.forEach(id => PanelManager.removePanel(id));
-        if (!view) _requestKeptSize();
-        const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels });
-        if (applied && applied.status === 'cancelled') return;
-        PanelManager.updateSourcePanelSelection();
-        PanelManager.ensureWelcomeFallback();
-        const from = host && host !== window.location.host ? `Link from ${host} opened ${hw.onHere}.` : `Link opened ${hw.onHere}.`;
-        const closed = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
-        const extra = _cards.aboutIt(view && view.description, closed);
-        if (choice.notice) _showNotification(choice.notice.title, `${choice.notice.message}${extra}`, 'info');
-        else _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
-        _history.soon();
-    }
+    /** The one way a view replaces the view on screen (app/open-view.js): links, default sets and agents' proposals (M3 contract 6.1). @private */
+    const _viewOpener = createViewOpener({
+        history: { begin: (target) => _history.begin(target), soon: () => _history.soon() }, labelOf: _labelOf, locateStore: _locateStore,
+        applyView: _applyView, requestKeptSize: _requestKeptSize, linkSeed: () => _linkDefaults().seed || 0, notify: _showNotification,
+        aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere
+    });
+    const _openLink = _viewOpener.openLink;
+    const _openProposal = _viewOpener.openProposal;
 
     /** The description and "What will change" of the cards (ui/change-card.js, app/card-extras.js). @private */
     const _cards = createCardExtras({ sessionManager: SessionManager, keptWhere: () => _keptIntent().where });
@@ -1045,7 +1015,7 @@ const App = (function() {
     function _supersedeViews() { return ++_viewEpoch; }   // ends the views being applied (their `gone()` turns true); the epoch of the one that takes over
     const _superseded = { status: 'cancelled', message: 'Another dataset or view was opened first.' };
 
-    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [] } = {}) {
+    async function _applyViewNow({ datasetPath, view }, { exact = false, located = null, trust = false, epoch = _viewEpoch, closedPanels = [], keepFilter = true } = {}) {
         const gone = () => epoch !== _viewEpoch;
         _adoptViewStyle(view);
         // Where the view's store is here: its path, the path relative to the
@@ -1103,7 +1073,7 @@ const App = (function() {
         await DatasetState.open(datasetPath, { source: 'view' });
         if (gone()) return _superseded;
         // the filter this view shows is the one the next switch carries, as if it had been applied by hand
-        if (subset) _keepViewFilter(subset);
+        if (subset && keepFilter) _keepViewFilter(subset);     // a proposal's open writes no intent (M3 contract 7)
 
         if (view) {
             // 2. Restore the focused gene (drives highlighting + the gene selector), the cell, the species.
