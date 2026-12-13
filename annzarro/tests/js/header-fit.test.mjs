@@ -40,10 +40,16 @@ function header({ room, natural, frees }) {
 }
 
 const steps = classes => STEPS.filter(c => classes.has(c));
-const FREES = { 'actions-compact': 375, 'focus-tight': 200 };
+const FREES = { 'agents-compact': 45, 'actions-compact': 375, 'focus-tight': 200 };
 
-test('the header has two steps before it wraps: the button labels go first, then the focus inputs tighten', () => {
-    assert.deepEqual(STEPS, ['actions-compact', 'focus-tight']);
+test("the header has three steps before it wraps: the Agents label, then the button labels, then the focus inputs", () => {
+    assert.deepEqual(STEPS, ['agents-compact', 'actions-compact', 'focus-tight']);
+});
+
+test('a row short by less than the Agents label gives up that label alone', () => {
+    const { h, classes } = header({ room: 1620, natural: 1660, frees: FREES });
+    fitDatasetHeader(h);
+    assert.deepEqual(steps(classes), ['agents-compact']);
 });
 
 test('a row that fits keeps every step off', () => {
@@ -56,13 +62,13 @@ test('a row that fits keeps every step off', () => {
 test('a row a little short has the labels turned to icons and the focus inputs left whole', () => {
     const { h, classes } = header({ room: 1300, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
-    assert.deepEqual(steps(classes), ['actions-compact']);
+    assert.deepEqual(steps(classes), ['agents-compact', 'actions-compact']);
 });
 
 test('the focus inputs give way only once the buttons are icons', () => {
     const { h, classes } = header({ room: 1150, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
-    assert.deepEqual(steps(classes), ['actions-compact', 'focus-tight']);
+    assert.deepEqual(steps(classes), ['agents-compact', 'actions-compact', 'focus-tight']);
     assert.ok(!classes.has(WRAPPED_CLASS));
 });
 
@@ -70,5 +76,5 @@ test('a row that still does not fit wraps, with the tight layout kept', () => {
     const { h, classes } = header({ room: 700, natural: 1660, frees: FREES });
     fitDatasetHeader(h);
     assert.ok(classes.has(WRAPPED_CLASS));
-    assert.deepEqual(steps(classes), ['actions-compact', 'focus-tight']);
+    assert.deepEqual(steps(classes), ['agents-compact', 'actions-compact', 'focus-tight']);
 });
