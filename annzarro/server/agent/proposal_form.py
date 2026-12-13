@@ -144,6 +144,15 @@ def panels_of(document) -> list:
     return out
 
 
+def counted_by_layout(document) -> bool:
+    """Whether every panel the set holds is listed by ``view.layout``, so that ``tiles`` and ``panels`` of the row count them. A set that
+    also names panels elsewhere (``view.panels``, a top-level ``panels`` or ``panelConfigs``) may open more than either says."""
+    view = document.get("view")
+    if not isinstance(view, dict) or "panels" in view or "panels" in document or "panelConfigs" in document:
+        return False
+    return isinstance(_layout(document).get("panelConfigs"), dict)
+
+
 def has_subset(document) -> bool:
     """Whether the set has a ``subset`` key at all, ``null`` included: it says which cells to show (contract 8.4)."""
     return isinstance(document.get("view"), dict) and "subset" in document["view"]
@@ -155,6 +164,7 @@ def row(*, pid, user, grant, agent, dataset, mode, description, reason, document
     return {"id": pid, "user": user, "grant": grant, "agent": agent, "dataset": dataset, "mode": mode, "status": PENDING,
             "created_ts": now, "expires_ts": now + EXPIRES_S, "description": description, "reason": reason,
             "sha256": digest(text), "panels": panels_of(document), "tiles": len(tiles_of(document)),
+            "counted": counted_by_layout(document),
             "has_subset": has_subset(document), "subset": view_form.subset_of(document["view"]["subset"]) if has_subset(document) else None,
             "warnings": sum(1 for f in findings if f.get("level") == "warning"),
             "render": render, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
