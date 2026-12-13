@@ -133,7 +133,7 @@ def _open(browser, server, mock, panels=ONE, dataset=None, **extra):
 
 def _card(page, row, ready=True):
     if not page.query_selector("#agents-panel:not([hidden])"):
-        page.dispatch_event("#btn-agents", "click")      # a notice (top right) can lie over the button
+        page.click("#btn-agents")
     card = f".agents-proposal[data-proposal='{row['id']}']"
     page.wait_for_selector(card, timeout=30000)
     if ready:
@@ -233,6 +233,29 @@ def test_a_document_that_does_not_match_its_hash_and_a_page_without_sha256_apply
     ctx.close()
 
 
+@pytest.mark.parametrize("width,height", [(1440, 900), (1000, 700), (600, 800)])
+def test_the_notice_covers_nothing_the_user_acts_on(server, browser, width, height):
+    """Real pointer clicks (Playwright refuses one another element would take) while notices of two proposals are up."""
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    page.set_viewport_size({"width": width, "height": height})
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    mock.propose(_doc({P2: plot(P2)}), dataset=a, gid="g2", agent="Other")
+    page.wait_for_function("() => document.querySelectorAll('.notification-ask').length === 2", timeout=40000)
+    page.click("#btn-agents", timeout=5000)
+    card = _card(page, row)
+    page.click(".agents-panel-head .btn-close", timeout=5000)
+    page.wait_for_selector("#agents-panel", state="hidden")
+    assert page.locator(".notification-ask").first.is_visible(), "the notices are still there"
+    page.click("#btn-agents", timeout=5000)
+    page.click(f"{card} button:has-text('Preview')", timeout=5000)
+    page.wait_for_selector("#agents-preview-bar")
+    page.click("#agents-preview-bar button:has-text('Discard')", timeout=5000)        # the other proposal's notice is still pending
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    ctx.close()
+
+
 # ------------------------------------------------------------------------------------------------ preview, keep, discard, accept (6)
 
 def test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_view_before(server, browser):
@@ -326,7 +349,7 @@ def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(
     other = mock.propose(_doc({P2: plot(P2)}), dataset=a, gid="g2", agent="Other")
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
-    page.dispatch_event("#btn-agents", "click")
+    page.click("#btn-agents")
     card = _card(page, other, ready=False)
     page.wait_for_selector(f"{card} .change-card")
     assert page.eval_on_selector_all(f"{card} button:disabled", "(e) => e.map((b) => b.textContent)") == ["Preview", "Accept"]
@@ -378,7 +401,7 @@ def test_declining_the_previewed_proposal_discards_the_preview_first(server, bro
     row = mock.propose(_doc(CHANGED), dataset=a)
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
-    page.dispatch_event("#btn-agents", "click")
+    page.click("#btn-agents")
     page.click(f"{_card(page, row, ready=False)} button:has-text('Decline')")
     page.wait_for_selector(f".agents-proposal", state="detached")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
