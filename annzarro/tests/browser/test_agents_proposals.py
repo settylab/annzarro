@@ -371,7 +371,7 @@ def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(
     assert page.query_selector("#agents-preview-bar") is None
     page.click(f"{_card(page, other)} button:has-text('Accept')")
     _wait(page, lambda: mock.proposals[1]["status"] == "accepted", "accepted after the reload")
-    assert _tiles(page) == [P2]
+    _wait(page, lambda: _tiles(page) == [P2], "and then opened: the server is asked first")
     ctx.close()
 
 
