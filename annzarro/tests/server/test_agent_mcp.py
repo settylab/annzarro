@@ -160,7 +160,7 @@ def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world
 
 
 @pytest.mark.usefixtures("one_minute")
-def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
+def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world, monkeypatch):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
     session = new_session(client)
@@ -173,7 +173,8 @@ def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
     assert reply.status_code == 429 and 0 < int(reply.headers["Retry-After"]) <= 60
     assert reply.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
     assert app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"}).status_code == 429
-    limits.reset()
+    later = limits.clock() + 61
+    monkeypatch.setattr(limits, "clock", lambda: later)
     assert not call(client, None, "pair", {"code": code, "name": "x"}, session=session)[1], "no wrong try voided it"
 
 

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
-from . import activity, grants, guard, pairing, store, owner, tokens
+from . import activity, grants, guard, limits, pairing, store, owner, tokens
 
 BASE = "/api/v1/agent"
 
@@ -30,7 +30,10 @@ def redeem(config, code, name, address, *, session=False, secret=None):
 
     Only the code a try finds limits it (``pairing.look``), the slow hash runs outside the store's lock, and only a right code writes."""
     seen = store.read(config)
-    holder, found, wait = pairing.look(seen, code, grants.clock())
+    try:
+        holder, found, wait = pairing.look(config, seen, code, grants.clock())
+    except limits.Unavailable:
+        wait = limits.WINDOW_S      # a try that cannot be counted is refused, like any other call
     if wait is not None:
         return "rate_limited", None, None, wait
     account = seen.get("code_accounts", {}).get(holder)

@@ -216,7 +216,7 @@ def spend_exposed() -> None:
     presenting the secret itself does this, so nobody can end another's (M2-CONTRACT 3h, L2)."""
     if not exposed():
         return
-    from . import activity, grants, pairing, store, views
+    from . import activity, grants, limits, pairing, store, views
     config = current_app.config
     for kind, value in list(_sent_secrets()):
         if kind == "agent" and grants.find(store.read(config), value, grants.clock()) is not None:
@@ -237,7 +237,10 @@ def spend_exposed() -> None:
         elif kind == "key" and not config.get("auth_enabled", False):
             owner.forget_key(config, value)
         elif kind == "code":
-            holder, found, _ = pairing.look(store.read(config), value, grants.clock())       # the code's own limit, before the hash
+            try:
+                holder, found, _ = pairing.look(config, store.read(config), value, grants.clock())     # the code's limit, before the hash
+            except limits.Unavailable:
+                continue            # the request is refused all the same
             if holder is not None:
                 def void(data, found=found):
                     user, _ = pairing.redeem(data, found, grants.clock())

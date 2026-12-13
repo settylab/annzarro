@@ -35,7 +35,7 @@ PAGE_OK = {"Origin": "http://localhost"}
 
 @pytest.fixture(autouse=True)
 def _fresh_limits():
-    """The limits are in this process's memory: a test starts with an empty minute (``local/hello`` allows 30 a minute per address)."""
+    """A worker keeps some counts in memory: a test starts with an empty one."""
     from annzarro.server.agent import limits
     limits.reset()
     yield
@@ -201,13 +201,16 @@ def test_hello_refuses_a_malformed_nonce(tmp_path, nonce):
 
 
 def test_hello_keeps_nothing_and_takes_the_same_client_nonce_again(tmp_path):
-    """3h item 7: whoever has proved nothing makes the server write nothing, so it cannot fill anyone's room."""
+    """3h item 7: whoever has proved nothing makes the server write nothing, so it cannot fill anyone's room. And ``local/hello`` has no
+    rate limit (operator, 2026-12-13, item 4): 30 a minute would let any local user lock the owner out."""
     app = make_agent_app(tmp_path, auth=False)
     client = app.test_client()
     run = owner.run_dir(app.config)
     before = {p.name: p.read_bytes() for p in run.iterdir() if p.is_file()}
-    nonces = {client.post(f"{LOCAL}/hello", json={"nonce": "ab" * 16}).get_json()["nonce"] for _ in range(50)}
-    assert len(nonces) == 50 and all(re.fullmatch(r"[0-9a-f]{32}", n) for n in nonces)
+    replies = [client.post(f"{LOCAL}/hello", json={"nonce": "ab" * 16}) for _ in range(100)]
+    assert {r.status_code for r in replies} == {200}
+    nonces = {r.get_json()["nonce"] for r in replies}
+    assert len(nonces) == 100 and all(re.fullmatch(r"[0-9a-f]{32}", n) for n in nonces)
     assert {p.name: p.read_bytes() for p in run.iterdir() if p.is_file()} == before
 
 
