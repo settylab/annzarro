@@ -160,7 +160,7 @@ Exit status 0, or 2 when the set or dataset cannot be used or the write is refus
 
 ```text
 annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 HEX]
-annzarro agent connect URL --instance ID [--code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 HEX]
+annzarro agent connect URL --instance ID [--code-file | --code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 HEX]
 annzarro agent connect --local [--instance ID] [--name N] [--state-dir DIR]
 annzarro agent unlock [--instance ID] [--state-dir DIR]
 annzarro mcp --connect URL [--instance ID] [--proxy P] [--state-dir DIR]

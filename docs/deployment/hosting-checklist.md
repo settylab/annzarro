@@ -76,6 +76,10 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
+- **Pairing codes and shared agent computers.** An agent with a file-writing tool hands its code over in a private file
+  (`annzarro agent connect --code-file`). An agent whose only tool is a shell cannot keep it out of the process list: another
+  user of the agent's computer who watches that list can spend the code first, and the owner then sees the request they expect
+  while their own agent reports that the code was not accepted. A file tool that itself runs a shell line is the same case.
 - **Without sign-in, the server's names.** A shared server without sign-in answers only to `localhost`, IP addresses, the machine's own names, `server.host`, `agent.public_url`'s host and `server.allowed_hosts`; a request for any other name is `403 unknown_host`. If a proxy passes its public name on as `Host`, list that name in `server.allowed_hosts`. A server that listens on a loopback address behind a proxy must set `server.hosted: true`; without it only `localhost`, names ending in `.localhost` and IP addresses are answered, so a hosts-file alias, LAN name or tunnel name for such a server is refused until you set it. Agents do not count `server.allowed_hosts`: if they reach the server by a name listed only there, set `agent.public_url` to that address.
 - **A plain-HTTP front adds `X-Forwarded-For` and is declared.** `Forwarded`, `X-Real-IP`, `Via` and `X-Forwarded-*` all count as proxy headers
   (`server.proxy_count` above 0). A front that adds none of them cannot be seen, and a request through it looks like one from the

@@ -53,7 +53,7 @@ with the release after it. Older releases are listed on
 - **The desktop app now behaves as the desktop app.** It saves panel sets into the dataset you open by default (so a set made in one place is there on the next machine that opens the file), offers **Clear stale flag** for an .h5ad file left marked as open for writing, shows which programs have such a file open, and words its messages for one person on one computer rather than for a shared server. These features have been in the code since 0.9.x, but the app never switched them on: it did not tell its own server that it is the desktop app.
 
 ### Security
-- **The pairing code is no longer put on a command line.** The Connect text pipes it to `annzarro agent connect --code-stdin`; the command also reads `ANNZARRO_PAIRING_CODE` or asks at a terminal, and `--code` warns. The line about adding `/mcp` as an MCP server appears only for an HTTPS address without a pinned certificate. A server with sign-in now says that `--local` does not apply.
+- **The pairing code is no longer put on a command line.** `annzarro agent connect --code-file` reads it from a private file the agent writes, `--code-stdin` and a terminal prompt remain, and `--code` is removed. A server with TLS reached on loopback now gets a code. The line about adding `/mcp` as an MCP server appears only for an HTTPS address, not loopback, without a pinned certificate. A server with sign-in now says that `--local` does not apply.
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
 
 ## 0.9.3 (2026-12-12)

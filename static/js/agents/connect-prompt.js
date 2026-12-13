@@ -10,7 +10,7 @@
  * (the dataset name) or from the administrator (the site note) is cleaned to one short line.
  */
 
-export const ANSWER_WHERE = Object.freeze({
+const ANSWER_WHERE = Object.freeze({
     here: 'here',
     sameUser: 'server_same_user',
     otherUser: 'server_other_user',
@@ -234,9 +234,11 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         ].join('\n') };
     }
 
-    // While the bridge proves no server on plain loopback (Q8 (b)), these three cases make no code and print no command it would refuse
-    // (M2-CONTRACT 3h item 8, M14). The flag is the bridge's `mcp_stdio.PROVE_ON_LOOPBACK`; when it becomes true the code cases return.
-    if (!proveOnLoopback && (which === 'loopback_here' || which === 'loopback_server_other_user' || which === 'loopback_elsewhere')) {
+    // While the bridge proves no server on plain loopback (Q8 (b)), a loopback case whose address would be plain HTTP makes no code and
+    // prints no command it would refuse (M2-CONTRACT 3h item 8, 3k item 2). Over HTTPS the certificate proves the server: a code case.
+    // The flag is the bridge's `mcp_stdio.PROVE_ON_LOOPBACK`.
+    const overTls = which === 'loopback_here' ? /^https:/i.test(facts.browserAddress || '') : facts.https === true;
+    if (!proveOnLoopback && !overTls && (which === 'loopback_here' || which === 'loopback_server_other_user' || which === 'loopback_elsewhere')) {
         return { kind: 'refused', case: which, needsCode: false, text: loopbackNoCode(which, facts, machine, note) };
     }
 
@@ -298,6 +300,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         throw new Error(`Connect text: no case ${which}`);
     }
 
+    const connect = `annzarro agent connect ${url} --instance ${instance}`;
     const lines = [
         intro, '',
         `Address: ${url}`,
@@ -306,21 +309,25 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         ...(pin ? [`Certificate SHA-256: ${pin}`] : []),
         ...(paragraph ? ['', paragraph] : []),
         '',
-        // printf is a builtin of the shell, so the code is in no program's arguments; CODE_SHAPE has nothing a shell reads
-        `To connect:  printf '%s\\n' ${codeText} | annzarro agent connect ${url} --instance ${instance} --code-stdin${proxyFlag}${certFlag}`,
+        'To connect:',
+        `1. Run \`${connect} --code-file${proxyFlag}${certFlag}\`. It makes a private file and prints its path.`,
+        '2. Write the pairing code into that file with your file-writing tool. Never put the code into a shell command: other users of your computer can read command lines.',
+        '3. Run the same command again.',
+        '',
+        // printf is a builtin of the shell, but a shell started with the whole line shows it: the fallback says so. CODE_SHAPE has nothing a shell reads
+        `If you have no file-writing tool: \`printf '%s\\n' ${codeText} | ${connect} --code-stdin${proxyFlag}${certFlag}\`. Other users of your computer can then read the code while the command runs.`,
         `Check first, if in doubt:  annzarro agent check ${url} --instance ${instance}${proxyFlag}${certFlag}`,
-        // A native MCP client proves the server by its certificate alone, so the line stands only where the bridge would send
-        // the code (never over plain HTTP) and needs no pinned fingerprint, which such a client cannot compare
-        ...(url.startsWith('https://') && !pin ? [`Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code.`] : []),
+        // A client that is not the bridge proves the server by its certificate, with the computer's own authorities: no plain HTTP,
+        // no loopback address (no certificate names it), no pinned fingerprint (it cannot compare one)
+        ...(url.startsWith('https://') && !pin && !isLoopbackHost(new URL(url).hostname)
+            ? [`Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code. Your MCP client must verify the server's certificate; never turn that off.`] : []),
         ...tail,
     ];
     if (which === 'network_unsure') {
-        // "the text leads with the check": the check line comes before the connect line
-        const check = lines.findIndex((l) => l.startsWith('Check first'));
-        const connect = lines.findIndex((l) => l.startsWith('To connect'));
-        [lines[check], lines[connect]] = [lines[connect], lines[check]];
-        lines[connect] = lines[connect].replace('Check first, if in doubt:  ', 'Check first:  ');
-        lines[check] = lines[check].replace('To connect:  ', 'Then connect:  ');
+        // "the text leads with the check": the check line comes before the connect steps
+        const [check] = lines.splice(lines.findIndex((l) => l.startsWith('Check first')), 1);
+        const at = lines.indexOf('To connect:');
+        lines.splice(at, 1, check.replace('Check first, if in doubt:  ', 'Check first:  '), 'Then connect:');
     }
     return { kind: 'prompt', case: which, needsCode: true, text: lines.join('\n') };
 }

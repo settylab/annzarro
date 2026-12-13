@@ -56,7 +56,7 @@ def refusal(url: str, run_file_readable: bool, proxy: Optional[str] = None) -> O
 
 
 def would_send(url: str, run_file_readable: bool, proxy: Optional[str] = None) -> bool:
-    """Whether ``agent connect URL --code …`` would send the code at all (``run_file_readable``: this user can read the instance's run file)."""
+    """Whether ``agent connect URL`` would send the code at all (``run_file_readable``: this user can read the instance's run file)."""
     return refusal(url, run_file_readable, proxy) is None
 
 
