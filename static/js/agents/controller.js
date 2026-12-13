@@ -13,12 +13,19 @@ import { agentHook } from './hooks.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader, newPageId } from './view-upload.js';
-import { createProposals } from './proposal-apply.js';
-import { proposalCard } from './proposal-card.js';
-import { createProposalNotices } from './proposal-notice.js';
-import { proposalHost } from '../app/proposal-host.js';
 import { createDormantCounter } from './dormant.js';
 
+
+/**
+ * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
+ * without one. Without them a controller shows and applies none.
+ */
+const NO_PROPOSALS = {
+    proposalHost: () => null,
+    proposalCard: () => null,
+    createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
+    createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+};
 
 /**
  * @param {object} env
@@ -49,6 +56,7 @@ export function createController(env) {
         cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
     });
 
+    const { createProposals, proposalCard, createProposalNotices, proposalHost } = env.proposalPage || NO_PROPOSALS;
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
     const proposals = createProposals({
         api, page: pageId, host: proposalHost, closePanel: () => panel.close(),
