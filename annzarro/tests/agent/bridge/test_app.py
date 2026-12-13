@@ -57,6 +57,15 @@ def test_connect_app_pairs_through_the_run_file_of_the_apps_state_directory(stub
     assert stub.token not in capsys.readouterr().out
 
 
+def test_the_app_is_found_when_the_directory_of_its_endpoint_file_can_be_read_by_others(stub, state, home):
+    """``~/.annzarro`` is 0755 on most installs: the endpoint file holds no secret and is 0600 itself."""
+    (home / ".annzarro").mkdir(mode=0o755, exist_ok=True)
+    os.chmod(home / ".annzarro", 0o755)
+    write_run(state, stub)
+    _endpoint(home, state)
+    assert main(["agent", "connect", "--app", "--name", "Claude"]) == 0
+
+
 def _dead_pid():
     child = subprocess.Popen([sys.executable, "-c", "pass"])
     child.wait()
@@ -77,7 +86,7 @@ def test_anything_wrong_with_the_endpoint_file_says_one_sentence_and_sends_nothi
     elif why != "no file":
         _endpoint(home, state)
     if why == "open directory":
-        os.chmod(home / ".annzarro", 0o755)
+        os.chmod(home / ".annzarro", 0o775)
     if why == "other instance":
         argv += ["--instance", OTHER_INSTANCE]
     assert main(argv) == 1

@@ -21,7 +21,7 @@ async function until(check, what) {
 }
 
 /** The server's half: `on` is agents on; `tokens` are the valid owner tokens. */
-async function stub({ on = true, expiresIn = 3600 } = {}) {
+async function stub({ on = true, expiresIn = 3600, blocked = false } = {}) {
     const server = { handshakes: 0, tokens: new Set(), log: [], held: null };      // held: the first local/hello waits for it
     const listener = http.createServer((req, res) => {
         let data = '';
@@ -31,7 +31,8 @@ async function stub({ on = true, expiresIn = 3600 } = {}) {
             const send = (status, json) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(json)); };
             server.log.push(`${req.method} ${req.url}`);
             if (req.url === '/api/v1/agent/local/hello' && server.held) { const wait = server.held; server.held = null; await wait; }
-            if (!on) return send(404, {});
+            if (blocked && req.url === '/api/v1/agent/cannot-start') return send(200, { cannot_start: true, reason: 'r', fix: 'f', advice: null });
+            if (!on || blocked) return send(404, {});
             if (req.url === '/api/v1/agent/hello') return send(200, { annzarro: true, instance: INSTANCE });
             if (req.url === '/api/v1/agent/local/hello') return send(200, { instance: INSTANCE, nonce: 'ab'.repeat(16), proof: mac(SECRET, ['server', INSTANCE, body.nonce]) });
             if (req.url === '/api/v1/agent/local/unlock') return send(200, { key: 'k' });
@@ -96,6 +97,15 @@ test('with agents off nothing is there: no handshake, no listener, no window', a
     assert.equal(a.parts.session.before, undefined);
     assert.equal(a.parts.made.length, 0);
     assert.equal(a.server.handshakes, 0);
+});
+
+test('agents switched on that could not start: the menu item is there, and nothing else is set up', async (t) => {
+    const a = await app(t, { blocked: true });
+    assert.equal(await a.agents.start(a.server.url), true);
+    a.agents.setWanted(true);
+    assert.equal(a.server.handshakes, 0);
+    assert.equal(a.electron.session.before, undefined, 'no header is added to any request');
+    assert.equal(a.electron.made.length, 0, 'no hidden window');
 });
 
 test("the app's own requests carry the owner token; nothing else does", async (t) => {

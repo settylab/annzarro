@@ -94,7 +94,13 @@ def test_a_lax_directory_leaves_agents_off_logs_why_and_is_not_repaired(tmp_path
     if which == "run":
         (state / "run").mkdir(mode=0o700)
     target = state if which == "state" else state / "run"
-    os.chmod(target, 0o750)
+    mode = 0o770
+    os.chmod(target, mode)
+    if which == "run":
+        target.rmdir()
+        (tmp_path / "elsewhere").mkdir()
+        os.chmod(tmp_path / "elsewhere", mode)
+        target.symlink_to(tmp_path / "elsewhere")       # a run/ of your own is tightened; through a link it is not
     seen = []
 
     class Catch(logging.Handler):
@@ -108,8 +114,9 @@ def test_a_lax_directory_leaves_agents_off_logs_why_and_is_not_repaired(tmp_path
     finally:
         logger.removeHandler(handler)
     assert agent_rules(app) == [] and "agent" not in app.blueprints and "annzarro_agent" not in app.extensions
-    assert any("Agent features are off" in m and "0750" in m and "chmod 700" in m for m in seen)
-    assert stat.S_IMODE(target.stat().st_mode) == 0o750, "never loosened or repaired"
+    fix = "chmod go-w" if which == "state" else "chmod 700"
+    assert any("Agent features are off" in m and "0770" in m and fix in m for m in seen)
+    assert stat.S_IMODE(target.stat().st_mode) == mode, "never changed"
     assert not (state / "instance-id").exists()
     assert app.test_client().get("/api/v1/agent/hello").status_code == 404
 
