@@ -466,7 +466,11 @@ windows are the owner, so there is no lock and nothing to unlock. **File ▸ Age
 tells your agent to run `annzarro agent connect --app --instance ID --name NAME` (or `annzarro mcp --connect --app`), with the
 path of the program the app ships. It needs no code and no address, which changes at each start: it reads
 `~/.annzarro/agent-endpoint.json`, which points at the app's state directory, and then does what `--local` does. You still press
-**Allow**. While you have an allowed agent that is not paused, AnnZarro draws in the background, in a window you do not see;
+**Allow**. With `mcp --connect --app` and no saved connection, the bridge asks for one first, and you allow it in the app.
+Two things to know about the program's path. On Linux, the AppImage is mounted at a new place at each launch, so a path
+saved in your agent's configuration stops working at the next one: install `annzarro` and use that name there. On Windows,
+PowerShell runs a quoted path only with `&` in front of it (`cmd` does not need it).
+While you have an allowed agent that is not paused, AnnZarro draws in the background, in a window you do not see;
 drawing starts at once and does not wait for you to pause. Nothing is drawn once the app's window is closed.
 
 **Unlock.** On the machine where AnnZarro runs, as the user who started it, `annzarro agent unlock` prints a one-time key and

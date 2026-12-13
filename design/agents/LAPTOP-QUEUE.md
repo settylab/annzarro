@@ -84,6 +84,11 @@ Status: open | done | failed (notes) | changed | waived.
   to `/api/v1/agent/state` from outside the app answers `locked`; `annzarro agent connect --app` pairs; the menu item opens the
   panel; `details.frame.origin` and `.parent` in `onBeforeSendHeaders` behave as agents-logic.js `requesterOrigin` assumes (the
   stage frame gets the header only for its own navigation); closing the main window quits the app while a drawing is queued.
+  Record which frame Electron gives for a sub-frame navigation (`details.frame`: the frame that navigates, or its parent): if it
+  is the one that navigates, a foreign iframe inside a server page that sends itself to `<origin>/agent/stage` would get the
+  header (the content security policy forbids such an iframe today). Press Cancel on a drawing while it runs, several times: no
+  request of the app's session hangs when its frame is torn down, and the log shows at most "A request goes without the owner
+  header". On Windows: quit and restart the app; no other process ends (the old server's PID is only asked about).
   On Windows: the Connect text's quoted program path runs in PowerShell (a quoted path there needs `&`) and in cmd.
 - Expected: all pass.
 - Why not here: no display and no Electron on the nexus.

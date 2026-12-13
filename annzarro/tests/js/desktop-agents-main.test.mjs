@@ -27,10 +27,10 @@ async function stub({ on = true, expiresIn = 3600 } = {}) {
         let data = '';
         req.on('data', (d) => { data += d; });
         req.on('end', async () => {
-            if (req.url === '/api/v1/agent/local/hello' && server.held) { const wait = server.held; server.held = null; await wait; }
             const body = data ? JSON.parse(data) : {};
             const send = (status, json) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(json)); };
             server.log.push(`${req.method} ${req.url}`);
+            if (req.url === '/api/v1/agent/local/hello' && server.held) { const wait = server.held; server.held = null; await wait; }
             if (!on) return send(404, {});
             if (req.url === '/api/v1/agent/hello') return send(200, { annzarro: true, instance: INSTANCE });
             if (req.url === '/api/v1/agent/local/hello') return send(200, { instance: INSTANCE, nonce: 'ab'.repeat(16), proof: mac(SECRET, ['server', INSTANCE, body.nonce]) });

@@ -163,7 +163,7 @@ test('no text of an agent module says "server" for itself: the app has the words
     for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
         const code = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, '$1');
         for (const m of code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
-            const said = (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, '');
+            const said = (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, '').replace(/MCP server/g, '');   // the protocol's own noun, not AnnZarro
             if (/\s/.test(said) && /\bservers?\b/i.test(said)) bad.push(`${name}: ${said}`);
         }
     }

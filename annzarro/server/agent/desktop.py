@@ -25,6 +25,7 @@ from pathlib import Path
 from flask import make_response, render_template
 
 from annzarro.server.policy import csp
+from annzarro.utils import process
 from . import guard, owner
 from .instance import state_dir
 
@@ -86,7 +87,7 @@ def write_endpoint(instance: str, state: str):
             return problem
         if os.path.lexists(path):
             held = _read(path)
-            if held.get("instance") != instance and held.get("pid") != os.getpid() and owner._alive(held.get("pid")):
+            if held.get("instance") != instance and held.get("pid") != os.getpid() and process.alive(held.get("pid"), held.get("started")):
                 return f"it names another running AnnZarro (process {held.get('pid')})"
             os.unlink(path)
         descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

@@ -7,6 +7,7 @@ import pytest
 
 from annzarro.agent.bridge import local
 from annzarro.server.agent import desktop, owner
+from annzarro.utils import process
 
 LONG_AGO = "2001-01-01T00:00:00+00:00"      # no process of this boot was there to write it
 LATER = "2100-01-01T00:00:00+00:00"
@@ -52,5 +53,5 @@ def test_the_bridge_dials_no_run_file_of_a_reused_pid(tmp_path):
 
 
 def test_a_pid_that_runs_nothing_is_not_alive(tmp_path):
-    assert owner._alive(2 ** 22 + 12345) is False and local._pid_alive(2 ** 22 + 12345) is False
-    assert owner._alive(None) is False and owner._alive(-1) is False and owner._alive(os.getpid()) is True
+    assert process.alive(2 ** 22 + 12345) is False
+    assert process.alive(None) is False and process.alive(-1) is False and process.alive(True) is False and process.alive(os.getpid()) is True

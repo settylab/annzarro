@@ -14,6 +14,7 @@ from typing import Optional
 
 from annzarro.agent.bridge import local
 from annzarro.agent.bridge.reach import normalise_instance
+from annzarro.utils import process
 
 NOT_RUNNING = "The AnnZarro app is not running, or it was started by another user."
 
@@ -27,7 +28,7 @@ def read_endpoint(instance: Optional[str] = None) -> local.RunFile:
         local._private(path, False)
         data = json.loads(path.read_text(encoding="utf-8"))
         found, state = str(data["instance"]), data["state_dir"]
-        ok = (local._INSTANCE.match(found) and isinstance(state, str) and local._pid_alive(data.get("pid"))
+        ok = (local._INSTANCE.match(found) and isinstance(state, str) and process.alive(data.get("pid"), data.get("started"))
               and (prefix is None or found.startswith(prefix)))
     except (OSError, ValueError, KeyError, TypeError):
         raise local.LocalError(NOT_RUNNING) from None

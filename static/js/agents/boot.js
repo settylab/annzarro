@@ -33,23 +33,25 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     // the unlock key leaves the address at once, before anything is awaited: it must not stay for the 5 minutes of its life in an address
     // the app copies into every history entry, whatever `hello` answers; it is kept in this variable for the exchange
     let key = ownerKeyFromFragment(loc.hash);
+    // the desktop app holds the owner token itself and adds it to this page's requests: the page takes no key and stores nothing
+    const desktop = isDesktop(doc);
     const clean = withoutOwnerKey(loc.href);       // whenever the address holds an `owner`, well formed or not (L26)
     // an own navigation: the view history takes any other address change for a link the user opened, and would reload the page
     if (clean) ownNavigation(() => loc.replace(clean));
     // a key in an address that is plain HTTP beyond loopback is never sent: the connection is open to everyone on the way (L2)
-    if (key && loc.protocol === 'http:' && !isLoopbackHost(loc.hostname)) key = null;
+    if (desktop || (key && loc.protocol === 'http:' && !isLoopbackHost(loc.hostname))) key = null;
     let store = null;
     const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), url: appUrl });
     let hello;
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;
-    store = createOwnerStore(storage, hello.instance, appRoot(doc));
+    store = desktop ? null : createOwnerStore(storage, hello.instance, appRoot(doc));
     registerDrawLane();   // the drawing lane's hooks, before the controller first draws the panel
 
     const button = mountAgentsButton(anchor);
     const controller = createController({
         api, button, ownerStore: store, instance: hello.instance, location: loc,
-        desktop: isDesktop(doc), reportLane: createLaneReporter(globalThis.api),
+        desktop, reportLane: createLaneReporter(globalThis.api),
         readView: () => SessionManager.captureView(),
         ready: () => SessionManager.isReady(),
         cardShowing: () => !!doc.querySelector('#open-link-modal.show'),     // the card that asks "open this?" (a link, a set): its view is not the user's yet

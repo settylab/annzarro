@@ -27,7 +27,8 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
     let instance = null;
     let token = null;
     let shakenAt = null;
-    let renewing = false;
+    let renewing = null;        // the start whose handshake is in flight: a stopped server's does not hold up the next one
+    let started = 0;            // counts the starts and stops
     let listening = false;
     let wanted = false;
     let lane = null;
@@ -50,16 +51,16 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
     }
 
     async function handshake() {
-        if (!origin || renewing) return;
+        if (!origin || renewing === started) return;
         if (shakenAt !== null && now() - shakenAt < HANDSHAKE_EVERY_MS) return;
-        renewing = true;
+        const at = started;
+        renewing = at;
         shakenAt = now();
-        const at = origin;
         try {
             const run = readRun();
             if (!run) throw new Error('there is no run file of this server that only you can read');
             const owner = await logic.ownerToken(run);
-            if (origin !== at) return;                 // the server was stopped meanwhile
+            if (started !== at) return;                 // the server was stopped meanwhile
             token = owner.token;
             clearTimer(renewTimer);
             const delay = logic.renewDelay(owner.expires, now());
@@ -67,13 +68,13 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
         } catch (err) {
             log.warn(`Agents stay locked in the app: ${err.message}`);
         } finally {
-            renewing = false;
+            if (renewing === at) renewing = null;
         }
     }
 
     /** An agent route refused one of our requests: when the reason is the token, replace it. */
     async function probe() {
-        if (!origin || renewing) return;
+        if (!origin || renewing === started) return;
         try {
             const reply = await fetch(`${origin}/api/v1/agent/state`, { headers: logic.withOwner({}, true, token), signal: AbortSignal.timeout(ASK_MS) });
             const body = await reply.json().catch(() => ({}));
@@ -87,11 +88,20 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
         if (listening) return;
         listening = true;
         session.webRequest.onBeforeSendHeaders((details, callback) => {
-            const isAppNav = details.resourceType === 'mainFrame' && Boolean(lane) && details.webContentsId === lane.webContents.id
-                && details.url === `${origin}/agent/lane`;
-            const give = logic.wantsOwner({ url: details.url, frameOrigin: logic.requesterOrigin(details), isAppNav }, origin);
+            // a request whose callback is never called hangs: Electron throws on a property of a frame that is gone
+            let give = false;
+            try {
+                give = isOwners(details);
+            } catch (err) {
+                log.warn(`A request goes without the owner header: ${err.message}`);
+            }
             callback({ requestHeaders: logic.withOwner(details.requestHeaders, give, token) });
         });
+        const isOwners = (details) => {
+            const isAppNav = details.resourceType === 'mainFrame' && Boolean(lane) && details.webContentsId === lane.webContents.id
+                && details.url === `${origin}/agent/lane`;
+            return logic.wantsOwner({ url: details.url, frameOrigin: logic.requesterOrigin(details), isAppNav }, origin);
+        };
         session.webRequest.onCompleted((details) => {
             if (origin && details.statusCode === 403 && details.url.startsWith(`${origin}/api/v1/agent/`)) probe();
         });
@@ -146,6 +156,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
                 log.warn(`Could not ask AnnZarro whether agents are on: ${err.message}`);
                 return false;
             }
+            started += 1;
             shakenAt = null;
             listen();
             await handshake();
@@ -153,6 +164,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
         },
         /** The server stops: forget the token and close the drawing window. */
         stop() {
+            started += 1;
             origin = null;
             token = null;
             wanted = false;
