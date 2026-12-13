@@ -454,3 +454,27 @@ def test_a_resume_does_not_bring_back_a_level_whose_pause_nothing_has_swept(worl
     assert may(app, gid) == (False, "level_ask")
     set_level(page, gid, "change", renew=True)
     assert may(app, gid) == (False, "level_ask"), "and the holder's renewal does not remake it"
+
+
+def test_a_paused_agent_with_no_level_is_refused_as_paused(world, clock):
+    app, page = world
+    _, gid = allowed(page)
+    page.post(f"grants/{gid}/pause")
+    assert may(app, gid) == (False, "paused")
+
+
+def test_the_accept_route_asks_may_apply_before_it_applies_unasked(world):
+    """Contract 8.3 and the 8.5 mutant "may_apply skipped on auto": on the real route, not on the function alone."""
+    from annzarro.tests.server.test_agent_mcp import call
+    from annzarro.tests.server.test_agent_proposals import doc
+    app, page = world
+    token, gid = allowed(page)
+    made, is_error = call(app.test_client(), token, "propose_view",
+                          {"dataset": "a.zarr", "set": doc(), "mode": "replace", "description": "d", "reason": "r"})
+    assert not is_error, made
+    pid = made["proposal"]
+    body = {"sha256": page.get(f"proposals/{pid}").get_json()["sha256"], "page": A, "auto": True}
+    reply = page.post(f"proposals/{pid}/accept", body)
+    assert (reply.status_code, reply.get_json()["error"], reply.get_json()["why"]) == (403, "level", "level_ask")
+    set_level(page, gid, "change")
+    assert page.post(f"proposals/{pid}/accept", body).status_code == 200
