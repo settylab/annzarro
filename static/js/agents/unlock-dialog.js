@@ -15,7 +15,7 @@ const UNLOCK_WORDS = Object.freeze({
 });
 
 /** Told where this page's unlock ran its whole life (M3 contract 11), in place of nothing: today's text stands for every other lock. */
-export const EXPIRED_NOTE = 'This page was unlocked 7 days ago, so it is locked again.';
+export const EXPIRED_NOTE = 'This page’s unlock has reached its end, so it is locked again.';
 
 /** What to tell the user about a refused key. */
 function unlockProblem(error) {

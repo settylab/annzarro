@@ -355,12 +355,12 @@ def test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so(world)
         data = json.load(handle)
     for row in data["tokens"]:
         if row["hash"] == digest:
-            row["created"] = time.time() - owner.ABSOLUTE_S + 12
+            row["created"] = time.time() - 7 * 86400 + 12
     with open(path, "w") as handle:
         json.dump(data, handle)
     page.wait_for_selector("#btn-agents[data-state='locked']", timeout=45000)
     page.click("#btn-agents")
-    page.wait_for_selector("text=This page was unlocked 7 days ago, so it is locked again.", timeout=15000)
+    page.wait_for_selector("text=This page’s unlock has reached its end, so it is locked again.", timeout=15000)
 
 
 def test_add_this_dataset_asks_and_then_the_agent_may_work_with_it(world):

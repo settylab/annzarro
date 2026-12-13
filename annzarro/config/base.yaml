@@ -547,6 +547,8 @@ agent:
   images: "on"           # "on", "ask" or "off" (quoted: a bare on or off is read as true or false, which also work): what a user may give an agent in the way of drawings of a dataset
   values: false          # whether a user may let an agent receive SVG drawings (exact coordinates)
   max_level: null        # "ask", "add" or "change": the most a user may let an agent do without asking; not set means ask with sign-in and change without
+  owner_max_age_h: 168   # without sign-in: hours after an unlock at which a page is locked again, 1 to 2160 (168 = 7 days); a value out of bounds stops the start
+  owner_idle_h: 24       # without sign-in: hours without a request after which it is locked again, 1 to 720, not above owner_max_age_h
   renders_per_hour: 20   # drawing requests per agent and hour (plots: three times as many)
   render_plot_s: 120     # seconds per plot (a request: five times as long)
   render_max_mb: 8       # largest image per plot, in MB (a request: four times as much)

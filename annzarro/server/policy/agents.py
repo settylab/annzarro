@@ -47,6 +47,11 @@ _declare("agent.max_level", Enum(["ask", "add", "change"]), lambda config: "ask"
          "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "
          "arrive closed in the open tab; change: it may also replace the view there, as one step Undo takes back. Default ask with "
          "sign-in and change without; every agent still starts at ask.")
+_declare("agent.owner_max_age_h", Int(min=1, max=2160, restrictive="low"), 168, "Hours a page stays unlocked",
+         "Without sign-in: the hours after an unlock at which a page is locked again whatever it does. Default 168, which is 7 days.")
+_declare("agent.owner_idle_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an unused unlock lasts",
+         "Without sign-in: the hours without a request from the page after which it is locked again. Default 24. Not above "
+         "agent.owner_max_age_h.")
 _declare("agent.renders_per_hour", Int(min=1, max=1000, restrictive="low"), 20, "Drawing requests per agent and hour",
          "Drawing requests one agent may make in an hour; it may ask for three times as many plots. Default 20.")
 _declare("agent.render_plot_s", Int(min=10, max=3600, restrictive="low"), 120, "Seconds per drawn plot",
@@ -63,7 +68,7 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
          "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
          "need the VPN'. Not set by default.")
 
-SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note")
 
 
@@ -89,6 +94,25 @@ def setting(config: Mapping[str, Any], name: str) -> Any:
         except PolicyValueError as exc:
             logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
     return key.default_value(dict(config))
+
+
+def lifetime_problems(config: Mapping[str, Any]) -> list:
+    """Why the owner-token lifetimes do not allow a start, one sentence each. Unlike a bad value of another ``agent.*`` key, which is
+    ignored with a warning, these stop it: a lifetime an administrator meant to shorten must not silently stay long."""
+    from annzarro.server.policy import REGISTRY, config_lookup
+    if not enabled(config):
+        return []
+    problems, values = [], []
+    for name in ("agent.owner_max_age_h", "agent.owner_idle_h"):
+        key = REGISTRY.get(name)
+        found, raw = config_lookup(config, key.config_path)
+        try:
+            values.append(key.type.validate(raw) if found and raw is not None else key.default_value(dict(config)))
+        except PolicyValueError:
+            problems.append(f"{name} must be a whole number of hours from {key.type.min} to {key.type.max}, not {raw!r}")
+    if not problems and values[1] > values[0]:
+        problems.append(f"agent.owner_idle_h ({values[1]}) must not be above agent.owner_max_age_h ({values[0]})")
+    return problems
 
 
 def _plain_url(text: str) -> bool:

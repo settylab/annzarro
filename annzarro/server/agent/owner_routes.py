@@ -34,7 +34,7 @@ def exchange():
     activity.record(current_app.config, user=grants.OWNER, text="You unlocked a page.", action="agent.owner_unlock",
                     address=request.remote_addr)       # never the key or the token
     return jsonify({"token": value, "instance": app_state().instance,
-                    "expires": grants.iso(owner.expiry_of(current_app.config, value)), "idle_s": owner.IDLE_S})
+                    "expires": grants.iso(owner.expiry_of(current_app.config, value)), "idle_s": owner.idle_s(current_app.config)})
 
 
 def lock():
