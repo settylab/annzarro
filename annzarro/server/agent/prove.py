@@ -21,7 +21,7 @@ import secrets
 
 from flask import current_app, jsonify, request
 
-from . import grants, guard, owner, store
+from . import grants, guard, owner, store, tokens
 
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 DECOY_FILE = "prove-decoy.key"       # made once per start, removed with the rest of the run directory's state (limits.clear)
@@ -76,7 +76,7 @@ def prove():
     grant = store.read(current_app.config)["grants"].get(gid)
     key = None
     if (grant is not None and grants.live(grant, grants.clock()) and isinstance(grant.get("proof_key"), str)
-            and grants.fits_mode(current_app.config, grant["user"])):
+            and tokens.account_current(current_app.config, grant["user"], grant.get("account"))):
         key = bytes.fromhex(grant["proof_key"])
     reply = jsonify({"instance": instance, "proof": proof_of(key if key is not None else _decoy_key(current_app.config, gid), instance, gid, nonce)})
     reply.headers["Cache-Control"] = "no-store"

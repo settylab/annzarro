@@ -339,6 +339,8 @@ def page_guard(view):
                 csrf.log_refusal(session.get("user_id"))
                 return csrf.refuse()
             g.agent_user = session.get("user_id")
+            from . import accounts, grants
+            accounts.purge_strangers(current_app.config, grants.user_key(g.agent_user))
         else:
             # a cookie never substitutes: only the header a page set itself from a key it was given
             if not _transport_ok():

@@ -133,7 +133,7 @@ def user_grants(data, user, now=None):
                   key=lambda g: g["created_ts"])
 
 
-def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None):
+def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None, account=None):
     """A pending grant and its token, or with ``secret`` (an MCP session id) bound to that instead and no token (``None``).
     ``GrantError('too_many_agents', 403)`` at the limit."""
     agents = [g for g in data["grants"].values() if g["user"] == user and live(g, now)]
@@ -147,7 +147,8 @@ def create(data, user, name, address, now, *, session=False, secret=None, via=No
     data["grants"][gid] = {"id": gid, "user": user, "name": name, "status": "pending", "created_ts": now, "last_used_ts": None,
                            "last_address": address, "datasets": [], "see_view": False, "scopes": {}, "paused": False,
                            "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session) or secret is not None,
-                           "proof_key": None if secret is not None else proof_key(token), "via": via, "code_made_ts": code_made}
+                           "proof_key": None if secret is not None else proof_key(token), "via": via, "code_made_ts": code_made,
+                           "account": account}
     data["tokens"][token_hash(token)] = gid
     _forget_dead(data, now)
     return data["grants"][gid], (None if secret is not None else token)

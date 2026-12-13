@@ -15,7 +15,7 @@ from pathlib import Path
 
 from annzarro.server import atomic_store
 
-from . import datasets, grants, levels, proposal_form as form, store
+from . import datasets, grants, levels, proposal_form as form, store, tokens
 from .instance import state_dir
 
 DIR = "agent-proposals"
@@ -192,6 +192,22 @@ def create(config, row, text, findings) -> "str | None":
     return replaced
 
 
+def forget_user(config, user, which=None) -> None:
+    """Remove the rows and documents of ``user``, or those ``which(row)`` picks: the account they were made for is gone. Creates
+    nothing, and writes nothing when there is none."""
+    def mine(data):
+        return [pid for pid, row in data["proposals"].items() if row["user"] == user and (which is None or which(row))]
+    if not os.path.exists(_path(config)) or not mine(_load(config)):
+        return
+
+    def run(data):
+        gone = mine(data)
+        for pid in gone:
+            del data["proposals"][pid]
+        return gone
+    _remove_documents(config, update(config, run))
+
+
 # ---- access that ended ------------------------------------------------------------------------------------------------------------
 
 def _name(user):
@@ -202,7 +218,8 @@ def _lost(config, row):
     """``grant`` when the row's grant may no longer propose, ``dataset`` when the dataset left its reach, else None. A pause is
     neither: a pending card is the user's to decide."""
     grant = store.read(config)["grants"].get(row["grant"])
-    if grant is None or grant["user"] != row["user"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock()):
+    if (grant is None or grant["user"] != row["user"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock())
+            or not tokens.account_current(config, row["user"], grant.get("account"))):
         return "grant"
     if datasets.in_grant(config, _name(row["user"]), grant, row["dataset"]) is None:
         return "dataset"

@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import os
 import time
 
 from flask import g, has_app_context
@@ -17,6 +18,7 @@ from flask import g, has_app_context
 from annzarro.agent.describe import label
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
+from . import store, tokens
 from .instance import state_dir
 
 FILE = "agent-activity.json"
@@ -48,12 +50,17 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
     directory = state_dir(config)
     if not directory.exists():
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # an agent's line is of the account its grant was made for, so one written late does not pass to a later account of the name
+    if grant is None:
+        account = tokens.account_of(config, user)
+    else:
+        account = (store.read(config)["grants"].get(grant) or {}).get("account")
 
     def add(data):
         rows = data.setdefault("records", [])
         seq = data["next"] = data.get("next", 0) + 1
         rows.append({"id": str(seq), "seq": seq, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "agent": agent,
-                     "grant": grant, "user": user, "text": text})
+                     "grant": grant, "user": user, "account": account, "text": text})
         mine = [i for i, r in enumerate(rows) if r["user"] == user]       # 1,000 records per user, not one budget for everyone
         for i in reversed(mine[:-KEEP]):
             del rows[i]
@@ -61,6 +68,19 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
     actor = actor or (user[5:] if user.startswith("user:") else user)
     audit.append(admin_dir(config, create=True), actor=actor, addr=address, via=via if via != "agent" else f"agent:{grant}",
                  action=action, target=grant, detail=detail or {}, outcome=outcome, max_mb=audit_max_mb(config))
+
+
+def forget(config, user, which=None) -> None:
+    """Remove the records of ``user``, or those ``which(record)`` picks: the account is gone, and a later one of the name starts
+    empty. The audit log keeps its own. Writes nothing when there is none."""
+    def gone(record):
+        return record["user"] == user and (which is None or which(record))
+    if not os.path.exists(path(config)) or not any(map(gone, atomic_store.read_json(path(config), {}).get("records", []))):
+        return
+
+    def drop(data):
+        data["records"] = [r for r in data.get("records", []) if not gone(r)]
+    atomic_store.update_json(path(config), drop, default={"records": [], "next": 0})
 
 
 def of(config, user, *, grant=None, before=None, limit=PAGE):
