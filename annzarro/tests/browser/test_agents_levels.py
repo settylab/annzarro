@@ -236,11 +236,13 @@ def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world
     page = world.page()
     _set_level(world, page, "change")
     steps = page.evaluate("() => history.state && history.state.azIdx")
+    page.focus("#btn-open-link")
     proposed = world.propose(9)
     _size_is(page, 9)
     assert world.status(proposed)["applied"] == "unasked"
     notice = page.wait_for_selector("text=changed this view", timeout=15000)
     assert notice
+    assert page.evaluate("() => document.activeElement.id") == "btn-open-link", "the notice takes no focus: the next Enter is not its Undo"
     assert "changed this view" in page.get_attribute("#btn-agents", "aria-label")
     assert page.evaluate("() => history.state.azIdx") == (steps or 0) + 1
     page.click(f"{NOTICE} button:has-text('Undo')")

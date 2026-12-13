@@ -78,7 +78,7 @@ async function world(over = {}) {
     const host = {
         dataset: () => w.dataset, position: () => w.position, onStep: (fn) => { w.steps.push(fn); return () => {}; },
         notify: (title, message) => w.notices.push(message),
-        ask: (title, message, choices) => { w.asked.push({ message, choices: choices.map((c) => c.key) }); return w.choice; },
+        ask: (title, message, choices, options) => { w.asked.push({ message, choices: choices.map((c) => c.key), options }); return w.choice; },
         back: async (at) => { w.position = at - 1; for (const fn of w.steps) fn({ said: '' }); },
         panelIds: () => [...w.ids], removePanels: (ids) => { w.removed.push(...ids); w.ids = w.ids.filter((i) => !ids.includes(i)); },
     };
@@ -115,6 +115,7 @@ test('a proposal under a level of this page is accepted with auto, announced wit
     assert.deepEqual(w.accepted, [{ id: 'p1', auto: true }]);
     assert.match(w.asked[0].message, /changed this view: “bigger points”/);
     assert.deepEqual(w.asked[0].choices, ['undo', 'review']);
+    assert.equal(w.asked[0].options.focus, '', 'the notice takes no focus: the next Enter is not its Undo');
     assert.equal(w.auto.acting(), 'Claude');
     w.now += 3001;
     assert.equal(w.auto.acting(), null);
