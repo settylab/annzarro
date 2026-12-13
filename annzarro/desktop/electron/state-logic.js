@@ -41,6 +41,7 @@ function serverArgs({ port, host, dataDir, stateDir }) {
 function serverEnv(instanceId) {
     return {
         ANNZARRO_ELECTRON_APP: 'true',
+        ANNZARRO_ELECTRON_MODE: '1',
         ANNZARRO_HEADLESS: '1',
         ANNZARRO_AUTH_DISABLED: 'true',
         ANNZARRO_SITE_FRED_HUTCH_LOGO: 'true',
