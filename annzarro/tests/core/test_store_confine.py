@@ -374,3 +374,55 @@ def test_a_file_rewritten_in_place_with_its_times_put_back_is_scanned_again(h5):
         pytest.skip("the rewritten file changed size")
     os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))    # mtime put back; ctime cannot be
     _refused(path)
+
+
+class _CoarseStat:
+    """A ``stat`` result whose times are whole seconds, as a file system with a one-second timestamp tick reports them."""
+
+    def __init__(self, st):
+        self._st = st
+
+    def __getattr__(self, name):
+        return getattr(self._st, name)
+
+    st_mtime_ns = property(lambda self: self._st.st_mtime_ns // 10**9 * 10**9)
+    st_ctime_ns = property(lambda self: self._st.st_ctime_ns // 10**9 * 10**9)
+
+
+def test_a_rewrite_in_the_same_timestamp_tick_is_scanned_again_on_a_coarse_file_system(h5, monkeypatch):
+    """The nexus (a network file system) reported equal times for a file and its in-place rewrite, so the remembered clean
+    scan wrongly stood. A file changed a moment ago is not remembered."""
+    tmp, h5py = h5
+    path = tmp / "data" / "F.h5ad"
+    with h5py.File(path, "w") as f:
+        f["X"] = np.zeros(3)
+        f["pad"] = np.zeros(64)
+    monkeypatch.setattr(store_confine, "_stat", lambda p: _CoarseStat(os.stat(p)))
+    _confine(tmp / "data")
+    _open(path).close()                                            # clean
+    before = os.stat(path)
+    donor = tmp / "donor.h5ad"
+    with h5py.File(donor, "w") as f:
+        f["X"] = np.zeros(3)
+        f["pad"] = np.zeros(64)
+        f["e"] = h5py.ExternalLink(str(tmp / "outside" / "secret.h5"), "/s")
+    blob = donor.read_bytes()
+    if len(blob) < before.st_size:
+        blob = blob.ljust(before.st_size, b"\0")
+    with open(path, "r+b") as fh:
+        fh.write(blob[:before.st_size])
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    _refused(path)
+
+
+def test_an_old_clean_file_is_remembered_and_a_new_one_is_not(h5, monkeypatch):
+    tmp, h5py = h5
+    path = tmp / "data" / "G.h5ad"
+    with h5py.File(path, "w") as f:
+        f["X"] = np.zeros(3)
+    _confine(tmp / "data")
+    _open(path).close()
+    assert not store_confine._H5_SCANNED                           # written a moment ago: not remembered
+    monkeypatch.setattr(store_confine, "RACY_NS", 0)
+    _open(path).close()
+    assert len(store_confine._H5_SCANNED) == 1                     # old enough: remembered

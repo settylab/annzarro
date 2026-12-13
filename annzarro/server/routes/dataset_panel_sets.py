@@ -27,6 +27,7 @@ from flask import current_app, jsonify, request
 
 from ...core import dataset_panel_sets as ps
 from ...core import h5ad_gate, remote, store_confine
+from ...core.user_error import UserFacingError
 from .. import access, atomic_store, confinement, permissions
 from .. import dataset_sets_policy as policy_keys
 from ..policy import requires
@@ -114,7 +115,7 @@ def _read_failure(exc, path):
     if data_routes.remote.find_deadline_exceeded(exc) is not None:
         return data_routes._reader_error_response(exc, path)
     logger.error(f"Error reading the panel sets of {path}: {exc}")
-    return _error("unreadable", f"Failed to read the dataset's panel sets: {exc}", 500)
+    return _error("unreadable", "Failed to read the dataset's panel sets", 500)
 
 
 def _exists_first(view):
@@ -257,7 +258,10 @@ def register_dataset_panel_sets_routes(app_, api_version):
         except atomic_store.LockTimeout:
             return _error("busy", "This dataset is busy; try again in a moment.")
         except ValueError as exc:
-            return _error("bad_request", str(exc), 400)
+            if isinstance(exc, UserFacingError):          # our own sentence about the request
+                return _error("bad_request", str(exc), 400)
+            logger.error(f"Saving into {path}: could not read the request: {exc}")
+            return _error("bad_request", "The request could not be read.", 400)
         except Exception as exc:
             from ...core.zarr_reader import ZarrFormatError
             if isinstance(exc, (PermissionError, FileNotFoundError, ZarrFormatError)):
@@ -267,7 +271,7 @@ def register_dataset_panel_sets_routes(app_, api_version):
             if isinstance(exc, dataset_info.InfoError):
                 return _error("unreadable", str(exc))
             logger.error(f"Saving into {path} failed: {exc}", exc_info=True)
-            return _error("write_failed", f"The dataset could not be written: {exc}")
+            return _error("write_failed", "The dataset could not be written")
         confirmed = body.get("confirm_unlocked") is True
         _audit(action, path, {**detail_of(body, result), **({"confirmed_without_lock": True} if confirmed and _format_of(path) == "h5ad" else {})})
         response = jsonify(result)
@@ -288,9 +292,9 @@ def register_dataset_panel_sets_routes(app_, api_version):
             if not isinstance(name, str) or not name.strip():
                 raise ps.PanelSetError("bad_name", "A panel set needs a name with letters or digits.")
             if default not in (True, False, None):
-                raise ValueError("default is true, false or null")
+                raise UserFacingError("default is true, false or null")
             if not isinstance(body.get("overwrite", False), bool):
-                raise ValueError("overwrite is true or false")
+                raise UserFacingError("overwrite is true or false")
             if not isinstance(document, (dict, str)):
                 raise ps.PanelSetError("not_a_set", "Not a panel set.")
             out = ps.save_set(path, name, document, overwrite=body.get("overwrite", False) is True, default=default, **kw(body))
@@ -316,7 +320,7 @@ def register_dataset_panel_sets_routes(app_, api_version):
     def dataset_panel_sets_default():
         def run(path, body):
             if "key" not in body or not (body["key"] is None or isinstance(body["key"], str)):
-                raise ValueError("key is a set's key, or null to clear the default")
+                raise UserFacingError("key is a set's key, or null to clear the default")
             return {"status": "default", **ps.set_default(path, body["key"], **kw(body))}
         return write("dataset_panel_set.default", run, lambda body, result: {"key": result["default"]})
 

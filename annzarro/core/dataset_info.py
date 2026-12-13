@@ -75,7 +75,7 @@ TREE_CHILDREN = 100
 TREE_LIST = 500
 
 
-logger = logging.getLogger(__name__)
+_log = logging.getLogger(__name__)
 
 
 class InfoError(RuntimeError):
@@ -91,7 +91,7 @@ def _cannot_read(path: str, exc: BaseException) -> InfoError:
     said = f"Cannot read {os.path.basename(path)} as AnnData"
     if isinstance(exc, _OWN_ERRORS):
         return InfoError(f"{said}: {exc}")
-    logger.error("Cannot read %s as AnnData: %s", path, exc)
+    _log.error("Cannot read %s as AnnData: %s", path, exc)
     return InfoError(public_message(said, exc))
 
 
@@ -112,7 +112,7 @@ def _open_on_disk(path: str):
     try:
         return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.store_arg(path), mode="r")
     except Exception as exc:
-        logger.error("Cannot open %s: %s", path, exc)
+        _log.error("Cannot open %s: %s", path, exc)
         raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
 
 
@@ -137,10 +137,10 @@ def _open_group(path: str, remote: bool, on_disk: bool = False):
     try:
         root, _remote, _consolidated = _open(path, None)
     except StoreCheckError as exc:
-        if exc.__cause__ is None:
-            raise InfoError(str(exc)) from exc          # store_check's own sentence
-        logger.error("Cannot open %s: %s", path, exc)   # it quotes a library's error
-        raise InfoError(f"Cannot open {os.path.basename(path.rstrip('/'))}") from exc
+        if exc.safe:
+            raise InfoError(str(exc)) from exc
+        _log.error("Cannot open %s: %s", path, exc)
+        raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
     return root, (lambda: None)
 
 

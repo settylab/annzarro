@@ -282,7 +282,8 @@ class Site:
         try:
             size = os.path.getsize(full)
         except OSError as exc:
-            problems.append(f"site.{kind}.file {path!r} cannot be read: {exc.strerror or exc}")
+            logger.warning("site.%s.file %s cannot be read: %s", kind, path, exc)
+            problems.append(f"site.{kind}.file {path!r} cannot be read: {exc.strerror or 'the file system refused'}")
             return None
         if size > FILE_MAX_BYTES:
             problems.append(f"site.{kind}.file {path!r} is {size} bytes; the limit is {FILE_MAX_BYTES}")
@@ -291,7 +292,8 @@ class Site:
             with open(full, "r", encoding="utf-8") as handle:
                 return handle.read()
         except (OSError, UnicodeDecodeError) as exc:
-            problems.append(f"site.{kind}.file {path!r} cannot be read as UTF-8 text: {exc}")
+            logger.warning("site.%s.file %s cannot be read as text: %s", kind, path, exc)
+            problems.append(f"site.{kind}.file {path!r} cannot be read as UTF-8 text")
             return None
 
     def noindex(self, auth_enabled: bool) -> bool:
