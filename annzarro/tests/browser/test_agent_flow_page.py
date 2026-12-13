@@ -53,6 +53,13 @@ def _wait_state(page, name):
     page.wait_for_function("(n) => document.querySelector('#btn-agents').dataset.state === n", arg=name, timeout=15000)
 
 
+def _open_panel(page):
+    """Open the Agents panel, unless it is open already: the button toggles it."""
+    if page.query_selector("#agents-panel:not([hidden])") is None:
+        page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])")
+
+
 def _unlock(page, key):
     page.click("#btn-agents")
     page.wait_for_selector(".agents-dialog.show")
@@ -110,8 +117,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
                           {"Authorization": f"Bearer {token}"})
             return reply["result"]["structuredContent"]
 
-        page.click("#btn-agents")
-        page.wait_for_selector("#agents-panel:not([hidden])")
+        _open_panel(page)
         page.click("button:has-text('Review…')")
         page.wait_for_selector(".agents-dialog.show")
         assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
@@ -122,7 +128,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         page.goto(root + "/?dataset_path=" + DATASET)
         page.wait_for_selector("#dataset-button[data-state='open']", timeout=60000)
         page.wait_for_selector("#btn-agents:not([hidden])")
-        page.click("#btn-agents")
+        _open_panel(page)
         page.click("button:has-text('Review…')")
         page.wait_for_selector(".agents-dialog.show")
         dialog = page.inner_text(".agents-dialog")
@@ -147,8 +153,9 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         # -- the agent asks for a drawing; the user says Draw; the page draws it from the real data; the agent gets the images
         made = tool("render", dataset=name, set=_doc())
         assert made.get("id"), made
-        page.click("#agents-panel .btn-close")
-        page.click("#btn-agents")                                   # opening the panel asks at once
+        if page.query_selector("#agents-panel:not([hidden])") is not None:
+            page.click("#agents-panel .btn-close")
+        _open_panel(page)                                           # opening the panel asks at once
         page.wait_for_selector(f".agents-card[data-render='{made['id']}']", timeout=30000)
         with page.expect_response(lambda r: r.url.endswith(f"/renders/{made['id']}/done"), timeout=150000):
             page.click(f".agents-card[data-render='{made['id']}'] button:has-text('Draw')")
@@ -176,8 +183,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         _unlock(second, _unlock_key(state))
         other = second.evaluate(stored)
         assert other not in (None, owner) and _state_status(root, owner) == 200 and _state_status(root, other) == 200
-        if page.query_selector("#agents-panel:not([hidden])") is None:
-            page.click("#btn-agents")
+        _open_panel(page)
         page.click(".agents-panel-head button:has-text('Lock')")
         _wait_state(page, "locked")
         deleted = [r for r in sent if r.method == "DELETE" and r.url.endswith("/owner")]
