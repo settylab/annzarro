@@ -57,48 +57,63 @@ def _finish(response):
 NO_SIGN_IN = "This AnnZarro has no sign-in. Other users of this machine can open it and see its data. Agents work only on pages you unlocked."
 
 
-def register(app, config) -> None:
-    """Register the agent blueprint and its hooks on ``app``. Called once, from ``create_app``, when agents are on.
-
-    With login off the run file is needed (owner proof): if the state directory is not safe to hold it, the server logs why and starts
-    with agent features off (nothing is registered or written). It never repairs the permissions."""
-    login_off = not config.get("auth_enabled", False)
-    if config.get("_no_agent_run"):
-        return                       # a process that only starts the server in the background: the child sets agents up
+def _start(app, config, login_off):
+    """Make the run directory and, without sign-in, the run file; returns the problem that leaves agents off, or None."""
     problem = owner.permission_problem(config)     # the run directory exists whenever agents are on (kept views live there), login on too
     if problem:
-        logger.warning("Agent features are off: %s.", problem)
-        return
+        return problem
     if login_off:
         # without sign-in the run file names an address this server holds, or agents stay off (3h item 3)
         taken = (config.get(listeners.KEY) or {}).get("taken")
         if taken:
-            logger.warning("Agent features are off: %s is held by another program.", " and ".join(taken))
-            return
+            return owner.Problem(f"{' and '.join(taken)} is held by another program",
+                                 advice="Stop that program, or start AnnZarro on another port")
         if owner.run_host(config) is None:
-            logger.warning("Agent features are off: this server holds no address that programs on this machine can trust (host %s). "
-                           "Start it with `annzarro start` or `annzarro serve`, or bind a loopback address.", config.get("host"))
-            return
+            return owner.Problem(f"AnnZarro holds no address that programs on this machine can trust (it listens on {config.get('host')})",
+                                 advice="Start it with `annzarro start` or `annzarro serve`, or bind a loopback address")
+    problem = owner.prepare_run_dir(config)     # closed before anything in it is believed
+    if problem:
+        return problem
     instance = instance_id(config)
     # asked before anything is emptied or written: the other start's views, tokens and counts are left alone
     problem = owner.another_start(config, instance) if login_off else None
+    problem = problem or owner.start_views(config) or (owner.start_run(config, instance) if login_off else None)
     if problem:
-        logger.warning("Agent features are off: %s.", problem)
+        return problem
+    app.extensions["annzarro_agent"] = AgentState(instance=instance)
+    return None
+
+
+#: ``app.extensions`` key: the :class:`owner.Problem` that keeps agents off although they are switched on
+PROBLEM = "annzarro_agent_problem"
+
+
+def register(app, config) -> None:
+    """Register the agent blueprint and its hooks on ``app``. Called once, from ``create_app``, when agents are on.
+
+    With login off the run file is needed (owner proof). Where something keeps agents off (the state directory is not safe, the port is
+    another program's, ...) the server logs why, starts with agent features off and lets the page ask why (:mod:`cannot_start`). It
+    never changes the mode of the state directory."""
+    login_off = not config.get("auth_enabled", False)
+    if config.get("_no_agent_run"):
+        # a process that only starts the server in the background: the child sets agents up, and its terminal is not the user's
+        problem = owner.permission_problem(config)
+        if problem:
+            logger.warning("Agent features are off: %s", problem)
         return
-    problem = owner.start_views(config)
+    problem = _start(app, config, login_off)
     if problem:
-        logger.warning("Agent features are off: %s.", problem)
+        logger.warning("Agent features are off: %s", problem)
+        app.extensions[PROBLEM] = problem
+        from . import cannot_start
+        cannot_start.add_to(app)
         return
     if login_off:
-        problem = owner.start_run(config, instance)
-        if problem:
-            logger.warning("Agent features are off: %s.", problem)
-            return
         logger.warning(NO_SIGN_IN)
+    instance = app.extensions["annzarro_agent"].instance
     from . import pairing
     if pairing.kdf()["name"] != "scrypt":
         logger.warning("Agents: this Python has no hashlib.scrypt; pairing codes are kept as %s hashes.", pairing.kdf()["name"])
-    app.extensions["annzarro_agent"] = AgentState(instance=instance)
     bp = Blueprint("agent", __name__)
     bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
     from . import stage
@@ -124,7 +139,7 @@ def register(app, config) -> None:
     # Flask runs after-request hooks last-registered first. This one must run after every other (CORS adds its headers in one that is
     # registered before it), so it goes to the front of the list.
     app.after_request_funcs.setdefault(None, []).insert(0, _finish)
-    logger.info("Agent connections are on (instance %s).", app.extensions["annzarro_agent"].instance[:8])
+    logger.info("Agent connections are on (instance %s).", instance[:8])
     from annzarro.server.policy import agents as agent_settings
     if config.get("proxy_count", 0) and not agent_settings.setting(config, "agent.public_url"):
         logger.info("Agents: behind the declared proxy, agents can connect by this machine's name or an IP address only. "

@@ -44,6 +44,23 @@ Troubleshooting table and validation notes. Step numbers refer to the paper's Pr
 | Starting the app again does nothing visible | AnnZarro is already running; the second start brings its window to the front | Look for the existing window (Dock, taskbar) |
 | An AnnZarro desktop app of the 0.1.x series needs a Python on the computer, and when it cannot stop its own server on quitting it stops every Python process whose command line contains `annzarro` | Old build | Delete it and install the current release |
 
+## Agent connections
+
+### I switched agents on and see no Agents button
+
+Look at the header first: without sign-in a page that is not yet unlocked shows only a padlock, and a button named **Agents** with a
+warning sign means they are switched on and could not start. Click it (in the desktop app, **File > Agents…**) for the reason and the
+command that fixes it, then restart AnnZarro. The same sentence is printed at start and is in the server log, after "Agent features
+are off:". Without sign-in the reason is shown only to a page opened on the machine where AnnZarro runs (also through an SSH
+tunnel); with sign-in, only to an administrator.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "… can be written by other users of this computer" | The state directory (`~/.annzarro`, or `server.state_dir`) is group- or world-writable | `chmod go-w DIRECTORY`. It may stay readable (0755) |
+| "… belongs to another user" | AnnZarro was once started as another user, for example with `sudo` | `sudo chown -R USER DIRECTORY`, as the message writes it |
+| "… is held by another program" | Another program has the port on a loopback address | Stop it, or start AnnZarro on another port |
+| No button at all, and nothing in the log about agents | Agent connections are not on: `annzarro config show` prints `agent.connections` | Start with `--agents`, or set `agent: {connections: true}` |
+
 ## Building views
 
 | Symptom | Cause | Fix |

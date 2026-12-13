@@ -491,7 +491,7 @@ dialog names the agent, the address it came from, how it came (with a code, or f
 only after your agent says it is waiting for you: a code that was spent somewhere else would show as a failed pairing on the agent's side.
 
 **`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
-state directory, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
+state directory's `run/` folder, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
 The owner still presses **Allow**. The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
 `https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
 anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."

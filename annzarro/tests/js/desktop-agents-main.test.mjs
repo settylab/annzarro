@@ -104,8 +104,8 @@ test('agents switched on that could not start: the menu item is there, and nothi
     assert.equal(await a.agents.start(a.server.url), true);
     a.agents.setWanted(true);
     assert.equal(a.server.handshakes, 0);
-    assert.equal(a.electron.session.before, undefined, 'no header is added to any request');
-    assert.equal(a.electron.made.length, 0, 'no hidden window');
+    assert.equal(a.parts.session.before, undefined, 'no header is added to any request');
+    assert.equal(a.parts.made.length, 0, 'no hidden window');
 });
 
 test("the app's own requests carry the owner token; nothing else does", async (t) => {

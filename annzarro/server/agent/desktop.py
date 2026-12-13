@@ -56,15 +56,16 @@ def endpoint_path() -> Path:
 
 
 def _directory_problem(directory: Path):
-    """Why the file may not be written into ``directory``. It is created 0700 when absent; permissions are never repaired."""
+    """Why the file may not be written into ``directory``. It is created 0700 when absent; permissions are never changed. 0755 is fine:
+    the file holds no secret and is 0600 itself."""
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not hasattr(os, "getuid"):
         return None          # Windows has no such modes
     st = directory.stat()
     if st.st_uid != os.getuid():
         return f"{directory} is owned by another user"
-    if st.st_mode & 0o077:
-        return f"{directory} is open to group or others (mode {st.st_mode & 0o777:04o})"
+    if st.st_mode & 0o022:
+        return f"{directory} can be written by group or others (mode {st.st_mode & 0o777:04o})"
     return None
 
 

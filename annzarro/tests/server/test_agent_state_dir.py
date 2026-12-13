@@ -46,7 +46,7 @@ def test_a_state_directory_others_can_read_starts_agents_and_keeps_its_mode(tmp_
     assert agent_rules(app) and "Agent features are off" not in said
     assert _mode(state) == mode and _mode(state / "run") == 0o700
     assert app.test_client().get("/api/v1/agent/hello").status_code == 200
-    assert app.test_client().get(PROBLEM).status_code == 404, "nothing to report"
+    assert not [r for r in app.url_map.iter_rules() if r.rule == PROBLEM], "nothing to report"
 
 
 def test_using_agents_never_changes_the_state_directory_and_leaves_nothing_readable_outside_run(tmp_path):
@@ -76,7 +76,7 @@ def test_a_state_directory_others_can_write_is_refused_with_the_command_that_fix
     assert "annzarro_agent" not in app.extensions
     assert not (state / "instance-id").exists() and not (state / "run").exists(), "nothing is written there"
     assert _mode(state) == mode, "the server never changes the state directory"
-    assert app.test_client().get("/api/v1/agent/hello").status_code == 404
+    assert not [r for r in app.url_map.iter_rules() if r.rule == "/api/v1/agent/hello"]
     problem = app.extensions["annzarro_agent_problem"]
     assert str(state) in problem.reason and "can be written by other users" in problem.reason
     assert problem.fix == f"chmod go-w {state}"

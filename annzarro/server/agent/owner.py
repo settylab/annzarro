@@ -29,6 +29,8 @@ import logging
 import os
 import re
 import secrets
+import shlex
+import stat
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -54,33 +56,85 @@ def run_dir(config) -> Path:
     return state_dir(config) / RUN_DIR
 
 
+class Problem(str):
+    """Why agent features stay off, for the log and the page. The string is the whole sentence; ``reason``, ``fix`` (a command to run,
+    or None) and ``advice`` (what to do where no command does it, or None) are its parts."""
+
+    def __new__(cls, reason, fix=None, advice=None):
+        text = reason + (f". {advice}" if advice else "") + (f". To fix it, then restart AnnZarro, run: {fix}" if fix else "")
+        self = super().__new__(cls, text)
+        self.reason, self.fix, self.advice = reason, fix, advice
+        return self
+
+
+def _is_mine(st) -> bool:
+    return st.st_uid == os.getuid()
+
+
+def _take_back(path) -> str:
+    """The command that gives ``path`` back to the user the server runs as."""
+    import pwd
+    try:
+        name = pwd.getpwuid(os.getuid()).pw_name
+    except KeyError:
+        name = str(os.getuid())
+    return f"sudo chown -R {shlex.quote(name)} {shlex.quote(str(path))}"
+
+
 def permission_problem(config):
-    """Why the run directory cannot be trusted, or None. The state directory and ``run/`` must belong to the server's user and be
-    closed to group and others; the server never repairs them, and with a problem it starts with agent features off."""
+    """Why the state directory or ``run/`` cannot be trusted, or None. Both must belong to the server's user. The state directory must
+    not be writable by group or others (0755 is fine) and the server never changes its mode; ``run/``, which holds the secrets, is
+    closed to them by :func:`prepare_run_dir`. Reads only."""
     if not hasattr(os, "getuid"):
         return None   # Windows has no such modes; the desktop app is single-user
-    for path in (state_dir(config), run_dir(config)):
+    state, run = state_dir(config), run_dir(config)
+    for path in (state, run):
         try:
             st = os.stat(path)
-        except FileNotFoundError:
+            if path == run and os.path.islink(path) and st.st_mode & 0o077 and _is_mine(st):
+                # never changed through a link: what it points to may be a directory with another purpose
+                return Problem(f"{path} is a link to a directory open to group or others (mode {st.st_mode & 0o7777:04o})",
+                               f"chmod 700 {shlex.quote(str(path))}")
+        except (FileNotFoundError, NotADirectoryError):
             continue
-        if st.st_uid != os.getuid():
-            return f"{path} is owned by another user"
-        if st.st_mode & 0o077:
-            return (f"{path} is open to group or others (mode {st.st_mode & 0o777:04o}); agent features need it to be 0700 "
-                    f"(run: chmod 700 {path})")
+        except OSError as error:
+            logger.warning("Agents: %s cannot be looked at: %s", path, error)
+            return Problem(f"AnnZarro cannot look at {path}", advice="AnnZarro's log says why")
+        if not _is_mine(st):
+            return Problem(f"{path} belongs to another user", _take_back(path))
+        if path == state and st.st_mode & 0o022:
+            return Problem(f"{path} can be written by other users of this computer (mode {st.st_mode & 0o7777:04o})",
+                           f"chmod go-w {shlex.quote(str(path))}")
     return None
 
 
+def _tighten(run) -> None:
+    """``run/`` of the user's own becomes 0700. Where others could write into it, what they left there goes."""
+    st = os.lstat(run)
+    if stat.S_ISLNK(st.st_mode) or not st.st_mode & 0o077:
+        return
+    os.chmod(run, 0o700)
+    if st.st_mode & 0o022:
+        for entry in os.scandir(run):
+            if not _is_mine(entry.stat(follow_symlinks=False)):
+                os.unlink(entry.path)
+
+
 def prepare_run_dir(config):
-    """Create ``run/`` (0700) when it is missing; return the problem found by :func:`permission_problem`, or None."""
+    """Make ``run/`` (0700) when it is missing and close it to group and others when it is open; return the problem that leaves it
+    unusable (:func:`permission_problem`), or None."""
+    problem = permission_problem(config)
+    if problem:
+        return problem
     directory = run_dir(config)
-    if not directory.exists():
-        problem = permission_problem(config)
-        if problem:
-            return problem
+    try:
         state_dir(config).mkdir(mode=0o700, parents=True, exist_ok=True)
         directory.mkdir(mode=0o700, exist_ok=True)
+        if hasattr(os, "getuid"):
+            _tighten(directory)
+    except OSError as error:
+        logger.warning("Agents: %s cannot be prepared: %s", directory, error)
+        return Problem(f"AnnZarro could not prepare {directory}", advice="AnnZarro's log says why")
     return permission_problem(config)
 
 
@@ -222,8 +276,8 @@ def another_start(config, instance):
     except (OSError, ValueError, AttributeError):
         return None
     if pid != owner_pid() and process.alive(pid, started):
-        return (f"another AnnZarro (process {pid}) is running with this state directory. If that process is not AnnZarro, "
-                f"remove {path}")
+        return Problem(f"another AnnZarro (process {pid}) is running with this state directory",
+                       f"rm {shlex.quote(str(path))}", "Only if that process is not AnnZarro, remove the file it left")
     return None
 
 
