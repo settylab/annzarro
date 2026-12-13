@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port
+from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port, browser  # noqa: F401  (fixture)
 
 pytestmark = pytest.mark.skipif(not hasattr(os, "getuid"), reason="POSIX permissions")
 
@@ -43,6 +43,13 @@ def _serve(tmp_path, mode):
     proc.terminate()
     proc.wait(10)
     out.close()
+
+
+@pytest.fixture
+def page(browser):
+    context = browser.new_context()
+    yield context.new_page()
+    context.close()
 
 
 @pytest.fixture(scope="module")
