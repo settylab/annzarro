@@ -14,15 +14,18 @@ import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader, newPageId } from './view-upload.js';
 import { createDormantCounter } from './dormant.js';
+import { h } from './dom.js';
 
 
 /**
  * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
- * without one. Without them a controller shows and applies none.
+ * without one. A controller that was not handed them cannot show or apply a proposal, and says so: an error on the console, and a card in
+ * place of each proposal.
  */
 const NO_PROPOSALS = {
     proposalHost: () => null,
-    proposalCard: () => null,
+    proposalCard: (proposal) => h('div', { class: 'agents-card', data: { proposal: proposal.id } }, h('p', { class: 'small text-danger mb-0', attrs: { role: 'alert' },
+        text: 'An agent proposed a change, but this page cannot show it: a part of AnnZarro did not load. Reload the page.' })),
     createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
     createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
 };
@@ -56,6 +59,7 @@ export function createController(env) {
         cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
     });
 
+    if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
     const { createProposals, proposalCard, createProposalNotices, proposalHost } = env.proposalPage || NO_PROPOSALS;
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
     const proposals = createProposals({

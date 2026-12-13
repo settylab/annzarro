@@ -25,6 +25,9 @@ const ENDED_WORDS = {
     accepted: 'This proposal was accepted in another tab, so the preview was closed.',
 };
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
+const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
+/** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */
+const SWITCH_WAIT_MS = 5000;
 
 /** `inspect()` of every open tile once the page has drawn, in the body's form; null when the page cannot say. */
 async function pageRecords() {
@@ -65,6 +68,9 @@ export function createProposals(env) {
     let busy = false;
     let stopStep = null;
     let running = Promise.resolve();      // the preview step under way: a switch waits for it
+    let asking = 0;                     // requests the step under way waits on, not answered yet (a report sent aside does not count)
+    const ask = async (request) => { asking += 1; try { return await request; } finally { asking -= 1; } };
+    let gaveUp = 0;                     // switches that did not wait: a step begun before one does not go on
     const tracked = (step) => (...args) => {
         const done = step(...args);
         running = done.catch(() => {});
@@ -78,8 +84,26 @@ export function createProposals(env) {
         const under = preview ? preview.dataset : openingOn;
         if (switching || !under || sameDatasetPath(path, under)) return null;
         switching = true;       // the step back may open datasets of its own: those are not the user's switch
-        return running.then(() => discard({ tell: false, then: 'discarded' })).finally(() => { switching = false; });
+        return settled().then((late) => (late ? leave() : discard({ tell: false, then: 'discarded' }))).finally(() => { switching = false; });
     });
+
+    /** Resolves false once the step under way has ended, true where it waits on the server for longer than a switch does. */
+    function settled() {
+        let timer = null;
+        const late = new Promise((done) => { timer = setTimeout(done, SWITCH_WAIT_MS, true); });
+        // only an unanswered request is given up on: what the page is doing itself (a view being applied) is waited for
+        return Promise.race([running.then(() => false), late]).then((gone) => (gone && !asking ? settled() : gone)).finally(() => clearTimeout(timer));
+    }
+
+    /** The switch goes on without the server: the preview comes off the screen now; a Keep answered later opens nothing and is said. */
+    async function leave() {
+        gaveUp += 1;
+        if (!preview) return;           // nothing on screen: a document still loading, or a result still being sent
+        const { position, before } = clear();
+        closePreview();
+        try { await host().back(position, before); } finally { previewSettled(); }
+        say(LEFT_WORDS, 'warning');
+    }
 
     function load(proposal) {
         const key = `${proposal.id}:${proposal.sha256}`;
@@ -134,12 +158,14 @@ export function createProposals(env) {
     async function startPreview(proposal) {
         if (busy || preview) return;
         busy = true;
+        const mine = gaveUp;
+        if (onItsDataset(proposal)) openingOn = host().dataset();      // from here a switch has a preview to wait for
         try {
-            const got = await load(proposal);
-            if (!got.document) return;
+            const got = await ask(load(proposal));
+            if (!got.document || mine !== gaveUp) return;
             // what will change is read from the view BEFORE the open: afterwards every tile reads Unchanged
             const diff = await diffOnScreen(host().dataset(), panelSetToView(got.document).view, undefined, host().keptWhere(), SessionManager, 'proposal');
-            if (!onItsDataset(proposal)) return;
+            if (!onItsDataset(proposal) || mine !== gaveUp) return;
             const id = beginPreview();      // from here what is on screen is not the user's view
             let done = null;
             openingOn = host().dataset();
@@ -175,7 +201,7 @@ export function createProposals(env) {
             const { proposal, position, before } = clear();
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
             try { await host().back(position, before); } finally { previewSettled(); }
-            if (tell) await send(proposal, 'discarded', null, null);
+            if (tell) await ask(send(proposal, 'discarded', null, null));
             if (then) send(proposal, then, null, null);      // not waited for: a switch is not held up by the server
             if (sentence) say(sentence);
         } finally {
@@ -187,23 +213,31 @@ export function createProposals(env) {
 
     async function keep() {
         if (!preview || busy) return;
-        const { proposal, position, pruned, subset } = preview;
+        const held = preview;
+        const { proposal, position, pruned, subset } = held;
         busy = true;
         try {
-            await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page });
+            await ask(api.acceptProposal(proposal.id, { sha256: proposal.sha256, page }));
         } catch (error) {
             if (!(error && error.code === 'not_pending' && error.data && error.data.status === 'accepted')) {
                 busy = false;
+                if (preview !== held) { env.changed(); return; }       // a switch took it off the screen already
                 await discard({ say: ENDED_WORDS[error && error.data && error.data.status] || CLOSED_WORDS });
                 return;
             }
         }
         busy = false;
+        if (preview !== held) {          // a switch did not wait: accepted, and nothing to open it on
+            const { document } = await load(proposal);
+            await notOpened(proposal, document);
+            env.changed();
+            return;
+        }
         keepPreview();
         clear();
         await host().keep(position, pruned);
         acceptedNotice(proposal);
-        await sendSettled(proposal, 'accepted', subset);
+        await ask(sendSettled(proposal, 'accepted', subset));
     }
 
     /** The server has the acceptance and nothing was opened: the user is told, then the agent, panel by panel. */

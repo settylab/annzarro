@@ -6,6 +6,10 @@
  *
  * `viewSettled` is the one test of whether what is on screen may be read as the user's view (M2 contract 3h): not while a preview runs or is
  * being taken back, not while a history step or a view is being applied, not on an undecided preview's entry.
+ *
+ * A Back or Forward counts as under way until the history says its view is applied. A step it never says so of (a popstate while the page
+ * still boots, a step back out that the browser does not take, an entry the history drops) keeps `viewSettled` false for
+ * `STEP_GIVE_UP_MS`, 30 s: uploads of the view are delayed that long, never made of a view in between.
  */
 const KEPT = 'annzarro.previewsKept';
 const NO_INTENT = 'annzarro.noIntentOnce';
