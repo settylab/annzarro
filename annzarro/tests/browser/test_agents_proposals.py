@@ -897,7 +897,8 @@ def test_an_accept_answered_after_a_dataset_switch_is_said_and_sent_as_not_opene
 
 def test_a_dataset_switch_during_a_preview_is_a_discard(server, browser):
     _, a, b = server
-    mock = _sharing(a, b)
+    mock = _sharing(a)
+    mock.grants = [grant(datasets=[a, b], see_view=True)]
     ctx, page = _open(browser, server, mock)
     _seed_intent(page)
     _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
