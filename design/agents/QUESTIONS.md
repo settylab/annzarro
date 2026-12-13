@@ -273,6 +273,7 @@ does not exist there either: with sign-in the server writes no run file.
 
 **Meanwhile: (a).** **If answered (b):** the design pass above, then a lane; nothing of (a)'s notice changes for
 servers where no agent runs as the service's user. The cure for the common case stays HTTPS, or answering Q8 (a).
+**Answered 2026-12-13 (operator, via the laptop):** agents follow the login's transport rule. With sign-in on, pairing and tokens work over plain HTTP, with shorter lifetimes there and the transport told to the agent and shown to the user; login off, loopback and `--local` are unchanged. Built in lane ev-http; DECISIONS.md records it as superseding amendment 1's transport rule.
 
 ## Q23 (2026-12-13, integrator's recommendation; text by the design agent) Are the server's own files ever dataset content?
 
