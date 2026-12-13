@@ -52,7 +52,7 @@ export function acceptProposal(proposal, { auto = false } = {}) { // export-unus
 export function createProposals(env) {
     const { api, page } = env;
     const documents = new Map();        // id:sha256 -> the checked document
-    let preview = null;                 // {proposal, position, before, pruned, subset}
+    let preview = null;                 // {proposal, dataset, position, before, pruned, subset}
     let busy = false;
     let stopStep = null;
     const bar = createPreviewBar({ keep: () => keep(), discard: () => discard() });
@@ -114,7 +114,7 @@ export function createProposals(env) {
             const diff = await diffOnScreen(host().dataset(), panelSetToView(got.document).view, undefined, host().keptWhere(), SessionManager, 'proposal');
             const done = await host().open(got.document);
             if (done.status !== 'ok') return;
-            preview = { proposal, position: done.position, before: done.before, pruned: done.pruned, subset: done.subset };
+            preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, pruned: done.pruned, subset: done.subset };
             outline(outlineIds(diff));
             bar.show(from(proposal), [...done.losses, done.tooMany ? `It has ${done.tiles} panels, so they are listed closed; reopen the ones you want.` : ''].filter(Boolean));
             stopStep = host().onStep(() => left());
