@@ -24,6 +24,7 @@ from annzarro.tests.browser.test_what_will_change import link, plot, view_of  # 
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 LEVEL = ".agents-level"
+NOTICE = ".notification-ask"
 
 
 @pytest.fixture(scope="module")
@@ -136,36 +137,45 @@ def _size(page):
     return page.evaluate(f"() => window.PanelManager.getPanel('{P1}').getConfig().pointSize")
 
 
-def _until(page, condition, what, timeout=45.0):
-    deadline = time.monotonic() + timeout
-    while not condition():
-        assert time.monotonic() < deadline, what
-        page.wait_for_timeout(250)
+def _size_is(page, size, timeout=45000):
+    page.wait_for_function(f"(n) => window.PanelManager.getPanel('{P1}').getConfig().pointSize === n", arg=size, timeout=timeout)
+
+
+def _shown(page, level):
+    """The row's menu shows ``level`` for this tab: the state the server sent says this page holds it."""
+    page.wait_for_selector(f"{LEVEL}[data-level='{level}']", state="attached", timeout=45000)
 
 
 def _open_panel(page):
     if not page.query_selector("#agents-panel:not([hidden])"):
-        page.click("#btn-agents")
+        # pressed through the DOM: a proposal's notice may stand over the header
+        page.evaluate("() => document.getElementById('btn-agents').click()")
     page.wait_for_selector("#agents-panel .agents-row", timeout=30000)
+
+
+def _choose(page, level):
+    page.click(f"{LEVEL} summary")
+    page.click(f"{LEVEL} button[data-level='{level}']")
 
 
 def _set_level(world, page, level):
     _open_panel(page)
-    page.select_option(LEVEL, level)
+    _choose(page, level)
     page.click(".session-card-ask button:has-text('Let it')")
-    _until(page, lambda: world.grant()["level"] == level, f"the level {level} is held")
+    _shown(page, level)
+    assert world.grant()["level"] == level
     page.click("#agents-panel .btn-close")
 
 
 def test_the_menu_asks_first_and_a_cancel_leaves_ask(world):
     page = world.page()
     _open_panel(page)
-    assert page.eval_on_selector_all(f"{LEVEL} option", "os => os.map(o => o.value)") == ["ask", "add", "change"]
-    page.select_option(LEVEL, "change")
+    assert page.eval_on_selector_all(f"{LEVEL} button", "bs => bs.map(b => b.dataset.level)") == ["ask", "add", "change"]
+    _choose(page, "change")
     question = page.text_content(".session-card-ask")
     assert "change this view without asking?" in question and "only while the tab is visible" in question
     page.click(".session-card-ask button:has-text('Cancel')")
-    assert page.input_value(LEVEL) == "ask" and world.grant()["level"] == "ask"
+    assert page.get_attribute(LEVEL, "data-level") == "ask" and world.grant()["level"] == "ask"
 
 
 def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world):
@@ -173,14 +183,14 @@ def test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns(world
     _set_level(world, page, "change")
     steps = page.evaluate("() => history.state && history.state.azIdx")
     proposed = world.propose(9)
-    _until(page, lambda: _size(page) == 9, "the proposal opened without a press")
+    _size_is(page, 9)
     assert world.status(proposed)["applied"] == "unasked"
     notice = page.wait_for_selector("text=changed this view", timeout=15000)
     assert notice
     assert "changed this view" in page.get_attribute("#btn-agents", "aria-label")
     assert page.evaluate("() => history.state.azIdx") == (steps or 0) + 1
-    page.click("button:has-text('Undo'):visible")
-    _until(page, lambda: _size(page) == 3, "Undo returns to the view before")
+    page.click(f"{NOTICE} button:has-text('Undo')")
+    _size_is(page, 3)
 
 
 def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
@@ -195,7 +205,7 @@ def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
     busy = world.propose(8)
     expect_stays(lambda: _size(page) == 3, "nothing changes under the user's hand", page=page, seconds=6.0)
     page.evaluate("() => clearInterval(window.__busy)")
-    _until(page, lambda: _size(page) == 8, "applied once the page is idle")
+    _size_is(page, 8)
     assert world.status(busy)["applied"] == "unasked"
     asks = world.propose(7, subset=None)
     expect_stays(lambda: _size(page) == 8, "a proposal that names the cells shown always asks", page=page, seconds=6.0)
@@ -207,12 +217,14 @@ def test_three_undos_set_the_agent_to_ask(world):
     _set_level(world, page, "change")
     for size in (9, 8, 7):
         proposed = world.propose(size)
-        _until(page, lambda: _size(page) == size, f"size {size} applied")
+        _size_is(page, size)
         assert world.status(proposed)["applied"] == "unasked"
         page.click("#view-undo")
-        _until(page, lambda: _size(page) == 3, "undone")
-    _until(page, lambda: world.grant()["level"] == "ask", "three Undos lower the level")
+        _size_is(page, 3)
     page.wait_for_selector("text=asks again: you undid its last 3 changes", timeout=15000)
+    _open_panel(page)
+    _shown(page, "ask")
+    assert world.grant()["level"] == "ask"
 
 
 def test_the_add_level_brings_panels_closed_and_undo_removes_just_those(world):
@@ -224,11 +236,12 @@ def test_the_add_level_brings_panels_closed_and_undo_removes_just_those(world):
     expect_stays(lambda: _size(page) == 3, "add does not replace", page=page, seconds=5.0)
     assert world.status(replaces)["status"] == "pending"
     world.propose(8, mode="add")
-    _until(page, lambda: len(ids()) == len(before) + 1, "the panel arrived closed")
+    page.wait_for_function("(n) => window.PanelManager.getAllPanels().length === n", arg=len(before) + 1, timeout=45000)
     assert _size(page) == 3
     page.wait_for_selector("text=added 1 panel, closed", timeout=15000)
-    page.click("button:has-text('Undo'):visible")
-    _until(page, lambda: ids() == before, "exactly the panel that arrived is gone")
+    page.click(f"{NOTICE}:has-text('added 1 panel') button:has-text('Undo')")
+    page.wait_for_function("(n) => window.PanelManager.getAllPanels().length === n", arg=len(before), timeout=15000)
+    assert ids() == before, "exactly the panel that arrived is gone"
 
 
 def test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends_the_level(world):
@@ -238,13 +251,17 @@ def test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends
     _open_panel(other)
     other.wait_for_selector(".agents-level-elsewhere:has-text('changes the view without asking, in another tab')", timeout=20000)
     other.click(".agents-level-elsewhere button:has-text('Stop')")
-    _until(other, lambda: world.grant()["level"] == "ask", "Stop sets ask")
+    other.wait_for_selector(".agents-level-elsewhere", state="detached", timeout=20000)
+    assert world.grant()["level"] == "ask"
     proposed = world.propose(9)
     expect_stays(lambda: _size(holder) == 3 and _size(other) == 3, "neither tab applies it", page=holder, seconds=6.0)
     assert world.status(proposed)["status"] == "pending"
     _set_level(world, holder, "change")
+    other.wait_for_selector(".agents-level-elsewhere", timeout=20000)
     holder.goto("about:blank")
-    _until(other, lambda: world.grant()["level"] == "ask", "pagehide gives the level back long before the lease ends", timeout=20.0)
+    # within 20 s: pagehide gave it back, long before the 150 s lease would have ended
+    other.wait_for_selector(".agents-level-elsewhere", state="detached", timeout=20000)
+    assert world.grant()["level"] == "ask"
 
 
 def test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so(world):
@@ -271,7 +288,6 @@ def test_add_this_dataset_asks_and_then_the_agent_may_work_with_it(world):
     page.click("button:has-text('Add this dataset')")
     assert "work with" in page.text_content(".session-card-ask") and world.grant()["datasets"] == [world.a]
     page.click(".session-card-ask button:has-text('Add it')")
-    _until(page, lambda: len(world.grant()["datasets"]) == 2, "the dataset was added")
-    assert world.grant()["scopes"][world.b] == {"images": "ask", "values": False}
     page.wait_for_selector("button:has-text('Add this dataset')", state="detached", timeout=15000)
+    assert world.grant()["scopes"][world.b] == {"images": "ask", "values": False}
     assert world.tool("describe_dataset", dataset=world.b)

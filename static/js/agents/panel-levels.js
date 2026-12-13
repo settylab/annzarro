@@ -13,18 +13,31 @@ const ELSEWHERE = { add: 'adds panels without asking, in another tab', change: '
 const TAIL = 'It applies only in this tab, only while the tab is visible, and you can undo each change. It ends when you close the tab.';
 const QUESTION = { add: ' add panels to Current panels without asking? ', change: ' change this view without asking? ' };
 
+// a repaint of the row must not close the menu under the user's pointer
+const opened = new Set();
+
+/** A menu of the levels under the cap: a disclosure of buttons, the one in force in this tab pressed. */
 function levelMenu(grant, ctx, card) {
     const mine = grant.level_page === ctx.pageId ? grant.level : 'ask';
-    const id = `agents-level-${grant.id}`;
-    const select = h('select', { class: 'form-select form-select-sm agents-level', attrs: { id, 'aria-label': `What ${quoted(grant.name)} may do without asking` }, data: { focusKey: id } },
-        ...Object.keys(CHOICES).filter((level) => RANK[level] <= RANK[grant.max_level]).map((level) => h('option', { text: CHOICES[level], attrs: { value: level, selected: level === mine } })));
-    select.disabled = !!(grant.paused || ctx.allPaused);
-    select.addEventListener('change', async () => {
-        const level = select.value;
-        if (level !== 'ask' && !(await askInCard(card, ['Let ', framed(grant.name), `${QUESTION[level]}${TAIL}`], 'Let it'))) { select.value = mine; return; }
-        await ctx.chooseLevel(grant, level, card);
+    const off = !!(grant.paused || ctx.allPaused);
+    const choices = Object.keys(CHOICES).filter((level) => RANK[level] <= RANK[grant.max_level]).map((level) => {
+        const item = button(CHOICES[level], async () => {
+            opened.delete(grant.id);
+            menu.removeAttribute('open');
+            if (level === mine) return;
+            if (level !== 'ask' && !(await askInCard(card, ['Let ', framed(grant.name), `${QUESTION[level]}${TAIL}`], 'Let it'))) return;
+            await ctx.chooseLevel(grant, level, card);
+        }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(level === mine) } });
+        item.dataset.level = level;
+        item.disabled = off;
+        return item;
     });
-    return h('div', { class: 'agents-level-row small' }, h('label', { text: 'Without asking ', attrs: { for: id } }), select);
+    const menu = h('details', { class: 'agents-level small', data: { level: mine } },
+        h('summary', { text: CHOICES[mine], attrs: { 'aria-label': `What ${quoted(grant.name)} may do: ${CHOICES[mine]}` } }),
+        h('div', { class: 'd-flex flex-column align-items-start gap-1 mt-1' }, ...choices));
+    if (opened.has(grant.id)) menu.setAttribute('open', '');
+    menu.addEventListener('toggle', () => { if (menu.open) opened.add(grant.id); else opened.delete(grant.id); });
+    return menu;
 }
 
 /** @returns {HTMLElement[]} the extra lines of an allowed agent's row */
