@@ -831,6 +831,11 @@ def spelled(path):
     return g.get("requested_paths", {}).get(path, path)
 
 
+def is_admin(user):
+    """Whether ``user`` is an administrator (no grant restricts one)."""
+    return _is_admin(user)
+
+
 def restricted_user():
     """The name of the current requester when they are a logged-in non-admin who is restricted, else None."""
     user, is_admin = permissions.current_user()

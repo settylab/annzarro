@@ -33,8 +33,9 @@ class ToolError(Exception):
 class Context:
     """Who is calling: ``grant`` (a copy; None before pairing), ``paused`` (the user paused all agents), and the app's ``config``."""
 
-    def __init__(self, config, grant, user_paused, address, session=None):
+    def __init__(self, config, grant, user_paused, address, session=None, gone=None):
         self.config, self.grant, self.user_paused, self.address, self.session = config, grant, user_paused, address, session
+        self.gone = gone              # () -> True once the caller has left (server/client_gone.py), or None where nothing can tell
         self.user = grant["user"] if grant else None
         self.user_name = self.user[5:] if self.user and self.user.startswith("user:") else None
         self.dataset = None          # the grant's own name of the dataset this call named
@@ -410,9 +411,9 @@ def _wait_for_render(module, ctx, args):
         return unwaited(ctx.config, ctx.user, ctx.grant, rid, first=answer) if unwaited else {**answer, "next": BUSY_NEXT}
     try:
         import inspect
-        if "first" in inspect.signature(module.wait_for_render).parameters:      # the status already read need not be read again
-            return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid, first=answer)
-        return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid)
+        takes = inspect.signature(module.wait_for_render).parameters
+        more = {name: value for name, value in (("first", answer), ("gone", ctx.gone)) if name in takes}   # the status already read
+        return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid, **more)                       # need not be read again
     finally:
         limits.end_wait(ctx.config, ctx.grant["id"], taken)
 

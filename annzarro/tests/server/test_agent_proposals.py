@@ -12,7 +12,7 @@ import pytest
 
 from annzarro.server.agent import activity, grants, limits, proposal_form as form, proposal_tools, proposals, renders, store
 from annzarro.tests.server.agent_helpers import Page, make_world, owner_headers
-from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, rpc
+from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, on_disk, rpc
 from annzarro.tests.server.test_agent_renders import CLAIM, Env, document, png
 
 TILE = "cell-plot-a"
@@ -197,7 +197,7 @@ def test_neither_the_users_consent_nor_a_path_is_stored(world):
     wanted["view"]["store"] = {"path": "/data/proj-x/a.zarr", "abs": "/data/proj-x/a.zarr", "name": "a.zarr"}
     wanted["dataset"] = wanted["datasetAbs"] = "/data/proj-x/a.zarr"
     world.ok(set=wanted)
-    text = world.stored_text()
+    text = world.stored_text().replace(on_disk(world.app, "a.zarr"), "")     # the grant's own entry of the dataset is kept
     assert "gene-set-a" in text and "consent" not in text and "autoUpdate" not in text and "proj-x" not in text
 
 
@@ -275,7 +275,7 @@ def drawn(world, document_, *, gid=None, dataset="a.zarr", finish=True):
     """A drawing of ``document_`` made through the drawing lane, checked (so it has a layout image), finished unless not."""
     env = Env(world.app, world.page)
     with world.app.app_context():
-        made = env.make(gid or world.gid, document=document_, dataset=dataset, purpose="check", formats=None)
+        made = env.make(gid or world.gid, document=document_, dataset=on_disk(world.app, dataset), purpose="check", formats=None)
         if not finish:
             return made["id"]
         world.page.post(f"renders/{made['id']}/consent", {"always": False})
@@ -317,7 +317,7 @@ def test_a_drawing_that_does_not_show_the_proposal_is_refused_by_the_word_that_f
     if failed == "document":
         wanted["view"]["layout"]["panelConfigs"][TILE]["title"] = "Changed"
     if failed == "images_off":
-        assert world.page.post(f"grants/{world.gid}/scope", {"dataset": "a.zarr", "images": "off"}).status_code == 200
+        assert world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "images": "off"}).status_code == 200
     assert world.refused("render_mismatch", set=wanted, render=rid)["failed"] == failed
     assert world.page.get("state").get_json()["proposals"] == []
 
@@ -533,7 +533,7 @@ def test_the_agent_gets_the_state_and_the_rest_only_where_it_may_see(world):
     pid = world.ok()["proposal"]
     world.result(pid, "preview", panels={TILE: RECORD})
     assert world.get(pid)["result"]["panels"] == {TILE: {"state": "error"}}, "Images is ask and the view is not shared"
-    scope = lambda images: world.page.post(f"grants/{world.gid}/scope", {"dataset": "a.zarr", "images": images})   # noqa: E731
+    scope = lambda images: world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "images": images})   # noqa: E731
     assert scope("on").status_code == 200
     assert set(world.get(pid)["result"]["panels"][TILE]) == {"state", "message", "coverage", "notices"}
     assert scope("off").status_code == 200

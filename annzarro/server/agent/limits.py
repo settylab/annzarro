@@ -20,6 +20,7 @@ import secrets
 import threading
 import time
 
+from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.server import atomic_store
 
 Budget = collections.namedtuple("Budget", "per_minute tools")
@@ -38,8 +39,7 @@ BUDGETS = {
 CODE_TRIES = 10          # slow tries of one pairing code, a minute and worker (chosen)
 WINDOW_S = 60
 WAITS_PER_USER = 2
-DEFAULT_WAIT_ROOM = 4
-WAIT_MARK_S = 30        # the 25 of a wait and a margin: frees a mark whose worker died
+WAIT_MARK_S = WAIT_MAX_S + 5      # the longest wait and a margin: frees a mark whose worker died
 MAX_GRANTS = 2000
 FILE = "limits.json"
 

@@ -23,7 +23,6 @@ from __future__ import annotations
 import atexit
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import os
@@ -40,6 +39,7 @@ from urllib.parse import urlsplit
 from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
 from annzarro.utils import process
+from annzarro.utils.loopback import is_loopback
 from .files import cached
 from .instance import state_dir
 
@@ -338,16 +338,7 @@ def run_host(config):
         return listeners.literal_for(declared)
     if host in ("", "0.0.0.0", "::", "*", "localhost"):
         return "127.0.0.1"
-    return host if guard_is_loopback(host) else None
-
-
-def guard_is_loopback(host) -> bool:
-    try:
-        address = ipaddress.ip_address(host.split("%")[0])
-    except ValueError:
-        return False
-    mapped = getattr(address, "ipv4_mapped", None)
-    return (mapped or address).is_loopback
+    return host if is_loopback(host, mapped=True) else None
 
 
 

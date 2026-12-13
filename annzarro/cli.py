@@ -168,6 +168,10 @@ def _is_annzarro_server(proc) -> bool:
     return "annzarro.cli" in args and "start" in args[args.index("annzarro.cli"):]
 
 
+#: how long `stop` waits before SIGKILL (chosen): waitress gives a request in flight (an agent's wait) 5 s before the exit handlers run
+STOP_WAIT_S = 15
+
+
 def stop_server(args: argparse.Namespace) -> int:
     """
     Stop a server started with ``annzarro start --detach``.
@@ -229,7 +233,7 @@ def stop_server(args: argparse.Namespace) -> int:
     try:
         proc.terminate()
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=STOP_WAIT_S)
         except psutil.TimeoutExpired:
             logger.warning("Server did not terminate gracefully, sending SIGKILL")
             proc.kill()
