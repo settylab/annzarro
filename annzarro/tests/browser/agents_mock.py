@@ -6,20 +6,25 @@ login off needs the owner header on every route but ``hello`` and ``owner`` (els
 recorded, so a test can assert what the page sent (and what it never sent). The integrator moves these tests to the real server
 when server-core lands; the mock's answers are the contract, not a guess about the server.
 """
+import base64
 import json
 import re
+import time
 
-from annzarro.server.agent import page_routes
+from annzarro.server.agent import page_routes, proposal_form
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OWNER_KEY = "0123456789abcdef0123456789abcdef"
 OWNER_TOKEN = "azown_" + "t" * 40
 ROUTE = re.compile(r".*/api/v1/agent/.*")
+#: a 1 x 1 PNG, the layout image of a proposal that was drawn first
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpUhQAAAABJRU5ErkJggg==")
 
 
 def grant(gid="g1", name="Claude Code", status="allowed", datasets=("fixture_small.zarr",), **over):
     base = {"id": gid, "name": name, "status": status, "created": "2026-12-11T14:00:00Z", "last_used": None, "last_address": None,
-            "datasets": list(datasets), "level": "ask", "see_view": False, "scopes": {d: {"images": "ask", "values": False} for d in datasets},
+            "datasets": list(datasets), "level": "ask", "level_page": None, "max_level": "change", "see_view": False,
+            "scopes": {d: {"images": "ask", "values": False} for d in datasets},
             "paused": False, "expires": "2027-01-10T14:00:00Z"}
     base.update(over)
     return base
@@ -32,6 +37,7 @@ class AgentMock:
         self.grants = []
         self.renders = []
         self.drawn = []
+        self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
         self.activity = []
         self.older_activity = []      # served by `activity?before=` (paging back through the log)
         self.last_query = ""
@@ -49,9 +55,27 @@ class AgentMock:
     def bump(self):
         self.version += 1
 
+    def propose(self, document, *, pid=None, gid="g1", agent="Claude Code", dataset="fixture_small.zarr", mode="replace",
+                description="A proposal.", reason="To look.", findings=(), render=None, now=None):
+        """A pending proposal of ``document``, made as ``propose_view`` makes one: the same preparation, hash and row. Returns the row."""
+        pid = pid or f"{len(self.proposals) + 1:032x}"
+        row, text = proposal_form.row(pid=pid, user="owner", grant=gid, agent=agent, dataset=dataset, mode=mode,
+                                      description=description, reason=reason, findings=list(findings), render=render,
+                                      document=proposal_form.prepare(document, description), now=time.time() if now is None else now)
+        self.proposals.append({**row, "text": text, "findings": list(findings)})
+        self.bump()
+        return self.proposals[-1]
+
+    def end(self, pid, status, why=None):
+        """What the agent, the clock or another tab does to a proposal."""
+        row = next(p for p in self.proposals if p["id"] == pid)
+        row.update(status=status, why=why, decided_ts=time.time(), reviewing_until=None)
+        self.bump()
+
     def state(self):
         return {"policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
                 "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
+                "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
                 "activity_tail": self.activity, "paused": self.paused}
 
     def count(self, method, tail):
@@ -76,7 +100,49 @@ class AgentMock:
         self.requests.append({"method": request.method, "path": path, "headers": headers, "body": body, "url": request.url})
         status, payload, extra = self.answer(request.method, path, headers, body)
         out = {"X-AnnZarro-Instance": INSTANCE, "Content-Type": "application/json", **extra}
+        if isinstance(payload, bytes):
+            route.fulfill(status=status, headers=out, body=payload)
+            return
         route.fulfill(status=status, headers=out, body="" if status == 304 else json.dumps(payload))
+
+    def proposal_answer(self, method, pid, op, body):
+        """``proposals/<id>[/image|accept|decline|result]`` of contract section 3, with the store's rules of section 4.3."""
+        row = next((p for p in self.proposals if p["id"] == pid), None)
+        if row is None:
+            return 404, {"error": "not_found"}, {}
+        now = time.time()
+        if method == "GET" and not op:
+            return 200, proposal_form.public(row, "page", now=now, document=row["text"], findings=row["findings"]), {"Cache-Control": "no-store"}
+        if method == "GET" and op == "image":
+            return (200, PNG, {"Content-Type": "image/png"}) if row["render"] else (404, {"error": "not_found"}, {})
+        if method != "POST" or op not in ("accept", "decline", "result"):
+            return 404, {"error": "not_found"}, {}
+        validate = {"accept": proposal_form.accept_body, "decline": proposal_form.decline_body, "result": proposal_form.result_body}[op]
+        upload = validate(body)
+        if upload is None:
+            return 400, {"error": "bad_body"}, {}
+        if op != "result" and row["status"] != "pending":
+            return 409, {"error": "not_pending", "status": row["status"]}, {}
+        if op != "decline" and upload["sha256"] != row["sha256"]:
+            return 409, {"error": "hash_mismatch"}, {}
+        if op == "accept":
+            if upload["auto"]:
+                return 403, {"error": "level", "why": "level_ask"}, {}
+            row.update(status="accepted", applied="by_user", decided_ts=now, reviewing_until=None)
+        elif op == "decline":
+            row.update(status="declined", decided_ts=now, reviewing_until=None)
+        else:
+            wanted = "accepted" if upload["phase"] == "accepted" else "pending"
+            if row["status"] != wanted:
+                return 200, {"kept": False}, {}
+            if upload["phase"] == "preview":
+                row["reviewing_until"] = now + proposal_form.REVIEW_S
+                row["expires_ts"] = max(row["expires_ts"], row["reviewing_until"])
+            elif upload["phase"] == "discarded":
+                row["reviewing_until"] = None
+            row["results"][upload["phase"]] = {"at": now, "panels": upload["panels"], "subset": upload["subset"]}
+        self.bump()
+        return 200, ({"kept": True} if op == "result" else {"status": row["status"]}), {}
 
     def answer(self, method, path, headers, body):
         if headers.get("authorization", "").lower().startswith("bearer"):
@@ -140,6 +206,9 @@ class AgentMock:
                 self.paused = bool((body or {}).get("paused", True))      # contract 3b: false is Resume all; an agent's own pause stays
             self.bump()
             return 200, ({"paused": self.paused} if path == "pause-all" else {"ok": True}), {}
+        m = re.fullmatch(r"proposals/([^/]+)(?:/(image|accept|decline|result))?", path)
+        if m:
+            return self.proposal_answer(method, m.group(1), m.group(2), body)
         m = re.fullmatch(r"renders/([^/]+)/(consent|decline|cancel)", path)
         if m:
             r = next((r for r in self.renders if r["id"] == m.group(1)), None)

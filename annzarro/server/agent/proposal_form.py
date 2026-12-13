@@ -1,0 +1,250 @@
+"""The shapes of a proposal (M3 contract section 3a) as pure functions: no Flask, no store. The server's routes and tools build their
+answers through :func:`public` and take bodies only through the validators here, and the browser tests' mock imports the same
+functions, so that the mock cannot drift from the server (M2-CONTRACT 3h item 2).
+
+A **row** is what the store keeps of one proposal (``proposals.py``); :func:`row` makes one. ``document`` is kept beside it as the
+canonical JSON text (:func:`canonical`), and ``sha256`` is :func:`digest` of exactly that text.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+
+from annzarro.agent.check import panel_type_of
+from annzarro.agent.describe import label
+from annzarro.agent.schema import drop_user_keys
+from annzarro.core.dataset_panel_sets import clean_set
+
+from . import view_form
+
+MODES = ("replace", "add")
+PHASES = ("preview", "accepted", "discarded")
+PENDING = "pending"
+ENDED = ("accepted", "declined", "expired", "superseded", "withdrawn")
+DESCRIPTION_CHARS = 2000
+DESCRIPTION_LINES = 20       # chosen (contract 4.1 step 3)
+REASON_CHARS = 500
+EXPIRES_S = 30 * 60
+REVIEW_S = 30 * 60           # chosen (contract 4.3)
+
+#: why a proposal ended, in AnnZarro's words
+WHY_EXPIRED = "Nobody decided in time."
+WHY_SUPERSEDED = "The agent proposed something newer."
+WHY_WITHDRAWN = "The agent withdrew it."
+WHY_ACCESS = "The agent's access ended."
+
+_PAGE_ID = re.compile(r"^[0-9a-f]{16}$")
+_SHA = re.compile(r"^[0-9a-f]{64}$")
+_RENDER_ID = re.compile(r"^[0-9a-f]{16}$")
+_PROPOSE_KEYS = ("dataset", "set", "mode", "description", "reason", "render")
+
+
+class FormError(Exception):
+    """A tool argument that is not acceptable: ``code`` is the tool error, ``message`` a sentence of AnnZarro's."""
+
+    def __init__(self, code, message):
+        super().__init__(code)
+        self.code, self.message = code, message
+
+
+# ---- propose_view's arguments ----------------------------------------------------------------------------------------------------
+
+def _text(args, name, limit, lines=None):
+    """A free-text field of a proposal, cleaned by the character rule of ``describe.label`` with no cut: too long is an error,
+    so that the user reads what the agent wrote, whole. ``lines`` keeps line feeds, at most that many lines."""
+    value = args.get(name)
+    if value is None or value == "":
+        raise FormError("text_required", f"{name} is required: say what you propose and why.")
+    if not isinstance(value, str):
+        raise FormError("bad_arguments", f"{name} must be a string.")
+    if len(value) > 4 * limit:
+        raise FormError("text_too_long", f"{name} is too long: at most {limit} characters.")
+    keep = value.split("\n") if lines else [value]
+    cleaned = "\n".join(label(line, len(line) + 1) for line in keep).strip("\n")
+    if not cleaned.strip():
+        raise FormError("text_required", f"{name} is required: say what you propose and why.")
+    if len(cleaned) > limit or (lines and cleaned.count("\n") >= lines):
+        raise FormError("text_too_long", f"{name} is too long: at most {limit} characters" + (f" and {lines} lines." if lines else "."))
+    return cleaned
+
+
+def propose_args(args) -> dict:
+    """``{"dataset", "set", "mode", "description", "reason", "render"}`` with the texts cleaned, or :class:`FormError`."""
+    if not isinstance(args, dict) or set(args) - set(_PROPOSE_KEYS):
+        raise FormError("bad_arguments", "An argument is not one of this tool's; see its input schema.")
+    mode, wanted, render = args.get("mode"), args.get("set"), args.get("render")
+    if mode not in MODES:
+        raise FormError("bad_arguments", "mode must be \"replace\" or \"add\".")
+    if not (isinstance(wanted, dict) or (isinstance(wanted, str) and wanted)):
+        raise FormError("bad_arguments", "set must be a panel set document (an object) or the name of a set stored in the dataset.")
+    if render is not None and not (isinstance(render, str) and _RENDER_ID.match(render)):
+        raise FormError("bad_arguments", "render must be the id the render tool returned.")
+    return {"dataset": args.get("dataset"), "set": wanted, "mode": mode,
+            "description": _text(args, "description", DESCRIPTION_CHARS, DESCRIPTION_LINES),
+            "reason": _text(args, "reason", REASON_CHARS), "render": render}
+
+
+# ---- the document ------------------------------------------------------------------------------------------------------------------
+
+def prepare(document, description) -> dict:
+    """The document a proposal holds: cleaned as a pasted link is (``clean_set``), without the user's own keys, and with one
+    description, the proposal's. No dataset and no store path is left in it. Raises ``PanelSetError`` for what is not a set."""
+    made = drop_user_keys(clean_set(document))
+    view = made.get("view")
+    if isinstance(view, dict) and "description" in view:
+        made["view"] = {k: v for k, v in view.items() if k != "description"}
+    made["description"] = description
+    return made
+
+
+def canonical(document) -> str:
+    """The one text of a document: UTF-8, sorted keys, no insignificant space. ``ValueError`` for a number that is not JSON."""
+    return json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _layout(document) -> dict:
+    view = document.get("view")
+    layout = view.get("layout") if isinstance(view, dict) else None
+    return layout if isinstance(layout, dict) else {}
+
+
+def tiles_of(document) -> list:
+    """The ids of the tiles the document's layout opens, in layout order."""
+    found = []
+
+    def walk(nodes):
+        for node in nodes if isinstance(nodes, list) else []:
+            if isinstance(node, dict):
+                if node.get("type") == "tile" and isinstance(node.get("id"), str):
+                    found.append(node["id"])
+                walk(node.get("children"))
+    walk(_layout(document).get("hierarchy"))
+    return found
+
+
+def panels_of(document) -> list:
+    """Every panel the document holds, ``[{"id", "type", "title"}]``: the open tiles in layout order, then the closed ones."""
+    configs = _layout(document).get("panelConfigs")
+    if not isinstance(configs, dict):
+        configs = document.get("panelConfigs") if isinstance(document.get("panelConfigs"), dict) else {}
+    out = []
+    for panel_id in dict.fromkeys(tiles_of(document) + list(configs)):
+        config = configs.get(panel_id) if isinstance(configs.get(panel_id), dict) else {}
+        title = config.get("title")
+        if title is None and isinstance(config.get("config"), dict):          # the pre-0.4 form
+            title = config["config"].get("title")
+        kind = panel_type_of(panel_id) or (config.get("type") if isinstance(config.get("type"), str) else "")
+        out.append({"id": panel_id, "type": label(kind, 40), "title": label(title or "", 100)})
+    return out
+
+
+def has_subset(document) -> bool:
+    """Whether the set has a ``subset`` key at all, ``null`` included: it says which cells to show (contract 8.4)."""
+    return isinstance(document.get("view"), dict) and "subset" in document["view"]
+
+
+def row(*, pid, user, grant, agent, dataset, mode, description, reason, document, findings, now, render=None) -> tuple:
+    """``(row, text)`` of a new pending proposal: ``document`` is already prepared and checked."""
+    text = canonical(document)
+    return {"id": pid, "user": user, "grant": grant, "agent": agent, "dataset": dataset, "mode": mode, "status": PENDING,
+            "created_ts": now, "expires_ts": now + EXPIRES_S, "description": description, "reason": reason,
+            "sha256": digest(text), "panels": panels_of(document), "tiles": len(tiles_of(document)),
+            "has_subset": has_subset(document), "warnings": sum(1 for f in findings if f.get("level") == "warning"),
+            "render": render, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
+            "bytes": len(text.encode("utf-8"))}, text
+
+
+# ---- the page's bodies -------------------------------------------------------------------------------------------------------------
+
+def _page_and_hash(body):
+    return (isinstance(body, dict) and isinstance(body.get("sha256"), str) and bool(_SHA.match(body["sha256"]))
+            and isinstance(body.get("page"), str) and bool(_PAGE_ID.match(body["page"])))
+
+
+def accept_body(body):
+    """``{"sha256", "page", "auto"}``, or None."""
+    if not _page_and_hash(body) or set(body) - {"sha256", "page", "auto"} or not isinstance(body.get("auto", False), bool):
+        return None
+    return {"sha256": body["sha256"], "page": body["page"], "auto": body.get("auto", False)}
+
+
+def decline_body(body):
+    """``{}``: nothing travels from the user to the agent. None for anything else."""
+    return {} if body == {} else None
+
+
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2 ** 53 else None
+
+
+def result_body(body):
+    """The page's result in its normal form (contract 3a), or None: ``{"sha256", "page", "phase", "panels", "subset"}``. Unknown keys
+    are dropped at every depth and every string is a label."""
+    if not _page_and_hash(body) or body.get("phase") not in PHASES:
+        return None
+    panels, subset = body.get("panels"), body.get("subset")
+    if not (panels is None or isinstance(panels, dict)) or not (subset is None or isinstance(subset, dict)):
+        return None
+    if subset is not None:
+        subset = {"requested": view_form.subset_of(subset.get("requested")), "applied": view_form.subset_of(subset.get("applied")),
+                  "n": _count(subset.get("n")), "n_total": _count(subset.get("n_total"))}
+    return {"sha256": body["sha256"], "page": body["page"], "phase": body["phase"], "panels": view_form.panel_records(panels),
+            "subset": subset}
+
+
+# ---- what is told ------------------------------------------------------------------------------------------------------------------
+
+def iso(when):
+    return None if when is None else datetime.fromtimestamp(when, timezone.utc).isoformat()
+
+
+def reviewing(record, now) -> bool:
+    return record["status"] == PENDING and (record["reviewing_until"] or 0) > now
+
+
+NEXT = {
+    "pending": "Call wait_for_decision. Nothing changes on the user's screen until they accept.",
+    "reviewing": "The user is looking at it. Call wait_for_decision.",
+    "accepted": "The user's page shows it now.",
+    "declined": "The user declined. Do not propose the same again unless they ask.",
+    "expired": "Nobody decided in time. Ask the user before you propose it again.",
+    "superseded": "A newer proposal of yours replaced it.",
+    "withdrawn": "It was withdrawn.",
+}
+
+
+def _latest_result(record, detail):
+    """The newest result of any phase. ``detail``: whether the agent may also have the message, coverage and notices of a panel; its
+    state it always has (contract 4.3, decided at the hand-out)."""
+    if not record["results"]:
+        return None
+    phase, got = max(record["results"].items(), key=lambda item: item[1]["at"])
+    panels = got["panels"]
+    if panels is not None and not detail:
+        panels = {k: ({"state": v["state"]} if isinstance(v, dict) and "state" in v else {}) for k, v in panels.items()}
+    return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": got["subset"]}
+
+
+def public(record, form, *, now, document=None, findings=None, detail=False) -> dict:
+    """One row as it is told. ``form``: ``card`` (``state.proposals``), ``page`` (``GET proposals/<id>``, with ``document`` text and
+    ``findings``) or ``agent`` (``get_proposal``; ``detail`` as in :func:`_latest_result`). The agent form never holds the document."""
+    if form == "agent":
+        looked = reviewing(record, now)
+        return {"proposal": record["id"], "dataset": record["dataset"], "mode": record["mode"], "status": record["status"],
+                "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]), "sha256": record["sha256"],
+                "reviewing": looked, "decided": iso(record["decided_ts"]), "applied": record["applied"], "why": record["why"],
+                "result": _latest_result(record, detail), "next": NEXT["reviewing" if looked else record["status"]]}
+    out = {"id": record["id"], "grant": record["grant"], "agent": record["agent"], "dataset": record["dataset"], "mode": record["mode"],
+           "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
+           "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],
+           "panels": [dict(p) for p in record["panels"]], "warnings": record["warnings"], "render": record["render"],
+           "reviewing": reviewing(record, now)}
+    if form == "page":
+        out.update(document=document, findings=list(findings or []), why=record["why"])
+    return out
