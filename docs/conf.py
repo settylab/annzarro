@@ -31,6 +31,7 @@ extensions = [
     "md_build",
     "agent_outputs",
     "schema_page",
+    "mcp_page",
     "myst_parser",
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",
@@ -55,6 +56,7 @@ llms_txt_sections = [
         ("reference/panel-schema", "Every panel type, config key, allowed value and data reference, generated from the app's own schema"),
         ("reference/cli", "Every command and flag"),
         ("reference/http-api", "The server's HTTP routes"),
+        ("reference/mcp-tools", "The tools an agent calls at /mcp: arguments, answers, refusals and limits"),
         ("reference/deep-links", "The link format that opens a view"),
     ]),
 ]

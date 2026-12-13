@@ -126,6 +126,9 @@ def run_server(
     from annzarro.server import listeners
     from annzarro.server.policy import agents as agent_switch
     with_agents = agent_switch.enabled(final_config)
+    if with_agents and not detach:
+        from annzarro.utils.process import exit_on_sigterm
+        exit_on_sigterm()      # the run file and the owner tokens are removed by exit handlers: `kill` and `annzarro stop` must run them
     if with_agents and detach:
         final_config["_no_agent_run"] = True       # this process only starts the server; the child sets agents up
     elif with_agents and not final_config.get("auth_enabled", DEFAULT_CONFIG.get("auth_enabled", False)):
@@ -329,7 +332,7 @@ def run_server(
             # the record `annzarro panel-sets open` looks for (utils/server_record.py); removed when the server ends
             from annzarro.utils import server_record
             from annzarro.utils.paths import user_state_dir
-            server_record.write(user_state_dir(), use_host, use_port, data_dir)
+            server_record.write(user_state_dir(), use_host, use_port, data_dir, sign_in=app.config.get("auth_enabled", False))
             _exit_with_parent_from_env()
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),

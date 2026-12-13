@@ -2,20 +2,35 @@
 
 The mock answers exactly the shapes of section 3 and 3a of the contract, and enforces the guards the page must live with:
 login off needs the owner header on every route but ``hello`` and ``owner`` (else ``403 {"error": "locked"}``), an
-``Authorization`` header is refused (``bearer_not_accepted``), and five wrong unlock keys a minute are ``429``. Every request is
-recorded, so a test can assert what the page sent (and what it never sent). The integrator moves these tests to the real server
-when server-core lands; the mock's answers are the contract, not a guess about the server.
+``Authorization`` header is refused (``bearer_not_accepted``). Every request is recorded, so a test can assert what the page sent
+(and what it never sent).
+
+Unlock and Lock are not written here. ``POST owner``, ``DELETE owner`` and the ``locked`` refusal are answered by the server's own
+routes and page guard (``owner_routes``, ``guard.page_guard``) over a state directory of the mock's own: a wrong key is
+``invalid_key`` however many came before, a key works once, and Lock ends every owner token. Only the first key and the first token
+are fixed (``OWNER_KEY``, ``OWNER_TOKEN``), so that a test can name them.
 """
 import base64
+import contextlib
 import json
+import os
 import re
+import secrets
+import shutil
+import tempfile
 import time
+import weakref
+from types import SimpleNamespace
+from unittest import mock as patching
+from urllib.parse import urlsplit
 
-from annzarro.server.agent import page_routes, proposal_form
+from flask import Blueprint, Flask, jsonify
+
+from annzarro.server.agent import AgentState, guard, owner, owner_routes, page_routes, proposal_form, state as state_module
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OWNER_KEY = "0123456789abcdef0123456789abcdef"
-OWNER_TOKEN = "azown_" + "t" * 40
+OWNER_TOKEN = owner.TOKEN_PREFIX + "t" * 40
 ROUTE = re.compile(r".*/api/v1/agent/.*")
 #: a 1 x 1 PNG, the layout image of a proposal that was drawn first
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpUhQAAAABJRU5ErkJggg==")
@@ -30,26 +45,80 @@ def grant(gid="g1", name="Claude Code", status="allowed", datasets=("fixture_sma
     return base
 
 
+def _owner_app(state_dir):
+    """The server's own owner routes, and one route behind its page guard that says whether a request is an unlocked page's."""
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY=secrets.token_hex(16), state_dir=state_dir, auth_enabled=False, agent={"connections": True},
+                      allowed_hosts=["lab.example.org"], user_file=os.path.join(state_dir, "users.json"))      # the audit log beside it
+    app.extensions["annzarro_agent"] = AgentState(instance=INSTANCE)
+    bp = Blueprint("agent", __name__)
+    owner_routes.add_to(bp)
+    bp.add_url_rule("/_unlocked", "unlocked", guard.page_guard(lambda: jsonify({})), methods=["GET"])
+    app.register_blueprint(bp)
+    return app
+
+
 class AgentMock:
     def __init__(self, login=False, owner=True, reach=None, policy=None):
         self.login = login
-        self.token = OWNER_TOKEN if owner else None     # the token the server holds; None: nobody unlocked yet
+        state_dir = tempfile.mkdtemp(prefix="agents-mock-")
+        weakref.finalize(self, shutil.rmtree, state_dir, ignore_errors=True)
+        self.app = _owner_app(state_dir)
+        self._first_token = True
+        self.token = None            # the token the tests seed into a page's storage; None: nobody unlocked yet
+        self._start(owner)
         self.grants = []
         self.renders = []
         self.drawn = []
         self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
         self.activity = []
+        self.dataset_names = {}       # what the server says each path is called
         self.older_activity = []      # served by `activity?before=` (paging back through the log)
         self.last_query = ""
         self.pairing = None           # {code, expires}: what `POST pairing` returned; `state` carries only {live, expires} (the code is shown once)
         self.views = []               # the bodies the validator took
         self.paused = False
         self.version = 1
-        self.wrong_keys = 0
         self.requests = []
         self.reach = {"server_port": 8765, "prefix": "", "https": False, "listen_loopback": True, "proxy": None, "cert_sha256": None,
                       "machine": "node01", "hints": [], "desktop": False, "local_connect": True, **(reach or {})}
         self.policy = {"images": "on", "values": False, "public_url": None, "reach_note": None, **(policy or {})}
+
+    # -- owner proof: the server's module -----------------------------------
+    @contextlib.contextmanager
+    def _fixed_secrets(self):
+        """While this holds, the server's module makes ``OWNER_KEY`` as a key, and ``OWNER_TOKEN`` as the mock's first token (every
+        later token is random, as on the server: two unlocked pages hold different ones)."""
+        def token_urlsafe(size):
+            first, self._first_token = self._first_token, False
+            return OWNER_TOKEN[len(owner.TOKEN_PREFIX):] if first else secrets.token_urlsafe(size)
+        with patching.patch.object(owner, "secrets", SimpleNamespace(token_hex=lambda size: OWNER_KEY, token_urlsafe=token_urlsafe)):
+            yield
+
+    def _start(self, unlocked):
+        assert owner.prepare_run_dir(self.app.config) is None
+        with self._fixed_secrets():
+            assert owner.make_unlock_key(self.app.config)[0] == OWNER_KEY      # what `annzarro agent unlock` printed
+        if unlocked:
+            self.token = self.unlock_elsewhere()
+
+    def unlock_elsewhere(self):
+        """An owner token of another page (or of this one, at the start), as an unlock makes it."""
+        with self._fixed_secrets():
+            return owner.issue_token(self.app.config)
+
+    def live(self, token):
+        """Whether the server's module still takes ``token``."""
+        return owner.token_valid(self.app.config, token)
+
+    def _server(self, method, path, url, headers, data=None):
+        """``(status, JSON)`` of the server's own route for this request."""
+        at = urlsplit(url)
+        sent = {k: v for k, v in headers.items() if k in ("authorization", "content-type", "origin", "referer", "sec-fetch-site",
+                                                          owner.HEADER.lower())}
+        with self._fixed_secrets():
+            reply = self.app.test_client().open(path, method=method, base_url=f"{at.scheme}://{at.netloc}", headers=sent, data=data)
+        return reply.status_code, reply.get_json(silent=True)
 
     # -- state -------------------------------------------------------------
     def bump(self):
@@ -72,11 +141,14 @@ class AgentMock:
         row.update(status=status, why=why, decided_ts=time.time(), reviewing_until=None)
         self.bump()
 
-    def state(self):
-        return {"policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
+    def state(self, token=None):
+        unlock = state_module._unlock(self.app.config, token)      # when the asking page's unlock ends, as the server says it
+        return {**({"owner": unlock} if unlock else {}),
+                "policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
                 "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
                 "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
-                "activity_tail": self.activity, "paused": self.paused}
+                "activity_tail": self.activity, "paused": self.paused,
+                "dataset_names": self.dataset_names}
 
     def count(self, method, tail):
         return [r for r in self.requests if r["method"] == method and r["path"].endswith(tail)]
@@ -98,7 +170,11 @@ class AgentMock:
             route.abort()
             return
         self.requests.append({"method": request.method, "path": path, "headers": headers, "body": body, "url": request.url})
-        status, payload, extra = self.answer(request.method, path, headers, body)
+        if path == "owner" and request.method in ("POST", "DELETE") and not self.login:      # with login on the server has no such route
+            status, payload = self._server(request.method, "/api/v1/agent/owner", request.url, headers, request.post_data_buffer)
+            extra = {"Cache-Control": "no-store"}
+        else:
+            status, payload, extra = self.answer(request.method, path, headers, body, request.url)
         out = {"X-AnnZarro-Instance": INSTANCE, "Content-Type": "application/json", **extra}
         if isinstance(payload, bytes):
             route.fulfill(status=status, headers=out, body=payload)
@@ -144,7 +220,7 @@ class AgentMock:
         self.bump()
         return 200, ({"kept": True} if op == "result" else {"status": row["status"]}), {}
 
-    def answer(self, method, path, headers, body):
+    def answer(self, method, path, headers, body, url):
         if headers.get("authorization", "").lower().startswith("bearer"):
             return 403, {"error": "bearer_not_accepted"}, {}
         if path == "hello" and getattr(self, "hello_fail", False):
@@ -153,25 +229,20 @@ class AgentMock:
             return 404, {"error": "not_found"}, {}
         if path == "hello":
             return 200, {"annzarro": True, "instance": INSTANCE, "mcp": "/mcp", "pairing": "open", "protocol": 1}, {}
-        if path == "owner" and method == "POST":
-            if (body or {}).get("key") == OWNER_KEY and self.wrong_keys < 5:
-                self.token = OWNER_TOKEN
-                return 200, {"token": OWNER_TOKEN, "instance": INSTANCE}, {}
-            self.wrong_keys += 1
-            return (429 if self.wrong_keys > 5 else 403), {"error": "wrong_key"}, {}
-        if not self.login and (self.token is None or headers.get("x-annzarro-owner") != self.token):
-            return 403, {"error": "locked"}, {}
-        if path == "owner" and method == "DELETE":      # contract 3b: ends the token the request carries
-            self.token = None
-            return 200, {"locked": True}, {}
+        if path == "owner" and self.login:
+            return 404, {"error": "not_found"}, {}
+        if not self.login:
+            status, refusal = self._server("GET", "/_unlocked", url, headers)
+            if status != 200:
+                return status, refusal, {}
         if path == "state":
             etag = f'W/"{self.version}"'
             if headers.get("if-none-match") == etag:
                 return 304, None, {"ETag": etag}
-            return 200, self.state(), {"ETag": etag}
+            return 200, self.state(headers.get(owner.HEADER.lower())), {"ETag": etag}
         if path == "pairing":
             if method == "POST":
-                self.pairing = {"code": "K7QF-2MXD", "expires": "2099-01-01T00:00:00Z"}
+                self.pairing = {"code": "K7QF-2MXD-9HRT-W4PC", "expires": "2099-01-01T00:00:00Z"}
                 self.bump()
                 return 200, self.pairing, {}
             self.pairing = None

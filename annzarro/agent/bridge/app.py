@@ -19,12 +19,19 @@ from annzarro.utils import process
 NOT_RUNNING = "The AnnZarro app is not running, or it was started by another user."
 
 
+def _not_writable_by_others(directory: Path) -> None:
+    """``~/.annzarro`` must be the user's and not writable by group or others (0755 is fine; the server's rule)."""
+    st = directory.stat()
+    if st.st_uid != os.getuid() or st.st_mode & 0o022:
+        raise PermissionError(str(directory))
+
+
 def read_endpoint(instance: Optional[str] = None) -> local.RunFile:
     """The run file of the running app, found through its endpoint file (``instance``: the id or a prefix, when the user named one)."""
     prefix = normalise_instance(instance) if instance else None
     path = Path.home() / ".annzarro" / "agent-endpoint.json"
     try:
-        local._private(path.parent, True)
+        _not_writable_by_others(path.parent)
         local._private(path, False)
         data = json.loads(path.read_text(encoding="utf-8"))
         found, state = str(data["instance"]), data["state_dir"]

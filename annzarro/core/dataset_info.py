@@ -137,7 +137,7 @@ def _open_group(path: str, remote: bool, on_disk: bool = False):
     try:
         root, _remote, _consolidated = _open(path, None)
     except StoreCheckError as exc:
-        if exc.safe:
+        if exc.safe and exc.__cause__ is None:          # our own sentence; one raised from a library error may quote it
             raise InfoError(str(exc)) from exc
         _log.error("Cannot open %s: %s", path, exc)
         raise InfoError(f"Cannot open {os.path.basename(path)}") from exc

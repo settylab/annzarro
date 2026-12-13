@@ -168,6 +168,10 @@ def _is_annzarro_server(proc) -> bool:
     return "annzarro.cli" in args and "start" in args[args.index("annzarro.cli"):]
 
 
+#: how long `stop` waits before SIGKILL (chosen): waitress gives a request in flight (an agent's wait) 5 s before the exit handlers run
+STOP_WAIT_S = 15
+
+
 def stop_server(args: argparse.Namespace) -> int:
     """
     Stop a server started with ``annzarro start --detach``.
@@ -229,7 +233,7 @@ def stop_server(args: argparse.Namespace) -> int:
     try:
         proc.terminate()
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=STOP_WAIT_S)
         except psutil.TimeoutExpired:
             logger.warning("Server did not terminate gracefully, sending SIGKILL")
             proc.kill()
@@ -322,7 +326,8 @@ def manage_users(args: argparse.Namespace) -> int:
     
     # Initialize auth manager
     auth_manager = AuthManager(user_file=user_file)
-    
+    auth_manager.agent_config = config_manager.to_flask_config()
+
     if args.user_command == "add":
         # Get username
         username = args.username
@@ -389,7 +394,7 @@ def manage_users(args: argparse.Namespace) -> int:
             return 1
         auth_manager.set_password(username, password)
         _record_cli_audit(auth_manager, config, "user.password", username)
-        logger.info(f"Password of '{username}' changed; their existing logins are signed out")
+        logger.info(f"Password of '{username}' changed; their existing logins are signed out and their agents ended")
 
     elif args.user_command == "set-admin":
         username = args.username or input("Username: ").strip()

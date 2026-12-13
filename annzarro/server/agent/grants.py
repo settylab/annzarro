@@ -133,21 +133,30 @@ def user_grants(data, user, now=None):
                   key=lambda g: g["created_ts"])
 
 
-def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None):
+def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None, account=None):
     """A pending grant and its token, or with ``secret`` (an MCP session id) bound to that instead and no token (``None``).
-    ``GrantError('too_many_agents', 403)`` at the limit."""
-    agents = [g for g in data["grants"].values() if g["user"] == user and live(g, now)]
-    if len(agents) >= MAX_AGENTS:
-        raise GrantError("too_many_agents", 403)
+    ``GrantError('too_many_agents', 403)`` at the limit.
+
+    A request that came from an agent's program (``via``) replaces the pending one of the same name from the same address: it is the
+    same agent asking again, and its saved token is the new one. ``grant["replaced"]`` says how many ended."""
     if secret is not None and token_hash(secret) in data["tokens"]:
         raise GrantError("already_paired", 409)
+    again = [g for g in data["grants"].values() if via is not None and g["user"] == user and g["status"] == "pending"
+             and g["name"] == name and g.get("made_from") == address and g.get("account") == account]     # a later account of the name is another
+    agents = [g for g in data["grants"].values() if g["user"] == user and live(g, now) and g not in again]
+    if len(agents) >= MAX_AGENTS:
+        raise GrantError("too_many_agents", 403)
+    for older in again:
+        older["status"] = "denied"
+        data["tokens"].pop(older["token_hash"], None)
     token = secret if secret is not None else new_token()
     gid = secrets.token_hex(8)
     lifetime = SESSION_HOURS * 3600 if session else TOKEN_DAYS * 86400
     data["grants"][gid] = {"id": gid, "user": user, "name": name, "status": "pending", "created_ts": now, "last_used_ts": None,
                            "last_address": address, "datasets": [], "see_view": False, "scopes": {}, "paused": False,
                            "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session) or secret is not None,
-                           "proof_key": None if secret is not None else proof_key(token), "via": via, "code_made_ts": code_made}
+                           "proof_key": None if secret is not None else proof_key(token), "via": via, "code_made_ts": code_made,
+                           "account": account, "made_from": address, "replaced": len(again)}
     data["tokens"][token_hash(token)] = gid
     _forget_dead(data, now)
     return data["grants"][gid], (None if secret is not None else token)

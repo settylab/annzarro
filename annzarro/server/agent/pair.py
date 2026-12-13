@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
-from . import activity, grants, guard, pairing, store, owner
+from . import activity, grants, guard, pairing, store, owner, tokens
 
 BASE = "/api/v1/agent"
 
@@ -17,7 +17,8 @@ def _answer(grant, token):
 
 
 def _announce(user, grant, how):
-    activity.record(current_app.config, user=user, text=activity.phrase('"{name}" asked to connect.', name=grant["name"]),
+    activity.record(current_app.config, user=user, text=activity.phrase('"{name}" asked to connect again; its earlier request was dropped.' if grant.get("replaced") else
+                                                               '"{name}" asked to connect.', name=grant["name"]),
                     action="agent.pair", grant=grant["id"], agent=grant["name"], via="agent", address=request.remote_addr,
                     detail={"how": how})
 
@@ -27,14 +28,13 @@ def redeem(config, code, name, address, *, session=False, secret=None):
     ``(reason, None, None, wait)`` with ``reason`` one of ``rate_limited`` (``wait`` seconds), ``invalid_code`` and ``too_many_agents``.
     The one place the HTTP route and the MCP ``pair`` tool both go through, so the code's limits cannot differ between them.
 
-    The caller's own limit is asked before anything is hashed, the slow hash runs outside the store's lock, and only a right code writes."""
-    wait = pairing.limited(address)
+    Only the code a try finds limits it (``pairing.look``), the slow hash runs outside the store's lock, and only a right code writes."""
+    seen = store.read(config)
+    holder, found, wait = pairing.look(seen, code, grants.clock())
     if wait is not None:
         return "rate_limited", None, None, wait
-    seen = store.read(config)
-    found = pairing.presented(seen, code)
-    holder = None if found is None else pairing.holder(seen, found, grants.clock())
-    if holder is None or not grants.fits_mode(config, holder):
+    account = seen.get("code_accounts", {}).get(holder)
+    if holder is None or not tokens.account_current(config, holder, account):
         return "invalid_code", None, None, None
 
     def run(data):
@@ -43,7 +43,7 @@ def redeem(config, code, name, address, *, session=False, secret=None):
         if user is None:
             return "invalid_code", None, None, None
         grant, token = grants.create(data, user, name, address, now, session=session, secret=secret, via="code",
-                                     code_made=entry.get("made_ts"))
+                                     code_made=entry.get("made_ts"), account=account)
         return None, dict(grant), token, None
     try:
         return store.update(config, run)

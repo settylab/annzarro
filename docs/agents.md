@@ -2,7 +2,8 @@
 
 This page is for a language model, or a person scripting AnnZarro, that has been asked a question about a dataset
 and should answer it as a **panel set**: a saved arrangement of linked plots and tables that the user opens and looks
-at. It is written to be read whole, once, before you act. Every command prints the same JSON with `--json`, and every
+at. It is written to be read whole, once, before you act. `store describe` and `panel-sets schema`, `check`, `link`,
+`save` and `open` print JSON with `--json`, and every
 output shown here was produced by the command when this documentation was built, against a small stand-in store
 (`data.zarr`, 200 cells), so your dataset's numbers will differ but the shapes will not.
 
@@ -148,7 +149,7 @@ The same, as lines for a terminal (the default without `--json`):
 A finding is an object `{level, code, panel, path, message, hint, allowed?, value?}`:
 
 - `level` is `error` (the set will not open as written), `warning` (it opens, probably not as meant) or `note`. The
-  list is ordered errors first.
+  `as_dict()` and `--json` list errors first; in Python, `result.findings` keeps the order they were found in.
 - `code` is stable and meant for a script. `path` is a JSON pointer into your document; `panel` is the panel id, or
   `null` for a finding about the document.
 - `message` says what is wrong and `hint` what to do (it can be empty). A string from your document or the dataset, such
@@ -311,6 +312,9 @@ The layout is a tree. A `tile` is one panel (`id` is the panel's id). A `split` 
 side (`"direction": "horizontal"`) or stacked (`"direction": "vertical"`); its `panes` list holds one `percentage`
 per child, and the percentages add up to 100. The three arrangements below cover nearly every question. Copy one,
 rename the panels and columns, and change nothing else until `check` is happy.
+
+The top level, `hierarchy`, is a list of **rows**, one above the other: stacked panels are separate entries there, not a
+`vertical` split. A row may carry a `height` in pixels; a row without one is as tall as the window.
 
 **One row.** Two or three panels side by side, for a question with one picture and one number:
 
@@ -477,6 +481,7 @@ drawing starts at once and does not wait for you to pause. Nothing is drawn once
 the port it belongs to:
 
 ```text
+Unlock key (one use, valid for a few minutes): <key>
 This AnnZarro listens on port 41523 of <machine>. Paste the key only into a page that reaches that port.
 Through an SSH tunnel: the tunnel must end at 127.0.0.1:41523; after a restart of AnnZarro, make the tunnel again first.
 ```
@@ -484,14 +489,29 @@ Through an SSH tunnel: the tunnel must end at 127.0.0.1:41523; after a restart o
 Paste the key into the lock dialog of a page that reaches that port, and nowhere else. A tunnel that was made before AnnZarro
 restarted may now lead to another program on the old port, which could read the key; make the tunnel again first.
 
-**Pairing with a code.** The Agents panel makes a pairing code (eight characters, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
-`annzarro agent connect URL --instance ID --code CODE`, which first checks that the address answers as the AnnZarro the
-Connect text names and only then sends the code. The connection stays pending until the user presses **Allow**. The Allow
+**How long a page stays unlocked.** 7 days from the unlock, and no longer than 24 hours without the page asking the server
+anything; then it is locked again and takes a new key. The panel's foot says until when. **Lock** ends it at once, for every page.
+A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
+`agent.owner_idle_h`, in whole hours.
+
+**Pairing with a code.** The Agents panel makes a pairing code (sixteen letters and digits in four groups, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
+`annzarro agent connect URL --instance ID --code-file` twice. The first run makes a private folder, `pairing/` beside the
+saved tokens (`~/.annzarro/agents/`), and prints the path of a code file in it. The agent writes the code into that file with
+its file-writing tool. The second run reads the code, removes the file, checks that the address answers as the AnnZarro the
+Connect text names and only then sends the code. A command line is readable by every user of the computer, so no code goes on
+one: `--code-stdin` is for a program that starts the command itself, and at a terminal the command asks for the code without
+echo. What is left: an agent whose only tool is a shell cannot keep anything out of the process list. For it the Connect
+text's marked fallback line applies, and another user of the agent's computer who watches that list can spend the code first;
+you then see the request you expect while your agent reports that the code was not accepted. A file tool that itself runs a
+shell line is the same case. The file is as private as the home directory's file system makes it, and readable by your own
+programs and the computer's administrator, as the token file is. On Windows `--code-file` is not available yet: use the
+terminal prompt. The connection stays pending until the user presses **Allow**. The Allow
 dialog names the agent, the address it came from, how it came (with a code, or from this computer without one) and when. Allow
 only after your agent says it is waiting for you: a code that was spent somewhere else would show as a failed pairing on the agent's side.
 
 **`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
-state directory, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
+state directory's `run/` folder, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
+A server with sign-in writes no run file, so `--local` does not apply to it: use a pairing code, which needs HTTPS.
 The owner still presses **Allow**. The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
 `https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
 anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."
@@ -503,6 +523,37 @@ check off. Over plain HTTP beyond the computer AnnZarro runs on, an agent does n
 **The limit.** An agent that runs as the user who started AnnZarro can read the run file, unlock a page for itself and allow
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
 remote agents, and Activity records what was done.
+
+## The tools of a connection
+
+A connected agent calls tools at `/mcp` (`annzarro mcp --connect URL` passes them through to an MCP client). The
+{doc}`reference/mcp-tools` lists each one with its arguments, answers, refusals and call limits. The names differ from
+the command line in places: `panel_schema` takes `panel_type` (the command's argument is `TYPE`), and `get_view` takes no
+`dataset`, since it answers with the view the user has open.
+
+## Call limits
+
+Each connected agent may make a number of calls in any 60 seconds, by kind. The kinds are separate: spending one never touches
+another.
+
+| Budget | A minute | Calls |
+|---|---|---|
+| `read` | 60 | `whoami`, `describe_dataset`, `panel_schema`, `list_panel_sets`, `get_view`, `get_render`, `cancel_render`, `get_proposal`, `withdraw_proposal` |
+| `work` | 12 | `describe_dataset with stats`, `check_panel_set` |
+| `wait` | 20 | `wait_for_render`, `wait_for_decision` |
+| `draw` | 6 | `render` |
+| `propose` | 6 | `propose_view` |
+| `figures` | 40 | `resources/read` |
+
+- A call with an argument the tool does not take, a wrong type, a missing one, or an unknown tool name costs one `read`.
+- Otherwise a call costs one of its tool's budget, also when it is then refused: not allowed, paused, a dataset you were not
+  given, a set that fails its check. Run `check_panel_set` before `propose_view`.
+- A call refused for its budget answers `rate_limited` with `budget`, `per_minute` and `retry_after_s` (a figure read has them in
+  the error's `data`, and the bridge puts the wait into that figure's `fetch_error`). Wait that long and call again; the refused
+  call was not counted.
+- One wait at a time: a second `wait_for_render` or `wait_for_decision` is refused until the first has answered.
+
+Drawings also count against `agent.renders_per_hour`. `whoami` lists these numbers for the running server.
 
 ## Propose a view
 
@@ -530,7 +581,8 @@ card.
 ## Where to go next
 
 - The {doc}`schema reference <reference/panel-schema>` lists every panel type, key and allowed value (generated from the app's own schema).
-- {doc}`reference/cli` lists every command and flag, and {doc}`reference/http-api` the server's routes.
+- {doc}`reference/cli` lists every command and flag, {doc}`reference/http-api` the server's routes and
+  {doc}`reference/mcp-tools` the tools of a connection.
 - {doc}`reference/deep-links` specifies the link format that `panel-sets link` writes.
 - {doc}`user-guide/panel-sets` describes panel sets for people, including how they are saved and shared.
 - This page and the schema text are also served as plain Markdown, as `llms.txt` and `llms-full.txt` at the root of

@@ -12,6 +12,7 @@ import os
 import re
 
 from annzarro.agent.describe import label
+from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
 from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
@@ -33,8 +34,9 @@ class ToolError(Exception):
 class Context:
     """Who is calling: ``grant`` (a copy; None before pairing), ``paused`` (the user paused all agents), and the app's ``config``."""
 
-    def __init__(self, config, grant, user_paused, address, session=None):
+    def __init__(self, config, grant, user_paused, address, session=None, gone=None):
         self.config, self.grant, self.user_paused, self.address, self.session = config, grant, user_paused, address, session
+        self.gone = gone              # () -> True once the caller has left (server/client_gone.py), or None where nothing can tell
         self.user = grant["user"] if grant else None
         self.user_name = self.user[5:] if self.user and self.user.startswith("user:") else None
         self.dataset = None          # the grant's own name of the dataset this call named
@@ -51,13 +53,17 @@ def _need_allowed(ctx):
 
 _REFUSED = {}          # (grant, dataset name) -> when an out-of-scope call was last written to the activity (this process)
 REFUSED_LOG_S = 60
+REFUSED_PER_GRANT = 6
 
 
 def _log_refused(ctx, name):
-    """Write an out-of-scope request to the activity and audit log at most once a minute per grant and name: a loop of refused names must
-    not push the user's records, or other users' audit records, out of their files."""
+    """Write an out-of-scope request to the activity and audit log at most once a minute per grant and name, and at most
+    ``REFUSED_PER_GRANT`` a minute for a grant in all: a loop of refused names must not push the user's records, or other users' audit
+    records, out of their files."""
     now, key = limits.clock(), (ctx.grant["id"], name[:100])
     if now - _REFUSED.get(key, -REFUSED_LOG_S) < REFUSED_LOG_S:
+        return
+    if sum(1 for (grant, _), t in _REFUSED.items() if grant == key[0] and now - t < REFUSED_LOG_S) >= REFUSED_PER_GRANT:
         return
     if len(_REFUSED) > 2000:
         for stale in [k for k, t in _REFUSED.items() if now - t >= REFUSED_LOG_S]:
@@ -70,14 +76,27 @@ def _log_refused(ctx, name):
                     detail={"dataset": label(name)}, outcome="refused")
 
 
-def _spend(ctx, cost=1):
+def _rate_limited(budget, wait, message):
+    """The refusal of a budget (3i item 3): HTTP 429, ``Retry-After`` and the same seconds in the result."""
+    return ToolError("rate_limited", message, 429, retry_after=wait,
+                     data={"budget": budget, "per_minute": limits.BUDGETS[budget].per_minute, "retry_after_s": wait})
+
+
+def _spend(ctx, budget):
     """Count this call for the whole server before anything of it is resolved. A call that cannot be counted is refused."""
     try:
-        allowed = limits.take(ctx.config, ctx.grant["id"], cost)
+        wait = limits.take(ctx.config, ctx.grant["id"], budget)
     except limits.Unavailable:
-        allowed = False
-    if not allowed:
-        raise ToolError("rate_limited", "Too many calls this minute. Wait and try again.", 429)
+        raise _rate_limited(budget, limits.WINDOW_S, "The call could not be counted, so it was refused. Try again in a minute.") from None
+    if wait is not None:
+        raise _rate_limited(budget, wait, f"Too many {budget} calls this minute ({limits.BUDGETS[budget].per_minute} allowed). "
+                                          f"Wait {wait} seconds, then call again. The refused call was not counted.")
+
+
+def already_waiting(taken):
+    """The refusal of a second wait of one grant (3c, 3d), with how long the first one's mark has left."""
+    return ToolError("rate_limited", "This agent is already waiting. One wait at a time.", 429, retry_after=taken.retry_after,
+                     data={"budget": "wait", "retry_after_s": taken.retry_after})
 
 
 def _in_scope(ctx, args):
@@ -94,31 +113,28 @@ def _in_scope(ctx, args):
     return datasets.resolve(ctx.config, ctx.user_name, given)
 
 
-def _begin(ctx, cost=1):
-    """What every metered tool does first: the grant must be allowed and unpaused, then the call is counted for the whole server, before
-    its arguments are looked at: a call refused for any reason (a malformed argument, an unknown key, a dataset not given) costs as much
-    as a served one."""
-    _need_allowed(ctx)
-    _spend(ctx, cost)
+_TYPES = {"string": str, "boolean": bool, "integer": int, "number": (int, float), "array": list, "object": dict}
 
 
-def _dataset(ctx, args):
-    """The real path of the dataset an agent names (the call was counted by :func:`_begin`)."""
-    return _in_scope(ctx, args)
-
-
-def _only(args, allowed):
-    unknown = sorted(set(args) - set(allowed))
+def _shape(name, entry, args):
+    """The arguments fit the tool's ``inputSchema``: an object, no unknown argument and, for a metered tool, each of its type and the
+    required ones present (``pair`` says in its own words what is missing). Nothing is looked up for this."""
+    _, _, properties, required = entry
+    if not isinstance(args, dict):
+        raise ToolError("bad_arguments", "arguments must be an object.")
+    unknown = sorted(set(args) - set(properties))
     if unknown:
         raise ToolError("bad_arguments", "An argument is not one of this tool's; see its input schema.",
                         data={"argument": label(unknown[0], 40)})
-
-
-def _typed(args, name, kind, default=None):
-    value = args.get(name, default)
-    if value is not None and not isinstance(value, kind):
-        raise ToolError("bad_arguments", f"{name} must be {kind.__name__}.")
-    return value
+    if name == "pair":
+        return
+    for key, spec in properties.items():
+        value, kind = args.get(key), spec.get("type")
+        if value is None:
+            if key in required:
+                raise ToolError("bad_arguments", f"{key} is required.")
+        elif kind and (not isinstance(value, _TYPES[kind]) or (isinstance(value, bool) and kind != "boolean")):
+            raise ToolError("bad_arguments", f"{key} must be of type {kind}.")
 
 
 #: A reader's or a source's own message quotes names the dataset's maker chose, so the agent is told one of these instead
@@ -148,7 +164,6 @@ def resolve_set(config, user_name, dataset_path, value):
 # ---- the tools -------------------------------------------------------------------------------------------------------------
 
 def pair(ctx, args):
-    _only(args, ("code", "name"))
     name = grants.clean_name(args.get("name")) if isinstance(args.get("name"), str) else ""
     if not name:
         raise ToolError("name_required", "name must say what the agent is, for the user to see.")
@@ -168,21 +183,20 @@ def pair(ctx, args):
 
 
 def whoami(ctx, args):
-    _only(args, ())
     grant = ctx.grant
     if grant is None:
         raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
             "datasets": list(grant["datasets"]), "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()},
-            **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"])}
+            **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"]),
+            "limits": _limits(ctx.config)}
 
 
 def describe_dataset(ctx, args):
-    _begin(ctx, limits.STATS_COST if args.get("stats") is True else 1)
-    _only(args, ("dataset", "stats"))
-    stats = bool(_typed(args, "stats", bool, False))
-    real = _dataset(ctx, args)
+    _need_allowed(ctx)
+    stats = bool(args.get("stats"))
+    real = _in_scope(ctx, args)
     from annzarro.agent import describe_dataset as describe
     from annzarro.agent.describe import DescribeError
     try:
@@ -194,10 +208,9 @@ def describe_dataset(ctx, args):
 
 
 def panel_schema(ctx, args):
-    _begin(ctx)
-    _only(args, ("panel_type",))
+    _need_allowed(ctx)
     from annzarro.agent import panel_schema as schema, SchemaError
-    wanted = _typed(args, "panel_type", str)
+    wanted = args.get("panel_type")
     try:
         return schema(wanted)
     except SchemaError:
@@ -208,9 +221,8 @@ def panel_schema(ctx, args):
 
 
 def list_panel_sets(ctx, args):
-    _begin(ctx)
-    _only(args, ("dataset",))
-    real = _dataset(ctx, args)
+    _need_allowed(ctx)
+    real = _in_scope(ctx, args)
     from annzarro.headless.errors import InputError
     from annzarro.headless.sources import list_panel_sets as listing
     try:
@@ -222,9 +234,8 @@ def list_panel_sets(ctx, args):
 
 
 def check_panel_set(ctx, args):
-    _begin(ctx)
-    _only(args, ("dataset", "set"))
-    real = _dataset(ctx, args)
+    _need_allowed(ctx)
+    real = _in_scope(ctx, args)
     source = resolve_set(ctx.config, ctx.user_name, real, args.get("set"))
     missing = datasets.missing_set(real, source)
     if missing is not None:
@@ -240,13 +251,12 @@ def check_panel_set(ctx, args):
 
 
 def get_view(ctx, args):
-    _begin(ctx)
-    _only(args, ())
+    _need_allowed(ctx)
     if not ctx.grant["see_view"]:
         raise ToolError("not_in_scope", "The user did not let this agent see their view.")
     # the newest kept view of a dataset this grant holds, asked again now: what another tab shows is not this agent's
     found = views.get(ctx.config, ctx.user, lambda path: datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, path))
-    _log(ctx, "looked at the view of", None)
+    _log(ctx, "looked at your view", None)
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."}
     return {**found, "note": VIEW_DATA_NOTE}
@@ -254,8 +264,8 @@ def get_view(ctx, args):
 
 def _log(ctx, what, dataset):
     text = activity.phrase('"{agent}" {what} {dataset}.', agent=ctx.grant["name"], what=what, dataset=dataset) if dataset else \
-        activity.phrase('"{agent}" {what} the user.', agent=ctx.grant["name"], what=what)
-    activity.record(ctx.config, user=ctx.user, text=text, action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"],
+        activity.phrase('"{agent}" {what}.', agent=ctx.grant["name"], what=what)
+    activity.record(ctx.config, user=ctx.user, text=text, action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=dataset,
                     via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
 
 
@@ -268,7 +278,7 @@ DATASET = {"type": "string", "description": "One of the dataset names that whoam
 TOOLS = {
     "pair": (pair, "Connect with the one-time code the user made in AnnZarro's Agents panel. Binds this MCP session (its Mcp-Session-Id) to a pending grant; no token is returned; the "
                    "user still has to allow this agent.",
-             {"code": {"type": "string", "description": "The code, XXXX-XXXX."}, "name": {"type": "string", "description": "What you are, e.g. Claude Code."}},
+             {"code": {"type": "string", "description": "The code, XXXX-XXXX-XXXX-XXXX."}, "name": {"type": "string", "description": "What you are, e.g. Claude Code."}},
              ("code", "name")),
     "whoami": (whoami, "Who this token is, whether the user has allowed it, and which datasets it may use.", {}, ()),
     "describe_dataset": (describe_dataset, "What a dataset holds, from its metadata: size, matrices, tables, embeddings, panel sets and the "
@@ -285,9 +295,29 @@ TOOLS = {
 }
 
 
+def _budget_sentence(name):
+    """What a tool's description ends with, from the one table (3i item 5); '' for ``pair``."""
+    def told(budget):
+        return f"{budget}, {limits.BUDGETS[budget].per_minute} calls a minute"
+    plain, with_stats = limits.budget_of(name, {}), limits.budget_of(name, {"stats": True})
+    if plain is None:
+        return ""
+    return f" Budget: {told(plain)}" + ("." if with_stats == plain else f"; with stats: {told(with_stats)}.")
+
+
+def _limits(config):
+    """``whoami.limits``: what the grant may do a minute, for the budgets whose tools this build has. The limits, not what is left."""
+    from annzarro.server.policy import agents as settings
+    offered = set(TOOLS) | {"resources/read"}
+    return {"per_minute": {name: budget.per_minute for name, budget in limits.BUDGETS.items()
+                           if offered & {tool.split(":")[0] for tool in budget.tools}},
+            "waits_at_once": 1, "renders_per_hour": int(settings.setting(config, "agent.renders_per_hour")),
+            "note": "A refused call says how long to wait and is not counted."}
+
+
 def listing():
     """``tools/list``: the tools this build has. (The drawing lane registers its own with :func:`register`.)"""
-    return [{"name": name, "description": description,
+    return [{"name": name, "description": description + _budget_sentence(name),
              "inputSchema": {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}}
             for name, (_, description, properties, required) in TOOLS.items()]
 
@@ -298,13 +328,22 @@ def register(name, function, description, properties, required=()):
 
 
 def call(ctx, name, args):
+    """One ``tools/call``, in the order of 3i item 2: the call's shape, then its budget (so a refusal of anything that follows has been
+    paid for), then the tool, which asks whether the grant is allowed, unpaused and given the dataset."""
     entry = TOOLS.get(name) if isinstance(name, str) else None
-    if entry is None:
-        raise ToolError("unknown_tool", "No such tool.")
-    if not isinstance(args, dict):
-        raise ToolError("bad_arguments", "arguments must be an object.")
-    if name != "pair" and ctx.grant is None:
+    if ctx.grant is None and name != "pair" and entry is not None:
         raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
+    try:
+        if entry is None:
+            raise ToolError("unknown_tool", "No such tool.")
+        _shape(name, entry, args)
+    except ToolError:
+        if ctx.grant is not None:
+            _spend(ctx, "read")              # a malformed call costs a read, whatever tool it named
+        raise
+    budget = limits.budget_of(name, args)
+    if budget is not None:
+        _spend(ctx, budget)
     try:
         return entry[0](ctx, args)
     except ToolError:
@@ -317,12 +356,11 @@ def call(ctx, name, args):
 # ---- the drawing tools (the drawing lane's ``render_tools``; M2-CONTRACT section 5) --------------------------------------------------
 
 def _drawing(function):
-    """Wrap one of ``render_tools``' functions as a tool: the checks every tool has first (grant allowed, not paused, rate), then the
+    """Wrap one of ``render_tools``' functions as a tool: the grant must be allowed and not paused, then the
     function, whose own refusals become tool errors."""
     def tool(ctx, args):
         from . import render_tools
         _need_allowed(ctx)
-        _spend(ctx)
         try:
             return function(render_tools, ctx, args)
         except render_tools.ToolRefusal as refusal:
@@ -333,18 +371,13 @@ def _drawing(function):
 
 
 def _id_of(args):
-    _only(args, ("id",))
     rid = args.get("id")
     if not isinstance(rid, str) or not rid or len(rid) > 64:
         raise ToolError("bad_arguments", "id must be the id render returned.")
     return rid
 
 
-_RENDER_KEYS = ("dataset", "set", "purpose", "panels", "formats", "width", "height", "scale", "reason")
-
-
 def _render(module, ctx, args):
-    _only(args, _RENDER_KEYS)
     _in_scope(ctx, args)          # the lane checks it again; the grant's dataset is asked at every call, here and there
     return module.render(ctx.config, ctx.user, ctx.user_name, ctx.grant, args)
 
@@ -373,15 +406,15 @@ def _wait_for_render(module, ctx, args):
     except limits.Unavailable:
         taken = "busy"           # the mark cannot be written: the agent gets the status now and no wrong reason
     if taken == "own":
-        raise ToolError("rate_limited", "This agent is already waiting. One wait at a time.", 429)
+        raise already_waiting(taken)
     if taken == "busy":
         unwaited = getattr(module, "unwaited_render", None)
         return unwaited(ctx.config, ctx.user, ctx.grant, rid, first=answer) if unwaited else {**answer, "next": BUSY_NEXT}
     try:
         import inspect
-        if "first" in inspect.signature(module.wait_for_render).parameters:      # the status already read need not be read again
-            return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid, first=answer)
-        return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid)
+        takes = inspect.signature(module.wait_for_render).parameters
+        more = {name: value for name, value in (("first", answer), ("gone", ctx.gone)) if name in takes}   # the status already read
+        return module.wait_for_render(ctx.config, ctx.user, ctx.grant, rid, **more)                       # need not be read again
     finally:
         limits.end_wait(ctx.config, ctx.grant["id"], taken)
 
@@ -404,7 +437,7 @@ def register_drawing():
              ("dataset",))
     register("get_render", _drawing(_get_render), "The state of a drawing request and, when done, its figures as references.",
              {"id": {"type": "string"}}, ("id",))
-    register("wait_for_render", _drawing(_wait_for_render), "Wait up to 25 seconds for a drawing request to change or end. Answers at once when AnnZarro is busy; then call get_render after the pause it names.",
+    register("wait_for_render", _drawing(_wait_for_render), f"Wait up to {WAIT_MAX_S} seconds for a drawing request to change or end. Answers at once when AnnZarro is busy; then call get_render after the pause it names.",
              {"id": {"type": "string"}}, ("id",))
     register("cancel_render", _drawing(_cancel_render), "Cancel a drawing request of this agent.", {"id": {"type": "string"}}, ("id",))
     return True

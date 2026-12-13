@@ -8,8 +8,8 @@ import { h, button, clock, framed, quoted } from './dom.js';
 import { agentText, agentRequest, agentName } from './frame.js';
 import { kindLabel } from './panel-kinds.js';
 import { agentHook } from './hooks.js';
-import { oneLine } from './connect-prompt.js';
 import { fromWords, howWords, ALLOW_ONLY_AFTER } from './allow-facts.js';
+import { datasetElement } from './dataset-name.js';
 
 /** `Cell Plot “UMAP by cell type”`: the kind is AnnZarro's word for the type (never the raw id), the title is the agent's (cleaned, cut to 100). */
 const panelWords = (p, max = 100) => `${kindLabel(p.type)} ${quoted(p.title, max)}`;
@@ -19,10 +19,10 @@ function consentCard(render, ctx) {
     const alwaysOffered = render.always_offered === true;
     const count = (render.panels || []).length || render.total || 0;
     const always = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-always-${render.id}` } });
-    const card = h('div', { class: 'agents-card', data: { render: render.id, status: render.status } },
-        h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of ${oneLine(render.dataset, 80)} and receive the images.`),
+    const card = h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { render: render.id, status: render.status } },
+        h('div', {}, agentName(render.agent), ` wants to draw ${count} plot${count === 1 ? '' : 's'} of `, datasetElement(render.dataset, ctx.names), ' and receive the images.'),
         h('div', { class: 'small text-muted', text: 'A drawing is a picture of your data. It leaves this AnnZarro, to wherever the agent runs.' }),
-        agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: [render.why ? 'Why, and the plots, as ' : 'The plots, as ', framed(render.agent), ' wrote them'] }),
+        agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: [framed(render.agent), render.why ? '’s reason' : '’s plots'] }),
         alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },
             button('Draw', () => ctx.draw(render, alwaysOffered && always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),
@@ -33,11 +33,11 @@ function consentCard(render, ctx) {
 function pendingCard(grant, ctx) {
     const from = fromWords(grant.last_address);
     const how = howWords(grant);
-    return h('div', { class: 'agents-card', data: { grant: grant.id } },
+    return h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { grant: grant.id } },
         h('div', {}, agentName(grant.name), ' wants to connect.'),
         h('div', { class: 'small text-muted' }, [from ? `From ${from}` : '', how, clock(grant.created)].filter(Boolean).join(' · ')),
         h('div', { class: 'small' }, ALLOW_ONLY_AFTER),
-        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
+        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
 }
 
 /** The status of a drawing in progress, with Cancel, at the top of the panel. */
@@ -53,7 +53,7 @@ export function drawingSection(state, ctx) {
         const total = Math.max(1, Number(r.total) || 1);
         const where = r.current ? ` ${panelWords({ type: r.current.type || ((r.panels || []).find((x) => x.id === r.current.panel) || {}).type, title: r.current.title }, 40)} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
         mount.append(h('div', { class: 'd-flex align-items-center gap-2' },
-            h('span', { class: 'flex-grow-1 small' }, ...(r.status === 'waiting_idle' ? ['Waiting until you pause'] : ['Drawing for ', framed(r.agent), `…${where}`])),
+            h('span', { class: 'flex-grow-1 small' }, ...(r.status === 'waiting_idle' ? [`${total} plot${total === 1 ? '' : 's'} for `, framed(r.agent), ' will be drawn when you pause.'] : ['Drawing for ', framed(r.agent), `…${where}`])),
             button('Cancel', () => ctx.cancel(r), { focusKey: `cancel-${r.id}` })));
     }
     return [mount, ...inTheApp];
@@ -64,7 +64,7 @@ export function waitingSection(state, ctx) {
     const consent = (state.renders || []).filter((r) => r.status === 'waiting_for_user');
     const cards = [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
     return [
-        h('h3', { class: 'agents-heading', text: 'Waiting for you' }),
+        h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),
         ...(cards.length ? cards : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
     ];
 }
@@ -75,7 +75,7 @@ export function drawnSection(state, ctx) {
     if (!drawn.length) return [];                 // no heading and no empty text while nothing was drawn (contract 3c)
     const mount = h('div', { class: 'agents-drawn' });
     const hook = agentHook('drawn');
-    if (hook) hook(mount, { drawn, state, api: ctx.api });
-    else for (const d of drawn) mount.append(h('div', { class: 'agents-card' }, h('div', { class: 'small text-muted', text: `${oneLine(d.dataset, 60)} · ${clock(d.at)}` }), agentText(d.agent, d.description)));
+    if (hook) hook(mount, { drawn, state, api: ctx.api, names: ctx.names });
+    else for (const d of drawn) mount.append(h('div', { class: 'agents-card' }, h('div', { class: 'small text-muted' }, datasetElement(d.dataset, ctx.names), ` · ${clock(d.at)}`), agentText(d.agent, d.description)));
     return [h('h3', { class: 'agents-heading', text: 'Drawn for you' }), mount];
 }

@@ -40,7 +40,7 @@ test("the Allow dialog names the address, how the agent came, when, and the sent
 test("a --local grant says it came from this computer without a code; a loopback address reads 'this computer'", async () => {
     const t = await dialogText(pending({ via: "local", code_made: null, last_address: "127.0.0.1" }));
     assert.match(t, /From.*this computer/);
-    assert.match(t, /How.*from this computer, without a code \(`connect --local`\)/);
+    assert.match(t, /How.*without a pairing code/);
 });
 
 test("an agent that bears the name of another is said to be another one (M13)", async () => {
@@ -121,7 +121,7 @@ test("the pairing code is shown once: after a reload the panel has a sentence an
     const store = new Map();
     const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
     store.set("annzarro-agent-connect-answers", JSON.stringify({ reach: "yes" }));
-    const section = createConnectSection({ api: { makePairing: async () => ({ code: "K7QF-2MXD", expires }), voidPairing: async () => {} }, getState: () => state, instance: () => "3f9c21ab6d0e4c57a1b2c3d4e5f60718", dataset: () => "a.zarr", location: loc, storage, onChanged: () => {} });
+    const section = createConnectSection({ api: { makePairing: async () => ({ code: "K7QF-2MXD-9HRT-W4PC", expires }), voidPairing: async () => {} }, getState: () => state, instance: () => "3f9c21ab6d0e4c57a1b2c3d4e5f60718", dataset: () => "a.zarr", location: loc, storage, onChanged: () => {} });
     section.refresh();
     const t = text(section.el);
     assert.doesNotMatch(t, /K7QF/);

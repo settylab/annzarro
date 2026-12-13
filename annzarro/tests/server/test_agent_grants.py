@@ -15,8 +15,8 @@ from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, owner, pairing, store, views
 from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
 
-CODE = re.compile(r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$")
-STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals"}
+CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
+STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect", "host_known"}
@@ -53,7 +53,8 @@ def test_state_has_the_documented_shape_before_any_code_exists(world):
     reply = page.get("state")
     assert reply.status_code == 200 and reply.headers["ETag"] and reply.headers["Cache-Control"] == "no-store"
     body = reply.get_json()
-    assert set(body) == STATE_KEYS
+    # without sign-in the state also says until when the page stays unlocked (M3 contract section 11)
+    assert set(body) == STATE_KEYS | (set() if app.config["auth_enabled"] else {"owner"})
     assert body["grants"] == [] and body["pairing"] is None and body["renders"] == [] and body["proposals"] == [] and body["drawn"] == [] and body["paused"] is False
     assert body["login"] is bool(app.config["auth_enabled"]) and body["owner_warning"] is (not app.config["auth_enabled"])
     policy = body["policy"]
@@ -133,7 +134,7 @@ def test_state_shows_only_the_requesters_own_grants_pairing_and_activity(tmp_pat
 
 # ---- pairing codes ---------------------------------------------------------------------------------------------------------
 
-def test_a_code_is_eight_unambiguous_characters_and_lives_ten_minutes(world):
+def test_a_code_is_sixteen_unambiguous_characters_and_lives_ten_minutes(world):
     app, page = world
     made = page.post("pairing").get_json()
     assert CODE.match(made["code"]) and set(made) == {"code", "expires"}
@@ -188,63 +189,66 @@ def _try(client, code, address="127.0.0.1", **kw):
 
 def _wrong(code, n):
     """A well-formed code that is not ``code``: one character changed."""
-    at = n % 8
+    at = n % pairing.LENGTH
     plain = pairing.normal(code)
     other = pairing.ALPHABET[(pairing.ALPHABET.index(plain[at]) + 1 + n // 8 % 31) % 32]
     return plain[:at] + other + plain[at + 1:]
 
 
+def _second(n):
+    """The ``n`` of :func:`_wrong` that changes the second half, so that the first still finds the code."""
+    return pairing.FINDER + n % pairing.FINDER
+
+
 @pytest.mark.usefixtures("one_minute")
-def test_no_number_of_wrong_tries_voids_the_code(world):
+def test_no_number_of_wrong_tries_voids_the_code(world, monkeypatch):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     client = app.test_client()
-    answers = {_try(client, _wrong(code, n), "203.0.113.9", base_url="https://localhost").status_code for n in range(100)}
-    assert answers == {403, 429}, "that address was stopped"
+    answers = {_try(client, _wrong(code, _second(n)), "203.0.113.9", base_url="https://localhost").status_code for n in range(100)}
+    assert answers == {403, 429}, "that code's tries were stopped"
     assert page.get("state").get_json()["pairing"]["live"] is True
+    real = limits.clock()
+    monkeypatch.setattr(limits, "clock", lambda: real + 60)
     assert _try(client, code, "198.51.100.1", base_url="https://localhost").status_code == 200, "and the user's agent still pairs"
 
 
 @pytest.mark.usefixtures("one_minute")
-def test_tries_from_elsewhere_are_limited_per_address_before_anything_is_hashed(world, monkeypatch):
+def test_tries_of_one_code_are_limited_from_wherever_they_come(world, monkeypatch):
     app, page = world
     client = app.test_client()
     code = page.post("pairing").get_json()["code"]
     hashed, real = [], pairing.digest
     monkeypatch.setattr(pairing, "digest", lambda *a, **k: hashed.append(a) or real(*a, **k))
-    for n in range(pairing.ADDRESS_TRIES):
-        assert _try(client, _wrong(code, n), "203.0.113.9", base_url="https://localhost").status_code == 403
-    assert len(hashed) == pairing.ADDRESS_TRIES
-    limited = _try(client, code, "203.0.113.9", base_url="https://localhost")
+    for n in range(limits.CODE_TRIES):
+        assert _try(client, _wrong(code, _second(n)), f"203.0.113.{n}", base_url="https://localhost").status_code == 403
+    assert len(hashed) == limits.CODE_TRIES
+    limited = _try(client, code, "198.51.100.1", base_url="https://localhost")
     assert limited.status_code == 429 and limited.get_json() == {"error": "rate_limited"}
     assert 0 < int(limited.headers["Retry-After"]) <= 60
-    assert len(hashed) == pairing.ADDRESS_TRIES, "a limited caller costs no hash"
+    assert len(hashed) == limits.CODE_TRIES, "a limited try costs no hash"
     real_clock = limits.clock
     monkeypatch.setattr(limits, "clock", lambda: real_clock() + 61)
-    assert _try(client, code, "203.0.113.9", base_url="https://localhost").status_code == 200, "a minute later that address may"
+    assert _try(client, code, "203.0.113.9", base_url="https://localhost").status_code == 200, "a minute later it may"
 
 
 @pytest.mark.usefixtures("one_minute")
-def test_the_loopback_addresses_share_one_wider_count(world):
-    """Every account of a shared machine has the same loopback address, so the count there is wide: 59 wrong tries, then the right one."""
+def test_the_loopback_addresses_have_no_count_of_their_own(world):
+    """3j: no count by address. 59 codes that find nothing, then the right one from another loopback address."""
     app, page = world
     client = app.test_client()
     code = page.post("pairing").get_json()["code"]
-    for n in range(pairing.LOOPBACK_TRIES - 1):
-        assert _try(client, _wrong(code, n)).status_code == 403
+    for _ in range(59):
+        assert _try(client, pairing.shown(pairing.new_code())).status_code == 403
     assert _try(client, code, "127.0.0.9").status_code == 200
 
 
 @pytest.mark.usefixtures("one_minute")
-def test_after_600_wrong_tries_in_a_minute_the_right_code_pairs_within_the_next(world, monkeypatch):
+def test_after_600_wrong_tries_in_a_minute_the_right_code_pairs_at_once(world):
     app, page = world
     client = app.test_client()
     code = page.post("pairing").get_json()["code"]
-    seen = [_try(client, _wrong(code, n)).status_code for n in range(600)]
-    assert seen.count(403) == pairing.LOOPBACK_TRIES and seen.count(429) == 600 - pairing.LOOPBACK_TRIES
-    assert _try(client, code).status_code == 429
-    real = limits.clock
-    monkeypatch.setattr(limits, "clock", lambda: real() + 60)
+    assert {_try(client, pairing.shown(pairing.new_code())).status_code for _ in range(600)} == {403}
     assert _try(client, code).status_code == 200
 
 
@@ -305,7 +309,7 @@ def test_the_store_keeps_a_slow_salted_hash_and_says_which(world):
     code = page.post("pairing").get_json()["code"]
     data = store.read(app.config)
     entry = next(iter(data["codes"].values()))
-    assert set(entry) == {"digest", "kdf", "made_ts", "expires_ts"}
+    assert set(entry) == {"finder", "digest", "kdf", "made_ts", "expires_ts"} and entry["finder"] != entry["digest"]
     if hasattr(hashlib, "scrypt"):
         assert entry["kdf"] == {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
     else:
@@ -319,7 +323,7 @@ def test_a_code_one_character_off_does_not_pair(world):
     app, page = world
     client = app.test_client()
     code = page.post("pairing").get_json()["code"]
-    for n in range(8):
+    for n in range(pairing.LENGTH):
         assert _try(client, _wrong(code, n)).status_code == 403
     assert _try(client, code).status_code == 200
 
@@ -1077,17 +1081,17 @@ def test_with_two_workers_the_second_sees_the_first_workers_upload(world):
     assert page.get("state").get_json()["view_held"] is True
 
 
-def test_a_wrong_code_costs_one_slow_hash_whether_or_not_anybody_is_pairing(world, monkeypatch):
-    """Else the time of the answer says that somebody on the server has a live code."""
+def test_a_code_that_finds_nothing_costs_no_slow_hash(world, monkeypatch):
+    """3j: only a try that names a live code is hashed slowly, so the time of an answer says something only to who has its first half."""
     app, page = world
     client = app.test_client()
     hashed, real = [], pairing.digest
     monkeypatch.setattr(pairing, "digest", lambda *a: hashed.append(1) or real(*a))
-    assert _try(client, "AAAA-AAAA").status_code == 403
-    assert len(hashed) == 1, "no code has ever been made"
+    assert _try(client, "AAAA-AAAA-AAAA-AAAA").status_code == 403
+    assert hashed == [], "no code has ever been made"
     code = page.post("pairing").get_json()["code"]
     del hashed[:]
-    assert _try(client, _wrong(code, 0)).status_code == 403
+    assert _try(client, _wrong(code, pairing.FINDER)).status_code == 403
     assert len(hashed) == 1
     assert _try(client, "not a code").status_code == 403 and len(hashed) == 1
 
@@ -1108,7 +1112,7 @@ def test_two_first_codes_made_at_once_share_the_salt_that_was_written_first():
     first, second = pairing.prepare(data), pairing.prepare(data)     # both read a store without a salt
     one, two = pairing.make(data, "user:a", 0.0, first), pairing.make(data, "user:b", 0.0, second)
     for user, made in (("user:a", one), ("user:b", two)):
-        assert pairing.holder(data, pairing.presented(data, made["code"]), 1.0) == user
+        assert pairing.look(data, made["code"], 1.0)[0] == user
 
 
 def test_a_pair_body_over_sixteen_kibibytes_is_refused_before_anything_else(world):

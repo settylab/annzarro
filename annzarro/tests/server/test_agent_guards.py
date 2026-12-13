@@ -7,6 +7,7 @@ import os
 import stat
 
 import pytest
+from werkzeug.test import EnvironBuilder, run_wsgi_app
 
 from annzarro.server.agent import guard, instance, owner
 from annzarro.tests.server.admin_helpers import csrf_of, login, unsafe_headers
@@ -146,8 +147,12 @@ def test_agent_route_refuses_a_request_a_browser_made(tmp_path, header):
 def test_agent_route_refuses_a_name_that_is_not_the_servers_own_as_unknown_host(tmp_path, host):
     """DNS rebinding needs a name the attacker controls and that resolves to us: refused, and the answer names the real cause (C3)."""
     app = make_agent_app(tmp_path, probes=True)
-    reply = app.test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}", "Host": host})
-    assert reply.status_code == 403 and reply.get_json() == {"error": "unknown_host"}
+    # the environ is handed to the app as it is: some versions of Werkzeug's test client fail to IDNA-decode a Host before the app runs
+    environ = EnvironBuilder(path="/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}"},
+                             environ_base={"REMOTE_ADDR": "127.0.0.1"}).get_environ()
+    environ["HTTP_HOST"] = host
+    body, status, _ = run_wsgi_app(app, environ, buffered=True)
+    assert (status.split()[0], json.loads(b"".join(body))) == ("403", {"error": "unknown_host"})
 
 
 @pytest.mark.parametrize("host", ["10.0.0.5:8765", "[::2]:80", "192.0.2.9", "[2001:db8::1]:443"])
@@ -383,19 +388,20 @@ def test_owner_tokens_are_bounded(tmp_path):
     assert not owner.token_valid(app.config, tokens[0]) and owner.token_valid(app.config, tokens[-1])
 
 
-def test_the_run_directory_is_made_0700_and_a_lax_one_is_refused_and_never_repaired(tmp_path):
+def test_the_run_directory_is_made_0700_tightened_when_lax_and_the_state_directory_is_never_changed(tmp_path):
     config = {"state_dir": str(tmp_path / "s")}
     assert owner.prepare_run_dir(config) is None
     assert stat.S_IMODE((tmp_path / "s" / "run").stat().st_mode) == 0o700
     assert stat.S_IMODE((tmp_path / "s").stat().st_mode) == 0o700
-    for lax in (tmp_path / "s", tmp_path / "s" / "run"):
-        os.chmod(lax, 0o750)
+    for lax in (0o750, 0o707):
+        os.chmod(tmp_path / "s" / "run", lax)
+        assert owner.prepare_run_dir(config) is None
+        assert stat.S_IMODE((tmp_path / "s" / "run").stat().st_mode) == 0o700
+    for lax in (0o775, 0o707):
+        os.chmod(tmp_path / "s", lax)
         problem = owner.prepare_run_dir(config)
-        assert problem and "0750" in problem and str(lax) in problem
-        assert stat.S_IMODE(lax.stat().st_mode) == 0o750, "the server never loosens or repairs permissions"
-        os.chmod(lax, 0o700)
-    os.chmod(tmp_path / "s" / "run", 0o707)
-    assert owner.prepare_run_dir(config)
+        assert problem and f"{lax:04o}" in problem and str(tmp_path / "s") in problem
+        assert stat.S_IMODE((tmp_path / "s").stat().st_mode) == lax, "the server never changes the state directory"
 
 
 # ---- the cache of the agent files ------------------------------------------------------------------------------------------

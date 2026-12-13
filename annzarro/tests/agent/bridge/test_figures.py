@@ -35,7 +35,7 @@ def record(stub, tmp_path):
     return tokens.load(INSTANCE, str(tmp_path))
 
 
-def _serve(stub, record, tmp_path, structured, files=None):
+def _serve(stub, record, tmp_path, structured, files=None, refusal=None):
     """The server answers get_render with ``structured`` (as structuredContent and as a JSON text block) and resources/read from ``files``."""
     files = {f"annzarro-render://{RID}/cell-plot-a.png": PNG} if files is None else files
     seen = []
@@ -47,7 +47,7 @@ def _serve(stub, record, tmp_path, structured, files=None):
             seen.append(msg["params"]["uri"])
             data = files.get(msg["params"]["uri"])
             if data is None:
-                return {"error": {"code": -32002, "message": "not found"}}
+                return {"error": refusal or {"code": -32002, "message": "not found"}}
             return {"result": {"contents": [{"uri": msg["params"]["uri"], "mimeType": "image/png", "blob": base64.b64encode(data).decode()}]}}
     stub.mcp = mcp
     out = []
@@ -86,6 +86,18 @@ def test_a_figure_the_server_does_not_have_is_an_error_beside_the_reference_and_
     result, _ = _serve(stub, record, tmp_path, structured, files={})
     item = result["structuredContent"]["results"][0]["images"][0]
     assert "path" not in item and "did not return" in item["fetch_error"]
+
+
+@pytest.mark.parametrize("data,told", [
+    ({"budget": "figures", "per_minute": 40, "retry_after_s": 14}, "Call get_render again in 14 seconds."),
+    ({"retry_after_s": "rm -rf"}, "Call get_render again in a minute."), ({"retry_after_s": 10 ** 9}, "Call get_render again in a minute."),
+    ({"retry_after_s": True}, "Call get_render again in a minute."), (None, "Call get_render again in a minute.")])
+def test_a_figure_over_the_servers_limit_says_when_to_ask_again(stub, record, tmp_path, data, told):
+    structured = {"results": [{"images": [{"uri": f"annzarro-render://{RID}/cell-plot-a.png"}]}]}
+    refusal = {"code": -32002, "message": "rate_limited", **({"data": data} if data is not None else {})}
+    result, _ = _serve(stub, record, tmp_path, structured, files={}, refusal=refusal)
+    item = result["structuredContent"]["results"][0]["images"][0]
+    assert item["fetch_error"] == "The server's limit of figure reads was reached. " + told and "path" not in item
 
 
 def test_an_answer_without_a_reference_fetches_nothing(stub, record, tmp_path):

@@ -14,7 +14,7 @@ import pytest
 
 from annzarro.server.agent import desktop
 from annzarro.tests.server.admin_helpers import make_app
-from annzarro.tests.server.agent_helpers import make_agent_app, owner_headers
+from annzarro.tests.server.agent_helpers import make_agent_app, state_dir_of, owner_headers
 from annzarro.tests.server.route_reach import agent_rules
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
@@ -97,15 +97,24 @@ def test_the_endpoint_file_is_private_points_at_the_state_directory_and_holds_no
     assert not {"url", "secret", "token", "key"} & set(data)
 
 
-def test_a_directory_open_to_others_gets_no_file_and_keeps_its_permissions(tmp_path, home, app_mode, monkeypatch):
-    said = []
-    monkeypatch.setattr(desktop.logger, "warning", lambda text, *args: said.append(text % args))
+def test_a_directory_others_can_read_gets_the_file_and_keeps_its_permissions(tmp_path, home, app_mode):
+    """``~/.annzarro`` is 0755 on most installs; the file holds no secret and is 0600 itself."""
     (home / ".annzarro").mkdir(mode=0o755)
     os.chmod(home / ".annzarro", 0o755)
     make_agent_app(tmp_path)
-    assert not _endpoint(home).exists()
+    assert _endpoint(home).is_file() and stat.S_IMODE(_endpoint(home).stat().st_mode) == 0o600
     assert stat.S_IMODE((home / ".annzarro").stat().st_mode) == 0o755
-    assert any("agent-endpoint.json" in line and "0755" in line for line in said), said
+
+
+def test_a_directory_others_can_write_gets_no_file_and_keeps_its_permissions(tmp_path, home, app_mode, monkeypatch):
+    said = []
+    monkeypatch.setattr(desktop.logger, "warning", lambda text, *args: said.append(text % args))
+    (home / ".annzarro").mkdir(mode=0o775)
+    os.chmod(home / ".annzarro", 0o775)
+    make_agent_app(tmp_path, state_dir=str(state_dir_of(tmp_path)))
+    assert not _endpoint(home).exists()
+    assert stat.S_IMODE((home / ".annzarro").stat().st_mode) == 0o775
+    assert any("agent-endpoint.json" in line and "0775" in line for line in said), said
 
 
 def _plant(home, **record):

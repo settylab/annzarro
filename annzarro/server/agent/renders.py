@@ -28,7 +28,7 @@ from typing import NamedTuple
 from annzarro.agent.describe import label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, render_images
+from . import datasets, grants, render_images, tokens
 from .instance import state_dir
 
 STORE_FILE = "agent-renders.json"
@@ -101,7 +101,7 @@ def may_draw(config, grant, dataset) -> Verdict:
         return _refused("not_allowed", "The agent ended its session." if live.get("ended_by") == "session" else "The agent was revoked.")
     if live["status"] != "allowed":
         return _refused("not_allowed", "The agent was denied." if live["status"] == "denied" else "The agent is not allowed yet.")
-    if not grants.live(live, grants.clock()):
+    if not grants.live(live, grants.clock()) or not tokens.account_current(config, user, live.get("account")):
         return _refused("not_allowed", "The agent's access ran out.")
     if data["paused"].get(user):
         return _refused("paused", "The user paused all agents.")
@@ -378,7 +378,8 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             raise RenderError("rate_limited", 429, retry_after=max(1, int(rows[0][0] + 3600 - now)) if rows else 60)
         rows.append([now, len(chosen)])
         data["requests"][rid] = {
-            "id": rid, "user": user, "grant": grant["id"], "agent": grant["name"], "dataset": dataset, "purpose": purpose,
+            "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
+            "purpose": purpose,
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
             "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
@@ -817,6 +818,29 @@ def cancel_by_user(config, user, rid):
         update(config, lambda data: data["cancels"].pop(req["grant"], None))
         stop_paused(config, user)          # what the paused agent still has queued ends with it
     return req, pause
+
+
+def end_user(config, user, why, *, forget=False, which=None) -> None:
+    """End every drawing of ``user`` that is queued or under way, for ``why``; with ``forget`` (the account is gone) remove every
+    request, its document and images, and the note of the user's open page. ``which(request)`` limits it to some of them. Creates
+    nothing, and writes nothing when there is none."""
+    def mine(data):
+        return [r for r in data["requests"].values() if r["user"] == user and (which is None or which(r))]
+    if os.path.exists(_path(config)) and mine(_load(config)):
+        def run(data):
+            found = mine(data)
+            for req in found:
+                if forget:
+                    del data["requests"][req["id"]]
+                elif req["status"] in ("queued", "claimed"):
+                    _end(req, "cancelled", why, clock())
+                    _discard_unuploaded(req)
+            return [r["id"] for r in found] if forget else []
+        for rid in update(config, run):
+            shutil.rmtree(root_dir(config) / rid, ignore_errors=True)
+    pages = str(state_dir(config) / PAGES_FILE)
+    if forget and which is None and os.path.exists(pages):
+        atomic_store.update_json(pages, lambda data: data.pop(user, None), default={})
 
 
 # ---- reading results ------------------------------------------------------------------------------------------------------------

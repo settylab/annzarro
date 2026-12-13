@@ -16,7 +16,7 @@ class E {
 }
 export function install() {
     const body = new E('body');
-    globalThis.document = { body, createElement: (t) => new E(t), createElementNS: (_, t) => new E(t), createTextNode: (d) => new T(d), activeElement: null, querySelector: (s) => body.querySelector(s), getElementById: (id) => body.querySelector('#' + id) };
+    globalThis.document = { body, createElement: (t) => new E(t), createElementNS: (_, t) => new E(t), createTextNode: (d) => new T(d), activeElement: null, addEventListener() {}, removeEventListener() {}, querySelector: (s) => body.querySelector(s), getElementById: (id) => body.querySelector('#' + id) };
     globalThis.bootstrap = { Modal: class { show() {} hide() {} dispose() {} } };
     return globalThis.document;
 }

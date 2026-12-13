@@ -23,12 +23,13 @@ from __future__ import annotations
 import atexit
 import hashlib
 import hmac
-import ipaddress
 import json
 import logging
 import os
 import re
 import secrets
+import shlex
+import stat
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -36,7 +37,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from annzarro.server import atomic_store
+from annzarro.server.policy import agents as settings
 from annzarro.utils import process
+from annzarro.utils.loopback import is_loopback
 from .files import cached
 from .instance import state_dir
 
@@ -48,39 +51,131 @@ TOKEN_PREFIX = "azown_"
 HEADER = "X-AnnZarro-Owner"
 #: Tokens kept at once; the oldest go first (a page that was locked or closed does not hand its token back).
 MAX_TOKENS = 20
+#: An owner token ends (M3 contract section 11): ``agent.owner_max_age_h`` after the unlock whatever is done with it, and after
+#: ``agent.owner_idle_h`` without an accepted request. A use is written at most once in ``USED_WRITE_S``, so that a poll is not a write.
+USED_WRITE_S = 300           # chosen
 
 
 def run_dir(config) -> Path:
     return state_dir(config) / RUN_DIR
 
 
+class Problem(str):
+    """Why agent features stay off, for the log and the page. The string is the whole sentence; ``reason``, ``fix`` (a command to run,
+    or None) and ``advice`` (what to do where no command does it, or None) are its parts."""
+
+    def __new__(cls, reason, fix=None, advice=None):
+        text = reason + (f". {advice}" if advice else "") + (f". Run `{fix}`, then restart AnnZarro" if fix else "") + "."
+        self = super().__new__(cls, text)
+        self.reason, self.fix, self.advice = reason, fix, advice
+        return self
+
+
+def _is_mine(st) -> bool:
+    return st.st_uid == os.getuid()
+
+
+def _is_root(st) -> bool:
+    return st.st_uid == 0
+
+
+def _user_name(uid) -> str:
+    import pwd
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
+def _foreign_state(state, st) -> Problem:
+    """A state directory of another user. ``chown`` is advised only where root made it and nobody else could write into it (the usual
+    ``sudo annzarro``): anywhere else it would turn what another user keeps or planted there, their grants included, into the user's."""
+    reason = f"{state} belongs to another user"
+    if _is_root(st) and not st.st_mode & 0o022:
+        return Problem(reason, f"sudo chown -R {shlex.quote(_user_name(os.getuid()))} {shlex.quote(str(state))}")
+    return Problem(reason, advice=f"It belongs to {_user_name(st.st_uid)}. Start AnnZarro with a state directory of your own "
+                                  "(ANNZARRO_SERVER_STATE_DIR)")
+
+
+def _remove_run(run, reason) -> Problem:
+    """``run/`` holds nothing that outlives a start, so what cannot be trusted goes whole and is never taken over."""
+    return Problem(reason, f"sudo rm -rf {shlex.quote(str(run))}", "AnnZarro makes a new one at its next start")
+
+
+def _remove_link(run, reason) -> Problem:
+    """A ``run`` that is a link: the link goes (``chmod`` and ``chown -R`` would change, or miss, what it points to)."""
+    return Problem(reason, f"rm {shlex.quote(str(run))}", "AnnZarro makes a directory of its own at its next start")
+
+
 def permission_problem(config):
-    """Why the run directory cannot be trusted, or None. The state directory and ``run/`` must belong to the server's user and be
-    closed to group and others; the server never repairs them, and with a problem it starts with agent features off."""
+    """Why the state directory or ``run/`` cannot be trusted, or None. Both must belong to the server's user. The state directory must
+    not be writable by group or others (0755 is fine) and the server never changes its mode; ``run/``, which holds the secrets, is
+    closed to them by :func:`prepare_run_dir`. Reads only."""
     if not hasattr(os, "getuid"):
         return None   # Windows has no such modes; the desktop app is single-user
-    for path in (state_dir(config), run_dir(config)):
+    state, run = state_dir(config), run_dir(config)
+    for path in (state, run):
         try:
             st = os.stat(path)
-        except FileNotFoundError:
+            linked = path == run and os.path.islink(path)
+            if linked and st.st_mode & 0o077 and _is_mine(st):
+                # never changed through a link: what it points to may be a directory with another purpose
+                return _remove_link(path, f"{path} is a link to a directory open to group or others (mode {st.st_mode & 0o7777:04o})")
+        except (FileNotFoundError, NotADirectoryError):
             continue
-        if st.st_uid != os.getuid():
-            return f"{path} is owned by another user"
-        if st.st_mode & 0o077:
-            return (f"{path} is open to group or others (mode {st.st_mode & 0o777:04o}); agent features need it to be 0700 "
-                    f"(run: chmod 700 {path})")
+        except OSError as error:
+            logger.warning("Agents: %s cannot be looked at: %s", path, error)
+            return Problem(f"AnnZarro cannot look at {path}", advice="AnnZarro's log says why")
+        if not _is_mine(st):
+            if path == state:
+                return _foreign_state(state, st)
+            return (_remove_link if linked else _remove_run)(run, f"{run} belongs to another user")
+        if path == state and st.st_mode & 0o022:
+            return Problem(f"{path} can be written by other users of this computer (mode {st.st_mode & 0o7777:04o})",
+                           f"chmod go-w {shlex.quote(str(path))}")
     return None
 
 
+def _tighten(run):
+    """``run/`` of the user's own becomes 0700, and what someone else left in it goes. The sweep is made at every start, not only when the
+    mode was open: a start that failed half way has closed the directory already. Return the problem where something cannot go."""
+    st = os.lstat(run)
+    linked = stat.S_ISLNK(st.st_mode)
+    if not linked and st.st_mode & 0o077:
+        os.chmod(run, 0o700)                # first: nothing new arrives while the old entries are looked at
+    stuck = []
+    with os.scandir(run) as entries:
+        for entry in entries:
+            if _is_mine(entry.stat(follow_symlinks=False)):
+                continue
+            try:
+                if linked:
+                    raise PermissionError("not deleted through a link")
+                os.unlink(entry.path)
+            except OSError as error:
+                logger.warning("Agents: %s was made by another user and is not removed: %s", entry.path, error)
+                stuck.append(entry.name)
+    if not stuck:
+        return None
+    return (_remove_link if linked else _remove_run)(run, f"{run} holds something another user made ({sorted(stuck)[0]!r})")
+
+
 def prepare_run_dir(config):
-    """Create ``run/`` (0700) when it is missing; return the problem found by :func:`permission_problem`, or None."""
+    """Make ``run/`` (0700) when it is missing and close it to group and others when it is open; return the problem that leaves it
+    unusable (:func:`permission_problem`), or None."""
+    problem = permission_problem(config)
+    if problem:
+        return problem
     directory = run_dir(config)
-    if not directory.exists():
-        problem = permission_problem(config)
-        if problem:
-            return problem
+    try:
         state_dir(config).mkdir(mode=0o700, parents=True, exist_ok=True)
         directory.mkdir(mode=0o700, exist_ok=True)
+        stuck = _tighten(directory) if hasattr(os, "getuid") else None
+        if stuck:
+            return stuck
+    except OSError as error:
+        logger.warning("Agents: %s cannot be prepared: %s", directory, error)
+        return Problem(f"AnnZarro could not prepare {directory}", advice="AnnZarro's log says why")
     return permission_problem(config)
 
 
@@ -92,15 +187,29 @@ def _tokens_path(config) -> str:
     return str(run_dir(config) / TOKENS_FILE)
 
 
+def absolute_s(config) -> int:
+    return settings.setting(config, "agent.owner_max_age_h") * 3600
+
+
+def idle_s(config) -> int:
+    return settings.setting(config, "agent.owner_idle_h") * 3600
+
+
+def _live(config, row, now) -> bool:
+    if not isinstance(row, dict) or not isinstance(row.get("created"), (int, float)):
+        return False
+    return now - row["created"] < absolute_s(config) and now - row.get("used", row["created"]) < idle_s(config)
+
+
 def issue_token(config) -> str:
     """A new owner token (the caller has checked a key or the desktop app's proof). The run directory must be prepared."""
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    entry = {"hash": _digest(token), "created": time.time()}
+    now = _now()
+    entry = {"hash": _digest(token), "created": now, "used": now}
 
     def add(data):
-        rows = data.setdefault("tokens", [])
-        rows.append(entry)
-        del rows[:-MAX_TOKENS]
+        rows = [r for r in data.get("tokens", []) if _live(config, r, now)]      # ended rows go before the cap drops a live one
+        data["tokens"] = (rows + [entry])[-MAX_TOKENS:]
     atomic_store.update_json(_tokens_path(config), add, default={"tokens": []})
     return token
 
@@ -110,16 +219,46 @@ def page_name(token) -> str:
     return _digest(token)[:4]
 
 
-def token_valid(config, token) -> bool:
-    """Whether ``token`` is a live owner token of this server."""
+def _row_of(config, token):
     if not isinstance(token, str) or not token.startswith(TOKEN_PREFIX) or len(token) > 200:
-        return False
+        return None
     path = _tokens_path(config)
     if not os.path.exists(path):
-        return False
-    data = cached(path, {"tokens": []}).get()
+        return None
     wanted = _digest(token)
-    return any(row.get("hash") == wanted for row in data.get("tokens", []) if isinstance(row, dict))
+    rows = cached(path, {"tokens": []}).get().get("tokens", [])
+    return next((r for r in rows if isinstance(r, dict) and r.get("hash") == wanted), None)
+
+
+def token_valid(config, token) -> bool:
+    """Whether ``token`` is a live owner token of this server, asked where it is used; an accepted request is a use. A token found past
+    either end is removed in that step, so that a clock set back cannot revive it."""
+    row = _row_of(config, token)
+    if row is None:
+        return False
+    now = _now()
+    if _live(config, row, now) and now - row.get("used", row["created"]) < USED_WRITE_S:
+        return True
+    path, wanted = _tokens_path(config), _digest(token)
+    with atomic_store.locked(path):
+        data = atomic_store.read_json(path, {"tokens": []})
+        found = next((r for r in data.get("tokens", []) if isinstance(r, dict) and r.get("hash") == wanted), None)
+        if found is None:
+            return False
+        live = _live(config, found, now)
+        if live and now - found.get("used", found["created"]) < USED_WRITE_S:
+            return True                                    # another worker wrote the use
+        if live:
+            found["used"] = now
+        data["tokens"] = [r for r in data["tokens"] if _live(config, r, now)]
+        atomic_store.write_json(path, data)
+        return live
+
+
+def expiry_of(config, token):
+    """When the unlock of ``token`` ends (a time), or None for a token that is not there."""
+    row = _row_of(config, token)
+    return None if row is None else row["created"] + absolute_s(config)
 
 
 def revoke_token(config, token) -> bool:
@@ -199,16 +338,7 @@ def run_host(config):
         return listeners.literal_for(declared)
     if host in ("", "0.0.0.0", "::", "*", "localhost"):
         return "127.0.0.1"
-    return host if guard_is_loopback(host) else None
-
-
-def guard_is_loopback(host) -> bool:
-    try:
-        address = ipaddress.ip_address(host.split("%")[0])
-    except ValueError:
-        return False
-    mapped = getattr(address, "ipv4_mapped", None)
-    return (mapped or address).is_loopback
+    return host if is_loopback(host, mapped=True) else None
 
 
 
@@ -222,8 +352,10 @@ def another_start(config, instance):
     except (OSError, ValueError, AttributeError):
         return None
     if pid != owner_pid() and process.alive(pid, started):
-        return (f"another AnnZarro (process {pid}) is running with this state directory. If that process is not AnnZarro, "
-                f"remove {path}")
+        # no command to copy: the usual cause is a live AnnZarro, whose file this is
+        return Problem(f"another AnnZarro (process {pid}) is running with this state directory",
+                       advice=f"Stop the other AnnZarro (process {pid}), or start this one with another state directory. Only if that "
+                              f"process is not AnnZarro, remove the file it left: rm {shlex.quote(str(path))}")
     return None
 
 

@@ -49,7 +49,7 @@ def _event(row, text, action, *, unasked=False, **detail):
     said = activity.phrase(text, agent=row["agent"], dataset=row["dataset"])
     if unasked and g.get("agent_page"):          # ``record`` names the page only in a sentence that starts with "You "
         said = f"{said.rstrip('.')} (page {g.agent_page})."
-    activity.record(_config(), user=_user(), text=said, action=action,
+    activity.record(_config(), user=_user(), text=said, action=action, dataset=row["dataset"],
                     grant=row["grant"], agent=row["agent"], via="web", address=request.remote_addr,
                     detail={"proposal": row["id"], "sha256": row["sha256"], "mode": row["mode"], "dataset": row["dataset"][:100], **detail})
 

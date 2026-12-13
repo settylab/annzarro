@@ -1,4 +1,5 @@
 """``agent connect`` (with a code), the token file, and the commands' exit codes."""
+import io
 import json
 import os
 import stat
@@ -73,11 +74,11 @@ def test_a_pairing_answer_from_another_instance_saves_nothing(stub, tmp_path):
 
 def test_a_wrong_code_saves_nothing(stub, tmp_path):
     with pytest.raises(connect.ConnectError, match="did not accept the code"):
-        connect.connect_with_code(stub.url, SHORT, "AAAA-BBBB", "Claude", home=str(tmp_path), env=NO_ENV)
+        connect.connect_with_code(stub.url, SHORT, "AAAA-BBBB-CCCC-DDDD", "Claude", home=str(tmp_path), env=NO_ENV)
     assert not (tmp_path / "agents").exists()
 
 
-@pytest.mark.parametrize("bad", ["", "ABC", "K7QF-2MX", "K7QF-2MXD9", "K7Q!-2MXD"])
+@pytest.mark.parametrize("bad", ["", "ABC", "K7QF-2MXD", "K7QF-2MXD-9HRT-W4PCA", "K7Q!-2MXD-9HRT-W4PC"])
 def test_a_malformed_code_is_refused_before_anything_is_sent(stub, tmp_path, bad):
     with pytest.raises(ValueError):
         connect.connect_with_code(stub.url, SHORT, bad, "Claude", home=str(tmp_path), env=NO_ENV)
@@ -133,7 +134,8 @@ def test_cli_check_exit_codes_and_streams(stub, capsys):
 
 def test_cli_connect_prints_no_token(stub, tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("ANNZARRO_AGENT_HOME", str(tmp_path))
-    assert main(["agent", "connect", stub.url, "--instance", SHORT, "--code", CODE, "--name", "Claude"]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO(CODE + "\n"))
+    assert main(["agent", "connect", stub.url, "--instance", SHORT, "--code-stdin", "--name", "Claude"]) == 0
     out = capsys.readouterr()
     assert stub.token not in out.out + out.err and "press Allow" in out.out
     assert (tmp_path / "agents" / f"{INSTANCE}.json").exists()
@@ -251,7 +253,8 @@ def test_the_default_grant_name_is_the_bridge_not_an_account(stub, tmp_path, mon
     monkeypatch.setenv("ANNZARRO_AGENT_HOME", str(tmp_path))
     monkeypatch.setenv("USER", "alice")
     monkeypatch.setenv("LOGNAME", "alice")
-    assert main(["agent", "connect", stub.url, "--instance", SHORT, "--code", CODE]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO(CODE + "\n"))
+    assert main(["agent", "connect", stub.url, "--instance", SHORT, "--code-stdin"]) == 0
     pair = [r for r in stub.requests if r["path"].endswith("/pair")]
     assert json.loads(pair[0]["body"])["name"] == "AnnZarro bridge"
     assert "alice" not in json.dumps(pair[0]["body"].decode())
@@ -263,7 +266,8 @@ def test_a_short_instance_id_is_called_a_weak_check_and_a_full_one_is_not(stub, 
     assert "A short instance id is a weak check" in capsys.readouterr().out
     assert main(["agent", "check", stub.url, "--instance", INSTANCE]) == 0
     assert "weak check" not in capsys.readouterr().out
-    assert main(["agent", "connect", stub.url, "--instance", SHORT, "--code", CODE]) == 0
+    monkeypatch.setattr("sys.stdin", io.StringIO(CODE + "\n"))
+    assert main(["agent", "connect", stub.url, "--instance", SHORT, "--code-stdin"]) == 0
     assert "A short instance id is a weak check" in capsys.readouterr().out
 
 

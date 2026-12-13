@@ -6,7 +6,19 @@ the chunks it needs and sends only the vectors on screen across the tunnel. This
 "Personal server" arrangement of {doc}`modes`.
 
 The server stays bound to `127.0.0.1` on the remote machine, so it is not reachable from the
-network and needs no login. The tunnel is what lets your laptop in.
+network, and by default it has no sign-in. The tunnel is what lets your laptop in.
+
+**Who else is on that machine decides what that means.** Without sign-in, any user of that machine
+can open any dataset path that the account running the server can read, not only those in its data
+directory, and can delete its panel sets. That holds with or without a tunnel: a tunnel protects the
+way to the machine, not the port on it. On a machine only you use, that is you. On a
+shared workstation or node, turn sign-in on, as the warning under
+[On an HPC cluster with Slurm](#on-an-hpc-cluster-with-slurm) shows.
+
+With agent connections on ({doc}`../agents`) and no sign-in, an agent works only for a page you
+unlocked with `annzarro agent unlock`, which only the user who started the server can run. That
+keeps other users from being allowed an agent; it does not keep them from the data. An agent that
+runs as you can unlock a page and allow itself.
 
 ## On a workstation
 
@@ -43,6 +55,10 @@ annzarro stop        # later; stops the server started with --detach
 `--detach` writes its PID to `~/.annzarro/server.pid`; `annzarro stop` reads that file and
 signals the process only if it is your own `annzarro start`, so it only stops a server started
 with `--detach` by the same user (with the same `ANNZARRO_HOME`).
+
+With agent connections on ({doc}`../agents`), a page you unlocked for the Agents panel stays unlocked for 7 days at most, and
+24 hours unused (`agent.owner_max_age_h` and `agent.owner_idle_h` change that); after that `annzarro agent unlock` prints a
+new key.
 
 ## On an HPC cluster with Slurm
 

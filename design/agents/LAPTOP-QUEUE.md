@@ -130,3 +130,36 @@ Status: open | done | failed (notes) | changed | waived.
 - Check: plant a marker in a library error under each route (as `tests/server/test_error_answers.py` does) and see it
   absent from the answer.
 - Depends on it: nothing in 0.10's gate; `main`'s call whether to fix in a 0.9.x or with 0.10.0.
+
+## LQ11 (open) Amendment 4: two real operating-system identities
+- Test: `annzarro/tests/server/test_agent_owner.py::test_two_real_identities`. Run it on a machine with two accounts:
+  `ANNZARRO_TEST_SECOND_USER=<B> python -m pytest <that id>` as A. Preconditions: `sudo -n -u <B>` needs no password, and B
+  can run A's Python interpreter and read A's checkout (both are on its command line). The test makes its server's folders
+  under `/tmp`, since pytest's own are closed to B. It has never run against a real second account. Item 3's "the page
+  shows no agent controls until unlocked" is not in it: look by hand (the page test
+  `test_locked_page_shows_only_a_lock_and_unlocks_with_a_pasted_key` covers the page against its mock).
+- Check on a machine with two accounts A and B, agents on, login off: start AnnZarro as A. As B:
+  1. reading A's run file fails (permission denied);
+  2. `annzarro agent connect --local` fails without sending anything;
+  3. a pairing code cannot be made: B's browser on A's port gets `locked` on every page route, and the page shows no
+     agent controls until unlocked;
+  4. B cannot bind A's loopback port while A runs (both families).
+  As A, all four succeed.
+- Expected: as above. A failure is a security item for the agent lanes.
+- Why not here: the nexus sandbox has one user.
+- Depends on it: amendment 4's done criterion ("every security test of amendments 1 to 4 written and green").
+
+## LQ12 (open) Listener and Host tests made portable to macOS, not yet run there
+- Commit: the commit that adds this item (`annzarro/tests/server/test_listeners.py`, `test_agent_guards.py`); no product change.
+- Check on macOS: `python -m pytest annzarro/tests/server/test_listeners.py annzarro/tests/server/test_agent_guards.py`,
+  with gunicorn installed so that `test_a_serve_start_holds_the_run_files_address` runs. Then once more after
+  `sudo ifconfig lo0 alias 127.0.0.2` (remove with `sudo ifconfig lo0 -alias 127.0.0.2`): the tests then use 127.0.0.2
+  as on Linux. Also run `test_agent_owner.py` and send the names and tracebacks of any failures.
+- Expected: all pass, both times; no skip that names this item (there is none). `test_gunicorn_is_given_the_loopbacks_to_listen_on`
+  [0.0.0.0] expects `127.0.0.1` to be bound beside the wildcard there.
+- Why not here: the nexus runs Linux only. The macOS branches were simulated by patching the platform and refusing 127.0.0.2;
+  what BSD sockets do with a specific address beside a wildcard cannot be simulated.
+- Depends on it: the claim that 3h item 3 (nobody else can listen on the address the run file names) holds on macOS
+  (`test_whatever_host_names_nobody_else_can_listen_on_the_address_the_run_file_names` is its test). A failure is a security
+  item. `annzarro/tests/agent/bridge/test_check.py::test_the_hostname_must_match_the_certificate` dials 127.0.0.2 too, where its
+  stub does not listen: on every platform it passes on the `connection` step and does not exercise the certificate's name.

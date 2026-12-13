@@ -4,15 +4,15 @@
  *
  * Order: owner warning, drawing status, Waiting for you, Agents, Connect an agent, Drawn for you, Activity, foot.
  */
-import { h, button, repaint } from './dom.js';
+import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { createConnectSection } from './panel-connect.js';
 import { createActivitySection } from './panel-activity.js';
-import { DOCS_URL } from './facts.js';
+import { GUIDE_URL } from './facts.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
-const OWNER_WARNING_TAIL = 'Agents work only on pages you unlocked.';
+const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
 
 /**
  * @param {object} ctx - {api, act, askAllowFor, draw, decline, cancel, instance, dataset, lock, onChanged, onClose}
@@ -29,10 +29,19 @@ export function createPanel(ctx) {
     const hosts = { drawing: h('div'), waiting: h('div'), agents: h('div'), drawn: h('div') };
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
-    const foot = h('div', { class: 'agents-foot d-flex gap-2' });
+    const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
     root.append(header, warning, hosts.drawing, hosts.waiting, hosts.drawn, hosts.agents, connect.el, activity.el, foot);
-    root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('.modal.show')) { e.stopPropagation(); close(); } });
+    const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
+    // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
+    const onEscape = (e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.modal.show, .dropdown-menu.show')) return;
+        // a dialog's own Escape: it has already dropped its `show` class by the time the key gets here
+        if (e.target && e.target.closest && e.target.closest('.modal')) return;
+        if (e.target && e.target.closest && !root.contains(e.target) && e.target.closest('input, select, textarea, [contenteditable="true"]')) return;
+        e.stopPropagation();
+        close();
+    };
     document.body.appendChild(root);
 
     function section(name, host, slice, build) {
@@ -44,11 +53,14 @@ export function createPanel(ctx) {
 
     function paintFoot() {
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
-        section('foot', foot, [state.paused, grants.length], () => {
-            const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act(null, (api) => api.pauseAll(!state.paused)), { focusKey: 'pause-all' });
+        const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
+        section('foot', foot, [state.paused, grants.length, unlocked], () => {
+            const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act(null, (api) => api.pauseAll(!state.paused), null, 'all'), { focusKey: 'pause-all' });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
             pause.disabled = revoke.disabled = !grants.length;
-            return [pause, revoke];
+            // the date is always said: a time alone would read as today's
+            const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}.` });
+            return [until, pause, revoke];
         });
     }
 
@@ -57,13 +69,14 @@ export function createPanel(ctx) {
         warning.hidden = !state.owner_warning;
         if (state.owner_warning && !warning.firstChild) {
             warning.append(h('strong', { text: OWNER_WARNING }), ' ', OWNER_WARNING_TAIL, ' ',
-                h('a', { text: 'Learn more', attrs: { href: DOCS_URL, target: '_blank', rel: 'noopener noreferrer' } }));
+                h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } }));
         }
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
-        section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, ctx));
-        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.proposals, ctx.proposalsKey()], () => waitingSection(state, ctx));
-        section('agents', hosts.agents, [state.grants, state.policy, state.paused], () => agentsSection(state, ctx));
-        section('drawn', hosts.drawn, [state.drawn], () => drawnSection(state, ctx));
+        const context = { ...ctx, names: state.dataset_names };
+        section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));
+        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.proposals, ctx.proposalsKey(), state.dataset_names], () => waitingSection(state, context));
+        section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names], () => agentsSection(state, context));
+        section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
         if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }
         activity.refresh();
@@ -79,10 +92,13 @@ export function createPanel(ctx) {
         root.hidden = false;
         if (state) refresh(state);
         root.focus({ preventScroll: true });
+        // on the window: every listener on the document has had the key by then, whenever it was added
+        keys.addEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(true);
     }
     function close() {
         root.hidden = true;
+        keys.removeEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(false);
         if (opener && opener.focus) opener.focus();
     }
@@ -92,5 +108,25 @@ export function createPanel(ctx) {
         const card = [...root.querySelectorAll('[data-proposal]')].find((el) => el.dataset.proposal === proposalId);
         if (card) card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, refresh, review, open, close, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
+    /** Where a decision about to be taken stands: the section and the place of the card or row of `id` (a grant's or a drawing's). */
+    function placeOf(id) {
+        for (const name of ['waiting', 'agents']) {
+            const items = [...hosts[name].querySelectorAll('[data-grant], [data-render]')];
+            const at = items.findIndex((n) => n.dataset.grant === id || n.dataset.render === id);
+            if (at >= 0) return { name, at, id };
+        }
+        return id ? { name: 'agents', at: -1, id } : null;       // no row or card of its own (Cancel, all agents): the heading
+    }
+
+    /** After the decision is drawn: keep the focus in the panel. The agent's row if it has one now, else the next one, else the heading. */
+    function focusAfter(place) {
+        if (!place || root.hidden) return;
+        const active = document.activeElement;
+        if (active && active !== document.body && root.contains(active)) return;
+        const row = place.id && [...hosts.agents.querySelectorAll('[data-grant]')].find((n) => n.dataset.grant === place.id);
+        const items = [...hosts[place.name].querySelectorAll('[data-grant], [data-render]')];
+        const target = row || items[Math.min(place.at, items.length - 1)] || hosts[place.name].querySelector('.agents-heading') || root;
+        target.focus({ preventScroll: true });
+    }
+    return { el: root, refresh, review, open, close, placeOf, focusAfter, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
 }

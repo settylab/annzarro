@@ -1,6 +1,7 @@
 /** The Activity section (amendment 1 item 4): the user's own records, newest first, filtered by agent, "Show all" pages back. Record text is shown as text. */
 import { h, button, clock, repaint, framed, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
+import { datasetElement } from './dataset-name.js';
 
 /**
  * @param {{api: object, getState: () => object}} env
@@ -12,11 +13,26 @@ import { oneLine } from './connect-prompt.js';
  * sentence does not carry it, and a record with no agent has no agent frame at all.
  */
 // export-unused-ok: unit-tested on its own
-export function activityParts(record) {
-    const text = oneLine(record.text, 200);
-    const parts = text.split(/"([^"]*)"/);
-    const nodes = parts.map((piece, i) => (i % 2 ? framed(piece) : piece)).filter((piece) => piece !== '');
-    const carried = record.agent && parts.some((piece, i) => i % 2 && piece === oneLine(record.agent, 40));
+export function activityParts(record, { names, full = false } = {}) {
+    // which page decided is for telling two tabs apart: in the tooltip, and in the sentence only under Show all
+    const page = /^You \(page ([0-9a-f]{4})\) /.exec(record.text || '');
+    let said = page && !full ? `You ${record.text.slice(page[0].length)}` : record.text;
+    // the dataset as the server wrote it into the sentence becomes its name, before the sentence is cut
+    const written = record.dataset_text;
+    const at = written ? said.indexOf(written) : -1;
+    const around = at < 0 ? [said] : [said.slice(0, at), said.slice(at + written.length)];
+    const nodes = [];
+    let carried = false;
+    around.forEach((chunk, side) => {
+        if (side) nodes.push(datasetElement(record.dataset || written, names));
+        const edge = /^\s|\s$/g;
+        const clean = oneLine(chunk, 200);
+        const spaced = `${chunk.match(/^\s/) ? ' ' : ''}${clean.replace(edge, '')}${chunk.match(/\s$/) ? ' ' : ''}`;
+        spaced.split(/"([^"]*)"/).forEach((piece, i) => {
+            if (i % 2 && record.agent && piece === oneLine(record.agent, 40)) carried = true;
+            if (piece !== '') nodes.push(i % 2 ? framed(piece) : piece);
+        });
+    });
     return record.agent && !carried ? [framed(record.agent), ' ', ...nodes] : nodes;
 }
 
@@ -24,6 +40,7 @@ export function createActivitySection(env) {
     const el = h('section', { class: 'agents-activity', attrs: { 'aria-label': 'Activity' } });
     let filter = '';
     let older = [];
+    let olderNames = {};               // `dataset_names` of the pages fetched with Show all
     let exhausted = false;
     let failed = false;
     let cursor = null;                 // `before` of the last answer: sent back as it came (ids are text to the page)
@@ -52,6 +69,7 @@ export function createActivitySection(env) {
         try {
             const page = await env.api.activity({ before });
             const got = (page && page.records) || [];
+            olderNames = { ...olderNames, ...((page && page.dataset_names) || {}) };
             const have = new Set(known.map((r) => r.id));
             const fresh = got.filter((r) => !have.has(r.id));
             const at = known.findIndex((r) => r.id === before);       // the oldest record of the new tail: what was fetched goes right after it
@@ -70,6 +88,7 @@ export function createActivitySection(env) {
             const got = (page && page.records) || [];
             expanded = true;
             older = [...older, ...got];
+            olderNames = { ...olderNames, ...((page && page.dataset_names) || {}) };
             cursor = page && typeof page.before === 'string' ? page.before : null;
             exhausted = cursor === null;       // `null`: nothing older exists (contract 3b)
             failed = false;
@@ -86,7 +105,8 @@ export function createActivitySection(env) {
         const rows = records();
         repaint(el, () => [
             h('div', { class: 'd-flex align-items-center gap-2' }, h('h3', { class: 'agents-heading mb-0', text: 'Activity' }), names.length > 1 ? select : null),
-            rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', {}, `${clock(r.at)} `, ...activityParts(r)))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
+            rows.length ? h('ul', { class: 'agents-activity-list list-unstyled small' }, ...rows.map((r) => h('li', { attrs: { title: (/^You \(page [0-9a-f]{4}\)/.exec(r.text) || [null])[0] } },
+                `${clock(r.at)} `, ...activityParts(r, { names: { ...olderNames, ...state.dataset_names }, full: expanded })))) : h('p', { class: 'small text-muted', text: 'Nothing yet.' }),
             exhausted ? null : button('Show all', more, { kind: 'link', focusKey: 'activity-more' }),
             failed ? h('div', { class: 'small text-danger', text: 'Could not load more.', attrs: { role: 'alert' } }) : null].filter(Boolean));
     }
