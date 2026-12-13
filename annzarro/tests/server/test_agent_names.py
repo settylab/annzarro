@@ -108,3 +108,15 @@ def test_the_wait_mark_outlives_the_longest_wait_whatever_its_length():
             "from annzarro.server.agent import limits; print(limits.WAIT_MARK_S)")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=True)
     assert int(out.stdout.split()[-1]) == 65
+
+
+def test_the_wait_tools_and_their_docstrings_name_the_one_wait_length():
+    code = ("import annzarro.agent.wait as wait; wait.WAIT_MAX_S = 60\n"
+            "from annzarro.server.agent import proposal_tools, tools\n"
+            "for t in tools.listing():\n"
+            "    if t['name'].startswith('wait_for'): print('Wait up to 60 seconds' in t['description'])")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=True)
+    assert out.stdout.split()[-2:] == ["True", "True"]
+    from annzarro.server.agent import proposal_tools, render_tools
+    for text in (proposal_tools.wait_for_decision.__doc__, render_tools.wait_for_render.__doc__):
+        assert "25 seconds" not in text and "WAIT_MAX_S" in text

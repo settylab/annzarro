@@ -36,7 +36,11 @@ def alive(pid, since=None) -> bool:
 
 
 def exit_on_sigterm() -> None:
-    """Make SIGTERM an ordinary exit, so that exit handlers run: by default it ends Python without them. Left alone where something else
-    handles it (gunicorn), off the main thread and on Windows."""
+    """Make SIGTERM an ordinary exit, so that exit handlers run: by default it ends Python without them. Only the first one does: a
+    second, sent while the handlers run, is ignored (SIGKILL still ends the process). Left alone where something else handles it
+    (gunicorn), off the main thread and on Windows."""
     if os.name != "nt" and threading.current_thread() is threading.main_thread() and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL:
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        def leave(*_):
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            sys.exit(0)
+        signal.signal(signal.SIGTERM, leave)
