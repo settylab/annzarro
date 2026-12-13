@@ -199,7 +199,7 @@ def test_a_thousand_proves_of_one_address_write_nothing(tmp_path, monkeypatch):
     answers = {client.post("/api/v1/agent/prove", json={"grant": "x" * 8, "nonce": "ab" * 16}).status_code for _ in range(1000)}
     assert answers == {200}, "every one reached the proof"
     assert writes == [], (len(writes), sorted(set(writes)))
-    assert limits.take(app.config, "g") is True
+    assert limits.take(app.config, "g", "read") is None, "granted"
     assert writes == [limits.FILE], "negative control: the count sees a write of the limits file"
 
 
