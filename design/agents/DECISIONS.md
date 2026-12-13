@@ -259,3 +259,11 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-13 (M3) Owner-token end (contract 11) versus "a refusal writes nothing" (3h): an expired owner token is refused **and** its row is removed in that step, one write per token end (contract 11); this is the one exception to 3h's rule. A wrong or unknown token never writes. (review-m3levels2 N3)
 - 2026-12-13 (operator, via the laptop) The public branch was rebuilt without the red-team write-up and force-pushed (`ae22f010`, from `e1ac64a1` with the main merge redone; tree equal to `8fd3909a` minus that file). Write-ups stay off GitHub. There is no 0.9.4: the not-hosted Host rule ships with 0.10.0 only, from this branch. Q20 answered: main's `ANNZARRO_ELECTRON_MODE` line replaces the desktop lane's own commit when `dominik/s37-electron-mode` merges; desktop `dataset.panel_sets.write` default stays `all` (corrected the same day; an earlier relay said OFF).
 - 2026-12-13 (operator, via the laptop) Q17 to Q19 answered: lifetimes configurable with the same defaults (keys `agent.owner_max_age_h`, `agent.owner_idle_h`; levels lane); desktop agents on from the first start only with the Host rule in the same release, pinned by a foreign-Host test; history keeps the whole filter.
+- 2026-12-13 (ev-tests) L1 and the agent suites: the agent suites do not all fit under the 480 s planned cap per lane
+  (not raised), so L1 lists them security first (annzarro/tests/utils/test_layers_l1.py, AGENT_SUITES and
+  AGENT_PAGE_TESTS; hand-listed, since the coverage map predates them). Python L3 only: test_agent_mcp.py,
+  test_agent_proposals.py, test_agent_renders.py, test_handoff.py, test_handoff_start.py, test_agent_desktop_start.py and
+  the bridge's code_source, connect, mcp_stdio, local, check and 3h_edge.
+  Of the agent browser files L1 runs the real-routes test and nine tests of test_agents_page.py (Allow dialog, lock and
+  unlock, agents off); the rest of that file and svg_export, stage, lane, stage_login, stage_calls_nobody,
+  owner_lifetime and cannot_start stay L3. The laptop may raise the budget to take them all.
