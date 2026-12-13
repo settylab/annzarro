@@ -53,7 +53,8 @@ def test_state_has_the_documented_shape_before_any_code_exists(world):
     reply = page.get("state")
     assert reply.status_code == 200 and reply.headers["ETag"] and reply.headers["Cache-Control"] == "no-store"
     body = reply.get_json()
-    assert set(body) == STATE_KEYS
+    # without sign-in the state also says until when the page stays unlocked (M3 contract section 11)
+    assert set(body) == STATE_KEYS | (set() if app.config["auth_enabled"] else {"owner"})
     assert body["grants"] == [] and body["pairing"] is None and body["renders"] == [] and body["proposals"] == [] and body["drawn"] == [] and body["paused"] is False
     assert body["login"] is bool(app.config["auth_enabled"]) and body["owner_warning"] is (not app.config["auth_enabled"])
     policy = body["policy"]
