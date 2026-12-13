@@ -11,7 +11,7 @@ from annzarro.server.agent import activity, grants, proposals, renders, store
 from annzarro.server.auth import AuthManager
 from annzarro.tests.server.admin_helpers import PASSWORD, USER, login, unsafe_headers
 from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, view_of
-from annzarro.tests.server.test_agent_mcp import call, rpc
+from annzarro.tests.server.test_agent_mcp import rpc
 from annzarro.tests.server.test_agent_renders import document
 
 NEW_PASSWORD = "another long password"
@@ -33,6 +33,12 @@ def _agent(app, page, name="bob agent"):
     return token, gid
 
 
+def _works(app, token):
+    """Whether ``token`` still reaches a tool."""
+    reply = rpc(app.test_client(), "tools/call", {"name": "whoami", "arguments": {}}, token=token)
+    return reply.status_code == 200 and reply.get_json()["result"]["isError"] is False
+
+
 def _status(app, token):
     """The statuses of every tool an agent can name, and of a plain whoami: all 401 once the grant is gone."""
     client = app.test_client()
@@ -43,10 +49,13 @@ def _status(app, token):
 
 
 def _cli(tmp_path, app, *argv):
+    """``annzarro user ...`` as run on the server's machine: the environment names the server's state directory."""
     cfg = tmp_path / "site.yaml"
     cfg.write_text(json.dumps({"server": {"log_file": str(tmp_path / "cli.log"), "state_dir": app.config["state_dir"]},
                                "auth": {"user_file": app.config["user_file"]}}))
-    return cli.main(["--config", str(cfg), "user", *argv])
+    with pytest.MonkeyPatch.context() as environment:
+        environment.setenv("ANNZARRO_HOME", app.config["state_dir"])
+        return cli.main(["--config", str(cfg), "user", *argv])
 
 
 def _admin(app, method, path, **body):
@@ -98,7 +107,7 @@ def _audit(app, action):
 def test_removing_a_user_ends_their_agents_and_a_new_account_of_the_name_inherits_nothing(tmp_path, world, remove):
     app, page = world
     token, gid = _agent(app, page)
-    assert call(app.test_client(), token, "whoami")[0] == 200
+    assert _works(app, token)
     keep_view(app.config, "user:bob")
     waiting = page.post("pairing").get_json()["code"]
     other_token, _ = _agent(app, Page(app, "alice"), name="alice agent")
@@ -112,7 +121,7 @@ def test_removing_a_user_ends_their_agents_and_a_new_account_of_the_name_inherit
     assert "user:bob" not in data["codes"] and view_of(app.config, "user:bob") is None
     assert app.test_client().post("/api/v1/agent/pair", json={"code": waiting, "name": "late"}).status_code != 200
     assert not proposals.read(app.config)["proposals"] and not (proposals.root_dir(app.config) / "p1.json").exists()
-    assert call(app.test_client(), other_token, "whoami")[0] == 200, "another user's agent goes on"
+    assert _works(app, other_token), "another user's agent goes on"
     record, = _audit(app, "agent.account_removed")
     assert record["target"] == "bob" and record["detail"] == {"agents": 1}
 
@@ -148,8 +157,9 @@ def test_a_new_password_ends_the_agents(tmp_path, world, change):
 def test_a_drawing_that_waits_does_not_outlive_the_access(tmp_path, world, end):
     app, page = world
     token, gid = _agent(app, page)
-    req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset="a.zarr", document=document(),
-                         purpose="figure", panels=None, formats=None, width=None, height=None, scale=None, reason="")
+    with app.app_context():
+        req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset="a.zarr", document=document(),
+                             purpose="figure", panels=None, formats=None, width=None, height=None, scale=None, reason="")
 
     end(tmp_path, app, page)
 
@@ -196,6 +206,7 @@ def test_an_account_removed_by_hand_is_refused_and_one_made_again_under_the_name
     _manager(app).create_user("bob", PASSWORD)
     assert set(_status(app, token).values()) == {401}
     assert _prove(app, gid) != _real_proof(app, gid)
+    assert app.test_client().post("/api/v1/agent/pair", json={"code": waiting, "name": "late"}).status_code != 200, "the old code"
 
 
 def test_a_password_set_where_the_agent_store_is_not_known_still_ends_the_agents(tmp_path, world):
@@ -227,4 +238,4 @@ def test_a_refused_removal_ends_nothing(tmp_path, world):
     app, page = world
     token, gid = _agent(app, Page(app, "root"), name="root agent")
     assert _cli(tmp_path, app, "remove", "--username", "root") == 1
-    assert call(app.test_client(), token, "whoami")[0] == 200
+    assert _works(app, token)
