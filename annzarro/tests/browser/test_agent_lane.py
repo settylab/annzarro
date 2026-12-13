@@ -106,7 +106,7 @@ def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents
             figure = tmp_path / f"{result['panel']}.png"
             figure.write_bytes(reply.read())
         recipe = read_recipe(str(figure))
-        assert result["panel"] in [p["id"] for p in recipe["panel_set"]["panels"]], recipe["panel_set"]
+        assert recipe["panel"] == result["panel"] and result["panel"] in recipe["panel_set"]["view"]["layout"]["panelConfigs"], recipe
     assert page.evaluate("() => document.body.innerText.trim()") == "", "a window nobody sees has no interface"
 
 
