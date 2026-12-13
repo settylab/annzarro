@@ -197,7 +197,7 @@ server:
   # it) or the admin state before it gives up with 503 busy and Retry-After.
   lock_timeout_s: 10
   # Saving panel sets inside the datasets (in uns/annzarro): off, admins (needs login) or all. This is what the package
-  # ships; the default is `off` everywhere, the desktop app included, and a value you set here (or
+  # ships; the default that applies is `all` in the desktop app and `off` everywhere else, and a value you set here (or
   # --allow-dataset-writes, which sets all) decides. With login the admin may change it in Settings.
   dataset_panel_sets:
     write: "off"

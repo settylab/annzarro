@@ -395,7 +395,7 @@ The search box above the table (top right) narrows the rows further, on top of t
 
 **Save Panel Set** stores the panel settings under a name. Under **Save to** you choose where it goes:
 **On this server** (the default; **On this computer** in the desktop app), **In this dataset**
-(only where it has been switched on: by an administrator, or in the desktop app by `server.dataset_panel_sets.write: all` in `~/.config/annzarro/config.yaml`) or **A file on this
+(only where an administrator has allowed it; always on in the desktop app) or **A file on this
 computer**. Each choice says who will be able to load the set. On a server, a set saved there is listed
 for its other users: with login every signed-in user can load it and only you or an admin can change it;
 without login anyone who can open the site can change or delete it. A lab can keep a shared library of

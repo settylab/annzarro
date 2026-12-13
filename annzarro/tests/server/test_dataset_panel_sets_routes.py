@@ -171,20 +171,10 @@ def test_by_default_nothing_is_written_and_a_confirmation_does_not_change_that(t
     assert tree(store) == before
 
 
-def test_the_desktop_app_has_saving_off_until_chosen(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
-    assert policy_keys._default_write({}) == "off"
-    app, client, store = make_client(tmp_path, "v2")
-    check = client.get(BASE, query_string=q(store)).get_json()
-    assert check["can_write"] is False and check["refusal"]["reason"] == "policy_off"
-    reply = post(client, "save", store, {"name": "B", "set": sample_set("B")})
-    assert reply.status_code == 403 and reply.get_json()["reason"] == "disabled_by_policy"
-
-
 @pytest.mark.parametrize("kind", KINDS)
-def test_the_desktop_app_saves_when_set_to_all(tmp_path, monkeypatch, kind):
+def test_the_desktop_app_has_saving_on(tmp_path, monkeypatch, kind):
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
-    app, client, store = make_client(tmp_path, kind, **write_on("all"))
+    app, client, store = make_client(tmp_path, kind)
     assert client.get(BASE, query_string=q(store)).get_json()["can_write"] is True
     saved = post(client, "save", store, {"name": "Overview", "set": sample_set(), "default": True})
     assert saved.status_code == 200 and saved.get_json()["key"] == "Overview" and saved.get_json()["status"] == "saved"
@@ -509,9 +499,6 @@ def test_the_startup_warning():
 def test_the_desktop_app_prints_no_warning(monkeypatch):
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     assert policy_keys.startup_warning({"host": "127.0.0.1", "auth_enabled": False}) is None
-    # also when someone chose all: the app's server is its own window's
-    assert policy_keys.startup_warning({"host": "127.0.0.1", "auth_enabled": False,
-                                        "server": {"dataset_panel_sets": {"write": "all"}}}) is None
 
 
 def test_check_config():

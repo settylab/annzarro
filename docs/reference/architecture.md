@@ -143,7 +143,7 @@ server, so a dataset of millions of cells never sends its full name list ({doc}`
 ## What AnnZarro does not do
 
 AnnZarro is read-only: it never writes to your data (except, if enabled, storing panel sets in a
-dataset; this is off everywhere, the desktop app included, until it is configured,
+dataset; this is on in the desktop app and off on every server until it is configured,
 {ref}`in-dataset-panel-sets`) and never runs user code. With that key off, the default on a server, the only files it writes are panel sets
 in `<state_dir>/panel-sets/`, server logs, and (with login) the user file. That is what lets a lab
 host datasets for many users without granting write access or letting anyone run code of their own

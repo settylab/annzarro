@@ -106,8 +106,8 @@ step.
 - **Save Panel Set** stores the layout under a name. Under **Save to**, **On this server** (the
   default) lets anyone using the same server load it from "Load Saved Panel Set": **Load** opens its
   dataset, focus and panels in their saved layout ({doc}`../user-guide/panel-sets`). **In this dataset**
-  keeps the set inside the dataset file, for everyone who opens it; it is off until you or the
-  operator switch it on, in the desktop app too ({ref}`in-dataset-panel-sets`).
+  keeps the set inside the dataset file, for everyone who opens it; it is on in the desktop app and
+  off on a server until the operator allows it ({ref}`in-dataset-panel-sets`).
 - **Share Link** copies a URL that reopens this dataset with the same layout and focus
   ({doc}`../user-guide/share-links`).
 

@@ -1046,7 +1046,7 @@ def main(argv: List[str] = None) -> int:
     overrides.add_argument(
         '--allow-dataset-writes', action='store_true',
         help="Let users save panel sets inside the datasets (server.dataset_panel_sets.write: all) for this run. Off by "
-             "default; with login off, anyone who can reach the port can then write panel sets "
+             "default except in the desktop app; with login off, anyone who can reach the port can then write panel sets "
              "into the datasets it serves.")
     overrides.add_argument(
         '--no-dataset-refresh', action='store_true',

@@ -3,10 +3,10 @@
 Two policy keys, declared here (``DECLARING_MODULES`` imports this module):
 
 * ``dataset.panel_sets.write`` (``off``, ``admins``, ``all``): whether users may save panel sets inside a dataset
-  (core/dataset_panel_sets.py). The default is ``off`` everywhere, the desktop app (``ANNZARRO_ELECTRON_MODE=1``, the app's own
-  loopback server for its own window) included: saving changes dataset files, so it happens only when someone chooses it. A server
-  started with ``annzarro start`` has no admin panel on purpose and may be a shared site, so a loopback bind is no proof of one
-  user. Turned on, without login, by ``server.dataset_panel_sets.write: all`` or ``--allow-dataset-writes``; with login by the admin.
+  (core/dataset_panel_sets.py). The default is ``all`` in the desktop app (``ANNZARRO_ELECTRON_MODE=1``, the app's own
+  loopback server for its own window) and ``off`` everywhere else: a server started with ``annzarro start`` has no
+  admin panel on purpose and may be a shared site, so a loopback bind is no proof of one user. Turned on, without
+  login, by ``server.dataset_panel_sets.write: all`` or ``--allow-dataset-writes``; with login by the admin.
 * ``dataset.panel_sets.offer_default`` (on by default): whether a dataset's default panel set is offered when it opens.
 
 Where saving is not enabled, users can neither save nor confirm a save on storage without file locking: the policy
@@ -36,11 +36,11 @@ def message(code: str) -> str:
     return REFUSALS[code]
 
 
-# is_desktop: whether this server is the desktop app's own (the write-flag routes, the words, the quiet start); one reader for all
+# is_desktop: whether this server is the desktop app's own (the one place saving is on by default); one reader for the words too
 
 
 def _default_write(_config) -> str:
-    return "off"        # the desktop app too: writing into a dataset is a choice (server.dataset_panel_sets.write: all)
+    return "all" if is_desktop() else "off"
 
 
 declare(Key(
@@ -48,8 +48,8 @@ declare(Key(
     default=_default_write, scope="server", combine="override",
     area="data", config_path=WRITE_YAML, client=False, routes=WRITE_ENDPOINTS,
     guide=policy_guide(WRITE_KEY, "deployment/admin.html"), label="Save panel sets into datasets",
-    description="Whether users may save panel sets inside a dataset (in its uns/annzarro). Off by default, in the desktop "
-                "app too. Turning this on lets AnnZarro change dataset files, which it otherwise "
+    description="Whether users may save panel sets inside a dataset (in its uns/annzarro). Off by default on a shared "
+                "server and on in the desktop app. Turning this on lets AnnZarro change dataset files, which it otherwise "
                 "never does. Know the risks: (1) every user allowed here writes with the server account's file permissions, "
                 "whatever their own; (2) a dataset's default panel set is offered to everyone who opens it; (3) a save "
                 "into an .h5ad file changes the file in place, and an interruption (a crash, a power cut, a full disk) at "
@@ -122,7 +122,7 @@ def _auth_enabled(config) -> bool:
 
 
 def startup_warning(config, host: Optional[str] = None, port: Optional[int] = None) -> Optional[str]:
-    """The warning printed once at start when saving is on and login is off; None otherwise (the desktop app prints nothing: its server is its own window's, so someone who set ``all`` there knows)."""
+    """The warning printed once at start when saving is on and login is off; None otherwise (the desktop app prints nothing)."""
     mode = configured_mode(config) or _default_write(config)
     if mode == "off" or is_desktop() or _auth_enabled(config):
         return None

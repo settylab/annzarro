@@ -333,7 +333,7 @@ server:
         write:
           type: string
           enum: [off, admins, all]
-          description: Who may save panel sets inside a dataset (uns/annzarro); off, admins (needs login) or all; off by default, the desktop app included
+          description: Who may save panel sets inside a dataset (uns/annzarro); off, admins (needs login) or all; the desktop app defaults to all, everything else to off
           default: "off"
     dataset_refresh:
       type: string
