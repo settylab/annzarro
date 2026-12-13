@@ -18,3 +18,8 @@ One entry per suspect: test id, commit, Slurm job, failure, `--repeat 5` result,
 | `annzarro/tests/browser/test_table_resolver.py::test_race_back_and_forward_with_other_settings_rebuilds` | 365afaac | full gate 13984625 shard 1 | 10/10 on 17f6739f (13987676) and on df8d8261 (13987678) | flake under load |
 Not flakes (reproducible on the nexus at baseline, in LAPTOP-QUEUE.md): LQ1 bundle gzip (zlib-ng), LQ2 rapid settle
 large-three_plots_in_turn (5/5 fail), LQ3 listing signatures (coarse mtime).
+- `annzarro/tests/server/test_agent_owner.py::test_a_hundred_wrong_keys_cost_the_right_one_nothing_and_write_nothing`
+  (2026-12-13, cause shown, review-m3levels2): fails when it runs in the same worker after `test_path_access.py`, whose
+  worker-snapshot health thread keeps writing `health/<host>.json` into the watched state directory. Base `632db40a` 3 of 8,
+  levels head 4 of 8 (Slurm 14014071 / 14014070, every stray write attributed to that thread). Not an agent write. Fix: the
+  health thread stops at that test's teardown (work item); until then a failure here is checked for that path alone.
