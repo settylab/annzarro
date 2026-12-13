@@ -18,7 +18,7 @@ export function statusRows(renders, holding) {
         const type = r.current && (r.current.type || ((r.panels || []).find((p) => p.id === r.current.panel) || {}).type);
         const where = r.current ? ` ${kindLabel(type)}${title ? ` ${title}` : ''} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
         return r.status === 'waiting_idle'
-            ? { id: r.id, text: 'Waiting until you pause', drawNow: !!holding(r.id) }
+            ? { id: r.id, text: `${total} plot${total === 1 ? '' : 's'} for ${quoted(r.agent)} will be drawn when you pause.`, drawNow: !!holding(r.id), lead: `${total} plot${total === 1 ? '' : 's'} for `, agent: r.agent, tail: ' will be drawn when you pause.' }
             : { id: r.id, text: `Drawing for ${quoted(r.agent)}…${where}`, drawNow: false, lead: 'Drawing for ', agent: r.agent, tail: `…${where}` };
     });
 }

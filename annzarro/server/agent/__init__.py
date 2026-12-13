@@ -54,7 +54,8 @@ def _finish(response):
     return response
 
 
-NO_SIGN_IN = "This AnnZarro has no sign-in. Other users of this machine can open it and see its data. Agents work only on pages you unlocked."
+NO_SIGN_IN = ("This AnnZarro has no sign-in. Other users of this machine can open it and see its data. Agents work only in a browser tab "
+              "you unlocked: run `annzarro agent unlock` and paste the key into the page.")
 
 
 def _start(app, config, login_off):

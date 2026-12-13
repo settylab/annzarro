@@ -17,7 +17,8 @@ def _answer(grant, token):
 
 
 def _announce(user, grant, how):
-    activity.record(current_app.config, user=user, text=activity.phrase('"{name}" asked to connect.', name=grant["name"]),
+    activity.record(current_app.config, user=user, text=activity.phrase('"{name}" asked to connect again; its earlier request was dropped.' if grant.get("replaced") else
+                                                               '"{name}" asked to connect.', name=grant["name"]),
                     action="agent.pair", grant=grant["id"], agent=grant["name"], via="agent", address=request.remote_addr,
                     detail={"how": how})
 

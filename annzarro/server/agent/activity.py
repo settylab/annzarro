@@ -40,7 +40,8 @@ def phrase(template: str, **values) -> str:
     return label(template.format(**{k: label(v, 100) for k, v in values.items()}), TEXT_CHARS)
 
 
-def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok", actor=None):
+def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok", actor=None,
+           dataset=None):
     """Write one event to the activity file and the audit log. ``user`` is the user key (``owner`` or ``user:<name>``). Without
     sign-in a decision of the user's ("You ...") also names the page it was made on (``g.agent_page``), so a second unlocked page
     shows (M2-CONTRACT 3h item 3 (e))."""
@@ -60,7 +61,9 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
         rows = data.setdefault("records", [])
         seq = data["next"] = data.get("next", 0) + 1
         rows.append({"id": str(seq), "seq": seq, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "agent": agent,
-                     "grant": grant, "user": user, "account": account, "text": text})
+                     "grant": grant, "user": user, "account": account, "text": text,
+                     # the sentence holds the path as ``phrase`` cut it; the page shows the dataset's name in its place
+                     **({"dataset": label(dataset, TEXT_CHARS), "dataset_text": label(dataset, 100)} if dataset else {})})
         mine = [i for i, r in enumerate(rows) if r["user"] == user]       # 1,000 records per user, not one budget for everyone
         for i in reversed(mine[:-KEEP]):
             del rows[i]
@@ -91,4 +94,4 @@ def of(config, user, *, grant=None, before=None, limit=PAGE):
         rows = [r for r in rows if r["seq"] < before]
     rows.reverse()
     page = rows[:limit]
-    return [{k: r[k] for k in ("id", "at", "agent", "grant", "text")} for r in page], (page[-1]["id"] if len(rows) > limit else None)
+    return [{k: r[k] for k in ("id", "at", "agent", "grant", "text", "dataset", "dataset_text") if k in r} for r in page], (page[-1]["id"] if len(rows) > limit else None)

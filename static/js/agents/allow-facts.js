@@ -16,10 +16,10 @@ export function fromWords(address) {
     return isLoopbackHost(address) ? 'this computer' : oneLine(address, 60);
 }
 
-/** "with the pairing code you made at 14:02" or "from this computer, without a code (`connect --local`)"; '' for a grant that says nothing. */
+/** "with the pairing code you made at 14:02" or "without a pairing code" (said after where it came from); '' for a grant that says nothing. */
 export function howWords(grant, now = new Date()) {
     if (grant.via === 'code') return grant.code_made ? `with the pairing code you made at ${clock(grant.code_made, now)}` : 'with a pairing code';
-    if (grant.via === 'local') return 'from this computer, without a code (`connect --local`)';
+    if (grant.via === 'local') return 'without a pairing code';
     return '';
 }
 

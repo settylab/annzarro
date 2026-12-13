@@ -40,7 +40,7 @@ test("the Allow dialog names the address, how the agent came, when, and the sent
 test("a --local grant says it came from this computer without a code; a loopback address reads 'this computer'", async () => {
     const t = await dialogText(pending({ via: "local", code_made: null, last_address: "127.0.0.1" }));
     assert.match(t, /From.*this computer/);
-    assert.match(t, /How.*from this computer, without a code \(`connect --local`\)/);
+    assert.match(t, /How.*without a pairing code/);
 });
 
 test("an agent that bears the name of another is said to be another one (M13)", async () => {

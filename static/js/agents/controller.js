@@ -58,12 +58,14 @@ export function createController(env) {
         now,
     });
 
-    async function act(grant, call, card) {
+    async function act(grant, call, card, about = grant && grant.id) {
+        const place = about ? panel.placeOf(about) : null;
         try { await call(api); } catch (error) {
             if (card) dialogNote(card, error && error.code === 'locked' ? 'This page is locked.' : 'That did not work. Try again.');
             if (error && error.code === 'locked') { gotLocked(); return; }
         }
         await poller.kick();
+        panel.focusAfter(place);
     }
 
     const panel = createPanel({
@@ -73,12 +75,12 @@ export function createController(env) {
             const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
             if (answer) await act(grant, (a) => a.allow(grant.id, answer));
         },
-        draw: (render, always) => act(null, (a) => a.consent(render.id, { always })),
-        decline: (render) => act(null, (a) => a.decline(render.id)),
-        cancel: (render) => act(null, (a) => a.cancelRender(render.id)),
+        draw: (render, always) => act(null, (a) => a.consent(render.id, { always }), null, render.id),
+        decline: (render) => act(null, (a) => a.decline(render.id), null, render.id),
+        cancel: (render) => act(null, (a) => a.cancelRender(render.id), null, render.id),
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
-            if (await askInCard(host, 'Revoke every agent? Their tokens stop working now.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host);
+            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host, 'all');
         },
         lock: () => lockNow(),
         onChanged: () => poller.kick(),
@@ -148,8 +150,14 @@ export function createController(env) {
         await poller.kick();
     }
 
+    /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
+    async function unlockAndOpen(key) {
+        await unlock(key);
+        if (mode === 'ready') panel.open();
+    }
+
     button.onOpen(() => {
-        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlock, lockNote); return; }
+        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlockAndOpen, lockNote); return; }
         if (panel.isOpen()) panel.close(); else panel.open();
     });
 

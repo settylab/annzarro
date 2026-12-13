@@ -1,0 +1,88 @@
+# Agents
+
+An AI agent, such as Claude Code or Codex, can connect to a running AnnZarro and help you with
+the dataset you have open: read what it contains, check panel sets, propose a view and draw plots.
+It does nothing until you allow it, and it never clicks in your window.
+
+This page is for the person at the screen. The instructions an agent reads are in {doc}`../agents`.
+
+## Switch it on
+
+On a server, agent connections are off unless AnnZarro was started with them:
+
+```bash
+annzarro start --agents
+```
+
+A shared server's administrator can set `agent.connections` in its configuration instead
+({doc}`../reference/configuration`). In the desktop app they are on unless the configuration switches
+them off. When agents are on, the header has an **Agents** button with a robot icon.
+
+## Open the panel
+
+Click **Agents**. Where AnnZarro has no sign-in, a browser page starts locked (a small lock sits on
+the icon). On the computer where AnnZarro runs, as the same user, run
+
+```bash
+annzarro agent unlock
+```
+
+and paste the key into the page. **Lock** in the panel ends that again. **Escape** closes the panel.
+
+## Connect an agent
+
+Under **Connect an agent**, say where your agent runs, then use the copy button and paste the text
+into your agent's chat. For an agent on another computer the panel first makes a pairing code. The
+code is not a password: it works once, for ten minutes, and you still have to allow the agent.
+
+## Allow
+
+A request appears under **Waiting for you**. Press **Review…**, check the name, where it came from
+and when, and allow it only after your agent says it is waiting for you. Select the datasets it may
+read. **Let this agent see my current view** is off unless you select it. **Deny** ends the request.
+If the same agent asks again from the same place, the newer request replaces the older one.
+
+## What an agent can and cannot see
+
+An allowed agent can:
+
+- read what the datasets you selected contain: the names of columns, genes and embeddings, how
+  many groups each column has and its range, never the values of single cells;
+- read the panel sets you can see, and check them;
+- see your current view, only with the box above selected;
+- ask to draw plots.
+
+It cannot change your view, accept a proposal for you or give itself more access. Without the view
+box, AnnZarro never receives your view for it. A site may let you give an agent more (values) or
+less (no plots); the panel offers only what is allowed.
+
+Names, labels and pictures from a dataset can carry identifying information. What an agent reads or
+receives goes wherever that agent runs, which for a hosted model is the model provider.
+
+## When an agent cannot connect
+
+The panel says so instead of giving you a text to copy. The usual reason is plain HTTP across a
+network: an agent's token would travel unprotected. Use an SSH tunnel to the computer AnnZarro runs
+on, or ask whoever runs it to serve it over HTTPS. A server with sign-in always needs HTTPS for agents.
+
+## Plots it draws
+
+Each drawing asks you first, unless you chose Always for that dataset, because the picture leaves AnnZarro for the agent. Your browser tab
+draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. The results are under
+**Drawn for you**, with **Add to view**, **Download** and **Copy Python**.
+
+## Pause and Revoke
+
+**Pause** holds one agent, **Pause all agents** every one. **Revoke** disconnects it at once; to use
+it again it has to connect and you have to allow it again.
+
+## Activity
+
+**Activity** lists what you and your agents did, newest first. **Show all** shows older entries and
+which page took each of your decisions.
+
+## Without sign-in
+
+This AnnZarro has no sign-in: other users of the same machine can open it and see its data.
+Agents work only in a browser tab you unlocked. On a machine you share, run AnnZarro with sign-in
+({doc}`../deployment/index`).

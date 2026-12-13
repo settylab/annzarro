@@ -81,6 +81,33 @@ def names(config, user_name, grant) -> dict:
     return out
 
 
+def shown(config, user_name, paths) -> dict:
+    """``{path: what the page calls it}``, the same in any order: the name of :func:`names`; two spellings of one dataset share it, and two
+    datasets that would bear one name take as many of their parent folders as tell them apart. A restricted user's are numbered in the
+    order of their real paths instead: the folders above a grant are not theirs to learn."""
+    base = _data_dir(config)
+    real = {p: os.path.realpath(os.path.join(base, os.path.expanduser(p))) for p in paths}
+    out = {p: _name(config, user_name, p) for p in paths}
+    restricted = user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name)
+    for name in set(out.values()):
+        same = [p for p in out if out[p] == name]
+        apart = sorted({real[p] for p in same})
+        if len(apart) < 2:
+            continue
+        if restricted:
+            for p in same:
+                n = apart.index(real[p])
+                out[p] = f"{name} ({n + 1})" if n else name
+            continue
+        parts = {r: r.split(os.sep) for r in apart}
+        depth = 2
+        while depth < max(map(len, parts.values())) and len({tuple(v[-depth:]) for v in parts.values()}) < len(apart):
+            depth += 1
+        for p in same:
+            out[p] = "/".join(parts[real[p]][-depth:])
+    return out
+
+
 def named_in_grant(config, user_name, grant, text):
     """The grant's own entry for the dataset ``text`` (the entry, the name an agent was told, or a path) when the user can still read it,
     else None. Records and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""

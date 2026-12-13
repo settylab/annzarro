@@ -6,7 +6,7 @@
  */
 import { h, button, repaint } from './dom.js';
 import { ANSWER_REACH, composePrompt, questionFor, validateProxy, isAnswered, whereChoices, whereAnswer } from './connect-prompt.js';
-import { reachFacts, DOCS_URL } from './facts.js';
+import { reachFacts, DOCS_URL, GUIDE_URL } from './facts.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
 import { isDesktop } from '../utils/host-words.js';
@@ -118,7 +118,7 @@ export function createConnectSection(env) {
     function notice(text, learnMore = false) {
         return h('div', { class: 'alert alert-secondary small mb-1', attrs: { id: 'agents-dead-end', role: 'status' } },
             ...text.split('\n\n').map((part) => h('div', { text: part })),
-            learnMore ? h('a', { text: 'Learn more', attrs: { href: DOCS_URL, target: '_blank', rel: 'noopener' } }) : null);
+            learnMore ? h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener' } }) : null);
     }
 
     function pick(key) {
