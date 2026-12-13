@@ -271,7 +271,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-13 (ev-l1; operator on eval item 15) L1 holds two tests that use the agent interface end to end:
   `server/test_agent_flow.py` (pair, Allow, the read tools on the real store, the guards, revoke; with and without sign-in) and
   `browser/test_agent_flow_page.py` (unlock with the CLI's key, Allow, read, draw, Lock). They replace in L1, not in L3, the
-  five grant happy-path tests and the five page tests of unlock, Allow without a dataset and Lock that they cover. The page
+  five grant happy-path tests and the five page tests of unlock, Allow without a dataset and Lock that they cover (one of
+  those, the two-browser Lock, also showed that opening the panel asks at once: `js/agents-desktop-page.test.mjs` does now). The page
   tests of agent text as markup, of the header over HTTPS, of off and of a hidden `hello` stay. The browser lane's planned
   budget in the manifest goes from 753.3 to 760 worker seconds (the pick budgets 1553 and 945 stay).
 - 2026-12-13 (M2 eval items 10, 12; review of lane ev-wait) Agents receive dataset names, never server paths: every string of a tool's answer is rewritten at the MCP boundary, in one pass, so a label or agent-supplied text that quotes a server path reaches the agent altered (accepted for the goal). The one shared loopback predicate (`utils/loopback.is_loopback`) also accepts a zone suffix (`127.0.0.1%x`, `::1%`) for every caller and answers False for no address where two callers raised; neither changes a reachable case. Guard and routes core read an IPv4-mapped loopback as not loopback (fail closed), as before.

@@ -6708,6 +6708,7 @@
   "in the app a locked answer shows no lock and asks again; the app renews the token",
   "in the app the main window never claims; the lane host does",
   "no text of an agent module says \"server\" for itself: the app has the words of its host",
+  "opening the panel asks the server at once, not at the next poll",
   "the app hears of a change only",
   "the app is wanted to draw while there is an allowed agent that is not paused",
   "the app's Connect text is --local's with the app's words: no address, no code, the instance once",
