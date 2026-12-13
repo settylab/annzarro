@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import os
 import time
 
 from flask import g, has_app_context
@@ -61,6 +62,16 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
     actor = actor or (user[5:] if user.startswith("user:") else user)
     audit.append(admin_dir(config, create=True), actor=actor, addr=address, via=via if via != "agent" else f"agent:{grant}",
                  action=action, target=grant, detail=detail or {}, outcome=outcome, max_mb=audit_max_mb(config))
+
+
+def forget(config, user) -> None:
+    """Remove the records of ``user``: the account is gone, and a later one of the name starts empty. The audit log keeps its own."""
+    if not os.path.exists(path(config)):
+        return
+
+    def drop(data):
+        data["records"] = [r for r in data.get("records", []) if r["user"] != user]
+    atomic_store.update_json(path(config), drop, default={"records": [], "next": 0})
 
 
 def of(config, user, *, grant=None, before=None, limit=PAGE):

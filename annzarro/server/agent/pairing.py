@@ -69,13 +69,14 @@ def prepare(data) -> dict:
     return {"code": code, "salt": salt, "digest": digest(code, bytes.fromhex(salt))}
 
 
-def make(data, user, now, ready=None) -> dict:
+def make(data, user, now, ready=None, account=None) -> dict:
     """The user's one live code (a new one voids the old): ``{"code": "K7QF-2MXD", "expires_ts"}``. The answer is the only copy."""
     _prune(data, now)
     ready = ready or prepare(data)
     if data.setdefault("salt", ready["salt"]) != ready["salt"]:      # another request made the store's salt meanwhile
         ready = prepare(data)
-    data["codes"][user] = {"digest": ready["digest"], "kdf": kdf(), "made_ts": now, "expires_ts": now + TTL_S}
+    data["codes"][user] = {"digest": ready["digest"], "kdf": kdf(), "made_ts": now, "expires_ts": now + TTL_S,
+                           "account": account}
     return {"code": shown(ready["code"]), "expires_ts": data["codes"][user]["expires_ts"]}
 
 

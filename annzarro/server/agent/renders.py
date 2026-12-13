@@ -819,6 +819,26 @@ def cancel_by_user(config, user, rid):
     return req, pause
 
 
+def end_user(config, user, why, *, forget=False) -> None:
+    """End every drawing of ``user`` that is queued or under way, for ``why``; with ``forget`` (the account is gone) remove every
+    request, its document and images, and the note of the user's open page. Creates nothing."""
+    if os.path.exists(_path(config)):
+        def run(data):
+            mine = [r for r in data["requests"].values() if r["user"] == user]
+            for req in mine:
+                if forget:
+                    del data["requests"][req["id"]]
+                elif req["status"] in ("queued", "claimed"):
+                    _end(req, "cancelled", why, clock())
+                    _discard_unuploaded(req)
+            return [r["id"] for r in mine] if forget else []
+        for rid in update(config, run):
+            shutil.rmtree(root_dir(config) / rid, ignore_errors=True)
+    pages = str(state_dir(config) / PAGES_FILE)
+    if forget and os.path.exists(pages):
+        atomic_store.update_json(pages, lambda data: data.pop(user, None), default={})
+
+
 # ---- reading results ------------------------------------------------------------------------------------------------------------
 
 def hand_out(config, gid, size) -> None:

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
-from . import activity, grants, guard, pairing, store, owner
+from . import activity, grants, guard, pairing, store, owner, tokens
 
 BASE = "/api/v1/agent"
 
@@ -34,7 +34,8 @@ def redeem(config, code, name, address, *, session=False, secret=None):
     seen = store.read(config)
     found = pairing.presented(seen, code)
     holder = None if found is None else pairing.holder(seen, found, grants.clock())
-    if holder is None or not grants.fits_mode(config, holder):
+    code_entry = seen["codes"].get(holder) or {}
+    if holder is None or not tokens.account_current(config, holder, code_entry.get("made_ts"), code_entry.get("account")):
         return "invalid_code", None, None, None
 
     def run(data):
@@ -43,7 +44,7 @@ def redeem(config, code, name, address, *, session=False, secret=None):
         if user is None:
             return "invalid_code", None, None, None
         grant, token = grants.create(data, user, name, address, now, session=session, secret=secret, via="code",
-                                     code_made=entry.get("made_ts"))
+                                     code_made=entry.get("made_ts"), account=entry.get("account"))
         return None, dict(grant), token, None
     try:
         return store.update(config, run)

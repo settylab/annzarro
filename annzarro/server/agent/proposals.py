@@ -192,6 +192,19 @@ def create(config, row, text, findings) -> "str | None":
     return replaced
 
 
+def forget_user(config, user) -> None:
+    """Remove every row and document of ``user``: the account is gone. Creates nothing."""
+    if not os.path.exists(_path(config)):
+        return
+
+    def run(data):
+        gone = [pid for pid, row in data["proposals"].items() if row["user"] == user]
+        for pid in gone:
+            del data["proposals"][pid]
+        return gone
+    _remove_documents(config, update(config, run))
+
+
 # ---- access that ended ------------------------------------------------------------------------------------------------------------
 
 def _name(user):

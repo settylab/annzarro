@@ -130,6 +130,9 @@ class AuthManager:
         self.users = {}  # {username: User}
         self.file_lock = Lock()  # For thread safety
         self._file_stamp = None  # atomic_store.stamp of users.json as last read
+        # The server configuration whose agent store holds this table's agents
+        # (server/agent/accounts.py); empty: the state directory in effect
+        self.agent_config = {}
         
         # Create directory if needed
         os.makedirs(os.path.dirname(os.path.abspath(self.user_file)), exist_ok=True)
@@ -468,6 +471,7 @@ class AuthManager:
         user.password_changed_at = time.time()
         self._save_users(changed=[username])
         logging.info(f"Changed password of user: {username}")
+        self._end_agents(username, removed=False)
         return True
 
     def set_admin(self, username, is_admin, force=False):
@@ -555,8 +559,22 @@ class AuthManager:
             logging.warning(f"Cannot remove user: User {username} not found")
             return False
         logging.info(f"Removed user: {username}")
+        self._end_agents(username, removed=True)
         self._forget_access(username)
         return True
+
+    def _end_agents(self, username, removed):
+        """End the agents of a removed user or of a changed password (server/agent/accounts.py).
+
+        After the table is written, never before: a refused removal ends
+        nothing. A failure is logged; the tokens are refused all the same
+        (the account is gone, another one, or has a newer password).
+        """
+        try:
+            from .agent import accounts
+            accounts.end_agents({**self.agent_config, "user_file": self.user_file}, username, removed=removed)
+        except Exception as exc:
+            logging.error(f"Could not end the agents of user {username!r}: {exc}")
 
     def _forget_access(self, username):
         """Drop the removed user's entry in ``access.json`` (grants, restriction, overrides).
