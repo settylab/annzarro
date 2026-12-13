@@ -26,6 +26,7 @@ from annzarro.tests.browser.test_view_diff_prediction import CAPTURED, PAIRS, SA
 from annzarro.tests.browser.test_what_will_change import link, paste, plot, table, view_of
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.server.test_categorical_codes import _categorical
+from annzarro.tests.ui_helpers import open_dataset
 from annzarro.tests.server.test_focus_rows import _array, _dataframe
 from annzarro.tests.zarr_compat import open_group
 
@@ -673,7 +674,6 @@ def test_a_reload_during_a_preview_lands_on_the_view_before_and_writes_no_intent
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     _own_filter(page)                       # a change of the user's on top of the preview goes with it
-    page.evaluate("() => sessionStorage.setItem('probe', sessionStorage.length)")
     mine = page.evaluate(INTENT)
     page.reload()
     page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
@@ -788,4 +788,93 @@ def test_an_accepted_proposal_that_could_not_open_is_said_to_the_user_and_the_ag
     sent = mock.count("POST", "result")[0]["body"]["panels"]
     assert sorted(sent) == [P1, P3] and {r["state"] for r in sent.values()} == {"error"}, sent
     page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('accepted but not opened')", timeout=15000)
+    ctx.close()
+
+
+# ------------------------------------------------------- no transition of a preview lets the proposal's view out (review round 2)
+
+def _open_in_uploads(mock, pid, since=0):
+    """The uploads that hold `pid` as an open panel (a closed one stays in Current panels by ruling, and says nothing of the screen)."""
+    return [v for v in mock.views[since:] if pid in json.dumps(((v.get("view") or {}).get("layout") or {}).get("hierarchy"))]
+
+
+def _discard(page):
+    page.click("#agents-preview-bar button:has-text('Discard')")
+
+
+def _lands(page, at):
+    page.wait_for_function("(n) => ((history.state || {}).azIdx || 0) === n", arg=at, timeout=20000)
+
+
+TRANSITIONS = {
+    "Back while previewing": lambda page, at, mock: page.go_back(),
+    "Undo while previewing": lambda page, at, mock: page.click("#view-undo"),
+    "reload while previewing": lambda page, at, mock: page.reload(),
+    "Back then Forward at once": lambda page, at, mock: (page.go_back(), page.go_forward()),
+    "Forward as Discard lands": lambda page, at, mock: (_discard(page), _lands(page, at), page.evaluate("() => history.forward()")),
+    "Back as Discard lands": lambda page, at, mock: (_discard(page), _lands(page, at), page.evaluate("() => history.back()")),
+    "reload as Discard lands": lambda page, at, mock: (_discard(page), page.reload()),
+    "Discard, Undo, Redo": lambda page, at, mock: (_discard(page), _lands(page, at), page.keyboard.press("Control+z"),
+                                                   page.keyboard.press("Control+Shift+Z")),
+    "Discard, Forward, Back, Forward": lambda page, at, mock: (_discard(page), _lands(page, at), page.go_forward(), page.go_back(), page.go_forward()),
+}
+
+
+@pytest.mark.parametrize("name", list(TRANSITIONS))
+def test_no_transition_uploads_the_proposals_view(server, browser, name):
+    ctx, page, mock, row = _previewing(server, browser)
+    at, since = page.evaluate(IDX) - 1, len(mock.views)
+    assert not _open_in_uploads(mock, P3)
+    TRANSITIONS[name](page, at, mock)
+    expect_stays(lambda: not _open_in_uploads(mock, P3, since), f"{name}: nothing undecided is uploaded", page=page, seconds=7.0)
+    _wait(page, lambda: page.query_selector("#agents-preview-bar") is not None or P3 not in _tiles(page), f"{name}: the proposal is never on screen without its bar")
+    assert row["status"] == "pending"
+    ctx.close()
+
+
+def test_back_while_keep_is_on_its_way_uploads_nothing_undecided(server, browser):
+    ctx, page, mock, row = _previewing(server, browser)
+    since = len(mock.views)
+    mock.hold = True
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    _wait(page, lambda: mock.held is not None, "the accept is sent")
+    page.go_back()
+    expect_stays(lambda: not _open_in_uploads(mock, P3, since), "Back before the answer: nothing undecided is uploaded", page=page, seconds=5.0)
+    mock.release()
+    _wait(page, lambda: row["status"] == "accepted", "kept")
+    ctx.close()
+
+
+def test_forward_past_the_users_own_change_on_top_of_a_discarded_preview_stays_out(server, browser):
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    at = page.evaluate(IDX)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    _own_filter(page)
+    top = page.evaluate(IDX)
+    _discard(page)
+    _lands(page, at)
+    page.evaluate("(n) => history.go(n)", top - at)
+    expect_stays(lambda: page.query_selector("#agents-preview-bar") is None, "the discarded preview stays discarded", page=page, seconds=4.0)
+    _wait(page, lambda: page.evaluate(IDX) == at, f"stepped back out to {at}")
+    ctx.close()
+
+
+def test_an_accept_answered_after_a_dataset_switch_is_said_and_sent_as_not_opened(server, browser):
+    _, a, b = server
+    mock = _mock(a)
+    mock.grants = [grant(datasets=[a, b])]
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    mock.hold = True
+    page.click(f"{card} button:has-text('Accept')")
+    _wait(page, lambda: mock.held is not None, "the accept is sent")
+    open_dataset(page, b)
+    mock.release()
+    _wait(page, lambda: _results(mock) == ["accepted"], "the agent is told")
+    sent = mock.count("POST", "result")[0]["body"]["panels"]
+    assert sorted(sent) == [P1, P3] and {r["state"] for r in sent.values()} == {"error"}, sent
+    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('accepted but not opened')", timeout=15000)
+    assert P3 not in _tiles(page)
     ctx.close()

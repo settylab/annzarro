@@ -191,3 +191,21 @@ test('the page asks every 2 seconds while it previews a proposal', async () => {
     assert.equal(cadence({ grants: [{ status: 'allowed' }] }, 0, { previewing: true }), 2000);
     assert.equal(cadence({ grants: [{ status: 'allowed' }] }, 0), 20000);
 });
+
+test('the uploader reads only a settled view: in any transition nothing is read or sent', async () => {
+    const { createViewUploader } = await load('agents/view-upload.js');
+    let settled = false;
+    let epoch = 0;
+    let read = 0;
+    const sent = [];
+    const uploader = createViewUploader({
+        send: async (body) => { sent.push(body); }, readDormant: async () => 0, readRecords: async () => [], readDataset: () => 'a.zarr',
+        readView: async () => { read += 1; return { layout: { hierarchy: [] } }; }, settled: () => settled, epoch: () => epoch,
+    });
+    const state = { grants: [{ status: 'allowed', see_view: true }] };
+    await uploader.onState(state);
+    assert.equal(read, 0);
+    settled = true;
+    await uploader.onState(state);
+    assert.equal(sent.length, 1);
+});
