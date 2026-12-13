@@ -195,8 +195,10 @@ def test_the_administrator_routes_refuse_everyone_but_an_administrator_and_a_bea
     from annzarro.tests.server.admin_helpers import unsafe_headers
     assert alice.client.get("/api/v1/admin/agents").status_code == 403
     assert alice.client.post(f"/api/v1/admin/agents/{gid}/revoke", headers=unsafe_headers(alice.client), data="{}").status_code == 403
-    assert app.test_client().get("/api/v1/admin/agents").status_code in (401, 403)
-    assert app.test_client().get("/api/v1/admin/agents", headers={"Authorization": f"Bearer {token}"}).status_code in (401, 403)
+    signed_out = (401, {"error": "Authentication required", "reason": "login_required"})
+    for headers in ({}, {"Authorization": f"Bearer {token}"}):      # a bearer token is no sign-in: the same answer with it
+        reply = app.test_client().get("/api/v1/admin/agents", headers=headers)
+        assert (reply.status_code, reply.get_json()) == signed_out, headers
     assert alice.get("state").get_json()["grants"][0]["status"] == "pending"
 
 

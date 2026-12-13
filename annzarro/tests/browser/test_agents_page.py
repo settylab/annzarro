@@ -249,18 +249,29 @@ def test_locked_page_shows_only_a_lock_and_unlocks_with_a_pasted_key(on_server, 
     ctx.close()
 
 
-def test_five_wrong_keys_then_the_page_says_to_wait(on_server, browser):
+def test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks(on_server, browser):
+    """The server keeps no count of wrong keys (M2-CONTRACT 3h item 7): every one is `invalid_key`, and the right one still works."""
     root, _ = on_server
     mock = AgentMock(owner=False)
     ctx, page = _open(browser, root, mock)
     _ready(page)
     page.click("#btn-agents")
     page.wait_for_selector(".agents-dialog.show")
-    for _ in range(6):
-        page.fill("#agents-unlock-key", "a" * 32)
-        with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/owner")):
+    for n in range(12):
+        page.fill("#agents-unlock-key", f"{n:032x}")
+        with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/owner")) as answered:
             page.click(".agents-dialog .btn-primary")
-    page.wait_for_function("() => document.querySelector('.agents-dialog [role=alert]').textContent.includes('Too many')")
+        assert (answered.value.status, answered.value.json()) == (403, {"error": "invalid_key"}), f"wrong key {n + 1}"
+    page.wait_for_function("() => document.querySelector('.agents-dialog [role=alert]').textContent.includes('did not work')")
+    assert "Too many" not in page.inner_text(".agents-dialog")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    assert page.get_attribute("#btn-agents", "data-state") == "locked"
+    page.fill("#agents-unlock-key", OWNER_KEY)
+    page.click(".agents-dialog .btn-primary")
+    _wait_state(page, "idle")
+    page.wait_for_selector(".agents-dialog", state="hidden")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") == OWNER_TOKEN
+    assert len(mock.count("POST", "owner")) == 13
     ctx.close()
 
 
@@ -305,8 +316,7 @@ def test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token(tls_ser
 
 def test_a_dead_token_is_cleared_and_the_page_is_locked(on_server, browser):
     root, _ = on_server
-    mock = AgentMock(owner=False)
-    mock.token = "azown_current"          # the server holds another token than the page's stored one
+    mock = AgentMock()                    # the server holds another token than the page's stored one
     ctx = _context(browser, mock)
     ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, 'azown_old');")
     page = ctx.new_page()
@@ -479,17 +489,34 @@ def test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on
 
 
 def test_lock_ends_the_token_on_the_server_then_forgets_it(on_server, browser):
-    """3b: `DELETE owner` with the header goes first, the server's token is gone after it (the mock refuses a locked one), then the page forgets it."""
+    """3b: `DELETE owner` with the header goes first, the server's tokens are gone after it (every one, 3h item 3 (e)), then the page forgets its own."""
     root, _ = on_server
     mock = AgentMock()
+    other = mock.unlock_elsewhere()
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    assert other != OWNER_TOKEN and mock.live(OWNER_TOKEN) and mock.live(other)
     page.click(".agents-panel-head button:has-text('Lock')")
     _wait_state(page, "locked")
     sent = mock.count("DELETE", "owner")
     assert len(sent) == 1 and sent[0]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
-    assert mock.token is None, "the server ended the token"
+    assert not mock.live(OWNER_TOKEN), "the server ended the token"
+    assert not mock.live(other), "and every other page's"
     assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    ctx.close()
+
+
+def test_a_lock_far_from_the_unlocks_end_does_not_say_that_it_ran_out(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.wait_for_selector(".agents-unlocked-until")          # the state named an end, days away
+    page.click(".agents-panel-head button:has-text('Lock')")
+    _wait_state(page, "locked")
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-dialog.show")
+    assert "reached its end" not in page.inner_text(".agents-dialog")
     ctx.close()
 
 
@@ -528,6 +555,36 @@ def test_a_second_tab_locks_when_the_first_locks(on_server, browser):
     _wait_state(second, "locked")
     first.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=10000)
     ctx.close()
+
+
+def test_lock_locks_an_unlocked_page_of_another_browser_too(on_server, browser):
+    """Two browsers share no storage, so each holds its own token: Lock in one ends both, and the other learns it from its next request."""
+    root, _ = on_server
+    mock = AgentMock()
+    first_ctx, first = _open(browser, root, mock)
+    _ready(first)
+    second_ctx = _context(browser, mock)
+    second = second_ctx.new_page()
+    second.goto(root)
+    _ready(second)
+    second.click("#btn-agents")
+    second.wait_for_selector(".agents-dialog.show")
+    second.fill("#agents-unlock-key", OWNER_KEY)
+    second.click(".agents-dialog .btn-primary")
+    _wait_state(second, "idle")
+    second.wait_for_selector(".agents-dialog", state="hidden")
+    token = second.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})")
+    assert token not in (None, OWNER_TOKEN) and mock.live(token) and mock.live(OWNER_TOKEN)
+    _panel(first)
+    first.click(".agents-panel-head button:has-text('Lock')")
+    _wait_state(first, "locked")
+    assert not mock.live(token), "Lock ended the other browser's token too"
+    second.click("#btn-agents")                    # opening the panel asks at once, and the answer is `locked`
+    _wait_state(second, "locked")
+    second.wait_for_selector("#agents-panel", state="hidden")
+    assert second.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    first_ctx.close()
+    second_ctx.close()
 
 
 def test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all(on_server, browser):

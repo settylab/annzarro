@@ -184,15 +184,23 @@ def test_twelve_racing_callers_at_a_limit_of_six_pass_exactly_six(tmp_path):
     assert sorted(results) == [False] * 6 + [True] * 6
 
 
-def test_a_thousand_proves_of_one_address_in_one_worker_write_the_file_at_most_31_times(tmp_path, monkeypatch):
+def test_a_thousand_proves_of_one_address_write_nothing(tmp_path, monkeypatch):
     app = make_world(tmp_path)
     client = app.test_client()
     writes = []
     real = atomic_store.write_json
-    monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: (writes.append(os.path.basename(path)), real(path, *a, **k))[1])
-    for _ in range(1000):
-        client.post("/api/v1/agent/prove", json={"grant": "x" * 8, "nonce": "ab" * 16})
-    assert writes.count(limits.FILE) <= 31, writes.count(limits.FILE)
+    mine = threading.current_thread()      # the test client answers in this thread; the metrics snapshots have their own
+
+    def counted(path, *a, **k):
+        if threading.current_thread() is mine:
+            writes.append(os.path.basename(path))
+        return real(path, *a, **k)
+    monkeypatch.setattr(atomic_store, "write_json", counted)
+    answers = {client.post("/api/v1/agent/prove", json={"grant": "x" * 8, "nonce": "ab" * 16}).status_code for _ in range(1000)}
+    assert answers == {200}, "every one reached the proof"
+    assert writes == [], (len(writes), sorted(set(writes)))
+    assert limits.take(app.config, "g", "read") is None, "granted"
+    assert writes == [limits.FILE], "negative control: the count sees a write of the limits file"
 
 
 def test_a_stamp_from_the_future_does_not_refuse(tmp_path):

@@ -344,3 +344,17 @@ def test_the_pages_of_an_owner_without_sign_in_purge_nothing(tmp_path):
     token, gid = page.pair(name="owner agent")
     assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
     assert [g["id"] for g in page.get("state").get_json()["grants"]] == [gid] and _works(app, token)
+
+
+@pytest.mark.parametrize("account", [7, True, {}, {"id": 1}, [], "text"], ids=["int", "bool", "empty-dict", "dict", "empty-list", "text"])
+def test_a_malformed_account_in_the_store_is_nobody_s_and_no_page_route_fails(world, account):
+    """The store is a file: whatever stands there for an account, the grant is not this user's and the page still answers."""
+    app, page = world
+    token, gid = _agent(app, page)
+    store.update(app.config, lambda data: data["grants"][gid].update(account=account))
+
+    assert _works(app, token) is False
+    reply = page.get("state")
+    assert reply.status_code == 200
+    assert gid not in [g["id"] for g in reply.get_json()["grants"]], "not the same account: purged"
+    assert gid not in store.read(app.config)["grants"]
