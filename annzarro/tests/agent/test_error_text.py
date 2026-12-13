@@ -7,7 +7,9 @@ import pytest
 import zarr
 
 from annzarro.agent.bridge import figures, mcp_stdio, transport
-from annzarro.core import dataset_info, store_check
+from annzarro.core import dataset_info, h5ad_reader, h5ad_write_flag, store_check, store_confine
+from annzarro.core.user_error import UserFacingError
+from annzarro.server import atomic_store
 from annzarro.server.core import create_app
 from annzarro.tests.server.test_agent_mcp import Page, allowed, make_world, rpc
 
@@ -158,3 +160,32 @@ def test_an_mcp_tool_answer_never_holds_the_library_text(tmp_path, monkeypatch, 
         monkeypatch.setattr(dataset_info, name, boom(OSError))
     reply = rpc(app.test_client(), "tools/call", {"name": tool, "arguments": {}}, token=token)
     assert reply.status_code == 200 and "MARKER" not in reply.get_data(as_text=True), reply.get_data(as_text=True)
+
+
+#: errors AnnZarro raises itself while it opens or reads an ``.h5ad``: what they say is for the person, and a busy or flagged file
+#: must not be told as a broken one (review of this change)
+OURS = {
+    "stale_write_flag": lambda: h5ad_write_flag.StaleWriteFlagError(h5ad_write_flag.STALE_MESSAGE.format(file="d.h5ad")),
+    "busy": lambda: atomic_store.LockTimeout("d.h5ad is being written (waited 10 s)"),
+    "outside_the_folders": store_confine.StoreEscapeError,
+    "ours": lambda: UserFacingError("Remote .h5ad files are not supported"),
+}
+
+
+@pytest.mark.parametrize("where", ["at_open", "at_read"])
+@pytest.mark.parametrize("which", sorted(OURS))
+def test_our_own_sentence_survives_read_info(tmp_path, monkeypatch, which, where):
+    path = tmp_path / "d.h5ad"
+    path.write_bytes(b"\x89HDF\r\n\x1a\n")
+    error = OURS[which]()
+
+    def refuse(*args, **kwargs):
+        raise error
+    if where == "at_open":
+        monkeypatch.setattr(h5ad_reader, "_open", refuse)
+    else:
+        monkeypatch.setattr(dataset_info, "_open_group", lambda *args, **kwargs: ({}, lambda: None))
+        monkeypatch.setattr(dataset_info, "_structure_from", refuse)
+    with pytest.raises(dataset_info.InfoError) as refused:
+        dataset_info.read_info(str(path), ["structure"])
+    assert str(refused.value) == f"Cannot read d.h5ad as AnnData: {error}"
