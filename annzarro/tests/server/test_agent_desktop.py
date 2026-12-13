@@ -1,7 +1,9 @@
 """The desktop app's server side (M3-CONTRACT 10): the lane-host document and the endpoint file, both only where agents are on AND the
 server is the app's (``ANNZARRO_ELECTRON_MODE=1``)."""
+import ast
 import json
 import os
+import re
 import signal
 import stat
 import subprocess
@@ -158,3 +160,30 @@ def test_the_stop_the_app_sends_is_a_clean_one(home):
         child.kill()
         child.stdout.close()
     assert not _endpoint(home).exists()
+
+
+def test_no_agent_sentence_says_server_but_through_the_words_of_the_host():
+    """M3-CONTRACT 10.4: the app never says "server" about itself, so an agent sentence takes the word from utils/host_words."""
+    words = re.compile(r"\b(servers?|upload\w*|host(ed|s)?|remote)\b", re.I)
+    bad = []
+    for path in sorted(Path(desktop.__file__).parent.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        unseen = set()
+        for node in ast.walk(tree):
+            body = getattr(node, "body", None)
+            if isinstance(body, list) and body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+                unseen.add(id(body[0].value))                                  # a docstring
+            if isinstance(node, ast.Call) and getattr(getattr(node.func, "value", None), "id", "") == "logger":
+                unseen.update(id(part) for part in ast.walk(node))             # the log is not the app's text
+        bad += [f"{path.name}:{n.lineno}: {n.value}" for n in ast.walk(tree)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in unseen and " " in n.value and words.search(n.value)]
+    assert bad == []
+
+
+@pytest.mark.parametrize("app,word", [(False, "This server does not let agents"), (True, "AnnZarro does not let agents")])
+def test_the_drawing_refusal_uses_the_word_of_its_host(monkeypatch, app, word):
+    from annzarro.server.agent import render_tools
+    monkeypatch.delenv("ANNZARRO_ELECTRON_MODE", raising=False)
+    if app:
+        monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    assert render_tools.sentence("images_not_offered").startswith(word)

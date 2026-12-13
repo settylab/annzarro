@@ -237,8 +237,8 @@ class ConfigManager:
         if not host_words.is_desktop():
             return
         self._merge({"agent": {"connections": True}}, "defaults:desktop")
-        self.sources["defaults:desktop"] = "the desktop app"
-        self._record("defaults:desktop", None, "loaded")
+        self.sources["defaults:desktop"] = "built in"
+        self._record("defaults:desktop", "built in", "loaded")
 
     def _record(self, name: str, path: Optional[str], status: str, detail: str = "") -> None:
         self.layers.append({"name": name, "path": path, "status": status, "detail": detail})
