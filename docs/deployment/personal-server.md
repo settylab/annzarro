@@ -8,9 +8,10 @@ the chunks it needs and sends only the vectors on screen across the tunnel. This
 The server stays bound to `127.0.0.1` on the remote machine, so it is not reachable from the
 network, and by default it has no sign-in. The tunnel is what lets your laptop in.
 
-**Who else is on that machine decides what that means.** Every user of that machine can open it,
-with or without a tunnel, and can see the datasets it serves and delete its panel sets: a tunnel
-protects the way to the machine, not the port on it. On a machine only you use, that is you. On a
+**Who else is on that machine decides what that means.** Without sign-in, any user of that machine
+can open any dataset path that the account running the server can read, not only those in its data
+directory, and can delete its panel sets. That holds with or without a tunnel: a tunnel protects the
+way to the machine, not the port on it. On a machine only you use, that is you. On a
 shared workstation or node, turn sign-in on, as the warning under
 [On an HPC cluster with Slurm](#on-an-hpc-cluster-with-slurm) shows.
 

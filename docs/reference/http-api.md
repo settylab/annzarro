@@ -1074,6 +1074,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/renders/{rid}/cancel` | the user cancels it |
 | `GET /api/v1/agent/renders/{rid}/panels/{panel}/{fmt}` | one image |
 | `GET /agent/stage` | the page an agent's drawing is made in |
+| `GET /agent/lane` | the desktop app only: the hidden page that draws while you work |
 
 ### For an administrator
 

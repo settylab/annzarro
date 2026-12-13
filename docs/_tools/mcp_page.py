@@ -38,6 +38,7 @@ ERRORS = {
     "bad_set": "the panel set or the dataset cannot be read",
     "not_available": "this server cannot draw",
     "not_found": "no such drawing or proposal of this agent",
+    "images_off": "the user turned drawings of this dataset off",
     "images_not_offered": "the server does not let agents receive drawings",
     "values_scope_needed": "SVG needs the Values scope, which the user has not given",
     "too_many_requests": "one drawing is running and one is waiting",
@@ -59,6 +60,9 @@ ERRORS = {
     "too_many_pending": "too many proposals wait for the user",
     "store_full": "the store of proposals is full",
 }
+
+#: (tool, code) -> what the code means there, where the shared meaning would be wrong
+OWN_MEANING = {("panel_schema", "cannot_read"): "the panel schema cannot be read on this server"}
 
 _SCOPE = ("not_in_scope",)
 _DRAW = ("not_in_scope", "not_found")
@@ -95,10 +99,10 @@ TOOL_NOTES = {
     "get_render": (_RENDER + ("results", "layout"),
                    "The request's state and, once drawn, `results`: for each plot its title, whether it drew, its notices and image "
                    "references (`annzarro-render://…`, read with `resources/read`). A `check` drawing also attaches the images.",
-                   _DRAW + ("images_not_offered", "values_scope_needed")),
+                   _DRAW + ("images_off", "images_not_offered", "values_scope_needed")),
     "wait_for_render": (_RENDER + ("results", "layout"),
                         "What `get_render` answers, after waiting up to 25 seconds for the request to change or end.",
-                        _DRAW + ("images_not_offered", "values_scope_needed")),
+                        _DRAW + ("images_off", "images_not_offered", "values_scope_needed")),
     "cancel_render": (_RENDER, "The request as it stands after the cancel.", _DRAW),
     "propose_view": (("proposal", "status", "sha256", "expires", "findings", "replaces", "next"),
                      "The new proposal, pending. `findings` holds warnings and notes; `replaces` names the proposal it superseded.",
@@ -166,20 +170,29 @@ def _arguments(schema) -> str:
     return "| Argument | Type | Required | Meaning |\n|---|---|---|---|\n" + "\n".join(rows) + "\n"
 
 
-def _codes(codes) -> str:
-    return "| Code | Meaning |\n|---|---|\n" + "\n".join(f"| `{c}` | {ERRORS[c]} |" for c in codes) + "\n"
+def drawing_text() -> str:
+    """The limit on drawings an hour, from the setting's default."""
+    from annzarro.server.agent import renders
+    from annzarro.server.policy import agents
+    hourly = agents.setting({}, "agent.renders_per_hour")
+    return (f"\nApart from the calls, an agent may make {hourly} drawing requests and {hourly * renders.PLOTS_PER_REQUEST_FACTOR} "
+            "plots an hour (`agent.renders_per_hour`, by default); beyond that `render` answers `rate_limited` with `Retry-After`.\n")
+
+
+def _codes(codes, tool=None) -> str:
+    return "| Code | Meaning |\n|---|---|\n" + "\n".join(f"| `{c}` | {OWN_MEANING.get((tool, c), ERRORS[c])} |" for c in codes) + "\n"
 
 
 def render() -> str:
     from annzarro.server.agent import limits, mcp, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
 
-    out = [HEADER.format(limits=budget_text(limits, getattr(mcp, "READS_PER_MINUTE", None)), common=_codes(COMMON_ERRORS))]
+    out = [HEADER.format(limits=budget_text(limits, getattr(mcp, "READS_PER_MINUTE", None)) + drawing_text(), common=_codes(COMMON_ERRORS))]
     for tool in tools.listing():
         fields, meaning, errors = TOOL_NOTES[tool["name"]]
         out.append(f"## `{tool['name']}`\n\n{tool['description']}\n\n{_arguments(tool['inputSchema'])}\n"
                    f"**Answers.** {meaning} Fields: {', '.join(f'`{f}`' for f in fields)}.\n")
         if errors:
-            out.append(f"**Refusals** beyond the ones every tool can answer:\n\n{_codes(errors)}")
+            out.append(f"**Refusals** beyond the ones every tool can answer:\n\n{_codes(errors, tool['name'])}")
     return "\n".join(out)
 
 
