@@ -7,7 +7,7 @@ import { buttonState } from './button-state.js';
 import { createPoller } from './polling.js';
 import { createPanel } from './panel.js';
 import { askAllow } from './allow-dialog.js';
-import { openUnlockDialog } from './unlock-dialog.js';
+import { openUnlockDialog, EXPIRED_NOTE } from './unlock-dialog.js';
 import { dialogNote } from '../ui/card-dialog.js';
 import { agentHook } from './hooks.js';
 import { isLoopbackHost } from './connect-prompt.js';
@@ -107,6 +107,8 @@ export function createController(env) {
     const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
 
     function gotLocked() {
+        const ends = latest && latest.owner && Date.parse(latest.owner.expires);
+        if (ends && now() >= ends - 60000) lockNote = EXPIRED_NOTE;       // a minute's slack for the two clocks
         if (ownerStore) ownerStore.clear();
         mode = 'locked';
         latest = null;

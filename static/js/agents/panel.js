@@ -4,7 +4,7 @@
  *
  * Order: owner warning, drawing status, Waiting for you, Agents, Connect an agent, Drawn for you, Activity, foot.
  */
-import { h, button, repaint } from './dom.js';
+import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { createConnectSection } from './panel-connect.js';
@@ -29,7 +29,7 @@ export function createPanel(ctx) {
     const hosts = { drawing: h('div'), waiting: h('div'), agents: h('div'), drawn: h('div') };
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
-    const foot = h('div', { class: 'agents-foot d-flex gap-2' });
+    const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
     root.append(header, warning, hosts.drawing, hosts.waiting, hosts.drawn, hosts.agents, connect.el, activity.el, foot);
     root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('.modal.show')) { e.stopPropagation(); close(); } });
@@ -44,11 +44,14 @@ export function createPanel(ctx) {
 
     function paintFoot() {
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
-        section('foot', foot, [state.paused, grants.length], () => {
+        const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
+        section('foot', foot, [state.paused, grants.length, unlocked], () => {
             const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act(null, (api) => api.pauseAll(!state.paused)), { focusKey: 'pause-all' });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
             pause.disabled = revoke.disabled = !grants.length;
-            return [pause, revoke];
+            // the date is always said: a time alone would read as today's
+            const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}.` });
+            return [until, pause, revoke];
         });
     }
 

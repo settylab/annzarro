@@ -14,6 +14,9 @@ const UNLOCK_WORDS = Object.freeze({
     tunnel: 'Through an SSH tunnel: the tunnel must end at 127.0.0.1 on the port that command prints; after a restart of AnnZarro, make the tunnel again first.',
 });
 
+/** Told where this page's unlock ran its whole life (M3 contract 11), in place of nothing: today's text stands for every other lock. */
+export const EXPIRED_NOTE = 'This page was unlocked 7 days ago, so it is locked again.';
+
 /** What to tell the user about a refused key. */
 function unlockProblem(error) {
     if (error && error.status === 429) return 'Too many wrong keys. Wait a minute and try again.';
