@@ -6,6 +6,7 @@
  */
 const KEPT = 'annzarro.previewsKept';
 const NO_INTENT = 'annzarro.noIntentOnce';
+const WALL = 'annzarro.previewWall';      // {at, id}: the lowest history position ahead that holds a preview nobody decided
 /** A step the browser does not take is not waited for longer than this (chosen). */
 const STEP_WAIT_MS = 3000;
 
@@ -32,8 +33,29 @@ export function endPreview() { active = null; }
 export function keepPreview() {
     if (!active) return;
     keptNow.add(active);
+    setWall(null);
     try { store().setItem(KEPT, JSON.stringify([...kept(), active].slice(-20))); } catch { /* storage blocked: this page remembers */ }
     active = null;
+}
+
+const setWall = (wall) => {
+    try { if (wall) store().setItem(WALL, JSON.stringify(wall)); else store().removeItem(WALL); } catch { /* storage blocked: Redo stays enabled, and steps out */ }
+};
+const readWall = () => { try { return JSON.parse(store().getItem(WALL)); } catch { return null; } };
+
+/**
+ * The position Redo may not reach from `position` (the step ledger's question), or null: a preview that was discarded or left stands there,
+ * and a step into it is stepped out of, so Redo would do nothing.
+ */
+export function redoWall(position) {
+    const wall = readWall();
+    return wall && wall.id !== active && position < wall.at ? wall.at : null;
+}
+
+/** An entry was pushed at `position`: what stood there and above is gone. */
+export function forgetWall(position) {
+    const wall = readWall();
+    if (wall && !active && position <= wall.at) setWall(null);
 }
 
 /** How far to step from the entry with `state` to leave a preview nobody decided; 0 when the entry may be shown. */
@@ -48,10 +70,14 @@ function stepsOutOfPreview(state = window.history.state, url = window.location.h
  * push is, which marks it. A mark otherwise stays only on entries the running preview writes on its dataset.
  */
 export function stateFor(old, url, preview = null) {
-    if (preview) return { ...old, azPreview: { id: preview, back: old.azIdx || 0, path: datasetIn(url) } };
+    if (preview) {
+        setWall({ at: (old.azIdx || 0) + 1, id: preview });
+        return { ...old, azPreview: { id: preview, back: old.azIdx || 0, path: datasetIn(url) } };
+    }
     const mark = markOf(old);
     if (!mark || (mark.id === active && mark.path === datasetIn(url))) return old;
-    const { azPreview, ...rest } = old;
+    const rest = { ...old };
+    delete rest.azPreview;
     return rest;
 }
 

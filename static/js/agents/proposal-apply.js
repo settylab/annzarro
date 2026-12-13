@@ -35,6 +35,13 @@ async function pageRecords() {
     return panelRecords(ids, await headless.inspect());
 }
 
+/** What the card says when an Accept is not taken. */
+function refusedWords(error) {
+    if (error && error.code === 'not_pending') return `Not accepted: the proposal was ${(error.data && error.data.status) || 'closed'}.`;
+    if (error && error.code === 'hash_mismatch') return 'Not accepted: the proposal no longer matches what was shown.';
+    return 'Not accepted: that did not work. The view is unchanged.';
+}
+
 let active = null;
 
 /** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask. */
@@ -180,6 +187,13 @@ export function createProposals(env) {
         await sendSettled(proposal, 'accepted', subset);
     }
 
+    /** The server has the acceptance and nothing was opened: the agent is told so, panel by panel. */
+    async function sendNotOpened(proposal, document) {
+        const ids = panelIdsOf(panelSetToView(document).view);
+        const records = Object.fromEntries(ids.map((id) => [id, { panel: id, state: 'error', message: 'Accepted, but the page did not open it.' }]));
+        await send(proposal, 'accepted', null, records);
+    }
+
     async function accept(proposal, { auto = false } = {}) {
         if (busy || preview) return { status: 'busy' };
         if (!onItsDataset(proposal)) return { status: 'other_dataset' };
@@ -192,6 +206,7 @@ export function createProposals(env) {
             try {
                 await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, ...(auto ? { auto: true } : {}) });
             } catch (error) {
+                if (!auto) say(refusedWords(error), 'warning');
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };
             }
             if (!onItsDataset(proposal)) return { status: 'other_dataset' };      // switched while the server answered
@@ -201,7 +216,11 @@ export function createProposals(env) {
                 return { status: 'accepted', position: null };
             }
             const done = await host().open(got.document);
-            if (done.status !== 'ok') return { status: 'cancelled' };
+            if (done.status !== 'ok') {
+                await sendNotOpened(proposal, got.document);
+                say(`The proposal from ${from(proposal)} was accepted but not opened: the view changed meanwhile.`, 'warning');
+                return { status: 'cancelled' };
+            }
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);
             sendSettled(proposal, 'accepted', done.subset);
