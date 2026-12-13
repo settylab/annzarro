@@ -70,53 +70,55 @@ test('intentAfterProposal over the shared vectors', async () => {
     assert.deepEqual(JSON.parse(fs.readFileSync(VECTORS, 'utf8')), JSON.parse(JSON.stringify(now)));
 });
 
-// ---- the {before, after} rule (7.3) ----
+// ---- history steps at a proposal's entry (7.3) ----
 const B = { where: [GT('B', 1)] };
 const A = { where: [IN('A', ['x']), GT('B', 1)] };
-const log = async () => (await load('app/proposal-intent.js')).createIntentLog();
+const C = { where: [EQ('C', 1), GT('B', 1)] };
+const mine = { where: [EQ('C', 9)] };
+const intent = () => load('app/proposal-intent.js');
+const at = (k, before, after) => ({ at: k, before, after });
+const step = async (from, to, entries, snapshot, mainWrote = true) => (await intent()).intentAfterStep({ from, to, entries, snapshot, mainWrote });
 
-test('intent log: a step back across the proposal\'s entry restores, forward over it writes again', async () => {
-    const l = await log();
-    l.record(3, B, A);
-    assert.deepEqual(l.after(3, 2, A), B);
-    assert.deepEqual(l.after(2, 3, B), A);
+test('a step down over the entry with the filter still its own gives the intent from before the proposal', async () => {
+    assert.deepEqual(await step(3, 2, [at(3, B, A)], A, false), B);
+    assert.deepEqual(await step(3, 2, [at(3, B, A)], A, true), B, "whatever main's step wrote");
+    assert.deepEqual(await step(3, 2, [at(3, {}, A)], A), {}, 'an empty filter before is written as no filter');
 });
 
-test('intent log: an intent the user edited since is left to the page', async () => {
-    const l = await log();
-    l.record(3, B, A);
-    const mine = { where: [EQ('C', 9)] };
-    assert.equal(l.after(3, 2, mine), undefined);
-    assert.equal(l.after(2, 3, mine), undefined);
-    assert.equal(l.after(4, 3, mine), undefined);
+test('a step down with another filter is main\'s', async () => {
+    assert.equal(await step(3, 2, [at(3, B, A)], mine), null);
 });
 
-test('intent log: a step that lands on the entry from above, or leaves it upwards, gives back the snapshot; other steps are not touched', async () => {
-    const l = await log();
-    l.record(3, B, A);
-    assert.deepEqual(l.after(4, 3, A), A);
-    assert.deepEqual(l.after(3, 4, A), A);
-    assert.equal(l.after(5, 4, A), undefined);
-    assert.equal(l.after(2, 1, B), undefined);
+test('landing on a proposal\'s entry, from either side, gives what it had when main wrote, and nothing when main did not', async () => {
+    assert.deepEqual(await step(4, 3, [at(3, B, A)], mine, true), A);
+    assert.deepEqual(await step(2, 3, [at(3, B, A)], B, true), A);
+    assert.equal(await step(4, 3, [at(3, B, A)], A, false), null);
+    assert.equal(await step(2, 3, [at(3, B, A)], B, false), null);
+    assert.deepEqual(await step(4, 3, [at(3, B, B)], mine, true), B, 'a preview\'s entry leaves no intent of its own');
 });
 
-test('intent log: several entries are walked in order, a preview\'s {same, same} restores, and a new push drops what it overwrote', async () => {
-    const l = await log();
-    const C = { where: [EQ('C', 1), GT('B', 1)] };
-    l.record(2, B, A);
-    l.record(4, A, C);
-    assert.deepEqual(l.after(5, 1, C), B);
-    assert.deepEqual(l.after(1, 5, B), C);
-    l.record(6, C, C);
-    assert.deepEqual(l.after(6, 5, C), C);
-    l.pushed(4);                       // the user went back and did something else: entries 4 and up are gone
-    assert.equal(l.after(5, 3, C), undefined);
-    assert.deepEqual(l.after(2, 1, A), B);
+test('a step up from the entry to one of the user\'s own is main\'s', async () => {
+    assert.equal(await step(3, 4, [at(3, B, A)], A), null);
 });
 
-test('intent log: the last 10 entries are remembered', async () => {
-    const l = await log();
-    for (let i = 1; i <= 11; i++) l.record(i * 2, { size: i }, { size: i + 100 });
-    assert.equal(l.after(2, 1, { size: 101 }), undefined);
-    assert.deepEqual(l.after(4, 3, { size: 102 }), { size: 2 });
+test('several entries crossed in one step chain, highest first, and stop at the first that does not match', async () => {
+    const two = [at(2, B, A), at(4, A, C)];
+    assert.deepEqual(await step(5, 1, two, C), B);
+    assert.deepEqual(await step(5, 1, [at(2, B, mine), at(4, A, C)], C), A);
+    assert.equal(await step(5, 1, two, mine), null);
+});
+
+test('size is never compared and never written', async () => {
+    assert.deepEqual(await step(3, 2, [at(3, { size: 1, ...B }, { size: 2, ...A })], { size: 77, ...A }), B);
+});
+
+test('the remembered entries: the last 10, and a new push drops what it overwrote', async () => {
+    const e = (await intent()).createIntentEntries();
+    for (let i = 1; i <= 11; i++) e.record(i, { size: 3, ...B }, A);
+    assert.equal(e.get(1), null);
+    assert.deepEqual(e.get(2), { at: 2, before: B, after: A });
+    e.pushed(5);
+    assert.deepEqual(e.list().map((x) => x.at), [2, 3, 4]);
+    e.record(3, B);
+    assert.deepEqual(e.get(3).after, B, 'a preview: after equals before');
 });

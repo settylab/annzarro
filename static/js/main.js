@@ -3032,8 +3032,9 @@ const App = (function() {
     function _keepViewFilter(spec) {
         const intent = intentAfterView(_keptIntent(), spec);
         if (!intent) return;
-        try { saveKept(_recentsUserKey, intent); } catch { /* storage blocked */ }
+        try { saveKept(_recentsUserKey, intent); _viewFilterWrites += 1; } catch { /* storage blocked */ }
     }
+    let _viewFilterWrites = 0;     // a history step at a proposal's entry asks whether it wrote (app/proposal-host.js)
 
     /** Points above which a Cell Plot uses large-plot mode (as the subset dialog reads it). @private */
     function _largePlotPoints() {
