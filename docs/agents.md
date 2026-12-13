@@ -484,6 +484,10 @@ Through an SSH tunnel: the tunnel must end at 127.0.0.1:41523; after a restart o
 Paste the key into the lock dialog of a page that reaches that port, and nowhere else. A tunnel that was made before AnnZarro
 restarted may now lead to another program on the old port, which could read the key; make the tunnel again first.
 
+**How long a page stays unlocked.** 7 days from the unlock, and no longer than 24 hours without the page asking the server
+anything; then it is locked again and takes a new key. The panel's foot says until when. **Lock** ends it at once, for every page.
+A restart of AnnZarro does too.
+
 **Pairing with a code.** The Agents panel makes a pairing code (eight characters, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
 `annzarro agent connect URL --instance ID --code CODE`, which first checks that the address answers as the AnnZarro the
 Connect text names and only then sends the code. The connection stays pending until the user presses **Allow**. The Allow
@@ -521,6 +525,26 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 - To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
 - A proposal waits 30 minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
 - What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
+
+(agents-levels)=
+### What an agent may do without asking
+
+Every proposal waits for the user unless the user says otherwise, in the agent's row of the Agents panel. **Add panels without
+asking** lets a proposal of mode `add` arrive, closed, in Current panels. **Change this view without asking** also lets a
+`replace` proposal open, as one step of Undo. The administrator caps what can be chosen (`agent.max_level`; with sign-in the
+default is that nothing above asking is offered).
+
+A level is held by the tab it was set in: it applies only there, only while that tab is visible and the user is not at work in it,
+and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. Another tab of the same
+user shows it, with **Stop**. Each change says what happened and offers **Undo**; three Undos within an hour set that agent back to
+asking.
+
+Whatever the level, these always wait for the user: another dataset, a question of the page (such as "Load all?"), consent to an
+external service, saving, deleting or renaming, anything about agents or settings, a proposal of more than 24 panels, and a
+`replace` proposal with a `subset` key, which changes the cells shown. So leave `subset` out.
+
+**Another dataset.** An allowed agent works with the datasets the user gave it at **Allow**. In a tab on another dataset its row
+offers **Add this dataset**; nothing else adds one.
 
 ## Where to go next
 
