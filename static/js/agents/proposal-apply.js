@@ -217,8 +217,8 @@ export function createProposals(env) {
             }
             const done = await host().open(got.document);
             if (done.status !== 'ok') {
-                await sendNotOpened(proposal, got.document);
                 say(`The proposal from ${from(proposal)} was accepted but not opened: the view changed meanwhile.`, 'warning');
+                await sendNotOpened(proposal, got.document);
                 return { status: 'cancelled' };
             }
             await host().keep(done.position, done.pruned);

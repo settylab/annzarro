@@ -787,5 +787,5 @@ def test_an_accepted_proposal_that_could_not_open_is_said_to_the_user_and_the_ag
     _wait(page, lambda: _results(mock) == ["accepted"], "the agent is told")
     sent = mock.count("POST", "result")[0]["body"]["panels"]
     assert sorted(sent) == [P1, P3] and {r["state"] for r in sent.values()} == {"error"}, sent
-    assert "not opened" in page.inner_text("#notification-container")
+    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('accepted but not opened')", timeout=15000)
     ctx.close()
