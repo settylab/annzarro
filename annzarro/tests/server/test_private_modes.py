@@ -204,3 +204,14 @@ def test_a_panel_set_in_a_folder_a_group_shares_keeps_what_the_umask_gives(tmp_p
     shared.chmod(0o770)
     session_store.write(str(shared / "s.json"), {})
     assert _mode(shared / "s.json") == 0o666 & ~session_store._UMASK
+
+
+def test_saving_into_a_named_panel_sets_folder_leaves_it_and_its_sets_to_the_group(tmp_path, home):
+    from annzarro.server import session_store
+    shared = tmp_path / "shared-sets"
+    shared.mkdir()
+    shared.chmod(0o770)
+    app = make_app(tmp_path, auth=False, panel_sets_dir=str(shared))
+    saved = app.test_client().post(f"{SESSIONS}/save", json={"name": "s1", "dataset": str(_dataset(tmp_path))})
+    assert saved.status_code == 200, saved.get_json()
+    assert _mode(shared) == 0o770 and _mode(shared / "s1.json") == 0o666 & ~session_store._UMASK
