@@ -17,7 +17,7 @@ import * as LayoutMotion from '../utils/layout-motion.js';
 import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger } from './step-ledger.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor } from './preview-entry.js';
+import { stateFor, previewEnding } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -236,7 +236,7 @@ export function createViewHistory(host) {
             }
             // A change not written yet is no entry to go back to: Back shows the last recorded view,
             // which is the entry just ahead of this one
-            if (back && !_historyBusy && !landing && _unrecorded()) {
+            if (back && !_historyBusy && !landing && !previewEnding() && _unrecorded()) {
                 _revertedBack = true;
                 // A write already on its way holds the view before the change Back undoes (it was taken at its
                 // start): it waits for the revert to land and is then written on that entry, so Back shows it.

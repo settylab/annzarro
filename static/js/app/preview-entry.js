@@ -44,6 +44,9 @@ export function closePreview() {
 /** The view from before the preview is on screen. */
 export function previewSettled() { ending = null; }
 
+/** Discard's step is on its way: a change not yet written belongs to the preview, and goes with it. */
+export const previewEnding = () => !!ending;
+
 /** The preview never got on screen, or is over with nothing to take back. */
 export function endPreview() { closePreview(); previewSettled(); }
 

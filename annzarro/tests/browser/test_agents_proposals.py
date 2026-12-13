@@ -806,6 +806,12 @@ def _lands(page, at):
     page.wait_for_function("(n) => ((history.state || {}).azIdx || 0) === n", arg=at, timeout=20000)
 
 
+def _step(page, by, lands):
+    """Back or Forward as the user presses it, and the position the page ends on."""
+    page.evaluate("""(by) => new Promise((done) => { window.addEventListener('popstate', () => setTimeout(done, 500), { once: true }); history.go(by); })""", by)
+    _lands(page, lands)
+
+
 TRANSITIONS = {
     "Back while previewing": lambda page, at, mock: page.go_back(),
     "Undo while previewing": lambda page, at, mock: page.click("#view-undo"),
@@ -817,7 +823,9 @@ TRANSITIONS = {
     "Discard at once after the user's own change": lambda page, at, mock: (page.click(f".tile[data-tile-id='{P1}'] .tile-close"), _discard(page)),
     "Discard, Undo, Redo": lambda page, at, mock: (_discard(page), _lands(page, at), page.keyboard.press("Control+z"),
                                                    page.keyboard.press("Control+Shift+Z")),
-    "Discard, Forward, Back, Forward": lambda page, at, mock: (_discard(page), _lands(page, at), page.go_forward(), page.go_back(), page.go_forward()),
+    # each step is waited for: Forward is stepped back out of, so the position returns to where it was
+    "Discard, Forward, Back, Forward": lambda page, at, mock: (_discard(page), _lands(page, at), _step(page, 1, at), _step(page, -1, at - 1),
+                                                               _step(page, 1, at)),
 }
 
 
