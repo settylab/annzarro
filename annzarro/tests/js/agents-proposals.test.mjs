@@ -167,8 +167,8 @@ test('the result body the page builds passes the server\'s own validator (propos
     const code = 'import json,sys\nfrom annzarro.server.agent import proposal_form as f\nprint(json.dumps(f.result_body(json.load(sys.stdin))))';
     const { spawnSync } = await import('node:child_process');
     const run = spawnSync(python, ['-c', code], { input: JSON.stringify(body), encoding: 'utf8', cwd: new URL('../../../', import.meta.url).pathname });
-    if (run.status !== 0 && /ModuleNotFoundError|ENOENT/.test(`${run.stderr}${run.error}`)) return;   // held in Python as well (the browser test's mock)
-    assert.equal(run.status, 0, run.stderr);
+    // never skipped: a Python that is missing or too old fails here (set ANNZARRO_PYTHON to the environment that has annzarro)
+    assert.equal(run.status, 0, `${python}: ${run.error || run.stderr}`);
     const taken = JSON.parse(run.stdout);
     assert.equal(taken.panels['cell-plot-a'].state, 'ready');
     assert.deepEqual(Object.keys(taken).sort(), ['page', 'panels', 'phase', 'sha256', 'subset']);

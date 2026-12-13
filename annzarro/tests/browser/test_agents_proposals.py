@@ -366,7 +366,8 @@ def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(
     page.click(f"{_card(page, other)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     page.reload()
-    page.wait_for_selector(f".tile[data-tile-id='{P2}']", timeout=60000)
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)      # as a Discard: the view from before the preview
+    _wait(page, lambda: _tiles(page) == [P1], "the reload lands on the view from before")
     assert page.query_selector("#agents-preview-bar") is None
     page.click(f"{_card(page, other)} button:has-text('Accept')")
     _wait(page, lambda: mock.proposals[1]["status"] == "accepted", "accepted after the reload")
@@ -612,4 +613,104 @@ def test_the_card_predicts_what_accepting_the_proposal_does(server, browser, nam
         assert not differs, f"{name}: called Unchanged, but accepting changed {differs}: {before.get(P1)} -> {after.get(P1)}"
     elif "chosen when it opens" not in text:
         assert differs, f"{name}: called Changed, but accepting left it equal"
+    ctx.close()
+
+
+# ------------------------------------------------------------------- an undecided proposal is never the user's view or filter (review)
+
+def _sharing(dataset):
+    mock = Mock()
+    mock.grants = [grant(datasets=[dataset], see_view=True)]
+    return mock
+
+
+def _never_uploaded(page, mock, pid, why, seconds=8.0):
+    expect_stays(lambda: not [v for v in mock.views if pid in json.dumps(v)], why, page=page, seconds=seconds)
+
+
+def _previewing(server, browser):
+    _, a, _ = server
+    mock = _sharing(a)
+    ctx, page = _open(browser, server, mock)
+    _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first (the tick is on)")
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    return ctx, page, mock, row
+
+
+def test_a_preview_is_not_uploaded_as_the_users_view_and_keep_is(server, browser):
+    ctx, page, mock, _ = _previewing(server, browser)
+    _never_uploaded(page, mock, P3, "a previewed proposal is not the user's view: no PUT view holds it")
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    _wait(page, lambda: [v for v in mock.views if P3 in json.dumps(v)], "once kept it is the user's view and is uploaded", timeout=40)
+    ctx.close()
+
+
+def test_forward_after_discard_or_back_never_shows_the_proposal_without_its_bar(server, browser):
+    ctx, page, mock, row = _previewing(server, browser)
+    at = page.evaluate(IDX) - 1
+    page.click("#agents-preview-bar button:has-text('Discard')")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    for step in ("go_forward", "redo"):
+        page.go_forward() if step == "go_forward" else page.keyboard.press("Control+Shift+Z")
+        expect_stays(lambda: _tiles(page) == [P1], f"{step}: a discarded preview's entry is no step into the proposal", page=page, seconds=4.0)
+        assert page.evaluate(IDX) == at
+    _never_uploaded(page, mock, P3, "nothing of the discarded proposal is uploaded")
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.go_back()
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.go_forward()
+    expect_stays(lambda: _tiles(page) == [P1], "Forward after leaving by Back shows the view before", page=page, seconds=4.0)
+    ctx.close()
+
+
+def test_a_reload_during_a_preview_lands_on_the_view_before_and_writes_no_intent(server, browser):
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    kept, cells, at = page.evaluate(INTENT), page.evaluate(CELLS), page.evaluate(IDX)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    _own_filter(page)                       # a change of the user's on top of the preview goes with it
+    page.evaluate("() => sessionStorage.setItem('probe', sessionStorage.length)")
+    mine = page.evaluate(INTENT)
+    page.reload()
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    page.wait_for_function("(want) => document.getElementById('cell-count').textContent === want", arg=cells, timeout=60000)
+    _intent_stays(page, mine, "the reload itself")
+    assert page.evaluate(IDX) == at and page.query_selector("#agents-preview-bar") is None
+    assert kept != mine
+    page.reload()
+    page.wait_for_function("(want) => document.getElementById('cell-count').textContent === want", arg=cells, timeout=60000)
+    ctx.close()
+
+
+def test_a_reload_right_after_preview_leaves_the_intent_byte_for_byte(server, browser):
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    kept, cells = page.evaluate(INTENT), page.evaluate(CELLS)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_function("(before) => document.getElementById('cell-count').textContent !== before", arg=cells)
+    page.reload()
+    page.wait_for_function("(want) => document.getElementById('cell-count').textContent === want", arg=cells, timeout=60000)
+    _intent_stays(page, kept, "the reload")
+    ctx.close()
+
+
+def test_accept_proposal_refuses_a_proposal_for_another_dataset(server, browser):
+    _, a, b = server
+    mock = _mock(a)
+    mock.grants = [grant(datasets=[a, b])]
+    ctx, page = _open(browser, server, mock, dataset=b)
+    at = page.evaluate(IDX)
+    for mode in ("replace", "add"):
+        row = mock.propose(_doc(CHANGED), dataset=a, mode=mode, gid=f"g-{mode}")
+        _card(page, row, ready=False)
+        out = page.evaluate("async (row) => (await import('/static/js/agents/proposal-apply.js')).acceptProposal(row)",
+                            {k: row[k] for k in ("id", "sha256", "mode", "agent", "dataset", "panels")})
+        assert out == {"status": "other_dataset"}, out
+        assert row["status"] == "pending" and not mock.count("POST", "accept")
+        assert page.evaluate(IDX) == at and _tiles(page) == [P1]
+        assert page.evaluate("() => window.PanelManager.getAllPanels().length") == 1
     ctx.close()
