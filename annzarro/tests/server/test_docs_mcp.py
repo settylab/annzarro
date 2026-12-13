@@ -9,7 +9,7 @@ import pytest
 
 from annzarro.server.agent import limits, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
 from annzarro.tests.server.agent_helpers import Page, make_world
-from annzarro.tests.server.test_agent_mcp import allowed, call, new_session
+from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, on_disk
 from annzarro.tests.server.test_agent_proposals import doc
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -114,7 +114,7 @@ def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_pat
     ask("cancel_render", {"id": drawn["id"]})
     ask("wait_for_render", {"id": drawn["id"]})
     ask("get_render", {"id": "nothing"})
-    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "off"}).status_code == 200
+    assert page.post(f"grants/{gid}/scope", {"dataset": on_disk(app, "a.zarr"), "images": "off"}).status_code == 200
     ask("get_render", {"id": drawn["id"]})          # the user took drawings away after the request
     ask("wait_for_render", {"id": drawn["id"]})
     made = ask("propose_view", {"dataset": "a.zarr", "set": doc(), "mode": "replace", "description": "Two.", "reason": "To see."})

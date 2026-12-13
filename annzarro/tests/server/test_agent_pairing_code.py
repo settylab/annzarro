@@ -210,6 +210,7 @@ NOT_A_COUNT = {name: "a table written where it is defined; no request changes it
     "render_images.MIME", "render_routes.IMAGE_HEADERS", "render_tools.NOT_APPLIED", "render_tools.SENTENCES", "renders.CLAIM_AFTER_S",
     "renders.EMPTY", "renders.FACT_KEYS", "store.EMPTY", "svg_check.NAMESPACES", "tools.DATASET", "view_form._DROP")}
 NOT_A_COUNT.update({
+    "accounts._CLEAN": "what a worker found with nothing to purge, under the stores' stamps: a change of a store looks again",
     "files._files": "the cache of the agent files, read again when a file changes",
     "files._registry": "the lock of that cache",
     "limits._lock": "the lock of the counts",
