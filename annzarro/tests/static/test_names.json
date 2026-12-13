@@ -528,6 +528,9 @@
  "annzarro/tests/browser/test_admin_vs_user.py": [
   "test_admin_and_user_through_the_login_page"
  ],
+ "annzarro/tests/browser/test_agent_flow_page.py": [
+  "test_unlock_allow_read_draw_and_lock"
+ ],
  "annzarro/tests/browser/test_agent_lane.py": [
   "test_a_drawing_in_the_stage_frame_leaves_the_view_untouched",
   "test_a_request_that_saves_never_leaves_the_frame",
@@ -6722,6 +6725,7 @@
   "in the app a locked answer shows no lock and asks again; the app renews the token",
   "in the app the main window never claims; the lane host does",
   "no text of an agent module says \"server\" for itself: the app has the words of its host",
+  "opening the panel asks the server at once, not at the next poll",
   "the app hears of a change only",
   "the app is wanted to draw while there is an allowed agent that is not paused",
   "the app's Connect text is --local's with the app's words: no address, no code, the instance once",
@@ -12869,6 +12873,9 @@
   "test_behind_a_declared_proxy_a_request_without_forwarded_for_is_refused_and_nothing_is_spent",
   "test_every_proxy_header_of_an_undeclared_proxy_refuses_plain_http",
   "test_over_tls_nothing_is_spent"
+ ],
+ "annzarro/tests/server/test_agent_flow.py": [
+  "test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked"
  ],
  "annzarro/tests/server/test_agent_grants.py": [
   "test_a_body_nested_deeper_than_any_route_reads_is_a_bad_request",

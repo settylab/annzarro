@@ -103,14 +103,15 @@ async function desktopController({ answers, desktop = true }) {
     const seen = [];
     const timers = [];
     const button = { lock: () => seen.push('lock'), hide: () => seen.push('hide'), show: () => seen.push('show'), isLocked: () => false, onOpen: (fn) => { button.open = fn; }, setExpanded() {} };
-    const state = async () => answers.length > 1 ? answers.shift() : answers[0];
+    const asked = [];
+    const state = async () => { asked.push(1); return answers.length > 1 ? answers.shift() : answers[0]; };
     const told = [];
     const controller = createController({
         api: { state, me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) }, button, ownerStore: { get: () => null, clear() {}, watch() {} },
         instance: INSTANCE, location: { hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1:39487', port: '39487' }, openDatasets: () => [],
         desktop, reportLane: (s) => told.push(s.grants.length), later: (fn) => timers.push(fn),
     });
-    return { controller, seen, timers, told };
+    return { controller, seen, timers, told, asked };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const ok = { status: 'changed', etag: null, state: { login: false, grants: [], renders: [], drawn: [], policy: { reach: { desktop: true } } } };
@@ -170,4 +171,15 @@ test('no text of an agent module says "server" for itself: the app has the words
         }
     }
     assert.deepEqual(bad, []);
+});
+
+test('opening the panel asks the server at once, not at the next poll', async (t) => {
+    const c = await desktopController({ answers: [ok], desktop: false });
+    t.after(() => { c.controller.poller.stop(); delete globalThis.document; delete globalThis.bootstrap; });
+    await c.controller.start();
+    await settle();
+    assert.equal(c.asked.length, 1);
+    assert.equal(c.controller.openPanel(), true);
+    await settle();                                   // far less than the shortest poll (2 s): only the opening can have asked
+    assert.equal(c.asked.length, 2);
 });
