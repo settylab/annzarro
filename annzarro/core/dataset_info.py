@@ -20,6 +20,7 @@ after the store has said how big it is). Never X, never a matrix.
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -70,6 +71,9 @@ TREE_CHILDREN = 100
 TREE_LIST = 500
 
 
+_log = logging.getLogger(__name__)
+
+
 class InfoError(RuntimeError):
     """The store cannot be read as AnnData; the message says why."""
 
@@ -91,8 +95,7 @@ def _open_on_disk(path: str):
     try:
         return unconsolidated.open_group(path) if _ZARR3 else zarr.open_group(store_confine.store_arg(path), mode="r")
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).error("Cannot open %s: %s", path, exc)
+        _log.error("Cannot open %s: %s", path, exc)
         raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
 
 
@@ -117,7 +120,10 @@ def _open_group(path: str, remote: bool, on_disk: bool = False):
     try:
         root, _remote, _consolidated = _open(path, None)
     except StoreCheckError as exc:
-        raise InfoError(str(exc)) from exc
+        if exc.safe:
+            raise InfoError(str(exc)) from exc
+        _log.error("Cannot open %s: %s", path, exc)
+        raise InfoError(f"Cannot open {os.path.basename(path)}") from exc
     return root, (lambda: None)
 
 
@@ -683,7 +689,8 @@ def read_info(path: str, parts=PARTS, remote: bool = False, on_disk: bool = Fals
     except Exception as exc:
         if remote:
             raise
-        raise InfoError(f"Cannot read {os.path.basename(path)} as AnnData: {exc}") from exc
+        _log.error("Cannot read %s as AnnData: %s", path, exc)
+        raise InfoError(f"Cannot read {os.path.basename(path)} as AnnData") from exc
     try:
         uns = root["uns"] if _has(root, "uns") and _is_group(root["uns"]) else None
         out: Dict[str, Any] = {}
@@ -699,6 +706,7 @@ def read_info(path: str, parts=PARTS, remote: bool = False, on_disk: bool = Fals
     except Exception as exc:
         if remote:
             raise
-        raise InfoError(f"Cannot read {os.path.basename(path)} as AnnData: {exc}") from exc
+        _log.error("Cannot read %s as AnnData: %s", path, exc)
+        raise InfoError(f"Cannot read {os.path.basename(path)} as AnnData") from exc
     finally:
         close()

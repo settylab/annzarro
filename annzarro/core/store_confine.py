@@ -176,6 +176,9 @@ def open_checked(path, mode: str = "rb"):
     return fh
 
 
+#: a file whose ctime is this close to now is "racy": a rewrite in the same timestamp tick would leave its (mtime, ctime, size)
+#: unchanged on a file system with coarse times (a network mount), so its clean scan is not remembered
+RACY_NS = 5_000_000_000
 _H5_SCANNED: dict = {}
 _H5_SCANNED_MAX = 256
 
@@ -212,15 +215,19 @@ def check_h5_path(path) -> None:
         check_real(path)
 
 
+def _stat(path):
+    return os.stat(path)
+
+
 def verify_h5(handle, path) -> None:
     """After an h5ad file is opened: with the confinement on, the handle is the file that was judged (device and inode, where
     the HDF5 driver shows a descriptor) and the file holds no link to any other file (external link, external-storage dataset,
     virtual-dataset source): such a file is refused, since following one would need every place HDF5 may look judged. A file
-    found clean is remembered by its device, inode, mtime, ctime and size (ctime cannot be set back), so a changed file is scanned again."""
+    found clean is remembered by its device, inode, mtime, ctime and size (ctime cannot be set back), so a changed file is scanned again; a file changed within the last few seconds is not remembered at all, because on a file system with coarse timestamps a rewrite in the same tick would look unchanged."""
     if not _active:
         return
     real = check_real(path)
-    st = os.stat(real)
+    st = _stat(real)
     try:
         fd = handle.id.get_vfd_handle()
         got = os.fstat(fd)
@@ -233,6 +240,8 @@ def verify_h5(handle, path) -> None:
         return
     if _h5_has_refs(handle):
         raise StoreEscapeError()
+    if abs(time.time_ns() - st.st_ctime_ns) < RACY_NS:      # racy: scanned again on the next open
+        return
     if len(_H5_SCANNED) >= _H5_SCANNED_MAX:
         _H5_SCANNED.clear()
     _H5_SCANNED[key] = True
