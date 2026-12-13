@@ -39,6 +39,7 @@ class AgentMock:
         self.drawn = []
         self.proposals = []           # rows as the server's store holds them (proposal_form.row), with "text" and "findings" beside
         self.activity = []
+        self.dataset_names = {}       # what the server says each path is called
         self.older_activity = []      # served by `activity?before=` (paging back through the log)
         self.last_query = ""
         self.pairing = None           # {code, expires}: what `POST pairing` returned; `state` carries only {live, expires} (the code is shown once)
@@ -76,7 +77,8 @@ class AgentMock:
         return {"policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
                 "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
                 "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
-                "activity_tail": self.activity, "paused": self.paused}
+                "activity_tail": self.activity, "paused": self.paused,
+                "dataset_names": self.dataset_names}
 
     def count(self, method, tail):
         return [r for r in self.requests if r["method"] == method and r["path"].endswith(tail)]

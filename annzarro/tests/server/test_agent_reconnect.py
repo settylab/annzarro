@@ -49,12 +49,20 @@ def test_an_agent_already_allowed_is_not_replaced(page):
 
 
 def test_a_request_from_another_address_is_another_agent(tmp_path):
-    from datetime import datetime, timezone
+    import time
     data = {"grants": {}, "tokens": {}, "paused": {}}
-    now = datetime.now(timezone.utc)
+    now = time.time()
     a, token_a = grants.create(data, "alice", "Claude Code", "10.0.0.1", now, via="code")
     b, _ = grants.create(data, "alice", "Claude Code", "10.0.0.2", now, via="code")
     assert a["status"] == b["status"] == "pending"
     c, token_c = grants.create(data, "alice", "Claude Code", "10.0.0.1", now, via="local")
     assert a["status"] == "denied" and b["status"] == "pending" and c["replaced"] == 1
     assert grants.token_hash(token_a) not in data["tokens"] and grants.token_hash(token_c) in data["tokens"]
+
+
+def test_the_page_is_told_what_each_dataset_is_called(page):
+    token, gid = page.pair(name="Claude Code")
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"], "see_view": False}).status_code == 200
+    body = page.get("state").get_json()
+    assert body["dataset_names"] == {"a.zarr": "a.zarr"}
+    assert set(page.get("activity").get_json()) == {"records", "before", "dataset_names"}

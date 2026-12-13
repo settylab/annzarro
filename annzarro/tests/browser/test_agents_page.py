@@ -738,7 +738,7 @@ def test_connect_with_sign_in_over_plain_http_is_one_notice(on_server, browser):
     page.wait_for_selector("#agents-dead-end")
     assert "has sign-in but is reached over plain HTTP" in page.inner_text("#agents-dead-end")
     assert page.query_selector(".agents-connect input, .agents-connect button, .agents-connect pre") is None
-    assert page.get_attribute("#agents-dead-end a", "href") == "https://annzarro.readthedocs.io/en/latest/agents.html"
+    assert page.get_attribute("#agents-dead-end a", "href") == "https://annzarro.readthedocs.io/en/latest/user-guide/agents.html"
     assert mock.count("POST", "pairing") == []
     ctx.close()
 
@@ -886,7 +886,7 @@ def test_the_panel_sections_are_in_the_order_of_the_design_and_drawn_for_you_has
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/t.png"}]
     mock.bump()
     page.wait_for_function("() => [...document.querySelectorAll('#agents-panel h3')].some(h => h.textContent === 'Drawn for you')", timeout=30000)
-    assert headings() == ["Waiting for you", "Drawn for you", "Agents", "Connect an agent", "Activity"]
+    assert headings() == ["Waiting for you", "Drawn for you", "Connected agents", "Connect an agent", "Activity"]
     ctx.close()
 
 

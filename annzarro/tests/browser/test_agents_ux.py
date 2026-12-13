@@ -1,25 +1,27 @@
 """The Agents interface as a person meets it (lane ev-ux): the header with agents on fits a laptop, a dataset is called by its name, the
 keyboard keeps its place after a decision, a pending agent is asked about in one place, and the locked button says what it is."""
-import json
+import os
 
 import pytest
 
 from annzarro.tests.browser.agents_mock import OWNER_KEY, AgentMock, grant
-from annzarro.tests.browser.test_agents_page import _open, _panel, _ready, browser, on_server  # noqa: F401  (fixtures)
+from annzarro.tests.browser.test_agents_page import DATA_DIR, _open, _panel, _ready, browser, on_server  # noqa: F401  (fixtures)
 
 LONG = "/fh/fast/lab/user/somebody/projects/aging/atlas/data/bm_aging_annzarro.zarr"
 
 
 @pytest.fixture
 def view(on_server, browser):
-    """``view(mock) -> page``, at 1440 x 900; every context is closed after the test."""
+    """``view(mock) -> page``, at 1440 x 900, with a dataset open where ``dataset=True``; every context is closed after the test."""
     root, _ = on_server
     made = []
 
-    def make(mock, width=1440):
-        ctx, page = _open(browser, root, mock)
+    def make(mock, width=1440, dataset=False):
+        ctx, page = _open(browser, root, mock, path="/?dataset_path=" + os.path.join(DATA_DIR, "fixture_small.zarr") if dataset else "/")
         made.append(ctx)
         page.set_viewport_size({"width": width, "height": 900})
+        if dataset:
+            page.wait_for_selector("#dataset-button[data-state='open']", timeout=60000)
         return page
     yield make
     for ctx in made:
@@ -52,6 +54,7 @@ def test_with_agents_on_the_header_fits_and_keeps_the_other_labels(view, width):
 def test_a_dataset_is_named_not_pathed(view):
     mock = AgentMock()
     mock.grants = [grant("g1", datasets=[LONG], scopes={LONG: {"images": "ask", "values": False}})]
+    mock.dataset_names = {LONG: "atlas/bm_aging_annzarro.zarr"}
     mock.drawn = [{"id": "r1", "agent": "Claude Code", "dataset": LONG, "at": "2026-12-12T14:00:00Z", "panels": []}]
     written = f"{LONG[:99]}…"
     mock.activity = [{"id": "1", "at": "2026-12-12T14:00:00Z", "agent": "Claude Code", "grant": "g1", "dataset": LONG, "dataset_text": written,
@@ -60,11 +63,11 @@ def test_a_dataset_is_named_not_pathed(view):
     _panel(page)
     row = page.locator(".agents-row[data-grant=g1]")
     name = row.locator(".agents-dataset")
-    assert name.inner_text() == "bm_aging_annzarro.zarr" and name.get_attribute("title") == LONG
+    assert name.inner_text() == "atlas/bm_aging_annzarro.zarr" and name.get_attribute("title") == LONG
     assert "Can read: column and gene names, not the values" in row.inner_text()
-    for part in (".agents-drawn-card", ".agents-activity-list"):
+    for part in ("#agents-panel [data-drawn]", ".agents-activity-list"):
         text = page.locator(part).first.text_content()
-        assert "bm_aging_annzarro.zarr" in text and "/fh/fast" not in text, (part, text)
+        assert "atlas/bm_aging_annzarro.zarr" in text and "/fh/fast" not in text, (part, text)
 
 
 def test_a_pending_agent_is_asked_about_in_one_place(view):
@@ -81,7 +84,7 @@ def test_a_pending_agent_is_asked_about_in_one_place(view):
 def test_the_focus_stays_in_the_panel_after_each_decision_and_escape_closes_it(view):
     mock = AgentMock()
     mock.grants = [grant("g3", name="Second", status="pending", datasets=[], scopes={}), grant("g4", name="Third", status="pending", datasets=[], scopes={})]
-    page = view(mock)
+    page = view(mock, dataset=True)
     _panel(page)
     review = ".agents-card[data-grant=g3] button:has-text('Review…')"
     page.click(review)

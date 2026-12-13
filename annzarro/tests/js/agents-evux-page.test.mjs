@@ -9,32 +9,23 @@ import assert from 'node:assert/strict';
 import { install } from './agents-minidom.mjs';
 
 install();
-const { datasetWords, datasetElement, middleCut } = await import('../../../static/js/agents/dataset-name.js');
+const { datasetWords, datasetElement } = await import('../../../static/js/agents/dataset-name.js');
 const { activityParts } = await import('../../../static/js/agents/panel-activity.js');
 const { howWords } = await import('../../../static/js/agents/allow-facts.js');
 
 const PATH = '/fh/fast/lab/user/somebody/projects/aging/data/bm_aging_annzarro.zarr';
 const words = (nodes) => nodes.map((n) => (typeof n === 'string' ? n : n.textContent)).join('');
 
-test('a dataset is its file name, and the whole path is its tooltip', () => {
-    assert.equal(datasetWords(PATH), 'bm_aging_annzarro.zarr');
-    assert.equal(datasetElement(PATH).getAttribute('title'), PATH);
-});
-
-test('an open dataset is called what the dataset button calls it', () => {
-    assert.equal(datasetWords(PATH, { open: [{ path: PATH, label: 'aging/bm.zarr' }] }), 'bm.zarr');
-});
-
-test('two datasets with one file name are told apart by their folder', () => {
-    const other = '/data/young/bm_aging_annzarro.zarr';
-    assert.equal(datasetWords(PATH, { known: [PATH, other] }), 'data/bm_aging_annzarro.zarr');
-    assert.equal(datasetWords(other, { known: [PATH, other] }), 'young/bm_aging_annzarro.zarr');
+test('a dataset is called what the server says the dataset button calls it, the whole path its tooltip', () => {
+    assert.equal(datasetWords(PATH, { [PATH]: 'aging/data/bm_aging_annzarro.zarr' }), 'aging/data/bm_aging_annzarro.zarr');
+    assert.equal(datasetElement(PATH, {}).getAttribute('title'), PATH);
+    assert.equal(datasetWords(PATH), 'bm_aging_annzarro.zarr', 'a path the answer does not name reads as its file name, never as a path');
 });
 
 test('a long name is cut in the middle: its end stays', () => {
-    const cut = middleCut(`${'a'.repeat(60)}_final.zarr`, 30);
-    assert.equal([...cut].length, 30);
-    assert.ok(cut.startsWith('aaa') && cut.endsWith('_final.zarr') && cut.includes('…'), cut);
+    const cut = datasetWords('x', { x: `${'a'.repeat(60)}_final.zarr` });
+    assert.equal([...cut].length, 48);
+    assert.ok(cut.startsWith('aaa') && cut.endsWith('_final.zarr') && cut.includes('\u2026'), cut);
 });
 
 test('an activity sentence names the dataset, also where the server cut a long path', () => {
