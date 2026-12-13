@@ -1,8 +1,9 @@
 """Levels above Ask, the owner's lifetime and "Add this dataset" in the page, against the real routes (M3 contract 8.5, 11, 9 and run 6 of
-section 12): a server without sign-in with agents on, a real grant made with a pairing code, proposals made by ``propose_view`` over ``/mcp``.
+section 12): a server with agents on, without sign-in (an unlocked page) and, for run 6, with it, a real grant made with a pairing code, proposals made by ``propose_view`` over ``/mcp``.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import glob
 import json
 import os
 import subprocess
@@ -27,33 +28,50 @@ LEVEL = ".agents-level"
 NOTICE = ".notification-ask"
 
 
-@pytest.fixture(scope="module")
-def server(tmp_path_factory):
+USER, PASSWORD = "alice", "alice-password-1"
+
+
+def _serve(tmp_path_factory, login):
     data = tmp_path_factory.mktemp("levels-data")
     _store(data / "a.zarr")
     _store(data / "b.zarr")
     home = tmp_path_factory.mktemp("levels-home")
     os.chmod(home, 0o700)
     site = tmp_path_factory.mktemp("levels-site") / "site.yaml"
-    site.write_text("agent:\n  connections: true\n")
+    # with sign-in the default cap offers nothing above asking
+    site.write_text("agent:\n  connections: true\n" + ("  max_level: change\nauth:\n  enabled: true\n" if login else ""))
     env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_CONFIG=str(site), ANNZARRO_HEADLESS="1",
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    if login:
+        subprocess.run([sys.executable, "-m", "annzarro.cli", "user", "add", "--username", USER, "--password", PASSWORD, "--admin"],
+                       env=env, cwd=REPO, check=True, stdout=subprocess.DEVNULL)
     port = _free_port()
-    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--auth-disabled", "--host", "127.0.0.1", "--port", str(port),
-                             "--data-dir", str(data), "--no-browser"], env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data),
+                             "--no-browser"] + ([] if login else ["--auth-disabled"]), env=env, cwd=REPO, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.STDOUT)
     root = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 120
     while True:
         try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
+            urllib.request.urlopen(root + ("/login" if login else "/api/v1/config"), timeout=1)
             break
         except OSError:
             if proc.poll() is not None or time.monotonic() > deadline:
                 proc.kill()
                 pytest.fail("server did not start")
-    yield root, str(data / "a.zarr"), str(data / "b.zarr"), {"state_dir": str(home)}
+    yield root, str(data / "a.zarr"), str(data / "b.zarr"), {"state_dir": str(home)}, login
     proc.terminate()
     proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def owner_server(tmp_path_factory):
+    yield from _serve(tmp_path_factory, False)
+
+
+@pytest.fixture(scope="module")
+def login_server(tmp_path_factory):
+    yield from _serve(tmp_path_factory, True)
 
 
 @pytest.fixture(scope="module")
@@ -75,23 +93,52 @@ class World:
     """One agent of its own, and the pages of one user who owns the server."""
 
     def __init__(self, server, browser, name):
-        self.root, self.a, self.b, state = server
+        self.root, self.a, self.b, state, self.login = server
         self.browser, self.contexts = browser, []
-        assert owner.prepare_run_dir(state) is None
         self.state_dir = state["state_dir"]
-        self.headers = {owner.HEADER: owner.issue_token(state)}
+        if self.login:
+            self.headers, self.session = {}, self._signed_in().new_page()
+            self.session.goto(self.root + "/")
+        else:
+            assert owner.prepare_run_dir(state) is None
+            self.headers = {owner.HEADER: owner.issue_token(state)}
         for grant in self.state()["grants"]:
             if grant["status"] == "allowed":
-                _http(self.root, "POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {}, self.headers)
-        code = _http(self.root, "POST", "/api/v1/agent/pairing", {}, self.headers)["code"]
+                self.user("POST", f"/api/v1/agent/grants/{grant['id']}/revoke", {})
+        code = self.user("POST", "/api/v1/agent/pairing", {})["code"]
         paired = _http(self.root, "POST", "/api/v1/agent/pair", {"code": code, "name": name})
         self.token, self.gid = paired["token"], paired["grant"]
-        _http(self.root, "POST", f"/api/v1/agent/grants/{self.gid}/allow", {"datasets": [self.a], "see_view": False}, self.headers)
+        self.user("POST", f"/api/v1/agent/grants/{self.gid}/allow", {"datasets": [self.a], "see_view": False})
         with open(os.path.join(self.state_dir, "instance-id")) as handle:
             self.key = f"annzarro-agent-owner:{handle.read().strip()}"
 
+    def _signed_in(self):
+        ctx = self.browser.new_context(viewport={"width": 1500, "height": 1000})
+        self.contexts.append(ctx)
+        page = ctx.new_page()
+        page.goto(self.root + "/login")
+        page.fill("#username", USER)
+        page.fill("#password", PASSWORD)
+        with page.expect_navigation():
+            page.click("button[type=submit]")
+        page.close()
+        return ctx
+
+    def user(self, method, path, body=None):
+        """A call the user's page makes: with the owner's header, or from a signed-in page with its forgery check."""
+        if not self.login:
+            return _http(self.root, method, path, body, self.headers)
+        return self.session.evaluate("""async ([method, path, body]) => {
+            const { csrfFetch } = await import('/static/js/utils/csrf.js');
+            const init = { method, credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' } };
+            if (body !== null) init.body = JSON.stringify(body);
+            const response = await (method === 'GET' ? fetch(path, init) : csrfFetch(path, init));
+            if (!response.ok) throw new Error(`${path}: ${response.status}`);
+            return response.json();
+        }""", [method, path, body])
+
     def state(self):
-        return _http(self.root, "GET", "/api/v1/agent/state", headers=self.headers)
+        return self.user("GET", "/api/v1/agent/state")
 
     def grant(self):
         return next(g for g in self.state()["grants"] if g["id"] == self.gid)
@@ -111,9 +158,12 @@ class World:
         return self.tool("get_proposal", proposal=proposed["proposal"])
 
     def page(self, dataset=None):
-        ctx = self.browser.new_context(viewport={"width": 1500, "height": 1000})
-        self.contexts.append(ctx)
-        ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(self.key)})) localStorage.setItem({json.dumps(self.key)}, {json.dumps(self.headers[owner.HEADER])});")
+        if self.login:
+            ctx = self._signed_in()
+        else:
+            ctx = self.browser.new_context(viewport={"width": 1500, "height": 1000})
+            self.contexts.append(ctx)
+            ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(self.key)})) localStorage.setItem({json.dumps(self.key)}, {json.dumps(self.headers[owner.HEADER])});")
         page = ctx.new_page()
         page.goto(link(self.root, dataset or self.a, {P1: plot(P1, pointSize=3, autoPointSize=False)}))
         page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
@@ -126,9 +176,13 @@ class World:
             ctx.close()
 
 
+def _agent_name(request):
+    return f"Agent {request.node.name[:25]}".translate(str.maketrans("_[]", "   ")).strip()
+
+
 @pytest.fixture
-def world(server, browser, request):
-    w = World(server, browser, f"Agent {request.node.name[:25]}".replace("_", " "))
+def world(owner_server, browser, request):
+    w = World(owner_server, browser, _agent_name(request))
     yield w
     w.close()
 
@@ -210,6 +264,31 @@ def test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card(world):
     asks = world.propose(7, subset=None)
     expect_stays(lambda: _size(page) == 8, "a proposal that names the cells shown always asks", page=page, seconds=6.0)
     assert world.status(asks)["status"] == "pending"
+
+
+@pytest.fixture(params=["owner", "login"])
+def either(request, browser):
+    """Run 6 of section 12 holds with sign-in off (an unlocked page) and on."""
+    w = World(request.getfixturevalue(f"{request.param}_server"), browser, _agent_name(request))
+    yield w
+    w.close()
+
+
+def test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks(either):
+    page = either.page()
+    _set_level(either, page, "change")
+    proposed = either.propose(9)
+    _size_is(page, 9)
+    assert either.status(proposed)["applied"] == "unasked"
+    page.click(f"{NOTICE} button:has-text('Undo')")
+    _size_is(page, 3)
+    [path] = glob.glob(os.path.join(either.state_dir, "**", "audit.jsonl"), recursive=True)
+    with open(path) as handle:
+        records = handle.read()
+    assert '"unasked"' in records and "agent.level" in records
+    asks = either.propose(7, subset=None)
+    expect_stays(lambda: _size(page) == 3, "a proposal that names the cells shown always asks", page=page, seconds=6.0)
+    assert either.status(asks)["status"] == "pending"
 
 
 def test_three_undos_set_the_agent_to_ask(world):
