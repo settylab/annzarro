@@ -119,8 +119,8 @@ def test_control_socket_is_disabled_where_gunicorn_has_one(site_yaml):
 # ---- an undeclared proxy is plain HTTP under gunicorn too -------------------------------------------------------------------
 
 def _loaded_settings():
-    import annzarro.server.gunicorn_config as module
-    module = importlib.reload(module)
+    sys.modules.pop("annzarro.server.gunicorn_config", None)      # a reload would keep names an earlier load set
+    module = importlib.import_module("annzarro.server.gunicorn_config")
     cfg = gunicorn_config_mod.Config()
     for name, value in _settings(module).items():
         cfg.set(name, value)
@@ -139,15 +139,15 @@ def test_a_declared_proxy_keeps_gunicorns_own_trust(site_yaml):
 
 
 @pytest.mark.parametrize("extra,transport", [("", "http"), ("  proxy_count: 1\n", "https")], ids=["undeclared", "declared"])
-def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, extra, transport):
+def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, monkeypatch, extra, transport):
     """A real server: what ``hello`` calls a request from this machine that carries ``X-Forwarded-Proto: https``."""
     import json
     import urllib.request
     from annzarro.tests.server.multiworker_helpers import start_cluster, stop_all
     procs = []
     try:
-        agents_on = "agent:\n  connections: true\n"      # a block of its own, after the server keys
-        cluster = start_cluster(tmp_path, workers=1, extra_server=extra + agents_on, procs=procs)
+        monkeypatch.setenv("ANNZARRO_AGENT_CONNECTIONS", "1")          # the master inherits it (test_listeners.py)
+        cluster = start_cluster(tmp_path, workers=1, extra_server=extra, procs=procs)
         request = urllib.request.Request(cluster.url + "/api/v1/agent/hello", headers={"X-Forwarded-Proto": "https"})
         told = json.load(urllib.request.urlopen(request, timeout=10))
     finally:
