@@ -576,7 +576,7 @@ ways, and the address a request comes from never counts, loopback included:
   who started it, prints a new one to paste into the page. The proof that the requester is that operating-system user is a per-run
   secret in `<state_dir>/run/`, a folder only that user may read. If the state directory or `run/` belongs to someone else or is open to
   group or others, the server logs why (and the `chmod 700` that fixes it) and starts with agent features **off**; it never repairs
-  permissions.
+  permissions. An unlocked page stays unlocked for 7 days at most, and 24 hours unused; neither is a setting.
 - **The desktop app:** its own window.
 
 A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to

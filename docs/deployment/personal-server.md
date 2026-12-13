@@ -44,6 +44,9 @@ annzarro stop        # later; stops the server started with --detach
 signals the process only if it is your own `annzarro start`, so it only stops a server started
 with `--detach` by the same user (with the same `ANNZARRO_HOME`).
 
+With agent connections on ({doc}`../agents`), a page you unlocked for the Agents panel stays unlocked for 7 days at most, and
+24 hours unused; after that `annzarro agent unlock` prints a new key.
+
 ## On an HPC cluster with Slurm
 
 Run the server in a job on a compute node, never on a login node.
