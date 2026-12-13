@@ -64,8 +64,10 @@ def main(argv=None):
     tmp = tempfile.mkdtemp(prefix="annzarro-smoke-")
     data_dir = os.path.join(tmp, "data")
     os.makedirs(os.path.join(data_dir, "datasets"))
-    env = dict(os.environ, ANNZARRO_HOME=os.path.join(tmp, "state"),
-               ANNZARRO_ELECTRON_APP="true", ANNZARRO_HEADLESS="1")
+    # The variables the app sets, from the file the app reads (electron/server-env.json).
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "electron", "server-env.json")) as f:
+        app_env = json.load(f)
+    env = dict(os.environ, ANNZARRO_HOME=os.path.join(tmp, "state"), **app_env)
     # Same arguments as annzarro/desktop/electron/main.js.
     cmd = [os.path.abspath(args.server), "start", "--host", "127.0.0.1", "--port", str(port),
            "--data-dir", data_dir, "--auth-disabled", "--no-browser"]
@@ -89,6 +91,10 @@ def main(argv=None):
         check(status == 200 and "json" in ctype,
               f"/api/v1/datasets answered after {time.time() - started:.1f}s: {body[:200]!r}")
         json.loads(body)
+
+        status, _, body = get(base + "/api/v1/config")
+        check(status == 200 and json.loads(body).get("electron_mode") is True,
+              "/api/v1/config reports electron_mode (the app's variables reach the server)")
 
         status, ctype, body = get(base + "/")
         check(status == 200 and b"<html" in body.lower(), f"/ serves the UI ({len(body)} bytes)")

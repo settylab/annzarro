@@ -70,3 +70,9 @@ test('the app turns the Fred Hutch logo on for its own server, with no login', (
     assert.equal(env.ANNZARRO_AUTH_DISABLED, 'true');
     assert.equal(env.ANNZARRO_INSTANCE_ID, 'abc');
 });
+
+test('the app switches on the desktop-only behaviour of the server (ELECTRON_MODE) as well as ELECTRON_APP', () => {
+    const env = state.serverEnv('abc');
+    assert.equal(env.ANNZARRO_ELECTRON_MODE, '1');
+    assert.equal(env.ANNZARRO_ELECTRON_APP, 'true');
+});
