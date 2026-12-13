@@ -36,6 +36,11 @@ def _has_address(address):
         return False
 
 
+if os.environ.get("ANNZARRO_REQUIRE_LO0_ALIAS") == "1" and not _has_address("127.0.0.2"):
+    # the CI job added the alias to run these tests on 127.0.0.2; without it they would pass on ``::1`` and prove less
+    pytest.fail("ANNZARRO_REQUIRE_LO0_ALIAS=1 and 127.0.0.2 cannot be bound (sudo ifconfig lo0 alias 127.0.0.2)", pytrace=False)
+
+
 #: A ``--host`` that can be listened on and is not ``127.0.0.1``, so that ``127.0.0.1`` has to be held beside it. Linux answers on all
 #: of 127/8; macOS has only 127.0.0.1 on lo0 unless somebody adds an alias, so ``::1`` stands there (LAPTOP-QUEUE LQ12).
 OTHER = "::1" if sys.platform == "darwin" and not _has_address("127.0.0.2") else "127.0.0.2"

@@ -3,7 +3,7 @@ name: Full suite (L3)
 # The whole suite, every cell of the matrix tests.yml had before the layered split:
 # 3.11 with zarr 2 on the whole tree, 3.13 on everything but the browser directory, and
 # four browser shards (see annzarro/tests/shards.py for the sharding), plus the release-zarr job (Python 3.11,
-# the zarr that ships).
+# the zarr that ships), plus the jobs for what needs another platform (macOS, two users, stock zlib; design/agents/CI.md).
 #
 # Runs on:
 # - every push to main, once Tests (tests.yml, L1) has passed on it: a workflow_run of
@@ -237,20 +237,200 @@ jobs:
           python -m pytest -q -rsx -rf -n auto -p no:cacheprovider --durations=15
           annzarro/tests --ignore=annzarro/tests/browser --ignore=annzarro/tests/e2e
 
+  # ---- what the nexus (one Linux host, one user, zlib-ng) cannot run (design/agents/LAPTOP-QUEUE.md) -----------------------
+  # Part of L3: the verdict needs every one, so they gate the tag. Preconditions that are missing fail the job, and
+  # ANNZARRO_FAIL_ON_SKIP=1 turns a skip into a failure.
+
+  # LQ12: listeners and the Host rule on macOS, without and with 127.0.0.2 on lo0. test_two_real_identities is left to the
+  # two-user job below (deselected, not skipped).
+  macos-listeners:
+    name: macOS listeners without and with 127.0.0.2 (LQ12)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      ANNZARRO_FAIL_ON_SKIP: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote,server
+          lint: 'false'
+          browser: 'false'
+
+      - name: 127.0.0.2 is not there yet, gunicorn is
+        run: |
+          python -c "import gunicorn; print('gunicorn', gunicorn.__version__)"
+          python - <<'PY'
+          import socket
+          try:
+              socket.socket().bind(("127.0.0.2", 0))
+          except OSError:
+              print("127.0.0.2 cannot be bound: the run without the alias means something")
+          else:
+              raise SystemExit("127.0.0.2 can already be bound on this runner: the run without the alias would not test it")
+          PY
+
+      - name: Without the alias (recorded; a failure is expected only where the test says it needs 127.0.0.2)
+        run: |
+          set +e
+          python -m pytest -q -rsxfE -p no:cacheprovider --junitxml="$RUNNER_TEMP/no-alias.xml" \
+            annzarro/tests/server/test_listeners.py \
+            annzarro/tests/server/test_agent_guards.py \
+            annzarro/tests/server/test_agent_owner.py \
+            --deselect annzarro/tests/server/test_agent_owner.py::test_two_real_identities \
+            --deselect annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only_the_lock
+          python .github/scripts/check_no_alias_run.py "$RUNNER_TEMP/no-alias.xml" $?
+
+      - uses: ./.github/actions/lo0-alias
+        if: ${{ !cancelled() }}
+
+      - name: With the alias (all must pass)
+        if: ${{ !cancelled() }}
+        run: >
+          python -m pytest -q -rsxfE -p no:cacheprovider
+          annzarro/tests/server/test_listeners.py
+          annzarro/tests/server/test_agent_guards.py
+          annzarro/tests/server/test_agent_owner.py
+          --deselect annzarro/tests/server/test_agent_owner.py::test_two_real_identities
+          --deselect annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only_the_lock
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-listeners-without-alias
+          path: ${{ runner.temp }}/no-alias.xml
+          if-no-files-found: ignore
+
+  # LQ11: amendment 4's two real operating-system identities.
+  two-users:
+    name: Linux two operating-system users (LQ11)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ANNZARRO_FAIL_ON_SKIP: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+          persist-credentials: false   # the second user reads this checkout
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: 'false'
+          browser: 'true'
+
+      - uses: ./.github/actions/second-user
+
+      - name: pytest (two real identities, and the second user's page)
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+        run: >
+          python -m pytest -v -rsxfE -p no:cacheprovider
+          annzarro/tests/server/test_agent_owner.py::test_two_real_identities
+          annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only_the_lock
+
+  # LQ2 (rapid settle, large, three plots in turn) and LQ3 (listing signatures, five times) on macOS.
+  macos-queued:
+    name: macOS rapid settle and listing signatures (LQ2, LQ3)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      ANNZARRO_FAIL_ON_SKIP: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: 'false'
+          browser: 'true'
+
+      - name: LQ2
+        env:
+          ANNZARRO_REQUIRE_BROWSER: '1'
+        run: >
+          python -m pytest -v -rsxfE -p no:cacheprovider
+          "annzarro/tests/browser/test_rapid_settle.py::test_settle[large-three_plots_in_turn]"
+          "annzarro/tests/browser/test_rapid_settle.py::test_plot_draws_once[large-three_plots_in_turn]"
+
+      - name: LQ3, five times
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for i in 1 2 3 4 5; do
+            echo "--- run $i"
+            python -m pytest -q -rsxfE -p no:cacheprovider \
+              annzarro/tests/server/test_dataset_listing_consolidated.py::test_an_in_place_rewrite_of_zmetadata_changes_the_listing_signature \
+              annzarro/tests/server/test_admin_audit.py::test_verify_cached_follows_changes \
+              annzarro/tests/core/test_store_confine.py::test_a_file_rewritten_in_place_with_its_times_put_back_is_scanned_again \
+              || failed=$((failed + 1))
+          done
+          echo "$failed of 5 runs failed"
+          [ "$failed" -eq 0 ]
+
+  # LQ1: the gzip budget of the Plotly bundle under stock zlib.
+  stock-zlib:
+    name: bundle gzip budget under stock zlib (LQ1)
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ANNZARRO_FAIL_ON_SKIP: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the commit Tests tested (workflow_run); empty = the event's own ref
+          ref: ${{ github.event.workflow_run.head_sha || '' }}
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: 'false'
+          browser: 'false'
+
+      - name: pytest (bundle size)
+        env:
+          ANNZARRO_REQUIRE_STOCK_ZLIB: '1'
+        run: |
+          python -c "import zlib; print('zlib', zlib.ZLIB_RUNTIME_VERSION)"
+          python -m pytest -v -rsxfE -p no:cacheprovider annzarro/tests/static/test_bundle_size.py
+
   verdict:
     # The single job the tag guard reads. It exists only when the whole matrix was
     # meant to run, and passes only if every cell did.
     name: L3 verdict
-    needs: [plan, test, release-zarr]
+    needs: [plan, test, release-zarr, macos-listeners, two-users, macos-queued, stock-zlib]
     if: always() && needs.plan.outputs.run == 'true' && needs.plan.outputs.partial != 'true'
     runs-on: ubuntu-latest
     steps:
       - env:
           RESULT: ${{ needs.test.result }}
           RELEASE_ZARR_RESULT: ${{ needs.release-zarr.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "matrix result: $RESULT; release zarr: $RELEASE_ZARR_RESULT"
-          [ "$RESULT" = success ] && [ "$RELEASE_ZARR_RESULT" = success ]
+          echo "matrix result: $RESULT; release zarr: $RELEASE_ZARR_RESULT; every needed job: $RESULTS"
+          [ "$RESULT" = success ] && [ "$RELEASE_ZARR_RESULT" = success ] || exit 1
+          for result in $RESULTS; do [ "$result" = success ]; done
 
   partial:
     name: partial run (Python 3.13)

@@ -519,22 +519,85 @@ runpy.run_module("annzarro.cli", run_name="__main__")"""
 
 def as_second(*argv):
     """``argv`` run as the second account (``sudo`` must not ask for a password), from a folder every account can stand in."""
-    return subprocess.run(["sudo", "-n", "-H", "-u", SECOND_USER, "--", *argv], cwd="/", capture_output=True, text=True, timeout=90)
+    return subprocess.run(["sudo", "-n", "-H", "-u", SECOND_USER, "--", *argv], cwd="/", capture_output=True, text=True, timeout=240)
 
 
 def python_as_second(script, *args):
     return as_second(sys.executable, "-I", "-c", script, *args)
 
 
-@pytest.mark.skipif(not SECOND_USER, reason="ANNZARRO_TEST_SECOND_USER names no second operating-system account (LAPTOP-QUEUE LQ11)")
+def needs_second_user():
+    """Skip without a second account (fail with ``ANNZARRO_REQUIRE_SECOND_USER=1``); the one named must be another, reachable one."""
+    if not SECOND_USER:
+        stop = pytest.fail if os.environ.get("ANNZARRO_REQUIRE_SECOND_USER") == "1" else pytest.skip
+        stop("ANNZARRO_TEST_SECOND_USER names no second operating-system account (LAPTOP-QUEUE LQ11)")
+    who = as_second("id", "-u")
+    assert who.returncode == 0 and int(who.stdout) != os.getuid(), ("the named account must be another one, reachable by sudo -n", who.stderr)
+
+
+#: a page load in a browser of its own: ``<url> <storage key> [owner token]``. Prints what the Agents button and a click on it show
+PAGE = """import json, sys
+from playwright.sync_api import sync_playwright
+url, key, token = sys.argv[1], sys.argv[2], (sys.argv[3:] or [""])[0]
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page()
+    if token:
+        page.add_init_script("localStorage.setItem(%s, %s)" % (json.dumps(key), json.dumps(token)))
+    page.goto(url)
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
+    page.wait_for_function("(want) => want ? document.querySelector('#btn-agents').dataset.state === 'idle'"
+                           " : document.querySelector('#btn-agents').dataset.state === 'locked'", arg=bool(token), timeout=60000)
+    page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])" if token else ".agents-dialog.show", timeout=60000)
+    dialog = page.query_selector(".agents-dialog")
+    print(json.dumps({"state": page.get_attribute("#btn-agents", "data-state"),
+                      "panel": page.query_selector("#agents-panel:not([hidden])") is not None,
+                      "dialog": dialog.inner_text() if dialog else ""}))
+    browser.close()"""
+
+
+def test_the_second_users_page_shows_only_the_lock():
+    """Amendment 4, LAPTOP-QUEUE LQ11 item 3: the other account's browser, on this account's port, gets a lock and the unlock dialog, no
+    agent panel. Control: the same page load with this account's owner token gets the panel. The other account needs Playwright and a
+    Chromium it can run (``PLAYWRIGHT_BROWSERS_PATH`` is passed on when set); without Playwright it skips unless
+    ``ANNZARRO_REQUIRE_BROWSER=1``."""
+    needs_second_user()
+    if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
+        pytest.importorskip("playwright.sync_api")
+    base = Path(tempfile.mkdtemp(prefix="az-two-page-", dir="/tmp"))
+    server = None
+    try:
+        server = Server(base, {}, "agent:\n  connections: true\n")
+        with urllib.request.urlopen(server.url + "/api/v1/agent/hello", timeout=20) as reply:
+            key = "annzarro-agent-owner:" + json.load(reply)["instance"]
+        url = server.url + "/"
+        token = owner.issue_token({"state_dir": str(base / "state")})
+        mine = subprocess.run([sys.executable, "-c", PAGE, url, key, token], capture_output=True, text=True, timeout=240)
+        assert mine.returncode == 0, ("the control", mine.stderr[-3000:])
+        assert json.loads(mine.stdout)["panel"] is True, ("the control", mine.stdout)
+
+        browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+        theirs = as_second("env", *([f"PLAYWRIGHT_BROWSERS_PATH={browsers}"] if browsers else []),
+                           sys.executable, "-I", "-c", PAGE, url, key)
+        assert theirs.returncode == 0, theirs.stderr[-3000:]
+        shown = json.loads(theirs.stdout)
+        assert shown["state"] == "locked" and shown["panel"] is False, shown
+        assert "Agents are locked on this page." in shown["dialog"], shown
+    finally:
+        if server is not None:
+            server.stop()
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def test_two_real_identities(tmp_path):
     """Amendment 4, LAPTOP-QUEUE LQ11: AnnZarro runs as this account, login off. The other account reads no file the server or the
     bridge wrote; ``connect --local`` fails there and nothing of it reaches the server; it gets ``locked`` on every page route and
     can make and redeem no pairing code; it cannot take the server's loopback ports. Controls: this account connects and walks the
     same routes as the owner; the other one reads a file left open to it and binds the port once the server is gone.
-    Needs ``sudo -n -u <name>`` without a password, and that account able to run this interpreter and import this checkout."""
-    who = as_second("id", "-u")
-    assert who.returncode == 0 and int(who.stdout) != os.getuid(), ("the named account must be another one, reachable by sudo -n", who.stderr)
+    Needs ``sudo -n -u <name>`` without a password, and that account able to run this interpreter and import this checkout.
+    Without a second account it skips; with ``ANNZARRO_REQUIRE_SECOND_USER=1`` (the CI job that exists for it) it fails."""
+    needs_second_user()
     base = Path(tempfile.mkdtemp(prefix="az-two-", dir="/tmp"))     # pytest's own folders are closed to every other account
     base.chmod(0o755)
     server = None

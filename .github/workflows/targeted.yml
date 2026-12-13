@@ -1,0 +1,70 @@
+name: Targeted
+
+# A few tests on the runners that need them (macOS, Windows, two users, stock zlib, a browser), from a branch:
+#   push ci/targeted-<topic> with .github/targeted-tests.txt changed, read the result, delete the branch.
+# GitHub runs a push with the workflow file of the pushed commit, so this works before the file is on main. The format of the list is at
+# its top; design/agents/CI.md says how to use it. No other workflow fires on these branches. Never a required check, never a gate:
+# the gate is full-suite.yml.
+
+on:
+  push:
+    branches: ['ci/targeted-**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: targeted-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Read the test list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        run: python3 .github/scripts/targeted_tests.py matrix
+
+  run:
+    name: ${{ matrix.os }} ${{ matrix.flags }} (section ${{ matrix.index }})
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # a second user may read this checkout
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote,server
+          lint: ${{ matrix.lint && 'true' || 'false' }}
+          browser: ${{ matrix.browser && 'true' || 'false' }}
+
+      - uses: ./.github/actions/lo0-alias
+        if: matrix.lo0
+
+      - uses: ./.github/actions/second-user
+        if: matrix.second_user
+
+      - name: pytest (listed tests)
+        shell: bash
+        env:
+          ANNZARRO_TEST_ARTIFACTS: ${{ runner.temp }}/test-images
+        run: python .github/scripts/targeted_tests.py run ${{ matrix.index }}
+
+      - name: Test images
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-images-targeted-${{ matrix.index }}
+          path: ${{ runner.temp }}/test-images
+          if-no-files-found: ignore

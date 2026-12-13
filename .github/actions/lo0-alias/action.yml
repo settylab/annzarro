@@ -1,0 +1,16 @@
+name: Add 127.0.0.2 to lo0 (macOS)
+description: >
+  macOS answers only on 127.0.0.1 of 127/8. Adds the alias, checks that it can be bound, and sets ANNZARRO_REQUIRE_LO0_ALIAS=1 so that
+  the tests fail, never skip or fall back, if it is gone. Shared by full-suite.yml and targeted.yml (design/agents/CI.md).
+
+runs:
+  using: composite
+  steps:
+    - name: sudo ifconfig lo0 alias 127.0.0.2
+      shell: bash
+      run: |
+        set -euo pipefail
+        [ "$RUNNER_OS" = macOS ] || { echo "::error::the lo0 alias is for macOS runners, this is $RUNNER_OS"; exit 1; }
+        sudo ifconfig lo0 alias 127.0.0.2 up
+        python -c "import socket; s = socket.socket(); s.bind(('127.0.0.2', 0)); print('127.0.0.2 can be bound')"
+        echo "ANNZARRO_REQUIRE_LO0_ALIAS=1" >> "$GITHUB_ENV"
