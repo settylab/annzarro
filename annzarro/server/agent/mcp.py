@@ -10,8 +10,9 @@ import secrets
 from flask import current_app, g, jsonify, make_response, request
 
 from annzarro import __version__
+from annzarro.server import client_gone
 
-from . import guard, limits, store, tools
+from . import datasets, guard, limits, store, tools
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 MAX_BODY = 1 << 20
@@ -30,6 +31,8 @@ def _result(rid, result):
 
 
 def _tool_result(rid, payload, is_error=False, ctx=None):
+    if ctx is not None and ctx.grant is not None:
+        payload = datasets.for_agent(ctx.config, ctx.user_name, ctx.grant, payload)      # an agent is told no server path
     content = []
     inline = payload.pop("_inline", None) if isinstance(payload, dict) else None
     content.append({"type": "text", "text": json.dumps(payload, ensure_ascii=False)})
@@ -48,7 +51,8 @@ def _context():
     grant = g.get("agent_grant")
     if grant is not None:
         paused = bool(store.read(current_app.config)["paused"].get(grant["user"], False))
-    return tools.Context(current_app.config, grant, paused, request.remote_addr or "", session=g.get("agent_session"))
+    gone = client_gone.probe_of(request.environ) if client_gone.enabled(current_app.config) else None
+    return tools.Context(current_app.config, grant, paused, request.remote_addr or "", session=g.get("agent_session"), gone=gone)
 
 
 def handle():
@@ -91,7 +95,7 @@ def handle():
         except tools.ToolError as error:
             if error.status == 401:
                 return guard.refuse("unauthorized", 401)
-            reply = _tool_result(rid, {"error": error.code, "message": error.message, **error.data}, True)
+            reply = _tool_result(rid, {"error": error.code, "message": error.message, **error.data}, True, ctx=ctx)
             if error.status == 429:
                 reply.status_code = 429
                 reply.headers["Retry-After"] = str(error.retry_after or (30 if error.code == "rate_limited" else 60))

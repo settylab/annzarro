@@ -9,6 +9,8 @@ import os
 
 import pytest
 
+from annzarro.agent.describe import label
+
 from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, pairing, store, tools, views
 from annzarro.tests.server.agent_helpers import BEARER, OTHER_SITE, PAGE_ID, Page, keep_view, make_world, upload
@@ -60,9 +62,15 @@ def world(request, tmp_path):
     return app, page, app.test_client()
 
 
+def on_disk(app, name):
+    """A dataset as the page names it to Allow and to the view upload: its absolute path."""
+    return os.path.join(app.config["data_dir"], name)
+
+
 def allowed(page, datasets=("a.zarr",), see_view=False, name="Test agent"):
     token, gid = page.pair(name=name)
-    assert page.post(f"grants/{gid}/allow", {"datasets": list(datasets), "see_view": see_view}).status_code == 200
+    chosen = [on_disk(page.app, d) for d in datasets]
+    assert page.post(f"grants/{gid}/allow", {"datasets": chosen, "see_view": see_view}).status_code == 200
     return token, gid
 
 
@@ -186,7 +194,7 @@ def test_a_session_grant_has_no_token_stores_only_the_hash_of_the_session_id_and
     session = new_session(client)
     payload, _ = call(client, None, "pair", {"code": code, "name": "Claude Code"}, session=session)
     gid = payload["grant"]
-    page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]})
+    page.post(f"grants/{gid}/allow", {"datasets": [on_disk(app, "a.zarr")]})
     assert open(store.path(app.config)).read().count(session) == 0 and grants.token_hash(session) in open(store.path(app.config)).read()
     assert call(client, None, "describe_dataset", {"dataset": "a.zarr"}, session=session)[1] is False
     assert call(client, None, "whoami", session="azmcp_" + "A" * 43).status_code == 401, "an unbound session id is nothing"
@@ -338,6 +346,8 @@ def test_describe_dataset_answers_what_the_library_does_and_no_server_path(world
     payload, is_error = call(client, token, "describe_dataset", {"dataset": "a.zarr"})
     assert not is_error and payload["dataset"] == "a.zarr" and payload["n_obs"] and "obs" in payload and "panel_sets" in payload
     assert str(tmp_path) not in json.dumps(payload)
+    by_path, failed = call(client, token, "describe_dataset", {"dataset": on_disk(app, "a.zarr")})   # a path still names it
+    assert not failed and str(tmp_path) not in json.dumps(by_path)
     with_stats, _ = call(client, token, "describe_dataset", {"dataset": "a.zarr", "stats": True})
     assert "stats" in with_stats and "stats" not in payload
 
@@ -525,7 +535,8 @@ def test_tool_calls_are_activity_and_audit_records_with_the_agent_as_actor_and_n
     doc["name"] = marker
     call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": doc})
     texts = [r["text"] for r in page.get("activity").get_json()["records"]]
-    for needle in ("described a.zarr", "listed the panel sets of a.zarr", "checked a panel set of a.zarr"):
+    entry = label(on_disk(app, "a.zarr"), 100)      # the user's records name the dataset as the grant does, cut as every value is
+    for needle in (f"described {entry}", f"listed the panel sets of {entry}", f"checked a panel set of {entry}"):
         assert any("Claude Code" in t and needle in t for t in texts), needle
     directory = admin_dir(app.config)
     assert audit.verify(directory)["ok"] is True
@@ -887,7 +898,7 @@ def test_a_drawing_goes_through_the_real_lane_from_the_tool_to_the_figure_the_ag
     assert render_tools.resolve_set is tools.resolve_set, "the real module, with core's resolver"
     app, page, client = world
     token, gid = allowed(page)
-    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    assert page.post(f"grants/{gid}/scope", {"dataset": on_disk(app, "a.zarr"), "images": "ask"}).status_code == 200
     made, error = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
     assert not error and "id" in made, made
     rid = made["id"]
@@ -917,7 +928,7 @@ def test_a_wait_with_no_room_goes_through_the_lanes_unwaited_answer_and_a_wait_w
     from annzarro.server.agent import limits, render_tools
     app, page, client = world
     token, gid = allowed(page)
-    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    assert page.post(f"grants/{gid}/scope", {"dataset": on_disk(app, "a.zarr"), "images": "ask"}).status_code == 200
     made, _ = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a"), "purpose": "figure", "reason": "To show you the plot."})
     assert "id" in made, made
     seen = []
@@ -944,7 +955,7 @@ def test_a_check_goes_through_the_real_lane_and_its_images_travel_with_the_answe
     from annzarro.tests.server.test_agent_renders import CLAIM, document, png, uri
     app, page, client = world
     token, gid = allowed(page)
-    assert page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "images": "ask"}).status_code == 200
+    assert page.post(f"grants/{gid}/scope", {"dataset": on_disk(app, "a.zarr"), "images": "ask"}).status_code == 200
     made, error = call(client, token, "render", {"dataset": "a.zarr", "set": document("cell-plot-a", "cell-plot-b"), "purpose": "check", "reason": "To check the composition."})
     assert not error and "id" in made, made
     rid = made["id"]
@@ -1000,3 +1011,75 @@ def test_a_wait_whose_mark_cannot_be_written_answers_the_status_and_not_a_wrong_
     monkeypatch.setattr(limits, "begin_wait", unwritable)
     payload, is_error = call(client, token, "wait_for_render", {"id": "r1"})
     assert not is_error and payload["status"] == "queued" and "busy" in payload["next"]
+
+
+# ---- what an agent is told of a path (design 0.10.0: never a server path) ----------------------------------------------------
+
+def _told(app, client, token, name, arguments=None):
+    """A tool's answer, fresh of limits; the server's folders are in none of it."""
+    limits.reset(app.config)
+    payload, is_error = call(client, token, name, arguments)
+    text = json.dumps(payload)
+    for folder in (app.config["data_dir"], os.path.realpath(app.config["data_dir"])):
+        assert folder not in text, f"{name}: {text}"
+    return payload, is_error
+
+
+def test_no_tool_answers_a_server_path_and_every_one_takes_the_name_it_gave(world, tmp_path):
+    from annzarro.tests.server.rich_store import make_rich_store
+    app, page, client = world
+    (tmp_path / "data" / "sub").mkdir()
+    make_rich_store(tmp_path / "data" / "sub" / "c.zarr")
+    token, gid = allowed(page, datasets=("a.zarr", "sub/c.zarr"), see_view=True)
+    who, _ = _told(app, client, token, "whoami")
+    assert who["datasets"] == ["a.zarr", "sub/c.zarr"] and sorted(who["scopes"]) == who["datasets"]
+    assert page.put("view", _view_of(on_disk(app, "sub/c.zarr"))).status_code == 200
+    assert _told(app, client, token, "get_view")[0]["dataset"] == "sub/c.zarr"
+    for name in who["datasets"]:
+        for tool in ("describe_dataset", "list_panel_sets", "check_panel_set"):
+            payload, failed = _told(app, client, token, tool, {"dataset": name, **({"set": DOC} if tool.startswith("check") else {})})
+            assert not failed, (tool, payload)
+    made, failed = _told(app, client, token, "render", {"dataset": "sub/c.zarr", "set": DOC, "reason": "r"})
+    assert not failed and made["dataset"] == "sub/c.zarr", made
+    assert _told(app, client, token, "get_render", {"id": made["id"]})[0]["dataset"] == "sub/c.zarr"
+    assert _told(app, client, token, "cancel_render", {"id": made["id"]})[0]["dataset"] == "sub/c.zarr"
+    assert _told(app, client, token, "wait_for_render", {"id": made["id"]})[0]["dataset"] == "sub/c.zarr"
+    proposed, failed = _told(app, client, token, "propose_view",
+                             {"dataset": "sub/c.zarr", "set": DOC, "mode": "replace", "description": "d", "reason": "r"})
+    assert not failed, proposed
+    assert _told(app, client, token, "get_proposal", {"proposal": proposed["proposal"]})[0]["dataset"] == "sub/c.zarr"
+    assert _told(app, client, token, "withdraw_proposal", {"proposal": proposed["proposal"]})[0]["status"] == "withdrawn"
+
+
+def test_text_from_a_page_that_names_a_server_path_reaches_the_agent_as_the_name(world):
+    from annzarro.server.agent import renders
+    app, page, client = world
+    token, gid = allowed(page)
+    made, _ = _told(app, client, token, "render", {"dataset": "a.zarr", "set": DOC, "reason": "r"})
+    message = f"Could not open {on_disk(app, 'a.zarr')}: gone, see {on_disk(app, 'other.zarr')}"
+    with app.app_context():
+        renders.update(app.config, lambda data: data["requests"][made["id"]].update(status="failed", why=message))
+    got, _ = _told(app, client, token, "get_render", {"id": made["id"]})
+    assert got["status_why"] == "Could not open a.zarr: gone, see other.zarr"
+
+
+def test_a_dataset_outside_the_data_directory_is_named_from_its_root(tmp_path):
+    from annzarro.tests.server.rich_store import make_rich_store
+    (tmp_path / "shelf").mkdir()
+    make_rich_store(tmp_path / "shelf" / "a.zarr")
+    app = make_world(tmp_path, allowed_dirs=[str(tmp_path / "shelf")])
+    page, client = Page(app, "alice"), app.test_client()
+    token, gid = page.pair()
+    chosen = [on_disk(app, "a.zarr"), str(tmp_path / "shelf" / "a.zarr")]
+    assert page.post(f"grants/{gid}/allow", {"datasets": chosen}).status_code == 200
+    who, _ = _told(app, client, token, "whoami")
+    assert who["datasets"] == ["a.zarr", "shelf/a.zarr"]
+    limits.reset(app.config)
+    payload, failed = call(client, token, "describe_dataset", {"dataset": "shelf/a.zarr"})
+    assert not failed and str(tmp_path) not in json.dumps(payload), payload
+
+
+def test_serverinfo_carries_the_package_version(world):
+    import annzarro
+    app, page, client = world
+    assert rpc(client, "initialize", {}).get_json()["result"]["serverInfo"]["version"] == annzarro.__version__

@@ -26,7 +26,6 @@ PER_MINUTE = 6          # calls per agent and minute (amendment 1, limits)
 STATS_COST = 3          # ``describe_dataset`` with ``stats`` reads columns: it spends this many calls
 WINDOW_S = 60
 WAITS_PER_USER = 2
-DEFAULT_WAIT_ROOM = 4
 WAIT_MARK_S = 30        # the 25 of a wait and a margin: frees a mark whose worker died
 MAX_GRANTS = 2000
 MAX_UNPROVEN = 10_000      # chosen

@@ -13,11 +13,11 @@ import base64
 import time
 
 from annzarro.agent.describe import label
+from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import words
 
 from . import activity, datasets, grants, render_images, render_linkage, renders
 
-WAIT_MAX_S = 25
 POLL_S = 0.5
 URI_PREFIX = "annzarro-render://"
 #: ``tools.resolve_set`` (server-core) is the one place that turns an agent's ``set`` into a document; set here so this module needs no import cycle
@@ -172,13 +172,14 @@ def unwaited_render(config, user, grant, rid, first=None) -> dict:
     return {**(first if first is not None else get_render(config, user, grant, rid)), "next": NEXT_UNWAITED}
 
 
-def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.sleep, first=None) -> dict:
+def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.sleep, first=None, gone=None) -> dict:
     """Up to 25 seconds: returns when the request is over or its status changes, else the status it has. ``first`` is the status the caller has
-    already read to decide whether to wait at all (a finished request needs no waiting thread), so it is not read twice."""
+    already read to decide whether to wait at all (a finished request needs no waiting thread), so it is not read twice. ``gone`` says
+    whether the caller has left: the wait then ends, and with it the slot."""
     end = clock() + WAIT_MAX_S
     first = first if first is not None else get_render(config, user, grant, rid)
     last = (first["status"], first["done"])
-    while first["status"] not in renders.FINAL and clock() < end:
+    while first["status"] not in renders.FINAL and clock() < end and not (gone and gone()):
         sleep(POLL_S)
         now = get_render(config, user, grant, rid)
         if (now["status"], now["done"]) != last:

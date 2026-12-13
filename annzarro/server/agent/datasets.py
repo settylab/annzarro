@@ -33,9 +33,52 @@ def resolve(config, user_name, text):
     return real
 
 
+def _data_dir(config) -> str:
+    from annzarro.utils.paths import default_data_dir
+    return os.path.abspath(os.path.expanduser(config.get("data_dir") or str(default_data_dir())))
+
+
+def _below(path, root) -> bool:
+    return path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _name(config, user_name, stored) -> str:
+    """What an agent is told the grant's dataset ``stored`` is called: the name the dataset button shows (from the data directory; for a
+    restricted user from the granted folder down). Outside the data directory, where the button shows the whole path, it is named from the
+    allowed root that holds it, so that it is never a server path."""
+    base = _data_dir(config)
+    spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
+    real = os.path.realpath(spelled)
+    if user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name):
+        return access.display_path(user_name, real).replace(os.sep, "/")
+    for path, root in ((spelled, base), (real, os.path.realpath(base))):      # as spelled first: a link in the data directory keeps its name
+        if _below(path, root):
+            return os.path.relpath(path, root).replace(os.sep, "/")
+    for root in confinement.allowed_roots(config):
+        if _below(real, root):
+            return os.path.relpath(real, os.path.dirname(root.rstrip(os.sep)) or os.sep).replace(os.sep, "/")
+    return os.path.basename(real)
+
+
+def names(config, user_name, grant) -> dict:
+    """``{the grant's own entry: the agent's name of it}``, each name once (two roots may hold the same relative path)."""
+    out, taken = {}, set()
+    for stored in grant["datasets"]:
+        name = first = _name(config, user_name, stored)
+        n = 1
+        while name in taken:
+            n += 1
+            name = f"{first} ({n})"
+        taken.add(name)
+        out[stored] = name
+    return out
+
+
 def named_in_grant(config, user_name, grant, text):
-    """The grant's own name of the dataset ``text`` when it is one of the grant's and the user can still read it, else None. Records
-    and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""
+    """The grant's own entry for the dataset ``text`` (the entry, the name an agent was told, or a path) when the user can still read it,
+    else None. Records and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""
+    if text not in grant["datasets"]:
+        text = next((stored for stored, name in names(config, user_name, grant).items() if name == text), text)
     real = resolve(config, user_name, text)
     if real is None:
         return None
@@ -47,13 +90,38 @@ def named_in_grant(config, user_name, grant, text):
 
 def in_grant(config, user_name, grant, text):
     """The real path of ``text`` when it is one of the grant's datasets and the user can still read it, else None."""
-    real = resolve(config, user_name, text)
-    if real is None:
-        return None
-    for named in grant["datasets"]:
-        if resolve(config, user_name, named) == real:
-            return real
-    return None
+    named = named_in_grant(config, user_name, grant, text)
+    return None if named is None else resolve(config, user_name, named)
+
+
+def for_agent(config, user_name, grant, payload):
+    """``payload`` (what a tool is about to answer) with every server path written as the agent's name of the dataset, and any other path
+    below the data directory or an allowed root cut to its part below. The one place a path is taken out of an answer: the grant keeps
+    what the page sent, which is what resolves."""
+    base = _data_dir(config)
+    swaps = {}
+    for root in confinement.allowed_roots(config):
+        swaps[root.rstrip(os.sep) + os.sep] = os.path.basename(root.rstrip(os.sep)) + "/"
+    for root in (base, os.path.realpath(base)):
+        swaps[root.rstrip(os.sep) + os.sep] = ""
+    for stored, name in names(config, user_name, grant).items():
+        spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
+        for path in (stored, spelled, os.path.realpath(spelled)):
+            if os.path.isabs(path):
+                swaps[path] = name
+    order = sorted(swaps, key=len, reverse=True)
+
+    def walk(value):
+        if isinstance(value, str):
+            for path in order:
+                value = value.replace(path, swaps[path])
+            return value
+        if isinstance(value, dict):
+            return {walk(k): walk(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [walk(v) for v in value]
+        return value
+    return walk(payload)
 
 
 def values_allowed(config, grant, name) -> bool:
