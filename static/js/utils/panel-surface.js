@@ -511,9 +511,8 @@ function wireStrips() {
         if (tag) { setOpen(host, s.open === tag.dataset.tag ? null : tag.dataset.tag); return; }
         if (e.target.closest('.ps-summary')) setOpen(host, s.open === 'main' ? null : 'main');
     });
-    document.addEventListener('keydown', (e) => {
+    document.addEventListener('keydown', (e) => {     // an Escape that closes a pop-over is used up: the Agents panel stays
         if (e.key !== 'Escape') return;
-        // an Escape that closes a pop-over is used up: nothing further out (the Agents panel) closes on it too
         if ([...document.querySelectorAll(`.${STRIP_CLASS}`)].some((strip) => strip._host && stateOf(strip._host).open)) e.preventDefault();
         closeAll();
     });
