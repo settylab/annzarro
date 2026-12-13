@@ -171,7 +171,7 @@ class AgentMock:
             return 200, self.state(), {"ETag": etag}
         if path == "pairing":
             if method == "POST":
-                self.pairing = {"code": "K7QF-2MXD", "expires": "2099-01-01T00:00:00Z"}
+                self.pairing = {"code": "K7QF-2MXD-9HRT-W4PC", "expires": "2099-01-01T00:00:00Z"}
                 self.bump()
                 return 200, self.pairing, {}
             self.pairing = None

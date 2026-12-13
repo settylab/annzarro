@@ -3,9 +3,9 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _fresh_unproven_limits():
-    """The counters for callers who have not proved themselves live in the process (M2-CONTRACT 3h item 7): one server per process in use,
-    many per process here, so each test starts with its own."""
+def _fresh_process_counts():
+    """A worker keeps counts in memory (M2-CONTRACT 3j item 2): one server per process in use, many per process here, so each test
+    starts with its own."""
     from annzarro.server.agent import limits
     limits.reset()
     yield

@@ -61,8 +61,20 @@ def _write(path: Path, data: bytes) -> None:
         handle.write(data)
 
 
+def _limited(error: dict) -> str:
+    """What the agent is told when the server refused a figure read for its budget: a fixed sentence and, when the server sent a
+    plausible one, the number of seconds. Nothing else of the server's answer is repeated."""
+    data = error.get("data")
+    wait = data.get("retry_after_s") if isinstance(data, dict) else None
+    when = f"in {wait} seconds" if type(wait) is int and 0 < wait <= 120 else "in a minute"
+    return f"The server's limit of figure reads was reached. Call get_render again {when}."
+
+
 def _fetch(read: Callable[[str], Optional[dict]], uri: str) -> bytes:
     answer = read(uri)
+    error = answer.get("error") if isinstance(answer, dict) else None
+    if isinstance(error, dict) and error.get("message") == "rate_limited":
+        raise UserFacingError(_limited(error))
     contents = (answer or {}).get("result", {}).get("contents") if isinstance(answer, dict) else None
     blob = contents[0].get("blob") if isinstance(contents, list) and contents and isinstance(contents[0], dict) else None
     if not isinstance(blob, str):

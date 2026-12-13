@@ -27,13 +27,11 @@ def redeem(config, code, name, address, *, session=False, secret=None):
     ``(reason, None, None, wait)`` with ``reason`` one of ``rate_limited`` (``wait`` seconds), ``invalid_code`` and ``too_many_agents``.
     The one place the HTTP route and the MCP ``pair`` tool both go through, so the code's limits cannot differ between them.
 
-    The caller's own limit is asked before anything is hashed, the slow hash runs outside the store's lock, and only a right code writes."""
-    wait = pairing.limited(address)
+    Only the code a try finds limits it (``pairing.look``), the slow hash runs outside the store's lock, and only a right code writes."""
+    seen = store.read(config)
+    holder, found, wait = pairing.look(seen, code, grants.clock())
     if wait is not None:
         return "rate_limited", None, None, wait
-    seen = store.read(config)
-    found = pairing.presented(seen, code)
-    holder = None if found is None else pairing.holder(seen, found, grants.clock())
     account = seen.get("code_accounts", {}).get(holder)
     if holder is None or not tokens.account_current(config, holder, account):
         return "invalid_code", None, None, None

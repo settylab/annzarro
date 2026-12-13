@@ -18,7 +18,7 @@ const ANSWER_WHERE = Object.freeze({
 });
 export const ANSWER_REACH = Object.freeze({ yes: 'yes', proxy: 'proxy', unsure: 'unsure' });
 
-const CODE_SHAPE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
+const CODE_SHAPE = /^[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}$/;
 const INSTANCE_SHAPE = /^[0-9a-f]{32}$/;
 const PIN_SHAPE = /^[0-9a-f]{64}$/;
 const PREFIX_SHAPE = /^(?:\/[A-Za-z0-9._~-]+)*$/;

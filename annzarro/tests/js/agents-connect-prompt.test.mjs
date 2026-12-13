@@ -8,7 +8,7 @@ const P = await import("../../../static/js/agents/connect-prompt.js");
 const { composePrompt, questionFor, validateProxy, oneLine, isLoopbackHost } = P;
 
 const INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718";
-const CODE = "K7QF-2MXD";
+const CODE = "K7QF-2MXD-9HRT-W4PC";
 const DOCS = "https://annzarro.readthedocs.io/agents";
 const base = {
     desktop: false, loopbackBrowser: false, plainHttpBeyondLoopback: false,
@@ -73,7 +73,7 @@ test("loopback, agent on AnnZarro's computer under another account: the server's
     assert.equal(r.case, "loopback_server_other_user");
     assert.match(r.text, /^Address: http:\/\/127\.0\.0\.1:8765\/lab$/m);
     assert.match(r.text, /under another account than mine\. Use its own address there, not the one in my browser\./);
-    assert.match(r.text, /K7QF-2MXD/);
+    assert.match(r.text, /K7QF-2MXD-9HRT-W4PC/);
 });
 
 test("loopback, agent elsewhere: a tunnel of its own, the panel-set-file fallback", () => {
@@ -180,8 +180,8 @@ test("a server value of the wrong shape is refused, never repaired (the text goe
     for (const bad of [{ instance: "zz" }, { prefix: "/a b" }, { prefix: "/a;rm" }, { certSha256: "abc" }, { browserAddress: "http://x.org/a b" }]) {
         assert.throws(() => make({ ...base, ...bad }, { reach: "yes" }), /unexpected form/, JSON.stringify(bad));
     }
-    assert.throws(() => make(base, { reach: "yes" }, { code: "K7QF-2MX" }), /pairing code/);
-    assert.throws(() => make(base, { reach: "yes" }, { code: "K7QF-2MX$(id)" }), /pairing code/);
+    assert.throws(() => make(base, { reach: "yes" }, { code: "K7QF-2MXD" }), /pairing code/);
+    assert.throws(() => make(base, { reach: "yes" }, { code: "K7QF-2MXD-9HRT-W4P$(id)" }), /pairing code/);
 });
 
 test("the proxy field refuses credentials, and anything that is not scheme://address:port", () => {
@@ -432,7 +432,7 @@ test("the three steps hold no code; the code is in its own line and the marked f
     assert.equal(lines[at + 1], "1. Run `annzarro agent connect https://lab.example.org/annzarro --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-file`. It makes a private file and prints its path.");
     assert.equal(lines[at + 2], "2. Write the pairing code into that file with your file-writing tool. Never put the code into a shell command: other users of your computer can read command lines.");
     assert.equal(lines[at + 3], "3. Run the same command again.");
-    assert.equal(lines[at + 5], "If you have no file-writing tool: `printf '%s\\n' K7QF-2MXD | annzarro agent connect https://lab.example.org/annzarro --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-stdin`. Other users of your computer can then read the code while the command runs.");
+    assert.equal(lines[at + 5], "If you have no file-writing tool: `printf '%s\\n' K7QF-2MXD-9HRT-W4PC | annzarro agent connect https://lab.example.org/annzarro --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-stdin`. Other users of your computer can then read the code while the command runs.");
     assert.equal(lines.filter((l) => l.includes(CODE)).length, 2);
 });
 

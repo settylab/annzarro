@@ -739,7 +739,7 @@ def test_on_exit_with_login_off_removes_the_run_file_the_tokens_and_the_per_star
     monkeypatch.setattr(owner.os, "getppid", lambda: master)          # a worker: its parent is the master
     owner.stop_run(config, instance)
     assert owner.start_run(config, instance) is None and owner.issue_token(config)
-    limits.take(config, "g")
+    limits.take(config, "g", "read")
     keep_view(config, "owner")
     run = owner.run_dir(config)
     assert (run / limits.FILE).exists() and list(run.glob("view-*.json")) and owner.run_file(config, instance).exists()
@@ -758,7 +758,7 @@ def test_on_exit_with_login_on_removes_the_kept_views_the_counts_and_the_decoy_s
     from annzarro.server.agent import limits, views
     app = make_agent_app(tmp_path, auth=True)
     config = app.config
-    limits.take(config, "g")
+    limits.take(config, "g", "read")
     keep_view(config, "user:alice")
     app.test_client().post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "ab" * 16})
     run = owner.run_dir(config)
