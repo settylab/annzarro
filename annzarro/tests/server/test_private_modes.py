@@ -79,10 +79,10 @@ def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path
     from annzarro.agent import handoff
     from annzarro.agent.bridge import code_file, figures, tokens
     from annzarro import export
-    from annzarro.core import fingerprint, freshness, h5ad_gate, name_repeats
+    from annzarro.core import fingerprint, freshness, h5ad_gate, h5ad_panel_sets, name_repeats
     from annzarro.server import listeners, secret_key, text_index
     from annzarro.server.admin import audit, state_dir as admin_dir
-    from annzarro.server.agent import desktop, owner
+    from annzarro.server.agent import activity, desktop, owner, proposals, renders
     from annzarro.server.auth import AuthManager
     from annzarro.server.snapshots import Snapshots
     from annzarro.tests.core.moments_helpers import build
@@ -127,6 +127,10 @@ def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path
     h5ad = tmp_path / "data" / "b.h5ad"
     ad.AnnData(np.zeros((2, 2), dtype=np.float32)).write_h5ad(h5ad)
     h5ad_gate.shared(str(h5ad), str(state)).release()
+    h5ad_panel_sets._write_marker(str(h5ad), str(state), "uns/annzarro")
+    renders.update(config, lambda data: None)
+    proposals.update(config, lambda data: None)
+    activity.record(config, user="user:alice", text="probe", action="probe")
     assert server_record.write(state, "127.0.0.1", 8765, str(tmp_path / "data"))
 
     # the bridge, the hand-off, the export and the desktop endpoint
@@ -142,7 +146,7 @@ def test_nothing_the_writers_make_in_the_state_folder_is_open_to_others(tmp_path
     written = {os.path.relpath(os.path.join(folder, name), state).split(os.sep)[0]
                for folder, _, names in os.walk(state) for name in names}
     expected = {"logs", "auth", "panel-sets", "cache", "fingerprints", "freshness", "dataset-locks", "agents", "figures",
-                "hand-off", "run", "agents.json", "instance-id", "server.json", "agent-endpoint.json"}
+                "hand-off", "run", "agents.json", "dataset-writes", "agent-renders.json", "instance-id", "server.json", "agent-endpoint.json"}
     assert expected <= written, expected - written
     assert _open_to_others(state) == []
 
