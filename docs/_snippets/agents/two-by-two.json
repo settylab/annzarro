@@ -9,51 +9,15 @@
       "hierarchy": [
         {
           "type": "split",
-          "direction": "vertical",
+          "direction": "horizontal",
           "children": [
             {
-              "type": "split",
-              "direction": "horizontal",
-              "children": [
-                {
-                  "type": "tile",
-                  "id": "cell-plot-a"
-                },
-                {
-                  "type": "tile",
-                  "id": "cell-plot-b"
-                }
-              ],
-              "panes": [
-                {
-                  "percentage": 50
-                },
-                {
-                  "percentage": 50
-                }
-              ]
+              "type": "tile",
+              "id": "cell-plot-a"
             },
             {
-              "type": "split",
-              "direction": "horizontal",
-              "children": [
-                {
-                  "type": "tile",
-                  "id": "cell-count-c"
-                },
-                {
-                  "type": "tile",
-                  "id": "cell-count-d"
-                }
-              ],
-              "panes": [
-                {
-                  "percentage": 50
-                },
-                {
-                  "percentage": 50
-                }
-              ]
+              "type": "tile",
+              "id": "cell-plot-b"
             }
           ],
           "panes": [
@@ -63,7 +27,31 @@
             {
               "percentage": 50
             }
-          ]
+          ],
+          "height": 450
+        },
+        {
+          "type": "split",
+          "direction": "horizontal",
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-count-c"
+            },
+            {
+              "type": "tile",
+              "id": "cell-count-d"
+            }
+          ],
+          "panes": [
+            {
+              "percentage": 50
+            },
+            {
+              "percentage": 50
+            }
+          ],
+          "height": 450
         }
       ],
       "controlState": {},

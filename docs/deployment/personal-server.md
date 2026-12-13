@@ -6,7 +6,18 @@ the chunks it needs and sends only the vectors on screen across the tunnel. This
 "Personal server" arrangement of {doc}`modes`.
 
 The server stays bound to `127.0.0.1` on the remote machine, so it is not reachable from the
-network and needs no login. The tunnel is what lets your laptop in.
+network, and by default it has no sign-in. The tunnel is what lets your laptop in.
+
+**Who else is on that machine decides what that means.** Every user of that machine can open it,
+with or without a tunnel, and can see the datasets it serves and delete its panel sets: a tunnel
+protects the way to the machine, not the port on it. On a machine only you use, that is you. On a
+shared workstation or node, turn sign-in on, as the warning under
+[On an HPC cluster with Slurm](#on-an-hpc-cluster-with-slurm) shows.
+
+With agent connections on ({doc}`../agents`) and no sign-in, an agent works only for a page you
+unlocked with `annzarro agent unlock`, which only the user who started the server can run. That
+keeps other users from being allowed an agent; it does not keep them from the data. An agent that
+runs as you can unlock a page and allow itself.
 
 ## On a workstation
 
