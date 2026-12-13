@@ -22,7 +22,7 @@ from typing import Optional
 from annzarro.agent.bridge import transport
 from annzarro.agent.bridge.reach import normalise_instance
 from annzarro.agent.bridge.transport import Connection, StepError
-from annzarro.utils import process
+from annzarro.utils import process, server_record
 
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
@@ -120,6 +120,15 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
         raise LocalError(NOT_TRUSTED.format(url=shown))
     target = transport.parse_url(url)  # parsed once: trust, pin and the address dialled are all this one form (scheme in lower case, no spaces)
     return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), fingerprint if target.scheme == "https" else None)
+
+
+def has_sign_in(state_dir: str) -> bool:
+    """Whether a live server of yours that runs from ``state_dir`` says it has sign-in (``start``'s record or ``serve``'s)."""
+    for name in (server_record.FILE, server_record.SERVE_FILE):
+        record = server_record.read(Path(state_dir).expanduser(), name)
+        if record and record.get("sign_in") is True and server_record.process_is_mine(record["pid"]):
+            return True
+    return False
 
 
 def find_run_file(state_dir: Optional[str], instance: str) -> Optional[RunFile]:

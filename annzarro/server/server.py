@@ -329,7 +329,7 @@ def run_server(
             # the record `annzarro panel-sets open` looks for (utils/server_record.py); removed when the server ends
             from annzarro.utils import server_record
             from annzarro.utils.paths import user_state_dir
-            server_record.write(user_state_dir(), use_host, use_port, data_dir)
+            server_record.write(user_state_dir(), use_host, use_port, data_dir, sign_in=app.config.get("auth_enabled", False))
             _exit_with_parent_from_env()
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),

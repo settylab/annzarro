@@ -103,7 +103,7 @@ def find_by_url(url: str, home: Optional[str] = None) -> dict:
                 if rec["url"].rstrip("/") == want:
                     found.append(rec)
     if not found:
-        raise TokenFileError(f"No saved connection for {url}. Run `annzarro agent connect {url} --instance ID --code CODE` first.")
+        raise TokenFileError(f"No saved connection for {url}. Run `annzarro agent connect {url} --instance ID --code-file` first.")
     if len(found) > 1:
         raise TokenFileError(f"More than one saved connection for {url}; name one with --instance.")
     return found[0]

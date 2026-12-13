@@ -490,13 +490,23 @@ A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with
 `agent.owner_idle_h`, in whole hours.
 
 **Pairing with a code.** The Agents panel makes a pairing code (eight characters, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
-`annzarro agent connect URL --instance ID --code CODE`, which first checks that the address answers as the AnnZarro the
-Connect text names and only then sends the code. The connection stays pending until the user presses **Allow**. The Allow
+`annzarro agent connect URL --instance ID --code-file` twice. The first run makes a private folder, `pairing/` beside the
+saved tokens (`~/.annzarro/agents/`), and prints the path of a code file in it. The agent writes the code into that file with
+its file-writing tool. The second run reads the code, removes the file, checks that the address answers as the AnnZarro the
+Connect text names and only then sends the code. A command line is readable by every user of the computer, so no code goes on
+one: `--code-stdin` is for a program that starts the command itself, and at a terminal the command asks for the code without
+echo. What is left: an agent whose only tool is a shell cannot keep anything out of the process list. For it the Connect
+text's marked fallback line applies, and another user of the agent's computer who watches that list can spend the code first;
+you then see the request you expect while your agent reports that the code was not accepted. A file tool that itself runs a
+shell line is the same case. The file is as private as the home directory's file system makes it, and readable by your own
+programs and the computer's administrator, as the token file is. On Windows `--code-file` is not available yet: use the
+terminal prompt. The connection stays pending until the user presses **Allow**. The Allow
 dialog names the agent, the address it came from, how it came (with a code, or from this computer without one) and when. Allow
 only after your agent says it is waiting for you: a code that was spent somewhere else would show as a failed pairing on the agent's side.
 
 **`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
 state directory, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
+A server with sign-in writes no run file, so `--local` does not apply to it: use a pairing code, which needs HTTPS.
 The owner still presses **Allow**. The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
 `https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
 anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."

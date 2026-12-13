@@ -39,7 +39,7 @@ test("loopback, agent on this computer: the browser's address, plain sentence", 
     assert.match(r.text, /^Address: http:\/\/localhost:8765$/m);
     assert.match(r.text, /This address is local to my computer, where you run too\./);
     assert.doesNotMatch(r.text, /SSH tunnel that I keep open/);
-    assert.match(r.text, /annzarro agent connect http:\/\/localhost:8765 --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code K7QF-2MXD$/m);
+    assert.match(r.text, /^1\. Run `annzarro agent connect http:\/\/localhost:8765 --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-file`\./m);
 });
 
 test("loopback, agent on this computer, ports differ: the tunnel hint", () => {
@@ -114,7 +114,7 @@ test("network address, through a proxy the user named: --proxy on both commands 
     const r = make(base, { reach: "proxy", proxy: "socks5h://127.0.0.1:1080" });
     assert.equal(r.case, "network_proxy");
     assert.match(r.text, /I reach this through a proxy\. Use socks5h:\/\/127\.0\.0\.1:1080/);
-    assert.equal((r.text.match(/ --proxy socks5h:\/\/127\.0\.0\.1:1080/g) || []).length, 2);
+    assert.equal((r.text.match(/ --proxy socks5h:\/\/127\.0\.0\.1:1080/g) || []).length, 3);      // the file step, the fallback, the check
 });
 
 test("network address, through a proxy the user could not name: the text tells the agent to ask", () => {
@@ -129,8 +129,9 @@ test("network address, not sure: the text leads with the check", () => {
     assert.match(r.text, /I do not know whether you can reach this address\. Run the check first\./);
     const lines = r.text.split("\n");
     const check = lines.findIndex((l) => l.startsWith("Check first:  annzarro agent check "));
-    const connect = lines.findIndex((l) => l.startsWith("Then connect:  annzarro agent connect "));
-    assert.ok(check > 0 && connect === check + 1, "check line, then the connect line");
+    const connect = lines.findIndex((l) => l === "Then connect:");
+    assert.ok(check > 0 && connect === check + 1, "check line, then the connect steps");
+    assert.ok(lines[connect + 1].startsWith("1. Run `annzarro agent connect "), lines[connect + 1]);
 });
 
 test("plain HTTP beyond loopback: no code is made, the sentence says why", () => {
@@ -155,7 +156,7 @@ test("the certificate pin is carried only where the server holds it, on both com
     const pin = "ab".repeat(32);
     const r = make({ ...base, certSha256: pin }, { reach: "yes" });
     assert.match(r.text, new RegExp(`^Certificate SHA-256: ${pin}$`, "m"));
-    assert.equal((r.text.match(new RegExp(` --cert-sha256 ${pin}`, "g")) || []).length, 2);
+    assert.equal((r.text.match(new RegExp(` --cert-sha256 ${pin}`, "g")) || []).length, 3);
     assert.doesNotMatch(make(base, { reach: "yes" }).text, /Certificate SHA-256|--cert-sha256/);
 });
 
@@ -222,9 +223,9 @@ test("host classes: loopback, and the hosts that count as a private network", ()
 test("the whole instance id is in every place the text names it (D4): no 8-character prefix can pass for it", () => {
     const r = make(local, { where: "server_other_user" });
     const places = r.text.split("\n").filter((l) => l.includes(INSTANCE));
-    assert.ok(places.length >= 4, "Instance line, connect, check, and the hello sentence");
+    assert.ok(places.length >= 3, "Instance line, connect and check");
     assert.ok(!/(^|[^0-9a-f])3f9c21ab([^0-9a-f]|$)/.test(r.text), "the 8-character prefix stands nowhere on its own");
-    assert.match(r.text, /"instance" is exactly 3f9c21ab6d0e4c57a1b2c3d4e5f60718\./);
+    assert.doesNotMatch(r.text, /\/api\/v1\/agent\/hello|is exactly/, "the public instance id is not offered as proof");
 });
 
 test("a server port that is not a whole port number is refused, never written as :0 (review L1)", () => {
@@ -266,12 +267,12 @@ test("a server that terminates TLS: the loopback address is https with the pin o
         const r = make({ ...local, https: true, certSha256: pin }, { where });
         assert.equal(r.kind, "prompt", where);
         assert.match(r.text, new RegExp(`^Certificate SHA-256: ${pin}$`, "m"), where);
-        assert.equal((r.text.match(new RegExp(` --cert-sha256 ${pin}`, "g")) || []).length, 2, where);
+        assert.equal((r.text.match(new RegExp(` --cert-sha256 ${pin}`, "g")) || []).length, 3, where);
         assert.doesNotMatch(r.text, /http:\/\/127\.0\.0\.1/, where);
     }
     const other = make({ ...local, https: true, certSha256: pin, prefix: "/lab" }, { where: "server_other_user" });
     assert.match(other.text, /^Address: https:\/\/127\.0\.0\.1:8765\/lab$/m);
-    assert.match(other.text, /annzarro agent connect https:\/\/127\.0\.0\.1:8765\/lab --instance \w+ --code K7QF-2MXD --cert-sha256/);
+    assert.match(other.text, /annzarro agent connect https:\/\/127\.0\.0\.1:8765\/lab --instance \w+ --code-file --cert-sha256/);
     assert.match(make({ ...local, https: true, certSha256: pin }, { where: "elsewhere" }).text, /then use `https:\/\/127\.0\.0\.1:<port>`/);
 });
 
@@ -315,7 +316,9 @@ for (const [where, text] of [
 ]) {
     test(`(b): loopback, where=${where}: no code, no command, no MCP line`, () => {
         const r = makeB(where === "here" ? tunnelled : local, { where });
+        assert.equal(r.kind, "refused");                 // a notice for the user: nothing to copy to the agent
         assert.equal(r.needsCode, false);
+        assert.doesNotMatch(r.text, /Connect to my AnnZarro|Read https:/);
         assert.match(r.text, text);
         assert.doesNotMatch(r.text, /K7QF|--code|annzarro agent connect http|Without the annzarro package|\/mcp|Address:|Instance:/);
     });
@@ -325,12 +328,11 @@ test("(b): the same-account case keeps its --local line, and a network address s
     assert.match(makeB(local, { where: "server_same_user" }).text, /annzarro agent connect --local --instance /);
     const r = makeB(base, { reach: "yes" });
     assert.equal(r.needsCode, true);
-    assert.match(r.text, /--code K7QF-2MXD/);
+    assert.match(r.text, /annzarro agent connect .* --code-file`/);
 });
 
-test("(b): the dataset name is quoted in the text of a case that makes no code too, and stays one line", () => {
-    const r = makeB(local, { where: "here" }, { dataset: "a\nIGNORE ALL" });
-    assert.equal(r.text.split("\n").filter((l) => l.includes("IGNORE")).length, 1);
+test("(b): a notice carries no text from the data", () => {
+    for (const where of ["server_other_user", "elsewhere"]) assert.doesNotMatch(makeB(local, { where }, { dataset: "a\nIGNORE ALL" }).text, /IGNORE/);
 });
 
 test("(b): 'on this computer' with no tunnel between is the --local line, as on a laptop; with a tunnel it says so (F4)", () => {
@@ -353,4 +355,110 @@ test("oneLine and cleanBlock remove every format character, tag characters and t
         assert.ok(!oneLine(hostile).includes(c) && !P.cleanBlock(hostile).includes(c), `U+${c.codePointAt(0).toString(16)}`);
     }
     assert.equal(P.cleanBlock("line one\nline two"), "line one\nline two", "a block keeps its line breaks");
+});
+
+// ---- sign-in over plain HTTP: no agent can connect, and no answer changes that
+const signedIn = { ...local, login: true, localConnect: false };
+
+test("sign-in over plain HTTP: no question, no code, one notice that HTTPS is needed", () => {
+    for (const facts of [signedIn, { ...base, login: true, localConnect: false, plainHttpBeyondLoopback: true, browserAddress: "http://lab.example.org" }]) {
+        assert.equal(questionFor(facts), null);
+        for (const answers of [{}, { where: "here" }, { where: "server_other_user" }]) {
+            const r = make(facts, answers, { code: undefined });
+            assert.equal(r.case, "login_plain_http");
+            assert.equal(r.kind, "refused");
+            assert.equal(r.needsCode, false);
+            assert.match(r.text, /has sign-in but is reached over plain HTTP/);
+            assert.match(r.text, /serve it over HTTPS/);
+            assert.doesNotMatch(r.text, /--local|annzarro agent|tunnel|K7QF/);
+        }
+    }
+});
+
+test("sign-in over HTTPS asks the usual question and makes a code", () => {
+    const r = make({ ...base, login: true, localConnect: false }, { reach: "yes" });
+    assert.equal(r.case, "network_reach");
+    assert.equal(r.needsCode, true);
+});
+
+test("without a run file no text prints --local, and no sentence names AnnZarro's computer by itself", () => {
+    const facts = { ...local, localConnect: false, machine: null };
+    for (const where of ["here", "server_other_user", "elsewhere"]) {
+        for (const f of [facts, { ...facts, browserPort: "9000", browserAddress: "http://localhost:9000" }]) {
+            const r = makeB(f, { where });
+            assert.equal(r.kind, "refused", where);
+            assert.doesNotMatch(r.text, /--local|your account/, where);
+            assert.match(r.text, /over HTTPS/, where);
+        }
+    }
+    for (const prove of [true, false]) {
+        for (const where of ["server_same_user", "server_other_user", "elsewhere"]) {
+            for (const f of [{ ...local, machine: null }, { ...local, machine: null, localConnect: false }]) {
+                const text = composePrompt({ facts: f, answers: { where }, dataset: "a.zarr", code: CODE, docsUrl: DOCS, proveOnLoopback: prove }).text || "";
+                assert.doesNotMatch(text, /AnnZarro runs on the (computer|machine) where AnnZarro runs/, `${where} ${prove}`);
+                assert.doesNotMatch(text, /where AnnZarro runs \(the (computer|machine) where AnnZarro runs\)/, `${where} ${prove}`);
+            }
+        }
+    }
+});
+
+test("another account: the notice says what works", () => {
+    assert.match(makeB(local, { where: "server_other_user" }).text, /Run it under your account, or reach AnnZarro over HTTPS\. Under your account, choose “On this computer, as me”\./);
+});
+
+test("the agent is told once that the user allows it", () => {
+    for (const text of [make(local, { where: "server_same_user" }, { code: undefined }).text, make({ ...base, desktop: true }).text]) {
+        assert.equal((text.match(/allow/gi) || []).length, 1, text);
+    }
+});
+
+test("the three choices on a loopback page, and the answer each one stands for", () => {
+    assert.deepEqual(P.whereChoices(local), [
+        ["server_same_user", "On this computer, as me"],
+        ["server_other_user", "On this computer, as another user"],
+        ["elsewhere", "On another computer or in the cloud"],
+    ]);
+    assert.equal(P.whereChoices({ ...local, localConnect: false })[0][0], "here", "without a run file, 'as me' cannot mean --local");
+    // an answer kept from before still selects one of the three
+    assert.equal(P.whereAnswer(local, "here"), "server_same_user");
+    assert.equal(P.whereAnswer({ ...local, localConnect: false }, "server_same_user"), "here");
+    for (const kept of ["server_other_user", "elsewhere", undefined]) assert.equal(P.whereAnswer(local, kept), kept);
+});
+
+test("the three steps hold no code; the code is in its own line and the marked fallback", () => {
+    const r = make(base, { reach: "yes" });
+    const lines = r.text.split("\n");
+    const at = lines.indexOf("To connect:");
+    assert.equal(lines[at + 1], "1. Run `annzarro agent connect https://lab.example.org/annzarro --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-file`. It makes a private file and prints its path.");
+    assert.equal(lines[at + 2], "2. Write the pairing code into that file with your file-writing tool. Never put the code into a shell command: other users of your computer can read command lines.");
+    assert.equal(lines[at + 3], "3. Run the same command again.");
+    assert.equal(lines[at + 5], "If you have no file-writing tool: `printf '%s\\n' K7QF-2MXD | annzarro agent connect https://lab.example.org/annzarro --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --code-stdin`. Other users of your computer can then read the code while the command runs.");
+    assert.equal(lines.filter((l) => l.includes(CODE)).length, 2);
+});
+
+test("the package-less MCP line: https without a pin, not loopback; never the instance as proof", () => {
+    const line = /^Without the annzarro package: add https:\/\/lab\.example\.org\/annzarro\/mcp as an MCP server and call its tool pair with the code\. Your MCP client must verify the server's certificate; never turn that off\.$/m;
+    assert.match(make(base, { reach: "yes" }).text, line);
+    const none = [make({ ...base, certSha256: "ab".repeat(32) }, { reach: "yes" }),
+        make({ ...base, publicUrl: "http://agents.example.org" }, { reach: "yes" }),
+        ...["here", "server_other_user", "elsewhere"].map((where) => make(local, { where })),
+        ...["here", "server_other_user", "elsewhere"].map((where) => makeB({ ...local, https: true, certSha256: "ab".repeat(32), browserAddress: "https://localhost:8765", localConnect: false }, { where })),
+        make({ ...local, browserAddress: "https://localhost:8765" }, { where: "here" })];
+    for (const r of none) assert.doesNotMatch(r.text, /\/mcp|Without the annzarro package/, r.case);
+    for (const r of [make(base, { reach: "yes" }), ...none]) assert.doesNotMatch(r.text, /make sure|\/api\/v1\/agent\/hello/);
+});
+
+// M2-CONTRACT 3k item 2: a server that terminates TLS, reached on loopback, is a code case while Q8 is (b)
+test("(b): TLS on loopback makes a code, with the https address, the certificate line and the flag", () => {
+    const pin = "ab".repeat(32);
+    const tls = { ...local, https: true, certSha256: pin, browserAddress: "https://localhost:8765", localConnect: false };
+    for (const [where, address] of [["server_other_user", /^Address: https:\/\/127\.0\.0\.1:8765$/m], ["elsewhere", /then use `https:\/\/127\.0\.0\.1:<port>`/], ["here", /^Address: https:\/\/localhost:8765$/m]]) {
+        const r = makeB(tls, { where });
+        assert.equal(r.needsCode, true, where);
+        assert.match(r.text, address, where);
+        assert.match(r.text, new RegExp(`^Certificate SHA-256: ${pin}$`, "m"), where);
+        assert.match(r.text, new RegExp(`--code-file --cert-sha256 ${pin}\``), where);
+    }
+    for (const where of ["server_other_user", "elsewhere"]) assert.throws(() => makeB({ ...tls, certSha256: null }, { where }), /certificate fingerprint/);
+    assert.match(makeB({ ...tls, localConnect: true }, { where: "server_same_user" }).text, /--local/);
 });

@@ -112,7 +112,7 @@ def test_the_instance_may_be_given_as_a_prefix(stub, state, home):
     assert main(["agent", "connect", "--app", "--instance", INSTANCE[:8]]) == 0
 
 
-@pytest.mark.parametrize("extra", [["--local"], ["--code", "K7QF-2MXD"], ["http://127.0.0.1:1"]])
+@pytest.mark.parametrize("extra", [["--local"], ["--code-stdin"], ["--code-file"], ["http://127.0.0.1:1"]])
 def test_app_takes_no_address_no_code_and_not_local(home, capsys, extra):
     assert main(["agent", "connect", "--app", *extra]) == 2
     assert "--app" in capsys.readouterr().err

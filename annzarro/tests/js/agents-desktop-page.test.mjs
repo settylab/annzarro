@@ -70,7 +70,8 @@ test("the app's Connect text is --local's with the app's words: no address, no c
     assert.equal(r.case, 'desktop');
     assert.equal(r.needsCode, false);
     assert.ok(r.text.includes(`Run \`annzarro agent connect --app --instance ${INSTANCE} --name <you>\` on this computer. It needs no code: it proves that you run under my account.`), r.text);
-    assert.match(r.text, /I will then allow you in AnnZarro\./);
+    assert.match(r.text, /I will be asked in AnnZarro to allow you\./);
+    assert.equal((r.text.match(/allow/gi) || []).length, 1, "said once");
     assert.equal(r.text.split(INSTANCE).length, 2, 'the instance once');
     assert.doesNotMatch(r.text, /https?:\/\/127|Address:|K7QF|--code|--local|server/i);
     assert.equal(composePrompt({ facts: facts(), dataset: 'a.zarr', docsUrl: DOCS }).needsCode, false, 'no code is needed to make it');
@@ -163,7 +164,8 @@ test('no text of an agent module says "server" for itself: the app has the words
     for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
         const code = fs.readFileSync(path.join(dir, name), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, '$1');
         for (const m of code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
-            const said = (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, '').replace(/MCP server/g, '');   // the protocol's own noun, not AnnZarro
+            const said = (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, '').replace(/MCP server/g, '')   // the protocol's own noun, not AnnZarro
+                .replace("Your MCP client must verify the server's certificate; never turn that off.", '');   // 3k's sentence, TLS's noun; a network address only
             if (/\s/.test(said) && /\bservers?\b/i.test(said)) bad.push(`${name}: ${said}`);
         }
     }

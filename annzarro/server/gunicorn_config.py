@@ -20,6 +20,8 @@ from annzarro.server.jsonlog import log_dict_config, normalise_format
 from annzarro.server.listeners import with_loopbacks as _with_loopbacks
 from annzarro.server.policy import agents as _agent_switch
 from annzarro.server.wsgi import load_hosted_config
+from annzarro.utils import server_record
+from annzarro.utils.paths import user_state_dir
 
 
 
@@ -126,11 +128,16 @@ def when_ready(server):
     if _agents_without_sign_in(_annzarro):
         names = [listener.sock.getsockname() for listener in server.LISTENERS]
         os.environ[listeners.ENVIRONMENT] = json.dumps(listeners.declaration([n for n in names if isinstance(n, tuple)], _taken))
+    if _agent_switch.enabled(_annzarro) and _annzarro.get('auth_enabled', False):
+        # no run file with sign-in: this record is how `annzarro agent connect --local` knows why (utils/server_record.py)
+        server_record.write(user_state_dir(), _annzarro.get('host', '127.0.0.1'), int(_annzarro.get('port', 8000)),
+                            _annzarro.get('data_dir', ''), sign_in=True, name=server_record.SERVE_FILE)
 
 
 def on_exit(server):
     """A clean stop of the master removes what a start made for agents: with login off the run file and the owner tokens, and with agents on
     (either way) the kept views, the counts and the decoy secret."""
+    server_record.remove(user_state_dir(), only_pid=server.pid, name=server_record.SERVE_FILE)
     try:
         from annzarro.server.policy import agents as agent_switch
         if agent_switch.enabled(_annzarro):
