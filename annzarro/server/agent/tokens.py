@@ -21,7 +21,7 @@ def same_account(config, user, account) -> bool:
     if user == grants.OWNER:
         return True
     held = account_of(config, user)
-    return held is not None and account is not None and account[0] == held[0]
+    return held is not None and isinstance(account, list) and account[:1] == held[:1]      # anything else is nobody's
 
 
 def account_current(config, user, account) -> bool:
