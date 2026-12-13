@@ -356,3 +356,21 @@ def test_a_changed_setting_holds_for_earlier_grants_from_the_next_start(tmp_path
     assert expires == grants.iso(start + 2 * HOUR)
     clock[0] = start + HOUR + 1
     assert whoami(shorter, token, FAR) == 401, "and the new idle time"
+
+
+# ---- the pair tool's note says the lifetime that applies --------------------------------------------------------------------
+
+@pytest.mark.parametrize("settings,words", [({}, "for at most 12 hours and ends after 2 hours unused."),
+                                            ({AGE: 5, IDLE: 1}, "for at most 5 hours and ends after 1 hour unused."),
+                                            ({AGE: 1, IDLE: 1}, "for at most 1 hour.")],
+                         ids=["defaults", "shorter", "idle-is-the-whole"])
+def test_the_pair_tools_note_says_the_plain_http_lifetime(tmp_path, settings, words):
+    values = {name.split(".")[1]: value for name, value in settings.items()}
+    told = mcp_pair(world(tmp_path, agent={"connections": True, **values}), FAR)[3]
+    assert told["note"].startswith("This session is paired " + words + " The user must allow this agent")
+
+
+@pytest.mark.parametrize("how", [HTTPS, LOOPBACK], ids=["https", "loopback"])
+def test_the_pair_tools_note_keeps_the_normal_lifetime_elsewhere(tmp_path, how):
+    told = mcp_pair(world(tmp_path), how)[3]
+    assert told["note"].startswith("This session is paired for at most 12 hours. The user must allow this agent")
