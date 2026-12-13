@@ -92,7 +92,7 @@ all through `atomic_store`.
 | `DELETE owner` | page (login off only) | Lock: ends the owner token the request carries; out `{"locked": true}` (3b) |
 | `POST local/unlock`, `POST local/connect` | client HMAC proof (A4 step 3) | make an unlock key / start a pending grant without a code (`--local`) |
 | `GET state` | page | `{"policy", "login", "owner_warning", "grants": [...], "pairing": {...}|null, "renders": [...], "drawn": [...], "activity_tail": [...], "paused"}` with `ETag`; `304` from the store stamps |
-| `POST pairing`, `DELETE pairing` | page | make or void the one code: out `{"code": "K7QF-2MXD", "expires"}` |
+| `POST pairing`, `DELETE pairing` | page | make or void the one code: out `{"code": "K7QF-2MXD-9RTW-H4NP", "expires"}` (3j) |
 | `POST grants/<id>/allow \| deny \| revoke \| pause \| resume \| scope` | page | the user's decisions; `allow` takes `{"datasets": [...], "see_view": bool}`; `scope` takes `{"dataset", "images": "off"|"ask"|"on", "values": bool}` (values only where `agent.values` is on) or `{"see_view": bool}` alone |
 | `POST pause-all`, `POST revoke-all` | page | panel foot (A1); `pause-all` takes `{"paused": bool}`, `false` is Resume all (3b) |
 | `PUT view` | page | the current view, panel states and the `dormant` count, only while a grant with `see_view` is active; kept as section 3a says |
@@ -941,10 +941,122 @@ step 1: `propose_view` spends `propose`. All four are edited in place.
 `pair` is 3j's); docs: item 5's table. **For Q3:** no route. Fields: `whoami.limits`; the refusal's `budget`,
 `per_minute`, `retry_after_s`; the error `unknown_tool` if the lane finds none exists today (to verify).
 
+### 3j. The pairing budget, and where a limit is counted (design agent, 2026-12-13, eleventh pass)
+
+Read at `cdc122ee`. Two items. Item 1 replaces the pairing limits of section 4 as 3h item 7 left them (10 tries a
+minute for an address, 60 for loopback as a whole). No route, no setting; the pairing code changes its length.
+
+**1. A pairing budget only the holder of the code can spend. CHANGE (limits lane: server, page, bridge, docs).**
+
+- *The defect of a budget by address.* Every local user and every tunnel reaches the server from the loopback
+  address, so a budget for that address is one budget for all of them: whoever spends it first delays everyone
+  else's pairing for as long as they keep spending. A caller that has proved nothing cannot be told from the
+  owner's agent by its address, and nothing else about it is known. The two repairs proposed with the finding do
+  not end this: saying in the `429` that `--local` needs no code helps only an agent that runs as the server's own
+  user, and charging only well-formed wrong codes still lets a caller who sends well-formed wrong codes spend the
+  shared budget.
+- *The rule.* **The budget belongs to the code, and a try reaches it only by naming that code.** The code gains a
+  first half that finds it:
+  - A code is **16 characters** of the same 32-letter alphabet, shown `XXXX-XXXX-XXXX-XXXX` (chosen). The first 8
+    are its **finder**, the whole 16 its secret. Ten minutes, one use, one live code per user, as before.
+  - The store keeps, for a live code, `finder`: SHA-256 of the salt and the first 8 characters, and `digest`: the
+    slow hash of 3h item 1 over **all 16** (so the halves of two codes cannot be recombined). Neither half is kept
+    in the clear.
+  - A try, in order: (1) not shaped like a code: `invalid_code`; nothing is hashed, counted or written. (2) Its
+    finder is hashed once and compared with every live code's `finder` in constant time. No match: `invalid_code`
+    at once; nothing is hashed slowly, counted or written. (3) A match: that code's count is asked, **10 slow tries
+    a minute for one code** (chosen: the number 3h gave one caller), kept in the worker's memory under the finder's
+    digest. Over it: `429` with `Retry-After`, nothing hashed. (4) Under it: the slow hash, compared in constant
+    time. Right: redeemed. Wrong: `invalid_code`, and the code is untouched (3h item 7: a limit delays, it never
+    voids).
+  - There is **no count by address** for pairing any more, on loopback or beyond it, and so no table of callers:
+    `limits.unproven`, its 10,000 keys and the two constants go. The count has at most one entry for each live
+    code, which is one for each user.
+- *Why nobody else can spend it.* To touch a code's count a caller must present its finder, 40 bits it was never
+  given. At 5,000 tries a second for the whole ten minutes of a code that is 3 million tries against 2^40: a chance
+  of 3 in a million of touching the count once, and ten touches a minute are needed to delay anybody. A flood of
+  wrong codes is now a flood of requests that each cost one fast hash, as a flood on `hello` is; it is no longer a
+  way to stop a pairing.
+- *What keeps guessing hopeless.* Online a guess must be right in both halves: 2^80. For a party that holds the
+  finder the rest is 2^40 behind the slow hash at 10 a minute for a worker (item 2: 6,400 tries in a code's life
+  with 64 workers). At rest nothing changes: a reader of the store can find the finder (a fast hash of 40 bits)
+  and then faces the same 40 bits behind the slow hash that 3h item 1 argued for.
+- *Timing.* A try that finds no code answers fast and one that finds one answers after the slow hash. That tells
+  something only to a caller who already presented a right finder. The slow hash "also when no code is live" is
+  no longer needed and goes.
+- *Residual, stated.* A party that learned a code's first half and not its second can delay that one code for its
+  ten minutes; the user makes a new code. Nobody is known to be in that position: the Connect text carries the
+  code whole.
+- *The bridge* keeps its retry of a `429` from `pair` for up to 60 seconds (3h item 7); it now meets one only in
+  the residual case. `agent connect` and the `pair` tool accept the 16 characters with or without the hyphens and
+  refuse any other length before a request is made: "That is not a pairing code. A code has 16 letters and digits
+  in four groups."
+- *The page* shows the code in four groups in the Connect text and nowhere else (3h item 1: shown once).
+- *With Q21.* This item is built on Q21's meanwhile (a). Under (b) or (c), "a wrong try" can only be one that
+  named the code, so a count that voids would be reachable only by a holder of the finder; Q21 says so.
+- *Not chosen.* A code of 128 bits with no limit at all: it is the simplest end (3h item 7 needs no limit for
+  such secrets, and the slow hash could go), but it settles for the pairing code the question Q21 puts to the
+  operator and discards a store that is built and reviewed; if the operator prefers it, it is a small change from
+  here. Asking the kernel which user owns the far end of a loopback connection: not portable, and wrong behind a
+  tunnel. A proof of work: it slows the owner's agent and a flood alike.
+- *Text this replaces, edited in place:* section 4's code line; amendment 1's "8 characters" (step 1 of pairing
+  and the threat table's "40 bits").
+- **Tests** (each fails before, or is new with a mutant):
+  - 600 well-formed wrong codes with random first halves from loopback inside one minute, then the user's right
+    code from loopback at once: paired, no `429`, and the slow hash ran once in all (the hash function is
+    counted). Before: the right code is `429`.
+  - The same flood from 300 addresses and under a declared proxy: the same answer.
+  - 10 tries with the right first half and a wrong second: each `invalid_code`; the 11th is `429` with
+    `Retry-After`, the code is still live, and after the window the right code pairs. With two "workers": 10 in
+    each (the count is a worker's, item 2).
+  - Two users' live codes with their second halves exchanged: both refused.
+  - After a pairing every file under the state directory is searched for the code, its first half and its second
+    half: none found; the stored record names `finder`, `digest` and the slow hash's parameters.
+  - 20,000 tries that find no code leave the count empty and replace `agents.json` 0 times.
+  - A code of 8 characters is refused by the bridge before any request (the stub counts) and by the server as
+    `invalid_code`.
+  - Node: the Connect text holds the code once, in four groups; the prompt-and-bridge test of 3h item 8 passes
+    with a 16-character code.
+  - Mutants: the count asked after the slow hash; the slow hash over the second half only; a try that finds no
+    code counted anywhere; a wrong try with the right finder changing the stored code.
+
+**2. Where a limit is counted (the per-process question). Rule, and a hosting-checklist sentence.**
+
+- *The rule.* **Every limit in this contract says where it is counted, and the place follows from who is
+  limited.**
+  - *A party that has proved itself* (a grant: the budgets of 3i, the wait marks of 3d, amendment 3's drawing
+    limits, the figure reads): counted **once for the server**, in `run/limits.json` or the store that owns the
+    thing, whatever the number of workers. The in-memory counter in front of the file only refuses earlier; it
+    never admits more.
+  - *A caller that has proved nothing*: nothing it does is written (3h item 7), so a count for it can only be a
+    worker's. After item 1 one such count is left: a pairing code's 10 slow tries a minute. Its text says "for a
+    worker", and its safety is argued for **64 workers** (chosen: more than any deployment the docs describe):
+    10 × 64 × 10 minutes = 6,400 tries against 2^40.
+  - *A bound that only saves writes* (records of refused calls, 3i item 4; `used` of an owner token, M3-CONTRACT
+    11): a worker's. With W workers the server writes up to W times the number. The text says so and no safety
+    argument rests on it.
+  - A new limit that fits none of the three is a design question, not a lane's choice.
+- *What this ends.* The table of unproven callers is gone (item 1), and with it the case of a caller that resets
+  its own count by filling the table from many addresses.
+- *Hosting checklist, one row* (docs lane; wording to keep): "Limits on agents that have connected (calls a
+  minute, waits, drawings) hold for the whole server, whatever the number of workers. One limit is counted in
+  each worker: how often a pairing code may be tried. With W workers a code can be tried 10 × W times a minute
+  by someone who already holds its first half; a code has 2^80 values and lives ten minutes, so no number of
+  workers makes it guessable."
+- **Tests.** One test reads the module-level state of `annzarro/server/agent/` that a request can change (the
+  lane lists the names in the test) and fails on a name that is not in the list of "a worker's" with its reason:
+  a new per-process count cannot arrive unnoticed. The two-"worker" tests of 3c, 3d and 3i hold the first kind;
+  item 1's two-"worker" case holds the second.
+
+**For Q3.** No route, no setting. The code's shape (16 characters, four groups). Internal: the stored keys `finder`
+and `digest`.
+
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
-- Code: 8 characters from an unambiguous 32-letter alphabet (40 bits), shown `XXXX-XXXX`, 10 minutes, one use, void
-  after 5 wrong tries, attempts limited per address; one live code per user (A1).
+- Code: 16 characters from an unambiguous 32-letter alphabet, shown `XXXX-XXXX-XXXX-XXXX`, 10 minutes, one use, one
+  live code per user. The first 8 characters find the code; a try that finds none costs and counts nothing; a
+  try that finds one spends that code's 10 slow tries a minute (3j item 1). A wrong try never voids a code (3h
+  item 7; amendment 1's "void after 5 wrong tries" is dropped: DECISIONS 2026-12-13, QUESTIONS Q21).
 - Token: `azagt_` + 32 random bytes (base64url); only SHA-256 stored; header only; 30 days absolute, 7 days unused
   (A1 Q12, provisional); last use time and address recorded. Per user at most 5 agents (A1 limits).
 - Run file, handshake, unlock key (128 bits, 5 minutes, one use, `#owner=` fragment from `annzarro start`), owner
