@@ -16,9 +16,6 @@ import atexit
 import json
 import logging
 import os
-import signal
-import sys
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -109,8 +106,6 @@ def remove_endpoint(instance: str, path: Path = None) -> None:
 
 
 def stop_cleanly(instance: str) -> None:
-    """Remove the file at exit. The app stops its server with SIGTERM, which by default ends Python without running any exit handler,
-    so where nothing else handles it, it becomes an ordinary exit (the run file and the tokens go then too)."""
+    """Remove the file at exit. The app stops its server with SIGTERM, which is made an ordinary exit."""
     atexit.register(remove_endpoint, instance, endpoint_path())
-    if os.name != "nt" and threading.current_thread() is threading.main_thread() and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL:
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    process.exit_on_sigterm()

@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf
+from annzarro.utils.loopback import is_loopback
 from . import owner
 from .instance import HEADER as INSTANCE_HEADER
 
@@ -29,7 +30,6 @@ BEARER = re.compile(r"^Bearer (azagt_[A-Za-z0-9_-]{43})$")
 SESSION_HEADER = "Mcp-Session-Id"
 SESSION = re.compile(r"^(azmcp_[A-Za-z0-9_-]{43})$")
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1")
-WILDCARDS = ("", "0.0.0.0", "::", "*")
 
 
 def _bearer_sent() -> bool:
@@ -83,13 +83,6 @@ def body(limit=None) -> dict:
     if _unfit(found):
         bad_request()
     return found if isinstance(found, dict) else {}
-
-
-def is_loopback(address) -> bool:
-    try:
-        return ipaddress.ip_address((address or "").split("%")[0]).is_loopback
-    except ValueError:
-        return False
 
 
 def _host_of(text):

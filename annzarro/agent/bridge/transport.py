@@ -10,7 +10,6 @@ import errno
 import hashlib
 import hmac
 import http.client
-import ipaddress
 import json
 import logging
 import os
@@ -22,13 +21,14 @@ import urllib.parse
 from dataclasses import dataclass
 from typing import Optional
 
+from annzarro.agent.wait import REPLY_TIMEOUT_S
 from annzarro.core.user_error import UserFacingError
+from annzarro.utils.loopback import is_loopback
 
 logger = logging.getLogger(__name__)
 
 TIMEOUT_S = 15.0
 MAX_BODY = 8 * 1024 * 1024
-LOOPBACK_NAMES = ("localhost", "localhost.localdomain")
 
 SOCKS_MISSING = ("The proxy {proxy} is a SOCKS proxy, and SOCKS support is not installed. Install the optional extra "
                  "annzarro[socks] (it adds PySocks), then run the command again.")
@@ -86,17 +86,7 @@ class Target:
 
     @property
     def is_loopback(self) -> bool:
-        return is_loopback_host(self.host)
-
-
-def is_loopback_host(host: str) -> bool:
-    h = host.strip("[]").lower()
-    if h in LOOPBACK_NAMES or h.endswith(".localhost"):
-        return True
-    try:
-        return ipaddress.ip_address(h).is_loopback
-    except ValueError:
-        return False
+        return is_loopback(self.host, names=True)
 
 
 def parse_url(url: str) -> Target:
@@ -445,7 +435,7 @@ class Connection:
             sock = wrap_tls(sock, t, self.ca_file, self.pin)
         conn = http.client.HTTPSConnection(t.host, t.port) if t.scheme == "https" else http.client.HTTPConnection(t.host, t.port)
         conn.sock = sock
-        sock.settimeout(TIMEOUT_S)
+        sock.settimeout(REPLY_TIMEOUT_S)          # an answer may be a wait that runs its full length
         self._conn = conn
         return self
 

@@ -181,12 +181,8 @@ def register_core_routes(app, api_version):
 
     def _host_memory_bytes():
         """This computer's RAM in bytes for a browser on it, else None."""
-        import ipaddress
-        try:
-            local = ipaddress.ip_address(request.remote_addr or "").is_loopback
-        except ValueError:
-            local = False
-        if not local or request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded"):
+        from annzarro.utils.loopback import is_loopback
+        if not is_loopback(request.remote_addr) or request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded"):
             return None
         try:
             return int(psutil.virtual_memory().total)

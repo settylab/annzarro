@@ -9,11 +9,11 @@ import secrets
 import time
 
 from annzarro.agent.describe import label
+from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core.dataset_panel_sets import PanelSetError
 
 from . import activity, datasets, limits, proposal_form as form, proposals, renders, store, tools
 
-WAIT_MAX_S = 25
 POLL_S = 0.5
 MAX_FINDINGS = 25
 NEXT_AFTER_PROPOSE = "The user has been told. Call wait_for_decision. Nothing changes on the user's screen until they accept."
@@ -196,7 +196,7 @@ def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
     try:
         end = clock() + WAIT_MAX_S
         now = first
-        while clock() < end:
+        while clock() < end and not (ctx.gone and ctx.gone()):
             sleep(POLL_S)
             now = _told(ctx, pid)
             if _moved(now) != _moved(first):

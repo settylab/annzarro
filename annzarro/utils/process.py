@@ -5,6 +5,10 @@ again after its process ends, so a process that began after the record was writt
 """
 from __future__ import annotations
 
+import os
+import signal
+import sys
+import threading
 from datetime import datetime
 
 import psutil
@@ -29,3 +33,10 @@ def alive(pid, since=None) -> bool:
     except ValueError:
         return True                        # no time in the record
     return began <= written + SLACK_S
+
+
+def exit_on_sigterm() -> None:
+    """Make SIGTERM an ordinary exit, so that exit handlers run: by default it ends Python without them. Left alone where something else
+    handles it (gunicorn), off the main thread and on Windows."""
+    if os.name != "nt" and threading.current_thread() is threading.main_thread() and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
