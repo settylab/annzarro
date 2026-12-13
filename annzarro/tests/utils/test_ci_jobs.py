@@ -160,7 +160,7 @@ def test_the_committed_list_is_the_demonstration():
     (f"[macos-latest second-user]\n{LISTENERS}\n", "needs a ubuntu runner"),
     (f"[ubuntu-24.04 lo0-alias]\n{LISTENERS}\n", "needs a macos runner"),
     ("[ubuntu-24.04]\n-k listeners\n", "starts with annzarro/"), ("[ubuntu-24.04]\nannzarro/../x.py\n", "starts with annzarro/"),
-    (f"[ubuntu-24.04]\n{LISTENERS} -x\n", "one test id"),
+    (f"[ubuntu-24.04]\n{LISTENERS} -x\n", "not a test id"),
     ("[ubuntu-24.04]\nannzarro/tests/server/test_nothing.py\n", "no such file")])
 def test_a_malformed_list_is_refused(text, why):
     with pytest.raises(targeted.Malformed, match=why):
@@ -175,9 +175,9 @@ def test_an_empty_list_fails_the_plan_step(tmp_path, monkeypatch, capsys):
 
 
 def test_the_command_of_a_section():
-    plain = {"os": "ubuntu-24.04", "flags": [], "ids": [LISTENERS + "::test_x[a b]"]}
+    plain = {"os": "ubuntu-24.04", "flags": [], "ids": [LISTENERS + "::test_x[a-b]"]}
     argv, env = targeted.command(plain)
-    assert argv[-1] == LISTENERS + "::test_x[a b]" and "-n" not in argv and env == {"ANNZARRO_FAIL_ON_SKIP": "1"}
+    assert argv[-1] == LISTENERS + "::test_x[a-b]" and "-n" not in argv and env == {"ANNZARRO_FAIL_ON_SKIP": "1"}
     for section in ({**plain, "ids": ["annzarro/tests/browser/test_rapid_settle.py"]}, {**plain, "ids": ["annzarro/tests"]},
                     {**plain, "ids": ["annzarro/tests/e2e"]}, {**plain, "flags": ["browser"]}):
         argv, env = targeted.command(section)
@@ -266,3 +266,38 @@ def test_fail_on_skip(tmp_path, body, plain, strict):
 def test_the_suites_own_conftest_has_the_fail_on_skip_hooks():
     done = _pytest(SECOND, env={"ANNZARRO_FAIL_ON_SKIP": "1"})
     assert done.returncode == 1 and "ANNZARRO_FAIL_ON_SKIP" in done.stdout, done.stdout
+
+
+# ---- what an id may be, and how long the list may be ---------------------------------------------------------------------------
+
+FUNCTION = LISTENERS + "::test_the_run_files_address_is_a_literal_this_server_holds"
+
+
+@pytest.mark.parametrize("tail", [
+    "::test_a b", "::test_a;id", "::test_a$(id)", "::test_a`id`", "::test_a -x", "::-k", "::test_a::--co", "::test_a[x y]",
+    "::test_a[$HOME]", "::test_a[a;b]", "::test_a[`id`]", "::test_a['x']", "::test_a[\"x\"]", "::test_a[a|b]", "::test_a[a&b]",
+    "::test_a[(x)]", "::test_a[a\\b]", "::test_a[<x>]", "::test_a[x]y", "::test_a[", "::", "[x]", "::test_a[é]", "::1test"])
+def test_an_id_is_matched_against_a_strict_pattern(tail):
+    with pytest.raises(targeted.Malformed, match="not a test id"):
+        targeted.parse(f"[ubuntu-24.04]\n{LISTENERS}{tail}\n")
+
+
+@pytest.mark.parametrize("test_id", [
+    "annzarro/tests", "annzarro/tests/server/", LISTENERS, FUNCTION, FUNCTION + "[0.0.0.0-None-http://127.0.0.1:8000]",
+    "annzarro/tests/browser/test_rapid_settle.py::test_settle[large-three_plots_in_turn]", LISTENERS + "::TestX::test_a[a=1,b%2]"])
+def test_the_ids_in_use_are_accepted(test_id):
+    assert targeted.parse(f"[ubuntu-24.04]\n{test_id}\n")[0]["ids"] == [test_id]
+
+
+def test_the_list_is_capped():
+    def section(runner, n):
+        return f"[{runner}]\n" + f"{LISTENERS}\n" * n
+    targeted.parse(section("ubuntu-24.04", 25) + section("macos-latest", 24) + section("windows-latest", 1))
+    with pytest.raises(targeted.Malformed, match="more than 50 test ids"):
+        targeted.parse(section("ubuntu-24.04", 26) + section("macos-latest", 25))
+    with pytest.raises(targeted.Malformed, match="more than 3 runners"):
+        targeted.parse("".join(section(r, 1) for r in ("ubuntu-24.04", "macos-latest", "windows-latest", "macos-14")))
+    targeted.parse(section("ubuntu-24.04", 1) * 6)
+    with pytest.raises(targeted.Malformed, match="more than 6 sections"):
+        targeted.parse(section("ubuntu-24.04", 1) * 7)
+    assert (targeted.MAX_IDS, targeted.MAX_RUNNERS, targeted.MAX_SECTIONS) == (50, 3, 6)

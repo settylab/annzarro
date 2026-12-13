@@ -1,7 +1,9 @@
 # What targeted.yml runs on a push to a ci/targeted-<topic> branch (design/agents/CI.md).
 #
 #   [runner flag ...]     starts a section: one job on that runner
-#   annzarro/...          one pytest id a line (file, directory or file::test[param]); no pytest options
+#   annzarro/...          one pytest id a line (file, directory or file::test[param]); no pytest options. [param] takes
+#                         A-Za-z0-9_.,:=+/@%- only; for other cases name the function
+# At most 50 ids, 3 runners and 6 sections.
 #   # ...                 a comment (whole line); blank lines are ignored
 #
 # Runners: ubuntu-24.04 ubuntu-latest macos-latest macos-15 macos-14 macos-15-intel windows-latest windows-2025 windows-2022

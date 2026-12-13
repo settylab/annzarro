@@ -21,6 +21,11 @@ RUNNERS = ("ubuntu-24.04", "ubuntu-latest", "macos-latest", "macos-15", "macos-1
 #: flag -> the runner prefix it needs (None: any)
 FLAGS = {"browser": None, "lint": None, "may-skip": None, "lo0-alias": "macos", "second-user": "ubuntu"}
 HEADER = re.compile(r"^\[([^\[\]]+)\]$")
+#: a whole id line: a path, then ``::name`` parts, then one ``[params]`` of a strict set (no space, quote, bracket or shell
+#: character). A case whose params hold something else is run by naming its function
+TEST_ID = re.compile(r"annzarro(/[A-Za-z0-9_.-]+)*/?((::[A-Za-z_]\w*)+(\[[A-Za-z0-9_.,:=+/@%-]+\])?)?", re.ASCII)
+#: caps that keep a targeted run small (chosen)
+MAX_IDS, MAX_RUNNERS, MAX_SECTIONS = 50, 3, 6
 
 
 class Malformed(ValueError):
@@ -64,8 +69,8 @@ def parse(text, root=ROOT):
         path = line.split("::", 1)[0]
         if not path.startswith("annzarro/") or ".." in path.split("/"):
             bad("a test id starts with annzarro/ (pytest options are not taken)")
-        if "::" not in line and " " in line:
-            bad("one test id a line")
+        if not TEST_ID.fullmatch(line):
+            bad("not a test id (one a line; path::name[params], params of A-Za-z0-9_.,:=+/@%- only)")
         if not os.path.exists(os.path.join(root, path)):
             bad("no such file in this commit")
         sections[-1]["ids"].append(line)
@@ -74,6 +79,10 @@ def parse(text, root=ROOT):
     for section in sections:
         if not section["ids"]:
             raise Malformed(f"line {section['line']}: a section without test ids")
+    for found, most, what in ((sum(len(s["ids"]) for s in sections), MAX_IDS, "test ids"),
+                              (len({s["os"] for s in sections}), MAX_RUNNERS, "runners"), (len(sections), MAX_SECTIONS, "sections")):
+        if found > most:
+            raise Malformed(f"more than {most} {what} ({found}): a targeted run is small; the full suite is full-suite.yml")
     return sections
 
 
