@@ -180,7 +180,7 @@ def test_with_no_code_option_and_no_terminal_nothing_is_read_or_sent(stub, monke
     assert "--code-file" in capsys.readouterr().err and stub.requests == []
 
 
-@pytest.mark.parametrize("line", ["", "\n", "nonsense-nonsense\n"])
+@pytest.mark.parametrize("line", ["", "\n", "nonsense\n", "nonsense-nonsense-x\n"])
 def test_an_empty_or_malformed_code_is_refused_without_echoing_it(stub, monkeypatch, capsys, line):
     monkeypatch.setattr("sys.stdin", _Stdin(line))
     assert _connect(stub, "--code-stdin") == 1
