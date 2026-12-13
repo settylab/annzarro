@@ -23,6 +23,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.headless.recipe import read_recipe  # noqa: E402
+from annzarro.server.agent import owner as owner_proof  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import agents  # noqa: E402,F401  (fixture: a server with agents on)
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
@@ -58,16 +59,6 @@ def _open_panel(page):
     if page.query_selector("#agents-panel:not([hidden])") is None:
         page.click("#btn-agents")
     page.wait_for_selector("#agents-panel:not([hidden])")
-
-
-def _unlock(page, key):
-    page.click("#btn-agents")
-    page.wait_for_selector(".agents-dialog.show")
-    page.fill("#agents-unlock-key", f"  {key}\n")
-    page.click(".agents-dialog .btn-primary")
-    # not "idle": with an agent allowed already the button says so
-    page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'locked'", timeout=15000)
-    page.wait_for_selector(".agents-dialog", state="hidden")
 
 
 def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
@@ -179,13 +170,14 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         assert all("authorization" not in r.headers for r in sent)
         assert [c for c in context.cookies() if "owner" in c["name"].lower() or "agent" in c["name"].lower()] == []
 
-        # -- a second browser unlocks; Lock in the first ends both
+        # -- a second browser, unlocked with a token of its own (the unlock dialog is walked above); Lock in the first ends both
+        other = owner_proof.issue_token(state)
+        second_context.add_init_script(f"localStorage.setItem({json.dumps(storage_key)}, {json.dumps(other)});")
         second = second_context.new_page()
         second.goto(root + "/")
         second.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
-        _unlock(second, _unlock_key(state))
-        other = second.evaluate(stored)
-        assert other not in (None, owner) and _state_status(root, owner) == 200 and _state_status(root, other) == 200
+        assert other != owner and second.evaluate(stored) == other
+        assert _state_status(root, owner) == 200 and _state_status(root, other) == 200
         _open_panel(second)
         _open_panel(page)
         page.click(".agents-panel-head button:has-text('Lock')")
