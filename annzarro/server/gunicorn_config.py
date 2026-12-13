@@ -56,11 +56,6 @@ threads = int(_annzarro.get('threads') or 4)
 timeout = 60
 keepalive = 5
 
-# gunicorn believes ``X-Forwarded-Proto: https`` from a loopback peer by default. Without a declared proxy
-# (server.proxy_count) no forwarded scheme is trusted, so plain HTTP cannot pass for HTTPS; with one, gunicorn's default stays.
-if not int(_annzarro.get('proxy_count', 0) or 0):
-    forwarded_allow_ips = ''
-
 # Memory creep and slow leaks are bounded by recycling each worker after this
 # many requests (server.max_requests; 0 = never), staggered by up to
 # max_requests_jitter so they do not all restart together. A recycled worker

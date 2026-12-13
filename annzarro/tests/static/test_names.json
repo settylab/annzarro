@@ -14306,15 +14306,12 @@
   "test_the_stream"
  ],
  "annzarro/tests/server/test_gunicorn_config.py": [
-  "test_a_declared_proxy_keeps_gunicorns_own_trust",
-  "test_a_loopback_peer_saying_https_under_gunicorn",
   "test_control_socket_is_disabled_where_gunicorn_has_one",
   "test_deploy_files_use_the_importable_config",
   "test_every_setting_in_the_module_is_valid_for_gunicorn",
   "test_gunicorn_check_config_accepts_it",
   "test_the_recycling_and_header_limits_come_from_the_configuration",
   "test_threads_come_from_the_configuration",
-  "test_without_a_declared_proxy_no_forwarded_scheme_is_trusted",
   "test_workers_are_recycled_and_requests_are_bounded"
  ],
  "annzarro/tests/server/test_h5ad_pairwise_guard.py": [
