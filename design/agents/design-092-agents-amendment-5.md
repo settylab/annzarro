@@ -37,7 +37,10 @@ the token belongs to. Every new connection repeats the proof. Nothing reconnects
   `{"grant": <id>, "nonce": <32 lowercase hex>}`, out
   `{"instance", "proof": HMAC-SHA256(K, "grant\0" + instance + "\0" + grant + "\0" + nonce)}`. Encodings as
   M2-CONTRACT section 4a. For an unknown, revoked or expired grant the answer has the same shape, computed with a key
-  made at random at start, so the route does not say which grants exist. 30 requests a minute per address.
+  made at random at start, so the route does not say which grants exist. *(Amended 2026-12-13: "30 requests a
+  minute per address" is dropped. The route costs one HMAC and writes nothing, and a count by address on loopback or
+  a tunnel would let one caller keep every agent from proving its server. M2-CONTRACT 3h item 7; DECISIONS
+  2026-12-13; QUESTIONS Q21.)*
 - The client makes a fresh nonce for every connection, verifies the proof in constant time, and only then sends the
   first request with the token **on the same socket**. A wrong proof ends with: "The program at `<url>` is not the
   AnnZarro this agent was paired with. The token was not sent. Tell the user."
@@ -73,7 +76,8 @@ the token belongs to. Every new connection repeats the proof. Nothing reconnects
 - **No silent reconnect**: the server answers one request with `Connection: close`; a stub then takes the port; the
   next request carries no token.
 - **`prove`**: right proof for a live grant; same shape and a wrong proof for an unknown, revoked and expired
-  grant; a replayed answer fails against a fresh nonce; cookies and a bearer header change nothing; the rate limit;
+  grant; a replayed answer fails against a fresh nonce; cookies and a bearer header change nothing; no number of
+  calls refuses the next one and none writes (amended 2026-12-13, was "the rate limit");
   the route is absent when agents are off; route-reach test extended.
 - **Remote record**: a certificate that does not verify sends nothing (existing); the pin case likewise.
 

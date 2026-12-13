@@ -119,7 +119,10 @@ a page whose address is loopback, a small lock icon opens:
 > On the computer where AnnZarro runs, as the same user, run `annzarro agent unlock` and paste the key here.
 > [ key field ] **Unlock**
 
-Wrong keys are limited to 5 a minute per address. On an address that is not loopback nothing is shown at all.
+*(Amended 2026-12-13: this read "Wrong keys are limited to 5 a minute per address." The limit is dropped: the key
+has 128 bits, and a count by address on loopback is one count for every user of the machine, so anyone could keep
+the owner from unlocking. M2-CONTRACT 3h item 7; DECISIONS 2026-12-13; QUESTIONS Q21.)* On an address that is not
+loopback nothing is shown at all.
 
 ## Is the state allowed: agents on, login off, TCP listener
 
@@ -208,7 +211,8 @@ served only to them.
   logs the reason; removed at stop; a second start invalidates the first secret.
 - **The handshake**: a server stub that copies the instance id but lacks the secret is rejected by the client
   before any request; a replayed client proof is refused; nonces expire.
-- **The key**: single use, 5 minutes, rate limit; the fragment is gone from the address after the exchange; nothing
+- **The key**: single use, 5 minutes, a right key accepted after any number of wrong ones (amended 2026-12-13,
+  was "rate limit"; Q21); the fragment is gone from the address after the exchange; nothing
   about the owner is written to a cookie.
 - **A process that cannot read the file**: `agent connect --local` and `agent unlock`, run with an empty state
   directory, end with "This AnnZarro was started by another user, or its run file cannot be read" and send nothing.

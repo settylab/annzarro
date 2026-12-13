@@ -56,8 +56,8 @@ user's page ──cookie + CSRF, polling──▶  /api/v1/agent/* ┘
 ### Pairing and approval
 
 1. The user opens the agent panel and presses **Connect an agent**. The page asks the server for a code: 16
-   characters, 10 minutes, one use. *(Amended 2026-12-13: first 8 characters, void after five wrong tries. The
-   code is 16 characters whose first half finds it, and a wrong try voids nothing: M2-CONTRACT 3h item 7 and 3j;
+   characters, 10 minutes, one use. *(Amended 2026-12-13. This read: "8 characters, 10 minutes, one use. Five wrong
+   tries void it." The code is 16 characters whose first half finds it, and a wrong try voids nothing: M2-CONTRACT 3h item 7 and 3j;
    the dropped limit is DECISIONS 2026-12-13 and QUESTIONS Q21.)*
 2. The panel shows a text to hand to the agent (below). It holds the endpoint and the code, nothing else.
 3. A program on the agent's side exchanges the code (`POST /api/v1/agent/pair`, with a name for itself) and keeps

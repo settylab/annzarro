@@ -1,6 +1,8 @@
 # M3 contract: propose
 
-Items of M2-CONTRACT section 3h (the red-team fixes) are cited here by number; that section is kept outside the repository.
+Items of M2-CONTRACT section 3h (the rules added after the security review of M2) are cited here by number; that
+section is in `M2-CONTRACT.md` since the eleventh pass, with 3i (call budgets), 3j (the pairing budget) and 3k
+(Connect) after it.
 
 Design agent, 2026-12-12, ninth pass. Written before the M3 lanes start, so that four implementers build in parallel
 against one set of names and shapes. The design agent changes this file; lanes build to it, and a lane that finds its
@@ -61,7 +63,7 @@ M3 adds four:
 | P6 | Adding a dataset to a grant | levels-owner | `POST grants/<id>/scope`, `datasets.resolve` |
 | P7 | The desktop app: owner header, hidden window, endpoint file, `--app`, the menu | desktop | amendment 4's handshake (`local/hello`, `local/unlock`, `POST owner`), `owner.py`, the whole drawing lane unchanged, `connect-prompt.js`, the bridge's `--local` path, `host_words.py`, `state-logic.js` |
 | P8 | Owner tokens end (the M2 gap) | levels-owner | `owner.py` (`issue_token`, `token_valid`), the locked state of `owner.js` and `unlock-dialog.js` |
-| P9 | Security re-test | integrator and a red-team agent | `test_agents_route_reach.py`, the off-means-absent test, the probes under `redteam/` |
+| P9 | Security re-test | integrator and a red-team agent | `test_agents_route_reach.py`, the off-means-absent test, the security tests of M2-CONTRACT 3h |
 
 ## 2. Server modules and settings
 
@@ -330,7 +332,7 @@ connection. Open AnnZarro over HTTPS." (decided: one path, no unchecked apply). 
 
 ### 5.3 Tests (propose-page, card)
 
-- **Node:** `framedBlock` with the red-team's strings (`q04_status_text`, `p04_allow_text`), a 2,000-character text,
+- **Node:** `framedBlock` with the strings of M2-CONTRACT 3h item 6's test, a 2,000-character text,
   markup, a link, bidi and tag characters: text only, the frame's class, the attribution outside the agent's text.
   The card module's imports hold `changesOnScreen` and `framedBlock`, and no import of `view-diff.js` or
   `opened-form.js` (mutant: a second comparison written in the card must fail this). `changesOnScreen` with
@@ -776,7 +778,7 @@ desktop defaults (`dataset.panel_sets.write` has its own, in the policy registry
   to `state` from outside the app is `locked`; `--app` pairs; a drawing request is drawn while the main window is
   minimised; **File ▸ Agents…** opens the panel.
 
-## 11. P8: an owner token ends (levels-owner; M2 gap, red-team `p10_core` C)
+## 11. P8: an owner token ends (levels-owner; an M2 gap)
 
 **The finding.** An owner token (`azown_`, 256 bits) ends at a restart and at Lock, and never otherwise: a token
 whose `created` is 400 days old is accepted. Servers on shared machines run for weeks.
@@ -820,7 +822,7 @@ the time a stray token is worth anything; they do not undo what was done with it
 - Docs: one sentence each on the agents page and the personal-server page.
 
 **Tests.** Server, with an injected clock, two "workers": a token 7 days and 1 second old is `locked` on every page
-route (the URL-map walk) though it polled a minute ago (`p10_core` C turned round; fails before); a token 6 days
+route (the URL-map walk) though it polled a minute ago (fails before); a token 6 days
 old and used 25 hours ago is `locked`; used 23 hours ago it works; 1,000 polls in 5 minutes write the token file at
 most twice (count the writes); a token seen past its end is gone from the file, and setting the clock back
 does not bring it back; `POST owner` answers the two fields; with 20 live tokens and
@@ -904,9 +906,9 @@ the owner-token lifetime and the dataset of a grant. It is under the 1.5 times o
 | The endpoint file points an agent at a false server | no address and no secret in it; the run file's checks and the proof decide | whoever can write in the user's home is the user |
 | A stray owner token | section 11 | what was done with it before it ended |
 
-**The re-test**, after the four lanes: the route-reach and off-means-absent tests over every M3 rule; the probes of
-3h item 2 (the view rule) run against `result`; the probes of items 5 and 6 against the four tools and the card;
-`p10_core` C turned round; a red-team pass over proposals, levels and the app's header rule with this file and the
+**The re-test**, after the four lanes: the route-reach and off-means-absent tests over every M3 rule; the tests of
+3h item 2 (the view rule) run against `result`; the tests of items 5 and 6 against the four tools and the card;
+section 11's test of a token past its end; a red-team pass over proposals, levels and the app's header rule with this file and the
 code (the model as Q13 stands); `/security-review`. M3 ends with no open high finding.
 
 ## 15. Questions, and names for Q3
