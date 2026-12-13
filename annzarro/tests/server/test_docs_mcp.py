@@ -61,9 +61,10 @@ def test_the_call_budgets_are_read_from_the_server():
 
 def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_path, monkeypatch):
     module = page_module()
-    for name in ("take", "take_read"):
-        if hasattr(limits, name):
-            monkeypatch.setattr(limits, name, lambda *a, **k: True if name == "take_read" or hasattr(limits, "PER_MINUTE") else None)
+    # no call is refused for its count here: ``take`` says "go" as the module it belongs to says it (one count: True; budgets: None)
+    monkeypatch.setattr(limits, "take", lambda *a, **k: True if hasattr(limits, "PER_MINUTE") else None)
+    if hasattr(limits, "take_read"):
+        monkeypatch.setattr(limits, "take_read", lambda *a, **k: True)
     app = make_world(tmp_path, auth=False)
     page, client = Page(app, "alice"), app.test_client()
     token, _ = allowed(page, datasets=("a.zarr",), see_view=True)
