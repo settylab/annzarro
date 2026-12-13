@@ -15,6 +15,7 @@ import pytest
 from annzarro.server.admin import state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, pairing, store
 from annzarro.tests.server.agent_helpers import OTHER_SITE, Page, make_world, upload
+from annzarro.tests.server.rich_store import make_rich_store
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view",
@@ -109,6 +110,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     assert not is_error and isinstance(listed["sets"], list)
     checked, is_error = tool(token, "check_panel_set", dataset="a.zarr", set=PANEL_SET)
     assert not is_error and checked["tiers"] == [0, 1, 2] and "findings" in checked
+    make_rich_store(tmp_path / "data" / "c.zarr")            # a dataset the user can read and did not give this agent
     outside, is_error = tool(token, "describe_dataset", dataset="c.zarr")
     assert is_error and outside["error"] == "not_in_scope", outside
     view = {"v": 1, "constants": {"focusedGene": "G1"}}

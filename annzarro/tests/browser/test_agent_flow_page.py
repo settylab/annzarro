@@ -186,6 +186,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         _unlock(second, _unlock_key(state))
         other = second.evaluate(stored)
         assert other not in (None, owner) and _state_status(root, owner) == 200 and _state_status(root, other) == 200
+        _open_panel(second)
         _open_panel(page)
         page.click(".agents-panel-head button:has-text('Lock')")
         _wait_state(page, "locked")
@@ -193,8 +194,8 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         assert len(deleted) == 1 and deleted[0].headers["x-annzarro-owner"] == owner
         assert _state_status(root, owner) == 403 and _state_status(root, other) == 403, "the server ended every page's token"
         assert page.evaluate(stored) is None
-        second.click("#btn-agents")                                 # opening the panel asks at once, and the answer is `locked`
-        _wait_state(second, "locked")
+        # its panel is open: it asks again by itself, is answered `locked`, and closes the panel (no click here: a click would close it)
+        second.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=40000)
         second.wait_for_selector("#agents-panel", state="hidden")
         assert second.evaluate(stored) is None
     finally:
