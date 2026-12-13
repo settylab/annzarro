@@ -4,7 +4,6 @@ A second "worker" is the module's memory emptied on one state directory: what re
 """
 import os
 import re
-import threading
 from pathlib import Path
 
 import pytest
@@ -251,20 +250,6 @@ def test_the_agents_page_has_the_table_of_budgets():
     assert rows == wanted
 
 
-def test_twelve_racing_drawings_pass_exactly_six(agent):
-    results, gate = [], threading.Barrier(12)
-
-    def caller():
-        gate.wait()
-        results.append(limits._spend(agent.app.config, "draw", "g", limits.clock()) is None)     # the file alone: no memory in front
-    threads = [threading.Thread(target=caller) for _ in range(12)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert sorted(results) == [False] * 6 + [True] * 6
-
-
 def test_a_count_that_cannot_be_written_refuses_and_does_not_say_too_many(agent, monkeypatch):
     real = atomic_store.write_json
 
@@ -275,3 +260,22 @@ def test_a_count_that_cannot_be_written_refuses_and_does_not_say_too_many(agent,
     monkeypatch.setattr(atomic_store, "write_json", broken)
     told = _refusal(agent.call("panel_schema"))
     assert "could not be counted" in told["message"] and "Too many" not in told["message"]
+
+
+def _read(agent):
+    return rpc(agent.client, "resources/read", {"uri": "annzarro-render://0/x.png"}, agent.token).get_json()["error"]
+
+
+def test_a_figure_read_over_its_budget_says_how_long_to_wait(agent):
+    for n in range(40):
+        assert _read(agent)["message"] != "rate_limited", n
+    agent.at[0] += 46.5
+    assert _read(agent) == {"code": -32002, "message": "rate_limited",
+                            "data": {"budget": "figures", "per_minute": 40, "retry_after_s": 14}}
+
+
+def test_a_paused_agents_figure_reads_are_counted_before_the_grant_is_asked(agent):
+    assert agent.page.post(f"grants/{agent.gid}/pause").status_code == 200
+    for n in range(40):
+        assert _read(agent) == {"code": -32002, "message": "paused"}, n
+    assert _read(agent)["message"] == "rate_limited"

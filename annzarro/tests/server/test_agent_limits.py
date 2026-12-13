@@ -169,6 +169,21 @@ def test_one_worker_with_one_thread_still_gives_one_wait(tmp_path):
     assert limits.begin_wait(app.config, "g1", "u1") == "given" and limits.begin_wait(app.config, "g2", "u2") == "busy"
 
 
+def test_twelve_racing_callers_at_a_limit_of_six_pass_exactly_six(tmp_path):
+    app = make_world(tmp_path)
+    results, gate = [], threading.Barrier(12)
+
+    def caller():
+        gate.wait()
+        results.append(limits._spend(app.config, "draw", "g", limits.clock()) is None)      # the file alone: no memory in front
+    threads = [threading.Thread(target=caller) for _ in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == [False] * 6 + [True] * 6
+
+
 def test_a_thousand_proves_of_one_address_in_one_worker_write_the_file_at_most_31_times(tmp_path, monkeypatch):
     app = make_world(tmp_path)
     client = app.test_client()
