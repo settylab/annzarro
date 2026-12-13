@@ -494,7 +494,7 @@ anything; then it is locked again and takes a new key. The panel's foot says unt
 A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
 `agent.owner_idle_h`, in whole hours.
 
-**Pairing with a code.** The Agents panel makes a pairing code (sixteen letters and digits in four groups, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
+**Pairing with a code.** The Agents panel makes a pairing code (sixteen letters and digits in four groups, one use, ten minutes). A code is for an agent on another machine, over HTTPS, or over plain HTTP where AnnZarro has sign-in ({ref}`agents-over-plain-http`); on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
 `annzarro agent connect URL --instance ID --code-file` twice. The first run makes a private folder, `pairing/` beside the
 saved tokens (`~/.annzarro/agents/`), and prints the path of a code file in it. The agent writes the code into that file with
 its file-writing tool. The second run reads the code, removes the file, checks that the address answers as the AnnZarro the
@@ -511,14 +511,34 @@ only after your agent says it is waiting for you: a code that was spent somewher
 
 **`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
 state directory's `run/` folder, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
-A server with sign-in writes no run file, so `--local` does not apply to it: use a pairing code, which needs HTTPS.
+A server with sign-in writes no run file, so `--local` does not apply to it: use a pairing code, with the address of the Connect text.
 The owner still presses **Allow**. The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
 `https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
 anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."
 
 **Certificates.** For an `https://` address the certificate is the proof, with the system's authorities, `--ca FILE`, or the
 fingerprint from the Connect text (`--cert-sha256`); the instance id is checked after it. There is no option that turns the
-check off. Over plain HTTP beyond the computer AnnZarro runs on, an agent does not pair at all: use HTTPS or an SSH tunnel.
+check off.
+
+(agents-over-plain-http)=
+**Plain HTTP.** Without sign-in, an agent does not pair at all over plain HTTP beyond the computer AnnZarro runs on: use HTTPS
+or an SSH tunnel. With sign-in it can, unless `auth.cookie_secure: true` refuses sign-in there too. `hello` and the answer to
+pairing say how the request came (`"transport"`: `"https"`, `"loopback"` or `"http"`), and over plain HTTP they add one
+sentence (`transport_note`) for the agent to pass on; the bridge prints it once when it connects. The bridge sends a code or a
+token beyond this computer over plain HTTP only where the server says it takes it, and on each new connection it asks the
+server to prove that it holds the grant before it sends the token. Neither stops someone who can read or relay the network traffic.
+
+| The token | Lasts | Unused |
+|---|---|---|
+| over HTTPS or a tunnel only | 30 days | 7 days |
+| once over plain HTTP | 24 hours from then | 2 hours |
+
+An MCP client's `pair` tool is limited to 12 hours in either case. A token that has gone over plain HTTP keeps the shorter
+times, also if it is used over HTTPS later; the administrator sets them with `agent.http_max_age_h` and `agent.http_idle_h`.
+To keep the normal ones, reach AnnZarro over HTTPS (a self-signed certificate is enough: the Connect text then carries
+`--cert-sha256`, and the bridge checks it) or through an SSH tunnel. A tunnel ends at plain loopback on the server's side,
+where `annzarro agent connect` sends no code without the run file, and a server with sign-in writes none: connect through a
+tunnel with an MCP client at `<url>/mcp` and its `pair` tool.
 
 **The limit.** An agent that runs as the user who started AnnZarro can read the run file, unlock a page for itself and allow
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and

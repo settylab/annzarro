@@ -8,8 +8,9 @@ Every agent rule uses exactly one of them, and no rule uses neither (the route-r
 ``agent_guard``  for ``/mcp`` and ``pair``. Only ``Authorization: Bearer azagt_...`` (a code for ``pair``); cookies are ignored; a
                  request a browser made on a page's behalf is refused.
 
-The address a request comes from grants nothing. The one place an address is read is the transport rule: no token and no pairing over
-plain HTTP from beyond loopback.
+The address a request comes from grants nothing. The one place an address is read is the transport rule: a server without sign-in
+takes no token and no pairing over plain HTTP from beyond loopback. A server with sign-in takes them wherever it takes the sign-in
+itself (:func:`accepts_plain_http`), and gives such a grant a shorter lifetime (``grants.mark_plain_http``).
 """
 from __future__ import annotations
 
@@ -139,18 +140,37 @@ def _proxy_headers() -> bool:
                for h in (k.lower() for k in request.headers.keys()))
 
 
-def _transport_ok() -> bool:
-    """Plain HTTP is allowed from loopback only. A proxy nobody declared (``server.proxy_count`` 0) makes every remote client look like
+def _from_loopback() -> bool:
+    """Whether a request that is not TLS comes from this machine. A proxy nobody declared (``server.proxy_count`` 0) makes every remote client look like
     loopback, so a request that carries proxy headers then is not loopback; and behind a declared proxy a request without
     ``X-Forwarded-For`` does not say who its client is, so it is not loopback either (M2-CONTRACT 3h, L1)."""
-    if request.is_secure:
-        return True
     if current_app.config.get("proxy_count", 0):
         if "X-Forwarded-For" not in request.headers:
             return False
     elif _proxy_headers():
         return False
     return is_loopback(request.remote_addr)
+
+
+def transport() -> str:
+    """``https``, ``loopback`` (not TLS, from this machine: an SSH tunnel ends here too) or ``http`` (plain HTTP from anywhere else).
+    ``https`` is ``request.is_secure``, so it is read behind the declared proxy, as the session cookie's ``Secure`` flag is."""
+    if request.is_secure:
+        return "https"
+    return "loopback" if _from_loopback() else "http"
+
+
+def accepts_plain_http(config) -> bool:
+    """Agents follow the login's transport rule (operator, 2026-12-13, item 13): a server with sign-in takes pairing and tokens over
+    plain HTTP, unless ``auth.cookie_secure`` is forced on, which refuses the sign-in itself there. Without sign-in: never."""
+    if not config.get("auth_enabled", False):
+        return False
+    return str(config.get("cookie_secure", "auto")).strip().lower() not in ("true", "yes", "1", "on")
+
+
+def _transport_ok() -> bool:
+    """Whether this request's transport may carry a secret here."""
+    return transport() != "http" or accepts_plain_http(current_app.config)
 
 
 _FORWARDED_FOR = re.compile(r'for\s*=\s*"?(\[[0-9A-Fa-f:.%]+\]|[0-9A-Fa-f:.]+)', re.I)
@@ -177,8 +197,11 @@ def _beyond_this_machine(text) -> bool:
 
 
 def exposed() -> bool:
-    """Whether this request crossed a network unprotected: not TLS, and it names a client beyond this machine. Behind a declared proxy
-    a request without ``X-Forwarded-For`` never came through the proxy and is refused only (M2-CONTRACT 3h, L2)."""
+    """Whether this request crossed a network unprotected where the server does not take that: not TLS, and it names a client beyond
+    this machine. Behind a declared proxy a request without ``X-Forwarded-For`` never came through the proxy and is refused only
+    (M2-CONTRACT 3h, L2). A server that accepts plain HTTP (sign-in on) spends nothing."""
+    if accepts_plain_http(current_app.config):
+        return False
     if request.is_secure or (current_app.config.get("proxy_count", 0) and "X-Forwarded-For" not in request.headers):
         return False
     return any(_beyond_this_machine(a) for a in _shown_addresses())
@@ -250,8 +273,18 @@ def _transport_refusal():
     return refuse("insecure_transport", 403)
 
 
+def transport_fields() -> dict:
+    """What ``hello`` and a pair result say of the transport: ``transport``, and where the server takes plain HTTP and this request
+    used it, ``transport_note``, one sentence for the agent to relay."""
+    from annzarro.utils.plain_http import PLAIN_HTTP_NOTE
+    found = transport()
+    note = found == "http" and accepts_plain_http(current_app.config)
+    return {"transport": found, **({"transport_note": PLAIN_HTTP_NOTE} if note else {})}
+
+
 def pairing_state() -> str:
-    """``hello``'s ``pairing`` field for this request: ``insecure`` when it came over plain HTTP from beyond loopback (said first), else
+    """``hello``'s ``pairing`` field for this request: ``insecure`` when it came over plain HTTP from beyond loopback on a server that
+    does not take that (said first), else
     ``unknown_host`` when its name would be refused on agent routes, else ``open``."""
     if not _transport_ok():
         return "insecure"
@@ -293,7 +326,7 @@ def agent_guard(view=None, *, token=True):
                     if not match:
                         return refuse("unauthorized", 401)
                     g.agent_bearer = match.group(1)
-                    g.agent_grant = tokens.authenticate(current_app.config, g.agent_bearer, address)
+                    g.agent_grant = tokens.authenticate(current_app.config, g.agent_bearer, address, plain_http=transport() == "http")
                     if g.agent_grant is None or g.agent_grant.get("session"):
                         return refuse("unauthorized", 401)
                 elif SESSION_HEADER in request.headers:
@@ -302,7 +335,7 @@ def agent_guard(view=None, *, token=True):
                     if not match:
                         return refuse("unauthorized", 401)
                     g.agent_session = match.group(1)
-                    found = tokens.authenticate(current_app.config, g.agent_session, address)
+                    found = tokens.authenticate(current_app.config, g.agent_session, address, plain_http=transport() == "http")
                     if found is not None and found.get("session"):
                         g.agent_grant = found
                 elif token is True:

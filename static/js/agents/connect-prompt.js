@@ -27,10 +27,8 @@ const PROXY_SHAPE = /^(socks5h?|socks4a?|https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z
 
 const PROXY_CREDENTIALS_MESSAGE = 'Give your agent proxy credentials separately.';
 const PROXY_SHAPE_MESSAGE = 'Use the form socks5h://127.0.0.1:1080 (scheme, address and port, nothing else).';
-/** Sign-in and plain HTTP: the run file is not written and a pairing code is not sent, so no answer the user could give changes it. */
-const LOGIN_PLAIN_HTTP_SENTENCE = 'Agents cannot connect to this AnnZarro yet. It has sign-in but is reached over plain HTTP, and a pairing '
-    + 'code is not sent over plain HTTP. Ask whoever runs this AnnZarro to serve it over HTTPS.';
-const loginOverPlainHttp = (facts) => !!(facts.login && !facts.desktop && /^http:\/\//i.test(facts.browserAddress || ''));
+/** Without sign-in only: with sign-in AnnZarro takes pairing over plain HTTP, as it takes the sign-in itself (operator, 2026-12-13). */
+const refusedPlainHttp = (facts) => !!(facts.plainHttpBeyondLoopback && !facts.login);
 
 const PLAIN_HTTP_SENTENCE = (address) => `This AnnZarro is reached over plain HTTP at ${address}. An agent's token would cross the network `
     + 'unprotected, so agents cannot connect this way. Use an SSH tunnel to it, or ask for HTTPS.';
@@ -105,7 +103,7 @@ export function validateProxy(input) {
  */
 export function questionFor(facts) {
     if (facts.desktop) return null;
-    if (loginOverPlainHttp(facts) || facts.plainHttpBeyondLoopback || facts.hostUnknown) return null;
+    if (refusedPlainHttp(facts) || facts.hostUnknown) return null;
     return facts.loopbackBrowser ? 'where' : 'reach';
 }
 
@@ -138,8 +136,7 @@ export function isAnswered(facts, answers) {
 /** The case the facts and answers fall in: a key of the design's table, or 'needs_answer'. */
 function caseOf(facts, answers = {}) {
     if (facts.desktop) return 'desktop';
-    if (loginOverPlainHttp(facts)) return 'login_plain_http';
-    if (facts.plainHttpBeyondLoopback) return 'plain_http';
+    if (refusedPlainHttp(facts)) return 'plain_http';
     if (facts.hostUnknown) return 'host_unknown';
     if (!isAnswered(facts, answers)) return 'needs_answer';
     if (facts.loopbackBrowser) {
@@ -211,7 +208,6 @@ function loopbackNoCode(which, facts, machine, note) {
 export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, proveOnLoopback = PROVE_ON_LOOPBACK }) {
     const which = caseOf(facts, answers);
     if (which === 'needs_answer') return { kind: 'needs_answer', case: which, needsCode: false };
-    if (which === 'login_plain_http') return { kind: 'refused', case: which, needsCode: false, text: LOGIN_PLAIN_HTTP_SENTENCE };
     if (which === 'host_unknown') return { kind: 'refused', case: which, needsCode: false, text: HOST_UNKNOWN_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
     if (which === 'plain_http') return { kind: 'refused', case: which, needsCode: false, text: PLAIN_HTTP_SENTENCE(oneLine(facts.browserHostname || 'this address', 100)) };
 
@@ -255,7 +251,6 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
     const instance = checked(facts.instance, INSTANCE_SHAPE, 'the instance id');
     const prefix = checked(facts.prefix || '', PREFIX_SHAPE, 'the path prefix');
     const pin = facts.certSha256 ? checked(facts.certSha256, PIN_SHAPE, 'the certificate fingerprint') : null;
-    const certFlag = pin ? ` --cert-sha256 ${pin}` : '';
     const browserUrl = checked(facts.browserAddress, /^https?:\/\/[A-Za-z0-9.\-:[\]]+(?:\/[A-Za-z0-9._~-]+)*$/, 'the browser address');
 
     let url = browserUrl;
@@ -300,13 +295,16 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         throw new Error(`Connect text: no case ${which}`);
     }
 
+    // a certificate fingerprint belongs to an https address: the bridge refuses it with http:// (sign-in over plain HTTP from the network)
+    const shownPin = which.startsWith('network_') && url.startsWith('http://') ? null : pin;
+    const certFlag = shownPin ? ` --cert-sha256 ${shownPin}` : '';
     const connect = `annzarro agent connect ${url} --instance ${instance}`;
     const lines = [
         intro, '',
         `Address: ${url}`,
         `Instance: ${instance}`,
         `One-time pairing code: ${codeText} (valid 10 minutes, works once)`,
-        ...(pin ? [`Certificate SHA-256: ${pin}`] : []),
+        ...(shownPin ? [`Certificate SHA-256: ${shownPin}`] : []),
         ...(paragraph ? ['', paragraph] : []),
         '',
         'To connect:',

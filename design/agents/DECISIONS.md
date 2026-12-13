@@ -269,3 +269,21 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   utils/loopback and the whole of agent/bridge. Browser L3 only: most of test_agents_page.py, svg_export, stage, lane,
   stage_login, stage_calls_nobody, owner_lifetime, cannot_start. The laptop may raise the budget to take them all.
 - 2026-12-13 (M2 eval items 10, 12; review of lane ev-wait) Agents receive dataset names, never server paths: every string of a tool's answer is rewritten at the MCP boundary, in one pass, so a label or agent-supplied text that quotes a server path reaches the agent altered (accepted for the goal). The one shared loopback predicate (`utils/loopback.is_loopback`) also accepts a zone suffix (`127.0.0.1%x`, `::1%`) for every caller and answers False for no address where two callers raised; neither changes a reachable case. Guard and routes core read an IPv4-mapped loopback as not loopback (fail closed), as before.
+- 2026-12-13 (operator, item 13) **Agents follow the login's transport rule.** This supersedes amendment 1's transport
+  rule (no pairing and no token over plain HTTP from beyond loopback) for servers with sign-in on, and the interim that
+  refused agents there. Why, in the operator's words relayed: campus networks often cannot get trusted certificates, and
+  admins keep traffic inside the campus readable to themselves only; the login protects against peers; an agent token is
+  no more exposed than the session cookie, which reaches further than the token does. Login off, loopback and `--local`
+  are unchanged. Readings taken by the implementing lane: (a) "where a server accepts sign-in over plain HTTP" means
+  `auth.enabled` and `auth.cookie_secure` not forced on; (b) "plain HTTP" is `not request.is_secure` (behind the declared
+  `server.proxy_count`) and not loopback by the L1 rule, so an undeclared proxy is plain HTTP; a secret sent so is no
+  longer spent on a sign-in server. (c) Lifetimes, chosen: `agent.http_max_age_h` 24 (1 to 720),
+  `agent.http_idle_h` 2 (1 to 168, not above the other), a value outside stops the start (as Q17); otherwise 30 days
+  and 7 days. A grant takes them at its making over plain HTTP, or at its first use over it: from then on, sticky, the
+  absolute time counted from that moment (never later than its old end), the idle time from each use. Counting from the
+  first plain-HTTP use, not from the grant's making, is so that an older grant is not ended by the request that marks
+  it. The setting is re-applied to marked grants at each start. (d) The bridge: beyond loopback over plain HTTP it sends a
+  code or a token only where `hello` says `transport: "http"` and pairing is open (so a server that thinks it sees
+  loopback or HTTPS, behind a port forwarder, is refused), and before the token it asks `prove` on the same connection.
+  (e) Open: Q8 stands, so `agent connect` still sends no code to plain loopback without a run file and the SSH tunnel
+  works for an MCP client's `pair` tool only; a page reached through a tunnel offers no code.

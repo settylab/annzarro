@@ -87,7 +87,22 @@ def live(grant, now) -> bool:
         return False
     if now >= grant["expires_ts"]:
         return False
-    return now < (grant.get("last_used_ts") or grant["created_ts"]) + IDLE_DAYS * 86400
+    return now < (grant.get("last_used_ts") or grant["created_ts"]) + grant.get("idle_s", IDLE_DAYS * 86400)
+
+
+def mark_plain_http(grant, now, max_s, idle_s):
+    """The grant went over plain HTTP (beyond loopback), at its making or at a use: from this moment it has the shorter lifetimes,
+    ``max_s`` counted from now and ``idle_s`` unused. Sticky: a later use over HTTPS gives nothing back, and the end never moves later."""
+    if grant.get("http_since_ts") is not None:
+        return
+    grant["http_since_ts"], grant["normal_expires_ts"] = now, grant["expires_ts"]
+    apply_http_limits(grant, max_s, idle_s)
+
+
+def apply_http_limits(grant, max_s, idle_s):
+    """The settings' ``max_s`` and ``idle_s`` on a marked grant (again at every start, so a changed setting holds for old grants)."""
+    grant["idle_s"] = min(idle_s, IDLE_DAYS * 86400)
+    grant["expires_ts"] = min(grant["normal_expires_ts"], grant["http_since_ts"] + max_s)
 
 
 _LOOK_ALIKE = str.maketrans({"I": "l", "1": "l", "|": "l", "0": "o"})
@@ -120,6 +135,8 @@ def public(grant, user_paused=False, data=None, config=None) -> dict:
             "datasets": list(grant["datasets"]), **levels.of(config, grant), "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "paused": bool(grant["paused"] or user_paused),
             "expires": iso(grant["expires_ts"])}
+    if grant.get("http_since_ts") is not None:        # from the grant's record, whatever address the page itself uses
+        out["plain_http"] = True
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
         out["same_name_as"] = same_name_as(data, grant, clock())
@@ -133,9 +150,11 @@ def user_grants(data, user, now=None):
                   key=lambda g: g["created_ts"])
 
 
-def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None, account=None):
+def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None, account=None, plain_http=None):
     """A pending grant and its token, or with ``secret`` (an MCP session id) bound to that instead and no token (``None``).
     ``GrantError('too_many_agents', 403)`` at the limit.
+
+    ``plain_http`` is ``(max_s, idle_s)`` where the request that asks came over plain HTTP, else None.
 
     A request that came from an agent's program (``via``) replaces the pending one of the same name from the same address: it is the
     same agent asking again, and its saved token is the new one. ``grant["replaced"]`` says how many ended."""
@@ -157,6 +176,8 @@ def create(data, user, name, address, now, *, session=False, secret=None, via=No
                            "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session) or secret is not None,
                            "proof_key": None if secret is not None else proof_key(token), "via": via, "code_made_ts": code_made,
                            "account": account, "made_from": address, "replaced": len(again)}
+    if plain_http is not None:
+        mark_plain_http(data["grants"][gid], now, *plain_http)
     data["tokens"][token_hash(token)] = gid
     _forget_dead(data, now)
     return data["grants"][gid], (None if secret is not None else token)

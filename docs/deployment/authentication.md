@@ -102,7 +102,8 @@ request (28,800, i.e. 8 hours, by default; `0` means never). The session cookie 
 and `SameSite=Lax`; with `auth.cookie_secure: auto` (the default) it is also marked `Secure`
 whenever the request arrived over HTTPS, directly or as reported by `X-Forwarded-Proto` from the
 `server.proxy_count` trusted proxies. `true` forces the flag (login over plain `http://` then
-stops working), `false` never sets it.
+stops working, and agents are refused over it), `false` never sets it. Where sign-in works over
+plain HTTP, so do agent connections ({ref}`Agents over plain HTTP <agents-plain-http>`).
 
 ## Restricting a user to chosen datasets
 

@@ -115,6 +115,11 @@ def check_reach(url: str, instance: str, proxy: Optional[str] = None, ca_file: O
         conn.close()
         return Reach(False, "pairing", "Agent connections are not enabled on this AnnZarro.", instance=actual,
                      hello=hello)
+    # Plain HTTP beyond this computer: only where the server itself says the request came over plain HTTP and it takes that (sign-in
+    # on). A server that sees loopback or HTTPS there (a port forwarder in front) has not decided to take plain HTTP.
+    if conn.target.scheme == "http" and not conn.target.is_loopback and hello.get("transport") != "http":
+        conn.close()
+        return Reach(False, "pairing", PLAIN_HTTP_MESSAGE, instance=actual, hello=hello)
     if not keep_open:
         conn.close()
     return Reach(True, "done", f"Reached AnnZarro `{actual[:8]}` at `{shown}`. Pairing is open.", instance=actual,

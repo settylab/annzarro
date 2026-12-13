@@ -357,21 +357,36 @@ test("oneLine and cleanBlock remove every format character, tag characters and t
     assert.equal(P.cleanBlock("line one\nline two"), "line one\nline two", "a block keeps its line breaks");
 });
 
-// ---- sign-in over plain HTTP: no agent can connect, and no answer changes that
+// ---- sign-in over plain HTTP: the normal pairing route over the page's own address (operator, 2026-12-13, item 13)
 const signedIn = { ...local, login: true, localConnect: false };
+const signedInNet = { ...base, login: true, localConnect: false, plainHttpBeyondLoopback: true, browserAddress: "http://lab.example.org/annzarro" };
 
-test("sign-in over plain HTTP: no question, no code, one notice that HTTPS is needed", () => {
-    for (const facts of [signedIn, { ...base, login: true, localConnect: false, plainHttpBeyondLoopback: true, browserAddress: "http://lab.example.org" }]) {
-        assert.equal(questionFor(facts), null);
-        for (const answers of [{}, { where: "here" }, { where: "server_other_user" }]) {
-            const r = make(facts, answers, { code: undefined });
-            assert.equal(r.case, "login_plain_http");
-            assert.equal(r.kind, "refused");
-            assert.equal(r.needsCode, false);
-            assert.match(r.text, /has sign-in but is reached over plain HTTP/);
-            assert.match(r.text, /serve it over HTTPS/);
-            assert.doesNotMatch(r.text, /--local|annzarro agent|tunnel|K7QF/);
-        }
+test("sign-in over plain HTTP from the network: the usual question, a code, the page's own http address, never --local", () => {
+    assert.equal(questionFor(signedInNet), "reach");
+    for (const [reach, which] of [["yes", "network_reach"], ["proxy", "network_proxy"], ["unsure", "network_unsure"]]) {
+        const r = make(signedInNet, { reach });
+        assert.equal(r.kind, "prompt", reach);
+        assert.equal(r.case, which);
+        assert.equal(r.needsCode, true);
+        assert.match(r.text, /^Address: http:\/\/lab\.example\.org\/annzarro$/m);
+        assert.match(r.text, /annzarro agent connect http:\/\/lab\.example\.org\/annzarro --instance [0-9a-f]{32} --code-file/);
+        assert.doesNotMatch(r.text, /--local|as an MCP server/, reach);
+    }
+});
+
+test("sign-in over plain HTTP: no certificate fingerprint goes on an http address, the bridge would refuse it", () => {
+    const r = make({ ...signedInNet, certSha256: "ab".repeat(32) }, { reach: "yes" });
+    assert.match(r.text, /^Address: http:/m);
+    assert.doesNotMatch(r.text, /Certificate SHA-256|--cert-sha256/);
+});
+
+test("sign-in over plain HTTP from a loopback page: the loopback rows, as without sign-in", () => {
+    assert.equal(questionFor(signedIn), "where");
+    for (const where of ["here", "server_other_user", "elsewhere"]) {
+        const r = makeB(signedIn, { where });
+        assert.equal(r.kind, "refused", where);
+        assert.match(r.text, /over HTTPS/, where);
+        assert.doesNotMatch(r.text, /--local|annzarro agent|K7QF/, where);
     }
 });
 

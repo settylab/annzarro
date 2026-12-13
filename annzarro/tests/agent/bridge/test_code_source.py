@@ -18,7 +18,7 @@ import pytest
 
 from annzarro.agent.bridge import command, mcp_stdio
 from annzarro.cli import main
-from annzarro.tests.agent.bridge.stub import CODE, INSTANCE, StubAnnZarro, make_ca
+from annzarro.tests.agent.bridge.stub import CODE, INSTANCE, StubAnnZarro, make_ca, StubProxy
 
 SHORT = INSTANCE[:8]
 REPO = Path(__file__).resolve().parents[4]
@@ -230,20 +230,28 @@ def test_a_folder_where_the_code_file_belongs_is_named_with_the_way_out(stub, fo
     _first_run(stub, folder, capsys)
 
 
-@pytest.mark.parametrize("url, sentence", [("http://192.0.2.10:8765", "plain HTTP over a network"),
+@pytest.mark.parametrize("url, sentence", [("remote", "plain HTTP over a network"),
                                            ("loopback", "The code was not sent: this connection is to plain loopback")])
 def test_no_code_is_asked_for_where_the_second_run_would_not_send_it(stub, folder, capsys, monkeypatch, url, sentence):
     monkeypatch.setattr(mcp_stdio, "PROVE_ON_LOOPBACK", False)
+    proxy, asked = None, []
+    words = []
+    if url == "remote":          # plain HTTP beyond loopback: the server is asked, and this one (no sign-in) says it does not take it
+        proxy = StubProxy(stub.port)
+        stub.pairing, stub.transport = "insecure", "http"
+        url, words, asked = f"http://annz.example:{stub.port}", ["--proxy", f"http://127.0.0.1:{proxy.port}"], ["/api/v1/agent/hello"]
     url = stub.url if url == "loopback" else url
-    words = ["agent", "connect", url, "--instance", SHORT, "--code-file"]
+    words = ["agent", "connect", url, "--instance", SHORT, "--code-file", *words]
     assert main(words) == 1
     out = capsys.readouterr()
-    assert sentence in out.err and ".code" not in out.out and not folder.exists() and stub.requests == []
+    assert sentence in out.err and ".code" not in out.out and not folder.exists() and stub.paths() == asked
     folder.mkdir(parents=True, mode=0o700)        # a code already written is not spent or lost by the refusal
     os.chmod(folder.parent, 0o700)
     (folder / f"{SHORT}.code").write_text(CODE)
     assert main(words) == 1
-    assert (folder / f"{SHORT}.code").read_text() == CODE and stub.requests == []
+    assert (folder / f"{SHORT}.code").read_text() == CODE and stub.paths() == asked * 2
+    if proxy:
+        proxy.stop()
 
 
 # ------------------------------------------------------------------------ the property: no process argument holds the code

@@ -171,7 +171,9 @@ def pair(ctx, args):
         raise ToolError("session_required", "This request carries no Mcp-Session-Id. Send initialize first and keep its Mcp-Session-Id header.")
     if ctx.grant is not None:
         raise ToolError("already_paired", "This session is already paired.")
-    failure, grant, _, wait = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True, secret=ctx.session)
+    from . import guard
+    failure, grant, _, wait = pairing_tool.redeem(ctx.config, args.get("code"), name, ctx.address, session=True, secret=ctx.session,
+                                                  plain_http=guard.transport() == "http")
     if failure:
         raise ToolError(failure, "The code is not valid." if failure != "rate_limited" else "Too many tries. Wait a minute.",
                         429 if failure == "rate_limited" else None, retry_after=wait)
@@ -179,7 +181,7 @@ def pair(ctx, args):
                     action="agent.pair", grant=grant["id"], agent=grant["name"], via="agent", address=ctx.address, detail={"how": "mcp"})
     return {"grant": grant["id"], "status": "pending",
             "note": "This session is paired for at most 12 hours. The user must allow this agent in the Agents panel before any other "
-                    "tool works."}
+                    "tool works.", **guard.transport_fields()}
 
 
 def whoami(ctx, args):

@@ -510,6 +510,9 @@ def test_mcp_refuses_a_browser_a_foreign_host_and_plain_remote_http_before_it_re
     app, page, client = world
     token, gid = allowed(page)
     assert rpc(client, "ping", token=token, base_url="https://localhost", environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
+    if app.config["auth_enabled"]:          # with sign-in, plain HTTP is refused only where the sign-in itself is (item 13)
+        assert rpc(client, "ping", token=token, environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
+        app.config["cookie_secure"] = True
     for headers, kwargs, error in (({"Origin": OTHER_SITE}, {}, "browser_request"), ({"Sec-Fetch-Site": "cross-site"}, {}, "browser_request"),
                                    ({"Host": "evil.example"}, {}, "unknown_host"),
                                    ({}, {"environ_base": {"REMOTE_ADDR": "203.0.113.7"}}, "insecure_transport")):

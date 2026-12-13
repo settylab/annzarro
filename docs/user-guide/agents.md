@@ -61,9 +61,20 @@ receives goes wherever that agent runs, which for a hosted model is the model pr
 
 ## When an agent cannot connect
 
-The panel says so instead of giving you a text to copy. The usual reason is plain HTTP across a
-network: an agent's token would travel unprotected. Use an SSH tunnel to the computer AnnZarro runs
-on, or ask whoever runs it to serve it over HTTPS. A server with sign-in always needs HTTPS for agents.
+The panel says so instead of giving you a text to copy. Without sign-in, the usual reason is plain
+HTTP across a network: an agent's token would travel unprotected. Use an SSH tunnel to the computer
+AnnZarro runs on, or ask whoever runs it to serve it over HTTPS. With sign-in, agents can connect over
+plain HTTP; a page that you reach through a tunnel offers no code, so open AnnZarro at its network
+address or over HTTPS to make one.
+
+## Over plain HTTP
+
+Where AnnZarro has sign-in and is reached over plain HTTP, an agent can connect, but its token does
+not last as long: by default a day, and two hours without a request, instead of thirty days and seven.
+The Allow dialog and the agent's row say **over plain HTTP**. Someone who can read your network's
+traffic could read that token, as they could already read your password and your sign-in cookie. For
+the longer lifetimes, ask whoever runs AnnZarro to serve it over HTTPS (their own certificate is
+enough), or let your agent reach it through an SSH tunnel.
 
 ## Plots it draws
 
