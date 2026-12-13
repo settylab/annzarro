@@ -146,7 +146,9 @@ def list_roots():
     config = current_app.config
     roots = effective_roots(config)
     _count_all(config, roots)
-    return jsonify(parents=_parents(config), roots=roots, overlay=overlay.status(config))
+    from .. import confinement
+    return jsonify(parents=_parents(config), roots=roots, overlay=overlay.status(config),
+                   follow_symlinks_outside=confinement.follows_symlinks_outside(config))
 
 
 @require_admin

@@ -689,6 +689,10 @@ class ConfigManager:
         if str(mode).strip().lower() not in ("admins", "local-only", "none"):
             errors.append(f"Invalid server.arbitrary_paths: {mode!r} (expected admins, local-only or none)")
 
+        follow = server_section.get("follow_symlinks_outside", True)
+        if not isinstance(follow, bool):
+            errors.append(f"Invalid server.follow_symlinks_outside: {follow!r} (expected true or false)")
+
         from ..server.limits import deprecated_settings, validate_limits
         errors.extend(validate_limits(server_section))
         from ..server.limits import validate_cost_limits

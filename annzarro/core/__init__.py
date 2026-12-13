@@ -30,7 +30,8 @@ def get_reader(path):
     scheme = remote_scheme(path)
     if scheme is not None:
         if str(path).rstrip("/").lower().endswith(".h5ad"):
-            raise ValueError(
+            from .user_error import UserFacingError
+            raise UserFacingError(
                 f"Remote .h5ad files are not supported ({scheme}://); h5ad is read from "
                 f"local disk. Convert it to zarr (adata.write_zarr) or download it first.")
         zarr_reader._get_remote_root(path)

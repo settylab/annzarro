@@ -203,5 +203,5 @@ def register_dataset_details_routes(app_, api_version):
             if data_routes.remote.find_deadline_exceeded(exc) is not None:
                 return data_routes._reader_error_response(exc, path)
             logger.error(f"Error describing {path}: {exc}")
-            return jsonify({"error": f"Failed to describe the dataset: {exc}"}), 500
+            return jsonify({"error": "Failed to describe the dataset"}), 500
         return jsonify(_for_requester(app_.config, path, result))
