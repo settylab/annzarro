@@ -92,6 +92,8 @@ def prepare(document, description) -> dict:
     """The document a proposal holds: cleaned as a pasted link is (``clean_set``), without the user's own keys, and with one
     description, the proposal's. No dataset and no store path is left in it. Raises ``PanelSetError`` for what is not a set."""
     made = drop_user_keys(clean_set(document))
+    if isinstance(made.get("view"), dict):
+        made.pop("panelConfigs", None)      # the pre-0.4 copy ``Save in dataset`` writes: the view's own is read (``check.normal_form``)
     view = made.get("view")
     if isinstance(view, dict) and "description" in view:
         made["view"] = {k: v for k, v in view.items() if k != "description"}
@@ -151,6 +153,17 @@ def counted_by_layout(document) -> bool:
     if not isinstance(view, dict) or "panels" in view or "panels" in document or "panelConfigs" in document:
         return False
     return isinstance(_layout(document).get("panelConfigs"), dict)
+
+
+def names_panels_outside(document) -> bool:
+    """Whether the page would open panels of this set that no layout lists: a flat ``view.panels``, or ``panelConfigs`` or ``panels``
+    at the top of a set without a ``view`` (with a view, the page reads the view's own)."""
+    if not isinstance(document, dict):
+        return False
+    view = document.get("view")
+    if isinstance(view, dict):
+        return bool(view.get("panels"))
+    return bool(document.get("panelConfigs") or document.get("panels"))
 
 
 def has_subset(document) -> bool:

@@ -503,7 +503,7 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 | `withdraw_proposal` | Takes back a pending proposal. A paused agent may still do this. |
 
 - The set is checked first. An error refuses the proposal and nothing is kept; warnings and notes come back and are shown to the user.
-- Write panels under `view.layout`; a proposal with the flat `view.panels` list is refused.
+- Write panels under `view.layout`; a proposal with the flat `view.panels` list, or with `panelConfigs` or `panels` and no `view`, is refused.
 - Leave `subset` out unless changing the cells shown is the point.
 - To show a picture with the proposal, draw the set with `render` first (`purpose` `check`), then propose the same document and pass the request's id as `render`. The two may differ in `description` only.
 - A proposal waits 30 minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
