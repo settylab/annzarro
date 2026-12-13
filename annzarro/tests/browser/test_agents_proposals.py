@@ -893,3 +893,20 @@ def test_an_accept_answered_after_a_dataset_switch_is_said_and_sent_as_not_opene
     page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('accepted but not opened')", timeout=15000)
     assert P3 not in _tiles(page)
     ctx.close()
+
+
+def test_a_dataset_switch_during_a_preview_is_a_discard(server, browser):
+    _, _, b = server
+    ctx, page, mock, row = _start_filter_case(server, browser)
+    mock.grants = [grant(datasets=[server[1], b], see_view=True)]
+    kept, since = page.evaluate(INTENT), len(mock.views)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    open_dataset(page, b)
+    _wait(page, lambda: page.query_selector("#agents-preview-bar") is None and _tiles(page) == [P1], "the new dataset opens with the layout from before")
+    expect_stays(lambda: _tiles(page) == [P1] and not _open_in_uploads(mock, P3, since), "nothing of the preview becomes the user's", page=page, seconds=6.0)
+    assert page.evaluate(INTENT) == kept, "no filter of the preview's is the user's"
+    _wait(page, lambda: _results(mock)[-1:] == ["discarded"], "the agent is told")
+    assert row["status"] == "pending"
+    ctx.close()
