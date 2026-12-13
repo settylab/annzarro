@@ -714,3 +714,78 @@ def test_accept_proposal_refuses_a_proposal_for_another_dataset(server, browser)
         assert page.evaluate(IDX) == at and _tiles(page) == [P1]
         assert page.evaluate("() => window.PanelManager.getAllPanels().length") == 1
     ctx.close()
+
+
+# ------------------------------------------------------------------- a control that does nothing is disabled; a failed accept is said
+
+def _redo(page):
+    return page.get_attribute("#view-redo", "aria-disabled")
+
+
+def _redo_becomes(page, value):
+    page.wait_for_function("(v) => document.getElementById('view-redo').getAttribute('aria-disabled') === v", arg=value, timeout=15000)
+
+
+def test_redo_is_disabled_when_only_a_discarded_preview_is_ahead(server, browser):
+    ctx, page, mock, row = _previewing(server, browser)
+    page.click("#agents-preview-bar button:has-text('Discard')")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    _redo_becomes(page, "true")
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    page.go_back()                                                  # left by Back: the same
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    _redo_becomes(page, "true")
+    page.reload()
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    _redo_becomes(page, "true")
+    at = page.evaluate(IDX)
+    page.click(f".tile[data-tile-id='{P1}'] .tile-close")          # the user's own change takes the preview's place
+    page.wait_for_function("(n) => history.state.azIdx > n", arg=at)
+    page.click("#view-undo")
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']")
+    _redo_becomes(page, "false")
+    ctx.close()
+
+
+def test_redo_after_undoing_a_kept_preview_is_enabled(server, browser):
+    ctx, page, mock, _ = _previewing(server, browser)
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.click("#view-undo")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    _redo_becomes(page, "false")
+    page.click("#view-redo")
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']")
+    ctx.close()
+
+
+def test_an_accept_the_server_refuses_says_so(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    mock.hold = True
+    page.click(f"{card} button:has-text('Accept')")
+    _wait(page, lambda: mock.held is not None, "the accept is sent")
+    mock.end(row["id"], "declined")
+    mock.release()
+    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('Not accepted: the proposal was declined.')", timeout=15000)
+    assert _tiles(page) == [P1]
+    ctx.close()
+
+
+def test_an_accepted_proposal_that_could_not_open_is_said_to_the_user_and_the_agent(server, browser):
+    _, a, _ = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    page.evaluate("async () => { (await import('/static/js/app/proposal-host.js')).proposalHost().open = async () => ({ status: 'cancelled' }); }")
+    page.click(f"{card} button:has-text('Accept')")
+    _wait(page, lambda: _results(mock) == ["accepted"], "the agent is told")
+    sent = mock.count("POST", "result")[0]["body"]["panels"]
+    assert sorted(sent) == [P1, P3] and {r["state"] for r in sent.values()} == {"error"}, sent
+    assert "not opened" in page.inner_text("#notification-container")
+    ctx.close()
