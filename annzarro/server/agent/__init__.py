@@ -62,6 +62,10 @@ def register(app, config) -> None:
 
     With login off the run file is needed (owner proof): if the state directory is not safe to hold it, the server logs why and starts
     with agent features off (nothing is registered or written). It never repairs the permissions."""
+    from annzarro.server.policy import agents as agent_settings
+    problems = agent_settings.lifetime_problems(config)     # a desktop or embedded start has no configuration check before this
+    if problems:
+        raise ValueError("; ".join(problems))
     login_off = not config.get("auth_enabled", False)
     if config.get("_no_agent_run"):
         return                       # a process that only starts the server in the background: the child sets agents up

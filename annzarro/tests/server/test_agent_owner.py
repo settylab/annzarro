@@ -312,7 +312,7 @@ def test_a_key_gives_an_owner_token_once(tmp_path):
     client = app.test_client()
     key = unlock_key(client, app)
     reply = client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK)
-    assert reply.status_code == 200 and set(reply.get_json()) == {"token", "instance"}
+    assert reply.status_code == 200 and set(reply.get_json()) == {"token", "instance", "expires", "idle_s"}     # M3 contract section 11
     assert reply.get_json()["instance"] == app.extensions["annzarro_agent"].instance
     token = reply.get_json()["token"]
     assert client.get("/api/v1/agent/_probe_page", headers={owner.HEADER: token}).status_code == 200

@@ -36,6 +36,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from annzarro.server import atomic_store
+from annzarro.server.policy import agents as settings
 from annzarro.utils import process
 from .files import cached
 from .instance import state_dir
@@ -48,6 +49,9 @@ TOKEN_PREFIX = "azown_"
 HEADER = "X-AnnZarro-Owner"
 #: Tokens kept at once; the oldest go first (a page that was locked or closed does not hand its token back).
 MAX_TOKENS = 20
+#: An owner token ends (M3 contract section 11): ``agent.owner_max_age_h`` after the unlock whatever is done with it, and after
+#: ``agent.owner_idle_h`` without an accepted request. A use is written at most once in ``USED_WRITE_S``, so that a poll is not a write.
+USED_WRITE_S = 300           # chosen
 
 
 def run_dir(config) -> Path:
@@ -92,15 +96,29 @@ def _tokens_path(config) -> str:
     return str(run_dir(config) / TOKENS_FILE)
 
 
+def absolute_s(config) -> int:
+    return settings.setting(config, "agent.owner_max_age_h") * 3600
+
+
+def idle_s(config) -> int:
+    return settings.setting(config, "agent.owner_idle_h") * 3600
+
+
+def _live(config, row, now) -> bool:
+    if not isinstance(row, dict) or not isinstance(row.get("created"), (int, float)):
+        return False
+    return now - row["created"] < absolute_s(config) and now - row.get("used", row["created"]) < idle_s(config)
+
+
 def issue_token(config) -> str:
     """A new owner token (the caller has checked a key or the desktop app's proof). The run directory must be prepared."""
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    entry = {"hash": _digest(token), "created": time.time()}
+    now = _now()
+    entry = {"hash": _digest(token), "created": now, "used": now}
 
     def add(data):
-        rows = data.setdefault("tokens", [])
-        rows.append(entry)
-        del rows[:-MAX_TOKENS]
+        rows = [r for r in data.get("tokens", []) if _live(config, r, now)]      # ended rows go before the cap drops a live one
+        data["tokens"] = (rows + [entry])[-MAX_TOKENS:]
     atomic_store.update_json(_tokens_path(config), add, default={"tokens": []})
     return token
 
@@ -110,16 +128,46 @@ def page_name(token) -> str:
     return _digest(token)[:4]
 
 
-def token_valid(config, token) -> bool:
-    """Whether ``token`` is a live owner token of this server."""
+def _row_of(config, token):
     if not isinstance(token, str) or not token.startswith(TOKEN_PREFIX) or len(token) > 200:
-        return False
+        return None
     path = _tokens_path(config)
     if not os.path.exists(path):
-        return False
-    data = cached(path, {"tokens": []}).get()
+        return None
     wanted = _digest(token)
-    return any(row.get("hash") == wanted for row in data.get("tokens", []) if isinstance(row, dict))
+    rows = cached(path, {"tokens": []}).get().get("tokens", [])
+    return next((r for r in rows if isinstance(r, dict) and r.get("hash") == wanted), None)
+
+
+def token_valid(config, token) -> bool:
+    """Whether ``token`` is a live owner token of this server, asked where it is used; an accepted request is a use. A token found past
+    either end is removed in that step, so that a clock set back cannot revive it."""
+    row = _row_of(config, token)
+    if row is None:
+        return False
+    now = _now()
+    if _live(config, row, now) and now - row.get("used", row["created"]) < USED_WRITE_S:
+        return True
+    path, wanted = _tokens_path(config), _digest(token)
+    with atomic_store.locked(path):
+        data = atomic_store.read_json(path, {"tokens": []})
+        found = next((r for r in data.get("tokens", []) if isinstance(r, dict) and r.get("hash") == wanted), None)
+        if found is None:
+            return False
+        live = _live(config, found, now)
+        if live and now - found.get("used", found["created"]) < USED_WRITE_S:
+            return True                                    # another worker wrote the use
+        if live:
+            found["used"] = now
+        data["tokens"] = [r for r in data["tokens"] if _live(config, r, now)]
+        atomic_store.write_json(path, data)
+        return live
+
+
+def expiry_of(config, token):
+    """When the unlock of ``token`` ends (a time), or None for a token that is not there."""
+    row = _row_of(config, token)
+    return None if row is None else row["created"] + absolute_s(config)
 
 
 def revoke_token(config, token) -> bool:

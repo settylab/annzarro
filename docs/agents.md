@@ -484,6 +484,11 @@ Through an SSH tunnel: the tunnel must end at 127.0.0.1:41523; after a restart o
 Paste the key into the lock dialog of a page that reaches that port, and nowhere else. A tunnel that was made before AnnZarro
 restarted may now lead to another program on the old port, which could read the key; make the tunnel again first.
 
+**How long a page stays unlocked.** 7 days from the unlock, and no longer than 24 hours without the page asking the server
+anything; then it is locked again and takes a new key. The panel's foot says until when. **Lock** ends it at once, for every page.
+A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
+`agent.owner_idle_h`, in whole hours.
+
 **Pairing with a code.** The Agents panel makes a pairing code (eight characters, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
 `annzarro agent connect URL --instance ID --code CODE`, which first checks that the address answers as the AnnZarro the
 Connect text names and only then sends the code. The connection stays pending until the user presses **Allow**. The Allow

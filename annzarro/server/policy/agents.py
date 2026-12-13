@@ -13,6 +13,7 @@ tests/server/test_agents_off_means_absent.py.
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any, Mapping
 
 from annzarro.server.policy.registry import Key, declare, policy_guide
@@ -42,6 +43,11 @@ _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True:
 _declare("agent.values", Bool(), False, "Values for agents",
          "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
          "Off by default and then not offered to users.")
+_declare("agent.owner_max_age_h", Int(min=1, max=2160, restrictive="low"), 168, "Hours a page stays unlocked",
+         "Without sign-in: the hours after an unlock at which a page is locked again whatever it does. Default 168, which is 7 days.")
+_declare("agent.owner_idle_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an unused unlock lasts",
+         "Without sign-in: the hours without a request from the page after which it is locked again. Default 24. Not above "
+         "agent.owner_max_age_h.")
 _declare("agent.renders_per_hour", Int(min=1, max=1000, restrictive="low"), 20, "Drawing requests per agent and hour",
          "Drawing requests one agent may make in an hour; it may ask for three times as many plots. Default 20.")
 _declare("agent.render_plot_s", Int(min=10, max=3600, restrictive="low"), 120, "Seconds per drawn plot",
@@ -58,7 +64,7 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
          "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
          "need the VPN'. Not set by default.")
 
-SETTINGS = ("agent.images", "agent.values", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+SETTINGS = ("agent.images", "agent.values", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note")
 
 
@@ -84,6 +90,42 @@ def setting(config: Mapping[str, Any], name: str) -> Any:
         except PolicyValueError as exc:
             logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
     return key.default
+
+
+#: ``ANNZARRO_AGENT_*`` variables that are the bridge's own and name no key
+_NOT_KEYS = ("ANNZARRO_AGENT_HOME",)
+
+
+def unknown_keys(config: Mapping[str, Any]) -> list:
+    """One sentence for each key under ``agent.`` that AnnZarro does not know, from the configuration or from an ``ANNZARRO_AGENT_*``
+    variable. Looked at with agents off too: a mistyped ``agent.connections`` is why they are off."""
+    from annzarro.server.policy import config_lookup
+    known = {name.split(".", 1)[1] for name in (KEY, *SETTINGS)}
+    section = config_lookup(config, "agent")[1]     # a server's flat configuration holds the section in its tree only
+    found = [f"agent.{name}" for name in sorted(map(str, section)) if name not in known] if isinstance(section, Mapping) else []
+    found += [name for name in sorted(os.environ) if name.startswith("ANNZARRO_AGENT_") and name not in _NOT_KEYS
+              and name[len("ANNZARRO_AGENT_"):].lower() not in known]
+    return [f"Unknown setting {name}: it is ignored (the agent.* settings are listed under Agent connections in the configuration "
+            "reference)." for name in found]
+
+
+def lifetime_problems(config: Mapping[str, Any]) -> list:
+    """Why the owner-token lifetimes do not allow a start, one sentence each. Unlike a bad value of another ``agent.*`` key, which is
+    ignored with a warning, these stop it: a lifetime an administrator meant to shorten must not silently stay long."""
+    from annzarro.server.policy import REGISTRY, config_lookup
+    if not enabled(config):
+        return []
+    problems, values = [], []
+    for name in ("agent.owner_max_age_h", "agent.owner_idle_h"):
+        key = REGISTRY.get(name)
+        found, raw = config_lookup(config, key.config_path)
+        try:
+            values.append(key.type.validate(raw) if found and raw is not None else key.default_value(dict(config)))
+        except PolicyValueError:
+            problems.append(f"{name} must be a whole number of hours from {key.type.min} to {key.type.max}, not {raw!r}")
+    if not problems and values[1] > values[0]:
+        problems.append(f"agent.owner_idle_h ({values[1]}) must not be above agent.owner_max_age_h ({values[0]})")
+    return problems
 
 
 def _plain_url(text: str) -> bool:

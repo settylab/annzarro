@@ -456,6 +456,26 @@ server:
     - port
     - data_dir
 
+agent:
+  type: object
+  description: "Agent connections (docs/deployment/admin.md). Only the keys with bounds that stop a start are described here; the policy registry holds the others"
+  security: internal
+  properties:
+    owner_max_age_h:
+      type: integer
+      minimum: 1
+      maximum: 2160
+      description: "Without sign-in: hours after an unlock at which a page is locked again whatever it does (168 = 7 days)"
+      default: 168
+      security: internal
+    owner_idle_h:
+      type: integer
+      minimum: 1
+      maximum: 720
+      description: "Without sign-in: hours without a request from the page after which it is locked again; not above owner_max_age_h"
+      default: 24
+      security: internal
+
 # Authentication configuration
 auth:
   type: object
