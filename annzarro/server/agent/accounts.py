@@ -9,10 +9,66 @@ from __future__ import annotations
 
 import os
 
+from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
-from . import activity, grants, proposals, renders, store, views
+from . import activity, grants, proposals, renders, store, tokens, views
 
 DRAWING_WHY = "The agent was revoked."
+_CLEAN = {}       # {(agent store, user): what was looked at when nothing was left to purge}
+
+
+def _audit(config, action, name, count) -> None:
+    audit.append(admin_dir(config, create=True), actor="annzarro", addr=None, via="server", action=action, target=name,
+                 detail={"agents": count}, max_mb=audit_max_mb(config))
+
+
+def _drop_grant(data, grant) -> None:
+    data["tokens"].pop(grant["token_hash"], None)
+    del data["grants"][grant["id"]]
+
+
+def _drop_code(data, user) -> None:
+    data["codes"].pop(user, None)
+    data.get("code_accounts", {}).pop(user, None)
+
+
+def purge_strangers(config, user) -> None:
+    """Delete what the stores hold under the key of a signed-in user for another account of that name: one removed by hand, or by a
+    command that did not know this server's state directory, or a line written after the removal. Every page route asks first
+    (``guard.page_guard``), and a new account writes nothing before it has asked one. Kept views of another account are not read
+    (:mod:`.views`). Looks again only when a store changed."""
+    if user == grants.OWNER or not os.path.exists(store.path(config)):
+        return
+    held = tokens.account_of(config, user)
+    seen = (held, store.stamp(config), activity.stamp(config), renders.stamp(config), atomic_store.stamp(proposals._path(config)))
+    key = (store.path(config), user)
+    if _CLEAN.get(key) == seen:
+        return
+
+    def stranger(record):
+        return not tokens.same_account(config, user, record.get("account"))
+
+    def stale(data):
+        old = [g for g in data["grants"].values() if g["user"] == user and stranger(g)]
+        account = data.get("code_accounts", {}).get(user)
+        return old, user in data["codes"] and stranger({"account": account})
+
+    def end(data):
+        old, code = stale(data)
+        for grant in old:
+            _drop_grant(data, grant)
+        if code:
+            _drop_code(data, user)
+        if old or code:
+            data["paused"].pop(user, None)
+        return len(old)
+    count = store.update(config, end) if any(stale(store.read(config))) else 0
+    renders.end_user(config, user, DRAWING_WHY, forget=True, which=stranger)
+    proposals.forget_user(config, user, stranger)
+    activity.forget(config, user, stranger)
+    if count:
+        _audit(config, "agent.account_purged", user[5:], count)
+    _CLEAN[key] = seen
 
 
 def end_agents(config, name, *, removed) -> None:
@@ -30,11 +86,10 @@ def end_agents(config, name, *, removed) -> None:
         ids = [g["id"] for g in mine]
         for grant in mine:
             if removed:
-                data["tokens"].pop(grant["token_hash"], None)
-                del data["grants"][grant["id"]]
+                _drop_grant(data, grant)
             elif grant["status"] not in ("denied", "revoked"):
                 grants.revoke(data, user, grant["id"])
-        data["codes"].pop(user, None)
+        _drop_code(data, user)
         if removed:
             data["paused"].pop(user, None)
         return live, ids
@@ -45,8 +100,7 @@ def end_agents(config, name, *, removed) -> None:
     if removed:
         proposals.forget_user(config, user)
         activity.forget(config, user)
-        audit.append(admin_dir(config, create=True), actor="annzarro", addr=None, via="server", action="agent.account_removed",
-                     target=name, detail=detail, max_mb=audit_max_mb(config))
+        _audit(config, "agent.account_removed", name, count)
         return
     for gid in ids:
         proposals.end_for_grant(config, gid)

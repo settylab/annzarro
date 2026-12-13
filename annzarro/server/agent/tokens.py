@@ -5,24 +5,31 @@ from . import grants, store
 
 
 def account_of(config, user):
-    """The users-table id behind the user key ``user`` now, or None (the owner, or an account that is not there)."""
+    """What names the account behind the user key ``user`` now: ``[users-table id, when its password was set]``, or None (the owner
+    of a server without sign-in, or an account that is not there). It is stored with each grant, code, view, drawing, proposal and
+    activity line, and compared as it is: no clock is read."""
     if user == grants.OWNER:
         return None
     found = config["AUTH_MANAGER"].get_user(user[5:])
-    return None if found is None else found.id
+    return None if found is None else [found.id, found.password_changed_at]
 
 
-def account_current(config, user, since, account) -> bool:
-    """Whether a grant or code of ``user``, made at ``since`` for the users-table id ``account``, still has its owner: the login mode
-    fits and, with sign-in, the account exists, is the same one (not a later one of the name) and has had no new password since. Asked
-    wherever a token or code is checked, so a users file edited by hand, or a removal that could not reach the agent store, ends it
-    too. A grant without ``account`` was made before the id was kept."""
-    if not grants.fits_mode(config, user):
-        return False
+def same_account(config, user, account) -> bool:
+    """Whether a record kept under ``user`` with ``account`` is of the account of that name that exists now (a new password does
+    not make it another's)."""
     if user == grants.OWNER:
         return True
     held = account_of(config, user)
-    return held is not None and account in (None, held) and config["AUTH_MANAGER"].session_is_current(user[5:], since)
+    return held is not None and account is not None and account[0] == held[0]
+
+
+def account_current(config, user, account) -> bool:
+    """Whether a grant or code of ``user``, made for ``account``, still has its owner: the login mode fits and, with sign-in, the
+    account is the same one and has had no new password since. Asked wherever a token or code is checked, so a users file edited by
+    hand, or a change that could not reach the agent store, ends it too."""
+    if not grants.fits_mode(config, user):
+        return False
+    return user == grants.OWNER or (account is not None and account == account_of(config, user))
 
 
 def authenticate(config, bearer, address):
@@ -30,7 +37,7 @@ def authenticate(config, bearer, address):
     Its last use and address are written at most every ``grants.TOUCH_S`` seconds."""
     now = grants.clock()
     found = grants.find(store.read(config), bearer, now)
-    if found is None or not account_current(config, found["user"], found["created_ts"], found.get("account")):
+    if found is None or not account_current(config, found["user"], found.get("account")):
         return None
     if grants.needs_touch(found, address, now):
         def touch(data):

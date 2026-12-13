@@ -292,7 +292,10 @@ class AuthManager:
         def add(table):
             if username in table:
                 return False
-            table[username] = User(username, self._new_hash(password), is_admin)
+            user = User(username, self._new_hash(password), is_admin)
+            # nothing made before the account counts for it: a login of a removed account of the name is not current
+            user.password_changed_at = time.time()
+            table[username] = user
             return True
 
         if not self.update_users(add):
@@ -572,7 +575,8 @@ class AuthManager:
         """
         try:
             from .agent import accounts
-            accounts.end_agents({**self.agent_config, "user_file": self.user_file}, username, removed=removed)
+            accounts.end_agents({**self.agent_config, "user_file": self.user_file, "AUTH_MANAGER": self}, username,
+                                removed=removed)
         except Exception as exc:
             logging.error(f"Could not end the agents of user {username!r}: {exc}")
 
