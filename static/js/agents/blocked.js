@@ -2,7 +2,7 @@
  * Entry of the Agents button where agent connections are switched on and the server could not start them (templates/index.html loads
  * this instead of boot.js). No polling and no token: the button says so, and its dialog gives the server's reason and command.
  */
-import { appUrl } from '../utils/app-url.js';
+import { createAgentApi } from './api.js';
 import { mountAgentsButton } from './button.js';
 import { openDialog } from './modal.js';
 import { CANNOT_START, cannotStartParts } from './cannot-start.js';
@@ -11,9 +11,8 @@ async function showCannotStart(doc = document) {
     if (doc.querySelector('meta[name="annzarro-stage"]')) return;
     const anchor = doc.getElementById('btn-open-link');
     if (!anchor) return;
-    const response = await fetch(appUrl('/api/v1/agent/cannot-start'), { credentials: 'same-origin', cache: 'no-store' });
-    if (!response.ok) return;
-    const answer = await response.json();
+    const answer = await createAgentApi().cannotStart();
+    if (!answer) return;
     let showing = false;
     const open = () => {
         if (showing) return;
