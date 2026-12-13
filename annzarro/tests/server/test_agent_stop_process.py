@@ -57,3 +57,13 @@ def test_annzarro_stop_removes_the_run_file_and_the_owner_tokens(tmp_path):
         stopped = server.cli("stop", "--state-dir", str(state))
     assert stopped.returncode == 0, stopped.stderr
     assert _secrets(state) == []
+
+
+def test_a_second_sigterm_does_not_cut_the_shutdown_short():
+    code = ("import atexit, os, signal, sys, time\n"
+            "from annzarro.utils.process import exit_on_sigterm\n"
+            "def cleanup():\n"
+            "    os.kill(os.getpid(), signal.SIGTERM); time.sleep(0.2); print('cleaned', flush=True)\n"
+            "atexit.register(cleanup); exit_on_sigterm(); os.kill(os.getpid(), signal.SIGTERM); time.sleep(30)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert (out.returncode, out.stdout.split()) == (0, ["cleaned"]), out.stderr
