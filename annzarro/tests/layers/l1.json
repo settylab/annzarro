@@ -172,7 +172,7 @@
     },
     "python": {
       "budget": 1553.0,
-      "seconds": 1548.512,
+      "seconds": 1549.25,
       "coverage": 1.0,
       "coverage_by_language": {"py": 1.0},
       "tests": [
@@ -3195,7 +3195,7 @@
         {"id": "annzarro/tests/server/test_agent_grants.py::test_the_view_is_dropped_when_the_tick_is_cleared_at_revoke_at_pause_all_and_at_revoke_all[owner]", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 1.179},
         {"id": "annzarro/tests/server/test_agent_grants.py::test_tries_of_one_code_are_limited_from_wherever_they_come[login]", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 1.878},
         {"id": "annzarro/tests/server/test_agent_grants.py::test_tries_of_one_code_are_limited_from_wherever_they_come[owner]", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 1.47},
-        {"id": "annzarro/tests/server/test_agent_grants.py::test_two_first_codes_made_at_once_share_the_salt_that_was_written_first", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 0.262},
+        {"id": "annzarro/tests/server/test_agent_grants.py::test_two_first_codes_made_at_once_share_the_salt_that_was_written_first[owner]", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 1.0},
         {"id": "annzarro/tests/server/test_agent_guards.py::test_a_bearer_token_is_refused_on_a_page_route_whatever_else_is_sent", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 0.378},
         {"id": "annzarro/tests/server/test_agent_guards.py::test_a_declared_proxy_or_https_is_not_an_undeclared_proxy", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 0.742},
         {"id": "annzarro/tests/server/test_agent_guards.py::test_a_file_that_is_not_an_instance_id_stops_the_start_instead_of_being_replaced", "reason": "agent channel: listed by hand, not from the coverage map", "seconds": 0.408},
