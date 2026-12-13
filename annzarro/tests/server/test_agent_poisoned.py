@@ -115,4 +115,4 @@ def test_a_record_names_the_dataset_as_the_grant_does_not_as_the_agent_wrote_it(
     assert not is_error, payload
     records, _ = activity.of(app.config, grants.OWNER, limit=50)
     [record] = [r for r in records if " described " in r["text"]]
-    assert written not in json.dumps(record) and f"described {on_disk(app, 'a.zarr')}" in record["text"]
+    assert written not in json.dumps(record) and f"described {label(on_disk(app, 'a.zarr'), 100)}" in record["text"]

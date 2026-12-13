@@ -9,6 +9,8 @@ import os
 
 import pytest
 
+from annzarro.agent.describe import label
+
 from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, limits, pairing, store, tools, views
 from annzarro.tests.server.agent_helpers import BEARER, OTHER_SITE, PAGE_ID, Page, keep_view, make_world, upload
@@ -533,7 +535,7 @@ def test_tool_calls_are_activity_and_audit_records_with_the_agent_as_actor_and_n
     doc["name"] = marker
     call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": doc})
     texts = [r["text"] for r in page.get("activity").get_json()["records"]]
-    entry = on_disk(app, "a.zarr")      # the user's records name the dataset as the grant does
+    entry = label(on_disk(app, "a.zarr"), 100)      # the user's records name the dataset as the grant does, cut as every value is
     for needle in (f"described {entry}", f"listed the panel sets of {entry}", f"checked a panel set of {entry}"):
         assert any("Claude Code" in t and needle in t for t in texts), needle
     directory = admin_dir(app.config)
