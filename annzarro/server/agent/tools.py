@@ -372,7 +372,7 @@ def _wait_for_render(module, ctx, args):
     except limits.Unavailable:
         taken = "busy"           # the mark cannot be written: the agent gets the status now and no wrong reason
     if taken == "own":
-        raise ToolError("rate_limited", "This agent is already waiting for a drawing. One wait at a time.", 429)
+        raise ToolError("rate_limited", "This agent is already waiting. One wait at a time.", 429)
     if taken == "busy":
         unwaited = getattr(module, "unwaited_render", None)
         return unwaited(ctx.config, ctx.user, ctx.grant, rid, first=answer) if unwaited else {**answer, "next": BUSY_NEXT}

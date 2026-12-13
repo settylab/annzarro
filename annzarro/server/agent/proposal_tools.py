@@ -216,7 +216,7 @@ PROPOSAL = {"type": "string", "description": "The id propose_view returned."}
 tools.register("propose_view", propose_view,
                "Propose a panel set to the user, who decides. Nothing changes on their screen until they accept. `replace` opens it in "
                "place of the view; `add` puts its panels, closed, into Current panels. Leave `subset` out of the set unless changing "
-               "the cells shown is the point. To show a drawing with it, draw the same set with render first and pass its id.",
+               "the cells shown is the point. To show a picture with it, draw the same set with render (purpose check) first and pass its id.",
                {"dataset": tools.DATASET, "set": {"description": "A panel set document (object) or the name of a stored set."},
                 "mode": {"type": "string", "enum": list(form.MODES)},
                 "description": {"type": "string", "description": "What it shows, for the user to read. At most 2000 characters, 20 lines."},
