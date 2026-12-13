@@ -140,7 +140,7 @@ class AgentMock:
                 row["expires_ts"] = max(row["expires_ts"], row["reviewing_until"])
             elif upload["phase"] == "discarded":
                 row["reviewing_until"] = None
-            row["results"][upload["phase"]] = {"at": now, "panels": upload["panels"], "subset": upload["subset"]}
+            row["results"][upload["phase"]] = {"at": now, **proposal_form.own_result(row, upload)}
         self.bump()
         return 200, ({"kept": True} if op == "result" else {"status": row["status"]}), {}
 

@@ -13,7 +13,7 @@ import re
 
 from annzarro.agent.describe import label
 
-from . import activity, datasets, grants, limits, pair as pairing_tool, views
+from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
 
 logger = logging.getLogger(__name__)
 
@@ -173,7 +173,8 @@ def whoami(ctx, args):
         raise ToolError("unauthorized", "This tool needs a paired session (Mcp-Session-Id) or a token.", 401)
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
             "datasets": list(grant["datasets"]), "see_view": bool(grant["see_view"]),
-            "scopes": {d: dict(s) for d, s in grant["scopes"].items()}, "level": "ask", "expires": grants.iso(grant["expires_ts"])}
+            "scopes": {d: dict(s) for d, s in grant["scopes"].items()},
+            **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"])}
 
 
 def describe_dataset(ctx, args):

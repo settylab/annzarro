@@ -155,9 +155,70 @@ def row(*, pid, user, grant, agent, dataset, mode, description, reason, document
     return {"id": pid, "user": user, "grant": grant, "agent": agent, "dataset": dataset, "mode": mode, "status": PENDING,
             "created_ts": now, "expires_ts": now + EXPIRES_S, "description": description, "reason": reason,
             "sha256": digest(text), "panels": panels_of(document), "tiles": len(tiles_of(document)),
-            "has_subset": has_subset(document), "warnings": sum(1 for f in findings if f.get("level") == "warning"),
+            "has_subset": has_subset(document), "subset": view_form.subset_of(document["view"]["subset"]) if has_subset(document) else None,
+            "warnings": sum(1 for f in findings if f.get("level") == "warning"),
             "render": render, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
             "bytes": len(text.encode("utf-8"))}, text
+
+
+# ---- what a result may hold of a proposal -----------------------------------------------------------------------------------------
+
+def _leaves(conditions, found):
+    """``{(column, operator): [values named]}`` of every condition, however nested."""
+    for c in conditions or []:
+        if "col" in c or "op" in c:
+            found.setdefault((c.get("col"), c.get("op")), []).extend(c.get("values", [c.get("value")]))
+        _leaves(c.get("any"), found)
+        _leaves(c.get("all"), found)
+    return found
+
+
+def _named(conditions, allowed):
+    out = []
+    for c in conditions:
+        group = next((k for k in ("any", "all") if k in c), None)
+        if group:
+            members = _named(c[group], allowed)
+            if members:
+                out.append({group: members})
+            continue
+        key = (c.get("col"), c.get("op"))
+        if key not in allowed:
+            continue
+        made = {k: v for k, v in c.items() if k != "values_total"}
+        if "values" in made:
+            made["values"] = [v for v in made["values"] if v in allowed[key]]
+        elif "value" in made and made["value"] not in allowed[key]:
+            continue
+        out.append(made)
+    return out
+
+
+def _own_spec(spec, document_spec):
+    """``spec`` cut to the conditions the proposal's own document names, so that nothing of the user's filter reaches the agent."""
+    if spec is None:
+        return None
+    out = {k: v for k, v in spec.items() if k in ("n", "seed")}
+    if "balance" in spec and spec["balance"] == (document_spec or {}).get("balance"):
+        out["balance"] = spec["balance"]
+    if "where" in spec:
+        out["where"] = _named(spec["where"], _leaves((document_spec or {}).get("where"), {}))
+    return out
+
+
+def own_result(record, upload) -> dict:
+    """``{"panels", "subset"}`` of a result as it is kept: the panels of the proposal's document and no other, and of the subset
+    only what the document itself asked for (none at all for a document without a ``subset`` key)."""
+    panels, subset = upload["panels"], upload["subset"]
+    if panels is not None:
+        ids = {p["id"] for p in record["panels"]}
+        panels = {k: v for k, v in panels.items() if k in ids}
+    if subset is not None and record["has_subset"]:
+        subset = {**subset, "requested": _own_spec(subset["requested"], record["subset"]),
+                  "applied": _own_spec(subset["applied"], record["subset"])}
+    else:
+        subset = None
+    return {"panels": panels, "subset": subset}
 
 
 # ---- the page's bodies -------------------------------------------------------------------------------------------------------------

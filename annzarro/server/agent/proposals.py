@@ -1,0 +1,290 @@
+"""The store of agents' proposals and their states (M3 contract sections 4.2 to 4.4).
+
+``<state_dir>/agent-proposals/index.json``  one row per proposal (``proposal_form.row``), 0600
+``<state_dir>/agent-proposals/<id>.json``   its document (the canonical text) and the check's findings, 0600
+
+Every change of state is one locked step that reads the row again, so that of two pages the first decision wins and the other is told
+the state it lost to. What the clock does (expiry, the end of a review, the age of documents and rows) is applied by whoever reads;
+what ended an agent's access is applied by :func:`stop_ended` and, at the events that have one, by :func:`end_for_grant`.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from annzarro.server import atomic_store
+
+from . import datasets, grants, levels, proposal_form as form, store
+from .instance import state_dir
+
+DIR = "agent-proposals"
+INDEX = "index.json"
+EMPTY = {"version": 1, "proposals": {}}
+MAX_PER_USER = 50
+USER_BYTES = 16 * 1024 * 1024        # chosen (contract 4.2)
+DOCUMENT_KEEP_S = 24 * 3600
+ROW_KEEP_S = 7 * 24 * 3600           # chosen (contract 4.2)
+
+clock = grants.clock
+
+
+class ProposalError(Exception):
+    """A refusal with an ``error`` code, an HTTP status and further fields of the answer."""
+
+    def __init__(self, code, http=400, **data):      # ``data`` may hold the proposal's own ``status``
+        super().__init__(code)
+        self.code, self.status, self.data = code, http, data
+
+
+def root_dir(config) -> Path:
+    return state_dir(config) / DIR
+
+
+def _path(config) -> str:
+    return str(root_dir(config) / INDEX)
+
+
+def _load(config) -> dict:
+    return atomic_store.read_json(_path(config), json.loads(json.dumps(EMPTY)))
+
+
+def _finish(row, status, why, now, applied=None):
+    row.update(status=status, why=why, decided_ts=now, reviewing_until=None, applied=applied)
+
+
+def sweep(data, now, dropped):
+    """What time did to every row. ``dropped`` collects the ids whose document goes."""
+    for pid, row in list(data["proposals"].items()):
+        if row["status"] == form.PENDING and row["expires_ts"] <= now:
+            _finish(row, "expired", form.WHY_EXPIRED, now)
+        elif row["status"] == form.PENDING and row["reviewing_until"] is not None and row["reviewing_until"] <= now:
+            row["reviewing_until"] = None
+        if row["status"] == form.PENDING:
+            continue
+        if now - row["created_ts"] >= ROW_KEEP_S:
+            del data["proposals"][pid]
+            dropped.append(pid)
+        elif row["bytes"] and now - row["created_ts"] >= DOCUMENT_KEEP_S:
+            row["bytes"] = 0
+            dropped.append(pid)
+
+
+def _remove_documents(config, ids):
+    for pid in ids:
+        (root_dir(config) / f"{pid}.json").unlink(missing_ok=True)
+
+
+def read(config) -> dict:
+    """The store as it is now: when time changed anything, the change is written under the lock first. Creates nothing."""
+    data = _load(config)
+    probe = json.loads(json.dumps(data))
+    sweep(probe, clock(), [])
+    if probe == data:
+        return data
+    update(config, lambda current: None)
+    return _load(config)
+
+
+def update(config, mutate):
+    """``mutate(data)`` under the store's lock, after :func:`sweep`. If it raises, nothing is written."""
+    directory = root_dir(config)
+    if not directory.exists():
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(directory, 0o700)
+    dropped = []
+
+    def run(data):
+        sweep(data, clock(), dropped)
+        return mutate(data)
+    result = atomic_store.update_json(_path(config), run, default=json.loads(json.dumps(EMPTY)))
+    _remove_documents(config, dropped)          # only after the rows that no longer name them are written
+    return result
+
+
+def stamp(config):
+    """For the state's ``ETag``: an expiry or a lapsed review must change it, so the clock is applied first."""
+    read(config)
+    return atomic_store.stamp(_path(config))
+
+
+def find(data, user, pid, grant=None) -> dict:
+    """The user's own row (and the grant's, for an agent), or a 404: someone else's is as if it did not exist."""
+    row = data["proposals"].get(pid) if isinstance(pid, str) else None
+    if row is None or row["user"] != user or (grant is not None and row["grant"] != grant):
+        raise ProposalError("not_found", 404)
+    return row
+
+
+def pending(config, user) -> list:
+    """The user's pending rows, oldest first."""
+    return sorted((r for r in read(config)["proposals"].values() if r["user"] == user and r["status"] == form.PENDING),
+                  key=lambda r: (r["created_ts"], r["id"]))
+
+
+def document_of(config, pid) -> tuple:
+    """``(text, findings)`` of a proposal, or ``(None, [])`` once its document is gone."""
+    held = atomic_store.read_json(str(root_dir(config) / f"{pid}.json"), None)
+    return (held["document"], held["findings"]) if held else (None, [])
+
+
+def _make_room(data, new, dropped):
+    """The bounds of one user (contract 4.2): 50 rows and 16 MiB of documents. The oldest ended go first."""
+    mine = sorted((r for r in data["proposals"].values() if r["user"] == new["user"]), key=lambda r: r["created_ts"])
+    ended = [r for r in mine if r["status"] != form.PENDING]
+    while len(mine) >= MAX_PER_USER:
+        if not ended:
+            raise ProposalError("too_many_pending", 429)
+        old = ended.pop(0)
+        mine.remove(old)
+        del data["proposals"][old["id"]]
+        dropped.append(old["id"])
+    total = sum(r["bytes"] for r in mine) + new["bytes"]
+    for old in ended:
+        if total <= USER_BYTES:
+            break
+        if old["bytes"]:
+            total -= old["bytes"]
+            old["bytes"] = 0
+            dropped.append(old["id"])
+    if total > USER_BYTES:
+        raise ProposalError("store_full", 429)
+
+
+def create(config, row, text, findings) -> "str | None":
+    """Keep a new pending proposal. A pending one of the same grant for the same dataset is superseded in the same step (its id is
+    returned), unless the user is looking at it: then nothing is kept (``being_reviewed``)."""
+    directory = root_dir(config)
+    if not directory.exists():
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(directory, 0o700)
+    path = directory / f"{row['id']}.json"
+    atomic_store.write_json(str(path), {"document": text, "findings": findings})      # on disk before any page can see the row
+    dropped = []
+
+    def add(data):
+        now = clock()
+        old = [r for r in data["proposals"].values()
+               if r["grant"] == row["grant"] and r["dataset"] == row["dataset"] and r["status"] == form.PENDING]
+        if any(form.reviewing(r, now) for r in old):
+            raise ProposalError("being_reviewed", 409)
+        for r in old:
+            _finish(r, "superseded", form.WHY_SUPERSEDED, now)
+        _make_room(data, row, dropped)
+        data["proposals"][row["id"]] = dict(row)
+        return old[-1]["id"] if old else None
+    try:
+        replaced = update(config, add)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    _remove_documents(config, dropped)
+    return replaced
+
+
+# ---- access that ended ------------------------------------------------------------------------------------------------------------
+
+def _name(user):
+    return user[5:] if user.startswith("user:") else None
+
+
+def _lost(config, row):
+    """``grant`` when the row's grant may no longer propose, ``dataset`` when the dataset left its reach, else None. A pause is
+    neither: a pending card is the user's to decide."""
+    grant = store.read(config)["grants"].get(row["grant"])
+    if grant is None or grant["user"] != row["user"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock()):
+        return "grant"
+    if datasets.in_grant(config, _name(row["user"]), grant, row["dataset"]) is None:
+        return "dataset"
+    return None
+
+
+def _withdraw_where(config, wanted, why) -> None:
+    def due(data):
+        return [r for r in data["proposals"].values() if r["status"] == form.PENDING and wanted(r)]
+
+    def run(data):
+        for row in due(data):
+            _finish(row, "withdrawn", why, clock())
+    if due(read(config)):
+        update(config, run)
+
+
+def end_for_grant(config, gid, why=form.WHY_ACCESS) -> None:
+    """The pending proposals of grant ``gid`` are withdrawn: Revoke, Deny, ``DELETE /mcp``, the administrator's revoke."""
+    _withdraw_where(config, lambda row: row["grant"] == gid, why)
+
+
+def stop_ended(config, user) -> None:
+    """Withdraw the user's pending proposals whose agent's access ended without an event of its own (expiry, a dataset taken away)."""
+    _withdraw_where(config, lambda row: row["user"] == user and _lost(config, row) is not None, form.WHY_ACCESS)
+
+
+# ---- decisions --------------------------------------------------------------------------------------------------------------------
+
+def accept(config, user, pid, sha256, page, auto=False) -> dict:
+    """One locked step: pending, the same document, the grant and the dataset still the agent's, and, unasked, the level. Returns
+    the accepted row; ``ProposalError`` otherwise."""
+    def run(data):
+        row = find(data, user, pid)
+        if row["status"] != form.PENDING:
+            raise ProposalError("not_pending", 409, status=row["status"])
+        if sha256 != row["sha256"]:
+            raise ProposalError("hash_mismatch", 409)
+        lost = _lost(config, row)
+        if lost:
+            _finish(row, "withdrawn", form.WHY_ACCESS, clock())
+            return dict(row), lost
+        if auto:
+            grant = store.read(config)["grants"][row["grant"]]
+            may, why = levels.may_apply(config, grant, dict(row), page)
+            if not may:
+                raise ProposalError("level", 403, why=why)
+        _finish(row, "accepted", None, clock(), applied="unasked" if auto else "by_user")
+        return dict(row), None
+    row, lost = update(config, run)
+    if lost == "grant":
+        raise ProposalError("not_pending", 409, status="withdrawn")
+    if lost == "dataset":
+        raise ProposalError("not_in_scope", 409)
+    return row
+
+
+def decline(config, user, pid) -> dict:
+    def run(data):
+        row = find(data, user, pid)
+        if row["status"] != form.PENDING:
+            raise ProposalError("not_pending", 409, status=row["status"])
+        _finish(row, "declined", None, clock())
+        return dict(row)
+    return update(config, run)
+
+
+def withdraw(config, user, gid, pid) -> dict:
+    """The agent's own withdrawal; a proposal that is no longer pending is returned as it is."""
+    def run(data):
+        row = find(data, user, pid, gid)
+        if row["status"] == form.PENDING:
+            _finish(row, "withdrawn", form.WHY_WITHDRAWN, clock())
+        return dict(row)
+    return update(config, run)
+
+
+def result(config, user, pid, upload) -> bool:
+    """Keep what the page says of the proposal (``upload``: ``proposal_form.result_body``). False when it has ended: the page has
+    nothing to repair."""
+    def run(data):
+        row = find(data, user, pid)
+        if upload["sha256"] != row["sha256"]:
+            raise ProposalError("hash_mismatch", 409)
+        phase, now = upload["phase"], clock()
+        if row["status"] != ("accepted" if phase == "accepted" else form.PENDING):
+            return False
+        if phase == "preview":
+            row["reviewing_until"] = now + form.REVIEW_S
+            row["expires_ts"] = max(row["expires_ts"], row["reviewing_until"])
+        elif phase == "discarded":
+            row["reviewing_until"] = None
+        row["results"][phase] = {"at": now, **form.own_result(row, upload)}
+        return True
+    return update(config, run)
