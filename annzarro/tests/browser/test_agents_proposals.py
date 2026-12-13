@@ -21,6 +21,8 @@ else:
 
 from annzarro.tests.browser.agents_mock import OWNER_TOKEN, AgentMock, grant
 from annzarro.tests.browser.test_agents_page import STORAGE_KEY
+from annzarro.tests.browser.test_escape_titles import _store as _grp_store
+from annzarro.tests.browser.test_view_diff_prediction import CAPTURED, PAIRS, SAME_OPENED, STYLES, link_of
 from annzarro.tests.browser.test_what_will_change import link, paste, plot, table, view_of
 from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.server.test_categorical_codes import _categorical
@@ -51,6 +53,7 @@ def server(tmp_path_factory):
     data = tmp_path_factory.mktemp("proposals-data")
     _store(data / "a.zarr")
     _store(data / "b.zarr")
+    _grp_store(data / "m.zarr")      # the prediction pairs' store (a `grp` category)
     home = tmp_path_factory.mktemp("proposals-home")
     os.chmod(home, 0o700)
     site = tmp_path_factory.mktemp("proposals-site") / "site.yaml"
@@ -235,9 +238,10 @@ def test_a_document_that_does_not_match_its_hash_and_a_page_without_sha256_apply
 def test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_view_before(server, browser):
     _, a, _ = server
     mock = _mock(a)
-    ctx, page = _open(browser, server, mock)
-    before, at = page.evaluate(CONFIGS), page.evaluate(IDX)
-    row = mock.propose(_doc(CHANGED), dataset=a)
+    ctx, page = _open(browser, server, mock, panels={**ONE, T1: table(T1)})
+    page.wait_for_selector(f".tile[data-tile-id='{T1}']")
+    before, at, look = page.evaluate(CAPTURED), page.evaluate(IDX), page.evaluate(STYLES)
+    row = mock.propose(_doc({**CHANGED, T1: table(T1)}), dataset=a)
     card = _card(page, row)
     page.click(f"{card} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
@@ -258,8 +262,11 @@ def test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_vi
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
     page.wait_for_function("(want) => ((history.state || {}).azIdx || 0) === want", arg=at)
     _wait(page, lambda: page.evaluate(CONFIGS)[P1].get("pointSize") == before[P1].get("pointSize"), "the plot is as before")
+    after = page.evaluate(CONFIGS)
+    differs = page.evaluate(SAME_OPENED, {"before": before, "after": {i: after.get(i, {}) for i in before}, "looks": {"before": look, "after": page.evaluate(STYLES)}})
+    assert not any(differs.values()), f"Undo shows the view before, panel for panel: {differs}"
     # what is on screen: the added plot stays listed, closed, in Current panels, as after any undone step (app/history-apply.js closes, never removes)
-    assert _tiles(page) == [P1]
+    assert _tiles(page) == sorted(before)
     ctx.close()
 
 
@@ -276,7 +283,8 @@ def test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leav
         page.click(f".tile[data-tile-id='{pid}'] .tile-close")
         page.wait_for_selector(f".tile[data-tile-id='{pid}']", state="detached")
         page.wait_for_function("(n) => history.state.azIdx > n", arg=entry)      # the close is an entry of its own
-    assert page.evaluate(IDX) > at + 1
+    _own_filter(page)                                                       # a third change, of the cells
+    assert page.evaluate(IDX) > at + 3
     page.click("#agents-preview-bar button:has-text('Discard')")
     page.wait_for_selector("#agents-preview-bar", state="detached")
     page.wait_for_function("(want) => ((history.state || {}).azIdx || 0) === want", arg=at)
@@ -337,7 +345,9 @@ def test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time(
     page.reload()
     page.wait_for_selector(f".tile[data-tile-id='{P2}']", timeout=60000)
     assert page.query_selector("#agents-preview-bar") is None
-    _card(page, other)
+    page.click(f"{_card(page, other)} button:has-text('Accept')")
+    _wait(page, lambda: mock.proposals[1]["status"] == "accepted", "accepted after the reload")
+    assert _tiles(page) == [P2]
     ctx.close()
 
 
@@ -352,11 +362,12 @@ def test_an_add_proposal_has_no_preview_and_its_panels_arrive_closed(server, bro
     assert "Adds 2 panels to Current panels, closed. Nothing on screen changes." in page.inner_text(card)
     assert "does not change the cells shown" in page.inner_text(card)
     assert page.eval_on_selector_all(f"{card} button", "(e) => e.map((b) => b.textContent)") [-2:] == ["Add", "Decline"]
-    cells = page.evaluate(CELLS)
+    cells, kept = page.evaluate(CELLS), page.evaluate(INTENT)
     page.click(f"{card} button:has-text('Add')")
     _wait(page, lambda: _results(mock) == ["accepted"], "the add is accepted and told")
     assert _tiles(page) == [P1] and page.evaluate(CELLS) == cells and page.evaluate(IDX) == at
     assert page.evaluate("() => window.PanelManager.getAllPanels().length") == 3
+    assert page.evaluate(INTENT) == kept
     ctx.close()
 
 
@@ -449,7 +460,10 @@ def _intent_stays(page, want, why):
 def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_undo_puts_it_back(server, browser):
     ctx, page, mock, row = _start_filter_case(server, browser)
     kept, cells, at = page.evaluate(INTENT), page.evaluate(CELLS), page.evaluate(IDX)
-    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    card = _card(page, row)
+    said = page.locator(f"{card} .change-card").text_content()
+    assert "Kept for other datasets" in said and "replaced by this view's filter" not in said, "a proposal keeps what this dataset lacks"
+    page.click(f"{card} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
     assert "No column 'D' here." in page.inner_text("#agents-preview-bar")
     page.wait_for_function("(before) => document.getElementById('cell-count').textContent !== before", arg=cells)
@@ -465,6 +479,12 @@ def test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_u
     _wait(page, lambda: "C" in _where(page), "Keep writes the merged intent")
     merged = _where(page)
     assert sorted(merged) == ["A", "B", "C"] and sorted(merged["A"]["values"]) == ["x", "y"], merged
+    page.click("#subset-button")
+    page.wait_for_selector("#subset-apply", state="visible")
+    page.wait_for_function("() => document.querySelector('#subset-conditions').parentElement.textContent.includes('Not in this dataset')")
+    dialog = page.locator("#subset-conditions").locator("..").text_content()
+    assert "y" in dialog.split("Not in this dataset", 1)[1] and "B" in dialog and "D >" not in dialog and "D ==" not in dialog, dialog
+    page.keyboard.press("Escape")
     at_kept = page.evaluate(IDX)
     _back_to(page, at_kept - 1)
     _wait(page, lambda: page.evaluate(INTENT) == kept, "Undo restores the intent byte for byte")
@@ -514,4 +534,59 @@ def test_a_proposal_that_says_nothing_of_cells_or_asks_for_all_of_them_leaves_th
         page.click(f"{_card(page, row)} button:has-text('Accept')")
         _wait(page, lambda: _results(mock).count("accepted") == len(mock.proposals), "accepted")
         assert page.evaluate(INTENT) == kept, extra
+    ctx.close()
+
+
+def test_a_locked_page_shows_nothing_of_a_proposal_and_asks_for_none(server, browser):
+    root, a, _ = server
+    mock = _mock(a)
+    mock.owner = False
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    ctx = browser.new_context()
+    mock.install(ctx)
+    page = ctx.new_page()
+    page.goto(link(root, a, ONE))
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=30000)
+    expect_stays(lambda: page.query_selector(".agents-proposal, .notification-ask, #agents-preview-bar") is None
+                 and not [r for r in mock.requests if r["path"].startswith("proposals")],
+                 "a locked page is told nothing, so there is no event to wait for", page=page, seconds=3.0)
+    assert row["status"] == "pending"
+    ctx.close()
+
+
+# ---------------------------------------------------------------------------- the card's prediction, on the proposal path (6.4)
+
+@pytest.mark.parametrize("name,live,incoming,says", PAIRS, ids=[p[0].split(":")[0] for p in PAIRS])
+def test_the_card_predicts_what_accepting_the_proposal_does(server, browser, name, live, incoming, says):
+    root = server[0]
+    store = os.path.join(os.path.dirname(server[1]), "m.zarr")
+    open_ids, panels = incoming
+    mock = _mock(store)
+    ctx = browser.new_context(viewport={"width": 1500, "height": 1000})
+    mock.install(ctx)
+    ctx.add_init_script(f"if (!localStorage.getItem({json.dumps(STORAGE_KEY)})) localStorage.setItem({json.dumps(STORAGE_KEY)}, {json.dumps(OWNER_TOKEN)});")
+    page = ctx.new_page()
+    page.goto(link(root, store, live) if live is not None else link_of(root, store, [P1], {}))
+    page.wait_for_selector(f".tile[data-tile-id='{P1}']", timeout=60000)
+    page.wait_for_load_state("networkidle")
+    before, look = page.evaluate(CAPTURED), page.evaluate(STYLES)
+    document = {"view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": i, "controlsVisible": True} for i in open_ids],
+                                            "controlState": {i: True for i in open_ids}, "panelConfigs": panels}}}
+    row = mock.propose(document, dataset=store)
+    card = _card(page, row)
+    page.wait_for_function("(s) => { const c = document.querySelector(s + ' .change-card'); return !!c && !c.textContent.includes('chosen when it opens'); }",
+                           arg=card, timeout=30000)
+    block = page.locator(f"{card} .change-card")
+    said = "changed" if block.locator(f"li[data-status='changed'][data-panel-id='{P1}']").count() else "unchanged"
+    assert said == says, f"{name}: the card says {said}: {block.text_content()}"
+    text = block.text_content()
+    page.click(f"{card} button:has-text('Accept')")
+    _wait(page, lambda: _results(mock) == ["accepted"], "accepted and drawn")
+    page.wait_for_load_state("networkidle")
+    after = page.evaluate(CAPTURED)
+    differs = page.evaluate(SAME_OPENED, {"before": before, "after": {P1: after.get(P1, {})}, "looks": {"before": look, "after": page.evaluate(STYLES)}})[P1]
+    if says == "unchanged":
+        assert not differs, f"{name}: called Unchanged, but accepting changed {differs}: {before.get(P1)} -> {after.get(P1)}"
+    elif "chosen when it opens" not in text:
+        assert differs, f"{name}: called Changed, but accepting left it equal"
     ctx.close()
