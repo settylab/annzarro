@@ -100,7 +100,7 @@ BAD = [({"owner_max_age_h": 0}, AGE), ({"owner_max_age_h": 2161}, AGE), ({"owner
 
 @pytest.mark.parametrize("values,named", BAD)
 def test_a_value_out_of_bounds_stops_the_start_and_names_the_key(tmp_path, values, named):
-    with pytest.raises(ValueError, match=named.replace(".", r"\.")):
+    with pytest.raises(ValueError, match="(^|; )" + named.replace(".", r"\.") + " "):
         app_with(tmp_path, **values)
 
 
@@ -109,9 +109,6 @@ def test_a_value_out_of_bounds_stops_the_start_and_names_the_key(tmp_path, value
 def test_the_bounds_themselves_start(tmp_path, values):
     app_with(tmp_path, **values)
 
-
-def test_with_agents_off_the_values_are_not_looked_at(tmp_path):
-    make_world(tmp_path, agent={"connections": False, "owner_max_age_h": 0})
 
 
 def _loaded(tmp_path, monkeypatch, text):
@@ -130,7 +127,12 @@ def _loaded(tmp_path, monkeypatch, text):
 def test_the_configuration_check_of_a_start_refuses_the_same_values(tmp_path, monkeypatch, values, named):
     text = "agent:\n  connections: true\n" + "".join(f"  {k}: {str(v).lower() if isinstance(v, bool) else v}\n" for k, v in values.items())
     valid, errors = _loaded(tmp_path, monkeypatch, text).validate_config()
-    assert not valid and any(named in e for e in errors), errors
+    assert not valid and any(e.startswith(named + " ") for e in errors), errors
+
+
+def test_with_agents_off_the_values_are_not_looked_at(tmp_path, monkeypatch):
+    make_world(tmp_path / "app", agent={"connections": False, "owner_max_age_h": 0})
+    assert _loaded(tmp_path, monkeypatch, "agent:\n  connections: false\n  owner_max_age_h: 0\n").validate_config() == (True, [])
 
 
 def test_base_yaml_states_the_defaults_and_the_environment_can_set_them(tmp_path, monkeypatch):
