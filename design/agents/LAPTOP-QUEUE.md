@@ -168,7 +168,7 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   `test_the_second_users_page_shows_only_the_lock` (B's browser, by Playwright: the lock and the unlock dialog, no agent
   panel). The job fails until the item 17 fix is on the branch.
 
-## LQ12 (changed) Listener and Host tests made portable to macOS
+## LQ12 (open: moved to CI, the alias half not yet run) Listener and Host tests made portable to macOS
 - Commit: the commit that adds this item (`annzarro/tests/server/test_listeners.py`, `test_agent_guards.py`); no product change.
 - Check on macOS: `python -m pytest annzarro/tests/server/test_listeners.py annzarro/tests/server/test_agent_guards.py`,
   with gunicorn installed so that `test_a_serve_start_holds_the_run_files_address` runs. Then once more after

@@ -39,6 +39,8 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false   # a second user may read this checkout
 
       - uses: ./.github/actions/setup-annzarro
         with:

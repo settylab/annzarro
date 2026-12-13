@@ -349,3 +349,26 @@ def test_the_browser_tests_of_this_tree_are_recognised():
               if not browser(p.relative_to(ROOT).as_posix())]
     # those that run the page's scripts under Node and open no browser
     assert all("playwright" not in (ROOT / p).read_text(encoding="utf-8") for p in unseen), unseen
+
+
+# ---- what the second-user action does with sudo --------------------------------------------------------------------------------
+
+def test_every_sudo_of_the_second_user_action_is_one_that_is_needed_and_says_why():
+    [step] = load(GITHUB / "actions" / "second-user" / "action.yml")["runs"]["steps"]
+    lines = [line.strip() for line in step["run"].splitlines()]
+    assert not [line for line in lines if "ldconfig" in line or "ld.so.conf" in line], "the hosted Python is linked with an rpath"
+    assert [line for line in lines if re.search(r"\bchmod\b", line)] == [
+        "sudo chmod 440 /etc/sudoers.d/annzarro-second-user", 'while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done']
+    opened = next(i for i, line in enumerate(lines) if "chmod o+x" in line)
+    guard = [line for line in lines[:opened] if line.startswith("if ")]
+    assert guard and 'test -r "$GITHUB_WORKSPACE/pyproject.toml"' in guard[-1], "only when B cannot read the checkout"
+    for part in ("useradd", "tee /etc/sudoers.d/", "chmod o+x"):
+        at = next(i for i, line in enumerate(lines) if part in line and not line.startswith("#"))
+        assert any(line.startswith("#") for line in lines[max(0, at - 4):at]), f"no reason above: {part}"
+
+
+@pytest.mark.parametrize("workflow, job", [("full-suite.yml", "two-users"), ("targeted.yml", "run")])
+def test_a_checkout_the_second_user_can_read_holds_no_token(workflow, job):
+    steps = load(WORKFLOWS / workflow)["jobs"][job]["steps"]
+    [checkout] = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
+    assert checkout["with"]["persist-credentials"] is False

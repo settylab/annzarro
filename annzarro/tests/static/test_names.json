@@ -15767,10 +15767,12 @@
  ],
  "annzarro/tests/utils/test_ci_jobs.py": [
   "test_a_browser_test_is_known_by_what_it_uses_not_by_its_folder",
+  "test_a_checkout_the_second_user_can_read_holds_no_token",
   "test_a_malformed_list_is_refused",
   "test_a_new_job_runs_with_l3_and_fails_on_a_skip",
   "test_an_empty_list_fails_the_plan_step",
   "test_an_id_is_matched_against_a_strict_pattern",
+  "test_every_sudo_of_the_second_user_action_is_one_that_is_needed_and_says_why",
   "test_fail_on_skip",
   "test_no_other_workflow_fires_on_a_targeted_branch",
   "test_stock_zlib_is_required_only_under_the_switch",

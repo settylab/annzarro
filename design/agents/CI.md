@@ -12,6 +12,9 @@ turns a skip into a failure.
 | `macos-queued` | macOS | rapid settle (large, three plots); the listing signature tests five times | `ANNZARRO_REQUIRE_BROWSER` | LQ2, LQ3 |
 | `stock-zlib` | Ubuntu | the bundle's gzip budget | `ANNZARRO_REQUIRE_STOCK_ZLIB` | LQ1 |
 
+`two-users` uses `sudo` for the second account (`useradd`), its passwordless `sudo -n -u` rule, and, only if that
+account cannot read the checkout, `chmod o+x` on the folders above it. The runner is thrown away afterwards.
+
 In the run without the alias a failure is expected only where the test's failure says `needs 127.0.0.2`; none does today, so
 all must pass. The result is in the job summary.
 
@@ -37,5 +40,6 @@ annzarro/tests/server/test_listeners.py
 annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only_the_lock
 ```
 
-A skipped test fails the job unless the section has `may-skip`. An empty or malformed list fails the run. Never merge a
+A skipped test fails the job unless the section has `may-skip`. An empty or malformed list fails the run, as does one
+over 50 ids, 3 runners or 6 sections. A listed file that drives a browser gets one, in whatever folder it is. Never merge a
 changed list into the integration branch.

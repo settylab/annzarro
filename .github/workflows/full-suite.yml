@@ -322,6 +322,7 @@ jobs:
         with:
           # the commit Tests tested (workflow_run); empty = the event's own ref
           ref: ${{ github.event.workflow_run.head_sha || '' }}
+          persist-credentials: false   # the second user reads this checkout
 
       - uses: ./.github/actions/setup-annzarro
         with:
