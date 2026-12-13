@@ -148,11 +148,16 @@ export function createController(env) {
         lockNote = null;
         mode = 'init';
         await poller.kick();
-        if (mode === 'ready') panel.open();      // the user clicked to reach Agents
+    }
+
+    /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
+    async function unlockAndOpen(key) {
+        await unlock(key);
+        if (mode === 'ready') panel.open();
     }
 
     button.onOpen(() => {
-        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlock, lockNote); return; }
+        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlockAndOpen, lockNote); return; }
         if (panel.isOpen()) panel.close(); else panel.open();
     });
 
