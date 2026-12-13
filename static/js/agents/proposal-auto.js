@@ -84,7 +84,8 @@ export function createAutoApply(env) {
             ? `${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
             : `${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
         const choices = [...(change.position || change.ids ? [{ key: 'undo', label: 'Undo', primary: true }] : []), { key: 'review', label: 'Review' }];
-        host().ask('Agents', message, choices, { type: 'info' })
+        // no focus: a change nobody pressed for must not put the next Enter on its Undo
+        host().ask('Agents', message, choices, { type: 'info', focus: '' })
             .then((choice) => (choice === 'undo' ? undo(change) : choice === 'review' ? review(proposal) : null))
             .catch((error) => console.warn('The notice of a change was not answered:', error));
     }
