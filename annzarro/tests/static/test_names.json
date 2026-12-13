@@ -328,6 +328,7 @@
   "test_a_remote_dataset_cannot_be_opened_from_here",
   "test_a_running_server_whose_data_directory_lacks_the_dataset_is_not_used",
   "test_cli_link_save_open",
+  "test_cli_link_save_open_print_json",
   "test_link_and_save_pass_the_subset_whole",
   "test_link_of_a_stored_set_and_of_a_set_without_a_view",
   "test_link_outside_the_data_directory_names_the_absolute_path",
@@ -13998,6 +13999,20 @@
   "test_the_ends_of_the_range_are_accepted",
   "test_the_four_keys_are_in_the_display_area_for_the_server_to_set",
   "test_the_shipped_config_and_schema_carry_the_two_new_keys"
+ ],
+ "annzarro/tests/server/test_docs_mcp.py": [
+  "test_a_layout_to_copy_checks_clean",
+  "test_every_error_code_of_a_tool_has_a_meaning",
+  "test_the_agents_page_shows_the_first_line_of_unlock_and_says_where_errors_come_first",
+  "test_the_call_budgets_are_read_from_the_server",
+  "test_the_http_api_page_names_every_agent_route",
+  "test_the_http_api_page_names_the_desktop_apps_route",
+  "test_the_personal_server_page_says_a_loopback_server_is_open_to_every_user_of_the_machine",
+  "test_the_reference_has_every_tool_with_every_argument_of_its_input_schema",
+  "test_the_reference_is_in_the_contents_and_not_tracked",
+  "test_the_reference_states_the_hourly_drawing_limit_and_what_panel_schema_cannot_read",
+  "test_the_sign_in_cookie_on_a_shared_host_without_https_is_written_down",
+  "test_the_tools_answer_with_the_fields_and_errors_the_reference_names"
  ],
  "annzarro/tests/server/test_embeddings_listing.py": [
   "test_info_lists_obsm_keys_without_x_prefix"
