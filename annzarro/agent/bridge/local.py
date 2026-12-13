@@ -8,7 +8,6 @@ Wire encoding: M2-CONTRACT section 4a.
 from __future__ import annotations
 
 import hashlib
-import ipaddress
 import hmac
 import json
 import os
@@ -23,6 +22,7 @@ from annzarro.agent.bridge import transport
 from annzarro.agent.bridge.reach import normalise_instance
 from annzarro.agent.bridge.transport import Connection, StepError
 from annzarro.utils import process, server_record
+from annzarro.utils.loopback import is_loopback
 
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
@@ -64,10 +64,7 @@ def trusted_address(url: str, cert_sha256: Optional[str]) -> bool:
         return False
     if target.scheme == "https":
         return isinstance(cert_sha256, str) and bool(_HEX64.match(cert_sha256))
-    try:
-        return ipaddress.ip_address(target.host.strip("[]")).is_loopback
-    except ValueError:
-        return False
+    return is_loopback(target.host.strip("[]"))
 
 
 def proof(key: bytes, *fields: str) -> str:

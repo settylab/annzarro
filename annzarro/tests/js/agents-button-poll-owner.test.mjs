@@ -81,8 +81,8 @@ test("cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist,
 });
 
 test("cadence: a live pairing code and a drawing in flight ask every 2 s; an expired code does not", () => {
-    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD", expires: new Date(NOW + 60000).toISOString() } }, NOW), FAST_MS);
-    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD", expires: ago(1) } }, NOW), null);
+    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD-9HRT-W4PC", expires: new Date(NOW + 60000).toISOString() } }, NOW), FAST_MS);
+    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD-9HRT-W4PC", expires: ago(1) } }, NOW), null);
     assert.equal(cadence({ grants: [grant()], renders: [{ status: "drawing" }] }, NOW), FAST_MS);
 });
 

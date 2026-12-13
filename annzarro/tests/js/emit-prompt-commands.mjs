@@ -32,8 +32,8 @@ const named = (facts, answers) => {
 };
 const out = [];
 for (const [name, facts, answers] of cases) {
-    const r = composePrompt({ facts, answers, dataset: "a.zarr", code: "K7QF-2MXD", docsUrl: "https://annzarro.readthedocs.io/en/latest/agents.html" });
+    const r = composePrompt({ facts, answers, dataset: "a.zarr", code: "K7QF-2MXD-9HRT-W4PC", docsUrl: "https://annzarro.readthedocs.io/en/latest/agents.html" });
     const commands = (r.text || "").split("\n").filter((l) => /annzarro agent connect/.test(l)).map((l) => l.slice(l.indexOf("annzarro agent connect")).split("`")[0].trim());
-    out.push({ case: name, kind: r.kind, needsCode: r.needsCode, localConnect: facts.localConnect, address: named(facts, answers), commands, lines: (r.text || "").split("\n"), text: r.text, code: "K7QF-2MXD" });
+    out.push({ case: name, kind: r.kind, needsCode: r.needsCode, localConnect: facts.localConnect, address: named(facts, answers), commands, lines: (r.text || "").split("\n"), text: r.text, code: "K7QF-2MXD-9HRT-W4PC" });
 }
 process.stdout.write(JSON.stringify(out));

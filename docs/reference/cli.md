@@ -94,7 +94,7 @@ annzarro stop [--state-dir STATE_DIR] [--config CONFIG]
 Stop a server started with `--detach`. It reads `server.pid` in the state directory
 (`~/.annzarro` by default) and
 signals that process only if the file is yours and the process is your own `annzarro start`;
-otherwise it refuses and removes the stale file. It sends SIGTERM, waits 5 s, then SIGKILL. A
+otherwise it refuses and removes the stale file. It sends SIGTERM, waits 15 s, then SIGKILL. A
 server started in the foreground has no PID file; stop it with Ctrl+C. Exit status 1 when there
 is nothing to stop. Name the server's state directory with `--state-dir`, `ANNZARRO_SERVER_STATE_DIR`
 (`ANNZARRO_HOME`) or the `--config` file that sets `server.state_dir`.

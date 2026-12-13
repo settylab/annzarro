@@ -267,3 +267,5 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   Of the agent browser files L1 runs the real-routes test and nine tests of test_agents_page.py (Allow dialog, lock and
   unlock, agents off); the rest of that file and svg_export, stage, lane, stage_login, stage_calls_nobody,
   owner_lifetime and cannot_start stay L3. The laptop may raise the budget to take them all.
+||||||| ede29d13
+- 2026-12-13 (M2 eval items 10, 12; review of lane ev-wait) Agents receive dataset names, never server paths: every string of a tool's answer is rewritten at the MCP boundary, in one pass, so a label or agent-supplied text that quotes a server path reaches the agent altered (accepted for the goal). The one shared loopback predicate (`utils/loopback.is_loopback`) also accepts a zone suffix (`127.0.0.1%x`, `::1%`) for every caller and answers False for no address where two callers raised; neither changes a reachable case. Guard and routes core read an IPv4-mapped loopback as not loopback (fail closed), as before.

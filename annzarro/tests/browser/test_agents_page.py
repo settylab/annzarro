@@ -1354,7 +1354,7 @@ def test_the_pairing_code_is_shown_once_and_after_a_reload_the_panel_says_so(tls
     ctx, page = _open(browser, root, mock)
     _panel(page)
     _make_a_code(page)
-    assert "K7QF-2MXD" in _prompt(page), "the page that made the code shows it"
+    assert "K7QF-2MXD-9HRT-W4PC" in _prompt(page), "the page that made the code shows it"
     assert "K7QF" not in json.dumps(mock.state()), "and the state the server answers has none"
     page.reload()
     _panel(page)

@@ -13,7 +13,7 @@ from annzarro.agent.describe import label
 from annzarro.server.agent import activity, grants, limits
 from annzarro.tests.core.panel_sets_store import _zarr_put, open_rw, sample_set
 from annzarro.tests.server.agent_helpers import Page, make_world
-from annzarro.tests.server.test_agent_mcp import allowed, call
+from annzarro.tests.server.test_agent_mcp import allowed, call, on_disk
 
 MARK = "ZZMARK"
 # within a file name's 255 bytes, and longer than a label's 100 characters
@@ -74,7 +74,7 @@ def _check(value, where):
 
 
 def test_no_answer_and_no_record_holds_a_name_inside_a_sentence(tmp_path, monkeypatch):
-    monkeypatch.setattr(limits, "take", lambda *a, **k: True)          # the walk makes more calls than a minute allows
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)          # the walk makes more calls than a minute allows
     app = make_world(tmp_path)
     path = str(tmp_path / "data" / "a.zarr")
     _poison(path)
@@ -115,4 +115,4 @@ def test_a_record_names_the_dataset_as_the_grant_does_not_as_the_agent_wrote_it(
     assert not is_error, payload
     records, _ = activity.of(app.config, grants.OWNER, limit=50)
     [record] = [r for r in records if " described " in r["text"]]
-    assert str(tmp_path) not in json.dumps(record) and "a.zarr" in record["text"]
+    assert written not in json.dumps(record) and f"described {label(on_disk(app, 'a.zarr'), 100)}" in record["text"]

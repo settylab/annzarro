@@ -9,11 +9,11 @@ import secrets
 import time
 
 from annzarro.agent.describe import label
+from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core.dataset_panel_sets import PanelSetError
 
 from . import activity, datasets, limits, proposal_form as form, proposals, renders, store, tools
 
-WAIT_MAX_S = 25
 POLL_S = 0.5
 MAX_FINDINGS = 25
 NEXT_AFTER_PROPOSE = "The user has been told. Call wait_for_decision. Nothing changes on the user's screen until they accept."
@@ -83,7 +83,7 @@ def _set_document(ctx, real, wanted):
 
 
 def propose_view(ctx, args):
-    tools._begin(ctx)
+    tools._need_allowed(ctx)
     real = tools._in_scope(ctx, args)
     try:
         wanted = form.propose_args(args)
@@ -135,7 +135,6 @@ def propose_view(ctx, args):
 # ---- reading, waiting, withdrawing ----------------------------------------------------------------------------------------------
 
 def _pid(args):
-    tools._only(args, ("proposal",))
     pid = args.get("proposal")
     if not isinstance(pid, str) or not pid or len(pid) > 64:
         raise tools.ToolError("bad_arguments", "proposal must be the id propose_view returned.")
@@ -170,7 +169,7 @@ def _told(ctx, pid) -> dict:
 
 
 def get_proposal(ctx, args):
-    tools._begin(ctx)
+    tools._need_allowed(ctx)
     return _told(ctx, _pid(args))
 
 
@@ -181,7 +180,7 @@ def _moved(answer):
 def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
     """Up to 25 seconds, until the status, the review mark or the result changes. A proposal that has ended is answered at once; a
     wait with no room answers at once with what ``get_proposal`` says (M2-CONTRACT 3d)."""
-    tools._begin(ctx)
+    tools._need_allowed(ctx)
     pid = _pid(args)
     first = _told(ctx, pid)
     if first["status"] != form.PENDING:
@@ -191,13 +190,13 @@ def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
     except limits.Unavailable:
         taken = "busy"
     if taken == "own":
-        raise tools.ToolError("rate_limited", "This agent is already waiting. One wait at a time.", 429)
+        raise tools.already_waiting(taken)
     if taken == "busy":
         return {**first, "next": NEXT_UNWAITED}
     try:
         end = clock() + WAIT_MAX_S
         now = first
-        while clock() < end:
+        while clock() < end and not (ctx.gone and ctx.gone()):
             sleep(POLL_S)
             now = _told(ctx, pid)
             if _moved(now) != _moved(first):
@@ -210,7 +209,6 @@ def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
 def withdraw_proposal(ctx, args):
     if ctx.grant is None or ctx.grant["status"] != "allowed":      # a paused agent may take back what it proposed
         raise tools.ToolError("not_allowed", "The user has not allowed this agent.")
-    tools._spend(ctx)
     pid = _pid(args)
     found = _own(ctx, pid)
     ctx.dataset, before = found["dataset"], found["status"]
