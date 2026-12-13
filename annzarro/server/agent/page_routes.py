@@ -40,11 +40,11 @@ def _event(grant, text, action, **detail):
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
 
 def _dataset_names(rows):
-    """``{path: the name the dataset button shows}`` for every dataset these rows carry (the name an agent is told, ``datasets.names``)."""
+    """``{path: the name the dataset button shows}`` for every dataset these rows carry (``datasets.shown``)."""
     paths = []
     for row in rows:
         paths += row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])
-    return datasets.names(_config(), g.agent_user, {"datasets": list(dict.fromkeys(paths))})
+    return datasets.shown(_config(), g.agent_user, list(dict.fromkeys(paths)))
 
 
 def get_state():

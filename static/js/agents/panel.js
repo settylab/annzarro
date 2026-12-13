@@ -32,6 +32,7 @@ export function createPanel(ctx) {
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
     root.append(header, warning, hosts.drawing, hosts.waiting, hosts.drawn, hosts.agents, connect.el, activity.el, foot);
+    const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.modal.show, .dropdown-menu.show')) return;
@@ -54,7 +55,7 @@ export function createPanel(ctx) {
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
         section('foot', foot, [state.paused, grants.length, unlocked], () => {
-            const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act(null, (api) => api.pauseAll(!state.paused)), { focusKey: 'pause-all' });
+            const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act(null, (api) => api.pauseAll(!state.paused), null, 'all'), { focusKey: 'pause-all' });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
             pause.disabled = revoke.disabled = !grants.length;
             // the date is always said: a time alone would read as today's
@@ -91,12 +92,13 @@ export function createPanel(ctx) {
         root.hidden = false;
         if (state) refresh(state);
         root.focus({ preventScroll: true });
-        document.addEventListener('keydown', onEscape);
+        // on the window: every listener on the document has had the key by then, whenever it was added
+        keys.addEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(true);
     }
     function close() {
         root.hidden = true;
-        document.removeEventListener('keydown', onEscape);
+        keys.removeEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(false);
         if (opener && opener.focus) opener.focus();
     }
@@ -107,7 +109,7 @@ export function createPanel(ctx) {
             const at = items.findIndex((n) => n.dataset.grant === id || n.dataset.render === id);
             if (at >= 0) return { name, at, id };
         }
-        return null;
+        return id ? { name: 'agents', at: -1, id } : null;       // no row or card of its own (Cancel, all agents): the heading
     }
 
     /** After the decision is drawn: keep the focus in the panel. The agent's row if it has one now, else the next one, else the heading. */

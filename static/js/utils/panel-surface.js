@@ -512,7 +512,10 @@ function wireStrips() {
         if (e.target.closest('.ps-summary')) setOpen(host, s.open === 'main' ? null : 'main');
     });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeAll();
+        if (e.key !== 'Escape') return;
+        // an Escape that closes a pop-over is used up: nothing further out (the Agents panel) closes on it too
+        if ([...document.querySelectorAll(`.${STRIP_CLASS}`)].some((strip) => strip._host && stateOf(strip._host).open)) e.preventDefault();
+        closeAll();
     });
     // the tick "Don't ask again for this panel", in a strip's pop-over or on a notice over the plot
     document.addEventListener('change', (e) => {

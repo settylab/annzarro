@@ -77,10 +77,10 @@ export function createController(env) {
         },
         draw: (render, always) => act(null, (a) => a.consent(render.id, { always }), null, render.id),
         decline: (render) => act(null, (a) => a.decline(render.id), null, render.id),
-        cancel: (render) => act(null, (a) => a.cancelRender(render.id)),
+        cancel: (render) => act(null, (a) => a.cancelRender(render.id), null, render.id),
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
-            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host);
+            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host, 'all');
         },
         lock: () => lockNow(),
         onChanged: () => poller.kick(),

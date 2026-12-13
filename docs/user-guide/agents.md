@@ -67,7 +67,7 @@ on, or ask whoever runs it to serve it over HTTPS. A server with sign-in always 
 
 ## Plots it draws
 
-Each drawing asks you first, because the picture leaves AnnZarro for the agent. Your browser tab
+Each drawing asks you first, unless you chose Always for that dataset, because the picture leaves AnnZarro for the agent. Your browser tab
 draws it when you pause; **Draw now** skips the wait and **Cancel** stops it. The results are under
 **Drawn for you**, with **Add to view**, **Download** and **Copy Python**.
 
