@@ -25,6 +25,8 @@ from typing import Any, Optional
 
 import zarr
 
+from . import store_confine
+
 logger = logging.getLogger(__name__)
 
 _ZARR_MAJOR_MINOR = tuple(int(p) for p in zarr.__version__.split(".")[:2] if p.isdigit())
@@ -132,8 +134,8 @@ def open_group(path) -> Any:
     """The root group of the local zarr store at ``path``, read-only. A drop-in for ``zarr.open_group(path, mode="r")``."""
     path = str(path)
     if not listing_bug_possible():
-        return zarr.open_group(path, mode="r")
-    from zarr.storage import LocalStore
+        return zarr.open_group(store_confine.store_arg(path), mode="r")
+    LocalStore = store_confine.store_class()
     from . import unconsolidated
     try:
         return zarr.open_group(repairing(LocalStore)(path, read_only=True), mode="r")

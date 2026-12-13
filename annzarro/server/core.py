@@ -94,6 +94,7 @@ DEFAULT_CONFIG = {
     "max_sessions": 5000,                 # panel sets on the whole server; 0 = no limit
     "max_sessions_mb": 256,               # MB all panel sets may take together; 0 = no limit
     "lock_timeout_s": 10,                 # seconds a request waits for the users file / admin state lock before a 503 busy
+    "follow_symlinks_outside": True,      # false: reads for a dataset must resolve inside the data folders (core/store_confine.py)
     "admin_data_roots": [],               # directories under which admins may add data directories in the browser (empty = adding is off)
     "admin_reauth_minutes": 30,           # minutes an admin's password entry lets them change things; 0 = never asked
     "admin_rate_per_minute": 30,          # admin changes per minute per admin and worker (reads get 8x)
@@ -439,6 +440,9 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     from annzarro.server import confinement
     confinement.arbitrary_paths_mode(app.config)   # refuse a misspelt value at startup
     confinement.warn_about_escaping_links(app.config)
+    from annzarro.core import store_confine
+    store_confine.configure(confinement.follows_symlinks_outside(app.config),
+                            lambda: confinement.allowed_roots(app.config))
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)

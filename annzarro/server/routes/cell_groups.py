@@ -234,9 +234,10 @@ def _error_frame(exc):
     if exceeded is not None:
         return {"type": "error", "reason": "remote_deadline", "message": str(exceeded)}
     if remote.is_timeout(exc):
-        return {"type": "error", "reason": "remote_timeout", "message": f"Timed out reading the dataset: {exc}"}
+        logger.warning("Read timed out: %s", exc)
+        return {"type": "error", "reason": "remote_timeout", "message": "Timed out reading the dataset"}
     logger.exception("Cell groups failed")
-    return {"type": "error", "reason": "read_failed", "message": f"Failed to read the dataset: {exc}"}
+    return {"type": "error", "reason": "read_failed", "message": "Failed to read the dataset"}
 
 
 class _Job:

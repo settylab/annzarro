@@ -71,6 +71,14 @@ def arbitrary_paths_mode(config):
     return mode
 
 
+def follows_symlinks_outside(config):
+    """``server.follow_symlinks_outside`` (true when unset): whether links in the data folders are followed wherever they point."""
+    value = config.get("follow_symlinks_outside", True)
+    if isinstance(value, str):
+        return value.strip().lower() not in ("false", "no", "off", "0")
+    return bool(value)
+
+
 def may_open_any_path(config):
     """Whether the current requester may open paths outside the allowed roots.
 
@@ -282,7 +290,7 @@ def warn_about_escaping_links(config):
     In hosted mode a link whose target is outside every allowed root is
     refused, so say so at startup rather than at the first 403.
     """
-    if not is_confined(config):
+    if not (is_confined(config) or not follows_symlinks_outside(config)):
         return
     data_dir = config.get("data_dir") or default_data_dir()
     roots = allowed_roots(config)

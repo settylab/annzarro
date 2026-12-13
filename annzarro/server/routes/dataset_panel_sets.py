@@ -26,7 +26,7 @@ from functools import wraps
 from flask import current_app, jsonify, request
 
 from ...core import dataset_panel_sets as ps
-from ...core import h5ad_gate, remote
+from ...core import h5ad_gate, remote, store_confine
 from .. import access, atomic_store, confinement, permissions
 from .. import dataset_sets_policy as policy_keys
 from ..policy import requires
@@ -343,6 +343,8 @@ def register_write_flag_routes(app_, api_version):
             return _missing_path()
         if remote.is_remote_path(path) or not os.path.isfile(path) or not path.lower().endswith(".h5ad"):
             return _error("unsupported_store", "Only an .h5ad file has such a mark.")
+        if not store_confine.permitted(path):          # server.follow_symlinks_outside off: only a file in the data folders
+            return _error("access_denied", "This file is outside the data folders.", 403)
         return None
 
     def refused(exc):
