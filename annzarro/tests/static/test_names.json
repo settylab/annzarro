@@ -12761,6 +12761,7 @@
  "annzarro/tests/server/test_agent_account_end.py": [
   "test_a_drawing_that_waits_does_not_outlive_the_access",
   "test_a_grant_that_names_no_account_is_nobodys_with_sign_in",
+  "test_a_grant_that_names_no_account_keeps_working_without_sign_in",
   "test_a_malformed_account_in_the_store_is_nobody_s_and_no_page_route_fails",
   "test_a_new_account_lists_nothing_of_one_the_store_was_not_told_about",
   "test_a_new_password_ends_the_agents",
