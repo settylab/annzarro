@@ -1,0 +1,41 @@
+# CI: the jobs for what the nexus cannot run, and targeted runs
+
+## Permanent jobs (`full-suite.yml`, part of L3)
+
+The L3 verdict needs every one, so they gate the tag. Each fails on a missing precondition, and `ANNZARRO_FAIL_ON_SKIP=1`
+turns a skip into a failure.
+
+| Job | Runner | Runs | Precondition switch | Queue item |
+|---|---|---|---|---|
+| `macos-listeners` | macOS | listeners, guards and owner tests without `127.0.0.2`, then with it | `ANNZARRO_REQUIRE_LO0_ALIAS` | LQ12 |
+| `two-users` | Ubuntu | `test_two_real_identities`, the second user's page | `ANNZARRO_REQUIRE_SECOND_USER`, `ANNZARRO_REQUIRE_BROWSER` | LQ11 |
+| `macos-queued` | macOS | rapid settle (large, three plots); the listing signature tests five times | `ANNZARRO_REQUIRE_BROWSER` | LQ2, LQ3 |
+| `stock-zlib` | Ubuntu | the bundle's gzip budget | `ANNZARRO_REQUIRE_STOCK_ZLIB` | LQ1 |
+
+In the run without the alias a failure is expected only where the test's failure says `needs 127.0.0.2`; none does today, so
+all must pass. The result is in the job summary.
+
+L3 runs on a pull request only if its head branch ends in `-integration` or it carries the label `full-suite`. A pull
+request from `dominik/v0100-agents` needs the label; without it only `Tests` runs.
+
+## Targeted runs (`targeted.yml`)
+
+For a new test, or one that needs macOS, Windows, two users or stock zlib. Keep each run small. It is not a gate.
+
+1. Branch from the integration head: `git switch -c ci/targeted-<topic> <head>`.
+2. Edit `.github/targeted-tests.txt` (the format is at its top) and commit.
+3. Push the branch. GitHub runs the workflow file of the pushed commit. No other workflow fires on `ci/targeted-**`.
+4. Read the result (`gh run list --branch ci/targeted-<topic>`, `gh run view <id> --log-failed`).
+5. Delete the branch: `git push <remote> --delete ci/targeted-<topic>`.
+
+One section of the list is one job:
+
+```
+[macos-latest lo0-alias]
+annzarro/tests/server/test_listeners.py
+[ubuntu-24.04 second-user browser]
+annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only_the_lock
+```
+
+A skipped test fails the job unless the section has `may-skip`. An empty or malformed list fails the run. Never merge a
+changed list into the integration branch.

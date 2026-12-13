@@ -16,6 +16,7 @@ from flask import Flask
 from flask.testing import FlaskClient
 
 from annzarro.tests.layers import plugin as _layers
+from annzarro.tests.skip_fails import pytest_make_collect_report, pytest_runtest_makereport  # noqa: F401 (hooks)
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 _FIXTURE = os.path.join(_DATA, "fixture_small.zarr")
