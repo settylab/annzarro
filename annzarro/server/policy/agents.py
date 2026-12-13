@@ -13,6 +13,7 @@ tests/server/test_agents_off_means_absent.py.
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any, Mapping
 
 from annzarro.server.policy.registry import Key, declare, policy_guide
@@ -89,6 +90,23 @@ def setting(config: Mapping[str, Any], name: str) -> Any:
         except PolicyValueError as exc:
             logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
     return key.default
+
+
+#: ``ANNZARRO_AGENT_*`` variables that are the bridge's own and name no key
+_NOT_KEYS = ("ANNZARRO_AGENT_HOME",)
+
+
+def unknown_keys(config: Mapping[str, Any]) -> list:
+    """One sentence for each key under ``agent.`` that AnnZarro does not know, from the configuration or from an ``ANNZARRO_AGENT_*``
+    variable. Looked at with agents off too: a mistyped ``agent.connections`` is why they are off."""
+    from annzarro.server.policy import config_lookup
+    known = {name.split(".", 1)[1] for name in (KEY, *SETTINGS)}
+    section = config_lookup(config, "agent")[1]     # a server's flat configuration holds the section in its tree only
+    found = [f"agent.{name}" for name in sorted(map(str, section)) if name not in known] if isinstance(section, Mapping) else []
+    found += [name for name in sorted(os.environ) if name.startswith("ANNZARRO_AGENT_") and name not in _NOT_KEYS
+              and name[len("ANNZARRO_AGENT_"):].lower() not in known]
+    return [f"Unknown setting {name}: it is ignored (the agent.* settings are listed under Agent connections in the configuration "
+            "reference)." for name in found]
 
 
 def lifetime_problems(config: Mapping[str, Any]) -> list:

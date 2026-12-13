@@ -782,6 +782,8 @@ def register_routes(app: Flask) -> None:
     # the agent interface, only when switched on (policy/agents.py); after the login wrapper above, which must not wrap it:
     # its routes authenticate themselves (agent/guard.py)
     from annzarro.server.policy import agents as agent_switch
+    for warning in agent_switch.unknown_keys(app.config):     # here the server's log file is attached
+        logger.warning(warning)
     if agent_switch.enabled(app.config):
         from annzarro.server import agent
         agent.register(app, app.config)
