@@ -75,6 +75,7 @@ import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
 import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
+import { leaveUndecidedPreview, takeNoIntent } from './app/preview-entry.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
 import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
@@ -207,6 +208,7 @@ const App = (function() {
             // store are read (that can take seconds on a slow disk), with each tile named where it will be
             // what the user does from here on is noted, even before the address follows the view (the opening view's entry)
             _history.watchActions();
+            await leaveUndecidedPreview();      // a reload during a proposal's preview: the view from before it
             const earlyLink = await _parseDeepLink();
             let linkLoad = earlyLink ? _beginLinkLoad(earlyLink) : null;
             
@@ -1080,7 +1082,7 @@ const App = (function() {
         await DatasetState.open(datasetPath, { source: 'view' });
         if (gone()) return _superseded;
         // the filter this view shows is the one the next switch carries, as if it had been applied by hand
-        if (subset && keepFilter) _keepViewFilter(subset);     // a proposal's open writes no intent (M3 contract 7)
+        if (!takeNoIntent() && subset && keepFilter) _keepViewFilter(subset);     // a proposal's open writes no intent (M3 contract 7)
 
         if (view) {
             // 2. Restore the focused gene (drives highlighting + the gene selector), the cell, the species.

@@ -6,6 +6,8 @@
 import { quoted } from './dom.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds } from './proposal-check.js';
+import { sameDatasetPath } from '../utils/deeplink.js';
+import { beginPreview, endPreview, keepPreview } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
@@ -104,6 +106,9 @@ export function createProposals(env) {
         return ended;
     }
 
+    /** A proposal opens only on the dataset it was made for (invariant 11), whoever asks: the card, or a level above Ask. */
+    const onItsDataset = (proposal) => { const open = host().dataset(); return !!open && sameDatasetPath(open, proposal.dataset); };
+
     async function startPreview(proposal) {
         if (busy || preview) return;
         busy = true;
@@ -112,7 +117,10 @@ export function createProposals(env) {
             if (!got.document) return;
             // what will change is read from the view BEFORE the open: afterwards every tile reads Unchanged
             const diff = await diffOnScreen(host().dataset(), panelSetToView(got.document).view, undefined, host().keptWhere(), SessionManager, 'proposal');
-            const done = await host().open(got.document);
+            if (!onItsDataset(proposal)) return;
+            const id = beginPreview();      // from here what is on screen is not the user's view
+            let done = null;
+            try { done = await host().open(got.document, { preview: id }); } finally { if (!done || done.status !== 'ok') endPreview(); }
             if (done.status !== 'ok') return;
             preview = { proposal, dataset: host().dataset(), position: done.position, before: done.before, pruned: done.pruned, subset: done.subset };
             outline(outlineIds(diff));
@@ -132,6 +140,7 @@ export function createProposals(env) {
         const gone = (preview.position && host().position() < preview.position) || host().dataset() !== preview.dataset;
         if (!gone) return;
         const { proposal } = clear();
+        endPreview();
         send(proposal, 'discarded', null, null);
     }
 
@@ -140,7 +149,7 @@ export function createProposals(env) {
         busy = true;
         try {
             const { proposal, position, before } = clear();
-            await host().back(position, before);
+            try { await host().back(position, before); } finally { endPreview(); }
             if (tell) await send(proposal, 'discarded', null, null);
             if (sentence) say(sentence);
         } finally {
@@ -164,6 +173,7 @@ export function createProposals(env) {
             }
         }
         busy = false;
+        keepPreview();
         clear();
         await host().keep(position, pruned);
         acceptedNotice(proposal);
@@ -172,16 +182,19 @@ export function createProposals(env) {
 
     async function accept(proposal, { auto = false } = {}) {
         if (busy || preview) return { status: 'busy' };
+        if (!onItsDataset(proposal)) return { status: 'other_dataset' };
         busy = true;
         try {
             const got = await load(proposal);
             if (!got.document) return { status: got.problem };
+            if (!onItsDataset(proposal)) return { status: 'other_dataset' };
             // the server first: nothing on screen is touched until it has said yes
             try {
                 await api.acceptProposal(proposal.id, { sha256: proposal.sha256, page, ...(auto ? { auto: true } : {}) });
             } catch (error) {
                 return { status: (error && error.code) || 'failed', why: error && error.data && error.data.why };
             }
+            if (!onItsDataset(proposal)) return { status: 'other_dataset' };      // switched while the server answered
             if (proposal.mode === 'add') {
                 await host().addPanels(got.document, `from ${from(proposal)}`);
                 await send(proposal, 'accepted', null, null);
@@ -230,7 +243,7 @@ export function createProposals(env) {
         onState,
         /** The proposal being previewed, or null. */
         previewing: () => (preview ? preview.proposal.id : null),
-        stop: () => { if (stopDataset) stopDataset(); clear(); active = null; },
+        stop: () => { if (stopDataset) stopDataset(); clear(); endPreview(); active = null; },
     };
     return active;
 }

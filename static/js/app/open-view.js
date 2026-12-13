@@ -28,14 +28,14 @@ export function createViewOpener(host) {
      * @returns {Promise<{status: 'ok'|'cancelled', tooMany: boolean, tiles: number, position: ?number}>} `position`: the history position of
      *   the entry written, null when none was pushed
      */
-    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true }) {
+    async function replace({ datasetPath, view, closedPanels = [], label, keepFilter = true, preview = null }) {
         let plan = { datasetPath, view, closedPanels };
         const tiles = view.layout ? collectTileIds(view.layout.hierarchy).length : 0;
         const tooMany = tiles > MAX_PANELS;
         if (tooMany) plan = closePlanPanels(plan);
         const located = await host.locateStore(datasetPath, plan.view);
         // the pending change is its own entry, then this one: both exist at once, not once its load has settled; a Back meanwhile ends it
-        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label });
+        const pushed = await host.history.begin({ path: located.path ? host.labelOf(located.path) : '', view: plan.view, label, preview });
         if (pushed === null) return { status: 'cancelled', tooMany, tiles, position: null };
         const position = pushed ? (window.history.state || {}).azIdx || null : null;
         const incoming = new Set([
@@ -90,13 +90,13 @@ export function createViewOpener(host) {
      * @returns {Promise<{status: string, position: ?number, losses: string[], pruned: ?Object, subset: ?Object, tooMany: boolean, tiles: number}>}
      *   `pruned`: the spec applied (undefined: the document had no `subset`); `subset`: the result's record
      */
-    async function openProposal({ datasetPath, document: doc }) {
+    async function openProposal({ datasetPath, document: doc, preview = null }) {
         const plan = panelSetToView(doc);
         if (!plan) throw new Error('not a panel set');
         endLoadGrant();
         const requested = plan.view && 'subset' in plan.view ? plan.view.subset : undefined;
         const carried = await carry(datasetPath, plan.view);
-        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false });
+        const done = await replace({ datasetPath, view: carried.view, closedPanels: plan.closedPanels, label: 'agent proposal', keepFilter: false, preview });
         if (done.status === 'cancelled') return { ...done, losses: [], pruned: undefined, subset: null };
         host.history.soon();
         const record = requested === undefined ? null : subsetRecord(requested, DataManager.getSubset() || DataManager.getSubsetReply());

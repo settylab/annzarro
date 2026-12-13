@@ -63,13 +63,15 @@ const RESEND_MS = 10 * 60 * 1000;
  * @param {() => Promise<object|null>} env.readView - the applied view (`captureView()`), null when none is applied; no default: the address is never read
  * @param {() => Promise<object[]|null>} [env.readRecords] - inspect() of every open tile
  * @param {() => string|null} env.readDataset - the open dataset's path as the listing spells it, null when none is open and restored
- * @param {() => boolean} [env.cardShowing] - whether a link card or a set card (a question to open something) is showing: nothing goes while it is
+ * @param {() => boolean} [env.cardShowing] - whether something waits for the user's answer (a link or set card, a proposal's preview): nothing goes
+ *   while it does
+ * @param {() => number} [env.epoch] - changes when such a wait begins: a view read before it is not sent
  * @param {string} [env.page] - this page load's id (made here when absent)
  * @param {() => number} [env.now] - the clock (a test passes its own)
  * @param {() => boolean} [env.isLocked] - whether this page is locked: a locked page sends nothing, whatever the server holds
  * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
-export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, isLocked = () => false }) {
+export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, epoch = () => 0, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, isLocked = () => false }) {
     if (typeof readView !== 'function' || typeof readDataset !== 'function') throw new Error('a wrong view is worse than none: the applied view and the open dataset are required');
     let last = null;
     let heldAnswer = null;
@@ -86,6 +88,7 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
             if (busy || isLocked() || cardShowing()) return false;
             busy = true;
             let sig = null;
+            const readAt = epoch();
             try {
                 const dataset = readDataset();
                 if (!dataset) return false;
@@ -98,7 +101,8 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
                 // (an unchanged poll) is not read as "still none held" while the send it caused may be on its way.
                 const noneHeld = state.view_held === false && heldAnswer !== state;
                 if (sig === last && now() - lastAt < RESEND_MS && !noneHeld) return false;
-                if (isLocked() || cardShowing()) return false;
+                // a preview began while this was read: what was read may be the proposal's
+                if (isLocked() || cardShowing() || epoch() !== readAt) return false;
                 if (noneHeld) heldAnswer = state;
                 await send(body);
                 last = sig;

@@ -491,9 +491,9 @@ check off. Over plain HTTP beyond the computer AnnZarro runs on, an agent does n
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
 remote agents, and Activity records what was done.
 
-An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that. If the
-page is reloaded during a preview, the previewed view stays on screen (the address holds it), your own filter is as it was, and the
-proposal still waits: **Accept** on its card opens the same view again.
+An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that. A preview is
+not the user's view: agents do not see it, and it sets no filter of the user's. A reload during a preview is a **Discard**: the page lands
+on the view from before it, and the proposal still waits on its card.
 
 ## Where to go next
 

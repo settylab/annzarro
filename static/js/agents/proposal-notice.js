@@ -9,7 +9,7 @@ import { sameDatasetPath } from '../utils/deeplink.js';
 /** Where the notices of proposals stand: a stack of their own (agents.css), clear of the toolbar, the Agents button and its panel. */
 function stack() {
     return document.getElementById('agents-notices')
-        || document.body.appendChild(h('div', { attrs: { id: 'agents-notices', role: 'status', 'aria-live': 'polite' } }));
+        || document.body.appendChild(h('div', { attrs: { id: 'agents-notices' } }));
 }
 
 /** @param {{host: Function, openDataset: () => string|null, review: Function}} env */

@@ -65,9 +65,9 @@ export function createProposalHost(page) {
         ask: page.ask,
 
         /** Open a proposal's checked document on the open dataset; `before` is the view it replaces. Nothing is written to the intent. */
-        async open(document) {
+        async open(document, { preview = null } = {}) {
             const before = SessionManager.captureView();
-            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document });
+            const done = await page.open({ datasetPath: DataManager.getCurrentDataset(), document, preview });
             if (done.status === 'ok' && done.position) entries.record(done.position, page.keptIntent());
             return { ...done, before };
         },

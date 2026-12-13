@@ -17,6 +17,7 @@ import * as LayoutMotion from '../utils/layout-motion.js';
 import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger } from './step-ledger.js';
 import { createUndoControls } from './undo-controls.js';
+import { stateFor } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -91,16 +92,16 @@ export function createViewHistory(host) {
      * @param {string} url
      * @param {{label?: ?string}} [options]
      */
-    function _writeEntry(mode, url, { label } = {}) {
+    function _writeEntry(mode, url, { label, preview } = {}) {
         const old = history.state || {};
         const named = label !== undefined ? label : (mode === 'replace' ? old.azDid : undefined);
         const did = typeof named === 'string' && named.length > 60 ? named.slice(0, 59) + '\u2026' : named;
         if (mode === 'push') {
             _historyIndex = (old.azIdx || 0) + 1;
-            ownNavigation(() => history.pushState({ ...old, azIdx: _historyIndex, azDid: did }, '', url));
+            ownNavigation(() => history.pushState({ ...stateFor(old, url, preview), azIdx: _historyIndex, azDid: did }, '', url));
             ledger.pushed(_historyIndex, did);
         } else {
-            ownNavigation(() => history.replaceState({ ...old, azDid: did }, '', url));
+            ownNavigation(() => history.replaceState({ ...stateFor(old, url), azDid: did }, '', url));
             ledger.replaced(old.azIdx || 0, did);
         }
         ledger.stamp(did);
@@ -492,7 +493,7 @@ export function createViewHistory(host) {
      * @param {{path: string, view: Object, label?: string}} target - path: the dataset's label ('' writes nothing); label: the name of the step, when the caller knows it better than the difference of the views does
      * @returns {Promise<boolean|null>} whether an entry was pushed; null when the user stepped meanwhile (the caller stops: the step won)
      */
-    async function begin({ path, view, label = null }) {
+    async function begin({ path, view, label = null, preview = null }) {
         if (!_urlSyncOn || _historyBusy || host.noDataView()) return false;
         const epoch = _historyEpoch;
         clearTimeout(_urlSyncTimer);
@@ -511,7 +512,7 @@ export function createViewHistory(host) {
         if (!next) return false;
         _entryBase = _urlSyncView !== null ? _urlSyncView : _openedViewKey;
         _labelFixed = !!label;
-        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path) });
+        _writeEntry('push', next, { label: label || describeFrom(_entryBase, view, path), preview });
         _historyPolicy.written({ now: Date.now(), path, key: _actionKey, capped: true });
         _urlSyncView = `${path}\n${hasPanels ? viewJson(view) : ''}`;
         _begun = true;
