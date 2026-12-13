@@ -258,7 +258,8 @@ def test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_vi
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
     page.wait_for_function("(want) => ((history.state || {}).azIdx || 0) === want", arg=at)
     _wait(page, lambda: page.evaluate(CONFIGS)[P1].get("pointSize") == before[P1].get("pointSize"), "the plot is as before")
-    assert list(page.evaluate(CONFIGS)) == list(before)
+    # what is on screen: the added plot stays listed, closed, in Current panels, as after any undone step (app/history-apply.js closes, never removes)
+    assert _tiles(page) == [P1]
     ctx.close()
 
 

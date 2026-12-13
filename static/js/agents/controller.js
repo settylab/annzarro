@@ -63,6 +63,7 @@ export function createController(env) {
     };
     const notices = createProposalNotices({ host: proposalHost, openDataset, review: (proposal) => panel.review(proposal.id) });
     let stopStep = null;
+    let paintedKey = null;
 
     let panelOpen = false;
     const poller = createPoller({
@@ -119,8 +120,15 @@ export function createController(env) {
         panel.refresh(state);
         proposals.onState(state);
         notices.onState(state);
-        // another history entry or dataset: what a card compares is another view
-        if (!stopStep && proposalHost()) stopStep = proposalHost().onStep(() => { if (latest) panel.refresh(latest); });
+        if (!stopStep && proposalHost()) stopStep = proposalHost().onStep(repaintCards);
+    }
+
+    // Another history entry or dataset: what a card compares is another view. The history also reports on every press (it writes the pending
+    // change first), so a repaint then would replace the button under the pointer and the click would be lost.
+    function repaintCards() {
+        if (!latest || cardEnv.key === paintedKey) return;
+        paintedKey = cardEnv.key;
+        panel.refresh(latest);
     }
 
     function startStage() {
