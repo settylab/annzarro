@@ -37,10 +37,10 @@ def test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so(server
     with open(path) as handle:
         data = json.load(handle)
     for row in data["tokens"]:
-        row["created"] = time.time() - owner.ABSOLUTE_S + 12
+        row["created"] = time.time() - 7 * 86400 + 12
     with open(path, "w") as handle:
         json.dump(data, handle)
     page.wait_for_selector("#btn-agents[data-state='locked']", timeout=45000)
     page.click("#btn-agents")
-    page.wait_for_selector("text=This page was unlocked 7 days ago, so it is locked again.", timeout=15000)
+    page.wait_for_selector("text=This page’s unlock has reached its end, so it is locked again.", timeout=15000)
     ctx.close()

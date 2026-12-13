@@ -43,7 +43,7 @@ def _unlock(config, token):
     if token is None or not _login_off(config):
         return None
     expires = owner.expiry_of(config, token)
-    return None if expires is None else {"expires": grants.iso(expires), "idle_s": owner.IDLE_S}
+    return None if expires is None else {"expires": grants.iso(expires), "idle_s": owner.idle_s(config)}
 
 
 def build(config, user, instance, token=None) -> dict:

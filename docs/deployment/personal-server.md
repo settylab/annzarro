@@ -45,7 +45,8 @@ signals the process only if it is your own `annzarro start`, so it only stops a 
 with `--detach` by the same user (with the same `ANNZARRO_HOME`).
 
 With agent connections on ({doc}`../agents`), a page you unlocked for the Agents panel stays unlocked for 7 days at most, and
-24 hours unused; after that `annzarro agent unlock` prints a new key.
+24 hours unused (`agent.owner_max_age_h` and `agent.owner_idle_h` change that); after that `annzarro agent unlock` prints a
+new key.
 
 ## On an HPC cluster with Slurm
 
