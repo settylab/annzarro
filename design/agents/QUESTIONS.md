@@ -144,12 +144,14 @@ Until now an owner token ended only at a restart or at Lock.
 - (b) The same, as settings an administrator can shorten.
 - (c) Shorter, for example 24 hours and 2 hours, at the cost of a daily `annzarro agent unlock` on a cluster.
 Meanwhile (a).
+**Answered 2026-12-13 (operator):** 7 days absolute and 24 hours idle stay the defaults, configurable: `agent.owner_max_age_h` (168; 1 to 2160) and `agent.owner_idle_h` (24; 1 to 720, not above the absolute).
 
 ## Q18 (2026-12-12) Desktop app: agents available from the first start? (M3-CONTRACT 10.1)
 - (a) On unless the app's configuration says off, as amendments 1 and 4 state (meanwhile). Nothing opens without the
   app's header, the run secret or a code.
 - (b) Off until the user turns agents on in the app (a switch and a server restart).
 Meanwhile (a).
+**Answered 2026-12-13 (operator):** on from the first start, on condition that the Host-header rule ships in the same release; no commit on a release path has desktop agents on without it (checked: every desktop-lane commit descends from the Host rule `aaf334a9`). A test pins that the app's server refuses a foreign Host with agents on.
 
 ## Q19 (2026-12-12, reworded in the tenth design pass) History steps at a proposal's entry keep the filter intent whole
 **Q19 (laptop; section 7.3; reworded in the tenth pass, the ninth described `main` wrongly). History steps at a
@@ -163,6 +165,7 @@ proposal reduces the intent to what this dataset applied, and Undo to an unfilte
 conditions for the next dataset; (c) `main` remembers the intent of every history entry and restores it, for the
 dialog's filters too, which is `main`'s to change and settles Q-FI-1 for history steps. **If answered otherwise:**
 (b) removes `intentAfterStep` and its page memory; (c) moves it into `history-apply.js` for all entries.
+**Answered 2026-12-13 (operator):** (a), the history entry keeps the filter as stated, whole.
 
 ## Q20 (2026-12-12, laptop) Should the desktop app's server know that it is the desktop app's?
 **Q20 (laptop; section 10.0). Should the desktop app's server know that it is the desktop app's?** The app has
