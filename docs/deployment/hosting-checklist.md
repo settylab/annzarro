@@ -80,7 +80,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
 - **Agents over plain HTTP.** With sign-in, an agent may pair and work over plain HTTP, as your users' browsers already sign
   in over it. Campus networks often cannot get a trusted certificate, and the login protects against other users. It does not
   protect against someone who can read the network traffic: they could read an agent's token, as they can already read passwords
-  and session cookies, and the session cookie reaches further than the token. So a token that has gone over plain HTTP lasts a
+  and session cookies, and the session cookie reaches further than the token. Over plain HTTP, someone on the path can also change
+  what the agent is told, not only read it; HTTPS or a tunnel prevents that. So a token that has gone over plain HTTP lasts a
   shorter time: 24 hours from its first use over plain HTTP, and 2 hours without a request (`agent.http_max_age_h`,
   `agent.http_idle_h`), instead of 30 days and 7 days. The panel and the Allow dialog say "over plain HTTP", and the agent is told
   so. To keep the normal lifetimes:

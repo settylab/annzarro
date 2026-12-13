@@ -528,6 +528,7 @@ pairing say how the request came (`"transport"`: `"https"`, `"loopback"` or `"ht
 sentence (`transport_note`) for the agent to pass on; the bridge prints it once when it connects. The bridge sends a code or a
 token beyond this computer over plain HTTP only where the server says it takes it, and on each new connection it asks the
 server to prove that it holds the grant before it sends the token. Neither stops someone who can read or relay the network traffic.
+Over plain HTTP, someone on the path can also change what the agent is told, not only read it; HTTPS or a tunnel prevents that.
 
 | The token | Lasts | Unused |
 |---|---|---|
