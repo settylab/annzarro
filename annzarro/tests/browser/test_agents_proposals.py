@@ -896,9 +896,12 @@ def test_an_accept_answered_after_a_dataset_switch_is_said_and_sent_as_not_opene
 
 
 def test_a_dataset_switch_during_a_preview_is_a_discard(server, browser):
-    _, _, b = server
-    ctx, page, mock, row = _start_filter_case(server, browser)
-    mock.grants = [grant(datasets=[server[1], b], see_view=True)]
+    _, a, b = server
+    mock = _sharing(a, b)
+    ctx, page = _open(browser, server, mock)
+    _seed_intent(page)
+    _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first")
+    row = mock.propose(_doc(CHANGED, subset={"n": None, "seed": 0, "where": THEIRS}), dataset=a)
     kept, since = page.evaluate(INTENT), len(mock.views)
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
