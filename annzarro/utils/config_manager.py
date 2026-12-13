@@ -110,6 +110,9 @@ class ConfigManager:
         ("server", "workers"),
     )
 
+    # Keys that hold whole numbers only: their environment value is never read as a yes or a no ("1" is one hour, not True).
+    INT_ENV_KEYS = {("agent", "owner_max_age_h"), ("agent", "owner_idle_h")}
+
     # Keys whose environment value is a comma-separated list.
     LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "allowed_hosts"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
 
@@ -405,6 +408,8 @@ class ConfigManager:
                 value = raw  # a key that looks like a number is still a string
             else:
                 value = self._convert_value(raw)
+                if tuple(key_path) in self.INT_ENV_KEYS:
+                    value = int(raw) if raw.strip().isdecimal() else raw   # anything else is refused by the start check, as written
             self._set_override(key_path, value, f"env:{env_var}")
             self.sources[f"env_var_{'_'.join(key_path)}"] = env_var
             applied.append(env_var)
