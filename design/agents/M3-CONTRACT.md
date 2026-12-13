@@ -1,7 +1,6 @@
 # M3 contract: propose
 
-LOCAL ONLY until the integrator says otherwise: this file names items of the private section 3h
-(`M2-CONTRACT-3h.md`). It describes none of the holes 3h closes.
+Items of M2-CONTRACT section 3h (the red-team fixes) are cited here by number; that section is kept outside the repository.
 
 Design agent, 2026-12-12, ninth pass. Written before the M3 lanes start, so that four implementers build in parallel
 against one set of names and shapes. The design agent changes this file; lanes build to it, and a lane that finds its
