@@ -128,6 +128,8 @@ compared before anything is sent (recommended; it is what amendments 2 and 5 say
 agent on AnnZarro's machine under another account cannot connect to a TLS server there and must use `--local`
 or the public address. **Meanwhile: (b)**, the built behaviour, and the page writes the `https` address with the
 fingerprint either way (the address is right; under (b) the bridge's TLS message tells the agent what fails).
+**Taken 2026-12-12 (integrator, DECISIONS "Bridge certificate pin"): (a) is built**, because amendments 2 and 5 already
+say it; the line "Meanwhile: (b)" above is superseded. The question stays open for the operator to confirm.
 
 
 ## Q13 (2026-12-12) The red-team model: Opus 5.5 in place of Fable
@@ -137,6 +139,22 @@ security testing. The pass was finished by Opus 5.5 with the same brief, the cod
 - (b) Run the pass on Fable in a setting where its safeguards allow security testing, and compare.
 - (c) Something else.
 Meanwhile (a). Nothing in the code depends on the answer.
+
+## Q14, Q16 (2026-12-12) Withdrawn
+
+Both were written with M2-CONTRACT 3h and were settled by the operator on 2026-12-13 before they were asked here:
+which links inside a dataset are followed is `main`'s setting `server.follow_symlinks_outside`, and the Host rule
+for a server without sign-in ships with 0.10.0 (DECISIONS 2026-12-13).
+
+## Q15 (2026-12-12, M2-CONTRACT 3h item 9, L24; text by the design agent) May an agent learn whether a cell name exists?
+
+With data values off, `check` could still look a focused cell up by its name, and cell names are often sample or
+patient identifiers.
+- (a) No: with `agent.values` off, `check` gives the note `focus_not_checked` and neither confirms nor denies
+  (recommended; **meanwhile**, built).
+- (b) Yes: the cell index counts as structure, as gene names do.
+Gene names stay structure either way. Also decided in 3h item 8 and open to a veto: an agent's name is printable
+ASCII, any other character shown as `?`.
 
 ## Q17 (2026-12-12) How long an unlocked page stays unlocked (M3-CONTRACT section 11)
 Until now an owner token ended only at a restart or at Lock.
@@ -184,3 +202,74 @@ reading the other variable, `reach.desktop()` and the `defaults:desktop` layer a
 **Answered 2026-12-13 (operator, via the laptop):** the app sets `ANNZARRO_ELECTRON_MODE=1` on `main` (branch
 `dominik/s37-electron-mode`); 0.10 takes main's line when it merges, in place of its own commit. The desktop default of
 `dataset.panel_sets.write` stays `all` (corrected 2026-12-13: an earlier relay said OFF). Q17 to Q19: interim answers kept while the operator reviews them.
+
+## Q21 (2026-12-13, laptop's evaluation of M2, item 4; text by the design agent) The limits that M2-CONTRACT 3h dropped
+
+Four limits of the design were removed after the security review of M2, and one count was moved from the server
+to each worker. DECISIONS (2026-12-13) has each with its reason. The reason they share: each could be tripped by a
+caller that has proved nothing, and a tripped limit then worked against the owner. On loopback an "address" is
+every user of the machine, so a limit by address there is a switch in everyone's hand.
+
+| | The design said | Now |
+|---|---|---|
+| 1 | a pairing code is void after 5 wrong tries (amendment 1) | a wrong try voids nothing; guessing is bounded by the code's size, ten minutes, a slow hash and 10 slow tries a minute for a code (3j) |
+| 2 | 5 wrong unlock keys a minute for an address (amendment 4) | no count; the key has 128 bits, 5 minutes, one use |
+| 3 | `prove`: 30 a minute for an address (amendment 5) | no count; one HMAC, nothing written |
+| 4 | `local/hello`: 30 a minute for an address (M2-CONTRACT 3c) | no count; one HMAC, nothing written |
+| 5 | pairing tries counted once for the server (M2-CONTRACT 3c) | counted in each worker; argued for 64 workers |
+
+- **(a) Keep them dropped,** with the reasons recorded (recommended; **meanwhile**). What is given up: defence in
+  depth by numbers. Nothing known is opened: the secrets of rows 2 to 4 cannot be guessed at any rate a server
+  answers, and row 1 keeps a bound that delays.
+- **(b) Restore them as designed, and accept the lockout.** Anyone who can reach the route can then void the
+  owner's pairing code with five requests, and keep the owner from unlocking a page, from `connect --local` and
+  from any agent's reconnect over a tunnel, for as long as they keep sending. On a shared machine that is every
+  other user. Row 1 is the exception since 3j: a "wrong try" is now only a try that named the code, so voiding
+  after 5 could be restored there at no cost to the owner from strangers.
+- **(c) Restore them for each caller only,** so that one caller cannot spend another's budget. Beyond loopback a
+  caller is an address (an IPv6 /64), and this works as designed. On loopback and through a tunnel callers cannot
+  be told apart by anything they have not proved, so (c) there is either (a) or (b). For the pairing code, 3j is
+  (c): the budget is the code's and only its holder reaches it. For rows 2 to 4 (c) would mean: the limits apply
+  to requests from beyond loopback only, which is where those routes are least used.
+
+**Meanwhile: (a).** No code changes until the answer, and the tests assert the current rule. **If answered
+otherwise:** (b) brings the four numbers and the server-wide count back, the four tests named in DECISIONS return
+to the designed assertions, and the hosting checklist and the agents page say that other users of the machine can
+lock the owner out; (c) adds the limits for callers beyond loopback and, if wanted, the void after 5 tries that
+named the code.
+
+## Q22 (2026-12-13, laptop's evaluation of M2, item 13; text by the design agent) Agents on a server with sign-in over plain HTTP
+
+A server with sign-in that is reached over plain HTTP (the usual case: a lab server behind an SSH tunnel) can
+connect no agent today. A pairing code and a token are not sent over plain HTTP: beyond loopback by amendment 1's
+transport rule, and on loopback because nothing there proves which program answers (Q8, meanwhile (b)). `--local`
+does not exist there either: with sign-in the server writes no run file.
+
+- **(a) Agents need HTTPS there** (recommended; **meanwhile**). The page says so once, in a notice outside the
+  copy box, with no question and no Copy: "Agents cannot connect to this AnnZarro yet. It has sign-in but is
+  reached over plain HTTP, and a pairing code is not sent over plain HTTP. Ask whoever runs this AnnZarro to serve
+  it over HTTPS." The bridge never prints `--local` for such a server, and its own refusal says why. A server that
+  terminates TLS itself is enough, also on loopback (M2-CONTRACT 3k item 2).
+- **(b) Let `--local` work with sign-in on.** This is a new trust path, not a switch, and it needs a design pass
+  (an amendment) before any code. What it would have to settle:
+  1. *A run file with sign-in on.* Today there is none (M2-CONTRACT section 4), and with it the rules of 3h item 3
+     apply: the server holds both loopback addresses of its port and the run file names one of them.
+  2. *What the proof means.* The run file proves "this program runs as the operating-system user that started
+     AnnZarro". Without sign-in that user is the owner. With sign-in the users are accounts, and the
+     operating-system user is whoever runs the service: on a lab server an administrator or a service account, not
+     the scientist at the browser. So the proof identifies the wrong party for the common case.
+  3. *Whose agent it is.* A grant belongs to an account. The command would have to name one (`--user`), the
+     server would start a pending grant for it, and only that account's signed-in page could allow it. That lets
+     the service's operating-system user put an Allow dialog before any account. Allow, with "from this computer,
+     without a pairing code" in the dialog, is then the only gate, and the dialog must say that the request came
+     from the server's own account.
+  4. *Whom it helps.* Only an agent that runs on AnnZarro's machine as the service's own user: a person who runs
+     a one-user AnnZarro with sign-in on their own computer. It does not help the case the evaluation met: the
+     agent runs on the scientist's laptop at the near end of the tunnel, cannot read a run file on the server,
+     and would need a code or a token to cross plain loopback, which is Q8 (a) with its relay risk, a separate
+     decision.
+  5. *Tests:* the route-reach walk and the two-identity test with sign-in on; that an account cannot be given a
+     grant it did not allow; that the run file is absent again when agents are off.
+
+**Meanwhile: (a).** **If answered (b):** the design pass above, then a lane; nothing of (a)'s notice changes for
+servers where no agent runs as the service's user. The cure for the common case stays HTTPS, or answering Q8 (a).
