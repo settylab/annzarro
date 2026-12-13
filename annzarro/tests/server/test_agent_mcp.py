@@ -210,8 +210,9 @@ def test_a_session_id_reaches_mcp_and_nothing_else_and_a_bearer_token_is_not_a_s
     headers = {"Mcp-Session-Id": session}
     for method, path in (("get", "state"), ("post", "pairing"), ("get", "activity"), ("put", "view"), ("post", "pause-all")):
         reply = getattr(client, method)(f"/api/v1/agent/{path}", headers=headers, json={})
-        assert reply.status_code in (401, 403, 404, 405), path
-        assert reply.get_json() is None or reply.get_json().get("error") in ("login_required", "locked", "unauthorized", None), path
+        # the page guard's own refusal of a request with no sign-in (or no unlock): the session id is nothing to it
+        expected = (401, {"error": "login_required"}) if app.config.get("auth_enabled") else (403, {"error": "locked"})
+        assert (reply.status_code, reply.get_json()) == expected, path
     assert rpc(client, "tools/list", token=token, session=session).status_code == 200
     assert call(client, None, "whoami", session=token).status_code == 401, "a token in the session header is refused"
 

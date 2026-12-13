@@ -145,3 +145,18 @@ Status: open | done | failed (notes) | changed | waived.
 - Expected: as above. A failure is a security item for the agent lanes.
 - Why not here: the nexus sandbox has one user.
 - Depends on it: amendment 4's done criterion ("every security test of amendments 1 to 4 written and green").
+
+## LQ12 (open) Listener and Host tests made portable to macOS, not yet run there
+- Commit: the commit that adds this item (`annzarro/tests/server/test_listeners.py`, `test_agent_guards.py`); no product change.
+- Check on macOS: `python -m pytest annzarro/tests/server/test_listeners.py annzarro/tests/server/test_agent_guards.py`,
+  with gunicorn installed so that `test_a_serve_start_holds_the_run_files_address` runs. Then once more after
+  `sudo ifconfig lo0 alias 127.0.0.2` (remove with `sudo ifconfig lo0 -alias 127.0.0.2`): the tests then use 127.0.0.2
+  as on Linux. Also run `test_agent_owner.py` and send the names and tracebacks of any failures.
+- Expected: all pass, both times; no skip that names this item (there is none). `test_gunicorn_is_given_the_loopbacks_to_listen_on`
+  [0.0.0.0] expects `127.0.0.1` to be bound beside the wildcard there.
+- Why not here: the nexus runs Linux only. The macOS branches were simulated by patching the platform and refusing 127.0.0.2;
+  what BSD sockets do with a specific address beside a wildcard cannot be simulated.
+- Depends on it: the claim that 3h item 3 (nobody else can listen on the address the run file names) holds on macOS
+  (`test_whatever_host_names_nobody_else_can_listen_on_the_address_the_run_file_names` is its test). A failure is a security
+  item. `annzarro/tests/agent/bridge/test_check.py::test_the_hostname_must_match_the_certificate` dials 127.0.0.2 too: without
+  the alias it passes there on the `connection` step and does not exercise the certificate's name.

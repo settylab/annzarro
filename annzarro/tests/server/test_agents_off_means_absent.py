@@ -11,6 +11,7 @@ import pytest
 
 from annzarro.server.policy import REGISTRY, load_declarations
 from annzarro.server.policy import agents
+from annzarro.server.agent import activity, desktop, instance, limits, owner, proposals, prove, renders, store
 from annzarro.tests.server.admin_helpers import make_app
 from annzarro.tests.server.route_reach import agent_rules
 
@@ -75,7 +76,10 @@ def test_off_the_served_page_has_no_agent_ui(tmp_path, auth):
     assert sources and [s for s in sources if re.search(r"agent|mcp", s, re.I)] == []
 
 
-AGENT_FILE = re.compile(r"agent|mcp|(^|/)run(/|$)", re.I)
+#: every name the agent modules give a file or folder of their own, from the modules, and anything else that says agent or mcp
+AGENT_NAMES = (instance.FILE_NAME, store.FILE, limits.FILE, activity.FILE, desktop.ENDPOINT_FILE, renders.STORE_FILE, renders.PAGES_FILE,
+               renders.DIR, proposals.DIR, owner.TOKENS_FILE, owner.HANDSHAKE_FILE, prove.DECOY_FILE)
+AGENT_FILE = re.compile(r"agent|mcp|(^|/)%s(/|$)|(^|/)(%s)" % (owner.RUN_DIR, "|".join(map(re.escape, AGENT_NAMES))), re.I)
 
 
 def _agent_files(tmp_path):
@@ -108,6 +112,16 @@ def test_the_walk_sees_a_run_file_planted_in_the_state_directory(tmp_path):
         fh.write("{}")
     data_side, state_side = _agent_files(tmp_path)
     assert data_side == [] and state_side == ["run", os.path.join("run", "agent-x.json")]
+
+
+@pytest.mark.parametrize("name", AGENT_NAMES)
+def test_the_walk_sees_each_file_the_agent_modules_name(tmp_path, name):
+    """Negative control for every name: ``instance-id`` says neither agent nor run."""
+    from annzarro.utils import paths
+    make_app(tmp_path)
+    with open(os.path.join(paths.user_state_dir(), name), "w") as fh:
+        fh.write("x")
+    assert _agent_files(tmp_path) == ([], [name])
 
 
 def test_off_an_agent_address_is_answered_as_any_unknown_address(tmp_path):

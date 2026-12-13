@@ -7,6 +7,7 @@ import os
 import stat
 
 import pytest
+from werkzeug.test import EnvironBuilder, run_wsgi_app
 
 from annzarro.server.agent import guard, instance, owner
 from annzarro.tests.server.admin_helpers import csrf_of, login, unsafe_headers
@@ -146,8 +147,12 @@ def test_agent_route_refuses_a_request_a_browser_made(tmp_path, header):
 def test_agent_route_refuses_a_name_that_is_not_the_servers_own_as_unknown_host(tmp_path, host):
     """DNS rebinding needs a name the attacker controls and that resolves to us: refused, and the answer names the real cause (C3)."""
     app = make_agent_app(tmp_path, probes=True)
-    reply = app.test_client().get("/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}", "Host": host})
-    assert reply.status_code == 403 and reply.get_json() == {"error": "unknown_host"}
+    # the environ is handed to the app as it is: some versions of Werkzeug's test client fail to IDNA-decode a Host before the app runs
+    environ = EnvironBuilder(path="/mcp/_probe", headers={"Authorization": f"Bearer {make_token(app)[0]}"},
+                             environ_base={"REMOTE_ADDR": "127.0.0.1"}).get_environ()
+    environ["HTTP_HOST"] = host
+    body, status, _ = run_wsgi_app(app, environ, buffered=True)
+    assert (status.split()[0], json.loads(b"".join(body))) == ("403", {"error": "unknown_host"})
 
 
 @pytest.mark.parametrize("host", ["10.0.0.5:8765", "[::2]:80", "192.0.2.9", "[2001:db8::1]:443"])

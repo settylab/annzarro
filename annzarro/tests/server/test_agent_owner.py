@@ -9,8 +9,14 @@ import json
 import logging
 import os
 import re
+import shutil
 import stat
+import subprocess
+import sys
+import tempfile
 import threading
+import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +24,8 @@ from annzarro.server.agent import guard, owner
 from annzarro.tests.server import agent_helpers
 from annzarro.tests.server.admin_helpers import make_app
 from annzarro.tests.server.agent_helpers import keep_view, view_of, make_agent_app, state_dir_of
+from annzarro.tests.server.test_agent_desktop_start import REPO, Server
+from annzarro.tests.server.test_listeners import _has_v6_loopback
 from annzarro.tests.server.route_reach import agent_rules, concrete, guard_kind
 
 LOCAL = "/api/v1/agent/local"
@@ -462,10 +470,95 @@ def test_agents_flag_turns_the_switch_on(tmp_path):
     assert agents.enabled(manager.to_flask_config()) is False
 
 
-@pytest.mark.skipif(True, reason="needs a second operating-system user; LAPTOP-QUEUE LQ11 holds the check, and the tests lane "
-                                  "gives this test a body that runs when ANNZARRO_TEST_SECOND_USER is set")
-def test_two_real_identities():
-    pass
+SECOND_USER = os.environ.get("ANNZARRO_TEST_SECOND_USER")
+#: each runs in a process of the second account with its system-independent standard library only (``-I``)
+READ = "import sys\ntry:\n    open(sys.argv[1], 'rb').read()\nexcept PermissionError:\n    sys.exit(13)"
+ASK = """import sys, urllib.error, urllib.request
+request = urllib.request.Request(sys.argv[2], method=sys.argv[1], data=None if sys.argv[1] == "GET" else b"{}",
+                                 headers={"Content-Type": "application/json"})
+try:
+    reply = urllib.request.urlopen(request, timeout=20)
+except urllib.error.HTTPError as refused:
+    reply = refused
+print(reply.status, reply.read().decode())"""
+BIND = """import errno, socket, sys
+family = socket.AF_INET6 if ":" in sys.argv[1] else socket.AF_INET
+s = socket.socket(family, socket.SOCK_STREAM)
+for name in ("SO_REUSEADDR", "SO_REUSEPORT"):
+    if hasattr(socket, name):
+        s.setsockopt(socket.SOL_SOCKET, getattr(socket, name), 1)
+try:
+    s.bind((sys.argv[1], int(sys.argv[2])))
+    s.listen()
+except OSError as e:
+    print(errno.errorcode[e.errno])
+else:
+    print("bound")"""
+
+
+def as_second(*argv):
+    """``argv`` run as the second account (``sudo`` must not ask for a password), from a folder every account can stand in."""
+    return subprocess.run(["sudo", "-n", "-H", "-u", SECOND_USER, "--", *argv], cwd="/", capture_output=True, text=True, timeout=90)
+
+
+def python_as_second(script, *args):
+    return as_second(sys.executable, "-I", "-c", script, *args)
+
+
+@pytest.mark.skipif(not SECOND_USER, reason="ANNZARRO_TEST_SECOND_USER names no second operating-system account (LAPTOP-QUEUE LQ11)")
+def test_two_real_identities(tmp_path):
+    """Amendment 4: AnnZarro runs as this account, login off; the other account reads no secret, is refused without sending anything,
+    finds every page route locked, and cannot take the server's loopback ports. The same account does each of these, as the control."""
+    who = as_second("id", "-u")
+    assert who.returncode == 0 and int(who.stdout) != os.getuid(), ("the named account must be another one, reachable by sudo -n", who.stderr)
+    base = Path(tempfile.mkdtemp(prefix="az-two-", dir="/tmp"))     # pytest's own folders are closed to every other account
+    base.chmod(0o755)
+    server = None
+    try:
+        server = Server(base, {}, "agent:\n  connections: true\n")
+        state = base / "state"
+        owner_header = {owner.HEADER: owner.issue_token({"state_dir": str(state)})}
+        run_file = next((state / "run").glob("agent-*.json"))
+        port = json.loads(run_file.read_text())["port"]
+        connected = server.cli("agent", "connect", "--local", "--state-dir", str(state))
+        assert connected.returncode == 0, connected.stderr
+        grants_before = _page_state(server.url, owner_header)["grants"]
+        assert len(grants_before) == 1, "the control: this account is let in"
+
+        state.chmod(0o755)          # the helper closed it: what keeps the other account out must be the server's own modes
+        (state / "control").write_text("x")
+        (state / "control").chmod(0o644)
+        assert python_as_second(READ, str(state / "control")).returncode == 0, "the other account reaches the state folder"
+        assert python_as_second(READ, str(run_file)).returncode == 13, "the run file is closed to it"
+        refused = as_second("env", f"PYTHONPATH={REPO}", sys.executable, "-m", "annzarro.cli", "agent", "connect", "--local",
+                            "--state-dir", str(state))
+        assert refused.returncode == 1 and "Traceback" not in refused.stderr, (refused.returncode, refused.stderr[-2000:])
+
+        app = make_agent_app(tmp_path, auth=False)          # only for the list of the page routes
+        pages = [r for r in agent_rules(app) if guard_kind(app, r) == "page"]
+        assert len(pages) > 10
+        for r in pages:
+            for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
+                got = python_as_second(ASK, method, server.url + concrete(r))
+                status, _, body = got.stdout.partition(" ")
+                assert (status, json.loads(body or "null")) == ("403", {"error": "locked"}), (r.rule, method, got.stderr[-500:])
+
+        hosts = ["127.0.0.1"] + (["::1"] if _has_v6_loopback() else [])
+        for host in hosts:
+            assert python_as_second(BIND, host, str(port)).stdout.strip() == "EADDRINUSE", host
+        assert python_as_second(BIND, "127.0.0.1", "0").stdout.strip() == "bound", "the control: it can bind a port nobody holds"
+
+        after = _page_state(server.url, owner_header)["grants"]
+        assert after == grants_before, "nothing of the other account's arrived"
+    finally:
+        if server is not None:
+            server.stop()
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def _page_state(url, headers):
+    with urllib.request.urlopen(urllib.request.Request(url + "/api/v1/agent/state", headers=headers), timeout=20) as reply:
+        return json.loads(reply.read())
 
 
 def test_concurrent_exchanges_of_one_key_give_one_token(tmp_path):

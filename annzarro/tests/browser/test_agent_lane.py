@@ -16,6 +16,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.headless.recipe import read_recipe  # noqa: E402
 from annzarro.server.agent import owner  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import (  # noqa: E402,F401  (helpers, and the tests run again below)
     CONFIG, INSTRUMENT, _owner,
@@ -78,7 +79,7 @@ def test_the_lane_document_is_locked_without_the_header_and_may_not_be_framed(ag
     assert "frame-ancestors 'none'" in policy and "connect-src 'self'" in policy
 
 
-def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents):
+def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents, tmp_path):
     root, state = agents
     token, owner, _ = _agent_with_the_view_tick(root, state)
 
@@ -98,6 +99,14 @@ def test_the_lane_host_claims_a_queued_drawing_draws_it_and_uploads(page, agents
     got = tool("get_render", {"id": made["id"]})
     assert got["status"] == "done", got
     assert (got["done"], got["ok"], got["total"]) == (2, 2, 2), got
+    # "embedded" is a claim about the image: the recipe is read back from each one the server holds
+    for result in got["results"]:
+        url = f"{root}/api/v1/agent/renders/{made['id']}/panels/{result['panel']}/png"
+        with urllib.request.urlopen(urllib.request.Request(url, headers=owner), timeout=20) as reply:
+            figure = tmp_path / f"{result['panel']}.png"
+            figure.write_bytes(reply.read())
+        recipe = read_recipe(str(figure))
+        assert result["panel"] in [p["id"] for p in recipe["panel_set"]["panels"]], recipe["panel_set"]
     assert page.evaluate("() => document.body.innerText.trim()") == "", "a window nobody sees has no interface"
 
 
