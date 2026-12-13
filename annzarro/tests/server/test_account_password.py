@@ -184,3 +184,38 @@ def test_every_html_page_sends_a_content_security_policy(app):
     assert {"/admin", "/account/password"} <= html, "the walk found the pages it is meant to guard"
     assert not stale, f"{sorted(stale)} now send a policy: remove them from NO_CSP_YET"
     assert NO_CSP_YET <= html, "NO_CSP_YET names a path that is not an HTML page"
+
+
+# -- a login of a removed account ------------------------------------------------------------------------------------------------
+
+def _recreate(app, between=lambda: None):
+    manager = AuthManager(user_file=app.config["user_file"])
+    assert manager.remove_user(USER)
+    between()
+    assert manager.create_user(USER, NEW)
+
+
+def test_a_login_of_a_removed_account_does_not_open_a_later_one_of_the_name(app):
+    client = login(app, USER)
+    assert client.get("/api/v1/datasets").status_code == 200
+
+    _recreate(app)
+
+    assert client.get("/api/v1/datasets").status_code != 200
+    assert client.get("/api/v1/auth/me").get_json().get("username") != USER
+
+
+def test_a_copy_of_that_logins_cookie_does_not_either(app):
+    client = login(app, USER)
+    with client.session_transaction() as sess:
+        saved = dict(sess)
+
+    def refused_while_gone():
+        assert client.get("/api/v1/datasets").status_code != 200
+    _recreate(app, refused_while_gone)
+    with client.session_transaction() as sess:
+        sess.clear()
+        sess.update(saved)                     # the same signed content again
+
+    assert client.get("/api/v1/datasets").status_code != 200
+    assert can_login(app, USER, NEW), "the new account itself signs in"

@@ -2,6 +2,7 @@
 (command line, admin route) and the user's own change. A token is also refused when the account is missing or is not the one the
 grant was made for (design: a grant ties one agent to one user)."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,8 +11,8 @@ from annzarro.server.admin import audit, state_dir as admin_dir
 from annzarro.server.agent import activity, grants, proposals, renders, store
 from annzarro.server.auth import AuthManager
 from annzarro.tests.server.admin_helpers import PASSWORD, USER, login, unsafe_headers
-from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, view_of
-from annzarro.tests.server.test_agent_mcp import rpc
+from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, upload, view_of
+from annzarro.tests.server.test_agent_mcp import call, rpc
 from annzarro.tests.server.test_agent_renders import document
 
 NEW_PASSWORD = "another long password"
@@ -92,8 +93,9 @@ CHANGES = [_reset_by_cli, _reset_by_admin, _change_own]
 def _proposal(app, gid, user="user:bob"):
     """A pending proposal card of ``user``, put into the index past the route."""
     now = grants.clock()
-    row = {"id": "p1", "user": user, "grant": gid, "status": "pending", "created_ts": now, "expires_ts": now + 3600,
-           "reviewing_until": None, "bytes": 2}
+    held = store.read(app.config)["grants"][gid]
+    row = {"id": "p1", "user": user, "grant": gid, "agent": held["name"], "dataset": "a.zarr", "status": "pending", "created_ts": now,
+           "expires_ts": now + 3600, "reviewing_until": None, "bytes": 2, "account": held.get("account")}
     proposals.update(app.config, lambda data: data["proposals"].__setitem__("p1", row))
     (proposals.root_dir(app.config) / "p1.json").write_text("{}")
 
@@ -240,3 +242,93 @@ def test_a_refused_removal_ends_nothing(tmp_path, world):
     token, gid = _agent(app, Page(app, "root"), name="root agent")
     assert _cli(tmp_path, app, "remove", "--username", "root") == 1
     assert _works(app, token)
+
+
+# ---- an account that left without the server's store being told ------------------------------------------------------------------
+
+MARK = "OLD-BOB-VIEW"
+
+
+def _by_hand(tmp_path, app):
+    _table(app, lambda table: table.pop("bob"))
+
+
+def _by_cli_elsewhere(tmp_path, app):
+    """``annzarro user remove`` whose configuration names another state directory than the server's."""
+    elsewhere = {"state_dir": str(tmp_path / "elsewhere"), "user_file": app.config["user_file"]}
+    assert _cli(tmp_path, SimpleNamespace(config=elsewhere), "remove", "--username", "bob") == 0
+    assert _manager(app).get_user("bob") is None
+
+
+GONE = [_by_hand, _by_cli_elsewhere]
+
+
+def _everything(app, page):
+    """An allowed agent of bob with a kept view, an activity line, a queued drawing and a pending proposal."""
+    token, gid = _agent(app, page)
+    assert page.put("view", upload(view={"v": 1, "constants": {"focusedGene": MARK}})).status_code == 200
+    seen, is_error = call(app.test_client(), token, "get_view")
+    assert not is_error and MARK in json.dumps(seen), "control: the agent sees the view"
+    with app.app_context():
+        req = renders.create(app.config, "user:bob", store.read(app.config)["grants"][gid], dataset="a.zarr", document=document(),
+                             purpose="figure", panels=None, formats=None, width=None, height=None, scale=None, reason="")
+        assert renders.may_draw(app.config, {"id": gid, "user": "user:bob"}, "a.zarr").code != "not_allowed", "control"
+    _proposal(app, gid)
+    return token, gid, req["id"]
+
+
+def _listed(app):
+    body = Page(app, "bob").get("state").get_json()
+    return {"grants": body["grants"], "activity": body["activity_tail"], "renders": body["renders"], "drawn": body["drawn"],
+            "proposals": body["proposals"],
+            "kept": [r for r in renders.read(app.config)["requests"].values() if r["user"] == "user:bob"]
+                    + [p for p in proposals.read(app.config)["proposals"].values() if p["user"] == "user:bob"],
+            "view": view_of(app.config, "user:bob")}
+
+
+@pytest.mark.parametrize("gone", GONE)
+def test_a_new_account_lists_nothing_of_one_the_store_was_not_told_about(tmp_path, world, gone):
+    app, page = world
+    token, gid, rid = _everything(app, page)
+
+    gone(tmp_path, app)
+    _manager(app).create_user("bob", PASSWORD)
+
+    with app.app_context():
+        assert renders.may_draw(app.config, {"id": gid, "user": "user:bob"}, "a.zarr").code == "not_allowed", "before any page load"
+    left = _listed(app)
+    assert not any(left.values()), left
+    assert gid not in store.read(app.config)["grants"] and not (renders.root_dir(app.config) / rid).exists()
+    assert not (proposals.root_dir(app.config) / "p1.json").exists()
+    assert _audit(app, "agent.account_purged")[-1]["detail"] == {"agents": 1}
+    # a call of the old agent that was still under way writes its line after the purge
+    activity.record(app.config, user="user:bob", text="late", action="agent.tool", grant=gid, agent="bob agent", via="agent")
+    assert not _listed(app)["activity"]
+
+
+@pytest.mark.parametrize("gone", GONE)
+def test_the_new_accounts_agent_does_not_read_the_old_view(tmp_path, world, gone):
+    app, page = world
+    _everything(app, page)
+    gone(tmp_path, app)
+    _manager(app).create_user("bob", PASSWORD)
+
+    token, gid = _agent(app, Page(app, "bob"), name="new bob agent")
+
+    shown, is_error = call(app.test_client(), token, "get_view")
+    assert not is_error and MARK not in json.dumps(shown), shown
+
+
+def test_a_grant_that_names_no_account_is_nobodys_with_sign_in(world):
+    app, page = world
+    token, gid = _agent(app, page)
+    store.update(app.config, lambda data: data["grants"][gid].pop("account", None))
+    assert set(_status(app, token).values()) == {401}
+
+
+def test_the_pages_of_an_owner_without_sign_in_purge_nothing(tmp_path):
+    app = make_world(tmp_path, auth=False)
+    page = Page(app)
+    token, gid = page.pair(name="owner agent")
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
+    assert [g["id"] for g in page.get("state").get_json()["grants"]] == [gid] and _works(app, token)
