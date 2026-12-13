@@ -80,7 +80,8 @@ def test_a_token_unused_for_a_day_is_locked_and_one_used_an_hour_earlier_is_not(
     assert used.get("state").status_code == 200
 
 
-def test_the_lifetimes_are_one_rule_for_every_worker(tmp_path, clock):
+def test_the_lifetimes_are_one_rule_for_every_worker(tmp_path, clock, monkeypatch):
+    monkeypatch.setattr(owner, "under_gunicorn", lambda *a, **k: True)     # a second app is then a worker, not a restart
     app = make_world(tmp_path)
     page = Page(app)
     other = make_agent_app(tmp_path, auth=False, state_dir=app.config["state_dir"])

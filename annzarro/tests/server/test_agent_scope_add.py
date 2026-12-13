@@ -79,7 +79,10 @@ def test_an_add_sets_nothing_else(world, extra):
 def test_add_refuses_what_the_user_cannot_open(world, tmp_path):
     app, page = world
     _, gid = allowed(page)
-    for name in ("nothing.zarr", str(tmp_path), "../state", "s3://x/y.zarr", "", 7, None):
+    for name in (7, None):                                       # not a name at all: the body is malformed
+        reply = add(page, gid, name)
+        assert (reply.status_code, reply.get_json()["error"]) == (400, "bad_scope"), name
+    for name in ("nothing.zarr", str(tmp_path), "../state", "s3://x/y.zarr", ""):
         reply = add(page, gid, name)
         assert reply.status_code in (400, 404) and reply.get_json()["error"] in ("not_found", "bad_dataset"), name
     assert store.read(app.config)["grants"][gid]["datasets"] == ["a.zarr"]
