@@ -297,6 +297,9 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (e) Open: Q8 stands, so `agent connect` still sends no code to plain loopback without a run file and the SSH tunnel
   works for an MCP client's `pair` tool only; a page reached through a tunnel offers no code. The sentence agents relay
   says so (integrator, after the operator's rule that agents are never told something that does not work).
+  The transport rule (item 13) is in L1 as a covering test, not the two whole plain-HTTP files (about 63 s measured against 7.9 s
+  of room): the server's side is the end of `server/test_agent_flow.py`, the bridge's is four ids of
+  `agent/bridge/test_plain_http.py` (python planned 1548.5 of 1553).
 
   For agents, "HTTPS" is stricter than the session cookie's `Secure` flag (integrator, after review): a request counts
   as HTTPS only where the server terminates TLS itself or `server.proxy_count` declares the proxy. gunicorn believes
