@@ -84,3 +84,20 @@ Status: open | done | failed (notes) | changed | waived.
 - Why not here: no display and no packaged app on the nexus; the server-side tests set the variable themselves,
   which is how the missing line went unseen.
 - Depends on it: Q20, and with it the release of 0.10.0's desktop agents. Not M3's gate on the nexus.
+
+## LQ10 (open) `main`: library error text still reaches clients in four places
+- Found by the 0.10 error-text lane (operator rule of `5a620ea1`: no library exception text to a client or an agent), read
+  at `main` `5a620ea1`. The 0.10 branch changes none of `main`'s lines below except item 4.
+- Sites:
+  1. `annzarro/server/routes/dataset_panel_sets.py:117`: `_from_read_error` answers 500 "Failed to read the dataset's
+     panel sets: {exc}" for any exception; also `:270` "The dataset could not be written: {exc}", and `:107`, `:111`,
+     `:260`, `:268` pass `str(exc)` (some are our own classes; check each).
+  2. `annzarro/core/dataset_panel_sets.py:793`, `:816`, `:979`: `write_failed` carries `exc.strerror or str(exc)` as `why`.
+  3. `annzarro/server/site.py:280`, `:289`: admin problem strings carry `exc.strerror or exc` and `{exc}` (admin page only).
+  4. `annzarro/core/dataset_info.py:120`, `:686`, `:702` (`/api/v1/datasets/info`): `InfoError` quotes the library's
+     error. Fixed on the 0.10 side in the error-text lane (library text to the log, our sentence to the client; a
+     store_check sentence of our own is still passed through). Offered as a backport hunk: the diff of
+     `annzarro/core/dataset_info.py` in that lane's commit, sent on the laptop channel.
+- Check: plant a marker in a library error under each route (as `tests/server/test_error_answers.py` does) and see it
+  absent from the answer.
+- Depends on it: nothing in 0.10's gate; `main`'s call whether to fix in a 0.9.x or with 0.10.0.
