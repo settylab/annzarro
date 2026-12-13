@@ -317,15 +317,24 @@ def _zarr3() -> bool:
 
 
 def store_class():
-    """The confined local store class of the installed zarr (``LocalStore`` or ``DirectoryStore`` underneath)."""
-    return _zarr3_class() if _zarr3() else _zarr2_class()
+    """The local store class to build on: zarr's own (``LocalStore``, ``DirectoryStore``) while the confinement is off, so the
+    default path has none of this module in it; the confined subclass while it is on."""
+    if _zarr3():
+        if not _active:
+            from zarr.storage import LocalStore
+            return LocalStore
+        return _zarr3_class()
+    if not _active:
+        from zarr.storage import DirectoryStore
+        return DirectoryStore
+    return _zarr2_class()
 
 
 def local_store(path, read_only: bool = True) -> Any:
-    """A store over the local directory ``path`` that refuses a key leaving it."""
-    if _zarr3():
-        return _zarr3_class()(str(path), read_only=read_only)
-    return _zarr2_class()(str(path))
+    """A store over the local directory ``path``: zarr's own while the confinement is off, else one that refuses a key resolving
+    outside the data folders."""
+    cls = store_class()
+    return cls(str(path), read_only=read_only) if _zarr3() else cls(str(path))
 
 
 def store_arg(path, read_only: bool = True) -> Any:
