@@ -122,6 +122,9 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     if not login:
         reply = mcp("tools/list", token=token, headers={"Host": "evil.example"})
         assert (reply.status_code, reply.get_json()) == (403, {"error": "unknown_host"})
+        # ...and the server as a whole answers that name nothing (/mcp has its own check, so it says nothing about this one)
+        reply = client.get("/api/v1/datasets", headers={"Host": "evil.example"})
+        assert (reply.status_code, reply.get_json()) == (403, {"error": "unknown_host"})
         assert client.get("/api/v1/agent/state").status_code == 403
         assert client.get("/api/v1/agent/state", headers={"Authorization": f"Bearer {token}"}).status_code == 403
 
