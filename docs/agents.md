@@ -489,7 +489,7 @@ anything; then it is locked again and takes a new key. The panel's foot says unt
 A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
 `agent.owner_idle_h`, in whole hours.
 
-**Pairing with a code.** The Agents panel makes a pairing code (eight characters, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
+**Pairing with a code.** The Agents panel makes a pairing code (sixteen letters and digits in four groups, one use, ten minutes). A code is for an agent on another machine, over HTTPS or a tunnel; on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
 `annzarro agent connect URL --instance ID --code-file` twice. The first run makes a private folder, `pairing/` beside the
 saved tokens (`~/.annzarro/agents/`), and prints the path of a code file in it. The agent writes the code into that file with
 its file-writing tool. The second run reads the code, removes the file, checks that the address answers as the AnnZarro the
@@ -518,6 +518,29 @@ check off. Over plain HTTP beyond the computer AnnZarro runs on, an agent does n
 **The limit.** An agent that runs as the user who started AnnZarro can read the run file, unlock a page for itself and allow
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
 remote agents, and Activity records what was done.
+
+## Call limits
+
+Each connected agent may make a number of calls in any 60 seconds, by kind. The kinds are separate: spending one never touches
+another.
+
+| Budget | A minute | Calls |
+|---|---|---|
+| `read` | 60 | `whoami`, `describe_dataset`, `panel_schema`, `list_panel_sets`, `get_view`, `get_render`, `cancel_render`, `get_proposal`, `withdraw_proposal` |
+| `work` | 12 | `describe_dataset with stats`, `check_panel_set` |
+| `wait` | 20 | `wait_for_render`, `wait_for_decision` |
+| `draw` | 6 | `render` |
+| `propose` | 6 | `propose_view` |
+| `figures` | 40 | `resources/read` |
+
+- A call with an argument the tool does not take, a wrong type, a missing one, or an unknown tool name costs one `read`.
+- Otherwise a call costs one of its tool's budget, also when it is then refused: not allowed, paused, a dataset you were not
+  given, a set that fails its check. Run `check_panel_set` before `propose_view`.
+- A call refused for its budget answers `rate_limited` with `budget`, `per_minute` and `retry_after_s`. Wait that long and call
+  again; the refused call was not counted.
+- One wait at a time: a second `wait_for_render` or `wait_for_decision` is refused until the first has answered.
+
+Drawings also count against `agent.renders_per_hour`. `whoami` lists these numbers for the running server.
 
 ## Propose a view
 

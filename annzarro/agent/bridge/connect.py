@@ -21,9 +21,9 @@ class ConnectError(Exception):
 def normalise_code(code: str) -> str:
     c = (code or "").strip().upper()
     plain = c.replace("-", "")
-    if len(plain) != 8 or not set(c) <= set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"):
-        raise ValueError("The pairing code is 8 characters, shown as XXXX-XXXX.")
-    return f"{plain[:4]}-{plain[4:]}"
+    if len(plain) != 16 or not set(c) <= set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"):
+        raise ValueError("That is not a pairing code. A code has 16 letters and digits in four groups.")
+    return "-".join(plain[n:n + 4] for n in range(0, 16, 4))
 
 
 CODE_NOT_SENT_ON_LOOPBACK = ("The code was not sent: this connection is to plain loopback and the server cannot prove itself "

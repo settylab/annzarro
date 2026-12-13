@@ -76,6 +76,10 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
+- **Agent limits and workers.** Limits on agents that have connected (calls a minute, waits, drawings) hold for the whole
+  server, whatever the number of workers. One limit is counted in each worker: how often a pairing code may be tried. With W
+  workers a code can be tried 10 × W times a minute by someone who already holds its first half; a code has 2^80 values and lives
+  ten minutes, so no number of workers makes it guessable.
 - **Pairing codes and shared agent computers.** An agent with a file-writing tool hands its code over in a private file
   (`annzarro agent connect --code-file`). An agent whose only tool is a shell cannot keep it out of the process list: another
   user of the agent's computer who watches that list can spend the code first, and the owner then sees the request they expect

@@ -1,13 +1,15 @@
-"""Pairing codes (amendment 1, "Pairing and approval"; M2-CONTRACT 3h items 1 and 7): 8 characters of an unambiguous 32-letter
-alphabet (40 bits), shown ``XXXX-XXXX`` once, ten minutes, one use, one live code per user.
+"""Pairing codes (amendment 1, "Pairing and approval"; M2-CONTRACT 3h items 1 and 7, 3j): 16 characters of an unambiguous 32-letter
+alphabet, shown ``XXXX-XXXX-XXXX-XXXX`` once, ten minutes, one use, one live code per user. The first 8 are its **finder**, the whole
+16 its secret.
 
-The store never holds a code. It holds ``scrypt(code, salt)`` (a code has 40 bits, so a plain or keyed fast hash would fall to anyone
-who read the file: 2**40 of them are minutes of work), one salt of 16 random bytes made once, and the parameters. A try is hashed once,
-outside the store's lock, and compared with every live code's digest in constant time.
+The store never holds a code or a part of one. It holds, under one salt of 16 random bytes made once, ``finder``: SHA-256 of the salt
+and the first 8 characters, and ``digest``: ``scrypt`` of all 16 (a reader of the file can search the finder's 40 bits and then faces
+the other 40 behind the slow hash).
 
-**A wrong try voids nobody's code** and writes nothing: what keeps guessing hopeless is 2**40 codes, ten minutes, and a caller's own
-limit (``ADDRESS_TRIES`` a minute per address; loopback, which every local user and tunnel shares, ``LOOPBACK_TRIES`` for all of it),
-decided before the hash. Pure operations on the store's dict (see ``grants``).
+**The limit belongs to the code.** A try is hashed once, fast, and compared with every live code's finder; one that finds none is
+refused there: nothing hashed slowly, counted or written. One that finds a code spends one of that code's tries
+(:func:`limits.code_try`) before the slow hash. So a caller who was never given the finder can delay nobody, and no count is kept by
+address. **A wrong try voids nobody's code.** Pure operations on the store's dict (see ``grants``).
 """
 from __future__ import annotations
 
@@ -16,13 +18,11 @@ import hmac
 import secrets
 
 from . import limits
-from .guard import is_loopback
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # no I and O (and no 0 and 1): 32 characters
-LENGTH = 8
+LENGTH = 16
+FINDER = 8                  # the first characters, which find the code
 TTL_S = 600
-ADDRESS_TRIES = 10          # tries per caller and minute (chosen)
-LOOPBACK_TRIES = 60         # for loopback as a whole (chosen)
 
 # chosen: about 16 MiB and some tens of milliseconds a try
 SCRYPT = {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}
@@ -41,12 +41,17 @@ def digest(code: str, salt: bytes) -> str:
     return hashlib.pbkdf2_hmac("sha256", code.encode("ascii"), salt, how["rounds"], how["dklen"]).hex()
 
 
+def finder_of(code: str, salt: bytes) -> str:
+    """The fast hash of a normal-form code's first half, as hex."""
+    return hashlib.sha256(salt + code[:FINDER].encode("ascii")).hexdigest()
+
+
 def new_code() -> str:
     return "".join(secrets.choice(ALPHABET) for _ in range(LENGTH))
 
 
 def shown(code: str) -> str:
-    return f"{code[:4]}-{code[4:]}"
+    return "-".join(code[n:n + 4] for n in range(0, len(code), 4))
 
 
 def normal(text):
@@ -57,25 +62,31 @@ def normal(text):
     return code if len(code) == LENGTH and all(c in ALPHABET for c in code) else None
 
 
+def _whole(entry) -> bool:
+    return "digest" in entry and "finder" in entry
+
+
 def _prune(data, now):
-    data["codes"] = {u: c for u, c in data["codes"].items() if "digest" in c and c["expires_ts"] > now}
+    data["codes"] = {u: c for u, c in data["codes"].items() if _whole(c) and c["expires_ts"] > now}
     data.pop("attempts", None)
 
 
 def prepare(data) -> dict:
     """A new code, hashed. The slow part of :func:`make`: call it before the store lock is taken."""
     salt = data.get("salt") or secrets.token_hex(16)
-    code = new_code()
-    return {"code": code, "salt": salt, "digest": digest(code, bytes.fromhex(salt))}
+    code, raw = new_code(), bytes.fromhex(salt)
+    return {"code": code, "salt": salt, "finder": finder_of(code, raw), "digest": digest(code, raw)}
 
 
 def make(data, user, now, ready=None) -> dict:
-    """The user's one live code (a new one voids the old): ``{"code": "K7QF-2MXD", "expires_ts"}``. The answer is the only copy."""
+    """The user's one live code (a new one voids the old): ``{"code": "K7QF-2MXD-9HRT-W4PC", "expires_ts"}``. The answer is the only
+    copy."""
     _prune(data, now)
     ready = ready or prepare(data)
     if data.setdefault("salt", ready["salt"]) != ready["salt"]:      # another request made the store's salt meanwhile
         ready = prepare(data)
-    data["codes"][user] = {"digest": ready["digest"], "kdf": kdf(), "made_ts": now, "expires_ts": now + TTL_S}
+    data["codes"][user] = {"finder": ready["finder"], "digest": ready["digest"], "kdf": kdf(), "made_ts": now,
+                           "expires_ts": now + TTL_S}
     return {"code": shown(ready["code"]), "expires_ts": data["codes"][user]["expires_ts"]}
 
 
@@ -86,42 +97,43 @@ def void(data, user) -> bool:
 def current(data, user, now):
     """``{"expires_ts"}`` of the user's live code, or None."""
     code = data["codes"].get(user)
-    if code is None or "digest" not in code or code["expires_ts"] <= now:
+    if code is None or not _whole(code) or code["expires_ts"] <= now:
         return None
     return {"expires_ts": code["expires_ts"]}
 
 
-def limited(address):
-    """Count one try of ``address``: None when it may be made, else the seconds to wait. Ask before :func:`presented`."""
-    if is_loopback(address):
-        return limits.unproven("pair:loopback", LOOPBACK_TRIES)
-    return limits.unproven(limits.address_key("pair", address), ADDRESS_TRIES)
-
-
-def presented(data, code):
-    """The digest of what a caller presented, hashed once, or None when it is not shaped like a code (nothing is hashed then). It is
-    hashed also when no code is live, so that the time of an answer does not say whether somebody is pairing."""
-    wanted = normal(code)
-    if wanted is None:
-        return None
-    return digest(wanted, bytes.fromhex(data.get("salt") or "00" * 16))
-
-
-def holder(data, found, now):
-    """The user whose live code has the digest ``found``, or None. Every code is compared, whichever matches."""
-    user = None
+def _matching(data, key, value, now):
+    """The users whose live code holds ``value`` under ``key``. Every code is compared, whichever matches."""
+    found = []
     for name, entry in data["codes"].items():
-        same = hmac.compare_digest(str(entry.get("digest", "")).encode(), str(found).encode())
-        if same and entry["expires_ts"] > now:
-            user = name
-    return user
+        if hmac.compare_digest(str(entry.get(key, "")).encode(), value.encode()) and entry["expires_ts"] > now:
+            found.append(name)
+    return found
+
+
+def look(data, value, now):
+    """One try of what a caller presented: ``(user, digest, None)`` when it is a live code, ``(None, None, wait)`` when the code it
+    finds has no try left for ``wait`` seconds, else ``(None, None, None)``. The slow hash: call it before the store lock is taken."""
+    wanted = normal(value)
+    if wanted is None:
+        return None, None, None
+    salt = bytes.fromhex(data.get("salt") or "00" * 16)
+    finder = finder_of(wanted, salt)
+    if not _matching(data, "finder", finder, now):
+        return None, None, None
+    wait = limits.code_try(finder)
+    if wait is not None:
+        return None, None, wait
+    found = digest(wanted, salt)
+    users = _matching(data, "digest", found, now)
+    return (users[-1], found, None) if users else (None, None, None)
 
 
 def redeem(data, found, now):
     """Spend the code with the digest ``found``: ``(user, entry)``, or ``(None, None)``."""
-    user = holder(data, found, now)
-    if user is None:
+    users = _matching(data, "digest", found, now)
+    if not users:
         return None, None
-    entry = data["codes"].pop(user)
+    entry = data["codes"].pop(users[-1])
     _prune(data, now)
-    return user, entry
+    return users[-1], entry

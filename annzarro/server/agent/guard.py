@@ -243,10 +243,9 @@ def spend_exposed() -> None:
             owner.revoke_token(config, value)
         elif kind == "key" and not config.get("auth_enabled", False):
             owner.forget_key(config, value)
-        elif kind == "code" and pairing.limited(request.remote_addr or "") is None:     # the caller's limit, before any hash
-            seen = store.read(config)
-            found = pairing.presented(seen, value)
-            if found is not None and pairing.holder(seen, found, grants.clock()) is not None:
+        elif kind == "code":
+            holder, found, _ = pairing.look(store.read(config), value, grants.clock())       # the code's own limit, before the hash
+            if holder is not None:
                 def void(data, found=found):
                     user, _ = pairing.redeem(data, found, grants.clock())
                     return user
