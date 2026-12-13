@@ -629,11 +629,15 @@ def _never_uploaded(page, mock, pid, why, seconds=8.0):
     expect_stays(lambda: not [v for v in mock.views if pid in json.dumps(v)], why, page=page, seconds=seconds)
 
 
-def _previewing(server, browser):
+def _previewing(server, browser, earlier=False):
+    """A preview on screen. `earlier`: the user changed their view first, so Back from the view before the preview stays in the app."""
     _, a, _ = server
     mock = _sharing(a)
     ctx, page = _open(browser, server, mock)
     _wait(page, lambda: len(mock.views) > 0, "the user's own view is uploaded first (the tick is on)")
+    if earlier:
+        page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+        page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
     row = mock.propose(_doc(CHANGED), dataset=a)
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector("#agents-preview-bar")
@@ -831,12 +835,14 @@ TRANSITIONS = {
 
 @pytest.mark.parametrize("name", list(TRANSITIONS))
 def test_no_transition_uploads_the_proposals_view(server, browser, name):
-    ctx, page, mock, row = _previewing(server, browser)
+    ctx, page, mock, row = _previewing(server, browser, earlier=True)
     at, since = page.evaluate(IDX) - 1, len(mock.views)
+    assert at == 1
     assert not _open_in_uploads(mock, P3)
     TRANSITIONS[name](page, at, mock)
     expect_stays(lambda: not _open_in_uploads(mock, P3, since), f"{name}: nothing undecided is uploaded", page=page, seconds=7.0)
     _wait(page, lambda: page.query_selector("#agents-preview-bar") is not None or P3 not in _tiles(page), f"{name}: the proposal is never on screen without its bar")
+    assert page.url.startswith(server[0]), "still in the app"
     assert row["status"] == "pending"
     ctx.close()
 
