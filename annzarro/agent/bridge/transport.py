@@ -196,8 +196,9 @@ def _connect_direct(target: Target) -> socket.socket:
     shown = f"{target.host}:{target.port}"
     raise ConnectionFailed(
         f"Nothing answers at `{shown}` from this machine ({_reason(last)}). If the user reaches AnnZarro through an "
-        f"SSH tunnel, the tunnel exists on their computer, not here. Ask where AnnZarro runs, or for a tunnel of "
-        f"your own.")
+        f"SSH tunnel, the tunnel exists on their computer, not here. Ask where AnnZarro runs: `agent connect` works over "
+        f"HTTPS (--cert-sha256 pins the server's own certificate), or with --local on that computer where AnnZarro has no "
+        f"sign-in.")
 
 
 #: our words for a network failure; the library's text goes to the log (stderr), never into a message an agent reads

@@ -135,3 +135,10 @@ def test_a_token_is_not_sent_over_plain_http_to_a_server_that_cannot_prove_itsel
     answer = forward(rec, proxy)
     assert sentence in answer["error"]["message"], answer
     assert stub.paths() == paths and token_sent(stub) == []
+
+
+def test_the_refusal_names_only_ways_that_work():
+    """`agent connect` sends no code through a tunnel to plain loopback without the run file (Q8), so the refusal offers none."""
+    from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE
+    assert "tunnel" not in PLAIN_HTTP_MESSAGE
+    assert "--cert-sha256" in PLAIN_HTTP_MESSAGE and "`annzarro agent connect --local` on the computer it runs on" in PLAIN_HTTP_MESSAGE

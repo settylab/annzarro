@@ -522,7 +522,8 @@ check off.
 
 (agents-over-plain-http)=
 **Plain HTTP.** Without sign-in, an agent does not pair at all over plain HTTP beyond the computer AnnZarro runs on: use HTTPS
-or an SSH tunnel. With sign-in it can, unless `auth.cookie_secure: true` refuses sign-in there too. `hello` and the answer to
+(a self-signed certificate pinned with `--cert-sha256` is enough), or run the agent on that computer with
+`annzarro agent connect --local`. With sign-in it can, unless `auth.cookie_secure: true` refuses sign-in there too. `hello` and the answer to
 pairing say how the request came (`"transport"`: `"https"`, `"loopback"` or `"http"`), and over plain HTTP they add one
 sentence (`transport_note`) for the agent to pass on; the bridge prints it once when it connects. The bridge sends a code or a
 token beyond this computer over plain HTTP only where the server says it takes it, and on each new connection it asks the

@@ -205,7 +205,8 @@
   "test_a_token_goes_over_plain_http_after_hello_and_the_grants_proof",
   "test_a_token_is_not_sent_over_plain_http_to_a_server_that_cannot_prove_itself",
   "test_a_token_is_not_sent_where_the_server_does_not_say_it_takes_plain_http",
-  "test_connect_tells_the_user_once_that_the_connection_is_plain_http"
+  "test_connect_tells_the_user_once_that_the_connection_is_plain_http",
+  "test_the_refusal_names_only_ways_that_work"
  ],
  "annzarro/tests/agent/bridge/test_prompt_vs_bridge.py": [
   "test_every_command_the_text_prints_is_one_the_bridge_sends",

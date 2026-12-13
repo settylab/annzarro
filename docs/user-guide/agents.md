@@ -62,8 +62,9 @@ receives goes wherever that agent runs, which for a hosted model is the model pr
 ## When an agent cannot connect
 
 The panel says so instead of giving you a text to copy. Without sign-in, the usual reason is plain
-HTTP across a network: an agent's token would travel unprotected. Use an SSH tunnel to the computer
-AnnZarro runs on, or ask whoever runs it to serve it over HTTPS. With sign-in, agents can connect over
+HTTP across a network: an agent's token would travel unprotected. Run the agent on the computer
+AnnZarro runs on (open your page through an SSH tunnel to unlock it and allow the agent), or ask
+whoever runs it to serve it over HTTPS. With sign-in, agents can connect over
 plain HTTP; a page that you reach through a tunnel offers no code, so open AnnZarro at its network
 address or over HTTPS to make one.
 

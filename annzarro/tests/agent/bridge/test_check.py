@@ -55,7 +55,9 @@ def test_connection_step_names_the_tunnel_case():
     assert res.step == "connection"
     assert res.message.startswith(f"Nothing answers at `127.0.0.1:{port}` from this machine")
     assert "tunnel exists on their computer, not here" in res.message
-    assert res.message.endswith("Ask where AnnZarro runs, or for a tunnel of your own.")
+    # only ways that work: `agent connect` sends no code through a tunnel to plain loopback (Q8)
+    assert res.message.endswith("Ask where AnnZarro runs: `agent connect` works over HTTPS (--cert-sha256 pins the server's own "
+                                "certificate), or with --local on that computer where AnnZarro has no sign-in.")
 
 
 def test_proxy_step_http_proxy_refusing_connection_is_the_proxys_sentence(stubs):

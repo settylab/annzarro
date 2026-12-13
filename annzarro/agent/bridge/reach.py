@@ -36,8 +36,9 @@ def normalise_instance(value: str) -> str:
     return v
 
 
-PLAIN_HTTP_MESSAGE = ("This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS or an SSH "
-                      "tunnel.")
+PLAIN_HTTP_MESSAGE = ("This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS (--cert-sha256 "
+                      "pins the server's own certificate) or, where AnnZarro has no sign-in, run `annzarro agent connect --local` "
+                      "on the computer it runs on.")
 
 
 def unknown_host_message(host: str) -> str:

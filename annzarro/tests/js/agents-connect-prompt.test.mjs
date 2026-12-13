@@ -142,7 +142,9 @@ test("plain HTTP beyond loopback: no code is made, the sentence says why", () =>
     assert.equal(r.needsCode, false);
     assert.match(r.text, /reached over plain HTTP at lab\.example\.org/);
     assert.match(r.text, /agents cannot connect this way/);
-    assert.doesNotMatch(r.text, /K7QF|annzarro agent connect/);
+    // only ways that work: the tunnel is for the user's page, the agent runs with --local on AnnZarro's computer, or HTTPS
+    assert.match(r.text, /Run the agent on the computer AnnZarro runs on \(`annzarro agent connect --local`, with this page opened through an SSH tunnel\), or ask for HTTPS\./);
+    assert.doesNotMatch(r.text, /K7QF|annzarro agent connect http/);
 });
 
 test("a question not answered gives no text", () => {

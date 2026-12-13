@@ -31,7 +31,8 @@ const PROXY_SHAPE_MESSAGE = 'Use the form socks5h://127.0.0.1:1080 (scheme, addr
 const refusedPlainHttp = (facts) => !!(facts.plainHttpBeyondLoopback && !facts.login);
 
 const PLAIN_HTTP_SENTENCE = (address) => `This AnnZarro is reached over plain HTTP at ${address}. An agent's token would cross the network `
-    + 'unprotected, so agents cannot connect this way. Use an SSH tunnel to it, or ask for HTTPS.';
+    + 'unprotected, so agents cannot connect this way. Run the agent on the computer AnnZarro runs on (`annzarro agent connect --local`, '
+    + 'with this page opened through an SSH tunnel), or ask for HTTPS.';
 
 /** A network address AnnZarro would refuse agents under (the name is not one it accepts and no address for agents is set): no code, no prompt (contract 3c). */
 const HOST_UNKNOWN_SENTENCE = (host) => `Agents cannot connect to this AnnZarro under the name ${host}. An administrator has to set "Address agents should use" first.`;
