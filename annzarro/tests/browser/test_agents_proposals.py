@@ -254,7 +254,7 @@ def test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_vi
     _wait(page, lambda: _results(mock) == ["preview", "accepted"], "the accepted result follows")
     assert page.evaluate(IDX) == at + 1, "Keep writes no second entry"
     assert mock.proposals[0]["status"] == "accepted"
-    page.click("#btn-undo")
+    page.click("#view-undo")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
     page.wait_for_function("(want) => (history.state || {}).azIdx === want", arg=at)
     _wait(page, lambda: page.evaluate(CONFIGS)[P1].get("pointSize") == before[P1].get("pointSize"), "the plot is as before")
@@ -271,7 +271,7 @@ def test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leav
     page.click(f"{_card(page, row)} button:has-text('Preview')")
     page.wait_for_selector(f".tile[data-tile-id='{P3}']")
     for pid in (P3, P1):
-        page.click(f".tile[data-tile-id='{pid}'] .btn-close-panel")
+        page.click(f".tile[data-tile-id='{pid}'] .tile-close")
         page.wait_for_selector(f".tile[data-tile-id='{pid}']", state="detached")
         page.wait_for_timeout(500)
     assert page.evaluate(IDX) > at + 1
@@ -415,7 +415,7 @@ def _own_filter(page):
     if not page.is_checked("#subset-enabled"):
         page.check("#subset-enabled")
     for _ in range(page.locator("#subset-conditions .subset-condition").count()):
-        page.locator("#subset-conditions .subset-condition").first.locator("button.btn-close, .subset-remove").first.click()
+        page.locator("#subset-conditions .subset-condition").first.locator(".subset-remove").first.click()
     page.click("#subset-add-condition")
     page.locator("#subset-conditions .subset-condition").first.locator(".subset-col").select_option("A")
     tick_levels(page, 0, on=["z"])
