@@ -1011,6 +1011,11 @@ def hit_fields(entry, extra, terms, matched):
     return out
 
 
+#: how many entries a search goes through between two looks at the clock. A look costs a system call, and for the process CPU
+#: clock one that grows with the number of threads in the process; a few dozen entries take microseconds.
+CLOCK_EVERY = 64
+
+
 def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECONDS, offset=0, current=None):
     """``(hits, more, partial)``: entries of ``loaded`` that contain every term, best first.
 
@@ -1029,7 +1034,7 @@ def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECOND
     for i, (entry, extra, lows) in enumerate(zip(loaded.entries, loaded.folded, loaded.lowered)):
         if lows:
             extra = {**lows, **extra}
-        if i % 256 == 0 and time.monotonic() > deadline:
+        if i % CLOCK_EVERY == 0 and time.monotonic() > deadline:
             partial = True
             break
         if prefix is not None and not entry["real"].startswith(prefix):
@@ -1040,8 +1045,8 @@ def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECOND
     scored.sort(key=lambda item: (current is None or current not in (item[1]["path"], item[1]["real"]), -item[0],
                                   df.name_key(item[1])))
     hits, skipped, more = [], 0, 0
-    for score, entry, extra, matched in scored:
-        if time.monotonic() > deadline:
+    for i, (score, entry, extra, matched) in enumerate(scored):
+        if i % CLOCK_EVERY == 0 and time.monotonic() > deadline:
             partial = True
             break
         if not readable(entry):
