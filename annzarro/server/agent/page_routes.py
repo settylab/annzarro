@@ -9,7 +9,7 @@ import re
 
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, pairing, proposals, state as state_module, store, views
+from . import activity, datasets, grants, guard, owner, pairing, proposals, state as state_module, store, views
 from annzarro.server.policy import agents as settings
 
 BASE = "/api/v1/agent"
@@ -40,12 +40,13 @@ def _event(grant, text, action, **detail):
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
 
 def get_state():
-    tag = state_module.etag(_config(), _user(), _instance())
+    token = request.headers.get(owner.HEADER)
+    tag = state_module.etag(_config(), _user(), _instance(), token)
     headers = {"ETag": tag, "Cache-Control": "no-store"}
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
-        reply = jsonify(state_module.build(_config(), _user(), _instance()))
+        reply = jsonify(state_module.build(_config(), _user(), _instance(), token))
     reply.headers.update(headers)
     return reply
 
