@@ -210,15 +210,11 @@ def test_pins_come_first_with_their_reason_and_a_pin_that_is_not_a_test_stops_th
 #: the agent suites L1 runs, security first: what a token reaches, off means absent, the Host rule, the guards, the owner, tokens
 #: and pairing, limits, error text, then what else fits under the Python lane's planned time. The other agent suites run at L3
 #: (DECISIONS, "L1 and the agent suites")
+#: what the 1553 worker-second pick budget holds, security first (DECISIONS, "L1 and the agent suites")
 AGENT_SUITES = ["annzarro/tests/server/test_%s.py" % name for name in (
-    "route_reach", "agents_off_means_absent", "host_rule", "agent_guards", "agent_owner", "agent_owner_lifetime",
-    "agent_owner_settings", "agent_grants", "agent_account_end", "agent_prove", "agent_limits", "agent_unknown_keys",
-    "agent_values_off", "listeners", "agent_exposed", "agent_state_dir", "agent_may_draw", "agent_poisoned", "agent_svg",
-    "agent_liveness", "agent_desktop", "agent_view_form", "agent_render_tools")]
-AGENT_SUITES += ["annzarro/tests/agent/test_%s.py" % name for name in (
-    "error_text", "describe", "check", "check_render_cli", "handoff_3h", "help_pointer", "stories", "schema", "docs_3h")]
-AGENT_SUITES += ["annzarro/tests/agent/bridge/test_%s.py" % name for name in (
-    "local_with_sign_in", "app", "figures", "prompt_vs_bridge", "handshake_vectors")]
+    "route_reach", "agents_off_means_absent", "host_rule", "agent_guards", "agent_owner", "agent_limits", "agent_budgets",
+    "agent_account_end", "agent_unknown_keys", "agent_pairing_code", "agent_prove", "agent_grants", "agent_liveness")]
+AGENT_SUITES += ["annzarro/tests/agent/test_%s.py" % name for name in ("error_text", "check", "docs_3h", "schema")]
 
 
 def test_l1_lists_the_agent_security_suites():

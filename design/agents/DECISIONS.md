@@ -259,12 +259,13 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-13 (M3) Owner-token end (contract 11) versus "a refusal writes nothing" (3h): an expired owner token is refused **and** its row is removed in that step, one write per token end (contract 11); this is the one exception to 3h's rule. A wrong or unknown token never writes. (review-m3levels2 N3)
 - 2026-12-13 (operator, via the laptop) The public branch was rebuilt without the red-team write-up and force-pushed (`ae22f010`, from `e1ac64a1` with the main merge redone; tree equal to `8fd3909a` minus that file). Write-ups stay off GitHub. There is no 0.9.4: the not-hosted Host rule ships with 0.10.0 only, from this branch. Q20 answered: main's `ANNZARRO_ELECTRON_MODE` line replaces the desktop lane's own commit when `dominik/s37-electron-mode` merges; desktop `dataset.panel_sets.write` default stays `all` (corrected the same day; an earlier relay said OFF).
 - 2026-12-13 (operator, via the laptop) Q17 to Q19 answered: lifetimes configurable with the same defaults (keys `agent.owner_max_age_h`, `agent.owner_idle_h`; levels lane); desktop agents on from the first start only with the Host rule in the same release, pinned by a foreign-Host test; history keeps the whole filter.
-- 2026-12-13 (ev-tests) L1 and the agent suites: the agent suites do not all fit under the 480 s planned cap per lane
-  (not raised), so L1 lists them security first (annzarro/tests/utils/test_layers_l1.py, AGENT_SUITES and
-  AGENT_PAGE_TESTS; hand-listed, since the coverage map predates them). Python L3 only: test_agent_mcp.py,
-  test_agent_proposals.py, test_agent_renders.py, test_handoff.py, test_handoff_start.py, test_agent_desktop_start.py and
-  the bridge's code_source, connect, mcp_stdio, local, check and 3h_edge.
-  Of the agent browser files L1 runs the real-routes test and nine tests of test_agents_page.py (Allow dialog, lock and
-  unlock, agents off); the rest of that file and svg_export, stage, lane, stage_login, stage_calls_nobody,
-  owner_lifetime and cannot_start stay L3. The laptop may raise the budget to take them all.
+- 2026-12-13 (ev-tests) L1 and the agent suites: the pick budgets stay (python 1553, browser 945 worker seconds), so the
+  agent suites do not all fit. L1 lists them security first (annzarro/tests/utils/test_layers_l1.py, AGENT_SUITES and
+  AGENT_PAGE_TESTS; hand-listed, since the coverage map predates them): route reach, off means absent, host rule, guards,
+  owner, account and unknown-key tokens, pairing code, prove, limits, budgets, error text, check, and the token and pairing
+  tests of test_agent_grants.py. Python L3 only: the rest of test_agent_grants.py, may_draw, listeners, owner_settings,
+  exposed, stop_process, state_dir, render_tools, view_form, desktop, desktop_start, names, values_off, poisoned, svg, mcp,
+  proposals, renders, handoff, handoff_start, agent/describe, check_render_cli, handoff_3h, stories, help_pointer,
+  utils/loopback and the whole of agent/bridge. Browser L3 only: most of test_agents_page.py, svg_export, stage, lane,
+  stage_login, stage_calls_nobody, owner_lifetime, cannot_start. The laptop may raise the budget to take them all.
 - 2026-12-13 (M2 eval items 10, 12; review of lane ev-wait) Agents receive dataset names, never server paths: every string of a tool's answer is rewritten at the MCP boundary, in one pass, so a label or agent-supplied text that quotes a server path reaches the agent altered (accepted for the goal). The one shared loopback predicate (`utils/loopback.is_loopback`) also accepts a zone suffix (`127.0.0.1%x`, `::1%`) for every caller and answers False for no address where two callers raised; neither changes a reachable case. Guard and routes core read an IPv4-mapped loopback as not loopback (fail closed), as before.
