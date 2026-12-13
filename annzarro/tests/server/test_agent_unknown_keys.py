@@ -63,9 +63,10 @@ def test_the_shipped_defaults_and_every_declared_key_are_known(tmp_path, monkeyp
     assert not [r for r in caplog.records if "unknown" in r.getMessage().lower() and "agent" in r.getMessage().lower()]
 
 
-def test_an_app_built_without_the_configuration_check_warns_too(tmp_path, caplog):
-    make_world(tmp_path, agent={"connections": True, "conections": True})
-    assert _warned(caplog.records, "agent.conections")
+def test_an_app_built_without_the_configuration_check_warns_too(tmp_path):
+    log = tmp_path / "app.log"     # create_app replaces the root logger's handlers, so the log file is what to read
+    make_world(tmp_path, agent={"connections": True, "conections": True}, log_file=str(log))
+    assert "Unknown setting agent.conections" in log.read_text()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="stops the server with SIGTERM")
