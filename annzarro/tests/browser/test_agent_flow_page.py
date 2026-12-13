@@ -65,7 +65,8 @@ def _unlock(page, key):
     page.wait_for_selector(".agents-dialog.show")
     page.fill("#agents-unlock-key", f"  {key}\n")
     page.click(".agents-dialog .btn-primary")
-    _wait_state(page, "idle")
+    # not "idle": with an agent allowed already the button says so
+    page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'locked'", timeout=15000)
     page.wait_for_selector(".agents-dialog", state="hidden")
 
 
