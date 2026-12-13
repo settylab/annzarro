@@ -92,9 +92,10 @@ class Mock(AgentMock):
     """The contract's mock, which can also hold an accept back until the test lets it go."""
     held = None
     hold = False
+    hold_end = "/accept"      # which request is held
 
     def handle(self, route):
-        if self.hold and route.request.url.endswith("/accept"):
+        if self.hold and route.request.url.endswith(self.hold_end):
             self.held = route
             return
         super().handle(route)
@@ -913,4 +914,71 @@ def test_a_dataset_switch_during_a_preview_is_a_discard(server, browser):
     assert page.evaluate(INTENT) == kept, "no filter of the preview's is the user's"
     _wait(page, lambda: _results(mock)[-1:] == ["discarded"], "the agent is told")
     assert row["status"] == "pending"
+    ctx.close()
+
+
+# ------------------------------------------------------------------- a switch and a server that does not answer (review round 3 lows)
+
+def _no_preview_on(page, mock, since):
+    expect_stays(lambda: page.query_selector("#agents-preview-bar") is None and _tiles(page) == [P1] and not _open_in_uploads(mock, P3, since),
+                 "nothing of the proposal is on the new dataset", page=page, seconds=5.0)
+
+
+def test_a_switch_does_not_wait_for_a_keep_the_server_has_not_answered(server, browser):
+    _, a, b = server
+    mock = _sharing(a)
+    mock.grants = [grant(datasets=[a, b], see_view=True)]
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    page.click(f"{_card(page, row)} button:has-text('Preview')")
+    page.wait_for_selector("#agents-preview-bar")
+    mock.hold = True
+    page.click("#agents-preview-bar button:has-text('Keep')")
+    _wait(page, lambda: mock.held is not None, "the accept is sent")
+    since = len(mock.views)
+    open_dataset(page, b)
+    _no_preview_on(page, mock, since)
+    mock.release()
+    _wait(page, lambda: _results(mock)[-1:] == ["accepted"], "the agent is told")
+    sent = mock.count("POST", "result")[-1]["body"]["panels"]
+    assert {r["state"] for r in sent.values()} == {"error"}, sent
+    page.wait_for_function("() => document.getElementById('notification-container').textContent.includes('accepted but not opened')", timeout=15000)
+    _no_preview_on(page, mock, since)
+    ctx.close()
+
+
+def test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up(server, browser):
+    _, a, b = server
+    mock = _sharing(a)
+    mock.grants = [grant(datasets=[a, b], see_view=True)]
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    mock.hold_end = f"/proposals/{row['id']}"
+    mock.hold = True
+    since = len(mock.views)
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: mock.held is not None, "the document is asked for")
+    open_dataset(page, b)                 # the server does not answer: the switch goes on after a while
+    mock.release()
+    _no_preview_on(page, mock, since)
+    ctx.close()
+
+
+def test_a_preview_still_loading_counts_as_being_opened(server, browser):
+    _, a, b = server
+    mock = _mock(a)
+    ctx, page = _open(browser, server, mock)
+    row = mock.propose(_doc(CHANGED), dataset=a)
+    card = _card(page, row)
+    mock.hold_end = f"/proposals/{row['id']}"
+    mock.hold = True
+    page.click(f"{card} button:has-text('Preview')")
+    _wait(page, lambda: mock.held is not None, "the document is asked for")
+    waits = page.evaluate("""async (path) => {
+        const entry = await import('/static/js/app/preview-entry.js');
+        window.__leaving = entry.leaveForSwitch(path);
+        return window.__leaving !== null;
+    }""", b)
+    assert waits, "a switch now has a preview to take back"
     ctx.close()
