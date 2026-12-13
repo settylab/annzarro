@@ -60,9 +60,10 @@ export function drawingSection(state, ctx) {
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === 'waiting_for_user');
+    const cards = [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
     return [
         h('h3', { class: 'agents-heading', text: 'Waiting for you' }),
-        ...(pending.length || consent.length ? [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx))] : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
+        ...(cards.length ? cards : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),
     ];
 }
 

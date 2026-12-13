@@ -122,3 +122,72 @@ test('the remembered entries: the last 10, and a new push drops what it overwrot
     e.record(3, B);
     assert.deepEqual(e.get(3).after, B, 'a preview: after equals before');
 });
+
+// ---- the card's rules (5.2, 5.3) ----
+const source = (rel) => fs.readFileSync(new URL(`../../../static/js/${rel}`, import.meta.url), 'utf8');
+const imported = (rel) => [...source(rel).matchAll(/^import\s+(\{[^}]*\}|[\w$]+)\s+from\s+'([^']+)'/gm)].map((m) => ({ names: m[1], from: m[2] }));
+
+test('the card compares nothing itself: changesOnScreen and framedBlock, no view-diff.js and no opened-form.js', () => {
+    const got = imported('agents/proposal-card.js');
+    assert.ok(got.some((i) => i.from.endsWith('app/kept-filter.js') && i.names.includes('changesOnScreen')));
+    assert.ok(got.some((i) => i.from === './dom.js' && i.names.includes('framedBlock')));
+    assert.ok(!got.some((i) => /view-diff|opened-form/.test(i.from)), 'a second comparison written in the card');
+});
+
+const sha = async (text) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
+
+test('the document is hashed before it is parsed: another hash is never parsed, a page without SHA-256 fetches nothing', async () => {
+    const { checkedDocument } = await load('agents/proposal-check.js');
+    const text = '{"description":"d","view":{}}';
+    let asked = 0;
+    const api = (document) => ({ proposal: async () => { asked += 1; return { document }; } });
+    const got = await checkedDocument(api(text), { id: 'p', sha256: await sha(text) });
+    assert.deepEqual(got.document, { description: 'd', view: {} });
+    const bad = await checkedDocument(api('not json {'), { id: 'p', sha256: await sha(text) });      // parsing first would throw here
+    assert.equal(bad.problem, 'hash');
+    assert.equal(bad.document, undefined);
+    asked = 0;
+    assert.equal((await checkedDocument(api(text), { id: 'p', sha256: 'x' }, null)).problem, 'insecure');
+    assert.equal(asked, 0);
+});
+
+test('the outlines are exactly the panels the comparison calls New or Changed', async () => {
+    const { outlineIds } = await load('agents/proposal-check.js');
+    const panels = ['new', 'changed', 'unchanged', 'closed'].map((status) => ({ id: `cell-plot-${status}`, status }));
+    assert.deepEqual(outlineIds({ panels }), ['cell-plot-new', 'cell-plot-changed']);
+    assert.deepEqual(outlineIds(null), []);
+});
+
+test('the result body the page builds passes the server\'s own validator (proposal_form.result_body)', async () => {
+    const { panelRecords } = await load('agents/view-upload.js');
+    const records = { 'cell-plot-a': { panel: 'cell-plot-a', state: 'ready', message: '', coverage: null, notices: [], rect: [0, 0, 1, 1], drawn: {} } };
+    const body = { sha256: 'a'.repeat(64), page: 'b'.repeat(16), phase: 'preview', panels: panelRecords(['cell-plot-a', 'cell-plot-b'], records),
+        subset: { requested: { n: 5 }, applied: null, n: 5, n_total: 9 } };
+    const python = process.env.ANNZARRO_PYTHON || 'python3';
+    const code = 'import json,sys\nfrom annzarro.server.agent import proposal_form as f\nprint(json.dumps(f.result_body(json.load(sys.stdin))))';
+    const { spawnSync } = await import('node:child_process');
+    const run = spawnSync(python, ['-c', code], { input: JSON.stringify(body), encoding: 'utf8', cwd: new URL('../../../', import.meta.url).pathname });
+    if (run.status !== 0 && /ModuleNotFoundError|ENOENT/.test(`${run.stderr}${run.error}`)) return;   // held in Python as well (the browser test's mock)
+    assert.equal(run.status, 0, run.stderr);
+    const taken = JSON.parse(run.stdout);
+    assert.equal(taken.panels['cell-plot-a'].state, 'ready');
+    assert.deepEqual(Object.keys(taken).sort(), ['page', 'panels', 'phase', 'sha256', 'subset']);
+});
+
+// ---- the button (5.1) ----
+test('the button counts proposals: its own word when only proposals wait, "requests" when the kinds are mixed, paused or not', async () => {
+    const { buttonState } = await load('agents/button-state.js');
+    const p = (id) => ({ id, status: 'pending' });
+    assert.equal(buttonState({ proposals: [p(1)] }, 0).label, 'Agents: 1 proposal is waiting');
+    assert.equal(buttonState({ proposals: [p(1), p(2)] }, 0).label, 'Agents: 2 proposals are waiting');
+    const mixed = buttonState({ proposals: [p(1)], renders: [{ status: 'waiting_for_user' }] }, 0);
+    assert.equal(mixed.label, 'Agents: 2 requests are waiting');
+    assert.equal(mixed.badge, 2);
+    assert.equal(buttonState({ paused: true, grants: [{ status: 'allowed' }], proposals: [p(1)] }, 0).state, 'waiting');
+});
+
+test('the page asks every 2 seconds while it previews a proposal', async () => {
+    const { cadence } = await load('agents/polling.js');
+    assert.equal(cadence({ grants: [{ status: 'allowed' }] }, 0, { previewing: true }), 2000);
+    assert.equal(cadence({ grants: [{ status: 'allowed' }] }, 0), 20000);
+});

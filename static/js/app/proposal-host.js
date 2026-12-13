@@ -11,6 +11,10 @@ import { openDatasetFacts } from './kept-filter.js';
 import { createIntentEntries, intentAfterStep, filterPart } from './proposal-intent.js';
 
 let host = null;
+let viewWrites = 0;
+
+/** main.js says each time an applied view wrote the intent's filter: a history step at a proposal's entry asks whether it did (7.3). */
+export function noteViewFilterWrite() { viewWrites += 1; }
 
 /** The page's proposal host, or null before the page made one. */
 export const proposalHost = () => host;
@@ -20,9 +24,8 @@ const position = () => (window.history.state || {}).azIdx || 0;
 const STEP_WAIT_MS = 5000;
 
 /**
- * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, viewWrites: Function,
- *   addPanelSet: Function, applyView: Function, notify: Function, ask: Function}} page - `open` is the opener's `openProposal`;
- *   `viewWrites` counts the writes of the intent by an applied view
+ * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, addPanelSet: Function,
+ *   applyView: Function, notify: Function, ask: Function}} page - `open` is the opener's `openProposal`
  */
 export function createProposalHost(page) {
     const entries = createIntentEntries();
@@ -36,12 +39,12 @@ export function createProposalHost(page) {
     };
     // capture: before the view history's own listener applies anything, which may write the intent
     window.addEventListener('popstate', () => {
-        if (!step) step = { from: last, snapshot: page.keptIntent(), writes: page.viewWrites() };
+        if (!step) step = { from: last, snapshot: page.keptIntent(), writes: viewWrites };
         last = position();
     }, true);
     page.history.subscribe((detail) => {
         if (step && detail && 'said' in detail) {       // the step has landed (app/view-history.js emits `said` then only)
-            const filter = intentAfterStep({ from: step.from, to: last, entries: entries.list(), snapshot: step.snapshot, mainWrote: page.viewWrites() !== step.writes });
+            const filter = intentAfterStep({ from: step.from, to: last, entries: entries.list(), snapshot: step.snapshot, mainWrote: viewWrites !== step.writes });
             if (filter) writeFilter(filter);
             step = null;
         } else if (!step && position() > last) {

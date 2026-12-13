@@ -18,6 +18,8 @@ const text = (tag, className, content) => {
     return el;
 };
 
+export { STATUS_WORDS };      // the proposal card marks its panel strip with the same words
+
 /** The longest part of a description a notice shows; the cards show all of it. */
 // export-unused-ok: the Node test holds the limit
 export const NOTICE_CHARS = 300;

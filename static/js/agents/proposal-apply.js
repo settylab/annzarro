@@ -5,6 +5,7 @@
  */
 import { quoted } from './dom.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
+import { checkedDocument, outlineIds } from './proposal-check.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
@@ -22,23 +23,6 @@ const ENDED_WORDS = {
     accepted: 'This proposal was accepted in another tab, so the preview was closed.',
 };
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
-
-/** The tiles a preview outlines: those the comparison calls New or Changed. */
-export const outlineIds = (diff) => ((diff && diff.panels) || []).filter((p) => p.status === 'new' || p.status === 'changed').map((p) => p.id);
-
-const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
-
-/**
- * The document of a proposal, checked: `{page, document}`, or `{problem: 'insecure'|'hash'}`. The text is hashed before it is parsed.
- * @param {{id: string, sha256: string}} proposal
- */
-export async function checkedDocument(api, proposal, subtle = globalThis.crypto && globalThis.crypto.subtle) {
-    if (!subtle) return { problem: 'insecure' };
-    const page = await api.proposal(proposal.id);
-    const text = typeof page.document === 'string' ? page.document : '';
-    if (hex(await subtle.digest('SHA-256', new TextEncoder().encode(text))) !== proposal.sha256) return { problem: 'hash', page };
-    return { page, document: JSON.parse(text) };
-}
 
 /** `inspect()` of every open tile once the page has drawn, in the body's form; null when the page cannot say. */
 async function pageRecords() {

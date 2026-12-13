@@ -74,6 +74,7 @@ import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
 import { createViewOpener } from './app/open-view.js';
+import { createProposalHost, noteViewFilterWrite } from './app/proposal-host.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
 import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
@@ -722,7 +723,6 @@ const App = (function() {
         aboutIt: (description, lead) => _cards.aboutIt(description, lead), keptIntent: () => _keptIntent(), onHere: () => hw.onHere
     });
     const _openLink = _viewOpener.openLink;
-    const _openProposal = _viewOpener.openProposal;
 
     /** The description and "What will change" of the cards (ui/change-card.js, app/card-extras.js). @private */
     const _cards = createCardExtras({ sessionManager: SessionManager, keptWhere: () => _keptIntent().where });
@@ -940,6 +940,13 @@ const App = (function() {
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
         // a history step ends the views and loads in flight: panel reads, dataset reads, a subset change
         supersedeLoads: (why) => { _supersedeViews(); PanelManager.abortUpdates(); abortAllLoads(why); _cancelSubsetChange(); }
+    });
+
+    // What the Agents modules ask of the page to show a proposal (app/proposal-host.js); they load only when agents are on
+    createProposalHost({
+        open: _viewOpener.openProposal, history: _history, applyView: _applyView, keptIntent: () => _keptIntent(),
+        saveIntent: (intent) => saveKept(_recentsUserKey, intent),
+        addPanelSet: (plan, name) => _addPanelSet(plan, name), notify: _showNotification, ask: _askNotification
     });
 
     /**
@@ -3032,9 +3039,8 @@ const App = (function() {
     function _keepViewFilter(spec) {
         const intent = intentAfterView(_keptIntent(), spec);
         if (!intent) return;
-        try { saveKept(_recentsUserKey, intent); _viewFilterWrites += 1; } catch { /* storage blocked */ }
+        try { saveKept(_recentsUserKey, intent); noteViewFilterWrite(); } catch { /* storage blocked */ }
     }
-    let _viewFilterWrites = 0;     // a history step at a proposal's entry asks whether it wrote (app/proposal-host.js)
 
     /** Points above which a Cell Plot uses large-plot mode (as the subset dialog reads it). @private */
     function _largePlotPoints() {
