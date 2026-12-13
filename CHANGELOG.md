@@ -51,6 +51,7 @@ with the release after it. Older releases are listed on
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
 ### Fixed
+- **A sign-in of a removed account no longer opens a later account of the same name.** A browser still signed in as a user who had been removed was accepted again once an account of that name was created, with the new account's access. A new account now counts only sign-ins made after it. Accounts added by editing the users file by hand carry no such time; create accounts with `annzarro user add` or the admin page.
 - **The desktop app now behaves as the desktop app.** It saves panel sets into the dataset you open by default (so a set made in one place is there on the next machine that opens the file), offers **Clear stale flag** for an .h5ad file left marked as open for writing, shows which programs have such a file open, and words its messages for one person on one computer rather than for a shared server. These features have been in the code since 0.9.x, but the app never switched them on: it did not tell its own server that it is the desktop app.
 
 ### Security
