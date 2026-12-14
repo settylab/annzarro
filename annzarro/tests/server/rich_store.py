@@ -7,6 +7,7 @@ import os
 import shutil
 
 import numpy as np
+import pytest
 import zarr
 
 from annzarro.tests import zarr_compat
@@ -21,8 +22,13 @@ def _encode(node, kind, version="0.2.0"):
     return node
 
 
-def make_rich_store(path):
-    """Write the store at ``path`` (replacing it) and return ``str(path)``."""
+def make_rich_store(path, zarr2=False):
+    """Write the store at ``path`` (replacing it) and return ``str(path)``.
+
+    Under zarr 2 the test is skipped unless ``zarr2``: the agent tests ask for the store there too; many older callers go on
+    to write with the zarr 3 API and have not been ported."""
+    if not (zarr2 or zarr_compat.ZARR_V3):
+        pytest.skip("builds the store with the zarr 3 API")
     path = str(path)
     shutil.rmtree(path, ignore_errors=True)
     shutil.copytree(FIXTURE, path)

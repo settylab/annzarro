@@ -126,8 +126,8 @@ def make_world(tmp_path, auth=False, **config):
     from annzarro.server.auth import AuthManager
     from annzarro.tests.server.rich_store import make_rich_store
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
-    make_rich_store(tmp_path / "data" / "a.zarr")
-    make_rich_store(tmp_path / "data" / "b.zarr")
+    make_rich_store(tmp_path / "data" / "a.zarr", zarr2=True)
+    make_rich_store(tmp_path / "data" / "b.zarr", zarr2=True)
     app = make_agent_app(tmp_path, auth=auth, **config)
     if auth:
         manager = AuthManager(user_file=str(tmp_path / "users" / "users.json"))

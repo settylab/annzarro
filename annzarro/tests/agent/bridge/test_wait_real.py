@@ -60,7 +60,7 @@ def _post(url, path, body, headers=None, timeout=30):
 def running(tmp_path, request):
     data = tmp_path / "data"
     data.mkdir()
-    make_rich_store(data / "a.zarr")
+    make_rich_store(data / "a.zarr", zarr2=True)
     server = Server(tmp_path, {}, "agent:\n  connections: true\n")
     state = tmp_path / "state"
     detached = getattr(request, "param", None) == "detached"

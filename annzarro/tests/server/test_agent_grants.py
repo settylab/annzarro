@@ -528,7 +528,7 @@ def test_an_agent_never_gets_more_than_the_user_a_restricted_user_keeps_their_gr
 @pytest.mark.parametrize("auth", [True, False])
 def test_agents_get_nothing_outside_the_data_directories_even_where_the_server_itself_is_not_confined(tmp_path, auth):
     from annzarro.tests.server.rich_store import make_rich_store
-    make_rich_store(tmp_path / "outside" / "z.zarr")
+    make_rich_store(tmp_path / "outside" / "z.zarr", zarr2=True)
     app = make_world(tmp_path, auth=auth)
     admin = Page(app, "root")
     token, gid = admin.pair()

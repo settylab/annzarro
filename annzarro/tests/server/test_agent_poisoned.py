@@ -14,6 +14,7 @@ from annzarro.server.agent import activity, grants, limits
 from annzarro.tests.core.panel_sets_store import _zarr_put, open_rw, sample_set
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.test_agent_mcp import allowed, call, on_disk
+from annzarro.tests.zarr_compat import new_array
 
 MARK = "ZZMARK"
 # within a file name's 255 bytes, and longer than a label's 100 characters
@@ -32,16 +33,16 @@ def _poison(path):
     n_obs, n_var = 200, 20                     # the rich store's
     for axis, rows in (("obs", n_obs), ("var", n_var)):
         group = root[axis]
-        _encode(group.create_array(HOSTILE, data=np.arange(rows, dtype="float32")), "array")
+        _encode(new_array(group, HOSTILE, data=np.arange(rows, dtype="float32")), "array")
         cat = _encode(group.create_group("cat" + HOSTILE), "categorical")
         cat.attrs["ordered"] = False
-        _encode(cat.create_array("codes", data=np.zeros(rows, dtype="int8")), "array")
-        words = cat.create_array("categories", shape=(1,), dtype=str)
+        _encode(new_array(cat, "codes", data=np.zeros(rows, dtype="int8")), "array")
+        words = new_array(cat, "categories", shape=(1,), dtype=str)
         words[:] = np.array([HOSTILE])
         _encode(words, "string-array")
         group.attrs["column-order"] = list(group.attrs["column-order"]) + [HOSTILE, "cat" + HOSTILE]
-    _encode(root["layers"].create_array(HOSTILE, data=np.zeros((n_obs, n_var), dtype="float32")), "array")
-    _encode(root["obsm"].create_array(HOSTILE, data=np.zeros((n_obs, 2), dtype="float32")), "array")
+    _encode(new_array(root["layers"], HOSTILE, data=np.zeros((n_obs, n_var), dtype="float32")), "array")
+    _encode(new_array(root["obsm"], HOSTILE, data=np.zeros((n_obs, 2), dtype="float32")), "array")
     _encode(root["uns"].create_group(HOSTILE), "dict", "0.1.0")
     _zarr_put(path, {"main": sample_set(name=HOSTILE)}, None, "1.0", "1.1")
     import zarr

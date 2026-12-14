@@ -323,7 +323,7 @@ def test_a_dataset_that_is_not_a_name_is_a_bad_argument(world, value):
 def test_a_symlink_out_of_the_data_directory_is_not_followed(world, tmp_path):
     app, page, client = world
     from annzarro.tests.server.rich_store import make_rich_store
-    make_rich_store(tmp_path / "outside" / "z.zarr")
+    make_rich_store(tmp_path / "outside" / "z.zarr", zarr2=True)
     os.symlink(tmp_path / "outside" / "z.zarr", tmp_path / "data" / "link.zarr")
     token, gid = page.pair()
     assert page.post(f"grants/{gid}/allow", {"datasets": ["link.zarr"]}).status_code == 400, "refused at Allow, in both login modes"
@@ -1036,7 +1036,7 @@ def test_no_tool_answers_a_server_path_and_every_one_takes_the_name_it_gave(worl
     from annzarro.tests.server.rich_store import make_rich_store
     app, page, client = world
     (tmp_path / "data" / "sub").mkdir()
-    make_rich_store(tmp_path / "data" / "sub" / "c.zarr")
+    make_rich_store(tmp_path / "data" / "sub" / "c.zarr", zarr2=True)
     token, gid = allowed(page, datasets=("a.zarr", "sub/c.zarr"), see_view=True)
     who, _ = _told(app, client, token, "whoami")
     assert who["datasets"] == ["a.zarr", "sub/c.zarr"] and sorted(who["scopes"]) == who["datasets"]
@@ -1073,7 +1073,7 @@ def test_text_from_a_page_that_names_a_server_path_reaches_the_agent_as_the_name
 def test_a_dataset_outside_the_data_directory_is_named_from_its_root(tmp_path):
     from annzarro.tests.server.rich_store import make_rich_store
     (tmp_path / "shelf").mkdir()
-    make_rich_store(tmp_path / "shelf" / "a.zarr")
+    make_rich_store(tmp_path / "shelf" / "a.zarr", zarr2=True)
     app = make_world(tmp_path, allowed_dirs=[str(tmp_path / "shelf")])
     page, client = Page(app, "alice"), app.test_client()
     token, gid = page.pair()
