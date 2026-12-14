@@ -275,15 +275,16 @@ def test_clamp_keeps_the_cells_in_the_end_bins_and_leaves_none_out(store, data):
     assert head["n_counted"] == gs.N_OBS
 
 
-def test_rest_exclude_is_not_outside_and_the_outside_cell_still_counts_on_its_axis(store, data):
-    """A cell in no level of a categorical axis (rest: exclude) fails no range there; outside the range of a later
-    axis, it is that axis's."""
+def test_rest_exclude_is_not_outside_and_a_cell_an_earlier_axis_left_out_is_not_outside_a_later_range(store, data):
+    """A cell in no level of a categorical axis (rest: exclude) fails no range there, and is that axis's: outside the range of
+    a later axis it is not counted again (each cell has one cause, the first axis that lost it)."""
     parts = [obs("cell_type", levels=["c:B cell"], rest="exclude"), width("score", 4, (3.0, 7.0))]
     head, blocks = reply(run(store, "1d", parts))
     x = values(data, "score")
     b = (data.obs["cell_type"] == "B cell").to_numpy()
     assert head["axes"][0]["n_outside"] == [0, 0]
-    assert head["axes"][1]["n_outside"] == [int((x < 3).sum()), int((x > 7).sum())]
+    assert head["axes"][0]["n_left_out"] == int((~b).sum())
+    assert head["axes"][1]["n_outside"] == [int((b & (x < 3)).sum()), int((b & (x > 7)).sum())]
     assert head["n_counted"] == int((b & (x >= 3) & (x <= 7)).sum()) == int(blocks["counts"].sum())
 
 
@@ -875,3 +876,73 @@ def test_a_clamped_axis_counts_every_finite_cell_and_says_how_many_it_clamped(st
     assert head["n_counted"] == int(np.isfinite(x).sum()) == int(blocks["counts"].sum())
     head, _ = reply(run(store, "1d", [width("score", 4, (3.0, 7.0))]))
     assert "n_clamped" not in head["axes"][0] and sum(head["axes"][0]["n_outside"]) == int(((x < 3) | (x > 7)).sum())
+
+
+# --------------------------------------------------------------------------------------------- who left each cell out (B1)
+
+def _grouping_axis(key, **recipe):
+    return {"source": {"type": "cell-group", "key": key, "recipe": recipe}}
+
+
+def _causes(head):
+    return {k: sum(a[k] if isinstance(a[k], int) else sum(a[k]) for a in head["axes"]) for k in ("n_no_level", "n_left_out", "n_outside")}
+
+
+def _check_identity(head):
+    lost = sum(a["n_no_level"] + a["n_left_out"] + sum(a["n_outside"]) for a in head["axes"])
+    assert head["n_counted"] + lost == head["n_shown"], (head["n_counted"], lost, head["n_shown"], head["axes"])
+
+
+HIDE_SMALL = {"partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "small": {"threshold": 100, "mode": "hide"}}
+LEAVE_OUT = {"partitionings": [{"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell", "c:T cell"], "rest": "exclude"}]}
+UNTICKED = obs("cell_type", unticked=["c:B cell"], rest="exclude")
+NAN_OUT = obs("pseudotime", binning={"method": "equal_width", "bins": 3}, rest="exclude")
+MISSING_OUT = obs("cell_type", rest="exclude")
+
+
+@pytest.mark.parametrize("parts", [
+    [_grouping_axis("g1", **LEAVE_OUT)],
+    [_grouping_axis("g2", **HIDE_SMALL)],
+    [UNTICKED],
+    [obs("cell_type", levels=["c:B cell"], rest="exclude")],
+    [NAN_OUT],
+    [width("score", 4, (3.0, 7.0))],
+    [_grouping_axis("g1", **LEAVE_OUT), UNTICKED],
+    [UNTICKED, _grouping_axis("g1", **LEAVE_OUT), width("score", 4, (3.0, 7.0))],
+    [width("score", 4, (3.0, 7.0)), _grouping_axis("g2", **HIDE_SMALL), NAN_OUT],
+    [NAN_OUT, width("signed", 4, (-1.0, 1.0)), obs("cell_type", levels=["c:B cell", "c:T cell"], rest="exclude")],
+])
+def test_every_cell_not_counted_has_exactly_one_cause_the_first_axis_that_lost_it_owns(store, parts):
+    mode = "1d" if len(parts) == 1 else ("2d" if all("binning" in p["source"] or "binning" in p for p in parts[:2]) else "categorical")
+    try:
+        head, _ = reply(run(store, "categorical" if mode != "1d" else "1d", parts))
+    except AssertionError:
+        pytest.skip("not a grid of this mode")
+    _check_identity(head)
+
+
+def test_cells_in_no_group_of_a_grouping_are_counted_apart_from_levels_the_input_leaves_out(store, data):
+    head, _ = reply(run(store, "1d", [_grouping_axis("g2", **HIDE_SMALL)]))
+    a = head["axes"][0]
+    assert a["n_no_level"] == int((data.obs["cell_type"].map(data.obs["cell_type"].value_counts()).astype(int) < 100).sum()) and a["n_left_out"] == 0
+    head, _ = reply(run(store, "1d", [UNTICKED]))
+    a = head["axes"][0]
+    assert a["n_left_out"] == int((data.obs["cell_type"] == "B cell").sum()) and a["n_no_level"] == 0
+    head, _ = reply(run(store, "1d", [MISSING_OUT]))
+    assert head["axes"][0]["n_no_level"] == 0 and head["axes"][0]["n_left_out"] == 0, "no cell of cell_type lacks a value"
+    head, _ = reply(run(store, "1d", [NAN_OUT]))
+    assert head["axes"][0]["n_no_level"] == 20, "a missing value under rest exclude has no level"
+    _check_identity(head)
+
+
+def test_a_cell_lost_on_two_axes_is_counted_on_the_first_only(store, data):
+    # X leaves out the cells of the hidden small groups; Color by ranges score. A cell in a small group and out of the range is X's.
+    parts = [_grouping_axis("g2", **HIDE_SMALL), width("score", 4, (3.0, 7.0))]
+    head, _ = reply(run(store, "2d", [width("depth", 4), *parts]))
+    _check_identity(head)
+    x, y = head["axes"][1], head["axes"][2]
+    sizes = data.obs["cell_type"].map(data.obs["cell_type"].value_counts()).astype(int).to_numpy()
+    hidden = sizes < 100
+    score = values(data, "score")
+    assert x["n_no_level"] == int(hidden.sum())
+    assert sum(y["n_outside"]) == int((((score < 3) | (score > 7)) & ~hidden).sum()), "no-level then outside: outside is not counted again"

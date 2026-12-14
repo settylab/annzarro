@@ -102,6 +102,9 @@ NONE32 = 0xFFFFFFFF
 #: level, like ``NONE16``, but told apart so the grid can say which axis left it out.
 OUT_BELOW = 0xFFFE
 OUT_ABOVE = 0xFFFD
+#: Also with ``allow_exclude``: a cell the axis's source gives no level (in no group of a grouping, or without a value
+#: under ``rest: exclude``), told apart from ``NONE16``, which on such an axis is a level the input itself leaves out.
+OUT_NONE = 0xFFFC
 #: An intersection whose combinations number less than this is folded into the uint16 codes in place.
 _NARROW_MAX = NONE16
 #: Combinations up to which the occupied ones are marked in a table; beyond, they are collected sorted.
@@ -959,7 +962,7 @@ class _Levels:
         self.info.update(e.to_reply())
         if self.kept is None:
             self.info.pop("edges_within", None)         # said only when a factor above could leave cells out
-        na = NONE16 if exclude else len(ids)
+        na = (OUT_NONE if self.allow_exclude else NONE16) if exclude else len(ids)
         # Left out (SHR-45): only a count plot's axis, and only where a cell can fall outside the edges.
         drop = self.allow_exclude and b.outside == "exclude" and b.method in bn.DEFAULT_BINS and not e.degenerate
         lo, hi = (float(e.edges[0]), float(e.edges[-1])) if drop else (0.0, 0.0)
@@ -1053,6 +1056,8 @@ class _Levels:
             lut[:-1] = np.arange(len(ids), dtype=np.uint16)
             lut[-1] = NONE16 if exclude else len(ids)
         self.categories = list(ids)
+        if exclude and self.allow_exclude:
+            lut[-1] = OUT_NONE                       # a missing value, as against a level the input leaves out
         return lut
 
     def _prepare_categorical(self) -> None:
@@ -1098,7 +1103,7 @@ class _Levels:
             return
         lut = np.full(len(ids) + 1, NONE16, dtype=np.uint16)
         lut[used] = np.arange(used.size, dtype=np.uint16)
-        lut[-1] = NONE16 if exclude else used.size
+        lut[-1] = (OUT_NONE if self.allow_exclude else NONE16) if exclude else used.size
         self._from_codes(ids, ((s.start, s.values) for s in self._column(self.ctx.rows)), lut=lut)
 
     def _prepare_index(self) -> None:
@@ -1132,7 +1137,8 @@ class _Levels:
             # bar, as with a column of the same rest. A missing value in a factor that keeps it is a group of the grouping, so
             # it still has its bar
             self.slots = self.slots[:-1]
-            lut[-1] = NONE16
+        if self.allow_exclude:
+            lut[-1] = OUT_NONE
         self._from_codes(ids, codes(), lut=lut)
 
     def _prepare_value_categories(self) -> None:
@@ -1588,7 +1594,7 @@ def _resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[str, Any]]:
 def _small_groups(fold: _Fold, keys: List[List[str]], counts: np.ndarray, g: Grouping):
     """Apply the small-group treatment (SHR-12) and narrow the codes to uint8 when the groups allow it."""
     small = counts < g.small_threshold
-    info = {"threshold": g.small_threshold, "mode": g.small_mode, "n_small": int(small.sum())}
+    info = {"threshold": g.small_threshold, "mode": g.small_mode, "n_small": int(small.sum()), "n_cells": int(counts[small].sum())}
     k = len(keys)
     if g.small_mode == "keep" or not small.any():
         new_of = np.arange(k, dtype=np.int64)

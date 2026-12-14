@@ -429,15 +429,17 @@ class _Axis(cg._Levels):
 
 
 def _fold(codes: np.ndarray, axis: _Axis, outside_before: bool,
-          space: Optional[int] = None) -> Tuple[int, int, Optional[np.ndarray]]:
-    """Fold one axis into the grid codes (first axis slowest); returns the cells it excludes ``[below, above]``,
-    counting only those no earlier axis excluded. ``outside_before``: an earlier axis may have excluded a cell.
+          space: Optional[int] = None) -> Tuple[Dict[str, int], Optional[np.ndarray]]:
+    """Fold one axis into the grid codes (first axis slowest); returns the cells it leaves out by cause, counting only
+    those no earlier axis lost (the first axis that loses a cell owns it, so the causes add up): ``below`` and ``above`` its
+    range, ``none`` its source gives no level, ``left`` a level the input leaves out. ``outside_before``: an earlier axis
+    may have excluded a cell.
 
     ``space`` is given for the last axis: no later axis needs to know why a cell was left out, so every such cell
     becomes ``space``, past the grid, and the cells per grid code are counted in the same pass (returned third).
     """
     width = np.uint32(len(axis.slots))
-    below_n = above_n = 0
+    n = {"below": 0, "above": 0, "none": 0, "left": 0}
     flat = None if space is None else np.zeros(space + 1, dtype=np.int64)
     for start, lv in axis:
         r = codes[start:start + lv.size]
@@ -448,14 +450,17 @@ def _fold(codes: np.ndarray, axis: _Axis, outside_before: bool,
             below, above = lv == cg.OUT_BELOW, lv == cg.OUT_ABOVE
             out = below | above
             if out.any():
-                if earlier is not None:
-                    below &= ~earlier
-                    above &= ~earlier
-                below_n += int(np.count_nonzero(below))
-                above_n += int(np.count_nonzero(above))
+                below &= ~bad
+                above &= ~bad
+                n["below"] += int(np.count_nonzero(below))
+                n["above"] += int(np.count_nonzero(above))
             else:
                 out = None
-        bad |= lv >= cg.OUT_ABOVE                          # OUT_ABOVE, OUT_BELOW and NONE16
+        for cause, mark in (("none", cg.OUT_NONE), ("left", cg.NONE16)):
+            gone = lv == mark
+            if gone.any():
+                n[cause] += int(np.count_nonzero(gone & ~bad))
+        bad |= lv >= cg.OUT_NONE                           # OUT_NONE, OUT_ABOVE, OUT_BELOW and NONE16
         r *= width
         r += lv
         if earlier is not None and out is not None:
@@ -471,7 +476,7 @@ def _fold(codes: np.ndarray, axis: _Axis, outside_before: bool,
         np.copyto(r, cg.NONE32, where=bad)
         if out is not None:
             np.copyto(r, _OUT32, where=out)
-    return below_n, above_n, None if flat is None else flat[:space]
+    return n, None if flat is None else flat[:space]
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -542,7 +547,7 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
     sizes = list(plan_.declared)
     made: List[_Axis] = []
     widths: List[int] = []
-    outside: List[List[int]] = []
+    outside: List[Dict[str, int]] = []
     density_d = DENSITY_AXES.get(req.mode, 0) if req.density else 0
     try:
         for i, part in enumerate(plan_.axes):
@@ -554,8 +559,8 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
             _check_axis(req.mode, i, axis, sizes)
             last = i == len(plan_.axes) - 1
             space = int(np.prod(widths + [len(axis.slots)], dtype=np.int64)) if last else None
-            below, above, flat = _fold(codes, axis, any(a.ranged for a in made), space)
-            outside.append([below, above])
+            n, flat = _fold(codes, axis, any(a.ranged for a in made), space)
+            outside.append(n)
             widths.append(len(axis.slots))
             made.append(axis)
             yield "progress", {"stage": "grid", "done": i + 1, "total": total}
@@ -576,7 +581,8 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
         # that ``n_outside`` stays the cells left out (the strip's arithmetic) whatever the binning does with them
         if axis.bin_counts is not None and axis.part.binning.outside == "clamp" and "n_outside" in info:
             info["n_clamped"] = [int(v) for v in info["n_outside"]]
-        info["n_outside"] = out
+        info["n_outside"] = [out["below"], out["above"]]
+        info["n_no_level"], info["n_left_out"] = out["none"], out["left"]
         listed = set(info["levels"])
         keeps.append(np.asarray([k for k, sid in enumerate(axis.slots) if sid in listed], dtype=np.int64))
         result.axes.append(info)
