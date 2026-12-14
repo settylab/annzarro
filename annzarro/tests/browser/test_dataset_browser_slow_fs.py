@@ -8,7 +8,9 @@ background never cancels the listing the dialog shows.
 Needs Playwright with Chromium; skipped without it, or failed when ANNZARRO_REQUIRE_BROWSER=1.
 """
 from annzarro.tests.e2e.dsb_servers import Session, server  # noqa: F401  (fixture)
-from annzarro.tests.ui_helpers import BROWSER, BUTTON, ROW, browser_row, close_browser, open_browser, open_dataset, start_open_dataset, wait_for_open
+import time
+
+from annzarro.tests.ui_helpers import BROWSER, BUTTON, ROW, browser_row, close_browser, dataset_state, open_browser, open_dataset, start_open_dataset, wait_for_open
 
 #: Record every fetch of the page and how it ended (the dialog's requests are plain fetches).
 RECORD = """() => {
@@ -150,6 +152,85 @@ def test_the_dialog_lists_a_folder_while_a_dataset_is_still_opening(server):
         assert page.evaluate(STATE_OF, [r"/data/dataset_structure\?.*short\.zarr", "pending"]) >= 1
         for route in structure:
             route.continue_()
+        wait_for_open(page, f"{data}/short.zarr")
+    finally:
+        s.close()
+
+
+# ---- the click -----------------------------------------------------------------------------------------------------
+
+#: Click the name of the row and say, in the same task, what the page shows.
+CLICK_ROW = """(suffix) => {
+    const tr = [...document.querySelectorAll('#dsb-table tbody tr.dsb-row')].find(r => r.dataset.path.endsWith(suffix));
+    tr.querySelector('.dsb-name').click();
+    return { busy: tr.getAttribute('aria-busy'), busyClass: tr.classList.contains('dsb-row-busy'),
+             status: document.getElementById('dsb-status').textContent, lookups: window.__fetches.filter(f => /datasets\\/lookup/.test(f.url)).length };
+}"""
+
+
+def kept_listing_shown(page, data):
+    """Open a dataset and the browser, keep the data directory's listing, and show it again with its fresh read held and every lookup held."""
+    open_dataset(page, f"{data}/other_small.zarr")
+    open_browser(page)
+    page.click("[data-place='root']")
+    browser_row(page, "short.zarr").first.wait_for(timeout=30_000)
+    close_browser(page)
+    hold(page, "**/api/v1/datasets/folder*")
+    hold(page, "**/api/v1/datasets/lookup")
+    page.click(BUTTON)
+    wait_shown(page)
+    page.click("[data-place='root']")
+    browser_row(page, "short.zarr").first.wait_for(timeout=30_000)            # the kept rows: nothing has confirmed them yet
+
+
+def test_a_click_on_a_row_the_server_has_not_confirmed_shows_busy_in_the_same_task(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        kept_listing_shown(page, data)
+        first = page.evaluate(CLICK_ROW, "short.zarr")
+        assert first["busy"] == "true" and first["busyClass"], "the row is busy in the task of the click"
+        assert first["status"].startswith("Checking ") and "short" in first["status"]
+        again = [page.evaluate(CLICK_ROW, "short.zarr") for _ in range(3)]
+        assert [a["lookups"] for a in again] == [first["lookups"]] * 3, "clicks on a row being checked send no further lookup"
+    finally:
+        s.close()
+
+
+def test_a_check_that_never_answers_gives_up_after_two_seconds_and_opens_the_dataset(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        kept_listing_shown(page, data)
+        started = time.monotonic()
+        page.evaluate(CLICK_ROW, "short.zarr")
+        wait_for_open(page, f"{data}/short.zarr")
+        waited = time.monotonic() - started
+        assert waited >= 1.9, f"opened after {waited:.1f} s: the check was not waited for"
+        assert waited < 15, f"opened after {waited:.1f} s"
+        page.locator(BROWSER).wait_for(state="hidden", timeout=10_000)
+    finally:
+        s.close()
+
+
+def test_a_row_the_server_listed_opens_without_any_lookup(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        open_dataset(page, f"{data}/other_small.zarr")
+        open_browser(page)
+        page.click("[data-place='root']")
+        browser_row(page, "short.zarr").first.wait_for(timeout=30_000)
+        wait_fetches(page, r"/api/v1/datasets/folder", "done", 2)      # the fresh listing confirmed its rows
+        before = page.evaluate("() => window.__fetches.filter(f => /datasets\\/lookup/.test(f.url)).length")
+        result = page.evaluate(CLICK_ROW, "short.zarr")
+        assert result["busy"] is None and result["lookups"] == before, "a confirmed row is not checked"
         wait_for_open(page, f"{data}/short.zarr")
     finally:
         s.close()

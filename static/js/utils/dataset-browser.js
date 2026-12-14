@@ -43,7 +43,8 @@ import {
 import { recentEntries, userKey } from './dataset-recents.js';
 import { listingId } from './dataset-listing-cache.js';
 import { isAbort } from './load-scope.js';
-import { createRequestScope, getJson } from './dataset-browser-requests.js';
+import { createRequestScope, getJson, timedOut } from './dataset-browser-requests.js';
+import { createChooser } from './dataset-browser-choose.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -205,6 +206,8 @@ export function createDatasetBrowser(services) {
             focus: null,
             used: [],
             loadToken: 0,
+            confirmed: new Set(),          // paths the server has confirmed since the dialog opened: a click on one checks nothing
+            checking: null,                // the path of the click being checked
             scope: createRequestScope(),   // the dialog's requests: closing the dialog aborts them all
             refreshing: 0,                 // reads running in the background (the refresh button is busy)
             notice: '',                    // said in the status line until the user goes elsewhere
@@ -322,6 +325,7 @@ export function createDatasetBrowser(services) {
                 if (!(refresh && body.more && body.entries.length && offset < reach)) break;
             }
             if (reset) L.entries = [];
+            for (const e of pages) owner.confirmed.add(e.path);
             L.entries.push(...pages);
             L.offset = L.entries.length;
             L.total = last.total;
@@ -370,6 +374,7 @@ export function createDatasetBrowser(services) {
         const mine = S;
         const hadFocus = document.activeElement === dom.refresh;
         detailsCache.clear();
+        S.confirmed.clear();
         S.refreshError = false;
         const atRoot = inFolderPlace() && !S.folder;
         await whileRefreshing(() => Promise.all([
@@ -393,6 +398,7 @@ export function createDatasetBrowser(services) {
         }
         if (!S) return;
         const byPath = new Map(names.map((p, i) => [p, results[i]]));
+        for (const [name, found] of byPath) if (found && found.status !== 'unavailable') { S.confirmed.add(name); if (found.path) S.confirmed.add(found.path); }
         const mk = (items, key) => {
             const entries = recentEntries(items, items.map(i => byPath.get(i.path)));
             return entries.map((entry, i) => ({ ...entry, kind: 'store', [key]: items[i][key === 'openedAt' ? 'openedAt' : 'pinnedAt'] }));
@@ -465,6 +471,7 @@ export function createDatasetBrowser(services) {
                 if (key !== searchKey()) return done();
                 if (!ok) throw new Error(body.error || 'The search failed');
                 S.remote = { key, entries: body.results || [], truncated: !!body.truncated };
+                for (const e of S.remote.entries) S.confirmed.add(e.path);
             } catch (e) {
                 if (isAbort(e) || key !== searchKey()) return done();
                 S.remote = { key, error: (e && e.message) || 'The search failed' };
@@ -1009,6 +1016,7 @@ export function createDatasetBrowser(services) {
         if (row.error) tr.classList.add('dsb-unreadable');
         if (row.textHit) tr.classList.add('dsb-text-hit');
         if (S.selected === row.path) tr.classList.add('selected');
+        if (S.checking === row.path) { tr.classList.add('dsb-row-busy'); tr.setAttribute('aria-busy', 'true'); }
         const th = el('th', 'dsb-namecell');
         th.scope = 'row';
         const nameLine = el('div', 'dsb-nameline');
@@ -1170,29 +1178,45 @@ export function createDatasetBrowser(services) {
         choose(row.path, { check: !!row.textHit });
     }
 
-    async function choose(path, { check = false } = {}) {
+    /** A click on a dataset: a path the server has not confirmed since the dialog opened is asked after first (capped), see dataset-browser-choose.js. */
+    function choose(path, { check = false } = {}) {
         if (!path || !S) return null;
-        // a row of a listing kept from earlier, or of a hit in an index up to its age old, may name a dataset that is gone:
-        // ask before the dialog closes
-        if ((S.listing.stale || check) && !isRemote(path)) {
-            const mine = S;
-            const found = await services.lookup([path], { signal: S.scope.signal('choose') }).catch(() => []);
-            if (S !== mine) return null;
-            if (found[0] && found[0].status === 'unavailable') {
-                S.listing.entries = S.listing.entries.filter(e => e.path !== path);
-                S.listing.offset = S.listing.entries.length;
-                if (S.text.hits && S.text.hits.results) S.text.hits.results = S.text.hits.results.filter(e => (e.path || e.rel_path) !== path);
-                if (S.selected === path) S.selected = null;
-                S.notice = 'That dataset is no longer available.';
-                render();
-                return null;
-            }
-        }
-        const onChoose = S.onChoose;
-        hide();
-        if (onChoose) await onChoose(path);
-        return path;
+        return chooser.choose(path, { needsCheck: !isRemote(path) && (check || !S.confirmed.has(path)) });
     }
+
+    /** The click was received: the row, the status line and the details pane's button say so at once (also when the check ends). */
+    function paintChecking() {
+        if (!S) return;
+        const path = S.checking;
+        for (const tr of dom.tableWrap.querySelectorAll('tbody tr')) {
+            tr.classList.toggle('dsb-row-busy', !!path && tr.dataset.path === path);
+            if (path && tr.dataset.path === path) tr.setAttribute('aria-busy', 'true'); else tr.removeAttribute('aria-busy');
+        }
+        const open = $('dsb-details-open');
+        if (open) open.setAttribute('aria-busy', String(!!path && path === S.selected));
+        if (path) dom.status.textContent = `Checking ${services.label(path)}…`; else announceSoon();
+    }
+
+    const chooser = createChooser({
+        lookup: (paths, options) => services.lookup(paths, options),
+        capped: ms => S.scope.capped('choose', ms), timedOut,
+        onBusy: path => { S.checking = path; paintChecking(); },
+        onIdle: () => { if (S) { S.checking = null; paintChecking(); } },
+        onUnavailable: path => {
+            S.listing.entries = S.listing.entries.filter(e => e.path !== path);
+            S.listing.offset = S.listing.entries.length;
+            if (S.text.hits && S.text.hits.results) S.text.hits.results = S.text.hits.results.filter(e => (e.path || e.rel_path) !== path);
+            if (S.selected === path) S.selected = null;
+            S.notice = 'That dataset is no longer available.';
+            render();
+        },
+        proceed: async path => {
+            const onChoose = S && S.onChoose;
+            hide();
+            if (onChoose) await onChoose(path);
+            return path;
+        }
+    });
 
     // ---- the details pane ----------------------------------------------------------------
 
@@ -1502,6 +1526,7 @@ export function createDatasetBrowser(services) {
             const folders = rows.filter(r => r.kind === 'folder').length;
             const sort = effectiveSort();
             const among = inFolderPlace() && !searching() && sort.key && !sort.server && S.listing.more ? S.listing.offset : null;
+            if (S.checking) { dom.status.textContent = `Checking ${services.label(S.checking)}…`; return; }
             let text = S.listing.loading && inFolderPlace() ? 'Loading…' : countSummary({ stores, folders, query: S.query, truncated: !!(S.remote && S.remote.truncated), sortedAmong: among });
             const described = rows.filter(r => r.textHit).length;
             if (described && !(S.listing.loading && inFolderPlace())) {
@@ -1637,6 +1662,7 @@ export function createDatasetBrowser(services) {
         clearTimeout(searchTimer);
         clearTimeout(textTimer);
         clearTimeout(detailsTimer);
+        chooser.cancel();
         if (S) S.scope.abortAll('Dataset browser closed');
         const target = returnFocus && document.contains(returnFocus) ? returnFocus : document.getElementById('dataset-button');
         const resolve = S && S.resolve;

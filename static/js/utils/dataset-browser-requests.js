@@ -9,7 +9,6 @@ import { abortError, isAbort, readJson, uiController } from './load-scope.js';
 const TIMED_OUT = 'Timed out';
 
 /** Whether `signal` was aborted by its cap (`capped`), not by a newer request or by the dialog closing. */
-// export-unused-ok: the chooser of the click (C3) reads it
 export function timedOut(signal) {
     return !!signal && signal.aborted && isAbort(signal.reason) && signal.reason.message === TIMED_OUT;
 }
