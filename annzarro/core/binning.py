@@ -161,6 +161,8 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
         raise BinningError("bad_edges_within", "edges_within must be 'population' or 'kept'.")
     if method in ("manual", "categories"):
         edges_within = "population"
+    if method == "manual":
+        edges_from = "shown"    # its edges are its thresholds: no cell is needed, so none but the cells shown is read
     zero_bin = raw.get("zero_bin", False)
     if not isinstance(zero_bin, (bool, np.bool_)):
         raise BinningError("bad_zero_bin", "zero_bin must be true or false.")

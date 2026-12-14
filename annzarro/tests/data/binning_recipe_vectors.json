@@ -636,7 +636,7 @@
      0.5,
      1.75
     ],
-    "edges_from": "all",
+    "edges_from": "shown",
     "edges_n": 0,
     "bins_asked": null,
     "bins_made": 3,
@@ -674,7 +674,7 @@
     "edges": [
      3.0
     ],
-    "edges_from": "all",
+    "edges_from": "shown",
     "edges_n": 0,
     "bins_asked": null,
     "bins_made": 2,
@@ -710,7 +710,7 @@
      0.5,
      1.75
     ],
-    "edges_from": "all",
+    "edges_from": "shown",
     "edges_n": 0,
     "bins_asked": null,
     "bins_made": 3,

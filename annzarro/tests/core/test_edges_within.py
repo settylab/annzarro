@@ -267,3 +267,20 @@ def test_a_swept_factor_above_is_read_once_more_over_every_cell_and_a_factor_tha
     assert [r for r in leaves if r[0] == "cell_type"] == [("cell_type", len(gs.SHOWN_THIRD)), ("cell_type", None)]
     assert [r for r in keeps if r[0] == "cell_type"] == [("cell_type", len(gs.SHOWN_THIRD))]
     assert [r for r in leaves if r[0] == "score"] == [("score", None)] == [r for r in keeps if r[0] == "score"]
+
+
+def test_manual_thresholds_need_no_values_to_find_edges_so_a_subset_reads_only_the_cells_shown(store, monkeypatch):
+    """A manual binning's edges do not depend on any cell: whatever its edges_from, only the cells shown are read."""
+    for edges_from in (None, "all", "shown"):
+        seen = []
+        real = cg.cs.column
+
+        def column(reader, path, source, rows, **kw):
+            seen.append(None if rows is None else len(rows))
+            return real(reader, path, source, rows, **kw)
+        monkeypatch.setattr(cg.cs, "column", column)
+        b = {"method": "manual", "thresholds": [4.0, 6.0], **({"edges_from": edges_from} if edges_from else {})}
+        res = run(store, [obs("score", binning=b)], gs.SHOWN_THIRD)
+        monkeypatch.setattr(cg.cs, "column", real)
+        assert seen == [len(gs.SHOWN_THIRD)], (edges_from, seen)
+        assert res.n_grouped == len(gs.SHOWN_THIRD)

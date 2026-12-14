@@ -538,6 +538,13 @@ def test_a_score_binned_from_all_cells_is_scored_for_every_cell_and_reserves_for
         assert full == 4 * n_shown + 8 * n_read + 4 * n_read + own + TEMPORARIES, edges_from
 
 
+def test_a_manual_binning_reserves_the_column_of_the_cells_shown_only(layout):
+    for extra in ({}, {"edges_from": "all"}):
+        part = {"source": {"type": "obs", "key": "score"}, "binning": {"method": "manual", "thresholds": [4.0, 6.0], **extra}}
+        full, _ = route.reservation(_plan(layout, grouping([part])), 300)
+        assert full == 4 * 300 + 8 * 300 + TEMPORARIES, extra
+
+
 def _kept(edges_from, key="score"):
     return {"source": {"type": "obs", "key": key}, "binning": {"method": "equal_count", "bins": 4, "edges_from": edges_from, "edges_within": "kept"}}
 
