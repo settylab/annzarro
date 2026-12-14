@@ -73,3 +73,5 @@ def test_the_strip_names_the_grouping_for_the_cells_in_no_group_and_lists_its_re
     assert any("are in no ticked level of cell_type" in n for n in row["notes"]) and any("hidden" in n for n in row["notes"])
     assert not any("levels left out" in r["why"] for r in got["rows"]), got
     assert sum(r["n"] for r in got["rows"]) == got["total"] == no_group, "the rows add up to the cells not counted"
+    # Open grouping: the way out is in the grouping, one click away
+    assert page.locator(f"{cc.S} .plot-status tr[data-kind=no-group] .ps-action").text_content() == "Open grouping"

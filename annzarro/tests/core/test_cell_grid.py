@@ -946,3 +946,16 @@ def test_a_cell_lost_on_two_axes_is_counted_on_the_first_only(store, data):
     score = values(data, "score")
     assert x["n_no_level"] == int(hidden.sum())
     assert sum(y["n_outside"]) == int((((score < 3) | (score > 7)) & ~hidden).sum()), "no-level then outside: outside is not counted again"
+
+
+def test_the_identity_holds_with_log_bins_at_or_below_zero_and_clamped_cells_in_play(store, data):
+    """n_not_positive is part of the @na level (counted, a level of the grid) and n_clamped part of the counted cells (end bins), so
+    neither enters the identity: n_shown = n_counted + sum(n_no_level + n_left_out + n_outside)."""
+    parts = [obs("signed", binning={"method": "log", "bins": 4, "outside": "exclude"}), width("score", 4, (3.0, 7.0), outside="clamp"),
+             obs("cell_type", levels=["c:B cell"], rest="exclude")]
+    head, blocks = reply(run(store, "categorical", parts))
+    _check_identity(head)
+    a, b = head["axes"][0], head["axes"][1]
+    na = int(blocks["counts"].reshape([len(x["levels"]) for x in head["axes"]]).sum(axis=(1, 2))[head["axes"][0]["levels"].index("@na")])
+    assert a["n_not_positive"] > 0 and a["n_not_positive"] <= a["n_no_value"]
+    assert na > 0 and "n_clamped" in b and sum(b["n_clamped"]) > 0 and b["n_outside"] == [0, 0]

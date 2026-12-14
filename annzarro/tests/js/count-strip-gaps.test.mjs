@@ -80,3 +80,18 @@ test('the editor says the cells with no value that a plot leaves out, and the ce
     assert.deepEqual(MD.binningNotes({ method: 'log' }, { n_no_value: 18, n_not_positive: 18 }, count, 'depth').map((n) => n.id), ['nobin']);
     assert.deepEqual(MD.binningNotes({ method: 'log', zero_bin: true }, { n_no_value: 18, n_not_positive: 0 }, count, 'depth').map((n) => n.id), ['novalue']);
 });
+
+test('on the browser side the same identity closes: shown = counted + cells without a value + every cause the engine names', async () => {
+    const M = await import('../../../static/js/utils/count-plot-model.js');
+    const obs = (key, extra = {}) => ({ source: { type: 'obs', key }, ...extra });
+    // a reply for 17 counted cells in the grid and 9 the engine left out (4 in no group, 3 in a level left out, 2 outside)
+    const reply = { axes: [{ levels: ['bin:0', '@na'], edges: [0, 1], bins_made: 1, degenerate: false, n_outside: [1, 1], n_no_level: 4, n_left_out: 3, n_not_positive: 2 }, { levels: ['c:a'], n_outside: [0, 0], n_no_level: 0, n_left_out: 0 }],
+        counts: [10, 7], n_counted: 17, n_shown: 26 };
+    const grid = M.readGrid({ reply, counts: reply.counts, measures: null });
+    const config = { version: 1, mode: 'bar', x: obs('a', { binning: { method: 'equal_width', bins: 1 } }), split: obs('b') };
+    const table = M.countTable(config, grid, [{ input: 'x' }, { input: 'split' }]);
+    const cov = coverageOf(table, { x: 'a', split: 'b' }, config);
+    const named = cov.gaps.reduce((n, g) => n + g.count, 0);
+    assert.equal(table.total + named, table.shown, 'counted + every named cause = shown, with nothing left for "no reason given"');
+    assert.equal(breakdown(cov).unattributed, 0);
+});

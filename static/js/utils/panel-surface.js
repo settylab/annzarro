@@ -75,8 +75,8 @@ const MAX_CHIPS = 3;
 const KIND_ACTIONS = Object.freeze({
     outside: [['next-part', 'Next part'], ['subset', 'Subset…']],
     table: [['stop-table', 'Stop filtering']],
-    nan: [['show-nan', 'Show NaN']],
-    outliers: [['show-outliers', 'Show outliers']],
+    nan: [['show-nan', 'Show NaN']], outliers: [['show-outliers', 'Show outliers']],
+    'no-group': [['count-open-grouping', 'Open grouping']],
     memory: [['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']]
 });
 

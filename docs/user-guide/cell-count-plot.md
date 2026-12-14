@@ -187,7 +187,7 @@ that is not, one cause for each cell and each input, largest first, so the rows 
 - **in no group of 'Grouping 1'** for an input that is a grouping: the cells the grouping itself leaves out. Under that row the
   details give the grouping's own reasons, as its panel says them ("1,100 are in no ticked level of cell_type", "3 small groups
   (under 10 cells) are hidden: 104 cells"). Those lines are about the cells shown in that grouping, so they may add up to more
-  than the row;
+  than the row. **Open grouping** on that row opens the grouping, where the way out is;
 - **without a value for depth** (no bin for a number, or a missing value under **Leave out**);
 - **at or below 0, with no log-spaced bin of depth**, **outside the range of depth** and **in levels of cell_type left out**;
 - **groups of a grouping turned off**.

@@ -11,6 +11,12 @@ import { panelOf } from '../../utils/group-host.js';
 const W = EDITOR_WORDS.strip;
 const total = (v) => (Array.isArray(v) ? v.reduce((a, b) => a + (Number(b) || 0), 0) : Number(v) || 0);
 
+/** The panel id of the first input (X, Y, Color by) that is a grouping, or null: what the strip's Open grouping opens. */
+export function groupingInputOf(config) {
+    const field = ['x', 'y', 'split'].find((f) => config && config[f] && config[f].source && config[f].source.type === cellGroupType());
+    return field ? config[field].source.key : null;
+}
+
 /**
  * What the plot shows of the cells shown (the panel surface states it): the cells counted, and one gap for each cause and input
  * of the cells that are not, largest first: in no group of a grouping used as the input, without a value, at or below 0 on
