@@ -44,7 +44,8 @@ function offer({ cells, words }) {
 async function buildCsv({ names, codes, groupNames, words, rowsPerChunk = ROWS_PER_CHUNK, yieldTurn = nextTurn }) {
     // each group's field, quoted once; a code with no group (the missing value, or one past the names) is the missing text
     const none = csvField(words.notInAnyGroup, { text: true });
-    const fields = groupNames.map((name) => csvField(name, { text: true }));
+    // a group's name is written as the panel shows it (no apostrophe before = + - @); the cell names are the dataset's own text
+    const fields = groupNames.map((name) => csvField(name));
     const n = codes.length;
     const parts = [`${csvField(words.cellName, { text: true })},${csvField(words.groupName, { text: true })}\n`];
     for (let from = 0; from < n; from += rowsPerChunk) {
