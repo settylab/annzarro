@@ -15,6 +15,7 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
+from annzarro.tests import store_cache
 from annzarro.tests.layers import plugin as _layers
 from annzarro.tests.skip_fails import pytest_make_collect_report, pytest_runtest_makereport  # noqa: F401 (hooks)
 
@@ -98,6 +99,25 @@ def pytest_sessionfinish(session, exitstatus):
     _end_leftover_children()
 
 
+_store_cache_here = None
+
+
+def _start_store_cache():
+    """One folder of built test stores for the run, which its xdist workers inherit (``store_cache``)."""
+    global _store_cache_here
+    if not os.environ.get(store_cache.ENV):
+        _store_cache_here = tempfile.mkdtemp(prefix="annzarro-test-stores-")
+        os.environ[store_cache.ENV] = _store_cache_here
+
+
+def _end_store_cache():
+    global _store_cache_here
+    if _store_cache_here:
+        os.environ.pop(store_cache.ENV, None)
+        shutil.rmtree(_store_cache_here, ignore_errors=True)
+        _store_cache_here = None
+
+
 def pytest_configure(config):
     _layers.pytest_configure(config)
     _test_this_checkout()
@@ -109,6 +129,7 @@ def pytest_configure(config):
         pytest.exit(f"pid {other} is running the suites on a format 3 fixture in this checkout "
                     f"(ANNZARRO_TEST_ZARR_FORMAT); wait for it, or use another worktree", returncode=3)
     _restore_fixture()
+    _start_store_cache()
     from annzarro.tests.zarr_compat import NEW_FORMAT, SHARDED
     if NEW_FORMAT != 3:
         return
@@ -129,6 +150,7 @@ def pytest_configure(config):
 
 
 def pytest_unconfigure(config):
+    _end_store_cache()
     if _swapped_here:
         _restore_fixture()
 
