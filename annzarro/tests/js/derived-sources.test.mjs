@@ -375,3 +375,25 @@ test('reads never hash: 0 hasher calls over 100 reads in each state, and over st
     assert.ok(a.states.length + b.states.length - told >= 100, 'the consumers were told');
     assert.equal(count() - before, 0, 'notifying consumers does not hash');
 });
+
+test('a consumer whose onChange throws is told through onError, and the other consumers still hear (a drawing that threw must not hang silently)', async () => {
+    const w = world();
+    w.add('G1', 'Groups', ['x']);
+    const heard = [];
+    const told = [];
+    const log = console.error;
+    const logged = [];
+    console.error = (...a) => logged.push(a);
+    try {
+        const bad = w.sources.watch('G1', { consumer: { kind: 'plot', role: 'color' }, option: { variant: 'a' },
+            onChange: (snap) => { if (snap.state === 'ready') throw new Error('draw failed'); }, onError: (error) => told.push(error.message) });
+        const good = w.sources.watch('G1', { consumer: { kind: 'plot', role: 'color', panelId: 'other' }, option: { variant: 'a' }, onChange: (s) => heard.push(s.state) });
+        bad.read(); good.read();
+        await settle();
+        w.finish(0);
+        await settle();
+    } finally { console.error = log; }
+    assert.deepEqual(told, ['draw failed'], 'the panel is told, so it can end its computing and say so');
+    assert.ok(heard.includes('ready'), 'the other consumer heard');
+    assert.ok(logged.some((a) => String(a[0]).startsWith('Source consumer')), 'and the details are in the console');
+});

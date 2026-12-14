@@ -44,6 +44,7 @@ import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
+import { createDrawFailure } from '../utils/draw-failure.js';
 import { makeGroupingOf } from './cell-count/make-grouping.js';
 import { createBinsHistogram } from './cell-count/binning-histogram.js';
 import { ringTags, ringsOn, slicesTag } from './cell-count/rings-tags.js';
@@ -127,8 +128,7 @@ function withSharedColourBars(fig, look) {
 const GROUPING_TYPE = 'cell-grouping';
 
 /** The page's provider of a count plot's notices and their buttons (utils/host-binding.js, utils/source-actions.js). */
-const PROVIDER = 'count-grid';
-const ROLE = 'grid';
+const PROVIDER = 'count-grid'; const ROLE = 'grid';
 
 const panelOfHost = (host) => (host && host.__azPanelId ? panelOf(host.__azPanelId) : null);
 const cellsShown = () => (DataManager.getCells() || []).length;
@@ -141,7 +141,7 @@ const binding = createHostBinding({
         const handle = groupSources().sources.watch(setting.id, {
             consumer, option: {},
             visible: () => isVisible(host),
-            onChange: (snap) => { onChange(snap); const p = panelOfHost(host); if (p) p.snapshotChanged(snap); }
+            onChange: (snap) => { onChange(snap); const p = panelOfHost(host); if (p) p.snapshotChanged(snap); }, onError: (error) => { const p = panelOfHost(host); if (p && p.drawFailed) p.drawFailed(error); }
         });
         return { id: setting.id, handle, host, consumer: { panelId: setting.id } };
     },
@@ -298,7 +298,7 @@ function vennFitTag(fit) {
         let _levelSource = null;
         let _levelHandle = null;
         let _levelInfo = null;
-        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title, repaint: () => { _controlsFrom = null; paint(); } }), _reasons = createGroupingReasons({ panelId: _id, titleOf: sourceTitleOf, visible: () => _visible && !!_dom, repaint: () => { _drawnFrom = null; paint(); } });
+        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title, repaint: () => { _controlsFrom = null; paint(); } }), _reasons = createGroupingReasons({ panelId: _id, titleOf: sourceTitleOf, visible: () => _visible && !!_dom, repaint: () => { _drawnFrom = null; paint(); } }), _fail = createDrawFailure({ what: 'The plot', id: _id, show: () => paintState() });
         /** Save as grouping's dialog, while open */
         let _dialog = null;
         const _listeners = [];
@@ -858,7 +858,7 @@ function vennFitTag(fit) {
 
         function paint() {
             if (!_dom) return;
-            draw();
+            _fail.guard(draw, () => _drawnFrom);
             paintState();
             const from = [_config, structureRead(), _structureVersion, _undo.peek(), _infos, !!_drawing, _notes, _levelInfo, _points, _colourData, _levelColours, _viewNote, _drawing ? _drawing.table.rows : -1];
             if (!_controlsFrom || from.some((x, i) => x !== _controlsFrom[i])) {
@@ -1087,8 +1087,8 @@ function vennFitTag(fit) {
             const buttons = _dom.stateBox.querySelector('.ccnt-state__actions');
             let say = null;
             if (DataManager.isDatasetLoaded()) {
-                say = !drawable(_config.mode) ? { state: 'unavailable', text: C.notDrawn(C.modes[_config.mode]), actions: [] }
-                    : describePlan(snap, { config: shown(), nameOf: nameOfInput, isNumeric: page.isNumeric, plan: page });
+                say = _fail.say() || (!drawable(_config.mode) ? { state: 'unavailable', text: C.notDrawn(C.modes[_config.mode]), actions: [] }
+                    : describePlan(snap, { config: shown(), nameOf: nameOfInput, isNumeric: page.isNumeric, plan: page }));
             }
             box.hidden = _dom.stateBox.hidden = !say;
             box.dataset.state = say ? say.state : (snap ? snap.state : 'none');
@@ -1282,7 +1282,7 @@ function vennFitTag(fit) {
             transaction,
             groupSource,
             axisSource,
-            snapshotChanged,
+            snapshotChanged, drawFailed: (error) => _fail.fail(error),
             /** What a notice of a size refusal needs of the plan: the mode, the inputs in the order of the request's axes, their names. */
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,

@@ -69,7 +69,7 @@ import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
 import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
 import { mountBinningControl } from './partition-options/binning-control.js';
-import { usedByText } from '../utils/panel-users.js';
+import { usedByText } from '../utils/panel-users.js'; import { createDrawFailure } from '../utils/draw-failure.js';
 import { createCellMethods } from './cell-grouping/methods.js';
 import { methodsUsedBy } from '../utils/group-statistics.js';
 import {
@@ -896,7 +896,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
 
 // ================================================================================================ the panel
 
-
 (function () {
     /**
      * @param {HTMLElement} container
@@ -1017,7 +1016,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
                 visible: () => _visible && !!_dom && _dom.root.isConnected,
-                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); }
+                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); }, onError: (error) => _fail.fail(error)
             });
             _snap = _handle.read();
             noteKey(_snap);
@@ -1414,10 +1413,12 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 only: !!(ord.status.visible && ord.status.visible.mode === 'only') };
         }
 
-        function paint() {
+        const _fail = createDrawFailure({ what: 'The grouping', id: _id, show: () => _status.paint(_fail.say(), { small: null, reasons: [], usedBy: _usedBy, off: null, savedOrder: null }) });
+        function paint() { _fail.guard(paintNow); }      // a paint that throws ends "computing": the status says so, the console has the details
+        function paintNow() {
             if (!_dom) return;
             const waited = trackWait();
-            const desc = currentStatus();
+            const desc = _fail.say() || currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;
             _status.paint(desc, {
@@ -1592,7 +1593,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             getRecipe,
             getComputeRecipe: () => _lim.computeFor(_recipe),
             getNeedsLevels,
-            /** The reasons cells are in no group, as the status says them (a plot that uses this grouping says them under its count); null before it has computed. */
             getNoGroupReasons() { const s = shown(); return s && s.reply ? noGroupReasons(s.made, s.reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : null; },
             /** Open the list of the factor that makes this grouping wait (the way out of a plot's notice). */
             chooseLevels() { const n = getNeedsLevels(); if (n) _factors.expand(n.index); },
