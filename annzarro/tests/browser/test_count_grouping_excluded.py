@@ -47,8 +47,9 @@ def test_a_grouping_with_the_small_groups_hidden_draws_the_bars_its_column_draws
     assert not any("no value" in k[0] for k, _ in grouping), grouping
 
 
-def test_the_strip_names_the_grouping_for_the_cells_in_no_group_and_lists_its_reasons_under_the_row(page, served):
-    """B2/B3: cells in no group of a grouping used as X are 'in no group of <title>', not 'in levels left out'; the details list
+@pytest.mark.parametrize("grouping_open", [True, False])
+def test_the_strip_names_the_grouping_for_the_cells_in_no_group_and_lists_its_reasons_under_the_row(page, served, grouping_open):
+    """B2/B3 (the reasons come from the grouping's own reply, so they show with its panel open or closed): cells in no group of a grouping used as X are 'in no group of <title>', not 'in levels left out'; the details list
     the grouping's own reasons under that row, and the rows add up to the cells not counted."""
     two = {"partitionings": [KEPT, {"source": {"type": "obs", "key": "condition"}}], "small": {"threshold": 200, "mode": "hide"}}
     obs = cc.DATA.obs
@@ -57,7 +58,7 @@ def test_the_strip_names_the_grouping_for_the_cells_in_no_group_and_lists_its_re
     grouped = int((in_kept & (size >= 200)).sum())
     no_group = cc.N - grouped
     assert no_group > 400, "the case holds both causes"
-    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": {"type": "cell-group", "key": GA}}), GA: _grouping(two)}, open_ids=(CC, GA))
+    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": {"type": "cell-group", "key": GA}}), GA: _grouping(two)}, open_ids=(CC, GA) if grouping_open else (CC,))
     cc._drawn(page, "bar")
     read = """(s) => { const t = document.querySelector(s + ' .plot-status');
         return { chips: [...t.querySelectorAll('.ps-chip')].map(e => e.textContent),

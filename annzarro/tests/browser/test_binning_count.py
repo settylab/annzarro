@@ -142,10 +142,11 @@ def _open_bins(page, field="x"):
     page.wait_for_selector("[data-popover='binning'] .pbc")
 
 
-def _type_range(page, lo, hi=""):
+def _type_range(page, lo):
+    """Type the low side and enter it. The editor is drawn again when its distribution arrives, so this is called after
+    `_wait_chart`: a draft typed into a field that is then replaced is kept, but not entered."""
     page.fill("[data-popover='binning'] .pbc-range-lo", lo)
-    page.fill("[data-popover='binning'] .pbc-range-hi", hi)
-    page.press("[data-popover='binning'] .pbc-range-hi", "Enter")
+    page.press("[data-popover='binning'] .pbc-range-lo", "Enter")
 
 
 def _first_hover(page):
@@ -161,6 +162,7 @@ def test_a_range_typed_keeps_the_cells_outside_it_and_left_out_takes_the_choice_
     _open(page, served, {CC: _count(mode="histogram", x=obs("score"))})
     _drawn(page, "histogram")
     _open_bins(page)
+    _wait_chart(page)
     assert page.locator("[data-popover='binning'] .pbc-outside").count() == 0, "no range, nothing outside it"
     _type_range(page, "3")
     _drawn(page, "histogram", "c.x.binning && c.x.binning.outside === 'clamp'")

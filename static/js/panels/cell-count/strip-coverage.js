@@ -6,10 +6,46 @@ import { Coverage, GAP } from '../../utils/coverage.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { EDITOR_WORDS } from '../../utils/vocabulary-binning.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { panelOf } from '../../utils/group-host.js';
+import { panelOf, groupSources } from '../../utils/group-host.js';
+import { noGroupReasons } from '../../utils/no-group-reasons.js';
+import { sourceName } from '../../utils/cell-grouping.js';
 
 const W = EDITOR_WORDS.strip;
 const total = (v) => (Array.isArray(v) ? v.reduce((a, b) => a + (Number(b) || 0), 0) : Number(v) || 0);
+
+/**
+ * The reasons cells are in no group of the groupings a plot uses as inputs, in the groupings' own words: from the grouping's panel
+ * when it has computed them, else from a light watch of the grouping itself (its factors' counts and hidden small groups are in
+ * its own reply, which the plot's grid reply does not hold), started only when a plot asks for them.
+ * @param {{panelId: string, titleOf: Function, visible: () => boolean, repaint: () => void}} o
+ */
+export function createGroupingReasons({ panelId, titleOf, visible, repaint }) {
+    const held = new Map();                 // grouping id -> {handle, lines}
+    const read = (id, snap) => {
+        const reply = snap && snap.state === 'ready' && snap.values && snap.values.reply;
+        const panel = panelOf(id);
+        if (!reply || !panel || typeof panel.getRecipe !== 'function') return [];
+        const recipe = panel.getRecipe();
+        return noGroupReasons(recipe, groupSources().sources.replyOf(id, reply), (i) => sourceName(recipe.partitionings[i].source, titleOf));
+    };
+    return {
+        /** @returns {string[]} what is known now; the plot is painted again when the grouping's reply arrives */
+        of(id) {
+            const panel = panelOf(id);
+            const own = panel && typeof panel.getNoGroupReasons === 'function' ? panel.getNoGroupReasons() : null;
+            if (own) return own;
+            if (!held.has(id) && panel) {
+                const entry = { handle: null, lines: [] };
+                held.set(id, entry);
+                entry.handle = groupSources().sources.watch(id, { consumer: { kind: 'inspect', role: 'reasons', panelId }, option: {}, visible,
+                    onChange: (snap) => { const next = read(id, snap); if (next.join('\n') !== entry.lines.join('\n')) { entry.lines = next; repaint(); } } });
+                entry.lines = read(id, entry.handle.read());
+            }
+            return held.has(id) ? held.get(id).lines : [];
+        },
+        release() { for (const e of held.values()) if (e.handle) e.handle.release(); held.clear(); }
+    };
+}
 
 /** The panel id of the first input (X, Y, Color by) that is a grouping, or null: what the strip's Open grouping opens. */
 export function groupingInputOf(config) {
@@ -27,11 +63,12 @@ export function groupingInputOf(config) {
  * @param {Object} [config] - the plot's config, for which inputs are groupings
 
  */
-export function coverageOf(table, names, config = {}) {
+export function coverageOf(table, names, config = {}, reasons = null) {
     // the grouping's own reasons, as its panel says them: marginal, so they may add up to more than the row
     const notesOf = (input) => {
-        const panel = panelOf(config[input].source.key);
-        const lines = panel && typeof panel.getNoGroupReasons === 'function' ? panel.getNoGroupReasons() : [];
+        const id = config[input].source.key;
+        const panel = panelOf(id);
+        const lines = reasons ? reasons.of(id) : (panel && typeof panel.getNoGroupReasons === 'function' && panel.getNoGroupReasons()) || [];
         return lines.length ? [W.reasonsHead, ...lines] : [];
     };
     const gaps = [];

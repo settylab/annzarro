@@ -46,7 +46,7 @@ import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cel
 import { createControls } from './cell-count/controls.js';
 import { createBinsHistogram } from './cell-count/binning-histogram.js';
 import { ringTags, ringsOn } from './cell-count/rings-tags.js';
-import { coverageOf, groupingInputOf } from './cell-count/strip-coverage.js';
+import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
@@ -298,7 +298,7 @@ function vennFitTag(fit) {
         let _levelSource = null;
         let _levelHandle = null;
         let _levelInfo = null;
-        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title, repaint: () => { _controlsFrom = null; paint(); } });
+        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title, repaint: () => { _controlsFrom = null; paint(); } }), _reasons = createGroupingReasons({ panelId: _id, titleOf: sourceTitleOf, visible: () => _visible && !!_dom, repaint: () => { _drawnFrom = null; paint(); } });
         /** Save as grouping's dialog, while open */
         let _dialog = null;
         const _listeners = [];
@@ -496,7 +496,7 @@ function vennFitTag(fit) {
             if (_resize) _resize.disconnect();
             _observer = _resize = null;
             releaseLevels();
-            _bins.release();
+            _bins.release(); _reasons.release();
             releasePointsGroup();
             if (_pointsAbort) _pointsAbort.abort();
             if (_dialog) _dialog.close();
@@ -965,7 +965,7 @@ function vennFitTag(fit) {
             if (in3d) _scene.modebar(plotConfig);
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true });
-            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names, config), 'cells').then(() => {
+            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names, config, _reasons), 'cells').then(() => {
                 // the panel was closed while the draw was settling: cleanup() released the scene and purged the plot
                 if (!_scene) return;
                 _zoom.attach(plot);
