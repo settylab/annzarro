@@ -100,10 +100,11 @@ def test_a_column_of_thirty_levels_says_what_goes_into_other_in_choose_levels_an
     assert page.locator("[data-popover='levels'] .ccnt-level.is-collected").count() == levels - 12
     swatches = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] li[data-id] .ccnt-swatch\")].map((e) => e.classList.contains('is-empty') ? '' : e.style.background)")
     assert len(swatches) == levels and all(swatches), "a swatch on every row, the other slice's grey on the collected ones"
-    page.keyboard.press("Escape")
-    page.click(f"{S} .ccnt-options-btn")
-    page.wait_for_selector(POP)
-    page.evaluate("() => { const d = document.querySelector(\"[data-popover='plot-options'] details[data-section='panel:pie']\"); if (!d.open) d.querySelector('summary').click(); }")
+    # the link to Smallest slice opens Plot Options at that field and focuses it
+    page.click("[data-popover='levels'] .ccnt-slices-link")
+    page.wait_for_selector(f"{POP} [data-option='sliceMin']")
+    until(page, "() => document.activeElement && document.activeElement.dataset.option === 'sliceMin'")
+    assert page.is_visible(f"{POP} [data-option='sliceMin']"), "the section is open and the field in view"
     page.fill(f"{POP} [data-option='slicesMax']", str(levels))
     page.press(f"{POP} [data-option='slicesMax']", "Enter")
     cc._drawn(page, "pie", f"c.slicesMax === {levels}")

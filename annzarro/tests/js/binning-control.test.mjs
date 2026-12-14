@@ -309,3 +309,13 @@ test('typed thresholds that read as a stored one keep its full value', () => {
     assert.deepEqual(C.keepStored([2.5535, 7], [2.55345568525, 6]), [2.5535, 7], 'a different number is the user\'s');
     assert.deepEqual(C.keepStored([1], []), [1]);
 });
+
+test('a number read by its values (the categories method) is labelled as the categories the engine answers with, not as bins (a plot of it never drew)', async () => {
+    const { defaultLabelMaps } = await import('../../../static/js/utils/cell-grouping.js');
+    const recipe = { partitionings: [{ source: { type: 'obs', key: 'batch' }, binning: { method: 'categories' } }] };
+    // the engine answers a column split by its values as a categorical partitioning: levels `c:<value>`, no edges, no bins_made
+    const reply = { partitionings: [{ kind: 'categorical', levels: ['c:0', 'c:1', 'c:2.5'], categories: ['c:0', 'c:1', 'c:2.5'] }] };
+    const [labels] = defaultLabelMaps(recipe, reply);
+    assert.deepEqual([...labels.keys()], ['c:0', 'c:1', 'c:2.5']);
+    assert.equal(labels.get('c:2.5'), '2.5');
+});

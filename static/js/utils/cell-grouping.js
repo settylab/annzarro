@@ -424,7 +424,7 @@ export function defaultLabelMaps(recipe, reply, titleOf, generated = false) {
         const info = generated && read.generatedNames ? { ...read, names: read.generatedNames } : read;
         const name = sourceName(p.source, titleOf);
         const map = new Map();
-        if (p.binning) for (const { id, label } of levelLabels(p.binning, info, name)) map.set(id, label);
+        if (p.binning && p.binning.method !== 'categories') for (const { id, label } of levelLabels(p.binning, info, name)) map.set(id, label);      // `categories` comes back categorical: named below
         // a category the plot does not show (unticked) still has its name, which the checklist reads
         // and a group of a grouping that no cell has, or that is off (only its order lists it), has its name too
         for (const id of [...(info.levels || []), ...(info.categories || []), ...(Array.isArray(info.order) ? info.order : [])]) if (!map.has(id)) map.set(id, plainLabel(id, name, info));

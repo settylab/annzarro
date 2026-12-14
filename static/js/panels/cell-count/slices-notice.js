@@ -9,6 +9,19 @@ import { pieCollect, pieMarks, percentText, slicesAreBins } from '../../utils/pi
 import { swatch } from './binning-host.js';
 
 /**
+ * Focus a field of the Plot Options pop-over once it is drawn (a bounded number of frames, no fixed wait): its section opened, the field in view.
+ * @param {string} id - the field's `data-option`
+ */
+export function focusPlotOption(id, frames = 30) {
+    const field = document.querySelector(`[data-popover='plot-options'] [data-option='${id}']`);
+    if (!field) { if (frames > 0) requestAnimationFrame(() => focusPlotOption(id, frames - 1)); return; }
+    const section = field.closest('details');
+    if (section && !section.open) section.open = true;
+    field.scrollIntoView({ block: 'nearest' });
+    field.focus();
+}
+
+/**
  * @param {Function} el
  * @param {HTMLElement[]} list - the level chooser's elements
  * @param {{config: Object, field: string, info: ?Object, drawn: ?{colours: Object}}} o
