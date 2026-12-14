@@ -44,6 +44,8 @@ import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
+import { ringTags } from './cell-count/rings-tags.js';
+import { coverageOf } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
@@ -71,7 +73,6 @@ import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surf
 import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
-import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
 import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
@@ -101,36 +102,6 @@ installSets(PARTS);
 
 /** Whether a mode can be drawn in this build. */
 const drawable = (mode) => DRAWN_MODES.includes(mode) || DENSITY_MODES.includes(mode) || !!PARTS.draw[mode];
-
-/**
- * What the plot shows of the cells shown (the panel surface states it): the cells counted, and the cells left out, each
- * reason apart: without a value on an input, outside an excluded range, in levels left out.
- * @param {Object} table - from countTable
- * @param {Object} names - the inputs' names
- */
-function coverageOf(table, names) {
-    const gaps = [];
-    let accounted = 0;
-    for (const [input, n] of Object.entries(table.noValue)) {
-        if (!(n > 0)) continue;
-        gaps.push({ reason: GAP.FILTERED, detail: `without a value for ${names[input] || input}`, source: names[input] || '', count: n });
-        accounted += n;
-    }
-    if (table.outside > 0) {
-        gaps.push({ reason: GAP.FILTERED, detail: 'outside the range', source: '', count: table.outside });
-        accounted += table.outside;
-    }
-    // the groups of a grouping input that are turned off: their cells are not counted, said as a gap of their own
-    if (table.off && table.off.cells > 0) {
-        const titles = [...new Set(table.off.by.map((b) => b.title).filter(Boolean))].join(', ');
-        gaps.push({ reason: GAP.FILTERED, detail: VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), source: '', count: table.off.cells });
-        accounted += table.off.cells;
-    }
-    const rest = table.shown - table.total - accounted;
-    if (rest > 0) gaps.push({ reason: GAP.FILTERED, detail: `in ${VOCABULARY.plural.level} left out`, source: '', count: rest });
-    return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
-}
-
 
 /**
  * The figure's colour bars made by the Cell Plot's builder (plot-utilities/colour-bar.js) from the Cell Plot's default
@@ -984,7 +955,9 @@ function vennFitTag(fit) {
             if (_drawnKind !== null && kind !== _drawnKind && plot._fullLayout && window.Plotly) window.Plotly.purge(plot);
             _drawnKind = kind;
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
-            setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            const rings = ringTags(config, table, sourceTitleOf);
+            setStatusTag(plot, 'ccnt-order', rings.order || orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            setStatusTag(plot, 'ccnt-rings-left', rings.left);
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
