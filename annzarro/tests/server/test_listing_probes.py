@@ -13,6 +13,7 @@ import pytest
 
 from annzarro import core
 from annzarro.core import zarr_reader
+from annzarro.core.zarr_reader import ZarrFormatError
 from annzarro.server.core import create_app
 from annzarro.server.routes import data_routes
 
@@ -156,3 +157,111 @@ def test_lookup_keeps_the_order_of_the_paths(tmp_path, monkeypatch):
     monkeypatch.setattr(zarr_reader, "get_basic_counts", slower_for_the_first)
     body = _app(tmp_path).test_client().post("/api/v1/datasets/lookup", json={"paths": paths}).get_json()
     assert [r["path"] for r in body["results"]] == paths
+
+
+# --- the probe results shared across worker processes (one small file per store) ---------------
+
+def _probe_files():
+    from annzarro.server import listing_probes
+    return sorted(listing_probes.CACHE.folder().glob("*.json"))
+
+
+def _count_opens(monkeypatch):
+    calls = []
+    real = zarr_reader.get_basic_counts
+
+    def counted(path):
+        calls.append(path)
+        return real(path)
+
+    monkeypatch.setattr(zarr_reader, "get_basic_counts", counted)
+    return calls
+
+
+def test_second_worker_reads_the_file(tmp_path, monkeypatch):
+    from annzarro.server import listing_probes
+    _stores(tmp_path, 8)
+    client = _app(tmp_path).test_client()
+    calls = _count_opens(monkeypatch)
+    first = _listing(client).get_json()
+    assert len(calls) == 8 and len(_probe_files()) == 8
+    listing_probes.CACHE.forget_memory()         # another worker process: it shares the files, not the memory
+    del calls[:]
+    assert _listing(client).get_json()["entries"] == first["entries"]
+    assert calls == []
+
+
+def test_files_are_private(tmp_path):
+    _stores(tmp_path, 1)
+    old = os.umask(0o022)
+    try:
+        _listing(_app(tmp_path).test_client())
+    finally:
+        os.umask(old)
+    files = _probe_files()
+    assert len(files) == 1
+    assert os.stat(files[0]).st_mode & 0o777 == 0o600
+    assert os.stat(files[0].parent).st_mode & 0o777 == 0o700
+
+
+def test_unwritable_cache_dir_still_lists(tmp_path, monkeypatch):
+    from annzarro.server import listing_probes
+    from annzarro.utils import paths
+    _stores(tmp_path, 3)
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("x")
+    monkeypatch.setattr(paths, "cache_dir", lambda: blocker / "cache")
+    warnings = []      # create_app takes the annzarro loggers off the root handler caplog listens on
+    monkeypatch.setattr(listing_probes.logger, "warning", lambda msg, *a: warnings.append(msg % a))
+    listing_probes.CACHE._warned = False
+    body = _listing(_app(tmp_path).test_client()).get_json()
+    assert [e["cells"] for e in body["entries"]] == [200] * 3
+    assert len([w for w in warnings if "kept in memory only" in w]) == 1
+
+
+def test_failure_is_not_persisted(tmp_path, monkeypatch):
+    from annzarro.server import listing_probes
+    _stores(tmp_path, 1)
+    real = zarr_reader.get_basic_counts
+    state = {"fail": True}
+
+    def flaky(path):
+        if state["fail"]:
+            raise OSError("stale file handle")
+        return real(path)
+
+    monkeypatch.setattr(zarr_reader, "get_basic_counts", flaky)
+    client = _app(tmp_path).test_client()
+    assert _listing(client).get_json()["entries"][0]["cells"] is None and _probe_files() == []
+    state["fail"] = False
+    listing_probes.CACHE.forget_memory()
+    assert _listing(client).get_json()["entries"][0]["cells"] == 200
+
+
+def test_rewritten_store_is_probed_again(tmp_path, monkeypatch):
+    from annzarro.server import listing_probes
+    data = _stores(tmp_path, 1)
+    client = _app(tmp_path).test_client()
+    _listing(client)
+    listing_probes.CACHE.forget_memory()
+    calls = _count_opens(monkeypatch)
+    os.utime(data / "s00.zarr" / ".zattrs", ns=(1, 1))        # a writer touched the store
+    _listing(client)
+    assert len(calls) == 1
+
+
+def test_a_store_in_an_unreadable_format_is_shared_too(tmp_path, monkeypatch):
+    from annzarro.server import listing_probes
+    _stores(tmp_path, 1)
+
+    def too_new(path):
+        raise ZarrFormatError("zarr format 9 is not readable here")
+
+    monkeypatch.setattr(zarr_reader, "get_basic_counts", too_new)
+    client = _app(tmp_path).test_client()
+    first = _listing(client).get_json()["entries"][0]
+    listing_probes.CACHE.forget_memory()
+    calls = []
+    monkeypatch.setattr(zarr_reader, "get_basic_counts", lambda p: calls.append(p))
+    again = _listing(client).get_json()["entries"][0]
+    assert first["error"] == again["error"] == "zarr format 9 is not readable here" and calls == []

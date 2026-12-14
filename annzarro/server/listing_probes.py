@@ -20,6 +20,8 @@ requester) is visible to them, with the client probe of ``core/cancel.py`` remov
 has started finishes whether or not the client is still there.
 """
 import contextvars
+import hashlib
+import json
 import logging
 import os
 import threading
@@ -27,6 +29,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 
 from ..core.zarr_reader import ZarrFormatError
+from ..utils import paths, private_files
 
 logger = logging.getLogger(__name__)
 
@@ -36,13 +39,123 @@ WAIT_SLICE_S = 0.05
 #: Names one classification job handles.
 CLASSIFY_CHUNK = 16
 
-# Per-entry result of probing a store, keyed by path and validated against a cheap stat signature.
-# Listing used to OPEN every store on every call; with this a repeat listing costs a handful of
-# stat() calls per entry and only a new or rewritten store is opened again. Only DEFINITE answers
-# are cached: counts, or the ZarrFormatError of a store in a format this server cannot read. A
-# failed open is never cached: it can be transient (a link swapped under the listing, an NFS
-# hiccup), and a cached failure kept the store unlisted in that worker until its signature changed.
-CACHE = {}
+class ProbeCache:
+    """Per-entry result of probing a store, keyed by path and validated against a cheap stat signature.
+
+    Listing used to OPEN every store on every call; with this a repeat listing costs a handful of
+    stat() calls per entry and only a new or rewritten store is opened again. Only DEFINITE answers
+    are cached: counts, or the ZarrFormatError of a store in a format this server cannot read. A
+    failed open is never cached: it can be transient (a link swapped under the listing, an NFS
+    hiccup), and a cached failure kept the store unlisted in that worker until its signature changed.
+
+    Two layers. The memory layer is per process. The file layer is one small file per store in
+    ``<cache dir>/listing-probes/`` (0700, files 0600), so the other worker processes of a server
+    read one local file instead of opening the store. It holds a path-derived name, a stat signature
+    and two integers, and is consulted only after the access checks the listing runs before a probe.
+    A listing never fails because the file layer cannot be read or written.
+
+    The mapping methods (``get``, ``pop``, ``[]``, ``in``, ``clear``) are those of the memory layer,
+    and ``clear`` also forgets the files this process knows of. ``lookup`` is the two-layer read.
+    """
+
+    def __init__(self):
+        self._mem = {}
+        self._known = set()        # files this process wrote or read
+        self._warned = False
+
+    # mapping of the memory layer
+    def get(self, path, default=None):
+        return self._mem.get(path, default)
+
+    def __getitem__(self, path):
+        return self._mem[path]
+
+    def __contains__(self, path):
+        return path in self._mem
+
+    def pop(self, path, *default):
+        return self._mem.pop(path, *default)
+
+    def __setitem__(self, path, value):
+        self._mem[path] = value
+        self._write(path, *value)
+
+    def clear(self):
+        self._mem.clear()
+        for name in list(self._known):
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
+        self._known.clear()
+
+    def forget_memory(self):
+        """Drop the memory layer only (what another worker process does not share)."""
+        self._mem.clear()
+
+    # the file layer
+    @staticmethod
+    def folder():
+        return paths.cache_dir() / "listing-probes"
+
+    def _file(self, path):
+        return self.folder() / (hashlib.sha1(os.path.realpath(path).encode("utf-8")).hexdigest() + ".json")
+
+    def lookup(self, path, sig):
+        """``(sig, counts)`` for ``path`` when a layer holds an answer for exactly this signature, else None."""
+        hit = self._mem.get(path)
+        if hit is not None and hit[0] == sig:
+            return hit
+        try:
+            name = self._file(path)
+            with open(name, "r", encoding="utf-8") as fh:
+                stored = json.load(fh)
+            if stored.get("v") != 1 or stored.get("sig") != repr(sig):
+                return None
+            counts = ZarrFormatError(stored["error"]) if "error" in stored else (int(stored["counts"][0]), int(stored["counts"][1]))
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            return None
+        self._known.add(str(name))
+        self._mem[path] = (sig, counts)
+        return self._mem[path]
+
+    def _write(self, path, sig, counts):
+        body = {"v": 1, "sig": repr(sig)}
+        if isinstance(counts, ZarrFormatError):
+            body["error"] = str(counts)
+        else:
+            body["counts"] = [int(counts[0]), int(counts[1])]
+        try:
+            name = self._file(path)
+            private_files.private_dir(name.parent)
+            tmp = name.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+            with private_files.open_private(tmp, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(body))
+            os.replace(tmp, name)
+            self._known.add(str(name))
+        except (OSError, ValueError, TypeError) as exc:
+            if not self._warned:
+                self._warned = True
+                logger.warning("The listing's probe results are kept in memory only: %s", exc)
+
+    def remove(self, path=None):
+        """Delete the file of ``path``, or every file when it is None (a cache reset)."""
+        if path is None:
+            self.clear()
+            try:
+                for name in self.folder().glob("*.json"):
+                    name.unlink()
+            except OSError:
+                pass
+            return
+        self._mem.pop(path, None)
+        try:
+            self._file(path).unlink()
+        except OSError:
+            pass
+
+
+CACHE = ProbeCache()
 
 # entry path -> stat signature of its last failed probe. Not a result cache: it only decides that
 # a store which keeps failing is logged once per signature and is not retried within one listing.
@@ -85,8 +198,8 @@ def _probe_once(entry_path, probe):
         sig = signature(entry_path)
     except OSError:
         return None
-    cached = CACHE.get(entry_path)
-    if cached is not None and cached[0] == sig:
+    cached = CACHE.lookup(entry_path, sig)
+    if cached is not None:
         return cached[1]
     known_failure = FAILURES.get(entry_path) == sig
     attempts = 1 if known_failure else 2

@@ -5,6 +5,7 @@ from ..core import name_index
 from ..core import categories as category_rules
 from ..core import freshness
 from ..core import moments_cache
+from . import listing_probes
 
 
 def reset_all(dataset_path=None):
@@ -20,6 +21,7 @@ def reset_all(dataset_path=None):
     h5ad_reader_obj.clear_cache(dataset_path=dataset_path)
     name_index.clear(dataset_path)
     category_rules.clear_rankings(dataset_path)
+    listing_probes.CACHE.remove(dataset_path)    # the listing's counts of the store, in memory and in the cache folder
     moments_cache.clear(dataset_path)           # the reference files (z-score mean of a group): summed again on the next ask
     # A new generation: the ETags change (an in-place chunk write kept the old
     # ones, so the browser was answered 304 with its old body), and every other
