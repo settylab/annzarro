@@ -13,6 +13,7 @@
  * mounts the control directly (`mountBinningControl`) in the body of a binned factor's Edit pop-over.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { withCopyColours } from '../../utils/grouping-colours.js';
 import { GROUPING_LIMITS, sourceName } from '../../utils/cell-grouping.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { wouldLoop, loopReason } from '../../utils/panel-references.js';
@@ -154,12 +155,16 @@ export function moveFactor(list, from, to) {
     return out;
 }
 
-/** The list with an independent copy of the factor at `i` after it. */
-export function duplicateFactor(list, i) {
+/**
+ * The list with an independent copy of the factor at `i` after it. The copy is a factor added: it gets its own default colours (the start
+ * of the default palette, or the next sequential map) and not its twin's; a palette or overrides the original has are copied as set.
+ * @param {Object} [structure] - the dataset's structure, for the size of a column
+ */
+export function duplicateFactor(list, i, structure) {
     const out = [...list];
     if (i < 0 || i >= out.length) return out;
     out.splice(i + 1, 0, JSON.parse(JSON.stringify(out[i])));
-    return out;
+    return withCopyColours(out, i + 1, structure);
 }
 
 export function removeFactor(list, i) {

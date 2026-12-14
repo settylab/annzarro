@@ -230,3 +230,27 @@ test('U3: the default list of a Cell Plot palette menu is short: the folded grou
     const shown = entries.filter((e) => !e.collapsed).length + 1;      // the folded group is one heading row
     assert.ok(shown <= 35, `${shown} rows`);
 });
+
+// --- a factor with a stored start of the default palette (design 12c.4) --------------------------------------------------------------
+
+test('a factor with a start: the first entry says which colour it starts at, and the explicit Default is listed to take it back', () => {
+    const plain = paletteOptions({ first: 'default', firstValue: '', discrete: DISCRETE });
+    assert.equal(first(plain).text, 'Default colors');
+    assert.equal(plain.some((e) => e.value === 'default'), false, 'no start: no explicit Default');
+    const started = paletteOptions({ first: 'default', firstValue: '', discrete: DISCRETE, start: 6 });
+    assert.deepEqual([first(started).value, first(started).text], ['', 'Default colors, from color 7']);
+    assert.equal(first(started).start, 6, 'the strip previews the colours from there');
+    const explicit = started.find((e) => e.value === 'default');
+    assert.deepEqual([explicit.text, explicit.kind], ['Default colors', 'registry']);
+    assert.equal(explicit.start, undefined, 'and previews the plain default');
+});
+
+test('the strip of the default entry starts at the stored colour', () => {
+    const entry = paletteOptions({ first: 'default', firstValue: '', discrete: DISCRETE, start: 3 })[0];
+    const plain = paletteOptions({ first: 'default', firstValue: '', discrete: DISCRETE })[0];
+    return import('../../../static/js/utils/palettes.js').then(({ paletteStrip }) => {
+        const a = paletteStrip(plain);
+        const b = paletteStrip(entry);
+        assert.deepEqual(b.blocks.slice(0, 3), a.blocks.slice(3, 6));
+    });
+});

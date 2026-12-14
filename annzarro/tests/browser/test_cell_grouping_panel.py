@@ -212,7 +212,8 @@ def test_job2_cell_type_by_condition_with_an_undo_per_edit(page, served):
     both = _groups_of("cell_type", "condition")
     _ready(page, text=f"{both} groups · {N:,} of {N:,} cells in a group")
     assert [c["title"] for c in _cards(page)] == ["cell_type", "condition"]
-    assert _recipe(page)["partitionings"] == [CELL_TYPE, CONDITION]
+    # the second factor, added through the panel, gets its default colours with it (it starts after cell_type's 6: design 12c)
+    assert _recipe(page)["partitionings"] == [CELL_TYPE, {**CONDITION, "colors": {"start": 6}}]
 
     # one undo per edit; the second is the empty grouping again
     assert page.get_attribute(f"{A} .cgrp-undo", "title") == "Undo: add factor condition"

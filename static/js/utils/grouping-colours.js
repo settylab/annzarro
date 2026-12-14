@@ -28,7 +28,7 @@
 import { parseLevelId, RESERVED } from './level-id.js';
 import { groupOverridesOf } from './group-overrides.js';
 import { isColourString } from './uns-palette.js';
-import { GROUP_COLOURS, groupOf } from './categories.js';
+import { GROUP_COLOURS, groupOf, categoryCount } from './categories.js';
 import { generateDiscreteColors, groupColours } from '../panels/plot-utilities/colors.js';
 
 /** The grey a consumer draws for a group that has no colour of its own (the collected small group). */
@@ -111,16 +111,76 @@ export function factorColours(partitioning, info, levels) {
         const { index, total } = levelIndexes(info, plain);
         // a sampled palette is sampled over the column's full category count, never over the levels shown
         const steps = Math.min(Math.max(total, plain.length), GROUP_COLOURS);
-        colours = named(steps, spec.palette) || groupColours(steps);
+        const own = named(steps, spec.palette);
+        // a later factor of a grouping draws the default palette from the colour chosen when it was added (`colors.start`): the 64 colours of
+        // one list, the index moved along; a palette of its own or the dataset's colours ignore it
+        const start = Number.isInteger(spec.start) && spec.start > 0 && !own ? spec.start % GROUP_COLOURS : 0;
+        colours = own || groupColours(start ? GROUP_COLOURS : steps);
         const dataset = spec.palette ? null : (info && isObject(info.colors) ? info.colors : null);
         const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
         const usable = !!dataset && given.length > 0 && given.every((id) => valid(dataset[id]));
-        plain.forEach((id) => out.set(id, usable && valid(dataset[id]) ? dataset[id] : at(colours, index.get(id))));
+        plain.forEach((id) => out.set(id, usable && valid(dataset[id]) ? dataset[id] : at(colours, index.get(id) + start)));
     }
     if (isObject(spec.overrides)) {
         for (const id of plain) if (valid(spec.overrides[id])) out.set(id, spec.overrides[id]);
     }
     return out;
+}
+
+/** The colours a factor takes of the default palette when its column's size is not known (the palette's hand-picked run). */
+const DEFAULT_COLOUR_BLOCK = 10;
+const BINNED_MAPS = ['viridis', 'magma', 'cividis', 'plasma'];
+const hasPalette = (p) => !!(p.colors && typeof p.colors.palette === 'string' && p.colors.palette && p.colors.palette !== 'default');
+const plainFactor = (p) => p.source.type === 'obs' || p.source.type === 'table';
+const startOf = (p) => (p.colors && Number.isInteger(p.colors.start) ? p.colors.start : 0);
+
+/** How many default colours a categorical factor takes: a table or a boolean column 2, the column's stored category count, else the default block. */
+function sizeOf(p, structure) {
+    if (p.source.type === 'table') return 2;
+    const info = structure && structure.obs && structure.obs.columns_info && p.source.type === 'obs' ? structure.obs.columns_info[p.source.key] : null;
+    if (info && /^bool/i.test(String(info.type || ''))) return 2;
+    const n = p.source.type === 'obs' ? categoryCount(structure, 'obs', p.source.key) : null;
+    return n === null ? DEFAULT_COLOUR_BLOCK : Math.min(n, GROUP_COLOURS);
+}
+
+/**
+ * Factor `i` of a recipe with the default colours it gets as a factor ADDED to its grouping (design 12c): a later categorical factor starts
+ * the default palette where the earlier ones end (`colors.start`), a later binned factor takes the first sequential map no other binned factor
+ * draws (`colors.palette`). Done once, by whoever adds the factor, inside the same commit; never by the normaliser (it cannot tell an old recipe
+ * from a new one), so a grouping made before keeps its colours. A first factor, a factor with a palette or a start of its own, and a factor that
+ * is another grouping are left as they are.
+ * @param {Object} recipe - from normalizeGrouping, with the factor already in it
+ * @param {number} i - the factor's place
+ * @param {Object} [structure] - the dataset's structure, for the size of a column
+ * @returns {Object} the recipe (the same one when nothing is chosen)
+ */
+export function withDefaultColours(recipe, i, structure) {
+    const parts = recipe.partitionings;
+    const p = parts[i];
+    // categorical factors that take the default palette are columns and tables; another grouping used as a factor brings its own colours
+    if (!p || hasPalette(p) || startOf(p) || (!p.binning && !plainFactor(p))) return recipe;
+    const others = parts.filter((_, j) => j !== i);
+    let colors = null;
+    if (p.binning) {
+        const taken = others.filter((q) => q.binning).map((q) => (hasPalette(q) ? q.colors.palette : 'viridis'));
+        const pick = BINNED_MAPS.find((m) => !taken.includes(m)) || [...BINNED_MAPS].sort((a, b) => taken.filter((m) => m === a).length - taken.filter((m) => m === b).length)[0];
+        if (pick !== 'viridis' && others.some((q) => q.binning)) colors = { palette: pick };
+    } else {
+        const ends = others.filter((q) => !q.binning && plainFactor(q) && !hasPalette(q)).map((q) => startOf(q) + sizeOf(q, structure));
+        const k = ends.reduce((a, b) => Math.max(a, b), 0) % GROUP_COLOURS;
+        if (k > 0) colors = { start: k };
+    }
+    if (!colors) return recipe;
+    const next = parts.map((q, j) => (j === i ? { ...q, colors: { ...(q.colors || {}), ...colors } } : q));
+    return { ...recipe, partitionings: next };
+}
+
+/** The partitionings with the copy at `i` given its own default colours: its twin's start is not kept (a palette and overrides are). */
+export function withCopyColours(parts, i, structure) {
+    const copy = { ...parts[i], colors: { ...parts[i].colors } };
+    delete copy.colors.start;
+    if (!Object.keys(copy.colors).length) delete copy.colors;
+    return withDefaultColours({ partitionings: parts.map((p, j) => (j === i ? copy : p)) }, i, structure).partitionings;
 }
 
 /**
