@@ -23,12 +23,12 @@
  *   me()            Promise of auth/me (null when it cannot be read)
  *   stored()        {recents, pins}: [{path, label, openedAt|pinnedAt}], newest first (the user is known)
  *   listings        the cache of utils/dataset-listing-cache.js (listings read before, shown at once while fresh ones are read), or null
- *   lookup(paths)   Promise of the server's answer for those paths (POST /datasets/lookup)
+ *   lookup(paths, {signal}) Promise of the server's answer for those paths (POST /datasets/lookup)
  *   togglePin(item) true when the item is now pinned
  *   probe(path)     Promise of probeStore(path)
- *   candidates(saved) Promise of the data directory's stores with `match` against the saved store
+ *   candidates(saved, {signal}) Promise of the data directory's stores with `match` against the saved store (asked only for a view being given a dataset)
  *   currentPath()   the dataset open now, or null
- *   usedKeys()      Promise of the keys the open panels use ([{key, kind}])
+ *   usedKeys()      the keys the open panels use ([{key, kind}]); reads no network, none while a dataset is opening
  *   label(path)     how the interface names a dataset (relative to the data directory)
  *   nativeOpen      the desktop app's `openDatasetDialog(which)` (a function), or null
  *   nativeKinds     [undefined] where one dialog takes a file or a folder, ['h5ad', 'zarr'] where two buttons are needed
@@ -1724,78 +1724,54 @@ export function createDatasetBrowser(services) {
         renderRefresh();
         modal.show();
         const mine = S;
-        const [me, textAllowed] = await Promise.all([
-            services.me().catch(() => null),
-            services.textSearchAllowed ? services.textSearchAllowed().catch(() => true) : Promise.resolve(false)
-        ]);
+        // nothing below waits for the network but `me`, which the caller has read already (cached): every read starts at
+        // once, and each repaints when it lands
+        const me = await services.me().catch(() => null);
         if (S !== mine) return closed;
         S.me = me;
-        S.textAllowed = !!textAllowed;
-        renderTextToggle();
+        const landed = job => job.then(value => { if (S === mine) render(); return value; });
+        (services.textSearchAllowed ? services.textSearchAllowed().catch(() => true) : Promise.resolve(false)).then(allowed => {
+            if (S !== mine) return;
+            S.textAllowed = !!allowed;
+            renderTextToggle();
+            if (S.ready && wantsText()) { scheduleText(true); render(); }
+        });
         const stored = services.stored();
         S.pinned = new Set(stored.pins.map(p => p.path));
         setBanner();
-        // the first page of the root listing: the admin roots and the grants are places
         const saved = (S.pending && S.pending.saved) || null;
         // a root listing read before is shown at once, and read again behind it
-        const rootSort = { key: 'name', dir: 'asc' };
-        const kept = services.listings ? services.listings.get(cacheUser(), listingId('', rootSort)) : null;
-        const landing = () => {
-            S.ready = true;
-            scheduleSearch();
-            if (options.startFolder) {
-                // a folder the desktop app was handed: the place that holds it, then the folder itself
-                const holder = S.places.find(p => p.kind === 'folder' && p.folder && options.startFolder.startsWith(p.folder.replace(/\/+$/, '') + '/'));
-                if (holder) { S.placeId = holder.id; S.folderRoot = holder.folder; }
-                goFolder(options.startFolder);
-            } else if (!S.query && S.mode === 'change' && S.recents.length > 0) goPlace('recent');
-            else render();
-        };
-        const quick = Promise.all([
-            loadQuick(),
-            services.candidates(saved, { signal: S.scope.signal('candidates') }).catch(() => []),
-            S.mode === 'change' ? services.usedKeys().catch(() => []) : Promise.resolve([])
-        ]);
-        let candidates; let used;
-        if (kept) {
-            // the places and Recent come from what is kept; Recent's rows are named by their stored labels until the lookup answers
-            S.folder = '';
-            S.placeId = 'root';
-            applyListing(S.listing, kept);
-            S.listing.stale = true;
-            syncPlaces(kept.entries);
-            S.recents = recentEntries(stored.recents, []).map((entry, i) => ({ ...entry, kind: 'store', openedAt: stored.recents[i].openedAt }));
-            S.pinsList = recentEntries(stored.pins, []).map((entry, i) => ({ ...entry, kind: 'store', pinnedAt: stored.pins[i].pinnedAt }));
-            S.viewMatches = !!saved;
-            landing();
-            const atRoot = inFolderPlace() && !S.folder;
-            const rootRead = atRoot ? loadFolder({ refresh: true }) : whileRefreshing(refreshRoot);
-            quick.then(() => { if (S === mine) render(); });
-            [, candidates, used] = await quick;
-            await rootRead;
-            if (S !== mine) return closed;
-            S.used = used || [];
-            for (const c of candidates || []) if (c.match && c.match !== 'other') S.matchOf.set(c.path, c);
-            // the stores that match a view without data, unless the user has started on something else
-            if (S.mode !== 'change' && !S.query && !filtersActive(S.filters) && [...S.matchOf.values()].some(c => matchesView(c))) S.filters.matches = true;
-            render();
-            return closed;
-        }
-        [, candidates, used] = await quick;
-        if (S !== mine) return closed;
-        S.used = used || [];
-        for (const c of candidates || []) if (c.match && c.match !== 'other') S.matchOf.set(c.path, c);
-        S.viewMatches = !!saved;
-        S.filters.matches = false;
+        const kept = services.listings ? services.listings.get(cacheUser(), listingId('', { key: 'name', dir: 'asc' })) : null;
         S.folder = '';
         S.placeId = 'root';
-        await loadFolder();
-        if (S !== mine) return closed;
-        S.places = buildPlaces({ me, rootEntries: S.rootEntries });
-        const anyMatch = [...S.matchOf.values()].some(c => matchesView(c));
-        // where to land: the stores that match a view without data, else Recent when there is any, else the data directory
-        if (S.mode !== 'change' && anyMatch) S.filters.matches = true;
-        landing();
+        S.viewMatches = !!saved;
+        if (kept) { applyListing(S.listing, kept); S.listing.stale = true; syncPlaces(kept.entries); } else syncPlaces([]);
+        // Recent and Pinned are named by their stored labels until the lookup answers
+        S.recents = recentEntries(stored.recents, []).map((entry, i) => ({ ...entry, kind: 'store', openedAt: stored.recents[i].openedAt }));
+        S.pinsList = recentEntries(stored.pins, []).map((entry, i) => ({ ...entry, kind: 'store', pinnedAt: stored.pins[i].pinnedAt }));
+        S.ready = true;
+        scheduleSearch();
+        if (options.startFolder) {
+            // a folder the desktop app was handed: the place that holds it, then the folder itself
+            const holder = S.places.find(p => p.kind === 'folder' && p.folder && options.startFolder.startsWith(p.folder.replace(/\/+$/, '') + '/'));
+            if (holder) { S.placeId = holder.id; S.folderRoot = holder.folder; }
+            goFolder(options.startFolder);
+        } else if (!S.query && S.mode === 'change' && S.recents.length > 0) goPlace('recent');
+        else render();
+        const atRoot = inFolderPlace() && !S.folder;
+        // the folder read is not behind the lookup, the matches or the open panels: it is its own
+        landed(atRoot ? loadFolder({ refresh: !!kept }) : whileRefreshing(refreshRoot)).then(() => {
+            if (S === mine && !kept && S.ready) { syncPlaces(S.rootEntries); render(); }
+        });
+        landed(loadQuick());
+        S.used = S.mode === 'change' ? services.usedKeys() : [];
+        // the stores that match the view (only a view that is being given a dataset has any), the filter on unless the user has started on something else
+        if (saved) landed(services.candidates(saved, { signal: S.scope.signal('candidates') }).catch(() => [])).then(candidates => {
+            if (S !== mine) return;
+            for (const c of candidates || []) if (c.match && c.match !== 'other') S.matchOf.set(c.path, c);
+            if (S.mode !== 'change' && !S.query && !filtersActive(S.filters) && [...S.matchOf.values()].some(c => matchesView(c))) S.filters.matches = true;
+            render();
+        });
         return closed;
     }
 

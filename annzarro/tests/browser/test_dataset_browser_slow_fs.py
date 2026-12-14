@@ -128,3 +128,28 @@ def test_a_dataset_opening_does_not_cancel_the_listing_the_dialog_shows(server):
         assert page.locator("#dsb-refresh-note").is_hidden() and page.locator(ROW).count() > 0
     finally:
         s.close()
+
+
+def test_the_dialog_lists_a_folder_while_a_dataset_is_still_opening(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        open_dataset(page, f"{data}/other_small.zarr")
+        # a panel is open: the dialog used to read the structure of the dataset being opened to say which keys it uses
+        page.evaluate("() => window.PanelManager.createPanelInLayout('cell-table', {})")
+        page.wait_for_function("() => window.PanelManager.getActivePanels().length > 0", timeout=30_000)
+        structure = hold(page, "**/api/v1/data/dataset_structure*short.zarr*")
+        start_open_dataset(page, f"{data}/short.zarr")
+        wait_fetches(page, r"/data/dataset_structure\?.*short\.zarr", "pending")
+        page.click(BUTTON)
+        wait_shown(page)
+        page.click("[data-place='root']")
+        browser_row(page, "short.zarr").first.wait_for(timeout=30_000)          # listed while the open is still held
+        assert page.evaluate(STATE_OF, [r"/data/dataset_structure\?.*short\.zarr", "pending"]) >= 1
+        for route in structure:
+            route.continue_()
+        wait_for_open(page, f"{data}/short.zarr")
+    finally:
+        s.close()

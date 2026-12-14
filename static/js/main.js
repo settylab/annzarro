@@ -2700,13 +2700,13 @@ const App = (function() {
 
     const _isMac = () => /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
-    /** The keys the open panels use that are in the open dataset (utils/dataset-browser-model.js keysUsedByPanels). @private */
-    async function _usedKeys() {
+    /** The keys the open panels use that are in the open dataset (utils/dataset-browser-model.js keysUsedByPanels); reads the structure already in the cache. @private */
+    function _usedKeys() {
         const current = DataManager.getCurrentDataset();
-        if (!current || !PanelManager.getActivePanels().length) return [];
-        const structure = await DataManager.getDatasetStructure(current).catch(() => null);
+        // while a dataset is opening the panels on screen are of the one being left: no hint then, and never a request for one
+        if (DatasetState.get().status !== 'open' || !current || !PanelManager.getActivePanels().length) return [];
         const layout = PanelManager.saveLayout();
-        return keysUsedByPanels(layout && layout.panelConfigs, structure);
+        return keysUsedByPanels(layout && layout.panelConfigs, DataManager.structureIfKnown(current));
     }
 
     /** The dataset listings kept for the browser (utils/dataset-listing-cache.js), per server (origin and URL prefix) and user. @private */

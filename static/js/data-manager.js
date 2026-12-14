@@ -2651,7 +2651,7 @@ const DataManager = (function() {
 
     // Public API
     return {
-        loadDatasets,
+        loadDatasets, structureIfKnown: path => CacheManager.get(`${Config.API.DATASET_STRUCTURE}?${new URLSearchParams(_withSubset(Config.API.DATASET_STRUCTURE, { dataset_path: path }))}`) || null,
         setCurrentDataset,
         reloadSubset,
         loadCells,
