@@ -3784,7 +3784,8 @@
   "test_every_control_works_before_the_first_draw",
   "test_plot_draws_once",
   "test_settle",
-  "test_shared_axis_survives"
+  "test_shared_axis_survives",
+  "test_the_name_index_prewarm_is_neither_counted_nor_held"
  ],
  "annzarro/tests/browser/test_redraw_once.py": [
   "test_a_plot_with_hide_outliers_is_drawn_once_by_a_split",
@@ -9958,6 +9959,8 @@
   "a large 3D plot draws the opacity set, 1 above the translucency cap, and no marker above the cap size",
   "a large 3D point trace has exactly the attributes that keep the fork on its typed path",
   "a large draw of other settings is stopped at once by the next load of the panel; one of the same settings is left to join",
+  "a large draw that was stopped is not joined: the next load of the same settings draws anew",
+  "a large draw's grace runs from the last caller to leave: an earlier leave does not stop the draw early",
   "above the threshold: unsupported types, 3D, Hover and table filter off with the tooltip; the highlight stays",
   "above the translucency cap the opacity controls are off with the reason and come back with their own titles",
   "an obsp row is spread over the cells: NaN where the matrix has no entry, the count of those that have one",
@@ -12334,6 +12337,7 @@
   "loadUns does not ask for a key the dataset structure does not list",
   "one waiter aborting does not cancel the request for the others",
   "sparse decodes to the dense row; float64 keeps what float32 cannot",
+  "the grace runs from the last caller to leave: an earlier leave does not cancel the request early",
   "when every waiter aborts, the request is cancelled and the next caller starts afresh"
  ],
  "annzarro/tests/js/would-loop.test.mjs": [

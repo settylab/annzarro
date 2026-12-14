@@ -822,13 +822,13 @@ export function dropStaleLargeDraw(plotContainer, settings) {
 function createLargePlot3dFull(plotContainer, settings, data, container = null, id = null, signal = null, sigNow = null) {
   const sig = sigNow || drawSignature(settings).sig;
   let entry = _inflight.get(plotContainer);
-  if (!entry || entry.sig !== sig) {
+  if (!entry || entry.sig !== sig || entry.controller.signal.aborted) {      // an aborted draw is never joined
     // A draw of other settings can never be joined again (the grace period below is for a caller that comes back to the
     // same settings): it stops now, and what both draws read (an axis that did not change) stays through the data
     // manager's own count of who wants a request.
     if (entry) entry.controller.abort(abortError('Plot creation aborted'));
     const controller = newController();
-    entry = { sig, controller, waiters: 0, promise: null };
+    entry = { sig, controller, waiters: 0, promise: null, grace: null };
     const mine = entry;
     entry.promise = _drawLargePlot(plotContainer, settings, data, container, id, controller.signal).finally(() => {
       controller.release();
@@ -849,12 +849,11 @@ function createLargePlot3dFull(plotContainer, settings, data, container = null, 
   if (!signal) return joined.promise;
   if (signal.aborted) return Promise.reject(abortOf(signal));
   joined.waiters += 1;
+  clearTimeout(joined.grace);      // the grace runs from the LAST caller to leave, not from an earlier one
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       joined.waiters -= 1;
-      if (!joined.waiters) {
-        setTimeout(() => { if (!joined.waiters) joined.controller.abort(abortError('Plot creation aborted')); }, JOIN_GRACE_MS);
-      }
+      if (!joined.waiters) joined.grace = setTimeout(() => { if (!joined.waiters) joined.controller.abort(abortError('Plot creation aborted')); }, JOIN_GRACE_MS);
       reject(abortOf(signal));
     };
     signal.addEventListener('abort', onAbort, { once: true });
