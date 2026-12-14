@@ -28,6 +28,7 @@ import { STATISTIC_INFO } from './group-statistics.js';
 import { cellGroupType } from './cell-group-source.js';
 import { cleanLabels3d } from './scene-3d.js';
 import { ringsApply } from './factor-hierarchy.js';
+import { PIE_BINS, slicesMaxOf, collectedLevels, slicesAreBins } from './pie-slices.js';
 
 const VERSION = 1;
 
@@ -83,7 +84,6 @@ const DEFAULT_BINS = Object.freeze({ one: 50, two: 100 });
  *  server's bins of the dimension, `densityBins`). */
 const DENSITY_BINS = Object.freeze({ density: 512, density2d: 256 });
 const densityBins = (mode) => Math.min(DENSITY_BINS[mode], mode === 'density2d' ? BINS.two.max : BINS.one.max);
-const PIE_LEVELS = 12;
 /** The modes that colour a rectangle by its most frequent level (CNT-18). */
 const TOP_LEVEL_MODES = Object.freeze(['hist2d', 'heatmap']);
 
@@ -441,7 +441,7 @@ function prepared(p, mode, input, numeric) {
     const stored = p.binning || { method: 'equal_width' };
     if (stored.method === 'manual') return { ...p, binning: { ...stored } };
     const fixed = m.density && (input === 'x' || input === 'y');
-    const bins = fixed ? densityBins(mode) : (stored.bins === undefined ? DEFAULT_BINS[m.dimension] : stored.bins);
+    const bins = fixed ? densityBins(mode) : (stored.bins === undefined ? (mode === 'pie' ? PIE_BINS : DEFAULT_BINS[m.dimension]) : stored.bins);
     return { ...p, binning: { ...stored, bins, outside: fixed ? 'exclude' : stored.outside || 'exclude' } };   // left out unless the binning keeps them (a density's axes always)
 }
 
@@ -931,7 +931,7 @@ function levelMaps(config, grid, inputs, pie, padding) {
             else if (dropNa && id === RESERVED.na) map[i] = -1;
             else { map[i] = kept.length; kept.push(id); }
         });
-        if (pie && inputs.length === 1 && kept.length > PIE_LEVELS) collectSmallest(grid, a, map, kept);
+        if (pie && inputs.length === 1 && !slicesAreBins(inputOf(config, input), levels)) collectSmallest(grid, a, map, kept, slicesMaxOf(config));
         // the groups no cell shown has: levels with no cell of the reply behind them
         const extra = padding(a);
         if (extra) kept.push(...extra);
@@ -939,12 +939,12 @@ function levelMaps(config, grid, inputs, pie, padding) {
     });
 }
 
-/** Pie: all but the 12 largest levels share one new level, `@other`, last. */
-function collectSmallest(grid, axis, map, kept) {
+/** Pie: all but the `max` largest levels (`collectedLevels`) share one new level, `@other`, last. */
+function collectSmallest(grid, axis, map, kept, max) {
     const size = new Float64Array(kept.length);
     for (let i = 0; i < map.length; i++) if (map[i] >= 0) size[map[i]] += grid.counts[i];
-    const order = Array.from(size.keys()).sort((a, b) => size[b] - size[a] || a - b).slice(0, PIE_LEVELS);
-    const keep = new Set(order);
+    const gone = collectedLevels(size, max); if (!gone.size) return;
+    const keep = new Set(Array.from(size.keys()).filter((i) => !gone.has(i)));
     const renumber = new Int32Array(kept.length).fill(-1);
     const levels = [];
     kept.forEach((id, i) => { if (keep.has(i)) { renumber[i] = levels.length; levels.push(id); } });

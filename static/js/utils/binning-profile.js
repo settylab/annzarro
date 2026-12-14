@@ -9,12 +9,13 @@ import { GROUPING_PROFILE, normalizeBinning, profileOf } from './binning.js';
 import { EDITOR_WORDS as W } from './vocabulary-binning.js';
 import { VOCABULARY } from './vocabulary.js';
 import { binsRange } from './count-plot-model.js';
+import { PIE_BINS } from './pie-slices.js';
 
 // export-unused-ok: the Cell Grouping's profile is the editor's default, and its Node tests read it here
 export { GROUPING_PROFILE };
 
 /** The bin count a count plot uses for an input of this mode when none is stored (CNT-9). */
-const defaultBinsOf = (mode) => (binsRange(mode).max === 512 ? 100 : 50);
+const defaultBinsOf = (mode) => (mode === 'pie' ? PIE_BINS : binsRange(mode).max === 512 ? 100 : 50);
 
 /**
  * The count plot's profile for one input: equal width, the mode's own bin count for every method and the input's own
