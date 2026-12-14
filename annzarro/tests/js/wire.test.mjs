@@ -315,6 +315,31 @@ test('a caller right after the last waiter left joins the request instead of res
     assert.deepEqual(await b, { shape: [3, 3] });
 });
 
+test('the grace runs from the last caller to leave: an earlier leave does not cancel the request early', async (t) => {
+    CacheManager.clear();
+    const { calls } = deferredFetch();
+    const first = new AbortController();
+    const second = new AbortController();
+    const a = DataManager.getDatasetStructure('/v.zarr', first.signal);
+    await new Promise(r => setTimeout(r, 0));
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        first.abort();                                      // the first leaves: its grace starts
+        await assert.rejects(a, { name: 'AbortError' });
+        t.mock.timers.tick(JOIN_GRACE_MS - 100);
+        const b = DataManager.getDatasetStructure('/v.zarr', second.signal);      // a newer load joins ...
+        second.abort();                                     // ... and is replaced too
+        await assert.rejects(b, { name: 'AbortError' });
+        t.mock.timers.tick(JOIN_GRACE_MS - 1);              // past the first leave's grace, within the second's
+        assert.equal(calls[0].signal.aborted, false, 'the next load still has its moment to join');
+        t.mock.timers.tick(1);
+    } finally {
+        t.mock.timers.reset();
+    }
+    assert.equal(calls[0].signal.aborted, true);
+    assert.equal(calls.length, 1);
+});
+
 test('a failed shared request rejects every waiter and is not cached', async () => {
     CacheManager.clear();
     const { calls, pending } = deferredFetch();
