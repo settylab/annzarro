@@ -1276,13 +1276,19 @@ HTTP 400
 | `server.dataset_scan_max_entries` | 200,000 | directory entries read by `GET /core/datasets` and the store count in `GET /status` | `200` with `truncated: true` |
 | `server.max_request_mb` | 64 | the request body (`POST /sessions/save`, `/sessions/import`, `/login`), from `Content-Length` and while reading; the two compute routes (`POST /data/gene_score`, `/data/cell_groups`) also keep their own bound of 16 MB | `413 request_too_large` |
 | `server.max_sessions_per_user`, `server.max_sessions`, `server.max_sessions_mb` | 500, 5,000, 256 MB | panel sets of the user, of the server, and their total size, when one is saved, duplicated or imported | `409 session_quota_user`, `409 session_quota_total` |
-| `server.dataset_folder_max_entries`, `dataset_search_max_depth`, `dataset_search_max_entries` | 500, 6, 20,000 (and 3 s) | the dataset browser's folder listing (`GET /datasets/folder`) and search (`GET /datasets/search`) | `200` with `more` / `truncated: true`; `400` `regex_too_long`, `regex_too_complex`, `invalid_regex`, `query_too_long` |
+| `server.dataset_folder_max_entries`, `dataset_search_max_depth`, `dataset_search_max_entries` | 500, 6, 20,000 (and 3 s) | the dataset browser's folder listing (`GET /datasets/folder`) and search (`GET /datasets/search`) | `200` with `more` / `truncated: true`; `400` `bad_counts`, `regex_too_long`, `regex_too_complex`, `invalid_regex`, `query_too_long` |
 | `server.dataset_details_check_budget_s` | 1.5 s | the store check inside `GET /datasets/details` | `200` with `store_check.budget_reached: true` |
 | `server.text_index_workers`, `text_index_store_timeout_s`, `text_index_max_stores`, `text_index_readme_kb`, `text_index_max_mb` | 2, 15 s, 20,000, 64 KB, 64 MB | the crawl behind `GET /datasets/text-search`: one at a time on the server, bounded in threads, time per store, stores, and index size | `index.complete: false` (and `capped: true`); a store that timed out is left out of the search until it is read again |
 | `server.text_index_ttl_s` | 1800 s | how often the server reads the datasets again for changes | the index is up to that old |
 | `POST /datasets/lookup` paths | 200 | the paths in the body | `400 cap_exceeded` |
 | `max_cells=` / `max_genes=` query parameters | none | number of requested cell / gene indices | `400 cap_exceeded` |
 | groups for subset balancing | 10,000 | a column's categories (metadata) | `400 too_many_categories` |
+
+A request whose browser has closed its connection is not answered (the server stops at its next checkpoint, with an
+empty `499` nobody reads) for `GET /data/...`, a dataset's `info` and `uns`, and the dataset browser's reads: `GET /datasets`,
+`/datasets/folder`, `/datasets/details`, `/datasets/search`, `GET /dataset/panel-sets`, `/load` and `/write-check`, and
+`POST /datasets/lookup`. A store already being read when the browser leaves is read to the end and kept for the next request.
+`server.abandon_on_disconnect: false` turns this off.
 
 One full row or one full column always passes the size guard, at any dataset size: that is the
 unit every view asks for. `max_cells=` and `max_genes=` are the client's own guard against

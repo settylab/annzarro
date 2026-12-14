@@ -131,6 +131,15 @@ The dataset browser with a dataset selected. Numbers match the list below.
    its own. **Remote** lists the remote stores you opened, where the server opens them
    ({doc}`remote-datasets`). Recent and pinned datasets are kept in your browser, separately for
    each server and each user.
+   Clicking a dataset says at once that the click arrived: its row shows a small spinner and the
+   status line reads **Checking** *name*. A dataset the server has not confirmed since the browser
+   opened (a listing kept from an earlier visit, a match in the descriptions) is checked first; the
+   check gives up after 2 seconds and the dataset opens anyway, and a second click on the same row
+   sends nothing more. In a folder, the names appear first and the cells and genes follow as the
+   server counts them (an ellipsis meanwhile). A count the server cannot give in time shows a dash
+   with the reason; **Refresh** asks again. Once the dataset is opening the dataset bar says
+   **Opening** *name*, and after 3 seconds without an answer it says **Still waiting for the server**
+   and offers **Cancel**, which keeps the dataset that was open and brings the browser back.
 3. **The path above the table** is the folder shown, each part a link back. Click the empty part
    of it, or press **/** or **~** (as in the macOS and GTK file dialogs; **Ctrl+L** or **Cmd+L** also works where the web browser passes it on, which Safari does not), to type instead: a path to a dataset opens it, a path to
    a folder shows it, a URL opens a remote store, and what the server refuses is said under the
