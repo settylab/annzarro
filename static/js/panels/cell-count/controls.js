@@ -17,13 +17,14 @@
 import { announceMade } from '../../utils/new-grouping.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
-import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
+import { arrangementShown, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { mountBinningControl } from '../partition-options/binning-control.js';
+import { bindingCtx } from './binning-host.js';
 import { isGroupingAxis } from './levels.js';
 import { orderSections } from './controls-order.js';
 import { createRingMenu, paintRingColours } from './controls-rings.js';
@@ -49,7 +50,7 @@ import { colorTrackScales } from '../../utils/slider-scales.js';
 import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import {
-    popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, forControl, fromControl, valueChoices, valueChoiceOf, applyValueChoice,
+    popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, valueChoices, valueChoiceOf, applyValueChoice,
     setMode, shownConfig, inputFromSource, sourceFromSetting, settingOf, drawOptions, labelChoices, VENN_LABEL_KINDS, parseAdjust,
     SAME_HEIGHT, heightChoices, heightChoiceOf, applyHeightChoice, measureStatChoices, applyMeasureStat, usesThreshold
 } from './controls-model.js';
@@ -408,23 +409,7 @@ export function createControls({ D, id, model, on }) {
         if (entry.kind === 'binning') {
             const host = el('div', { class: 'ccnt-binning' });
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host)));
-            const max = binsRange(m.config.mode, row.field).max;
-            entry.mounts.push(mountBinningControl(host, {
-                partitioning: forControl(p, m.config.mode), info: m.infos[row.field] || null, kind: 'count', max, titleOf: m.titleOf,
-                commit: (next, label) => {
-                    const c = model().config;
-                    commit({ ...c, [row.field]: fromControl(next, c.mode) }, label);
-                },
-                // how the bins are drawn: a 2D histogram and a histogram only; a density is smoothed on a linear grid
-                ...(['hist2d', 'histogram'].includes(m.config.mode) && ['x', 'y'].includes(row.field) ? { spacing: {
-                    value: binSpacingOf(m.config, row.field),
-                    set: (value) => {
-                        const c = model().config;
-                        commit({ ...c, binSpacing: { ...c.binSpacing, [row.field]: value } }, `${value === 'even' ? 'even' : 'value-placed'} bins of ${C.rows[row.field] || row.field}`);
-                    }
-                } } : {}),
-                close: () => entry.pop.close('button')
-            }));
+            entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, model, commit, close: () => entry.pop.close('button') })));
         } else {
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
                 ...orderSections({ el, on }, row.field, p, m, entry)));

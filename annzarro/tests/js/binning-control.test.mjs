@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 const C = await import('../../../static/js/panels/partition-options/binning-control.js');
 const B = await import('../../../static/js/utils/binning.js');
+const { countProfile } = await import('../../../static/js/utils/binning-profile.js');
 const { populationPhrase, edgesRow, withinRow, movedNotice } = await import('../../../static/js/panels/partition-options/edges-population.js');
 const { BINNING_WORDS } = await import('../../../static/js/utils/vocabulary-binning.js');
 
@@ -186,14 +187,14 @@ test('the notes say fewer bins made, cells with no bin, degenerate data and clam
     assert.deepEqual(clamp.map((n) => n.text), ['41 cells outside the range are in the end bins.']);
     const clampPair = C.binningNotes(norm({ method: 'equal_width', range: [0, 5] }), { bins_asked: 10, bins_made: 10, n_outside: [30, 11] });
     assert.deepEqual(clampPair.map((n) => n.text), ['41 cells outside the range are in the end bins.'], 'the reply gives [below, above]');
-    assert.deepEqual(C.binningNotes(norm({ method: 'equal_width', range: [0, 5], outside: 'exclude' }), { n_outside: 41, bins_asked: 10, bins_made: 10 }, { kind: 'count' })
+    assert.deepEqual(C.binningNotes(norm({ method: 'equal_width', range: [0, 5], outside: 'exclude' }), { n_outside: 41, bins_asked: 10, bins_made: 10 }, countProfile('histogram', 'x'))
         .map((n) => n.text), [], 'a count plot says it in its status strip');
     assert.deepEqual(C.binningNotes(norm({ method: 'equal_count' }), null), []);
 });
 
 test('the help under Range depends on who asks', () => {
-    assert.equal(C.rangeHelp('grouping'), 'Values outside go into the first or last bin, labelled ≤ and ≥.');
-    assert.equal(C.rangeHelp('count'), 'Values outside are left out and counted.');
+    assert.equal(C.rangeHelp(B.GROUPING_PROFILE), 'Values outside go into the first or last bin, labelled ≤ and ≥.');
+    assert.equal(C.rangeHelp(countProfile('histogram', 'x')), 'Values outside are left out and counted.');
 });
 
 test('the frozen line and the moved-edges line', () => {

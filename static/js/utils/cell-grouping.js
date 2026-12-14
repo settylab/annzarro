@@ -175,7 +175,7 @@ function normalizeSource(raw, problems) {
 /**
  * A partitioning in its stored form: the grouping's factor and every count-plot input.
  * @param {*} raw
- * @param {Object} [binning] - options of normalizeBinning (`max`, `keepDefault`), for a caller whose bin limits differ
+ * @param {Partial<import('./binning.js').BinningProfile>} [binning] - the host's profile (utils/binning.js), for a caller whose bin limits differ
  * @returns {{partitioning: Object|null, problems: {field: string, reason: string}[]}} null when it has no usable source
  */
 // export-unused-ok: C1 normalises the inputs of a count plot, which are partitionings too

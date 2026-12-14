@@ -19,7 +19,7 @@ import { normalizeGrouping, GROUPING_LIMITS } from '../../utils/cell-grouping.js
 import { BINS_MAX } from '../../utils/binning.js';
 import { withDefaultColours } from '../../utils/grouping-colours.js';
 import { RESERVED } from '../../utils/level-id.js';
-import { forControl } from './controls-model.js';
+import { countProfile, binningForGrouping } from '../../utils/binning-profile.js';
 
 
 const W = VOCABULARY.countPlot.saveGrouping;
@@ -75,11 +75,8 @@ export function savePlan(config, grid, inputs, { nameOf, structure }) {
         const p = config[f];
         const levels = grid.axes[inputs.findIndex((i) => i.input === f)].levels;
         if (!levels.some((id) => id.startsWith('bin:') || id === RESERVED.zero)) return p;
-        const shown = forControl(p, config.mode);
         // the plot's bins describe the cells it draws; the grouping's default is all cells, so say which this one has
-        const binning = { edges_from: 'shown', ...shown.binning };
-        delete binning.outside;
-        return { ...shown, binning };
+        return { ...p, binning: binningForGrouping(p.binning, countProfile(config.mode)) };
     });
     // a grouping made with factors: each factor after the first gets its default colours in order, as one added to a grouping does (12c)
     const recipe = asked.reduce((r, _, i) => (i ? withDefaultColours(r, i, structure) : r), normalizeGrouping({ partitionings: asked }).recipe);

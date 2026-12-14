@@ -12,6 +12,7 @@
  * (in the body of a binned factor's Edit pop-over) and by the Cell Count Plot's inputs.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { EDITOR_WORDS } from '../../utils/vocabulary-binning.js';
 import { withCopyColours } from '../../utils/grouping-colours.js';
 import { GROUPING_LIMITS, sourceName } from '../../utils/cell-grouping.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
@@ -257,9 +258,7 @@ export function factorTitle(p, titleOf, missing = false) {
     return missing ? `${text} (not in this dataset)` : text;
 }
 
-const METHOD_LABEL = Object.freeze({
-    equal_count: 'Equal count', equal_width: 'Equal width', log: 'Log-spaced', manual: 'Manual thresholds', categories: 'Categories'
-});
+const METHOD_LABEL = EDITOR_WORDS.method;
 
 /**
  * The kind and the levels: "categorical · 14 levels", "binned · Equal count · 4 levels", "table · 2 levels". Without a

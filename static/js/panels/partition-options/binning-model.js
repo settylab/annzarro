@@ -3,7 +3,7 @@
  * geometry and the sentences. Pure, so Node tests cover it; binning-control.js draws it and re-exports it.
  */
 import {
-    BINS_MIN, BINS_MAX, DEFAULT_BINS, normalizeBinning, freezeThresholds, recipeEdges
+    BINS_MIN, BINS_MAX, DEFAULT_BINS, normalizeBinning, freezeThresholds, recipeEdges, profileOf
 } from '../../utils/binning.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
 
@@ -78,11 +78,8 @@ export function keepStored(typed, stored) {
 
 // ---------------------------------------------------------------------------------------------- what each control writes
 
-/**
- * A binning as the host stores it. `options` are normalizeBinning's: a count plot takes more bins than a grouping, and
- * keeps a bin count equal to the grouping's default, since its own default differs (`{max, keepDefault: true, edgesDefault: 'shown'}`).
- */
-const renormalised = (raw, options) => normalizeBinning(raw, options).binning;
+/** A binning as the host stores it: normalised under the host's profile (utils/binning.js `BinningProfile`). */
+const renormalised = (raw, profile) => normalizeBinning(raw, profile).binning;
 
 /**
  * Another method. The zero bin, the population and the bin count stay (the new method takes its own default when none
@@ -93,66 +90,66 @@ const renormalised = (raw, options) => normalizeBinning(raw, options).binning;
  * @param {Object|null} [info] - this partitioning of the reply
  */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setMethod(binning, method, info = null, options) {
+export function setMethod(binning, method, info = null, profile) {
     if (binning.method === method) return binning;
     const raw = { ...binning, method };
     delete raw.thresholds;
     delete raw.range;
     if (method === 'manual') {
-        const frozen = freezeThresholds(binning, info);
+        const frozen = freezeThresholds(binning, info, profile);
         const h = info && info.histogram;
         raw.thresholds = frozen ? frozen.thresholds
             : h && Number.isFinite(h.lo) && Number.isFinite(h.hi) && h.lo < h.hi ? [Number(((h.lo + h.hi) / 2).toPrecision(3))] : [0];
     }
-    return renormalised(raw, options);
+    return renormalised(raw, profile);
 }
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const setBins = (binning, bins, options) => renormalised({ ...binning, bins }, options);
+export const setBins = (binning, bins, profile) => renormalised({ ...binning, bins }, profile);
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setZeroBin(binning, on, options) {
+export function setZeroBin(binning, on, profile) {
     const raw = { ...binning };
     if (on) raw.zero_bin = true; else delete raw.zero_bin;
-    return renormalised(raw, options);
+    return renormalised(raw, profile);
 }
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setEdgesFrom(binning, population, options) {
+export function setEdgesFrom(binning, population, profile) {
     const raw = { ...binning };
     raw.edges_from = population;       // normalizeBinning drops the default of its consumer
-    return renormalised(raw, options);
+    return renormalised(raw, profile);
 }
 
 /** @param {?Array<?number>} range - `[lo, hi]` with a side null for auto; null for no range */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setRange(binning, range, options) {
+export function setRange(binning, range, profile) {
     const raw = { ...binning };
     if (range) raw.range = range; else delete raw.range;
-    return renormalised(raw, options);
+    return renormalised(raw, profile);
 }
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const setThresholds = (binning, thresholds, options) => renormalised({ ...binning, thresholds }, options);
+export const setThresholds = (binning, thresholds, profile) => renormalised({ ...binning, thresholds }, profile);
 
 /**
  * One threshold moved, between its neighbours and never onto or across one.
  * @returns {Object|null} the new binning, or null when the move is not allowed or changes nothing
  */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function moveThreshold(binning, index, value, options) {
+export function moveThreshold(binning, index, value, profile) {
     const ts = binning.method === 'manual' ? binning.thresholds : null;
     if (!ts || !Number.isInteger(index) || index < 0 || index >= ts.length || !Number.isFinite(value) || value === ts[index]) return null;
     if (index > 0 && value <= ts[index - 1]) return null;
     if (index < ts.length - 1 && value >= ts[index + 1]) return null;
     const next = [...ts];
     next[index] = value;
-    return setThresholds(binning, next, options);
+    return setThresholds(binning, next, profile);
 }
 
 /** Freeze thresholds (SHR-17): the manual binning that puts every cell where it is now, or null. */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const freeze = (binning, info) => freezeThresholds(binning, info);
+export const freeze = (binning, info, profile) => freezeThresholds(binning, info, profile);
 
 // ---------------------------------------------------------------------------------------------- the zero bin (SHR-15)
 
@@ -211,10 +208,10 @@ export function barHeights(histogram, { zeroBin = false } = {}) {
  * or of a range that fixes them. Nothing for degenerate data (no edge is invented, SHR-46).
  */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function lineValues(binning, info) {
+export function lineValues(binning, info, profile) {
     if (binning.method === 'manual') return [...binning.thresholds];
     if (info && info.degenerate) return [];
-    const edges = (info && Array.isArray(info.edges) && info.edges) || recipeEdges(binning);
+    const edges = (info && Array.isArray(info.edges) && info.edges) || recipeEdges(binning, profile);
     return edges && edges.length >= 3 && binning.method !== 'categories' ? edges.slice(1, -1) : [];
 }
 
@@ -224,11 +221,12 @@ export function lineValues(binning, info) {
  * What the engine did that the user should know: fewer bins made, cells with no bin, degenerate data, clamped cells.
  * @param {Object} binning
  * @param {Object|null} info
- * @param {{kind?: 'grouping'|'count'}} [options] - a count plot says its excluded cells in its status strip
+ * @param {Partial<import('../../utils/binning.js').BinningProfile>} [profile] - a plot that leaves cells out says them in its status strip
  * @returns {Array<{id: string, text: string}>}
  */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function binningNotes(binning, info, { kind = 'grouping' } = {}) {
+export function binningNotes(binning, info, profile) {
+    const P = profileOf(profile);
     if (!info) return [];
     if (info.degenerate) return [{ id: 'degenerate', text: W.notes.degenerate }];
     const notes = [];
@@ -241,7 +239,7 @@ export function binningNotes(binning, info, { kind = 'grouping' } = {}) {
         if (n > 0) notes.push({ id: 'nobin', text: W.notes.noBin(n) });
     }
     const outside = outsideCount(info);
-    if (kind === 'grouping' && binning.outside !== 'exclude' && outside > 0) {
+    if (!P.outsideChoice && P.outside === 'clamp' && binning.outside !== 'exclude' && outside > 0) {
         notes.push({ id: 'clamped', text: W.notes.clamped(outside) });
     }
     return notes;
@@ -255,7 +253,7 @@ function outsideCount(info) {
 
 /** The help under Range: who asks decides what happens to values outside (SHR-45). */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const rangeHelp = (kind) => (kind === 'count' ? W.rangeHelp.count : W.rangeHelp.grouping);
+export const rangeHelp = (profile) => (profileOf(profile).outside === 'exclude' ? W.rangeHelp.count : W.rangeHelp.grouping);
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
 export const frozenLine = ({ method, population }) => W.frozen(W.method[method], population);

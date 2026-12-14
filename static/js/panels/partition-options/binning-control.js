@@ -12,10 +12,10 @@
  * stateless; what must outlive a redraw (an invalid entry's sentence, a freeze's Undo, the focused slider) is kept in a
  * small table by source.
  *
- * Mounted by `mountBinningControl(host, {partitioning, info, commit, fresh?, settled?, levels?, titleOf?, kind?, max?, spacing?, position?, aboveLeaves?})`.
+ * Mounted by `mountBinningControl(host, {partitioning, info, commit, profile?, fresh?, settled?, levels?, titleOf?, rows?, position?, aboveLeaves?})`.
  * `position` is the factor's place in its grouping and `aboveLeaves` whether a factor above leaves cells out of every group.
  */
-import { BINS_MAX, DEFAULT_BINS, normalizeBinning } from '../../utils/binning.js';
+import { GROUPING_PROFILE, normalizeBinning } from '../../utils/binning.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
 import {
@@ -123,23 +123,21 @@ const label = (text, ...inner) => h('label', { class: 'pbc-field az-pop-field' }
  * @param {() => void} [ctx.settled] - the factor is no longer new
  * @param {HTMLElement} [ctx.levels] - the factor's list of bins with their cells, drawn under the preview
  * @param {(source: Object) => (string|undefined)} [ctx.titleOf]
- * @param {'grouping'|'count'} [ctx.kind]
- * @param {number} [ctx.max] - the most bins this host takes
- * @param {{value: 'even'|'value', set: (value: 'even'|'value') => void}} [ctx.spacing] - a count plot only: how this
- *   axis draws its bins ("Bins drawn: Evenly / At their values", WP-9); a host that gives none shows no such row
+ * @param {import('../../utils/binning.js').BinningProfile} [ctx.profile] - what this host is: its defaults, its limit,
+ *   what a value outside a range does (the Cell Grouping's by default)
+ * @param {HTMLElement[]} [ctx.rows] - rows of the host's own, placed after Range (a count plot's "Bins drawn", WP-9)
+ * @param {boolean} [ctx.chart] - false: no distribution is drawn without a reply that has one (default true)
  * @param {() => void} [ctx.close] - Escape in the control (outside a field that is being typed in) calls it
  * @returns {{destroy: Function}}
  */
 function mount(host, ctx) {
     const p = ctx.partitioning;
     const info = ctx.info || null;
-    const kind = ctx.kind || 'grouping';
-    const max = ctx.max || BINS_MAX;
+    const profile = ctx.profile || GROUPING_PROFILE;
+    const { max } = profile;
     const key = stableStringify(p.source);
     const mem = memoryOf(key);
-    // a count plot's bins go past the grouping's limit, and its own default differs, so a count it is given is kept
-    const nb = kind === 'count' ? { max, keepDefault: true, edgesDefault: 'shown' } : undefined;
-    const binning = normalizeBinning(p.binning, nb).binning;
+    const binning = normalizeBinning(p.binning, profile).binning;
     const sig = stableStringify(binning);
     const name = sourceName(p.source, ctx.titleOf);
     const method = binning.method;
@@ -169,7 +167,7 @@ function mount(host, ctx) {
     if (hist && ctx.fresh) {
         if (ctx.settled) ctx.settled();
         if (zeroBinDefault(binning, info)) {
-            setTimeout(() => ctx.commit({ ...p, binning: setZeroBin(binning, true, nb) }, W.undo.zeroNew(name)), 0);
+            setTimeout(() => ctx.commit({ ...p, binning: setZeroBin(binning, true, profile) }, W.undo.zeroNew(name)), 0);
         }
     }
 
@@ -207,17 +205,17 @@ function mount(host, ctx) {
     const methodMenu = createMethodMenu({
         label: W.fields.method, axis: 'binning', look: 'named', parent: () => root,
         methods: () => menuOptions('binning', { ids: methods, chosen: method, nameOf: (id) => METHOD_LABEL[id] }),
-        onPick: (value) => { picked = true; apply(setMethod(binning, value, info, nb), W.undo.method(METHOD_LABEL[value], name), { kind: 'field', cls: 'pbc-method' }); }
+        onPick: (value) => { picked = true; apply(setMethod(binning, value, info, profile), W.undo.method(METHOD_LABEL[value], name), { kind: 'field', cls: 'pbc-method' }); }
     });
     methodMenu.button.classList.add('pbc-method');
     const row = h('div', { class: 'pbc-row pbc-rows' }, label(W.fields.method, methodMenu.button));
 
-    if (method in DEFAULT_BINS) {
-        const shown = String(binning.bins === undefined ? DEFAULT_BINS[method] : binning.bins);
+    if (method in profile.bins) {
+        const shown = String(binning.bins === undefined ? profile.bins[method] : binning.bins);
         row.append(label(W.fields.bins, textInput('pbc-bins', shown, W.tips.bins(max), (input, was) => {
             const r = parseBins(input.value, { max });
             if (!r.ok) refuse(input, r.message, was);
-            else apply(setBins(binning, r.value, nb), W.undo.bins(r.value, name));
+            else apply(setBins(binning, r.value, profile), W.undo.bins(r.value, name));
         }, '5rem')));
     }
     if (method === 'manual') {
@@ -225,22 +223,22 @@ function mount(host, ctx) {
         row.append(label(W.fields.thresholds, textInput('pbc-thresholds', shown, W.tips.thresholds, (input, was) => {
             const r = parseThresholds(input.value);
             if (!r.ok) refuse(input, r.message, was);
-            else apply(setThresholds(binning, keepStored(r.value, binning.thresholds), nb), W.undo.thresholds(name));
+            else apply(setThresholds(binning, keepStored(r.value, binning.thresholds), profile), W.undo.thresholds(name));
         }, '12rem')));
     }
     if (method !== 'categories' && zeroBinOffered(info)) {
         const box = h('input', { type: 'checkbox', class: 'pbc-zero', checked: !!binning.zero_bin,
-            on: { change: () => apply(setZeroBin(binning, box.checked, nb), W.undo.zero(box.checked, name)) } });
+            on: { change: () => apply(setZeroBin(binning, box.checked, profile), W.undo.zero(box.checked, name)) } });
         row.append(h('label', { class: 'pbc-zero-field az-pop-check', title: W.tips.zero }, box, ` ${W.fields.zero}`));
     }
 
     // ---- the second row: the population of the edges, the range
     const rows = [row];
     if (method !== 'manual' && method !== 'categories') {
-        rows.push(edgesRow({ h, group: `pbc-edges-${serial}`, binning, apply, name, write: (value) => setEdgesFrom(binning, value, nb), fallback: kind === 'count' ? 'shown' : 'all' }));
-        // from the second factor on: the edges from the cells the factors above keep (a count plot has no factors above)
-        if (kind !== 'count' && ctx.position > 0) {
-            rows.push(withinRow({ h, binning, apply, name, write: (value) => setEdgesWithin(binning, value, nb), aboveLeaves: !!ctx.aboveLeaves }));
+        rows.push(edgesRow({ h, group: `pbc-edges-${serial}`, binning, apply, name, write: (value) => setEdgesFrom(binning, value, profile), fallback: profile.edgesDefault }));
+        // from the second factor on: the edges from the cells the factors above keep (a host with no factors above has no such row)
+        if (profile.kept && ctx.position > 0) {
+            rows.push(withinRow({ h, binning, apply, name, write: (value) => setEdgesWithin(binning, value, profile), aboveLeaves: !!ctx.aboveLeaves }));
         }
     }
     if (method === 'equal_width' || method === 'log') {
@@ -251,29 +249,18 @@ function mount(host, ctx) {
                 const hi = which === 1 ? inp.value : (range[1] === null ? '' : String(range[1]));
                 const r = parseRange(lo, hi, method);
                 if (!r.ok) refuse(inp, r.message, value === null ? '' : String(value));
-                else apply(setRange(binning, r.value, nb), W.undo.range(name));
+                else apply(setRange(binning, r.value, profile), W.undo.range(name));
             }, '5rem');
             input.placeholder = W.fields.auto;
             return input;
         };
         rows.push(h('div', { class: 'pbc-row pbc-range az-pop-field' }, h('span', { class: 'pbc-field__name az-pop-field__label', text: W.fields.range }),
             side('pbc-range-lo', range[0], 0), W.fields.to, side('pbc-range-hi', range[1], 1)),
-        h('div', { class: 'pbc-help pbc-range-help az-pop-help', text: rangeHelp(kind) }));
+        h('div', { class: 'pbc-help pbc-range-help az-pop-help', text: rangeHelp(profile) }));
     }
 
-    // ---- count plot only: how the bins are drawn (WP-9)
-    if (kind === 'count' && ctx.spacing && method !== 'categories') {
-        const spacingGroup = `pbc-spacing-${serial}`;
-        const drawn = (value, text, tip) => {
-            const input = h('input', { type: 'radio', name: spacingGroup, value, class: `pbc-spacing-${value}`, checked: ctx.spacing.value === value,
-                on: { change: () => { if (input.checked && ctx.spacing.value !== value) ctx.spacing.set(value); } } });
-            return h('label', { class: 'pbc-radio az-pop-check', title: tip }, input, ` ${text}`);
-        };
-        rows.push(h('div', { class: 'pbc-row pbc-spacing az-pop-field' },
-            h('div', { class: 'pbc-edges', role: 'radiogroup', aria: { label: W.fields.binsDrawn } }, h('span', { class: 'pbc-field__name az-pop-field__label', text: W.fields.binsDrawn }),
-                drawn('even', W.even, W.tips.even),
-                drawn('value', W.value, W.tips.value))));
-    }
+    // ---- the host's own rows (a count plot's "Bins drawn", WP-9)
+    if (method !== 'categories') rows.push(...(ctx.rows || []));
 
     // ---- the preview with the edges on it (SHR-18), and the sliders (GRP-5)
     const values = lineValues(binning, info);
@@ -300,7 +287,7 @@ function mount(host, ctx) {
         line.setAttribute('aria-valuetext', figure(v));
     };
     const commitMove = (i, v) => {
-        const next = moveThreshold(binning, i, v, nb);
+        const next = moveThreshold(binning, i, v, profile);
         if (next) apply(next, W.undo.move(i + 1, name));
     };
     if (hist) {
@@ -386,9 +373,9 @@ function mount(host, ctx) {
                 apply(before, W.undo.unfreeze(name));
             } } }, W.fields.undo)));
     }
-    const notes = h('div', { class: 'pbc-notes', role: 'status' }, binningNotes(binning, info, { kind }).map((n) => h('p', { class: `pbc-note az-pop-help pbc-note--${n.id}`, text: n.text })));
+    const notes = h('div', { class: 'pbc-notes', role: 'status' }, binningNotes(binning, info, profile).map((n) => h('p', { class: `pbc-note az-pop-help pbc-note--${n.id}`, text: n.text })));
 
-    const root = h('div', { class: 'pbc', data: { method } }, rows, ...(hist || kind !== 'count' ? [preview, ticks] : []), ctx.levels || null, foot, extra, notes, message);
+    const root = h('div', { class: 'pbc', data: { method } }, rows, ...(hist || ctx.chart !== false ? [preview, ticks] : []), ctx.levels || null, foot, extra, notes, message);
     // Escape closes the control, unless a field that is being typed in took it (it undoes the draft instead)
     if (ctx.close) {
         root.addEventListener('keydown', (e) => {

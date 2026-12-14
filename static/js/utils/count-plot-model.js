@@ -130,7 +130,7 @@ const INPUTS = ['x', 'y', 'split'];
 
 /** An input as a partitioning. Its bin count goes to 2,000 and is kept as typed, since the default differs by mode. */
 function normalizeInput(raw, field, bad) {
-    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, keepDefault: true, edgesDefault: 'shown' });
+    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, bins: null, edgesDefault: 'shown', outside: 'exclude' });
     if (!partitioning) {
         bad(field, 'bad_input');
         return null;

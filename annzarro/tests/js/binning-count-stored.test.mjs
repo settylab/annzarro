@@ -1,7 +1,7 @@
 /**
  * The Cell Count Plot's stored binning, byte for byte (design-shared-binning-editor.md section 7). The vectors in
- * tests/data/count_binning_stored_vectors.json were written from the code of f38b7b865, before the shared binning
- * editor's profile replaced forControl/fromControl, and are never regenerated: for each mode, stored input and setter
+ * tests/data/count_binning_stored_vectors.json were written from the code of f38b7b865 (forControl/fromControl, before
+ * the shared binning editor's profile replaced them) and are never regenerated: for each mode, stored input and setter
  * they hold the stored form after the setter and the binning the grid request carries.
  *
  * Run:  node --test annzarro/tests/js/binning-count-stored.test.mjs
@@ -11,7 +11,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 globalThis.fetch = async () => ({ ok: false, status: 404, statusText: 'offline in test' });
-const K = await import('../../../static/js/panels/cell-count/controls-model.js');
+const { countProfile } = await import('../../../static/js/utils/binning-profile.js');
+const { storeInput } = await import('../../../static/js/panels/cell-count/binning-host.js');
 const M = await import('../../../static/js/utils/count-plot-model.js');
 const B = await import('../../../static/js/panels/partition-options/binning-control.js');
 
@@ -22,10 +23,10 @@ const norm = (config) => M.normalizeCountPlot({ version: 1, ...config }).config;
 
 /** The stored input after a setter of the shared control, as the count plot stores it. */
 function storedAfter(p, mode, [name, args]) {
-    const cur = K.forControl(p, mode);
-    const options = { max: M.binsRange(mode, 'x').max, keepDefault: true, edgesDefault: 'shown' };
-    const next = B[name](cur.binning, ...(name === 'setMethod' ? [args[0], INFO, options] : [...args, options]));
-    return K.fromControl({ ...cur, binning: next }, mode);
+    const profile = countProfile(mode, 'x');
+    const binning = p.binning || { method: profile.method };    // as stored; the editor normalises on drawing
+    const next = B[name](binning, ...(name === 'setMethod' ? [args[0], INFO, profile] : [...args, profile]));
+    return storeInput({ ...p, binning: next }, countProfile(mode));
 }
 
 /** The binning the grid request carries for an input, or the refusal. */

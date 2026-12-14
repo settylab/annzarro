@@ -528,7 +528,7 @@ test('the binning options widen the limit and keep a default bin count; without 
     const { normalizeBinning } = await import('../../../static/js/utils/binning.js');
     const raw = { method: 'equal_width', bins: 10 };
     assert.deepEqual(normalizeBinning(raw).binning, { method: 'equal_width' });
-    assert.deepEqual(normalizeBinning(raw, { keepDefault: true }).binning, raw);
+    assert.deepEqual(normalizeBinning(raw, { bins: null }).binning, raw);
     assert.equal(normalizeBinning({ method: 'equal_width', bins: 1500 }).problems[0].reason, 'bad_bins');
     assert.equal(normalizeBinning({ method: 'equal_width', bins: 1500 }, { max: 2000 }).binning.bins, 1500);
 });
