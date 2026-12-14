@@ -102,7 +102,7 @@ The nine modes, left to right and top to bottom: **Bar**, **Histogram**, **Pie**
 |---|---|---|---|
 | **Bar** | X (categorical or binned), Color by | Cells per level, and per level of Color by | Bars, vertical or horizontal |
 | **Histogram** | X numeric, Color by | As bar, 50 equal-width bins by default | Bars at their bins' values (or evenly, for log and other bins), without gaps, in the number's order; stacked, overlaid or filled |
-| **Pie** | Slices (categorical or binned) | Cells per level; the 12 largest are slices and the rest one more | A pie, a pie with a hole, or a pie of several rings (details under {ref}`Pie <count-pie>`) |
+| **Pie** | Slices (categorical or binned) | Cells per level; of categories the 12 largest are slices (**Most slices** in Plot Options changes the number) and the rest one more; bins of a number are all slices, 10 equal-width bins by default | A pie, a pie with a hole, or a pie of several rings (details under {ref}`Pie <count-pie>`) |
 | **2D histogram** | X and Y numeric, Color by up to 8 levels | Cells per pair of bins, 100 × 100 by default, per level of Color by | Rectangles; with Color by, one layer per level |
 | **Heatmap** | X and Y (categorical or binned) | Cells per pair of levels | Rectangles, with values printed if asked |
 | **Density** | X numeric, Color by | 512 bins per level of Color by, smoothed in the browser | Curves |
@@ -121,7 +121,7 @@ Slices that are bins of a number are coloured by the bin's value on the colour m
 A grouping of one factor draws the pie it always did, and **Rings ▾** is greyed out with that reason. The **Ring pie** button in the grouping's own panel opens this plot for it ({doc}`cell-grouping`).
 
 - **Order.** Each ring follows its factor's own order in the grouping ("Order: by factor" in the strip), because rings nested in each other cannot follow the grouping's order of its groups. The groups ring is the exception: inside each parent its groups keep the grouping's order. **Sort by height** and **Reverse** act inside every parent, in every ring.
-- **The 12 largest, for each parent.** A slice keeps its 12 largest children and collects the rest into one grey "other (3 levels)", which is not cut further and runs through the rings outside it. The small group of a grouping, the plot's own other and the cells with no value are grey slices of the same width in every ring, named once, on the outermost.
+- **The largest, for each parent.** A slice keeps its largest children (12, or **Most slices**) and collects the rest into one grey "other (3 levels)", which is not cut further and runs through the rings outside it. A ring whose factor is binned keeps every bin. The small group of a grouping, the plot's own other and the cells with no value are grey slices of the same width in every ring, named once, on the outermost.
 - **Labels.** **Labels** and **Names** print on every ring, in the middle of its band, and a slice prints them only when its arc is long enough, the inner rings needing a larger share than the outer ones; the rest is in the hover. A thin band prints the name, or the number, on one line. The groups ring prints names only where it repeats the ring inside it, since the number would be the same twice. The hover names each ring's level, then the cells, the fraction, and from the second ring the fraction of the slice it cuts.
 - **Colours.** Each ring takes its factor's colours from the grouping, so "treated" is one colour under every cell type, and the legend lists each factor's levels under its name. A later factor of a grouping continues the default colours of the earlier ones (chosen when it was added, see {doc}`cell-grouping`), so neighbouring rings do not share them; a grouping made before keeps its colours, and two such rings can show the same default colours until a palette is set on one factor. **Slice colors** in **Values ▾** says where the colours come from, and **Level palette** is greyed out with the reason.
 - **Legend.** One section for each ring, headed by the factor, then the groups, headed by the grouping. **Ring legends** in **Plot Options** off keeps only the outermost ring's entries, without a heading. The entries are not hidden by a click: **Choose levels** hides groups.
@@ -476,6 +476,24 @@ of scores (Update, asking first, refusing past 10 minutes, with **Try anyway** w
 
 **The strip** below the plot says what was counted: "8,090 cells counted · 78 without a value for total_counts · 41
 outside the range".
+
+(count-pie-slices)=
+
+## How many slices a pie shows
+
+**Bins of a number are never collected.** What you bin is what you see: a number on **Slices** is cut into 10 equal-width bins by
+default, every bin is a slice in order, and the bins field takes 2 to 200 ("Every bin is a slice."). A pie of 40 bins is a colour wheel,
+which is what was asked for; the labels thin out by arc length.
+
+**Categories keep a limit, and it is a setting.** **Plot Options ▸ Pie ▸ Most slices** (2 to 200, 12 unless you change it): the
+largest levels are slices and the rest become one grey slice, "other". It is not carried by **Apply to other Cell Count plots**,
+because it decides what is shown. It is greyed out, saying "Bins are all drawn.", for a pie of bins. For rings it is the limit for each
+parent.
+
+**It says what it collects before the grey slice is there.** In the bins pop-over of a number read by its values: "The pie shows the 12
+largest values; 18 more go into other.", and those rows of the bin list are muted and tagged "in other". In **Choose levels** of a
+column or a grouping: "The pie shows the 12 largest levels; 18 more go into other.", the collected levels muted and tagged, and
+**Most slices** a click away. In the line under the plot: **Other: 18 levels**, or **Other: collected per slice** for rings.
 
 (count-save-as-grouping)=
 
