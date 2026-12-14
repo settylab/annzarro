@@ -11,7 +11,7 @@ from annzarro.agent import handoff
 from annzarro.cli import main
 from annzarro.headless.recipe import view_from_link
 from annzarro.tests.agent.test_handoff import config_for, free_port, set_file
-from annzarro.tests.core.panel_sets_store import KINDS, make_store
+from annzarro.tests.core.panel_sets_store import KINDS, ZARR3, make_store
 
 
 def get(port, route, **query):
@@ -179,8 +179,9 @@ def test_a_folder_of_someone_else_is_refused(tmp_path, monkeypatch):
 
 def test_a_hand_off_record_counts_only_while_its_link_still_points_at_this_dataset(tmp_path, monkeypatch):
     """Review M2-bridgefix L4: re-point the link inside the hand-off folder and the server is no longer 'running' for it."""
-    dataset = make_store("v3", tmp_path, name="mine")
-    other = make_store("v3", tmp_path, name="other")
+    kind = "v3" if ZARR3 else "v2"      # the record is about the link, not the format: format 3 where zarr reads it
+    dataset = make_store(kind, tmp_path, name="mine")
+    other = make_store(kind, tmp_path, name="other")
     real = handoff._real(dataset)
     folder = handoff._folder(real)
     data = handoff._data_folder(folder)
