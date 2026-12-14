@@ -44,6 +44,7 @@ import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
+import { createBinsHistogram } from './cell-count/binning-histogram.js';
 import { ringTags, ringsOn } from './cell-count/rings-tags.js';
 import { coverageOf } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
@@ -297,6 +298,7 @@ function vennFitTag(fit) {
         let _levelSource = null;
         let _levelHandle = null;
         let _levelInfo = null;
+        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title, repaint: () => { _controlsFrom = null; paint(); } });
         /** Save as grouping's dialog, while open */
         let _dialog = null;
         const _listeners = [];
@@ -345,11 +347,9 @@ function vennFitTag(fit) {
             return { title: _title, kind: 'count', recipe: () => shown(), shape: _shape };
         }
 
-        /**
-         * The levels of one input that no reply shows (a plan refused for its levels, UX 4.3), as a grouping of that
-         * input alone: what Choose levels lists, at 'axis:<id>' of the page's group sources. Null when none is wanted.
-         */
-        function axisSource() {
+        /** The sources of one input alone, at 'axis:<id>' of the page's group sources: its levels when no reply shows them (UX 4.3), or its histogram for the bins editor (tag 'bins'). */
+        function axisSource(tag) {
+            if (tag === 'bins') return _bins.source();
             return _levelSource ? { title: _title, kind: 'count', recipe: () => _levelSource, shape: GROUPING } : null;
         }
 
@@ -496,6 +496,7 @@ function vennFitTag(fit) {
             if (_resize) _resize.disconnect();
             _observer = _resize = null;
             releaseLevels();
+            _bins.release();
             releasePointsGroup();
             if (_pointsAbort) _pointsAbort.abort();
             if (_dialog) _dialog.close();
@@ -840,7 +841,7 @@ function vennFitTag(fit) {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
-                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, histogramOf: (field) => (_config[field] ? _bins.of(_config[field]) : null), densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };

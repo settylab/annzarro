@@ -3,7 +3,7 @@
 The store is the grouping fixture (tests/core/grouping_store.py): ``depth`` has 60% exact zeros, ``signed`` both signs,
 ``score`` is continuous.
 
-1.  (step 5) The distribution with the edges, thresholds that move by the keyboard, one undo step.
+1.  The distribution with the edges, the bins with their cells, thresholds that move by the keyboard as one undo step.
 2.  A zero-heavy input the user chooses gets the zero bin once, as one undoable step; a link, a reload and an undo never
     decide it again (A1).
 3.  (step 4) A range typed on a plot keeps the cells outside it in the end bins, and a stored plot keeps leaving them out (A2).
@@ -47,6 +47,46 @@ def _choose(page, field, key):
 
 def _undo_label(page):
     return page.get_attribute(f"{S} .ccnt-undo", "aria-label")
+
+
+# ------------------------------------------------------------------ 1. the distribution and the thresholds
+
+LINES = "[data-popover='binning'] .pbc-line"
+
+
+def _wait_chart(page):
+    until(page, "() => { const h = document.querySelector(\"[data-popover='binning'] .pbc-hist\"); return !!h && !h.classList.contains('is-empty') && h.querySelectorAll('.pbc-bar').length === 100; }")
+
+
+def test_the_editor_draws_the_distribution_with_the_edges_and_lists_the_bins_with_their_cells(page, served):
+    _open(page, served, {CC: _count(mode="histogram", x=obs("score", binning={"method": "equal_width", "bins": 20}))})
+    _drawn(page, "histogram")
+    grids = lambda: [c for c in page.calls if c.get("shape") == "grid" and not c.get("estimate_only")]
+    asked = lambda: [c for c in page.calls if (c.get("want") or {}).get("histograms") and not c.get("estimate_only")]
+    assert not asked(), "a closed editor asks for no distribution"
+    before = len(grids())
+    _open_bins(page)
+    _wait_chart(page)
+    assert len(asked()) == 1 and asked()[0]["shape"] == "grouping" and len(asked()[0]["partitionings"]) == 1, "one light request for the input alone"
+    assert len(grids()) == before, "opening the editor does not compute the grid again"
+    assert page.locator(LINES).count() == 19, "an edge between every two of 20 bins"
+    rows = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='binning'] .ccnt-bin-list .cgrp-level\")].map((e) => e.querySelector('.cgrp-level__n').textContent)")
+    assert len(rows) == 20 and sum(int(n.replace(",", "")) for n in rows) == int(cc.DATA.obs["score"].notna().sum())
+    assert page.locator("[data-popover='binning'] .ccnt-bin-list input, [data-popover='binning'] .ccnt-bin-list button").count() == 0, "the list is read-only"
+
+
+def test_a_manual_threshold_moves_by_the_keyboard_as_one_undo_step_and_the_plot_redraws(page, served):
+    _open(page, served, {CC: _count(mode="histogram", x=obs("score", binning={"method": "manual", "thresholds": [3, 5, 7]}))})
+    _drawn(page, "histogram")
+    _open_bins(page)
+    _wait_chart(page)
+    assert page.locator(f"{LINES}[role=slider]").count() == 3
+    page.focus(f"{LINES}[role=slider] >> nth=0")
+    page.keyboard.press("ArrowRight")
+    _drawn(page, "histogram", "c.x.binning.thresholds[0] > 3 && c.x.binning.thresholds[0] < 3.5 && c.x.binning.thresholds.length === 3")
+    assert _undo_label(page) == "Undo: move threshold 1 of score"
+    page.click(f"{S} .ccnt-undo")
+    _drawn(page, "histogram", "JSON.stringify(c.x.binning.thresholds) === '[3,5,7]'")
 
 
 # ------------------------------------------------------------------ 2. the zero bin of a new input

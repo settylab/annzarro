@@ -11,6 +11,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 
 const C = VOCABULARY.countPlot;
 let _group = 0;
+const fmt = (n) => Number(n).toLocaleString('en-US');
 
 /**
  * The input a binning editor's commit stores: the binning under the count profile (the mode's own limit: an input's
@@ -41,23 +42,39 @@ function spacingRow(el, value, set) {
 }
 
 /**
+ * The bins with their cells, read-only (a count plot's levels are its own: a name or a color is the grouping's to give).
+ * @param {Function} el
+ * @param {?Object} info - this input's part of the grid reply: `levels` and `counts`
+ * @param {Map<string, string>} labels - the default label of each level
+ * @returns {?HTMLElement}
+ */
+function binList(el, info, labels) {
+    if (!info || !Array.isArray(info.levels) || !Array.isArray(info.counts)) return null;
+    const rows = info.levels.map((id, i) => el('li', { class: 'cgrp-level', data: { id } },
+        el('span', { class: 'cgrp-level__label', text: labels.get(id) || id }), el('span', { class: 'cgrp-level__n', text: fmt(info.counts[i]) })));
+    return rows.length ? el('ul', { class: 'cgrp-levels cgrp-bins ccnt-bin-list', role: 'list' }, rows) : null;
+}
+
+/**
  * What `mountBinningControl` is given for input `field` of the plot.
  * @param {Object} o
  * @param {Function} o.el - the DOM builder
  * @param {string} o.field - 'x', 'y', 'split', ...
  * @param {Object} o.config - the plot's config now
  * @param {?Object} o.info - this input's part of the grid reply
+ * @param {?Object} o.histogram - its distribution, once it has come (asked when the editor opens)
+ * @param {Map<string, string>} [o.labels] - the default label of each level
  * @param {() => Object} o.model - the panel's current model (`config`, `titleOf`)
  * @param {(config: Object, label: string) => void} o.commit - one undoable step
  * @param {() => void} o.close
  */
-export function bindingCtx({ el, field, config, info, model, commit, close }) {
+export function bindingCtx({ el, field, config, info, histogram, labels = new Map(), model, commit, close }) {
     const profile = countProfile(config.mode, field);
     const p = config[field];
     // a 2D histogram and a histogram only; a density is smoothed on a linear grid
     const drawn = ['hist2d', 'histogram'].includes(config.mode) && ['x', 'y'].includes(field);
     return {
-        partitioning: p, info, profile, titleOf: model().titleOf, chart: false,
+        partitioning: p, info: histogram ? { ...info, histogram } : info, profile, titleOf: model().titleOf, levels: binList(el, info, labels),
         commit: (next, label) => {
             const c = model().config;
             commit({ ...c, [field]: storeInput(next, countProfile(c.mode)) }, label);

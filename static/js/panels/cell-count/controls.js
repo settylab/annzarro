@@ -412,7 +412,7 @@ export function createControls({ D, id, model, on }) {
         if (entry.kind === 'binning') {
             const host = el('div', { class: 'ccnt-binning' });
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host)));
-            entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, model, commit, close: () => entry.pop.close('button') })));
+            entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, histogram: m.histogramOf ? m.histogramOf(row.field) : null, labels: m.labelsOf(row.field), model, commit, close: () => entry.pop.close('button') })));
         } else {
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
                 ...orderSections({ el, on }, row.field, p, m, entry)));

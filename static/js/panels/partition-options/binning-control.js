@@ -123,7 +123,6 @@ const label = (text, ...inner) => h('label', { class: 'pbc-field az-pop-field' }
  * @param {import('../../utils/binning.js').BinningProfile} [ctx.profile] - what this host is: its defaults, its limit,
  *   what a value outside a range does (the Cell Grouping's by default)
  * @param {HTMLElement[]} [ctx.rows] - rows of the host's own, placed after Range (a count plot's "Bins drawn", WP-9)
- * @param {boolean} [ctx.chart] - false: no distribution is drawn without a reply that has one (default true)
  * @param {() => void} [ctx.close] - Escape in the control (outside a field that is being typed in) calls it
  * @returns {{destroy: Function}}
  */
@@ -290,7 +289,7 @@ function mount(host, ctx) {
     }
     const notes = h('div', { class: 'pbc-notes', role: 'status' }, binningNotes(binning, info, profile).map((n) => h('p', { class: `pbc-note az-pop-help pbc-note--${n.id}`, text: n.text })));
 
-    const root = h('div', { class: 'pbc', data: { method } }, rows, ...(hist || ctx.chart !== false ? [preview, ticks] : []), ctx.levels || null, foot, extra, notes, message);
+    const root = h('div', { class: 'pbc', data: { method } }, rows, preview, ticks, ctx.levels || null, foot, extra, notes, message);
     // Escape closes the control, unless a field that is being typed in took it (it undoes the draft instead)
     if (ctx.close) {
         root.addEventListener('keydown', (e) => {
