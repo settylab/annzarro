@@ -339,6 +339,11 @@ const L2_ALL = { col: "L2_cell_type", op: "in", values: ["B", "NK", "Plasma", "T
 const THERE = (levels, columns = ["L2_cell_type"]) => ({ has: (c) => columns.includes(c), levels: (c) => (levels[c] ? new Set(levels[c]) : null) });
 const MISSING = ["T_CD4", "T_gd", "Treg"];
 
+test("dormantOf: a condition on the cell names (_index) is never dormant: every dataset has them", () => {
+  const names = { col: "_index", op: "in", values: ["c1", "c2"] };
+  assert.deepEqual(dormantOf([names], { has: () => false, levels: () => new Set() }), []);
+});
+
 test("dormantOf: the values a column lacks, a whole condition on a column the dataset lacks, nothing else", () => {
   const dataset = THERE({ L2_cell_type: ["B", "NK", "Plasma", "T_CD8"] });
   assert.deepEqual(dormantOf([L2_ALL], dataset), [{ col: "L2_cell_type", op: "in", values: MISSING }]);

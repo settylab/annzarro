@@ -41,6 +41,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from . import dataset_info, dataset_schema
 from .user_error import UserFacingError
 from ..utils.host_words import hw
+from annzarro.utils import private_files
 
 __all__ = ["GROUP", "SUBTREE", "SETS", "DEFAULT", "VERSION", "CURRENT_VERSION", "SUPPORTED_VIEW_VERSION",
            "MAX_SET_BYTES", "MAX_SETS", "MAX_TOTAL_BYTES", "MAX_KEY_READ", "MAX_KEY_WRITE", "MAX_NAME_CHARS",
@@ -675,7 +676,7 @@ def dataset_lock(path: str, state_dir: Optional[str] = None) -> Iterator[None]:
     if state_dir:
         from ..server import atomic_store
         directory = os.path.join(state_dir, "dataset-locks")
-        os.makedirs(directory, exist_ok=True)
+        private_files.private_dir(directory)
         with atomic_store.locked(os.path.join(directory, hashlib.sha1(real.encode("utf-8", "replace")).hexdigest())):
             yield
         return

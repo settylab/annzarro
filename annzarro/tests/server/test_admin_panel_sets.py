@@ -348,13 +348,13 @@ def test_rename_is_atomic_and_never_writes_through_a_link(app):
     assert [f for f in os.listdir(sessions) if f.endswith(".tmp")] == []
 
 
-def test_sets_keep_the_mode_open_w_gave(app):
-    """New sets get 0666 & ~umask; an existing set keeps its mode through save, reassign and rename."""
-    from annzarro.server import session_store
+def test_new_sets_are_the_owners_alone_and_an_existing_set_keeps_its_mode(app):
+    """In the state folder a new set is 0600 (a folder a group shares keeps the umask's mode,
+    test_private_modes.py); an existing set keeps its mode through save, reassign and rename."""
     alice, root = _seed(app)
     sessions = panel_sets.directory(app.config)
     mode = lambda name: os.stat(os.path.join(sessions, f"{name}.json")).st_mode & 0o777   # noqa: E731
-    assert mode("a0") == 0o666 & ~session_store._UMASK
+    assert mode("a0") == 0o600
     os.chmod(os.path.join(sessions, "a1.json"), 0o640)
     assert _save(alice, "a1", note="again").status_code == 200
     assert mode("a1") == 0o640

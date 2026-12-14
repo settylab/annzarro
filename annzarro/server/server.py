@@ -16,7 +16,9 @@ from typing import Dict, Any, List, Optional
 from flask import Flask, current_app
 
 from .core import create_app, DEFAULT_CONFIG, load_config_from_file
+from . import servable_host
 from annzarro.utils.paths import default_data_dir
+from annzarro.utils import private_files
 
 __all__ = [
     "run_server",
@@ -175,9 +177,8 @@ def run_server(
         from annzarro.utils.paths import pid_file
         path = pid_file()
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
+            private_files.makedirs(path.parent)
+            with private_files.open_private(path, "w") as f:
                 f.write(str(proc.pid))
             logger.info(f"PID file written to {path}")
         except OSError as e:
@@ -205,6 +206,7 @@ def run_server(
             # Determine server parameters
             use_host = final_config.get("host", "127.0.0.1")
             use_port = final_config.get("port", 8000)
+            use_host = servable_host.servable(use_host)     # "localhost" where there is no ::1
             
             # Determine if we should try to open a browser and if we're in headless mode
             should_open_browser = not no_browser

@@ -26,6 +26,7 @@ import weakref
 import psutil
 
 from . import atomic_store
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ class Snapshots:
             if not os.path.isdir(os.path.dirname(self.directory)):
                 return None
             snap = self.snapshot()
-            os.makedirs(self.directory, mode=0o700, exist_ok=True)
+            private_files.private_dir(self.directory)
             atomic_store.write_json(self.path, snap, indent=None, durable=False)
             return snap
         finally:

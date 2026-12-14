@@ -155,22 +155,30 @@ class Settle(Run):
             holder.open_dataset_through(mark)
         self.trail.append(R.raw_snapshot(page, self.ids))
 
-    def unsettled(self, need=None):
+    def unsettled(self, need=None, trace=None):
         """The requests started and not ended yet, as (id, address); those whose address is in ``need`` when it is given."""
-        trace = R.Trace.of(self.page)
+        trace = trace or R.Trace.of(self.page)
         done = trace.ended("res") | trace.ended("abort") | trace.ended("fail")
         return [(i, u) for i, u in trace.requests().items() if i not in done and (need is None or u in need)]
 
+    def in_flight(self):
+        """The page's own count of requests in flight and its trace, read at one instant: between two reads a request
+        that all its loads have left can be aborted (its grace is over), and the two would not agree."""
+        out, events = self.page.evaluate("() => [window.__az.out, window.__az.log]")
+        return out, R.Trace(events)
+
     def stopped(self, need):
         """P1: wait until the page has nothing in flight that the final view does not need."""
-        page = self.page
         for _ in range(100):
-            if page.evaluate("() => window.__az.out") == len(self.unsettled(need)):
+            out, trace = self.in_flight()
+            if out == len(self.unsettled(need, trace)):
                 break
-            R.frame(page, 6)
-        stray = [(i, u) for i, u in self.unsettled() if u not in need]
+            R.frame(self.page, 6)
+        else:
+            out, trace = self.in_flight()
+        stray = [(i, u) for i, u in self.unsettled(trace=trace) if u not in need]
         assert not stray, f"P1: requests started before the last change, not needed by the final view, never aborted: {stray}"
-        out, live = page.evaluate("() => window.__az.out"), len(self.unsettled(need))
+        live = len(self.unsettled(need, trace))
         assert out == live, f"P1: {out} requests in flight, {live} of them needed by the final view"
 
     def check_p2_p3(self, trace, need):
@@ -281,6 +289,17 @@ def test_plot_draws_once(session, name):
     steps(run)
     trace = run.settle_check(p4=False, walk=False)
     run.check_p4(trace, run.direct_trace)
+
+
+@pytest.mark.parametrize("session", ["large"], indirect=True)
+def test_the_name_index_prewarm_is_neither_counted_nor_held(session):
+    """The page asks the server to build its name index 5 s after a large draw, in the middle of a slow scenario or not at
+    all in a fast one. P1 counts panels' requests, so the harness must not see it: here it is awaited while replies are held."""
+    run = Settle(session, (A,))
+    R.wait(run.page, "the name-index prewarm to be sent", "() => window.__az.prewarms >= 1")
+    R.frame(run.page, 6)      # a held prewarm would have reached the holder by now
+    assert run.page.evaluate("() => window.__az.out") == 0, "the prewarm counts as a panel's request in flight"
+    assert not run.holder.pending, f"the prewarm was held: {run.holder.log}"
 
 
 HOLD_DRAWS = """() => { window.__annzarroLargeDrawsHeld = 0;

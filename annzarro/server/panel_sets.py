@@ -24,6 +24,7 @@ from typing import List, Optional
 
 from annzarro.server import session_store
 from annzarro.utils import paths
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -126,13 +127,10 @@ def state_folders_in(config, folder) -> tuple:
 def ensure(config) -> str:
     """:func:`directory`, created when absent (0700 in the state directory)."""
     location = resolve(config)
-    if not os.path.isdir(location.path):
-        os.makedirs(location.path, mode=0o700, exist_ok=True)
-        if location.mode != LEGACY:
-            try:
-                os.chmod(location.path, 0o700)
-            except OSError:
-                pass
+    if location.mode == STATE:
+        private_files.private_dir(location.path)
+    elif not os.path.isdir(location.path):
+        private_files.makedirs(location.path)          # a shared folder that is there already keeps its mode
     return location.path
 
 
@@ -202,7 +200,7 @@ def migrate(config, dry_run=False) -> MigrationReport:
             except PermissionError:       # a read-only data directory cannot take the lock
                 report.locked = False
         if not dry_run and names:
-            os.makedirs(target, mode=0o700, exist_ok=True)
+            private_files.makedirs(target)
             try:
                 os.chmod(target, 0o700)
             except OSError:
@@ -216,6 +214,8 @@ def migrate(config, dry_run=False) -> MigrationReport:
             else:
                 try:
                     shutil.copy2(src, dst)
+                    if private_files.closed(target):
+                        private_files.tighten(dst)
                     if not _same(src, dst):
                         os.unlink(dst)       # our own half-copy, never the source
                         raise OSError("copy differs from the original")
