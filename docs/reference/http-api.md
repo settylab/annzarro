@@ -592,7 +592,7 @@ the binary blocks it lists, little-endian, in the order listed:
     "edges": [0.0917, 2.6165, 15.6397], "edges_from": "all", "edges_n": 1200, "bins_asked": 2, "bins_made": 2,
     "degenerate": false, "outside": "clamp", "n_no_value": 0, "n_outside": [0, 0]}],
  "groups": [{"key": ["c:B cell", "@zero"], "n": 313}, {"key": ["c:B cell", "bin:0"], "n": 91}, ...],
- "small": {"threshold": 10, "mode": "keep", "n_small": 4},
+ "small": {"threshold": 10, "mode": "keep", "n_small": 4, "n_cells": 52},
  "features": [{"id": "f0", "status": "ok"}], "measures": [],
  "moments": ["n", "sum", "sumsq", "n_above", "sum_above"],
  "blocks": [{"name": "codes", "dtype": "uint8", "length": 1200},
@@ -617,15 +617,19 @@ the binary blocks it lists, little-endian, in the order listed:
   of a categorical column, and kept levels that hold no cell are listed with `n` 0 under `absent`. `groups` is in the
   order the groups are drawn, and a group's index there is its code. Each `features` and `measures` entry has a
   `status`: `ok`, `missing` (a gene the dataset lacks) or `no_score` with its `reason`.
+- `small` of a result says the groups under the threshold (`n_small`) and the cells in them (`n_cells`), whatever the mode does with them.
 - The blocks of a grouping: `codes` (`uint8` up to 255 groups, the value 255 meaning no group; else `uint16` and
   65535), one per cell shown, when `want.codes` asked; `feature_moments` and `measure_moments`, `float64` of shape
   `[features, groups, 5]`.
 - `result` of a grid: `axes`, each with its levels (ids only), the same binning fields and `n_outside` (each cell left
   out counted once, on the first axis whose range it fails; `[0, 0]` under `clamp`, which leaves nothing out and says the
-  cells it put in the end bins in `n_clamped`, `[below, above]`), the `histogram` of an axis `want` named, and for a density `density: {n, sigma, bandwidth,
+  cells it put in the end bins in `n_clamped`, `[below, above]`), `n_no_level` (cells shown that the axis's source gives no level:
+  in no group of a grouping used as the axis, or without a value under `rest: exclude`) and `n_left_out` (cells in a level the
+  input leaves out), the `histogram` of an axis `want` named, and for a density `density: {n, sigma, bandwidth,
   quantiles, range}`; `n_counted`, the cells counted. Its blocks: `counts` (`uint32`, one per combination of levels,
   empty ones included, the first axis slowest) and `measure_moments` (`[1, combinations, 5]`). A grid never sends
-  codes. An axis lists every declared level (all categories, kept or not, all bins) and of `@other`, `@na` and `@zero`
+  codes. Every cell shown that is not counted has one cause, owned by the first axis that lost it:
+  `n_shown = n_counted + Σ (n_no_level + n_left_out + sum(n_outside))`. An axis lists every declared level (all categories, kept or not, all bins) and of `@other`, `@na` and `@zero`
   only those that hold a cell; `@in` and `@out` are always listed.
 - `error`: `{"reason", "message"}` when the work fails after the stream began. The status is already `200`, so a
   stream that ends without a `result` frame has failed.

@@ -376,7 +376,8 @@ places.
 
 - **Separator** between the level names of a group, `|` by default (`B cell | Old`).
 - **Small groups under** 10 cells: **Keep** them (the default; they are marked), **Collect** them into one group
-  "Small groups (under 10 cells)", or **Hide** them (their cells go in no group).
+  "Small groups (under 10 cells)", or **Hide** them (their cells go in no group; the status line says how many cells that
+  is, "hidden: their 104 cells are in no group").
 
 **Methods ▾** (a button in the toolbar) sets how the statistics over a group's cells are computed, for every plot
 that reads the grouping and on every layer. Plots still choose the statistic and the layer themselves; nothing here

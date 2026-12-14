@@ -181,6 +181,20 @@ A plot saved before this choice existed, with a range and no choice, keeps leavi
 into its end bins, because every cell must be in a group that its other panels can use. An older version opening a plot
 saved with **In the end bins** leaves the cells out and says so in its strip.)
 
+**Why a cell is not counted.** The line under the plot says how many cells are counted of those shown, and its **details** list every cell
+that is not, one cause for each cell and each input, largest first, so the rows add up to the cells not counted:
+
+- **in no group of 'Grouping 1'** for an input that is a grouping: the cells the grouping itself leaves out. Under that row the
+  details give the grouping's own reasons, as its panel says them ("1,100 are in no ticked level of cell_type", "3 small groups
+  (under 10 cells) are hidden: 104 cells"). Those lines are about the cells shown in that grouping, so they may add up to more
+  than the row;
+- **without a value for depth** (no bin for a number, or a missing value under **Leave out**);
+- **at or below 0, with no log-spaced bin of depth**, **outside the range of depth** and **in levels of cell_type left out**;
+- **groups of a grouping turned off**.
+
+A cell lost on two inputs is counted under the first (X, then Y, then Color by). A count nothing explains is shown as "no reason
+given", never as a choice you made.
+
 **Cells with no value.** A cell without a value for an input has no bin, so it is not counted: the pop-over says how
 many ("312 cells have no value for depth and are not counted.") and the strip below the plot says it too. On
 log-spaced bins, cells at or below 0 are not cells without a value: the strip counts them apart, "at or below 0, with
