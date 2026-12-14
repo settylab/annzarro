@@ -13,7 +13,7 @@ export function drawFailureText(what, error) {
 
 /**
  * The failure state of one panel: the error that stopped its last draw, kept until a draw that actually ran succeeds.
- * @param {{what: string, id: string, show: () => void}} o - `what`: "The plot" or "The grouping"; `show`: paints the panel's notice
+ * @param {{what: string, id: string, show: (error: Error) => void}} o - `what`: "The plot" or "The grouping"; `show`: paints the panel's notice
  */
 export function createDrawFailure({ what, id, show }) {
     let error = null;
@@ -22,7 +22,7 @@ export function createDrawFailure({ what, id, show }) {
         fail(e) {
             error = e || new Error('unknown error');
             console.error(`${what} ${id}: could not be drawn`, e);
-            try { show(); } catch (again) { console.error(`${what} ${id}: its notice could not be drawn either`, again); }
+            try { show(e); } catch (again) { console.error(`${what} ${id}: its notice could not be drawn either`, again); }
         },
         /** Run `draw`; a throw is a failure, and a draw that ran (`ran()` changed; with no `ran`, every one) clears an earlier one. */
         guard(draw, ran = null) {
