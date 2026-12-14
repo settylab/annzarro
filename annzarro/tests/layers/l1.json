@@ -1,5 +1,5 @@
 {
-  "meta": {"budgets_worker_seconds": {"browser": 760.0, "python": 1552.2}, "churn_since": "v0.8.2", "durations": "durations.json", "load_factor": 1.35, "map_commit": "2f400438c596dbe87da14f57c705184da02d8c9d", "node_factor": 0.25},
+  "meta": {"budgets_worker_seconds": {"browser": 759.1, "python": 1549.0}, "churn_since": "v0.8.2", "durations": "durations.json", "load_factor": 1.35, "map_commit": "2f400438c596dbe87da14f57c705184da02d8c9d", "node_factor": 0.25},
   "lanes": {
     "browser": {
       "budget": 760.0,
@@ -172,7 +172,7 @@
     },
     "python": {
       "budget": 1553.0,
-      "seconds": 1549.25,
+      "seconds": 1548.983,
       "coverage": 1.0,
       "coverage_by_language": {"py": 1.0},
       "tests": [
@@ -7030,11 +7030,6 @@
         {"id": "annzarro/tests/utils/test_bump_version.py::test_a_bump_reaches_every_file_and_nothing_else", "reason": "fill", "seconds": 0.017},
         {"id": "annzarro/tests/utils/test_bump_version.py::test_rewriting_the_same_version_changes_no_byte", "reason": "fill", "seconds": 0.014},
         {"id": "annzarro/tests/utils/test_bump_version.py::test_the_checkout_agrees_on_one_version", "reason": "fill", "seconds": 0.026},
-        {"id": "annzarro/tests/utils/test_changelog.py::test_a_malformed_heading_is_refused", "reason": "fill", "seconds": 0.006},
-        {"id": "annzarro/tests/utils/test_changelog.py::test_notes_unwrap_paragraphs_and_list_items", "reason": "fill", "seconds": 0.054},
-        {"id": "annzarro/tests/utils/test_changelog.py::test_release_moves_unreleased_under_the_version", "reason": "fill", "seconds": 0.011},
-        {"id": "annzarro/tests/utils/test_changelog.py::test_release_refuses_an_empty_unreleased_section", "reason": "fill", "seconds": 0.01},
-        {"id": "annzarro/tests/utils/test_changelog.py::test_the_changelog_opens_with_unreleased_and_has_the_current_version", "reason": "fill", "seconds": 0.007},
         {"id": "annzarro/tests/utils/test_config_precedence.py::test_auth_disabled_env_var", "reason": "greedy", "seconds": 0.134},
         {"id": "annzarro/tests/utils/test_config_precedence.py::test_cli_exits_nonzero_on_missing_config_file", "reason": "greedy", "seconds": 0.027},
         {"id": "annzarro/tests/utils/test_config_precedence.py::test_cli_flags_set_server_keys_and_nothing_else", "reason": "greedy", "seconds": 0.066},
@@ -7103,15 +7098,10 @@
         {"id": "annzarro/tests/utils/test_layers_cov_collectors.py::test_in_process_contexts_are_merged_by_stripping_the_phase", "reason": "greedy", "seconds": 16.595},
         {"id": "annzarro/tests/utils/test_layers_cov_collectors.py::test_the_in_process_command_carries_the_plugin_coverage_and_the_callers_arguments", "reason": "fill", "seconds": 0.005},
         {"id": "annzarro/tests/utils/test_layers_cov_collectors.py::test_the_start_up_lines_belong_to_every_test_that_ran_with_the_server", "reason": "fill", "seconds": 0.005},
-        {"id": "annzarro/tests/utils/test_layers_plumbing.py::test_layers_config_is_valid", "reason": "fill", "seconds": 0.016},
-        {"id": "annzarro/tests/utils/test_layers_plumbing.py::test_select_missing_warn_runs_the_rest_and_says_how_many_are_left_out", "reason": "fill", "seconds": 0.05},
-        {"id": "annzarro/tests/utils/test_layers_plumbing.py::test_the_plugin_also_loads_as_part_of_the_package", "reason": "fill", "seconds": 0.05},
         {"id": "annzarro/tests/utils/test_mac_notarize.py::test_it_needs_credentials", "reason": "fill", "seconds": 0.037},
         {"id": "annzarro/tests/utils/test_mac_notarize.py::test_the_build_notarizes_the_app_through_the_retrying_hook_not_electron_builder", "reason": "fill", "seconds": 0.02},
-        {"id": "annzarro/tests/utils/test_no_conflict_markers.py::test_the_detector_finds_markers_and_spares_headings", "reason": "fill", "seconds": 0.011},
         {"id": "annzarro/tests/utils/test_part_step_defaults.py::test_the_browser_fallbacks_agree", "reason": "fill", "seconds": 0.053},
         {"id": "annzarro/tests/utils/test_part_step_defaults.py::test_the_defaults_agree_between_base_and_schema", "reason": "fill", "seconds": 0.062},
-        {"id": "annzarro/tests/utils/test_repo_hygiene.py::test_no_notebook_checkpoints_are_tracked", "reason": "fill", "seconds": 0.052},
         {"id": "annzarro/tests/utils/test_security_tiers.py::test_config_endpoint_serves_public_keys_only", "reason": "greedy", "seconds": 8.628},
         {"id": "annzarro/tests/utils/test_security_tiers.py::test_every_annotation_is_read", "reason": "fill", "seconds": 0.054},
         {"id": "annzarro/tests/utils/test_security_tiers.py::test_filtering_fails_closed_without_a_schema", "reason": "greedy", "seconds": 0.13},

@@ -15848,6 +15848,7 @@
  "annzarro/tests/utils/test_ci_jobs.py": [
   "test_a_browser_test_is_known_by_what_it_uses_not_by_its_folder",
   "test_a_checkout_the_second_user_can_read_holds_no_token",
+  "test_a_listed_test_belongs_to_the_job_its_folder_says",
   "test_a_malformed_list_is_refused",
   "test_a_new_job_runs_with_l3_and_fails_on_a_skip",
   "test_a_repeated_section_makes_every_run_and_fails_if_one_failed",
@@ -15863,10 +15864,12 @@
   "test_the_command_of_a_section",
   "test_the_committed_list_is_the_demonstration",
   "test_the_ids_in_use_are_accepted",
+  "test_the_l1_check_fails_unless_both_jobs_passed",
   "test_the_list_is_capped",
   "test_the_macos_job_runs_without_the_alias_first_then_with_it",
   "test_the_queued_jobs_name_their_tests",
   "test_the_suites_own_conftest_has_the_fail_on_skip_hooks",
+  "test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
   "test_the_two_user_job_runs_the_test_after_the_second_user_action",
   "test_the_verdict_waits_for_every_new_job_and_reads_every_result",
   "test_without_127_0_0_2_the_listener_tests_fail_under_the_switch",
@@ -16049,6 +16052,7 @@
   "test_a_missing_python39_is_reported_as_skipped_not_passed",
   "test_a_plain_l2_run_records_no_throttle",
   "test_a_plain_rerun_has_no_throttle",
+  "test_a_run_of_one_lane_is_not_a_green_l1_and_status_names_the_lane",
   "test_a_throttle_that_slows_nothing_is_refused",
   "test_all_green_exits_zero_and_writes_a_ledger_line",
   "test_an_id_with_a_machine_path_or_a_file_count_is_unstable",
@@ -16064,6 +16068,7 @@
   "test_l2_with_only_node_suites_has_no_python_stage",
   "test_l2_without_a_list_is_an_error",
   "test_lint_cap_is_enforced_on_warnings",
+  "test_one_lane_runs_only_its_stages_and_the_two_lanes_make_the_whole_gate",
   "test_preflight_stops_a_tree_that_is_not_ready",
   "test_provisional_manifest_cuts_python_by_duration_and_excludes_other_stages",
   "test_rerun_records_the_pass_count_in_the_ledger",
@@ -16079,6 +16084,7 @@
   "test_the_l1_manifest_is_well_formed_and_within_its_lane_budgets",
   "test_the_manifest_check_names_ids_that_are_not_collected",
   "test_the_manifest_note_shortens_a_huge_id",
+  "test_the_over_limit_warning_names_the_job",
   "test_the_tree_hash_changes_with_an_uncommitted_edit_and_an_untracked_file"
  ],
  "annzarro/tests/utils/test_layers_l1.py": [
@@ -16302,6 +16308,10 @@
   "test_refuses_a_pid_that_is_not_annzarro",
   "test_stale_pid_file_is_removed",
   "test_stops_an_annzarro_process"
+ ],
+ "annzarro/tests/utils/test_store_cache.py": [
+  "test_one_key_is_built_once_and_each_caller_gets_its_own_new_copy",
+  "test_without_a_cache_folder_every_call_builds_at_the_path"
  ],
  "annzarro/tests/utils/test_toolchain_pins.py": [
   "test_ci_installs_with_the_constraints",

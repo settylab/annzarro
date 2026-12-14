@@ -1,4 +1,24 @@
-# CI: the jobs for what the nexus cannot run, and targeted runs
+# CI: L1's two jobs, the jobs for what the nexus cannot run, and targeted runs
+
+## L1 (`tests.yml`)
+
+L1 on Python 3.13 is two parallel jobs and a check over them:
+
+| Job | Runs | Holds |
+|---|---|---|
+| `L1 job A (browser)` | `gate.py L1 --lane A` | the picked tests of `annzarro/tests/browser/` and `annzarro/tests/e2e/` |
+| `L1 job B (static, Node, Python)` | `gate.py L1 --lane B`, then the Linux canary set | manifest and static checks, ESLint, every Node suite, every other picked Python test |
+| `L1 (Python 3.13)` | nothing of its own | passes only if both jobs passed; it keeps the name of the required check |
+
+A new test does not choose a job: its folder does. A test that drives a page goes under `tests/browser/` (or `tests/e2e/`)
+and runs in job A; any other Python test, and every Node suite, runs in job B. So a check that Node or a server test can
+make belongs there, where it is also cheaper.
+
+The limit is 600 s of `gate.py`'s own time (`GATE L1: PASS in Ns`), in each job; setup and the canary set do not count.
+Over it, the gate warns and names the job. If one job stays well above the other, move work by measured time, not by the
+number of files or tests. Since the folder decides a test's job, the two ways to move work are to make a page test's check
+in Node or a server test instead, or to move a stage to the other lane in `gate.py` (compare the two `GATE L1` lines, and `.gate/runs/*/durations.jsonl` in the jobs' `gate-l1-*`
+artifacts). Locally, `gate.py L1` still runs both lanes at once.
 
 ## Permanent jobs (`full-suite.yml`, part of L3)
 
