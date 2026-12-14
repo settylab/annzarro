@@ -55,8 +55,10 @@ user's page ──cookie + CSRF, polling──▶  /api/v1/agent/* ┘
 
 ### Pairing and approval
 
-1. The user opens the agent panel and presses **Connect an agent**. The page asks the server for a code: 8
-   characters, 10 minutes, one use. Five wrong tries void it.
+1. The user opens the agent panel and presses **Connect an agent**. The page asks the server for a code: 16
+   characters, 10 minutes, one use. *(Amended 2026-12-13. This read: "8 characters, 10 minutes, one use. Five wrong
+   tries void it." The code is 16 characters whose first half finds it, and a wrong try voids nothing: M2-CONTRACT 3h item 7 and 3j;
+   the dropped limit is DECISIONS 2026-12-13 and QUESTIONS Q21.)*
 2. The panel shows a text to hand to the agent (below). It holds the endpoint and the code, nothing else.
 3. A program on the agent's side exchanges the code (`POST /api/v1/agent/pair`, with a name for itself) and keeps
    the token. Three ways, all of which keep the token out of the conversation:
@@ -273,7 +275,7 @@ map and asserts both directions for every route.
 | CSRF on the page routes | the existing check (`csrf.py`): token header, `Origin`, `Sec-Fetch-Site` | as for every other POST |
 | A web page calls `/mcp` from the user's browser (including DNS rebinding on loopback) | bearer only, cookies ignored; a request carrying `Origin` or `Sec-Fetch-Site` is refused; `Host` must be the server's own; no CORS headers | none known |
 | Token theft (disk, logs, proxy) | hashed at rest; never in an address or a log line; header only; refused over plain HTTP except on loopback; idle and absolute expiry; last use and address shown; one-click revoke; narrow reach (cannot read values, cannot decide) | a thief can read structure and renderings of the scoped datasets and send proposals until revoked |
-| Pairing code leak or guessing | 40 bits, 10 minutes, one use, voided after 5 failures, attempts limited per address; the grant is useless until the user allows it and sees the name and address | a user who allows an agent they did not start |
+| Pairing code leak or guessing | 80 bits, of which 40 behind a slow hash at 10 tries a minute for the code; 10 minutes, one use (amended 2026-12-13, M2-CONTRACT 3j; before: 40 bits, voided after 5 failures, attempts limited per address, see Q21); the grant is useless until the user allows it and sees the name and address | a user who allows an agent they did not start |
 | Scope creep | scope and level are changed only by page routes; no tool grants, widens or saves; the admin's cap; levels above Ask end with the tab | a user who sets a high level and forgets; shown on the button |
 | Denial of service | per agent: 6 proposals a minute, one pending per dataset, 1 MiB documents, describe statistics under a time budget, one render lane with an hourly quota; per user: 5 agents; the store is bounded; the poll is a `stat` | a paired agent can still be a nuisance; Pause and Revoke |
 | Rendering runs a browser on the server | off by default on servers; the run's private profile, sandbox on, no network but the run's own server (as `export`); documents are cleaned first | a browser vulnerability reachable through a crafted set; why it stays opt-in |

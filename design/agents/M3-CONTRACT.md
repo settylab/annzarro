@@ -1,6 +1,8 @@
 # M3 contract: propose
 
-Items of M2-CONTRACT section 3h (the red-team fixes) are cited here by number; that section is kept outside the repository.
+Items of M2-CONTRACT section 3h (the rules added after the security review of M2) are cited here by number; that
+section is in `M2-CONTRACT.md` since the eleventh pass, with 3i (call budgets), 3j (the pairing budget) and 3k
+(Connect) after it.
 
 Design agent, 2026-12-12, ninth pass. Written before the M3 lanes start, so that four implementers build in parallel
 against one set of names and shapes. The design agent changes this file; lanes build to it, and a lane that finds its
@@ -61,7 +63,7 @@ M3 adds four:
 | P6 | Adding a dataset to a grant | levels-owner | `POST grants/<id>/scope`, `datasets.resolve` |
 | P7 | The desktop app: owner header, hidden window, endpoint file, `--app`, the menu | desktop | amendment 4's handshake (`local/hello`, `local/unlock`, `POST owner`), `owner.py`, the whole drawing lane unchanged, `connect-prompt.js`, the bridge's `--local` path, `host_words.py`, `state-logic.js` |
 | P8 | Owner tokens end (the M2 gap) | levels-owner | `owner.py` (`issue_token`, `token_valid`), the locked state of `owner.js` and `unlock-dialog.js` |
-| P9 | Security re-test | integrator and a red-team agent | `test_agents_route_reach.py`, the off-means-absent test, the probes under `redteam/` |
+| P9 | Security re-test | integrator and a red-team agent | `test_agents_route_reach.py`, the off-means-absent test, the security tests of M2-CONTRACT 3h |
 
 ## 2. Server modules and settings
 
@@ -87,7 +89,7 @@ State that several workers must agree on stays out of a worker's memory (M2 sect
 
 ## 3. Routes and tools
 
-### Tools on `/mcp` (`agent_guard`; each call spends the tool limit before anything is resolved, 3c item 2)
+### Tools on `/mcp` (`agent_guard`; each call spends the budget of its kind before anything is resolved, M2-CONTRACT 3i)
 
 | Tool | In | Out | Needs |
 |---|---|---|---|
@@ -109,7 +111,7 @@ grant's `level` (`levels.of`) and `max_level`.
 | `POST proposals/<id>/accept` | in `{"sha256", "page", "auto"?: bool}`; out `{"status": "accepted"}`; `409 {"error": "not_pending", "status"}`, `409 {"error": "hash_mismatch"}`, `409 {"error": "not_in_scope"}`, `403 {"error": "level", "why"}` for a refused `auto` |
 | `POST proposals/<id>/decline` | in `{}`; out `{"status": "declined"}`; `409 not_pending` |
 | `POST proposals/<id>/result` | in `{"sha256", "page", "phase": "preview"\|"accepted"\|"discarded", "panels": {...}\|null, "subset": {...}\|null}`; out `{"kept": bool}` |
-| `POST grants/<id>/level` | in `{"level": "ask"\|"add"\|"change", "page"}`; out the grant object; `403 {"error": "above_cap"}` |
+| `POST grants/<id>/level` | in `{"level": "ask"\|"add"\|"change", "page", "renew"?: true}`; out the grant object; `403 {"error": "above_cap"}`. With `renew` the request only extends a live lease and never makes one (8.1) |
 | `POST grants/<id>/scope` | gains the body `{"dataset", "add": true}` (section 9) |
 | `GET <root>/agent/lane` | desktop only: the lane-host document (section 10) |
 
@@ -147,8 +149,9 @@ No route is added for the agent side. `POST owner` answers `{"token", "instance"
 
 ### 4.1 `propose_view`, step by step
 
-1. `agent_guard`; the tool limit (6 a minute for the grant, counted first). There is no second counter for
-   proposals: amendment 1's "6 proposals a minute" is this limit.
+1. `agent_guard`; the shape of the call; then the `propose` budget: 6 a minute for the grant, amendment 1's "6
+   proposals a minute", counted before anything is resolved and apart from the budgets of reads, checks, waits
+   and drawings (M2-CONTRACT 3i). `get_proposal` and `withdraw_proposal` spend `read`, `wait_for_decision` `wait`.
 2. The grant is allowed and not paused ("paused by the user"); `dataset` is in the grant and readable by the user
    (`datasets.in_grant`; else `not_in_scope`, 3h item 6 C2).
 3. `mode` is `replace` or `add`. `description` and `reason` are required strings, at most 2,000 and 500 characters
@@ -160,6 +163,16 @@ No route is added for the agent side. `POST owner` answers `{"token", "instance"
    pasted link is (`clean_set`: 1 MiB, depth 64), then: `owner: "user"` keys dropped, the id rule applied (3h item
    5), any dataset or store path the document carries dropped (invariant 11), its `description` **replaced** by the
    argument (one text, in one place).
+   **Only panels the layout lists (decided, eleventh pass; found by the core lane, integrator's rulings; built at
+   `cdc122ee`).** The
+   card, the limit of 24 panels and the levels count a proposal's panels from `view.layout`. The page also opens
+   panels that older forms name elsewhere: a flat `view.panels` list, or a top-level `panelConfigs` or `panels`.
+   A proposal in such a form would show no tiles on its card and open panels on Accept. So: a document with a
+   flat `view.panels`, or with a top-level `panelConfigs` or `panels` and **no** `view`, is refused with the tool
+   error `legacy_panels_refused` ("Use view.layout.panelConfigs; …"), nothing stored. A document with a `view`
+   **and** a top-level `panelConfigs` (the form the app itself saves) has the top-level key dropped here, as
+   `check`'s normal form drops it, and is counted from its layout. Tests: each of the three refused forms; an
+   app-saved set is accepted and its card counts its tiles; mutant: the top-level key kept.
 5. Check tiers 0 to 2 against `dataset`. An error refuses the proposal: tool error `check_failed` with the
    findings, nothing stored, one activity record. Warnings and notes are kept and travel. `mode: "add"` with a
    `subset` key adds the note `subset_ignored_in_add` (filter-intent section 5).
@@ -194,8 +207,10 @@ accept."
 - At most 50 proposals for each user, pending and ended together; beyond that the oldest ended one goes, and when
   all 50 are pending the tool error is `too_many_pending`. Documents are dropped 24 hours after `created`; the index
   row stays 7 days (chosen) so that `get_proposal` can still say what happened; the audit record stays.
-- Documents of one user hold at most 16 MiB together (chosen: 50 times 1 MiB would be the bound otherwise); beyond
-  it the oldest ended documents go first, then `store_full`.
+- What the store holds for one user is at most 16 MiB together (chosen: 50 times 1 MiB would be the bound
+  otherwise). The sum is of the documents, the index rows and the kept results (eleventh pass: built at `cdc122ee`; first written as "documents"). Beyond it, ended proposals give up their document and their results first, oldest
+  first; then a new proposal is `store_full`, and a `result` that does not fit is not kept and answers `{"kept":
+  false}` without an error (4.3).
 - Every change of state is one locked step that reads the row again. `expired` is written by whoever reads a
   pending row past its time (lazily, as the render store does), so no timer is needed.
 - `end_for_grant(grant, why)`: pending proposals of a grant become `withdrawn` with `why` "The agent's access
@@ -220,7 +235,8 @@ accept."
 - `POST result`: accepted for a proposal that is `pending` (phase `preview`, `discarded`) or `accepted` (phase
   `accepted`), with the right `sha256`; one result is kept for each phase, the newer replacing the older. The body
   passes `proposal_form.result_body` (the normal form of 3a) before anything is written. Out `{"kept": true}`, or
-  `false` with no error when the proposal has ended: the page has nothing to repair.
+  `false` with no error when the proposal has ended or the user's store has no room for it (4.2): the page has
+  nothing to repair.
 - **What the agent receives of a result is decided at the hand-out** (invariant 8; decided by precedence).
   Amendment 1 sends the page's `inspect()` result to the agent. Amendment 3, which ranks above it, puts a drawing's
   "state and coverage" under the Images scope. So `get_proposal` gives, for each panel, `state` always (ready,
@@ -329,7 +345,7 @@ connection. Open AnnZarro over HTTPS." (decided: one path, no unchecked apply). 
 
 ### 5.3 Tests (propose-page, card)
 
-- **Node:** `framedBlock` with the red-team's strings (`q04_status_text`, `p04_allow_text`), a 2,000-character text,
+- **Node:** `framedBlock` with the strings of M2-CONTRACT 3h item 6's test, a 2,000-character text,
   markup, a link, bidi and tag characters: text only, the frame's class, the attribution outside the agent's text.
   The card module's imports hold `changesOnScreen` and `framedBlock`, and no import of `view-diff.js` or
   `opened-form.js` (mutant: a second comparison written in the card must fail this). `changesOnScreen` with
@@ -377,7 +393,11 @@ comparison, which models that path, is right for it.
   replaced). Decided: a view is kept only as an accepted proposal, so the agent, the log and the screen agree.
 - **Discard.** Returns to the history entry before the preview, however many steps the user has made since (the
   bar remembers the position `_history.begin` returned), removes the bar and the outlines, sends `result` with
-  phase `discarded`. The proposal stays pending and its card stays. Discard is not Decline.
+  phase `discarded`. The proposal stays pending and its card stays. Discard is not Decline. The panels the
+  proposal added leave the view and stay **closed in Current panels**, as after undoing Open link (integrator's
+  ruling: `main`'s undo model, not changed here; to build: propose-page lane, not in the integration branch at
+  `cdc122ee`); Undo of a kept or accepted proposal does the same. For the
+  operator to confirm (VALIDATION).
 - **Accept** (on the card, without Preview). Checks the hash, sends `accept` **first**, and only on `200` opens the
   document (`_openProposal`), then writes the intent and sends the result. On `409` nothing is opened and the card
   updates. Accept for `add` (**Add**): `accept`, then the set's panels arrive closed in Current panels through the
@@ -393,11 +413,20 @@ layout, focus, the cells shown (`history-apply.js`), and the filter intent (sect
 ### 6.3 What ends a preview without a button
 
 - The proposal ends on the server (seen at the next poll): closed as Discard, with the sentence.
-- The user goes Back past the preview's entry, or switches dataset: the bar and the outlines go; nothing is sent
-  but `discarded`; the proposal stays pending.
-- The page is reloaded: the bar is page memory and is gone; the address holds the previewed view, no intent was
-  written, the proposal is still pending and its card still offers Accept (opening the same document again changes
-  nothing, and the card says so). Stated in the docs; not repaired.
+- The user goes Back past the preview's entry, or switches dataset: **a Discard** (integrator's ruling for the
+  dataset switch): the bar and the outlines go; nothing is sent but `discarded`; the proposal stays pending.
+- The page is reloaded: **a Discard** (rewritten on the eleventh pass; integrator's ruling; to build: propose-page
+  lane, not in the integration branch at `cdc122ee`). The first text said
+  that the address keeps the previewed view and "no intent was written". That premise was false for a proposal
+  with a `subset`: a reload opens the address as a link, and opening a link makes its filter the user's intent,
+  so an agent's conditions would have become the user's filter without Accept. The rule: the page marks the
+  history entries of a preview (in `history.state`); a page that loads on a marked entry steps back to the entry
+  before the preview **before** it reads the address, and that step writes no intent. The user sees the view
+  from before the preview; the proposal is still pending and its card offers Preview and Accept. A kept preview
+  is an ordinary entry and survives a reload. The docs say "a reload during a preview is a Discard". Tests: a
+  reload during a preview of a proposal with a `subset` leaves the intent as it was, dormant parts included, and
+  shows the view from before; the same after Back and Forward onto the preview; a kept preview survives a
+  reload. Mutant: the mark not read at load.
 - Lock, sign-out, the owner token's end (section 11): the preview is closed as Discard before the agent state is
   dropped, since the page can no longer accept.
 
@@ -527,6 +556,18 @@ Amendment 1's three levels, per agent, set by the user in the agent's row (a men
   holds a level sends `POST grants/<id>/level` with the same level every 30 seconds (chosen) and the lease is 150
   seconds (chosen: a hidden tab's timers run once a minute, so two renewals may be late before the level falls).
   On `pagehide` the page sends `{"level": "ask"}` with `keepalive`; the lease is what holds when that is lost.
+- **A renewal is not a choice (decided, eleventh pass; found by the levels lane, integrator's ruling; to build:
+  levels lane, not in the integration branch at `cdc122ee`).** The route
+  serves two callers: the user's press in the menu, and the page's timer. They must not be one request, or a
+  timer that fires after the level ended would set it again: after **Stop** in another tab, after Pause and
+  Resume, after a restart with sign-in on, after another page took the level. So the timer sends `"renew":
+  true`, and such a request **only extends a lease that is live, of this `page`, at this level**; it never makes
+  one. Where no such lease exists it changes nothing and answers `200` with the grant at `ask`, which is how the
+  page learns that its level ended (it shows Ask and stops its timer). A request without `renew` is the user's
+  choice and is the only one that makes a lease, asks the question below and writes the records. One function
+  holds the difference (`levels.set`). Tests: Stop in tab B, then tab A's renewal: the level stays Ask and A's
+  row shows Ask within one renewal; the same after Pause and Resume, after a restart, and after B took the
+  level; a renewal for a page that never held the level makes none. Mutant: `renew` ignored by the server.
 - Setting a level asks once, in AnnZarro's words: "Let “<name>” change this view without asking? It applies only in
   this tab, only while the tab is visible, and you can undo each change. It ends when you close the tab." (for
   `add`: "… add panels to Current panels without asking? …"). One audit and one activity record at every change,
@@ -575,7 +616,11 @@ Amendment 1's list, and how each line is held:
 | more than 24 panels | `may_apply` refuses a `replace` whose layout names more than 24 tiles, and an `add` that brings more than 24 panels (`why: "too_many_panels"`) |
 | **changing the cells shown** (filter-intent section 3) | `may_apply` refuses a `replace` whose view has a `subset` key, whatever its value (`why: "subset"`) |
 
-The last line is stricter than filter-intent's "whose `subset` differs from the applied one" (decided): the server
+One line more, behind the table (decided, eleventh pass; to build: levels lane): `may_apply` refuses, with `why: "not_counted"`, any
+document whose panels were not counted from `view.layout` (4.1 step 4). No stored proposal is in such a form any
+more; the rule is the second guard, so that nothing a count did not see is ever applied unasked.
+
+The last line of the table is stricter than filter-intent's "whose `subset` differs from the applied one" (decided): the server
 does not know the applied subset, and a rule only the page checks is not invariant 12. An agent that leaves
 `subset` out, as every tool text tells it to, is not affected.
 
@@ -775,7 +820,7 @@ desktop defaults (`dataset.panel_sets.write` has its own, in the policy registry
   to `state` from outside the app is `locked`; `--app` pairs; a drawing request is drawn while the main window is
   minimised; **File ▸ Agents…** opens the panel.
 
-## 11. P8: an owner token ends (levels-owner; M2 gap, red-team `p10_core` C)
+## 11. P8: an owner token ends (levels-owner; an M2 gap)
 
 **The finding.** An owner token (`azown_`, 256 bits) ends at a restart and at Lock, and never otherwise: a token
 whose `created` is 400 days old is accepted. Servers on shared machines run for weeks.
@@ -788,8 +833,14 @@ whose `created` is 400 days old is accepted. Servers on shared machines run for 
 | Idle | **24 hours** without an accepted request (chosen) | a token nobody holds any more: a closed browser, a discarded profile, a tunnel that was taken down |
 
 An agent's token lives 30 days and 7 unused (amendment 1). An owner token allows agents, reads the activity and the
-drawings, so it is the stronger secret and gets the shorter life. Neither value is a setting (decided; Q17): fixed
-numbers, as the unlock key's 5 minutes are.
+drawings, so it is the stronger secret and gets the shorter life. **Both values are settings with these defaults
+(operator, Q17, 2026-12-13; first written as fixed):** `agent.owner_max_age_h` (168; 1 to 2160) and
+`agent.owner_idle_h` (24; 1 to 720, and not above the absolute one). "7 days" and "24 hours" below mean the two
+settings. A value out of its bounds **stops the start** with a sentence naming the key and the bounds (decided,
+as the levels lane built it): these two bound a secret's life, and a server that started with a default the
+administrator did not choose would run with a longer life than they meant. Every other `agent.*` key keeps the
+existing rule, a warning and the default; and an `agent.*` key the server does not know is a warning at start
+that names it (the laptop's evaluation of M2), never silence.
 
 **What a lifetime does not do**, stated so that nobody leans on it: within a minute of holding an owner token a
 thief can allow an agent of their own, whose token lives 30 days. The remedies for that stay Lock (which ends every
@@ -811,15 +862,21 @@ the time a stray token is worth anything; they do not undo what was done with it
   20 is applied.
 - `POST owner` answers `expires` (the absolute end) and `idle_s`; `state.owner` carries the same. The panel's foot
   shows beside **Lock**: "This page stays unlocked until <date and time>." A page that gets `locked` after the
-  time it knew says in the locked dialog: "This page was unlocked 7 days ago, so it is locked again." and
-  otherwise today's text.
+  time it knew says in the locked dialog: "This page was unlocked <n> days ago, so it is locked again." (the
+  number from `agent.owner_max_age_h`: "7 days" at the default, hours below two days) and otherwise today's text.
 - What a token's end takes with it is what Lock on that page takes (3b), without Lock's reach to other tokens: a
   drawing the page had claimed is released by its missing heartbeat, a level it held falls with its lease, a
   preview is closed (6.3).
-- Docs: one sentence each on the agents page and the personal-server page.
+- **The desktop app is the exception to the last point, and it is intended (decided, eleventh pass).** The app's
+  window obtains a new token by the handshake within 30 seconds of the old one's end (10.2), and the same page
+  goes on renewing its level with the new token, so the level is kept. A level belongs to a page (8.1), not to a
+  token; in a browser it falls because a locked page cannot renew, in the app the window never stopped being the
+  owner. The token's end still does its work: the old token is dead for anyone who copied it.
+- Docs: one sentence each on the agents page and the personal-server page; the two settings have their rows in
+  the configuration reference and the hosting checklist.
 
 **Tests.** Server, with an injected clock, two "workers": a token 7 days and 1 second old is `locked` on every page
-route (the URL-map walk) though it polled a minute ago (`p10_core` C turned round; fails before); a token 6 days
+route (the URL-map walk) though it polled a minute ago (fails before); a token 6 days
 old and used 25 hours ago is `locked`; used 23 hours ago it works; 1,000 polls in 5 minutes write the token file at
 most twice (count the writes); a token seen past its end is gone from the file, and setting the clock back
 does not bring it back; `POST owner` answers the two fields; with 20 live tokens and
@@ -896,16 +953,16 @@ the owner-token lifetime and the dataset of a grant. It is under the 1.5 times o
 | An agent accepts its own proposal | two worlds (run 7); no tool; `auto` is honoured only for a live lease of a page | an agent running as the user (amendment 4's residual risk, unchanged) |
 | A level left on | one page, visible only, ends with the tab, 150 s lease, never stored, three Undos, shown in every tab with Stop, the cap | a user who watches nothing while a level is on in a visible tab; each change is one Undo |
 | An agent's filter travels to other datasets | carried, pruned, merged, undone with the proposal; unasked never with a `subset` | none known |
-| A flood of proposals | the tool limit; one pending per grant and dataset; 50 per user; Pause; no notice outside the dataset's tabs | a nuisance of cards until Pause |
+| A flood of proposals | the `propose` budget (6 a minute, M2-CONTRACT 3i); one pending per grant and dataset; 50 per user; Pause; no notice outside the dataset's tabs | a nuisance of cards until Pause |
 | Supersede as a way to move the target under the user's cursor | a reviewed proposal is not superseded; Accept names a hash | an unreviewed card can be replaced by a newer one; the newer card is a new id and is read again |
 | A result tells the agent about the user's page | normal form; `state` only unless Images is on or the view is shared; nothing of other panels | the agent learns whether its own panels drew |
 | The app's owner token | main process memory only; header added for the server's origin, agent paths and same-origin frames; lifetimes | a program running as the user (unchanged) |
 | The endpoint file points an agent at a false server | no address and no secret in it; the run file's checks and the proof decide | whoever can write in the user's home is the user |
 | A stray owner token | section 11 | what was done with it before it ended |
 
-**The re-test**, after the four lanes: the route-reach and off-means-absent tests over every M3 rule; the probes of
-3h item 2 (the view rule) run against `result`; the probes of items 5 and 6 against the four tools and the card;
-`p10_core` C turned round; a red-team pass over proposals, levels and the app's header rule with this file and the
+**The re-test**, after the four lanes: the route-reach and off-means-absent tests over every M3 rule; the tests of
+3h item 2 (the view rule) run against `result`; the tests of items 5 and 6 against the four tools and the card;
+section 11's test of a token past its end; a red-team pass over proposals, levels and the app's header rule with this file and the
 code (the model as Q13 stands); `/security-review`. M3 ends with no open high finding.
 
 ## 15. Questions, and names for Q3
@@ -919,6 +976,8 @@ page that holds an owner token; until now the token ended only at a restart or a
 the unlock and 24 hours unused, fixed (recommended; **meanwhile**); (b) the same as settings an administrator can
 shorten; (c) shorter, for example 24 hours and 2 hours, at the cost of running `annzarro agent unlock` daily on a
 cluster. **If answered otherwise:** two numbers, or two settings with their rows.
+**Answered 2026-12-13 (operator): (b) with the same defaults,** `agent.owner_max_age_h` and `agent.owner_idle_h`
+(section 11).
 
 **Q18 (operator; section 10.1). In the desktop app, are agents available from the first start?** Amendments 1 and
 4 say "available". Since amendment 4 that means the app's server has the agent routes, a run file and `hello` from
@@ -994,5 +1053,5 @@ new. Preload: `api.agentLane`. Internal: `proposal_form.py`, `levels.may_apply`,
 The agents page: proposing (the four tools, "leave `subset` out", "draw first, then propose the same document",
 what a result holds and when), the levels and the list of 8.4, the app (`--app`, "AnnZarro draws in the
 background"), the lifetimes of section 11, and the reload case of 6.3. The configuration reference and the hosting
-checklist: `agent.max_level`. VALIDATION.md: every "decided" line above, Q17 to Q19, and the three display checks of
+checklist: `agent.max_level`, `agent.owner_max_age_h`, `agent.owner_idle_h`. VALIDATION.md: every "decided" line above, Q17 to Q19, and the three display checks of
 10.3. CHANGELOG, under Unreleased, user impact first. `sphinx-build -W` passes.

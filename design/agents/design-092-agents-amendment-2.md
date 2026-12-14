@@ -137,6 +137,10 @@ missing.
 
 ## The prompt
 
+*(Amended 2026-12-13, M2-CONTRACT 3k: the "To connect" line is the three steps of 3k item 1, since a code on a
+command line can be read by other users; the "Without the annzarro package" line is printed only for an `https`
+address without a pinned certificate, and no longer offers the public instance id as a check.)*
+
 One template; the UI fills the placeholders and keeps only the lines whose condition holds.
 
 ```text
@@ -149,10 +153,17 @@ One-time pairing code: {code} (valid 10 minutes, works once)
 
 {route_paragraph}
 
-To connect:  annzarro agent connect {agent_url} --instance {instance_short} --code {code}{proxy_flag}{cert_flag}
+To connect:
+1. Run  annzarro agent connect {agent_url} --instance {instance_short} --code-file{proxy_flag}{cert_flag}
+   It makes a private file and prints its path.
+2. Write the pairing code into that file with your file-writing tool. Never put the code into a shell
+   command: other users of your computer can read command lines.
+3. Run the same command again.
+If you have no file-writing tool:  printf '%s\n' {code} | annzarro agent connect {agent_url} --instance {instance_short} --code-stdin{proxy_flag}{cert_flag}
+   Other users of your computer can then read the code while the command runs.
 Check first, if in doubt:  annzarro agent check {agent_url} --instance {instance_short}{proxy_flag}{cert_flag}
-Without the annzarro package: add {agent_url}/mcp as an MCP server and call its tool pair with the code;
-first open {agent_url}/api/v1/agent/hello and make sure "instance" starts with {instance_short}.
+{if https_unpinned}Without the annzarro package: add {agent_url}/mcp as an MCP server and call its tool pair with the code.
+Your MCP client must verify the server's certificate; never turn that off.{end}
 
 {if reach_note}Note from this site: {reach_note}{end}
 I will be asked in AnnZarro to allow you. If the check fails, tell me what it said; do not work around it.
@@ -163,7 +174,7 @@ Read {docs_url} first.
 
 | Case | `agent_url` | `route_paragraph` |
 |---|---|---|
-| Desktop app | none; the command is `annzarro agent connect --app --code {code}` | "AnnZarro runs as an app on my computer. You must run on the same computer; the command finds it." |
+| Desktop app | none; the command is `annzarro agent connect --app` (amended 2026-12-13: it read `--app --code {code}`; `--app` needs no code, M3-CONTRACT 10.4, and no code is ever on a command line, M2-CONTRACT 3k) | "AnnZarro runs as an app on my computer. You must run on the same computer; the command finds it." |
 | Loopback, agent on this computer | the browser's address | "This address is local to my computer, where you run too." With a tunnel hint (the ports differ, or the server runs in a job or an SSH session): "It is an SSH tunnel that I keep open; if it closes, the connection ends until I reopen it." |
 | Loopback, agent on AnnZarro's computer | `http://127.0.0.1:{server_port}{prefix}` | "You run on the machine where AnnZarro runs ({machine}). Use its own address there, not the one in my browser." |
 | Loopback, agent elsewhere | the browser's address, marked | "This address works only on my computer; AnnZarro runs on {machine or 'another machine'}. You need a tunnel of your own, for example `ssh -N -L {port}:127.0.0.1:{server_port} <user>@{machine}`, then use `http://127.0.0.1:{port}{prefix}`. If you are a cloud service and cannot open a tunnel, say so: you can instead write a panel set file for me to open." |
