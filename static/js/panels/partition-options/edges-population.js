@@ -22,11 +22,12 @@ export const movedLine = (n) => W.moved(n);
 /**
  * The Edges from radios, as a row.
  * @param {{h: Function, group: string, binning: Object, apply: Function, name: string, write: Function}} o
+ *   `fallback` is the population when none is stored (all cells in a grouping, the cells shown on a count plot);
  *   `write(population)` is the stored binning with that choice; `apply(binning, undoText)` commits it
  */
-export function edgesRow({ h, group, binning, apply, name, write }) {
+export function edgesRow({ h, group, binning, apply, name, write, fallback }) {
     const radio = (value) => {
-        const input = h('input', { type: 'radio', name: group, value, checked: (binning.edges_from || 'shown') === value,
+        const input = h('input', { type: 'radio', name: group, value, checked: (binning.edges_from || fallback) === value,
             on: { change: () => { if (input.checked) apply(write(value), `edges from ${W[value].undo} of ${name}`); } } });
         return h('label', { class: 'pbc-radio az-pop-check', title: W[value].tip }, input, ` ${W[value].label}`);
     };

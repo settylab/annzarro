@@ -211,7 +211,7 @@ test('a rename, a separator, a level label change no hash; a change of what is c
 test('a default written out is the same hash as the default left out', () => {
     const a = { version: 1, partitionings: [obs('x', { binning: { method: 'equal_count' } })] };
     const b = { version: 1, separator: ' | ', small: { threshold: 10, mode: 'keep' },
-        partitionings: [obs('x', { rest: 'other', binning: { method: 'equal_count', bins: 4, outside: 'clamp', edges_from: 'shown', zero_bin: false } })] };
+        partitionings: [obs('x', { rest: 'other', binning: { method: 'equal_count', bins: 4, outside: 'clamp', edges_from: 'all', zero_bin: false } })] };
     assert.equal(G.groupingHasher(a)(a), G.groupingHasher(b)(b));
 });
 
@@ -340,7 +340,7 @@ test('the request carries what the server computes from, and not a label, a sepa
     assert.deepEqual(body.want, { codes: true, histograms: [] });
     assert.deepEqual(body.small, { threshold: 10, mode: 'collect' });
     assert.deepEqual(body.partitionings[0], { source: { type: 'obs', key: 'cell_type' }, levels: ['c:B cell'], rest: 'exclude' });
-    assert.deepEqual(body.partitionings[1].binning, { method: 'equal_width', bins: 3, range: [0, 6], outside: 'clamp', edges_from: 'shown' });
+    assert.deepEqual(body.partitionings[1].binning, { method: 'equal_width', bins: 3, range: [0, 6], outside: 'clamp', edges_from: 'all' });
     assert.deepEqual(body.subset, { kind: 'all' });
     assert.equal(JSON.stringify(body).includes('labels'), false);
 });

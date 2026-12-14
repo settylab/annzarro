@@ -227,7 +227,7 @@ export function forControl(p, mode) {
  * that is the count plot's default (equal width, default count, nothing else) not written at all.
  */
 export function fromControl(next, mode) {
-    const b = normalizeBinning(next.binning, { max: binsRange(mode).max, keepDefault: true }).binning;
+    const b = normalizeBinning(next.binning, { max: binsRange(mode).max, keepDefault: true, edgesDefault: 'shown' }).binning;
     if (b.bins === defaultBins(mode)) delete b.bins;
     const out = { ...next, binning: b };
     if (b.method === 'equal_width' && Object.keys(b).length === 1) delete out.binning;

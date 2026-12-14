@@ -129,7 +129,7 @@ const INPUTS = ['x', 'y', 'split'];
 
 /** An input as a partitioning. Its bin count goes to 2,000 and is kept as typed, since the default differs by mode. */
 function normalizeInput(raw, field, bad) {
-    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, keepDefault: true });
+    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, keepDefault: true, edgesDefault: 'shown' });
     if (!partitioning) {
         bad(field, 'bad_input');
         return null;
@@ -537,7 +537,7 @@ export function planGrid(config, ctx) {
         inputs = plan.map((e) => ({ input: e.input }));
         partitionings = plan.map((e) => e.partitioning);
     }
-    const body = serverRequest({ partitionings }, ctx, {});
+    const body = serverRequest({ partitionings }, ctx, {}, { edgesDefault: 'shown' });
     const request = { shape: 'grid', mode: mode.wire, partitionings: body.partitionings, subset: body.subset };
     if (body.sets) request.sets = body.sets;
     if (mode.density) request.density = true;
@@ -730,7 +730,7 @@ function gridKey(request, partitionings, members, ctx) {
     return stableStringify({
         v: VERSION, mode: request.mode, density: !!request.density, members,
         p: partitionings.map((p) => ({ source: keyedSource(p.source, ctx), levels: effectiveOf(p),
-            rest: p.rest === 'exclude' ? 'exclude' : 'other', binning: p.binning ? effectiveBinning(p.binning) : null })),
+            rest: p.rest === 'exclude' ? 'exclude' : 'other', binning: p.binning ? effectiveBinning(p.binning, { edgesDefault: 'shown' }) : null })),
         measures: (request.measures || []).map((m) => ({ ...m, source: keyedSource(m.source, ctx) })),
         // which groups are off is part of what is asked (a refusal by the level limit is lifted by hiding some)
         ...(request.groups_off ? { off: request.groups_off } : {})

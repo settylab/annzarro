@@ -112,7 +112,7 @@ export function keepStored(typed, stored) {
 
 /**
  * A binning as the host stores it. `options` are normalizeBinning's: a count plot takes more bins than a grouping, and
- * keeps a bin count equal to the grouping's default, since its own default differs (`{max, keepDefault: true}`).
+ * keeps a bin count equal to the grouping's default, since its own default differs (`{max, keepDefault: true, edgesDefault: 'shown'}`).
  */
 const renormalised = (raw, options) => normalizeBinning(raw, options).binning;
 
@@ -152,7 +152,7 @@ export function setZeroBin(binning, on, options) {
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
 export function setEdgesFrom(binning, population, options) {
     const raw = { ...binning };
-    if (population === 'all') raw.edges_from = 'all'; else delete raw.edges_from;
+    raw.edges_from = population;       // normalizeBinning drops the default of its consumer
     return renormalised(raw, options);
 }
 
@@ -385,7 +385,7 @@ function mount(host, ctx) {
     const key = stableStringify(p.source);
     const mem = memoryOf(key);
     // a count plot's bins go past the grouping's limit, and its own default differs, so a count it is given is kept
-    const nb = kind === 'count' ? { max, keepDefault: true } : undefined;
+    const nb = kind === 'count' ? { max, keepDefault: true, edgesDefault: 'shown' } : undefined;
     const binning = normalizeBinning(p.binning, nb).binning;
     const sig = stableStringify(binning);
     const name = sourceName(p.source, ctx.titleOf);
@@ -486,7 +486,7 @@ function mount(host, ctx) {
     // ---- the second row: the population of the edges, the range
     const rows = [row];
     if (method !== 'manual' && method !== 'categories') {
-        rows.push(edgesRow({ h, group: `pbc-edges-${serial}`, binning, apply, name, write: (value) => setEdgesFrom(binning, value, nb) }));
+        rows.push(edgesRow({ h, group: `pbc-edges-${serial}`, binning, apply, name, write: (value) => setEdgesFrom(binning, value, nb), fallback: kind === 'count' ? 'shown' : 'all' }));
     }
     if (method === 'equal_width' || method === 'log') {
         const range = binning.range || [null, null];

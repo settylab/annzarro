@@ -51,9 +51,9 @@ test('a range is two numbers or "auto" on a side, the first below the second', (
 // --- what each control writes ---------------------------------------------------------------------------------
 
 test('a method change keeps the zero bin and the population, and takes the new method\'s own bin count', () => {
-    const before = norm({ method: 'equal_count', bins: 6, zero_bin: true, edges_from: 'all' });
+    const before = norm({ method: 'equal_count', bins: 6, zero_bin: true, edges_from: 'shown' });
     const w = C.setMethod(before, 'equal_width');
-    assert.deepEqual(w, { method: 'equal_width', bins: 6, zero_bin: true, edges_from: 'all' });
+    assert.deepEqual(w, { method: 'equal_width', bins: 6, zero_bin: true, edges_from: 'shown' });
     const d = C.setMethod(norm({ method: 'equal_count' }), 'equal_width');
     assert.deepEqual(d, { method: 'equal_width' });
     assert.deepEqual(C.setMethod(norm({ method: 'equal_width', range: [0, 5], outside: 'exclude' }), 'log'), { method: 'log', outside: 'exclude' });
@@ -75,8 +75,8 @@ test('bins, zero bin, population, thresholds and range each change one field and
     assert.deepEqual(C.setBins(b, 7), { method: 'equal_width', bins: 7, range: [0, 9] });
     assert.deepEqual(C.setZeroBin(b, true), { method: 'equal_width', bins: 5, range: [0, 9], zero_bin: true });
     assert.deepEqual(C.setZeroBin(C.setZeroBin(b, true), false), b);
-    assert.deepEqual(C.setEdgesFrom(b, 'all'), { method: 'equal_width', bins: 5, range: [0, 9], edges_from: 'all' });
-    assert.deepEqual(C.setEdgesFrom(C.setEdgesFrom(b, 'all'), 'shown'), b);
+    assert.deepEqual(C.setEdgesFrom(b, 'shown'), { method: 'equal_width', bins: 5, range: [0, 9], edges_from: 'shown' });
+    assert.deepEqual(C.setEdgesFrom(C.setEdgesFrom(b, 'shown'), 'all'), b, 'all cells is the default and is not written');
     assert.deepEqual(C.setRange(b, [1, 8]), { method: 'equal_width', bins: 5, range: [1, 8] });
     assert.deepEqual(C.setRange(b, null), { method: 'equal_width', bins: 5 });
     const m = norm({ method: 'manual', thresholds: [1, 2] });
@@ -85,7 +85,7 @@ test('bins, zero bin, population, thresholds and range each change one field and
 
 test('every control keeps the unknown fields of the binning', () => {
     const b = norm({ method: 'equal_count', future: { a: 1 } });
-    for (const out of [C.setBins(b, 5), C.setZeroBin(b, true), C.setEdgesFrom(b, 'all'), C.setMethod(b, 'equal_width')]) {
+    for (const out of [C.setBins(b, 5), C.setZeroBin(b, true), C.setEdgesFrom(b, 'shown'), C.setMethod(b, 'equal_width')]) {
         assert.deepEqual(out.future, { a: 1 });
     }
 });

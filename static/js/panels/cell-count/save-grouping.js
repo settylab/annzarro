@@ -75,7 +75,8 @@ export function savePlan(config, grid, inputs, { nameOf }) {
         const levels = grid.axes[inputs.findIndex((i) => i.input === f)].levels;
         if (!levels.some((id) => id.startsWith('bin:') || id === RESERVED.zero)) return p;
         const shown = forControl(p, config.mode);
-        const binning = { ...shown.binning };
+        // the plot's bins describe the cells it draws; the grouping's default is all cells, so say which this one has
+        const binning = { edges_from: 'shown', ...shown.binning };
         delete binning.outside;
         return { ...shown, binning };
     });
