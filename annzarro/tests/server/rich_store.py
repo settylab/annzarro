@@ -16,11 +16,6 @@ FIXTURE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 N_OBS, N_VAR = 200, 20
 
 
-def _new(group, name, **kw):
-    """An array under either zarr major: zarr 2 calls it ``create_dataset``."""
-    return (group.create_array if zarr_compat.ZARR_V3 else group.create_dataset)(name, **kw)
-
-
 def _encode(node, kind, version="0.2.0"):
     node.attrs.update({"encoding-type": kind, "encoding-version": version})
     return node
@@ -32,23 +27,23 @@ def make_rich_store(path):
     shutil.rmtree(path, ignore_errors=True)
     shutil.copytree(FIXTURE, path)
     root = zarr.open_group(path, mode="a")
-    _encode(_new(root["layers"], "counts", data=np.arange(N_OBS * N_VAR, dtype="float32").reshape(N_OBS, N_VAR)), "array")
-    _encode(_new(root["obsp"], "conn", data=np.eye(N_OBS, dtype="float32")), "array")
-    _encode(_new(root["varp"], "corr", data=np.eye(N_VAR, dtype="float32")), "array")
+    _encode(zarr_compat.new_array(root["layers"], "counts", data=np.arange(N_OBS * N_VAR, dtype="float32").reshape(N_OBS, N_VAR)), "array")
+    _encode(zarr_compat.new_array(root["obsp"], "conn", data=np.eye(N_OBS, dtype="float32")), "array")
+    _encode(zarr_compat.new_array(root["varp"], "corr", data=np.eye(N_VAR, dtype="float32")), "array")
 
     uns = root["uns"]
-    title = _new(uns, "title", shape=(), dtype=str)
+    title = zarr_compat.new_array(uns, "title", shape=(), dtype=str)
     title[()] = "hello"
     _encode(title, "string")
     run = _encode(uns.create_group("run"), "dict", "0.1.0")
-    n = _new(run, "n", shape=(), dtype="int64")
+    n = zarr_compat.new_array(run, "n", shape=(), dtype="int64")
     n[()] = 7
     _encode(n, "numeric-scalar")
-    when = _new(run, "when", shape=(), dtype=str)
+    when = zarr_compat.new_array(run, "when", shape=(), dtype=str)
     when[()] = "2026-10-02"
     _encode(when, "string")
-    _encode(_new(uns, "vec", data=np.array([1.0, 2.0, 3.0])), "array")
-    names = _new(uns, "names", shape=(2,), dtype=str)
+    _encode(zarr_compat.new_array(uns, "vec", data=np.array([1.0, 2.0, 3.0])), "array")
+    names = zarr_compat.new_array(uns, "names", shape=(2,), dtype=str)
     names[:] = np.array(["a", "b"])
     _encode(names, "string-array")
 

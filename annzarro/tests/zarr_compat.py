@@ -75,6 +75,11 @@ def _shards_here(group):
     return SHARDED and ZARR_V3 and group.metadata.zarr_format == 3
 
 
+def new_array(group, name, **kw):
+    """An empty or filled array under either zarr major, with the group's own defaults: zarr 2 calls it ``create_dataset``."""
+    return (group.create_array if ZARR_V3 else group.create_dataset)(name, **kw)
+
+
 def write_array(group, name, data, dtype=None, chunks=None):
     arr = np.asarray(data) if dtype is None else np.asarray(data, dtype=dtype)
     kw = {} if chunks is None else {"chunks": chunks}
