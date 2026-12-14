@@ -45,7 +45,7 @@
  */
 import { hw } from './host-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
-import { KIND_LABEL } from './coverage-kinds.js';
+import { KIND_LABEL, KIND_CHIP, KIND_ORDER } from './coverage-kinds.js';
 export const GAP = Object.freeze({
     /** The column/key exists and legitimately carries no values. */
     EMPTY: 'empty',
@@ -258,7 +258,9 @@ export class Coverage {
                 kind: g.kind || '',
                 // every entity the gap is about, by name, when it names them
                 // (the genes a service did not know); the breakdown lists them all
-                names: Array.isArray(g.names) ? Object.freeze(g.names.map(String)) : null
+                names: Array.isArray(g.names) ? Object.freeze(g.names.map(String)) : null,
+                // lines under the row that say more of its cause (a grouping's own reasons), plain text
+                notes: Array.isArray(g.notes) ? Object.freeze(g.notes.map(String)) : null
             }))
         );
         Object.freeze(this);
@@ -510,10 +512,11 @@ export class Coverage {
     lines() {
         return this.gaps.map(g => {
             const where = g.source ? `${g.source}: ` : '';
-            const label = KIND_LABEL[g.kind] || GAP_LABEL[g.reason] || g.reason;
+            const own = typeof KIND_LABEL[g.kind] === 'function';       // a kind that says its cause whole: no reason word, no detail after it
+            const label = own ? KIND_LABEL[g.kind](g) : KIND_LABEL[g.kind] || GAP_LABEL[g.reason] || g.reason;
             const count = typeof g.count === 'number' && g.count > 0
                 ? ` (${countNoun(g.count, this.unit)})` : '';
-            const why = g.detail ? ` -- ${g.detail}` : '';
+            const why = g.detail && !own ? ` -- ${g.detail}` : '';
             return `${where}${label}${count}${why}`;
         });
     }
@@ -1041,15 +1044,6 @@ export function exactCount(n) {
     return typeof n === 'number' && isFinite(n) ? n.toLocaleString('en-US') : String(n);
 }
 
-/** Short chip text per kind of hidden point (or a function of the gap); see `breakdown`. */
-const KIND_CHIP = Object.freeze({
-    coords: 'no coordinates', table: 'table filter', nan: 'NaN hidden', outliers: 'outliers hidden', off: 'group off', unselected: 'not selected',
-    unmapped: (g) => `not found in ${g.source || 'the service'}`
-});
-
-/** Order in which the breakdown lists reasons, as createFilterMask attributes them. */
-const KIND_ORDER = Object.freeze({ outside: 0, coords: 1, '': 2, table: 3, nan: 4, outliers: 5, off: 6 });
-
 /**
  * What the status strip and its popover say about a Coverage: the headline
  * and one row per reason.
@@ -1078,6 +1072,7 @@ export function breakdown(coverage, { verb = 'shown' } = {}) {
     const label = (g) => {
         if (g.reason === GAP.OUTSIDE) return g.detail.charAt(0).toUpperCase() + g.detail.slice(1);
         const where = g.source ? `${g.source}: ` : '';
+        if (typeof KIND_LABEL[g.kind] === 'function') return `${where}${KIND_LABEL[g.kind](g)}`;
         return `${where}${KIND_LABEL[g.kind] || GAP_LABEL[g.reason] || g.reason}${g.detail ? ` -- ${g.detail}` : ''}`;
     };
     const kindChip = (g) => (typeof KIND_CHIP[g.kind] === 'function' ? KIND_CHIP[g.kind](g) : KIND_CHIP[g.kind]);
@@ -1087,7 +1082,7 @@ export function breakdown(coverage, { verb = 'shown' } = {}) {
     const notes = [];
     for (const g of cov.gaps) {
         if (g.hides && typeof g.count === 'number' && g.count > 0 && counted) {
-            rows.push({ kind: g.kind, reason: g.reason, chip: chip(g), label: label(g), count: g.count, names: g.names });
+            rows.push({ kind: g.kind, reason: g.reason, chip: chip(g), label: label(g), count: g.count, names: g.names, notes: g.notes });
         } else {
             notes.push({ reason: g.reason, kind: g.kind, label: label(g) });
         }

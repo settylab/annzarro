@@ -100,8 +100,12 @@ export const EDITOR_WORDS = Object.freeze({
     }),
     /** What the Count Plot's strip says of cells a binned input leaves out (design A3). */
     strip: Object.freeze({
+        noGroup: (title) => `in no group of '${title}'`,
+        reasonsHead: 'Of the cells shown, in that grouping:',
+        noValue: (name) => `without a value for ${name}`,
+        notPositive: (name) => `at or below 0, with no log-spaced bin of ${name}`,
         outside: (name) => `outside the range of ${name}`,
-        notPositive: (name) => `at or below 0, with no log-spaced bin of ${name}`
+        leftOut: (name) => `in levels of ${name} left out`
     }),
     frozen: (method, population) => `Frozen from ${method.toLowerCase()} on ${population}.`,
     undo: Object.freeze({

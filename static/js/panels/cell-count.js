@@ -965,7 +965,7 @@ function vennFitTag(fit) {
             if (in3d) _scene.modebar(plotConfig);
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true });
-            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
+            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names, config), 'cells').then(() => {
                 // the panel was closed while the draw was settling: cleanup() released the scene and purged the plot
                 if (!_scene) return;
                 _zoom.attach(plot);

@@ -1007,7 +1007,7 @@ function project(config, grid, inputs, pie, wantTop, padding) {
         }
         for (const a of kept) {
             const to = maps[a].map[at[a]];
-            if (to < 0) { noValue[inputs[a].input] += n; dropped = true; } else row += to * stride[kept.indexOf(a)];
+            if (to < 0) { if (!dropped) noValue[inputs[a].input] += n; dropped = true; } else row += to * stride[kept.indexOf(a)];
         }
         if (!dropped) {
             count[row] += n; if (top && n > 0) top.held[at[factor]] = 1;   // the factor's levels that hold a cell of the table: the legend's

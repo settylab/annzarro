@@ -701,3 +701,11 @@ test('the plan of a config follows the structure of the dataset: the same config
     structure = { levels: 12 };                  // another dataset's structure
     assert.ok(shape.need(resolved, {}, ctx, before).recipe, 'ready again');
 });
+
+test('a cell without a value on two numeric axes is counted without a value once, on the first', () => {
+    const grid = M.readGrid(withContract({ axes: [{ levels: ['bin:0', '@na'] }, { levels: ['bin:0', '@na'] }], counts: [5, 3, 2, 7], n_counted: 17 }));
+    const config = { version: 1, mode: 'heatmap', x: obs('a', { binning: { method: 'equal_width', bins: 1 } }), y: obs('b', { binning: { method: 'equal_width', bins: 1 } }) };
+    const table = M.countTable(config, grid, [{ input: 'x' }, { input: 'y' }]);
+    assert.deepEqual(table.noValue, { x: 9, y: 3 }, 'x: the 2 and the 7; y: the 3 that has a value on x');
+    assert.equal(table.total + table.noValue.x + table.noValue.y, 17);
+});

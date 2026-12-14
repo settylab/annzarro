@@ -1,50 +1,61 @@
 /**
- * What the Count Plot's strip says of the cells it counts and the cells it leaves out. Split out of panels/cell-count.js to make room.
+ * What the Count Plot's strip says of the cells it counts and the cells it does not, each with its own cause and the input it
+ * concerns (design "one binning editor" A3, B2). Split out of panels/cell-count.js to make room.
  */
 import { Coverage, GAP } from '../../utils/coverage.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { EDITOR_WORDS } from '../../utils/vocabulary-binning.js';
+import { cellGroupType } from '../../utils/cell-group-source.js';
+import { panelOf } from '../../utils/group-host.js';
 
+const W = EDITOR_WORDS.strip;
 const total = (v) => (Array.isArray(v) ? v.reduce((a, b) => a + (Number(b) || 0), 0) : Number(v) || 0);
 
 /**
- * What the plot shows of the cells shown (the panel surface states it): the cells counted, and the cells left out, each
- * reason apart: without a value on an input, outside an excluded range, in levels left out.
+ * What the plot shows of the cells shown (the panel surface states it): the cells counted, and one gap for each cause and input
+ * of the cells that are not, largest first: in no group of a grouping used as the input, without a value, at or below 0 on
+ * log-spaced bins, outside a range, in levels the input leaves out, in groups turned off. No cause is guessed: what the plot
+ * cannot explain is the strip's own "no reason given".
  * @param {Object} table - from countTable
  * @param {Object} names - the inputs' names
+ * @param {Object} [config] - the plot's config, for which inputs are groupings
+
  */
-export function coverageOf(table, names) {
+export function coverageOf(table, names, config = {}) {
+    // the grouping's own reasons, as its panel says them: marginal, so they may add up to more than the row
+    const notesOf = (input) => {
+        const panel = panelOf(config[input].source.key);
+        const lines = panel && typeof panel.getNoGroupReasons === 'function' ? panel.getNoGroupReasons() : [];
+        return lines.length ? [W.reasonsHead, ...lines] : [];
+    };
     const gaps = [];
-    let accounted = 0;
+    const add = (kind, input, detail, count, extra = {}) => {
+        if (count > 0) gaps.push({ reason: GAP.FILTERED, kind, detail, source: VOCABULARY.countPlot.rows[input] || input, count, ...extra });
+    };
     const infoOf = (input) => ((table.axes || []).find((a) => a.input === input) || {}).info || {};
-    for (const [input, n] of Object.entries(table.noValue)) {
-        if (!(n > 0)) continue;
+    const grouping = (input) => !!(config[input] && config[input].source && config[input].source.type === cellGroupType());
+    const inputs = [...new Set([...(table.axes || []).map((a) => a.input), ...Object.keys(table.noValue)])];
+    for (const input of inputs) {
         const name = names[input] || input;
-        // cells with a value that no log-spaced bin takes are not cells without a value: said apart
-        const notPositive = Math.min(n, total(infoOf(input).n_not_positive));
-        if (n > notPositive) gaps.push({ reason: GAP.FILTERED, detail: `without a value for ${name}`, source: names[input] || '', count: n - notPositive });
-        if (notPositive > 0) gaps.push({ reason: GAP.FILTERED, detail: EDITOR_WORDS.strip.notPositive(name), source: names[input] || '', count: notPositive });
-        accounted += n;
+        const info = infoOf(input);
+        // cells with a value that no log-spaced bin takes are not cells without a value
+        const noValue = table.noValue[input] || 0;
+        const notPositive = Math.min(noValue, total(info.n_not_positive));
+        const noLevel = total(info.n_no_level);
+        const byGrouping = grouping(input);
+        add('no-group', input, W.noGroup(name), byGrouping ? noLevel : 0, byGrouping && noLevel > 0 ? { notes: notesOf(input) } : {});
+        add('no-value', input, W.noValue(name), noValue - notPositive + (byGrouping ? 0 : noLevel));
+        add('not-positive', input, W.notPositive(name), notPositive);
+        add('range', input, W.outside(name), total(info.n_outside));
+        add('left-out', input, W.leftOut(name), total(info.n_left_out));
     }
-    // outside an excluded range, each input's own cells, said with its name
-    let named = 0;
-    for (const axis of table.axes || []) {
-        const n = total(axis.info && axis.info.n_outside);
-        if (!(n > 0)) continue;
-        const name = names[axis.input] || axis.input;
-        gaps.push({ reason: GAP.FILTERED, detail: EDITOR_WORDS.strip.outside(name), source: names[axis.input] || '', count: n });
-        named += n;
-    }
-    if (table.outside > named) gaps.push({ reason: GAP.FILTERED, detail: 'outside the range', source: '', count: table.outside - named });
-    accounted += Math.max(table.outside, named) || 0;
+    // cells outside a range with no axis to name them (a table made without its axes)
+    add('range', '', 'outside the range', (table.outside || 0) - inputs.reduce((n, i) => n + total(infoOf(i).n_outside), 0));
     // the groups of a grouping input that are turned off: their cells are not counted, said as a gap of their own
     if (table.off && table.off.cells > 0) {
-        const titles = [...new Set(table.off.by.map((b) => b.title).filter(Boolean))].join(', ');
-        gaps.push({ reason: GAP.FILTERED, detail: VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), source: '', count: table.off.cells });
-        accounted += table.off.cells;
+        const titles = [...new Set(table.off.by.map((b) => b && b.title).filter(Boolean))].join(', ');
+        add('groups-off', '', VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), table.off.cells);
     }
-    const rest = table.shown - table.total - accounted;
-    if (rest > 0) gaps.push({ reason: GAP.FILTERED, detail: `in ${VOCABULARY.plural.level} left out`, source: '', count: rest });
+    gaps.sort((a, b) => b.count - a.count);
     return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
 }
-
