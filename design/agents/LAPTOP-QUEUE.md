@@ -3,7 +3,8 @@
 One entry per item: commit; what to check and how; expected; why not on the nexus; what depends on it.
 Status: open | done | failed (notes) | changed | waived | decided.
 
-LQ1 to LQ3 are **host-only baselines on the nexus**: they pass elsewhere, and the nexus keeps treating them as known there.
+LQ1 and LQ3 are **host-only baselines on the nexus**: they pass elsewhere, and the nexus keeps treating them as known there.
+LQ2 was listed with them until the macOS runner failed it too; it was not host-only (see its entry).
 What a GitHub runner can check is now a job of the full suite (`full-suite.yml`, `design/agents/CI.md`), which gates the tag.
 
 ## LQ1 (done, host-only on the nexus) Bundle gzip budget: host-sensitive on the nexus
@@ -20,7 +21,7 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   nexus only.
 - **CI:** job `stock-zlib` ("bundle gzip budget under stock zlib"), which fails if its Python links zlib-ng.
 
-## LQ2 (done, host-only on the nexus) `test_rapid_settle` [large-three_plots_in_turn] fails 5/5 on the nexus at baseline
+## LQ2 (done, fixed; was not host-only) `test_rapid_settle` [large-three_plots_in_turn] fails 5/5 on the nexus at baseline
 - Commit: 687ad2ce (baseline, = v0.9.1 + design files); not touched by the agent work.
 - Check: `ANNZARRO_REQUIRE_BROWSER=1 python -m pytest annzarro/tests/browser/test_rapid_settle.py -k large-three_plots_in_turn`
   on macOS (and, if possible, the CI runner); expect 2 passed.
@@ -33,6 +34,10 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
 - Depends on it: nothing in M1; the nexus treats these two ids as known failures at every gate.
 - **Laptop result (8cdfa3e4):** 2 passed in each of 3 runs on macOS. Not a 0.9.1 defect.
 - **CI:** job `macos-queued` runs the two ids on macOS; the browser shards already run them on Ubuntu.
+- **Cause (review item 19):** timing, so it showed on slow machines. (a) The test counted the name-index prewarm, which the
+  page sends 5 s after a large draw, as a panel's request (the trace already left it out). (b) The test read the page's
+  count and its trace in two steps. (c) Page defect: an earlier leave's grace timer cancelled a shared read early and it
+  was fetched again. All three fixed; the two ids are no longer known failures.
 
 ## LQ3 (done, host-only on the nexus) Listing-signature tests: coarse file timestamps on the nexus kernel
 - Commit: 687ad2ce (baseline); not touched by the agent work.
