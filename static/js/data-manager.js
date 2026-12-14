@@ -209,7 +209,7 @@ const DataManager = (function() {
 
     function _startShared(fullUrl) {
         const controller = new AbortController();
-        const entry = { controller, waiters: 0, settled: false, promise: null };
+        const entry = { controller, waiters: 0, settled: false, promise: null, grace: null };
         entry.promise = (async () => {
             try {
                 let data;
@@ -239,6 +239,7 @@ const DataManager = (function() {
     /** Wait for a shared request, honouring THIS caller's abort signal only. */
     function _join(fullUrl, entry, signal) {
         entry.waiters += 1;
+        clearTimeout(entry.grace);      // the grace runs from the LAST caller to leave, not from an earlier one
         return new Promise((resolve, reject) => {
             let done = false;
             const leave = () => {
@@ -250,11 +251,10 @@ const DataManager = (function() {
                 if (done) return;
                 leave();
                 if (entry.waiters === 0 && !entry.settled) {
-                    // Nobody wants it any more. A newer load of the same panel
-                    // asks for the same slices right after it aborts this one
-                    // (a recolour to the same column, a double refresh): it has
-                    // a moment to join before the request is cancelled.
-                    setTimeout(() => {
+                    // Nobody wants it any more. A newer load of the same panel asks for
+                    // the same slices right after it aborts this one (a recolour to the same
+                    // column, a double refresh): it has a moment to join before the cancel.
+                    entry.grace = setTimeout(() => {
                         if (entry.waiters !== 0 || entry.settled) return;
                         if (_inflight.get(fullUrl) === entry) _inflight.delete(fullUrl);
                         entry.controller.abort();

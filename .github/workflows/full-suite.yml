@@ -341,7 +341,8 @@ jobs:
           annzarro/tests/server/test_agent_owner.py::test_two_real_identities
           annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only_the_lock
 
-  # LQ2 (rapid settle, large, three plots in turn) and LQ3 (listing signatures, five times) on macOS.
+  # LQ2 (rapid settle, large, three plots in turn: a timing defect, fixed; run here so that its return is seen on macOS)
+  # and LQ3 (listing signatures, five times) on macOS.
   macos-queued:
     name: macOS rapid settle and listing signatures (LQ2, LQ3)
     needs: plan
