@@ -202,7 +202,7 @@
   "panels/gene-set.js": 1787,
   "panels/gene-signature.js": 1220,
   "panels/gene-table.js": 685,
-  "panels/partition-options/binning-control.js": 678,
+  "panels/partition-options/binning-control.js": 429,
   "panels/plot-utilities/large-plot.js": 1285,
   "panels/plot-utilities/listeners.js": 1483,
   "panels/plot-utilities/options-popover.js": 647,

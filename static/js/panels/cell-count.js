@@ -79,7 +79,6 @@ import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './c
 import { parseLevelId } from '../utils/level-id.js';
 import { isSmallKey } from '../utils/grouping-order.js';
 import { groupingFromInput } from './cell-count/save-grouping.js';
-import './partition-options/binning-control.js';
 
 const TYPE = 'cell-count';
 /** Keys of a configuration that are the panel's own, not the plot's. */

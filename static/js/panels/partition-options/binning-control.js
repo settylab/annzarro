@@ -12,288 +12,40 @@
  * stateless; what must outlive a redraw (an invalid entry's sentence, a freeze's Undo, the focused slider) is kept in a
  * small table by source.
  *
- * Mounted through factors.js `BINNING_SLOT.mount(host, {partitioning, info, commit, fresh?, settled?, levels?, titleOf?, cells?, kind?, max?, position?, aboveLeaves?})`.
+ * Mounted by `mountBinningControl(host, {partitioning, info, commit, fresh?, settled?, levels?, titleOf?, kind?, max?, spacing?, position?, aboveLeaves?})`.
  * `position` is the factor's place in its grouping and `aboveLeaves` whether a factor above leaves cells out of every group.
  */
-import { BINNING_SLOT } from '../cell-grouping/factors.js';
-import {
-    BINS_MIN, BINS_MAX, DEFAULT_BINS, normalizeBinning, freezeThresholds, recipeEdges
-} from '../../utils/binning.js';
+import { BINS_MAX, DEFAULT_BINS, normalizeBinning } from '../../utils/binning.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
+import {
+    parseBins, parseThresholds, parseRange, thresholdText, keepStored, setMethod, setBins, setZeroBin, setEdgesFrom, setRange, setThresholds,
+    moveThreshold, freeze, zeroBinOffered, zeroBinDefault, fractionOf, valueAt, keyStep, barHeights, lineValues, binningNotes, rangeHelp, frozenLine
+} from './binning-model.js';
 import { createMethodMenu } from '../../ui/method-menu.js';
 import { menuOptions } from '../../utils/definitions.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { stableStringify } from '../../utils/url-history.js';
 import { edgesLine, populationPhrase, movedLine, movedNotice, edgesRow, withinRow, setEdgesWithin } from './edges-population.js';
 
-// the sentences moved out for room; the control's tests and the count plot read them from here
+// the model moved out for room; the control's tests and the count plot read it from here
 // export-unused-ok: the control's model is read by its Node tests
 export { edgesLine, movedLine, setEdgesWithin };
+// export-unused-ok: the control's model is read by its Node tests
+export {
+    parseBins, parseThresholds, parseRange, thresholdText, keepStored, setMethod, setBins, setZeroBin, setEdgesFrom, setRange, setThresholds,
+    moveThreshold, freeze, zeroBinOffered, zeroBinDefault, fractionOf, valueAt, keyStep, barHeights, lineValues, binningNotes, rangeHelp, frozenLine
+} from './binning-model.js';
 
 const P = VOCABULARY.phrase;
 const fmt = (n) => Number(n).toLocaleString('en-US');
 /** A number to three significant digits, written plainly. */
 const figure = (x) => String(Number(Number(x).toPrecision(3)));
 
-const METHOD_LABEL = Object.freeze({
-    equal_count: 'Equal count', equal_width: 'Equal width', log: 'Log-spaced', manual: 'Manual thresholds', categories: 'Categories'
-});
+const METHOD_LABEL = W.method;
 /** The order of the menu (UX 2.4); `categories` only for a column that is already split by its values. */
 const METHOD_ORDER = Object.freeze(['equal_count', 'equal_width', 'log', 'manual', 'categories']);
-const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 
-// ---------------------------------------------------------------------------------------------- typed entry (GRP-5)
-
-/**
- * A typed bin count.
- * @param {string} text
- * @param {{max?: number}} [options] - the most bins taken (a count plot has its own)
- * @returns {{ok: true, value: number}|{ok: false, message: string}}
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function parseBins(text, { max = BINS_MAX } = {}) {
-    const s = String(text).trim();
-    const n = /^\d+$/.test(s) ? Number(s) : NaN;
-    if (Number.isInteger(n) && n >= BINS_MIN && n <= max) return { ok: true, value: n };
-    return { ok: false, message: `Enter a whole number from ${BINS_MIN} to ${fmt(max)}.` };
-}
-
-/**
- * Typed manual thresholds: numbers separated by commas, sorted and de-duplicated.
- * @param {string} text
- * @returns {{ok: true, value: number[]}|{ok: false, message: string}}
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function parseThresholds(text) {
-    const bad = { ok: false, message: 'Enter numbers separated by commas.' };
-    const parts = String(text).split(',').map((s) => s.trim());
-    if (!parts.length || parts.some((s) => !NUMBER.test(s))) return bad;
-    const numbers = parts.map(Number);
-    if (!numbers.every(Number.isFinite)) return bad;
-    const value = [...new Set(numbers)].sort((a, b) => a - b);
-    if (value.length > BINS_MAX - 1) return { ok: false, message: `Enter at most ${fmt(BINS_MAX - 1)} thresholds.` };
-    return { ok: true, value };
-}
-
-/**
- * A typed range: a number or "auto" (or nothing) on each side.
- * @returns {{ok: true, value: (Array<?number>|null)}|{ok: false, message: string}}
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function parseRange(loText, hiText, method) {
-    const side = (t) => {
-        const s = String(t).trim();
-        if (s === '' || s.toLowerCase() === 'auto') return null;
-        return NUMBER.test(s) && Number.isFinite(Number(s)) ? Number(s) : undefined;
-    };
-    const lo = side(loText);
-    const hi = side(hiText);
-    if (lo === undefined || hi === undefined) return { ok: false, message: 'Enter a number, or leave the side on auto.' };
-    if (lo === null && hi === null) return { ok: true, value: null };
-    if (lo !== null && hi !== null && !(lo < hi)) return { ok: false, message: 'Enter two numbers, the first below the second.' };
-    if (method === 'log' && lo !== null && lo <= 0) return { ok: false, message: 'Log-spaced bins need a range above 0.' };
-    return { ok: true, value: [lo, hi] };
-}
-
-/** A threshold as the field shows it: six significant digits. */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const thresholdText = (x) => String(Number(Number(x).toPrecision(6)));
-
-/**
- * Typed thresholds with the stored ones kept whole: a number that reads the same as a stored threshold as the field showed
- * it is that threshold, so editing one of several does not round the others.
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function keepStored(typed, stored) {
-    const shown = new Map(stored.map((t) => [thresholdText(t), t]));
-    return typed.map((v) => (shown.has(thresholdText(v)) && thresholdText(v) === String(v) ? shown.get(thresholdText(v)) : v));
-}
-
-// ---------------------------------------------------------------------------------------------- what each control writes
-
-/**
- * A binning as the host stores it. `options` are normalizeBinning's: a count plot takes more bins than a grouping, and
- * keeps a bin count equal to the grouping's default, since its own default differs (`{max, keepDefault: true, edgesDefault: 'shown'}`).
- */
-const renormalised = (raw, options) => normalizeBinning(raw, options).binning;
-
-/**
- * Another method. The zero bin, the population and the bin count stay (the new method takes its own default when none
- * was set); a range does not (its meaning is the method's). Manual thresholds start at today's inner edges, else the
- * middle of the preview, else 0.
- * @param {Object} binning - from normalizeBinning
- * @param {string} method
- * @param {Object|null} [info] - this partitioning of the reply
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setMethod(binning, method, info = null, options) {
-    if (binning.method === method) return binning;
-    const raw = { ...binning, method };
-    delete raw.thresholds;
-    delete raw.range;
-    if (method === 'manual') {
-        const frozen = freezeThresholds(binning, info);
-        const h = info && info.histogram;
-        raw.thresholds = frozen ? frozen.thresholds
-            : h && Number.isFinite(h.lo) && Number.isFinite(h.hi) && h.lo < h.hi ? [Number(((h.lo + h.hi) / 2).toPrecision(3))] : [0];
-    }
-    return renormalised(raw, options);
-}
-
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const setBins = (binning, bins, options) => renormalised({ ...binning, bins }, options);
-
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setZeroBin(binning, on, options) {
-    const raw = { ...binning };
-    if (on) raw.zero_bin = true; else delete raw.zero_bin;
-    return renormalised(raw, options);
-}
-
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setEdgesFrom(binning, population, options) {
-    const raw = { ...binning };
-    raw.edges_from = population;       // normalizeBinning drops the default of its consumer
-    return renormalised(raw, options);
-}
-
-/** @param {?Array<?number>} range - `[lo, hi]` with a side null for auto; null for no range */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function setRange(binning, range, options) {
-    const raw = { ...binning };
-    if (range) raw.range = range; else delete raw.range;
-    return renormalised(raw, options);
-}
-
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const setThresholds = (binning, thresholds, options) => renormalised({ ...binning, thresholds }, options);
-
-/**
- * One threshold moved, between its neighbours and never onto or across one.
- * @returns {Object|null} the new binning, or null when the move is not allowed or changes nothing
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function moveThreshold(binning, index, value, options) {
-    const ts = binning.method === 'manual' ? binning.thresholds : null;
-    if (!ts || !Number.isInteger(index) || index < 0 || index >= ts.length || !Number.isFinite(value) || value === ts[index]) return null;
-    if (index > 0 && value <= ts[index - 1]) return null;
-    if (index < ts.length - 1 && value >= ts[index + 1]) return null;
-    const next = [...ts];
-    next[index] = value;
-    return setThresholds(binning, next, options);
-}
-
-/** Freeze thresholds (SHR-17): the manual binning that puts every cell where it is now, or null. */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const freeze = (binning, info) => freezeThresholds(binning, info);
-
-// ---------------------------------------------------------------------------------------------- the zero bin (SHR-15)
-
-/** Whether the zero bin is offered: not when the preview found a negative value. */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const zeroBinOffered = (info) => !(info && info.histogram && info.histogram.has_negative);
-
-/**
- * Whether the zero bin should be turned on now (SHR-15): the preview found at least 25% zeros and no negative value, and
- * the binning is still what a factor starts with, so nothing the user chose is overruled.
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function zeroBinDefault(binning, info) {
-    return binning.method === 'equal_count' && Object.keys(binning).length === 1
-        && !!(info && info.histogram && info.histogram.zero_bin_default === true);
-}
-
-// ---------------------------------------------------------------------------------------------- the preview and its lines
-
-/** Where a value falls along the preview, 0 to 1. */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function fractionOf(value, histogram) {
-    const span = histogram.hi - histogram.lo;
-    if (!(span > 0)) return 0.5;
-    return Math.min(1, Math.max(0, (value - histogram.lo) / span));
-}
-
-/** The value at a place along the preview, 0 to 1. */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const valueAt = (fraction, histogram) => histogram.lo + fraction * (histogram.hi - histogram.lo);
-
-/** One key press moves a line by 1% of the preview's span, 10% with Shift. */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function keyStep(histogram, big) {
-    const span = histogram.hi - histogram.lo;
-    return (span > 0 ? span : 1) / (big ? 10 : 100);
-}
-
-/**
- * The height of each bar, 0 to 1, of the tallest. With the zero bin on, the cells at exactly 0 are not in the bars (they
- * have a bar of their own), so the spike does not flatten the distribution the edges sit on.
- * @param {Object} histogram
- * @param {{zeroBin?: boolean}} [options]
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function barHeights(histogram, { zeroBin = false } = {}) {
-    const counts = [...(histogram.counts || [])];
-    if (zeroBin && counts.length && histogram.lo === 0 && histogram.n_zero > 0) counts[0] = Math.max(0, counts[0] - histogram.n_zero);
-    let top = 0;
-    for (const c of counts) if (c > top) top = c;
-    return counts.map((c) => (top > 0 ? c / top : 0));
-}
-
-/**
- * The values of the lines drawn on the preview: the thresholds of a manual binning; else the inner edges of the reply,
- * or of a range that fixes them. Nothing for degenerate data (no edge is invented, SHR-46).
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function lineValues(binning, info) {
-    if (binning.method === 'manual') return [...binning.thresholds];
-    if (info && info.degenerate) return [];
-    const edges = (info && Array.isArray(info.edges) && info.edges) || recipeEdges(binning);
-    return edges && edges.length >= 3 && binning.method !== 'categories' ? edges.slice(1, -1) : [];
-}
-
-// ---------------------------------------------------------------------------------------------- sentences (UX 2.4)
-
-/**
- * What the engine did that the user should know: fewer bins made, cells with no bin, degenerate data, clamped cells.
- * @param {Object} binning
- * @param {Object|null} info
- * @param {{kind?: 'grouping'|'count'}} [options] - a count plot says its excluded cells in its status strip
- * @returns {Array<{id: string, text: string}>}
- */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function binningNotes(binning, info, { kind = 'grouping' } = {}) {
-    if (!info) return [];
-    if (info.degenerate) return [{ id: 'degenerate', text: 'All cells share one value.' }];
-    const notes = [];
-    if (binning.method in DEFAULT_BINS && Number.isInteger(info.bins_asked) && Number.isInteger(info.bins_made) && info.bins_made < info.bins_asked) {
-        notes.push({ id: 'merged', text: `${info.bins_asked} bins asked, ${info.bins_made} made: many cells share the same value, so edges merged.` });
-    }
-    if (binning.method === 'log' && !binning.zero_bin && typeof info.n_no_value === 'number') {
-        const missing = (info.histogram && info.histogram.n_no_value) || 0;
-        const n = info.n_no_value - missing;
-        if (n > 0) notes.push({ id: 'nobin', text: `${fmt(n)} cells at or below 0 have no bin. Turn on Zero as its own bin to keep them.` });
-    }
-    const outside = outsideCount(info);
-    if (kind === 'grouping' && binning.outside !== 'exclude' && outside > 0) {
-        notes.push({ id: 'clamped', text: `${fmt(outside)} cells outside the range are in the end bins.` });
-    }
-    return notes;
-}
-
-/** The cells below the first edge and above the last: the reply gives `[below, above]`. */
-function outsideCount(info) {
-    const v = info && info.n_outside;
-    return Array.isArray(v) ? v.reduce((a, b) => a + (Number(b) || 0), 0) : Number(v) || 0;
-}
-
-/** The help under Range: who asks decides what happens to values outside (SHR-45). */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const rangeHelp = (kind) => (kind === 'count'
-    ? 'Values outside are left out and counted.'
-    : 'Values outside go into the first or last bin, labelled ≤ and ≥.');
-
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const frozenLine = ({ method, population }) => `Frozen from ${METHOD_LABEL[method].toLowerCase()} on ${population}.`;
 
 // ---------------------------------------------------------------------------------------------- what outlives a redraw
 
@@ -417,7 +169,7 @@ function mount(host, ctx) {
     if (hist && ctx.fresh) {
         if (ctx.settled) ctx.settled();
         if (zeroBinDefault(binning, info)) {
-            setTimeout(() => ctx.commit({ ...p, binning: setZeroBin(binning, true, nb) }, `zero as its own bin of ${name}`), 0);
+            setTimeout(() => ctx.commit({ ...p, binning: setZeroBin(binning, true, nb) }, W.undo.zeroNew(name)), 0);
         }
     }
 
@@ -453,33 +205,33 @@ function mount(host, ctx) {
     // beside the pop-over this control is in and leaves it open
     let picked = false;           // a method was chosen: the menu is closing, not drawn over
     const methodMenu = createMethodMenu({
-        label: 'Method', axis: 'binning', look: 'named', parent: () => root,
+        label: W.fields.method, axis: 'binning', look: 'named', parent: () => root,
         methods: () => menuOptions('binning', { ids: methods, chosen: method, nameOf: (id) => METHOD_LABEL[id] }),
-        onPick: (value) => { picked = true; apply(setMethod(binning, value, info, nb), `${METHOD_LABEL[value].toLowerCase()} bins of ${name}`, { kind: 'field', cls: 'pbc-method' }); }
+        onPick: (value) => { picked = true; apply(setMethod(binning, value, info, nb), W.undo.method(METHOD_LABEL[value], name), { kind: 'field', cls: 'pbc-method' }); }
     });
     methodMenu.button.classList.add('pbc-method');
-    const row = h('div', { class: 'pbc-row pbc-rows' }, label('Method', methodMenu.button));
+    const row = h('div', { class: 'pbc-row pbc-rows' }, label(W.fields.method, methodMenu.button));
 
     if (method in DEFAULT_BINS) {
         const shown = String(binning.bins === undefined ? DEFAULT_BINS[method] : binning.bins);
-        row.append(label('Bins', textInput('pbc-bins', shown, `A whole number from ${BINS_MIN} to ${fmt(max)}.`, (input, was) => {
+        row.append(label(W.fields.bins, textInput('pbc-bins', shown, W.tips.bins(max), (input, was) => {
             const r = parseBins(input.value, { max });
             if (!r.ok) refuse(input, r.message, was);
-            else apply(setBins(binning, r.value, nb), `${r.value} bins of ${name}`);
+            else apply(setBins(binning, r.value, nb), W.undo.bins(r.value, name));
         }, '5rem')));
     }
     if (method === 'manual') {
         const shown = binning.thresholds.map(thresholdText).join(', ');
-        row.append(label('Thresholds', textInput('pbc-thresholds', shown, 'Numbers separated by commas; sorted for you. Drag a line on the chart to move one.', (input, was) => {
+        row.append(label(W.fields.thresholds, textInput('pbc-thresholds', shown, W.tips.thresholds, (input, was) => {
             const r = parseThresholds(input.value);
             if (!r.ok) refuse(input, r.message, was);
-            else apply(setThresholds(binning, keepStored(r.value, binning.thresholds), nb), `thresholds of ${name}`);
+            else apply(setThresholds(binning, keepStored(r.value, binning.thresholds), nb), W.undo.thresholds(name));
         }, '12rem')));
     }
     if (method !== 'categories' && zeroBinOffered(info)) {
         const box = h('input', { type: 'checkbox', class: 'pbc-zero', checked: !!binning.zero_bin,
-            on: { change: () => apply(setZeroBin(binning, box.checked, nb), `${box.checked ? 'zero as its own bin' : 'no zero bin'} of ${name}`) } });
-        row.append(h('label', { class: 'pbc-zero-field az-pop-check', title: 'Cells at exactly 0 form one bin; the method divides the rest.' }, box, ' Zero as its own bin'));
+            on: { change: () => apply(setZeroBin(binning, box.checked, nb), W.undo.zero(box.checked, name)) } });
+        row.append(h('label', { class: 'pbc-zero-field az-pop-check', title: W.tips.zero }, box, ` ${W.fields.zero}`));
     }
 
     // ---- the second row: the population of the edges, the range
@@ -494,18 +246,18 @@ function mount(host, ctx) {
     if (method === 'equal_width' || method === 'log') {
         const range = binning.range || [null, null];
         const side = (cls, value, which) => {
-            const input = textInput(cls, value === null ? '' : String(value), 'A number, or empty for auto.', (inp) => {
+            const input = textInput(cls, value === null ? '' : String(value), W.tips.rangeSide, (inp) => {
                 const lo = which === 0 ? inp.value : (range[0] === null ? '' : String(range[0]));
                 const hi = which === 1 ? inp.value : (range[1] === null ? '' : String(range[1]));
                 const r = parseRange(lo, hi, method);
                 if (!r.ok) refuse(inp, r.message, value === null ? '' : String(value));
-                else apply(setRange(binning, r.value, nb), `range of ${name}`);
+                else apply(setRange(binning, r.value, nb), W.undo.range(name));
             }, '5rem');
-            input.placeholder = 'auto';
+            input.placeholder = W.fields.auto;
             return input;
         };
-        rows.push(h('div', { class: 'pbc-row pbc-range az-pop-field' }, h('span', { class: 'pbc-field__name az-pop-field__label', text: 'Range' }),
-            side('pbc-range-lo', range[0], 0), ' to ', side('pbc-range-hi', range[1], 1)),
+        rows.push(h('div', { class: 'pbc-row pbc-range az-pop-field' }, h('span', { class: 'pbc-field__name az-pop-field__label', text: W.fields.range }),
+            side('pbc-range-lo', range[0], 0), W.fields.to, side('pbc-range-hi', range[1], 1)),
         h('div', { class: 'pbc-help pbc-range-help az-pop-help', text: rangeHelp(kind) }));
     }
 
@@ -518,14 +270,14 @@ function mount(host, ctx) {
             return h('label', { class: 'pbc-radio az-pop-check', title: tip }, input, ` ${text}`);
         };
         rows.push(h('div', { class: 'pbc-row pbc-spacing az-pop-field' },
-            h('div', { class: 'pbc-edges', role: 'radiogroup', aria: { label: 'Bins drawn' } }, h('span', { class: 'pbc-field__name az-pop-field__label', text: 'Bins drawn' }),
-                drawn('even', 'Evenly', 'Every bin the same width, with the edges on the axis.'),
-                drawn('value', 'At their values', 'Each bin as wide as its range of values.'))));
+            h('div', { class: 'pbc-edges', role: 'radiogroup', aria: { label: W.fields.binsDrawn } }, h('span', { class: 'pbc-field__name az-pop-field__label', text: W.fields.binsDrawn }),
+                drawn('even', W.even, W.tips.even),
+                drawn('value', W.value, W.tips.value))));
     }
 
     // ---- the preview with the edges on it (SHR-18), and the sliders (GRP-5)
     const values = lineValues(binning, info);
-    const preview = h('div', { class: `pbc-hist${hist ? '' : ' is-empty'}`, role: 'group', aria: { label: `Distribution of ${name} with the edges` } });
+    const preview = h('div', { class: `pbc-hist${hist ? '' : ' is-empty'}`, role: 'group', aria: { label: W.aria.distribution(name) } });
     const bars = h('div', { class: 'pbc-bars', aria: { hidden: 'true' } });
     if (hist) for (const f of barHeights(hist, { zeroBin: !!binning.zero_bin })) bars.append(h('span', { class: 'pbc-bar', style: `height:${(f * 100).toFixed(1)}%` }));
     const lines = h('div', { class: 'pbc-lines' });
@@ -549,13 +301,13 @@ function mount(host, ctx) {
     };
     const commitMove = (i, v) => {
         const next = moveThreshold(binning, i, v, nb);
-        if (next) apply(next, `move threshold ${i + 1} of ${name}`);
+        if (next) apply(next, W.undo.move(i + 1, name));
     };
     if (hist) {
         values.forEach((v, i) => {
             if (!slidable) { lines.append(h('div', { class: 'pbc-line pbc-line--fixed', style: `left:${(fractionOf(v, hist) * 100).toFixed(3)}%`, aria: { hidden: 'true' } })); return; }
             const [lo, hi] = neighbours(i);
-            const line = h('div', { class: 'pbc-line', role: 'slider', tabIndex: 0, aria: { label: `Threshold ${i + 1} of ${values.length}`,
+            const line = h('div', { class: 'pbc-line', role: 'slider', tabIndex: 0, aria: { label: W.aria.threshold(i + 1, values.length),
                 valuemin: String(lo), valuemax: String(hi), valuenow: String(v), valuetext: figure(v), orientation: 'horizontal' } });
             line.style.left = `${(fractionOf(v, hist) * 100).toFixed(3)}%`;
             const margin = (hist.hi - hist.lo) / 1000;
@@ -613,26 +365,26 @@ function mount(host, ctx) {
     // ---- under the chips: the population, Freeze thresholds, and what the engine did
     const frozen = freeze(binning, info);
     const freezeBtn = h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary pbc-freeze', disabled: !frozen,
-        title: 'Keeps today\'s edges as manual thresholds, so the bins no longer move.',
+        title: W.tips.freeze,
         on: { click: () => {
             if (!frozen) return;
             mem.frozen = { before: binning, after: stableStringify(frozen), method, population: populationPhrase(info) };
-            apply(frozen, `freeze thresholds of ${name}`);
-        } } }, 'Freeze thresholds');
+            apply(frozen, W.undo.freeze(name));
+        } } }, W.fields.freeze);
     const line = method === 'manual' || method === 'categories' ? '' : edgesLine(info);
     const foot = h('div', { class: 'pbc-foot' }, h('span', { class: 'pbc-edges-line az-pop-help', text: line }), freezeBtn);
     const extra = [];
     if (mem.moved !== null && method !== 'manual' && method !== 'categories') {
         extra.push(h('div', { class: 'pbc-moved az-pop-help', role: 'status' }, movedLine(mem.moved, info && info.edges_within), ' ',
-            h('button', { type: 'button', class: 'btn btn-sm btn-link pbc-moved__freeze', disabled: !frozen, on: { click: () => freezeBtn.click() } }, 'Freeze thresholds')));
+            h('button', { type: 'button', class: 'btn btn-sm btn-link pbc-moved__freeze', disabled: !frozen, on: { click: () => freezeBtn.click() } }, W.fields.freeze)));
     }
     if (mem.frozen && method === 'manual' && mem.frozen.after === sig) {
         extra.push(h('div', { class: 'pbc-frozen pbc-help az-pop-help' }, frozenLine(mem.frozen), ' ',
             h('button', { type: 'button', class: 'btn btn-sm btn-link pbc-undo', on: { click: () => {
                 const before = mem.frozen.before;
                 mem.frozen = null;
-                apply(before, `undo freeze of ${name}`);
-            } } }, 'Undo')));
+                apply(before, W.undo.unfreeze(name));
+            } } }, W.fields.undo)));
     }
     const notes = h('div', { class: 'pbc-notes', role: 'status' }, binningNotes(binning, info, { kind }).map((n) => h('p', { class: `pbc-note az-pop-help pbc-note--${n.id}`, text: n.text })));
 
@@ -669,7 +421,6 @@ function mount(host, ctx) {
 
     return { destroy() { destroyed = true; if (methodMenu.isOpen() && !picked) mem.menuWasOpen = Date.now(); methodMenu.destroy(); } };
 }
-BINNING_SLOT.mount = mount;
 /**
  * The control, for a host that does not go through the slot: any element that stays in the page while the control is
  * drawn (a card, a pop-over's body). It reads and writes nothing outside `host` and `ctx`; the Cell Grouping panel mounts

@@ -1,0 +1,261 @@
+/**
+ * The binning control's model (SHR-14 to SHR-18, GRP-5): what typed text means, what each control writes, the slider
+ * geometry and the sentences. Pure, so Node tests cover it; binning-control.js draws it and re-exports it.
+ */
+import {
+    BINS_MIN, BINS_MAX, DEFAULT_BINS, normalizeBinning, freezeThresholds, recipeEdges
+} from '../../utils/binning.js';
+import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
+
+const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+
+// ---------------------------------------------------------------------------------------------- typed entry (GRP-5)
+
+/**
+ * A typed bin count.
+ * @param {string} text
+ * @param {{max?: number}} [options] - the most bins taken (a count plot has its own)
+ * @returns {{ok: true, value: number}|{ok: false, message: string}}
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function parseBins(text, { max = BINS_MAX } = {}) {
+    const s = String(text).trim();
+    const n = /^\d+$/.test(s) ? Number(s) : NaN;
+    if (Number.isInteger(n) && n >= BINS_MIN && n <= max) return { ok: true, value: n };
+    return { ok: false, message: W.refuse.bins(max) };
+}
+
+/**
+ * Typed manual thresholds: numbers separated by commas, sorted and de-duplicated.
+ * @param {string} text
+ * @returns {{ok: true, value: number[]}|{ok: false, message: string}}
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function parseThresholds(text) {
+    const bad = { ok: false, message: W.refuse.thresholds };
+    const parts = String(text).split(',').map((s) => s.trim());
+    if (!parts.length || parts.some((s) => !NUMBER.test(s))) return bad;
+    const numbers = parts.map(Number);
+    if (!numbers.every(Number.isFinite)) return bad;
+    const value = [...new Set(numbers)].sort((a, b) => a - b);
+    if (value.length > BINS_MAX - 1) return { ok: false, message: W.refuse.thresholdsMany(BINS_MAX - 1) };
+    return { ok: true, value };
+}
+
+/**
+ * A typed range: a number or "auto" (or nothing) on each side.
+ * @returns {{ok: true, value: (Array<?number>|null)}|{ok: false, message: string}}
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function parseRange(loText, hiText, method) {
+    const side = (t) => {
+        const s = String(t).trim();
+        if (s === '' || s.toLowerCase() === 'auto') return null;
+        return NUMBER.test(s) && Number.isFinite(Number(s)) ? Number(s) : undefined;
+    };
+    const lo = side(loText);
+    const hi = side(hiText);
+    if (lo === undefined || hi === undefined) return { ok: false, message: W.refuse.number };
+    if (lo === null && hi === null) return { ok: true, value: null };
+    if (lo !== null && hi !== null && !(lo < hi)) return { ok: false, message: W.refuse.rangeOrder };
+    if (method === 'log' && lo !== null && lo <= 0) return { ok: false, message: W.refuse.rangeLog };
+    return { ok: true, value: [lo, hi] };
+}
+
+/** A threshold as the field shows it: six significant digits. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const thresholdText = (x) => String(Number(Number(x).toPrecision(6)));
+
+/**
+ * Typed thresholds with the stored ones kept whole: a number that reads the same as a stored threshold as the field showed
+ * it is that threshold, so editing one of several does not round the others.
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function keepStored(typed, stored) {
+    const shown = new Map(stored.map((t) => [thresholdText(t), t]));
+    return typed.map((v) => (shown.has(thresholdText(v)) && thresholdText(v) === String(v) ? shown.get(thresholdText(v)) : v));
+}
+
+// ---------------------------------------------------------------------------------------------- what each control writes
+
+/**
+ * A binning as the host stores it. `options` are normalizeBinning's: a count plot takes more bins than a grouping, and
+ * keeps a bin count equal to the grouping's default, since its own default differs (`{max, keepDefault: true, edgesDefault: 'shown'}`).
+ */
+const renormalised = (raw, options) => normalizeBinning(raw, options).binning;
+
+/**
+ * Another method. The zero bin, the population and the bin count stay (the new method takes its own default when none
+ * was set); a range does not (its meaning is the method's). Manual thresholds start at today's inner edges, else the
+ * middle of the preview, else 0.
+ * @param {Object} binning - from normalizeBinning
+ * @param {string} method
+ * @param {Object|null} [info] - this partitioning of the reply
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function setMethod(binning, method, info = null, options) {
+    if (binning.method === method) return binning;
+    const raw = { ...binning, method };
+    delete raw.thresholds;
+    delete raw.range;
+    if (method === 'manual') {
+        const frozen = freezeThresholds(binning, info);
+        const h = info && info.histogram;
+        raw.thresholds = frozen ? frozen.thresholds
+            : h && Number.isFinite(h.lo) && Number.isFinite(h.hi) && h.lo < h.hi ? [Number(((h.lo + h.hi) / 2).toPrecision(3))] : [0];
+    }
+    return renormalised(raw, options);
+}
+
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const setBins = (binning, bins, options) => renormalised({ ...binning, bins }, options);
+
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function setZeroBin(binning, on, options) {
+    const raw = { ...binning };
+    if (on) raw.zero_bin = true; else delete raw.zero_bin;
+    return renormalised(raw, options);
+}
+
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function setEdgesFrom(binning, population, options) {
+    const raw = { ...binning };
+    raw.edges_from = population;       // normalizeBinning drops the default of its consumer
+    return renormalised(raw, options);
+}
+
+/** @param {?Array<?number>} range - `[lo, hi]` with a side null for auto; null for no range */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function setRange(binning, range, options) {
+    const raw = { ...binning };
+    if (range) raw.range = range; else delete raw.range;
+    return renormalised(raw, options);
+}
+
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const setThresholds = (binning, thresholds, options) => renormalised({ ...binning, thresholds }, options);
+
+/**
+ * One threshold moved, between its neighbours and never onto or across one.
+ * @returns {Object|null} the new binning, or null when the move is not allowed or changes nothing
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function moveThreshold(binning, index, value, options) {
+    const ts = binning.method === 'manual' ? binning.thresholds : null;
+    if (!ts || !Number.isInteger(index) || index < 0 || index >= ts.length || !Number.isFinite(value) || value === ts[index]) return null;
+    if (index > 0 && value <= ts[index - 1]) return null;
+    if (index < ts.length - 1 && value >= ts[index + 1]) return null;
+    const next = [...ts];
+    next[index] = value;
+    return setThresholds(binning, next, options);
+}
+
+/** Freeze thresholds (SHR-17): the manual binning that puts every cell where it is now, or null. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const freeze = (binning, info) => freezeThresholds(binning, info);
+
+// ---------------------------------------------------------------------------------------------- the zero bin (SHR-15)
+
+/** Whether the zero bin is offered: not when the preview found a negative value. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const zeroBinOffered = (info) => !(info && info.histogram && info.histogram.has_negative);
+
+/**
+ * Whether the zero bin should be turned on now (SHR-15): the preview found at least 25% zeros and no negative value, and
+ * the binning is still what a factor starts with, so nothing the user chose is overruled.
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function zeroBinDefault(binning, info) {
+    return binning.method === 'equal_count' && Object.keys(binning).length === 1
+        && !!(info && info.histogram && info.histogram.zero_bin_default === true);
+}
+
+// ---------------------------------------------------------------------------------------------- the preview and its lines
+
+/** Where a value falls along the preview, 0 to 1. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function fractionOf(value, histogram) {
+    const span = histogram.hi - histogram.lo;
+    if (!(span > 0)) return 0.5;
+    return Math.min(1, Math.max(0, (value - histogram.lo) / span));
+}
+
+/** The value at a place along the preview, 0 to 1. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const valueAt = (fraction, histogram) => histogram.lo + fraction * (histogram.hi - histogram.lo);
+
+/** One key press moves a line by 1% of the preview's span, 10% with Shift. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function keyStep(histogram, big) {
+    const span = histogram.hi - histogram.lo;
+    return (span > 0 ? span : 1) / (big ? 10 : 100);
+}
+
+/**
+ * The height of each bar, 0 to 1, of the tallest. With the zero bin on, the cells at exactly 0 are not in the bars (they
+ * have a bar of their own), so the spike does not flatten the distribution the edges sit on.
+ * @param {Object} histogram
+ * @param {{zeroBin?: boolean}} [options]
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function barHeights(histogram, { zeroBin = false } = {}) {
+    const counts = [...(histogram.counts || [])];
+    if (zeroBin && counts.length && histogram.lo === 0 && histogram.n_zero > 0) counts[0] = Math.max(0, counts[0] - histogram.n_zero);
+    let top = 0;
+    for (const c of counts) if (c > top) top = c;
+    return counts.map((c) => (top > 0 ? c / top : 0));
+}
+
+/**
+ * The values of the lines drawn on the preview: the thresholds of a manual binning; else the inner edges of the reply,
+ * or of a range that fixes them. Nothing for degenerate data (no edge is invented, SHR-46).
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function lineValues(binning, info) {
+    if (binning.method === 'manual') return [...binning.thresholds];
+    if (info && info.degenerate) return [];
+    const edges = (info && Array.isArray(info.edges) && info.edges) || recipeEdges(binning);
+    return edges && edges.length >= 3 && binning.method !== 'categories' ? edges.slice(1, -1) : [];
+}
+
+// ---------------------------------------------------------------------------------------------- sentences (UX 2.4)
+
+/**
+ * What the engine did that the user should know: fewer bins made, cells with no bin, degenerate data, clamped cells.
+ * @param {Object} binning
+ * @param {Object|null} info
+ * @param {{kind?: 'grouping'|'count'}} [options] - a count plot says its excluded cells in its status strip
+ * @returns {Array<{id: string, text: string}>}
+ */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function binningNotes(binning, info, { kind = 'grouping' } = {}) {
+    if (!info) return [];
+    if (info.degenerate) return [{ id: 'degenerate', text: W.notes.degenerate }];
+    const notes = [];
+    if (binning.method in DEFAULT_BINS && Number.isInteger(info.bins_asked) && Number.isInteger(info.bins_made) && info.bins_made < info.bins_asked) {
+        notes.push({ id: 'merged', text: W.notes.merged(info.bins_asked, info.bins_made) });
+    }
+    if (binning.method === 'log' && !binning.zero_bin && typeof info.n_no_value === 'number') {
+        const missing = (info.histogram && info.histogram.n_no_value) || 0;
+        const n = info.n_no_value - missing;
+        if (n > 0) notes.push({ id: 'nobin', text: W.notes.noBin(n) });
+    }
+    const outside = outsideCount(info);
+    if (kind === 'grouping' && binning.outside !== 'exclude' && outside > 0) {
+        notes.push({ id: 'clamped', text: W.notes.clamped(outside) });
+    }
+    return notes;
+}
+
+/** The cells below the first edge and above the last: the reply gives `[below, above]`. */
+function outsideCount(info) {
+    const v = info && info.n_outside;
+    return Array.isArray(v) ? v.reduce((a, b) => a + (Number(b) || 0), 0) : Number(v) || 0;
+}
+
+/** The help under Range: who asks decides what happens to values outside (SHR-45). */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const rangeHelp = (kind) => (kind === 'count' ? W.rangeHelp.count : W.rangeHelp.grouping);
+
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const frozenLine = ({ method, population }) => W.frozen(W.method[method], population);

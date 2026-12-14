@@ -22,7 +22,8 @@ import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
+import { TABLE_SOURCE } from '../cell-grouping/factors.js';
+import { mountBinningControl } from '../partition-options/binning-control.js';
 import { isGroupingAxis } from './levels.js';
 import { orderSections } from './controls-order.js';
 import { createRingMenu, paintRingColours } from './controls-rings.js';
@@ -407,25 +408,23 @@ export function createControls({ D, id, model, on }) {
         if (entry.kind === 'binning') {
             const host = el('div', { class: 'ccnt-binning' });
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host)));
-            if (BINNING_SLOT.mount) {
-                const max = binsRange(m.config.mode, row.field).max;
-                entry.mounts.push(BINNING_SLOT.mount(host, {
-                    partitioning: forControl(p, m.config.mode), info: m.infos[row.field] || null, kind: 'count', max, titleOf: m.titleOf,
-                    commit: (next, label) => {
+            const max = binsRange(m.config.mode, row.field).max;
+            entry.mounts.push(mountBinningControl(host, {
+                partitioning: forControl(p, m.config.mode), info: m.infos[row.field] || null, kind: 'count', max, titleOf: m.titleOf,
+                commit: (next, label) => {
+                    const c = model().config;
+                    commit({ ...c, [row.field]: fromControl(next, c.mode) }, label);
+                },
+                // how the bins are drawn: a 2D histogram and a histogram only; a density is smoothed on a linear grid
+                ...(['hist2d', 'histogram'].includes(m.config.mode) && ['x', 'y'].includes(row.field) ? { spacing: {
+                    value: binSpacingOf(m.config, row.field),
+                    set: (value) => {
                         const c = model().config;
-                        commit({ ...c, [row.field]: fromControl(next, c.mode) }, label);
-                    },
-                    // how the bins are drawn: a 2D histogram and a histogram only; a density is smoothed on a linear grid
-                    ...(['hist2d', 'histogram'].includes(m.config.mode) && ['x', 'y'].includes(row.field) ? { spacing: {
-                        value: binSpacingOf(m.config, row.field),
-                        set: (value) => {
-                            const c = model().config;
-                            commit({ ...c, binSpacing: { ...c.binSpacing, [row.field]: value } }, `${value === 'even' ? 'even' : 'value-placed'} bins of ${C.rows[row.field] || row.field}`);
-                        }
-                    } } : {}),
-                    close: () => entry.pop.close('button')
-                }));
-            }
+                        commit({ ...c, binSpacing: { ...c.binSpacing, [row.field]: value } }, `${value === 'even' ? 'even' : 'value-placed'} bins of ${C.rows[row.field] || row.field}`);
+                    }
+                } } : {}),
+                close: () => entry.pop.close('button')
+            }));
         } else {
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
                 ...orderSections({ el, on }, row.field, p, m, entry)));

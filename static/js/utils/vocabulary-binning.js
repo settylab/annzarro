@@ -39,3 +39,64 @@ export const BINNING_WORDS = Object.freeze({
         undoAll: 'edges within all cells'
     })
 });
+
+/**
+ * The words of the binning editor itself (Cell Grouping and Cell Count Plot alike): the method names, the field
+ * labels and their tooltips, the sentences of a refused entry, the notes under the editor, the Undo titles. UI words,
+ * US spelling.
+ */
+export const EDITOR_WORDS = Object.freeze({
+    method: Object.freeze({
+        equal_count: 'Equal count', equal_width: 'Equal width', log: 'Log-spaced', manual: 'Manual thresholds', categories: 'Categories'
+    }),
+    fields: Object.freeze({
+        method: 'Method', bins: 'Bins', thresholds: 'Thresholds', range: 'Range', auto: 'auto', to: ' to ',
+        zero: 'Zero as its own bin', binsDrawn: 'Bins drawn', freeze: 'Freeze thresholds', undo: 'Undo'
+    }),
+    tips: Object.freeze({
+        bins: (max) => `A whole number from 2 to ${fmt(max)}.`,
+        thresholds: 'Numbers separated by commas; sorted for you. Drag a line on the chart to move one.',
+        zero: 'Cells at exactly 0 form one bin; the method divides the rest.',
+        rangeSide: 'A number, or empty for auto.',
+        freeze: 'Keeps today\'s edges as manual thresholds, so the bins no longer move.',
+        even: 'Every bin the same width, with the edges on the axis.',
+        value: 'Each bin as wide as its range of values.'
+    }),
+    even: 'Evenly',
+    value: 'At their values',
+    refuse: Object.freeze({
+        bins: (max) => `Enter a whole number from 2 to ${fmt(max)}.`,
+        thresholds: 'Enter numbers separated by commas.',
+        thresholdsMany: (max) => `Enter at most ${fmt(max)} thresholds.`,
+        number: 'Enter a number, or leave the side on auto.',
+        rangeOrder: 'Enter two numbers, the first below the second.',
+        rangeLog: 'Log-spaced bins need a range above 0.'
+    }),
+    notes: Object.freeze({
+        degenerate: 'All cells share one value.',
+        merged: (asked, made) => `${asked} bins asked, ${made} made: many cells share the same value, so edges merged.`,
+        noBin: (n) => `${fmt(n)} cells at or below 0 have no bin. Turn on Zero as its own bin to keep them.`,
+        clamped: (n) => `${fmt(n)} cells outside the range are in the end bins.`
+    }),
+    /** The help under Range: who asks decides what happens to values outside (SHR-45). */
+    rangeHelp: Object.freeze({
+        count: 'Values outside are left out and counted.',
+        grouping: 'Values outside go into the first or last bin, labelled ≤ and ≥.'
+    }),
+    frozen: (method, population) => `Frozen from ${method.toLowerCase()} on ${population}.`,
+    undo: Object.freeze({
+        method: (method, name) => `${method.toLowerCase()} bins of ${name}`,
+        bins: (n, name) => `${n} bins of ${name}`,
+        thresholds: (name) => `thresholds of ${name}`,
+        range: (name) => `range of ${name}`,
+        zero: (on, name) => `${on ? 'zero as its own bin' : 'no zero bin'} of ${name}`,
+        zeroNew: (name) => `zero as its own bin of ${name}`,
+        move: (i, name) => `move threshold ${i} of ${name}`,
+        freeze: (name) => `freeze thresholds of ${name}`,
+        unfreeze: (name) => `undo freeze of ${name}`
+    }),
+    aria: Object.freeze({
+        distribution: (name) => `Distribution of ${name} with the edges`,
+        threshold: (i, n) => `Threshold ${i} of ${n}`
+    })
+});
