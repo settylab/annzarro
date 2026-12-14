@@ -148,6 +148,24 @@ def test_a_link_in_the_address_bar_asks_first_and_open_and_cancel_do_what_they_s
         s.close()
 
 
+def test_a_cancelled_link_asks_again_on_reload_instead_of_opening(servers):
+    base, _ = servers["ask"]
+    s = Session(base, width=1300, height=900)
+    page = s.page
+    try:
+        page.goto(_url(base, _view("a.zarr", 300)))
+        page.wait_for_selector(MODAL, timeout=60_000)
+        page.click("#open-link-cancel")
+        page.wait_for_function("() => !document.querySelector('#open-link-modal.show')", timeout=10_000)
+        page.wait_for_function("() => /Link not opened/.test(document.body.innerText)", timeout=30_000)
+        page.reload()
+        page.wait_for_selector(MODAL, timeout=60_000)
+        assert page.locator(f".tile[data-tile-id='{PLOT}']").count() == 0, "a reload is not a yes"
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
 def test_ticking_stops_the_question_and_the_check_box_in_open_link_brings_it_back(servers):
     base, _ = servers["ask"]
     link = _url(base, _view("a.zarr", 300))
