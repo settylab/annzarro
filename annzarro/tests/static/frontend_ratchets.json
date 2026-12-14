@@ -356,7 +356,7 @@
  "raw_fetch": {
   "config.js": 1,
   "data-manager.js": 6,
-  "main.js": 3,
+  "main.js": 2,
   "panels/gene-set-utilities/fetch-policy.js": 3,
   "panels/gene-set-utilities/registry.js": 1,
   "panels/gene-set-utilities/services/gprofiler.js": 1,
@@ -368,6 +368,7 @@
   "subset-dialog.js": 1,
   "utils/csrf.js": 1,
   "utils/dataset-browser-requests.js": 1,
+  "utils/dataset-format-fact.js": 1,
   "utils/dataset-info.js": 1,
   "utils/fonts.js": 1,
   "utils/memory-guard.js": 1,

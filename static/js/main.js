@@ -68,7 +68,7 @@ import { RECENT_LIMIT, basename } from './utils/dataset-picker.js';
 import { DatasetState, documentTitle, isUserSource } from './utils/dataset-state.js';
 import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from './utils/dataset-recents.js';
 import { convenienceStorage, persistentConvenience } from './utils/convenience-storage.js';
-import { formatLabel } from './utils/dataset-browser-model.js';
+import { createFormatFact } from './utils/dataset-format-fact.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
@@ -507,28 +507,7 @@ const App = (function() {
         button.title = none ? 'Open a dataset first' : _shareTitle;
     }
 
-    /** The format of the dataset bar ("zarr v2") for the dataset that opened, from the details the browser reads too. @private */
-    let _formatFor = null;
-    async function _showFormatOf(state) {
-        const fact = document.getElementById('dataset-format-fact');
-        const field = document.getElementById('dataset-format');
-        if (!fact || !field) return;
-        if (!state.path || state.status !== 'open') {
-            if (state.status !== 'opening') { fact.hidden = true; _formatFor = null; }
-            return;
-        }
-        if (_formatFor === state.path) return;
-        _formatFor = state.path;
-        try {
-            const response = await fetch(`${Config.API.DATASET_DETAILS}?path=${encodeURIComponent(state.path)}&check=0`);
-            const body = response.ok ? await response.json() : null;
-            if (_formatFor !== state.path) return;
-            field.textContent = body && body.format ? formatLabel(body.format) : '';
-            fact.hidden = !field.textContent;
-        } catch {
-            fact.hidden = true;
-        }
-    }
+    const _showFormatOf = createFormatFact(Config.API.DATASET_DETAILS);      // the format in the dataset bar (utils/dataset-format-fact.js)
 
     /** With no dataset (or a view without its dataset) the focus inputs say so and are off. @private */
     function _focusInputsFollow(state) {

@@ -454,3 +454,24 @@ def test_against_a_server_whose_file_system_is_slow_the_names_are_listed_at_once
         if s:
             s.close()
         slow.stop()
+
+
+# ---- requests of the dataset being left ---------------------------------------------------------------------------
+
+def test_what_the_page_asks_for_a_dataset_is_given_up_when_the_dataset_is_left(server):
+    """The format read of the dataset bar and the fingerprint read after an open used to hold a connection each, unaborted."""
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        hold(page, "**/api/v1/datasets/details*other_small.zarr*")
+        hold(page, "**/api/v1/data/fingerprint*other_small.zarr*")
+        open_dataset(page, f"{data}/other_small.zarr")
+        wait_fetches(page, r"/api/v1/datasets/details\?path=.*other_small\.zarr.*check=0", "pending")
+        wait_fetches(page, r"/api/v1/data/fingerprint\?.*other_small\.zarr", "pending")         # 5 s after the open
+        open_dataset(page, f"{data}/short.zarr")                                                   # the page leaves it
+        wait_fetches(page, r"/api/v1/datasets/details\?path=.*other_small\.zarr.*check=0", "aborted")
+        wait_fetches(page, r"/api/v1/data/fingerprint\?.*other_small\.zarr", "aborted")
+    finally:
+        s.close()
