@@ -60,6 +60,7 @@ export function forCache(entries) {
  * placeholder; one that says `unavailable` (or any status) leaves the entry not counted. `by` maps path to reply; `paths`
  * (instead) names entries that are given up on.
  */
+// export-unused-ok: the Node test holds it
 export function settle(entries, { by = null, paths = null }) {
     return entries.map(e => {
         if (!e.pending || !(by ? by.has(e.path) : paths.has(e.path))) return e;
@@ -82,6 +83,7 @@ export function settle(entries, { by = null, paths = null }) {
  * @param {(paths: string[]) => void} o.giveUp - mark these as not counted
  * @returns {Promise<boolean>} whether every count arrived
  */
+// export-unused-ok: the Node test holds it
 export async function fillCounts({ entries, lookup, capped, timedOut, alive, apply, giveUp }) {
     for (;;) {
         const chunk = chunksOf(pendingPaths(entries()))[0];
@@ -97,4 +99,41 @@ export async function fillCounts({ entries, lookup, capped, timedOut, alive, app
         apply(results);
         if (pendingPaths(entries()).some(path => chunk.includes(path))) { giveUp(pendingPaths(entries())); return false; }   // an answer that left rows unanswered ends the fill, it does not loop
     }
+}
+
+/**
+ * Start the fill for the folder shown: one at a time, ended by a navigation (a new `filling` token) or by closing; when it ends
+ * the page of the listing is kept again with its counts.
+ * @param {Object} o
+ * @param {() => Object|null} o.state - the dialog's state (null once closed), with `listing`, `folder`, `filling`
+ * @param {() => void} o.render
+ * @param {(paths: string[], options: {signal: AbortSignal}) => Promise<Array>} o.lookup
+ * @param {() => AbortSignal} o.capped
+ * @param {(signal: AbortSignal) => boolean} o.timedOut
+ */
+export function fillPending({ state, render, lookup, capped, timedOut }) {
+    const mine = state();
+    if (!mine || mine.filling || !mine.listing.entries.some(e => e.pending)) return;
+    const { listing, folder } = mine;
+    const run = mine.filling = {};
+    fillCounts({
+        entries: () => listing.entries,
+        lookup,
+        capped,
+        timedOut,
+        alive: () => state() === mine && mine.filling === run && mine.folder === folder,
+        apply: results => {
+            listing.entries = settle(listing.entries, { by: new Map(results.map(r => [r.path, r])) });
+            render();
+        },
+        giveUp: paths => {
+            listing.entries = settle(listing.entries, { paths: new Set(paths) });
+            render();
+        }
+    }).then(() => {
+        if (state() !== mine || mine.filling !== run) return;
+        mine.filling = null;
+        if (listing.keep) listing.keep();
+        render();
+    });
 }

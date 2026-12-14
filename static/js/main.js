@@ -8,7 +8,7 @@ import { recipeView } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
-import { abortAllLoads, abortError, isAbort } from './utils/load-scope.js';
+import { abortAllLoads, isAbort } from './utils/load-scope.js';
 import { Config } from './config.js';
 import { Policy } from './policy.js';
 import { followDisplayPolicy } from './utils/display-policy.js';
@@ -70,6 +70,7 @@ import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from '
 import { convenienceStorage, persistentConvenience } from './utils/convenience-storage.js';
 import { createFormatFact } from './utils/dataset-format-fact.js';
 import { structureIfKnown } from './app/structure-known.js';
+import { installOpenCancel } from './app/open-cancel.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
@@ -437,9 +438,12 @@ const App = (function() {
     function _installDatasetState() {
         _browser = createDatasetBrowser(_browserServices());
         DatasetState.setOpener(_openDataset);
-        // Cancel of "Opening <name>…": the offer, the plan and the load give up, the page stays on what was open, the browser comes back
-        document.addEventListener('datasetChanged', () => DatasetState.markLeft());      // the dataset is in: giving up now could not put the old one back
-        DatasetState.setCanceller(() => { _supersedeOpen(); if (_currentLoadingAbortController) _currentLoadingAbortController.abort(abortError('Opening cancelled')); _showChangeDataset(); });
+        installOpenCancel({
+            state: DatasetState,
+            supersede: _supersedeOpen,
+            loading: () => _currentLoadingAbortController,
+            reopenBrowser: () => _showChangeDataset()
+        });
         DatasetState.subscribe(_followDatasetState);
         window.annzarro = Object.assign(window.annzarro || {}, {
             ready: _booted,
@@ -2838,7 +2842,10 @@ const App = (function() {
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
     let _switchSeq = 0;
-    function _supersedeOpen() { return ++_switchSeq; }   // a newer open, or a Cancel, ends what an older one is still asking
+    /** A newer open, or a Cancel, ends what an older one is still asking. @private */
+    function _supersedeOpen() {
+        return ++_switchSeq;
+    }
 
     /**
      * What a switch to `datasetPath` loads: `{request, notice}`, `{cancelled: true}` when the user stays, or null for the size-only path

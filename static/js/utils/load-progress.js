@@ -172,7 +172,12 @@ function paint() {
             cancel.className = 'btn btn-link btn-sm p-0 ms-2 align-baseline load-progress-cancel';
             cancel.textContent = 'Cancel';
             const token = current.token;
-            cancel.addEventListener('click', () => { if (!isCurrent(token)) return; const ask = current.onCancel; end(token); ask(); });
+            cancel.addEventListener('click', () => {
+                if (!isCurrent(token)) return;
+                const ask = current.onCancel;
+                end(token);
+                ask();
+            });
             el.append(cancel);
         }
     }

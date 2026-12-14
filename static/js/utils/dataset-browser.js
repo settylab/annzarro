@@ -46,7 +46,8 @@ import { isAbort } from './load-scope.js';
 import { createRequestScope, getJson, timedOut } from './dataset-browser-requests.js';
 import { createChooser } from './dataset-browser-choose.js';
 import { configureNative } from './dataset-browser-native.js';
-import { COUNTS_CAP_MS, countCellText, countCellTitle, fillCounts, forCache, settle } from './dataset-browser-counts.js';
+import { dropUnavailable, paintChecking as paintBusy } from './dataset-browser-busy.js';
+import { COUNTS_CAP_MS, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -279,7 +280,8 @@ export function createDatasetBrowser(services) {
         const token = ++S.loadToken;
         // a read that was on its way is no longer wanted (its answer would be dropped below): the request is given up
         const signal = S.scope.signal('folder');
-        S.scope.abort('counts'); S.filling = null;
+        S.scope.abort('counts');
+        S.filling = null;
         const stale = () => !S || S !== owner || token !== S.loadToken;
         const L = S.listing;
         const sort = effectiveSort();
@@ -362,26 +364,14 @@ export function createDatasetBrowser(services) {
         startCounts();
     }
 
-    /** Ask for the counts the folder's reply left pending (utils/dataset-browser-counts.js); one fill at a time, ended by a navigation or by closing. */
-    function startCounts() {
-        if (!S || S.filling || !S.listing.entries.some(e => e.pending)) return;
-        const mine = S;
-        const { listing: L, folder } = S;
-        const run = S.filling = {};
-        fillCounts({
-            entries: () => L.entries,
-            lookup: (paths, options) => services.lookup(paths, options),
-            capped: () => S.scope.capped('counts', COUNTS_CAP_MS), timedOut,
-            alive: () => S === mine && S.filling === run && S.folder === folder,
-            apply: results => { L.entries = settle(L.entries, { by: new Map(results.map(r => [r.path, r])) }); render(); },
-            giveUp: paths => { L.entries = settle(L.entries, { paths: new Set(paths) }); render(); }
-        }).then(() => {
-            if (S !== mine || S.filling !== run) return;
-            S.filling = null;
-            if (L.keep) L.keep();
-            render();
-        });
-    }
+    /** Ask for the counts the folder's reply left pending (utils/dataset-browser-counts.js): one fill at a time, ended by a navigation or by closing. */
+    const startCounts = () => fillPending({
+        state: () => S,
+        render,
+        lookup: (paths, options) => services.lookup(paths, options),
+        capped: () => S.scope.capped('counts', COUNTS_CAP_MS),
+        timedOut
+    });
 
     /** Read the data directory's listing for the places, when the folder shown is not it. */
     async function refreshRoot() {
@@ -392,7 +382,9 @@ export function createDatasetBrowser(services) {
             if (!S) return;
             if (services.listings) services.listings.put(cacheUser(), id, { entries: forCache(body.entries), total: body.total, parent: body.parent, rel: body.rel_path, folder: body.folder });
             syncPlaces(forCache(body.entries));
-        } catch (e) { if (S && !isAbort(e)) S.refreshError = true; }
+        } catch (e) {
+            if (S && !isAbort(e)) S.refreshError = true;
+        }
     }
 
     /** Read everything the browser shows again (the button): the folder, the places, Recent and Pinned. */
@@ -425,7 +417,11 @@ export function createDatasetBrowser(services) {
         }
         if (!S) return;
         const byPath = new Map(names.map((p, i) => [p, results[i]]));
-        for (const [name, found] of byPath) if (found && found.status !== 'unavailable') { S.confirmed.add(name); if (found.path) S.confirmed.add(found.path); }
+        for (const [name, found] of byPath) {
+            if (!found || found.status === 'unavailable') continue;
+            S.confirmed.add(name);
+            if (found.path) S.confirmed.add(found.path);
+        }
         const mk = (items, key) => {
             const entries = recentEntries(items, items.map(i => byPath.get(i.path)));
             return entries.map((entry, i) => ({ ...entry, kind: 'store', [key]: items[i][key === 'openedAt' ? 'openedAt' : 'pinnedAt'] }));
@@ -1043,7 +1039,10 @@ export function createDatasetBrowser(services) {
         if (row.error) tr.classList.add('dsb-unreadable');
         if (row.textHit) tr.classList.add('dsb-text-hit');
         if (S.selected === row.path) tr.classList.add('selected');
-        if (S.checking === row.path) { tr.classList.add('dsb-row-busy'); tr.setAttribute('aria-busy', 'true'); }
+        if (S.checking === row.path) {
+            tr.classList.add('dsb-row-busy');
+            tr.setAttribute('aria-busy', 'true');
+        }
         const th = el('th', 'dsb-namecell');
         th.scope = 'row';
         const nameLine = el('div', 'dsb-nameline');
@@ -1213,28 +1212,23 @@ export function createDatasetBrowser(services) {
 
     /** The click was received: the row, the status line and the details pane's button say so at once (also when the check ends). */
     function paintChecking() {
-        if (!S) return;
-        const path = S.checking;
-        for (const tr of dom.tableWrap.querySelectorAll('tbody tr')) {
-            tr.classList.toggle('dsb-row-busy', !!path && tr.dataset.path === path);
-            if (path && tr.dataset.path === path) tr.setAttribute('aria-busy', 'true'); else tr.removeAttribute('aria-busy');
-        }
-        const open = $('dsb-details-open');
-        if (open) open.setAttribute('aria-busy', String(!!path && path === S.selected));
-        if (path) dom.status.textContent = `Checking ${services.label(path)}…`; else announceSoon();
+        if (S) paintBusy(S, { table: dom.tableWrap, open: $('dsb-details-open'), status: dom.status, label: services.label, restoreStatus: announceSoon });
     }
 
     const chooser = createChooser({
         lookup: (paths, options) => services.lookup(paths, options),
         capped: ms => S.scope.capped('choose', ms), timedOut,
-        onBusy: path => { S.checking = path; paintChecking(); },
-        onIdle: () => { if (S) { S.checking = null; paintChecking(); } },
+        onBusy: path => {
+            S.checking = path;
+            paintChecking();
+        },
+        onIdle: () => {
+            if (!S) return;
+            S.checking = null;
+            paintChecking();
+        },
         onUnavailable: path => {
-            S.listing.entries = S.listing.entries.filter(e => e.path !== path);
-            S.listing.offset = S.listing.entries.length;
-            if (S.text.hits && S.text.hits.results) S.text.hits.results = S.text.hits.results.filter(e => (e.path || e.rel_path) !== path);
-            if (S.selected === path) S.selected = null;
-            S.notice = 'That dataset is no longer available.';
+            dropUnavailable(S, path);
             render();
         },
         proceed: async path => {
@@ -1553,7 +1547,10 @@ export function createDatasetBrowser(services) {
             const folders = rows.filter(r => r.kind === 'folder').length;
             const sort = effectiveSort();
             const among = inFolderPlace() && !searching() && sort.key && !sort.server && S.listing.more ? S.listing.offset : null;
-            if (S.checking) { dom.status.textContent = `Checking ${services.label(S.checking)}…`; return; }
+            if (S.checking) {
+                dom.status.textContent = `Checking ${services.label(S.checking)}…`;
+                return;
+            }
             let text = S.listing.loading && inFolderPlace() ? 'Loading…' : countSummary({ stores, folders, query: S.query, truncated: !!(S.remote && S.remote.truncated), sortedAmong: among });
             const described = rows.filter(r => r.textHit).length;
             if (described && !(S.listing.loading && inFolderPlace())) {
@@ -1756,12 +1753,17 @@ export function createDatasetBrowser(services) {
         const me = await services.me().catch(() => null);
         if (S !== mine) return closed;
         S.me = me;
-        const landed = job => job.then(value => { if (S === mine) render(); return value; });
+        const landed = job => job.then(value => {
+            if (S === mine) render();
+            return value;
+        });
         (services.textSearchAllowed ? services.textSearchAllowed().catch(() => true) : Promise.resolve(false)).then(allowed => {
             if (S !== mine) return;
             S.textAllowed = !!allowed;
             renderTextToggle();
-            if (S.ready && wantsText()) { scheduleText(true); render(); }
+            if (!S.ready || !wantsText()) return;
+            scheduleText(true);
+            render();
         });
         const stored = services.stored();
         S.pinned = new Set(stored.pins.map(p => p.path));
@@ -1772,7 +1774,11 @@ export function createDatasetBrowser(services) {
         S.folder = '';
         S.placeId = 'root';
         S.viewMatches = !!saved;
-        if (kept) { applyListing(S.listing, kept); S.listing.stale = true; syncPlaces(kept.entries); } else syncPlaces([]);
+        if (kept) {
+            applyListing(S.listing, kept);
+            S.listing.stale = true;
+            syncPlaces(kept.entries);
+        } else syncPlaces([]);
         // Recent and Pinned are named by their stored labels until the lookup answers
         S.recents = recentEntries(stored.recents, []).map((entry, i) => ({ ...entry, kind: 'store', openedAt: stored.recents[i].openedAt }));
         S.pinsList = recentEntries(stored.pins, []).map((entry, i) => ({ ...entry, kind: 'store', pinnedAt: stored.pins[i].pinnedAt }));
@@ -1788,7 +1794,9 @@ export function createDatasetBrowser(services) {
         const atRoot = inFolderPlace() && !S.folder;
         // the folder read is not behind the lookup, the matches or the open panels: it is its own
         landed(atRoot ? loadFolder({ refresh: !!kept }) : whileRefreshing(refreshRoot)).then(() => {
-            if (S === mine && !kept && S.ready) { syncPlaces(S.rootEntries); render(); }
+            if (S !== mine || kept || !S.ready) return;
+            syncPlaces(S.rootEntries);
+            render();
         });
         landed(loadQuick());
         S.used = S.mode === 'change' ? services.usedKeys() : [];

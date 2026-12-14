@@ -182,7 +182,7 @@
  ],
  "file_lines": {
   "data-manager.js": 2746,
-  "main.js": 5097,
+  "main.js": 5082,
   "panel-manager.js": 1659,
   "panels/cell-count.js": 1308,
   "panels/cell-count/controls-model.js": 779,
@@ -221,7 +221,7 @@
   "utils/count-plot-model.js": 1243,
   "utils/coverage.js": 1121,
   "utils/dataset-browser-model.js": 706,
-  "utils/dataset-browser.js": 1816,
+  "utils/dataset-browser.js": 1815,
   "utils/dataset-info.js": 626,
   "utils/deeplink.js": 635,
   "utils/derived-store.js": 651,
