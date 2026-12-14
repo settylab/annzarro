@@ -33,5 +33,5 @@ export function edgesRow({ h, group, binning, apply, name, write, fallback }) {
     };
     return h('div', { class: 'pbc-row az-pop-field' },
         h('div', { class: 'pbc-edges', role: 'radiogroup', aria: { label: W.edgesFrom } }, h('span', { class: 'pbc-field__name az-pop-field__label', text: W.edgesFrom }),
-            radio('shown'), radio('all')));
+            radio('all'), radio('shown')));
 }

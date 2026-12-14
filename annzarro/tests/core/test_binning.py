@@ -454,9 +454,9 @@ def test_the_reply_says_edges_within_only_when_kept():
     ({"method": "log", "range": [0, 5]}, "bad_range"),
     ({"method": "equal_width", "outside": "wrap"}, "bad_outside"),
     ({"method": "equal_width", "edges_from": "some"}, "bad_edges_from"),
-    ({"method": "equal_width", "edges_within": "some"}, "bad_edges_within"),
     ({"method": "equal_width", "zero_bin": "yes"}, "bad_zero_bin"),
     ({"method": "equal_width", "colour": 1}, "unknown_field"),
+    ({"method": "equal_width", "edges_within": "some"}, "bad_edges_within"),
 ])
 def test_parse_refuses_bad_recipes(raw, reason):
     with pytest.raises(BinningError) as err:

@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 
 const C = await import('../../../static/js/panels/partition-options/binning-control.js');
 const B = await import('../../../static/js/utils/binning.js');
+const { populationPhrase, edgesRow } = await import('../../../static/js/panels/partition-options/edges-population.js');
+const { BINNING_WORDS } = await import('../../../static/js/utils/vocabulary-binning.js');
 
 const hist = (extra = {}) => ({ lo: 0, hi: 10, counts: new Array(100).fill(1), n: 100, n_no_value: 0, n_zero: 0, zero_share: 0,
     has_negative: false, zero_bin_default: false, degenerate: false, ...extra });
@@ -165,9 +167,9 @@ test('freeze keeps today\'s inner edges as manual thresholds and the zero bin, a
 // --- the sentences of UX 2.4 ------------------------------------------------------------------------------------
 
 test('the line under the chips names the population the edges came from', () => {
-    assert.equal(C.edgesLine({ edges_from: 'shown', edges_n: 8090 }), 'Edges from the 8,090 cells shown.');
+    assert.equal(C.edgesLine({ edges_from: 'shown', edges_n: 8090 }), 'Edges from the 8,090 cells of the cell subset.');
     assert.equal(C.edgesLine({ edges_from: 'all', edges_n: 8090 }), 'Edges from all 8,090 cells of the dataset.');
-    assert.equal(C.edgesLine({ edges_from: 'shown', edges_n: 1 }), 'Edges from the 1 cell shown.');
+    assert.equal(C.edgesLine({ edges_from: 'shown', edges_n: 1 }), 'Edges from the 1 cell of the cell subset.');
     assert.equal(C.edgesLine({}), '');
     assert.equal(C.edgesLine(null), '');
 });
@@ -195,8 +197,38 @@ test('the help under Range depends on who asks', () => {
 });
 
 test('the frozen line and the moved-edges line', () => {
-    assert.equal(C.frozenLine({ method: 'equal_count', population: 'the 8,090 cells shown' }), 'Frozen from equal count on the 8,090 cells shown.');
-    assert.equal(C.movedLine(2431), 'Edges now come from the 2,431 cells shown.');
+    assert.equal(C.frozenLine({ method: 'equal_count', population: 'the 8,090 cells of the cell subset' }), 'Frozen from equal count on the 8,090 cells of the cell subset.');
+    assert.equal(C.movedLine(2431), 'Edges now come from the 2,431 cells of the cell subset.');
+});
+
+test('the population as a phrase, for the frozen line', () => {
+    assert.equal(populationPhrase({ edges_from: 'shown', edges_n: 3000 }), 'the 3,000 cells of the cell subset');
+    assert.equal(populationPhrase({ edges_from: 'all', edges_n: 8090 }), 'all 8,090 cells of the dataset');
+    assert.equal(populationPhrase(null), 'the cell subset');
+    assert.equal(populationPhrase({ edges_from: 'shown' }), 'the cell subset');
+});
+
+test('the Edges from row: all cells first and the default, then the cell subset, each with its own tooltip and undo title', () => {
+    const made = [];
+    const h = (tag, props = {}, ...children) => { const n = { tag, props, children }; made.push(n); return n; };
+    const applied = [];
+    const row = (binning, fallback) => edgesRow({ h, group: 'g', binning, name: 'Cd3e', fallback, apply: (b, text) => applied.push([b, text]),
+        write: (v) => ({ ...binning, edges_from: v }) });
+    const radios = (r) => r.children.flatMap((c) => (c.children || [])).filter((c) => c.tag === 'label');
+    const r = radios(row({ method: 'equal_count' }, 'all'));
+    assert.deepEqual(r.map((l) => l.children[1]), [' All cells', ' Cell subset']);
+    assert.deepEqual(r.map((l) => l.children[0].props.value), ['all', 'shown']);
+    assert.deepEqual(r.map((l) => l.children[0].props.checked), [true, false], 'a grouping with nothing stored is on all cells');
+    assert.deepEqual(radios(row({ method: 'equal_count', edges_from: 'shown' }, 'all')).map((l) => l.children[0].props.checked), [false, true]);
+    assert.deepEqual(radios(row({ method: 'equal_count' }, 'shown')).map((l) => l.children[0].props.checked), [false, true], 'a count plot with nothing stored is on the cell subset');
+    assert.equal(r[0].props.title, 'Every cell of the dataset. The edges stay put when the cell subset changes.');
+    assert.equal(r[1].props.title, 'The cells of the cell subset, the sample and its filter (see the dataset bar). The edges move when the subset changes.');
+    r[1].children[0].checked = true;
+    r[1].children[0].props.on.change();
+    r[0].children[0].checked = true;
+    r[0].children[0].props.on.change();
+    assert.deepEqual(applied.map((a) => a[1]), ['edges from the cell subset of Cd3e', 'edges from all cells of Cd3e']);
+    assert.equal(BINNING_WORDS.edgesFrom, 'Edges from');
 });
 
 test('a card for a panel with no preview yet draws a model with no histogram and no edges without throwing', () => {

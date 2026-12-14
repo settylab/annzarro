@@ -9,7 +9,7 @@ The store is the grouping fixture (tests/core/grouping_store.py): ``depth`` has 
 3.  Methods, bins and range; log-spaced bins say which cells have no bin; fewer bins made than asked.
 4.  Sliders on manual thresholds: drag, keyboard, and a line cannot cross its neighbour (GRP-5).
 5.  Freeze thresholds and its Undo (SHR-17, GRP-12).
-6.  Edges from cells shown / all cells (SHR-16), and the line that names the population.
+6.  Edges from all cells (the default) / the cell subset (SHR-16), and the line that names the population.
 7.  Degenerate data (SHR-46).
 8.  Screenshots, light and dark.
 
@@ -404,7 +404,7 @@ def test_freeze_keeps_todays_edges_as_manual_thresholds_and_undo_gives_the_metho
     assert len(got) == 3 and all(abs(a - b) < 1e-9 * max(1, abs(b)) for a, b in zip(got, expected)), (got, expected)
     assert method_value(page.locator(f"{CTRL} .pbc-method")) == "manual"
     until(page, "(s) => !!document.querySelector(s + ' .pbc-frozen')", CTRL)
-    assert page.inner_text(f"{CTRL} .pbc-frozen").startswith(f"Frozen from equal count on the {N:,} cells shown.")
+    assert page.inner_text(f"{CTRL} .pbc-frozen").startswith(f"Frozen from equal count on all {N:,} cells of the dataset.")
     assert page.locator(f"{CTRL} .pbc-freeze").is_disabled()
     page.click(f"{CTRL} .pbc-undo")
     _wait_binning(page, {"method": "equal_count"})
@@ -419,18 +419,26 @@ def test_freeze_keeps_todays_edges_as_manual_thresholds_and_undo_gives_the_metho
 
 # ------------------------------------------------------------------ 6. edges from
 
-def test_edges_from_all_cells_are_the_same_for_every_subset_and_the_line_names_the_population(page, served):
+def test_edges_come_from_all_cells_by_default_and_the_cell_subset_is_a_choice_that_names_its_cells(page, served):
     _open_binned(page, served, [_binned("score", bins=3)], subset={"n": 6, "seed": 2, "part": 0})
     _ready(page)
     _ctrl_ready(page)
     shown = page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.getCells().length")
     assert 0 < shown < N
-    assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from the {shown:,} cells shown."
-    assert page.is_checked(f"{CTRL} .pbc-edges input[value='shown']")
+    assert page.eval_on_selector_all(f"{CTRL} .pbc-edges .pbc-radio", "(e) => e.map(x => x.textContent.trim())") == ["All cells", "Cell subset"]
+    assert page.is_checked(f"{CTRL} .pbc-edges input[value='all']")
+    assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from all {N:,} cells of the dataset."
+    assert _binning(page) == {"method": "equal_count", "bins": 3}, "all cells is the default and is not stored"
+    page.check(f"{CTRL} .pbc-edges input[value='shown']")
+    _wait_binning(page, {"method": "equal_count", "bins": 3, "edges_from": "shown"})
+    until(page, "(s) => /cell subset/.test(document.querySelector(s + ' .pbc-edges-line').textContent)", CTRL)
+    assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from the {shown:,} cells of the cell subset."
+    assert page.get_attribute(f"{A} .cgrp-undo", "title") == "Undo: edges from the cell subset of score"
     page.check(f"{CTRL} .pbc-edges input[value='all']")
-    _wait_binning(page, {"method": "equal_count", "bins": 3, "edges_from": "all"})
+    _wait_binning(page, {"method": "equal_count", "bins": 3})
     until(page, "(s) => /all/.test(document.querySelector(s + ' .pbc-edges-line').textContent)", CTRL)
     assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from all {N:,} cells of the dataset."
+    assert page.get_attribute(f"{A} .cgrp-undo", "title") == "Undo: edges from all cells of score"
     # freezing now gives the thresholds of the whole dataset
     page.click(f"{CTRL} .pbc-freeze")
     until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0].binning.method === 'manual'", GA)

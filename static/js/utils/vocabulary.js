@@ -1194,12 +1194,12 @@ const definitions = Object.freeze({
         equal_count: Object.freeze({
             short: () => 'Bins that each hold about the same number of cells.',
             formula: 'edges at the quantiles k / bins of the values',
-            notes: () => 'By default the edges follow the cells shown, so they move with the subset (Edges from can use all cells). Equal neighboring edges merge, so heavy ties give fewer bins than asked.'
+            notes: () => 'Edges from chooses the cells the edges come from: all cells, or the cell subset, which moves them when the subset changes. Equal neighboring edges merge, so heavy ties give fewer bins than asked.'
         }),
         equal_width: Object.freeze({
             short: () => 'Bins that each span the same range of values.',
             formula: 'edges at min + k × (max − min) / bins',
-            notes: () => 'Sparse where few cells have a value. By default the edges follow the cells shown; a stored range replaces the minimum or maximum.'
+            notes: () => 'Sparse where few cells have a value. Edges from chooses whose minimum and maximum are used; a stored range replaces either.'
         }),
         log: Object.freeze({
             short: () => 'Bins that each span the same ratio, for values over several orders of magnitude.',
