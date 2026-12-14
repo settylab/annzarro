@@ -82,7 +82,7 @@ def test_a_root_at_the_top_of_the_file_system_names_from_the_datasets_own_folder
 def test_a_restricted_users_agent_is_told_the_name_from_the_granted_folder(tmp_path):
     app = make_world(tmp_path, auth=True)
     entry = tmp_path / "data" / "group" / "team" / "sub" / "c.zarr"       # "group" lies above the grant: not the user's to learn
-    make_rich_store(entry)
+    make_rich_store(entry, zarr2=True)
     access.set_restricted(app.config, "bob", True)
     access.add_grant(app.config, "bob", "dir", str(tmp_path / "data" / "group" / "team"), actor="root")
     client = app.test_client()

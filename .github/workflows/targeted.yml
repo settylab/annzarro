@@ -44,10 +44,17 @@ jobs:
 
       - uses: ./.github/actions/setup-annzarro
         with:
-          python: "3.13"
+          python: ${{ matrix.zarr2 && '3.11' || '3.13' }}   # zarr2: the Python of tests.yml's l1-zarr2
           extras: test,remote,server
           lint: ${{ matrix.lint && 'true' || 'false' }}
           browser: ${{ matrix.browser && 'true' || 'false' }}
+
+      - name: Pin zarr 2 (as tests.yml's l1-zarr2 does)
+        if: matrix.zarr2
+        shell: bash
+        run: |
+          pip install -c constraints/test-toolchain.txt "zarr<3"
+          python -c "import sys, zarr; print(sys.version.split()[0], 'zarr', zarr.__version__); assert zarr.__version__.startswith('2.'), zarr.__version__"
 
       - uses: ./.github/actions/lo0-alias
         if: matrix.lo0

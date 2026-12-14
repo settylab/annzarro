@@ -111,7 +111,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     assert not is_error and isinstance(listed["sets"], list)
     checked, is_error = tool(token, "check_panel_set", dataset="a.zarr", set=PANEL_SET)
     assert not is_error and checked["tiers"] == [0, 1, 2] and "findings" in checked
-    make_rich_store(tmp_path / "data" / "c.zarr")            # a dataset the user can read and did not give this agent
+    make_rich_store(tmp_path / "data" / "c.zarr", zarr2=True)            # a dataset the user can read and did not give this agent
     outside, is_error = tool(token, "describe_dataset", dataset="c.zarr")
     assert is_error and outside["error"] == "not_in_scope", outside
     view = {"v": 1, "constants": {"focusedGene": "G1"}}

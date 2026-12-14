@@ -137,6 +137,10 @@ def test_targeted_workflow_reads_the_list_and_sets_up_what_it_asks():
     assert conditions["./.github/actions/lo0-alias"] == "matrix.lo0"
     assert conditions["./.github/actions/second-user"] == "matrix.second_user"
     assert "targeted_tests.py run ${{ matrix.index }}" in runs(run)
+    pin = next(s for s in run["steps"] if s.get("if") == "matrix.zarr2")
+    assert '"zarr<3"' in pin["run"] and "matrix.zarr2 && '3.11'" in str(run["steps"])
+    cells = targeted.matrix(targeted.parse(f"[ubuntu-24.04 zarr2]\n{LISTENERS}\n[ubuntu-24.04]\n{LISTENERS}\n"))["include"]
+    assert [c["zarr2"] for c in cells] == [True, False]
 
 
 # ---- the list and its reader ---------------------------------------------------------------------------------------------------
