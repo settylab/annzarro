@@ -595,6 +595,37 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 - A proposal waits 30 minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
 - What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
 
+## Why MCP and the command line, not programmatic tool calling
+
+**Programmatic tool calling** is a feature of some AI model APIs: the model writes a script, run in the provider's
+code-execution sandbox, that calls an application's tools as functions, often in a loop. Only the script's result
+returns to the model. That saves round trips and context when an agent makes many calls.
+
+It is not an interface AnnZarro offers. It applies to an application that runs its own AI agent loop on such an API, and
+AnnZarro has no built-in agent and none is planned: your own agents drive it, with their own loop. It is also tied to
+one provider's API, and not every provider's version can call MCP tools.
+
+Any agent with a shell gets the same benefit. It writes one script against the command line or the Python API
+(`annzarro.agent`) and reports only the summary. The script runs on your computer, so the data stays there; the model
+sees what the script prints. This one checks every panel set in `sets/` against every `.zarr` store in the current
+folder:
+
+```python
+from pathlib import Path
+
+from annzarro.agent import check_panel_set
+
+sets = sorted(Path("sets").glob("*.json"))
+for store in sorted(Path(".").glob("*.zarr")):
+    failed = {}
+    for path in sets:
+        result = check_panel_set(str(store), str(path))
+        errors = sorted({f["code"] for f in result.findings if f["level"] == "error"})
+        if errors:
+            failed[path.name] = errors
+    print(f"{store}: {len(sets) - len(failed)} of {len(sets)} sets have no error", failed or "")
+```
+
 ## Where to go next
 
 - The {doc}`schema reference <reference/panel-schema>` lists every panel type, key and allowed value (generated from the app's own schema).
