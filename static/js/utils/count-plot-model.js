@@ -28,7 +28,7 @@ import { STATISTIC_INFO } from './group-statistics.js';
 import { cellGroupType } from './cell-group-source.js';
 import { cleanLabels3d } from './scene-3d.js';
 import { ringsApply } from './factor-hierarchy.js';
-import { PIE_BINS, pieCollect, collectedLevels, slicesAreBins } from './pie-slices.js';
+import { PIE_BINS, pieCollect, collectSmallest, slicesAreBins } from './pie-slices.js';
 
 const VERSION = 1;
 
@@ -931,28 +931,12 @@ function levelMaps(config, grid, inputs, pie, padding) {
             else if (dropNa && id === RESERVED.na) map[i] = -1;
             else { map[i] = kept.length; kept.push(id); }
         });
-        if (pie && inputs.length === 1 && !slicesAreBins(inputOf(config, input), levels)) collectSmallest(grid, a, map, kept, pieCollect(config));
+        if (pie && inputs.length === 1 && !slicesAreBins(inputOf(config, input), levels)) collectSmallest(grid, map, kept, pieCollect(config));
         // the groups no cell shown has: levels with no cell of the reply behind them
         const extra = padding(a);
         if (extra) kept.push(...extra);
         return { map, levels: kept };
     });
-}
-
-/** Pie: the thin levels (`collectedLevels`: under the smallest share, and past Most slices) share one new level, `@other`, last. */
-function collectSmallest(grid, axis, map, kept, how) {
-    const size = new Float64Array(kept.length);
-    for (let i = 0; i < map.length; i++) if (map[i] >= 0) size[map[i]] += grid.counts[i];
-    const gone = collectedLevels(size, how); if (!gone.size) return;
-    const keep = new Set(Array.from(size.keys()).filter((i) => !gone.has(i)));
-    const renumber = new Int32Array(kept.length).fill(-1);
-    const levels = [];
-    kept.forEach((id, i) => { if (keep.has(i)) { renumber[i] = levels.length; levels.push(id); } });
-    const other = levels.length;
-    levels.push(RESERVED.other);
-    for (let i = 0; i < map.length; i++) if (map[i] >= 0) map[i] = renumber[map[i]] >= 0 ? renumber[map[i]] : other;
-    kept.length = 0;
-    kept.push(...levels);
 }
 
 function project(config, grid, inputs, pie, wantTop, padding) {

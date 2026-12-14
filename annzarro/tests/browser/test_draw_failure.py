@@ -36,3 +36,4 @@ def test_a_plot_whose_drawing_throws_says_so_and_clears_when_a_draw_works(page, 
     page.select_option(f"{cc.S} .ccnt-mode", "bar")
     cc._drawn(page, "bar")
     assert page.is_hidden(STATE) or "could not be drawn" not in page.inner_text(f"{STATE} .ccnt-state__text")
+

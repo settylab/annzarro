@@ -27,6 +27,7 @@
  * once: a handle is read on every paint, progress frame and hover, and a hash may walk every gene. An applied recipe
  * is a private copy that is never edited (`copyOf`), so what follows from it never changes; an edit replaces it.
  */
+import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, emptyUsage } from './consumer-kinds.js';
 import { limit } from './limits.js';
 
@@ -165,10 +166,13 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
     function notifyHandle(handle) {
         if (handle.released) return;
-        try { handle.onChange(handle.read()); } catch (error) {
+        const snap = handle.read();
+        try { handle.onChange(snap); } catch (error) {
             console.error('Source consumer:', error);
-            // the consumer's drawing threw: it is told, so it can end its "computing" and say so (utils/draw-failure.js)
-            if (typeof handle.onError === 'function') { try { handle.onError(error); } catch (again) { console.error('Source consumer error handler:', again); } }
+            // the consumer's drawing threw: it must not sit on "computing" with the error in the console only. A consumer that gave an
+            // `onError` says so in its own words (utils/draw-failure.js); every other hears a failed snapshot, which each already shows
+            const tell = handle.onError || ((e) => handle.onChange({ ...snap, state: 'failed', reason: 'draw_failed', message: drawFailureText('This view', e) }));
+            try { tell(error); } catch (again) { console.error('Source consumer error handler:', again); }
         }
     }
 

@@ -397,3 +397,24 @@ test('a consumer whose onChange throws is told through onError, and the other co
     assert.ok(heard.includes('ready'), 'the other consumer heard');
     assert.ok(logged.some((a) => String(a[0]).startsWith('Source consumer')), 'and the details are in the console');
 });
+
+test('a consumer of any kind with no onError hears a failed snapshot when its onChange throws, so it shows its own failed notice instead of "computing" for ever', async () => {
+    const w = world();
+    w.add('G1', 'Groups', ['x']);
+    const heard = [];
+    const log = console.error;
+    console.error = () => {};
+    try {
+        // a consumer of another kind (an inspector), as a host binding hands its role to the painter: it throws on a ready snapshot only
+        const handle = w.sources.watch('G1', { consumer: { kind: 'inspect', role: 'panel' }, option: { variant: 'a' },
+            onChange: (snap) => { heard.push([snap.state, snap.reason, snap.message]); if (snap.state === 'ready') throw new Error('painter failed'); } });
+        handle.read();
+        await settle();
+        w.finish(0);
+        await settle();
+    } finally { console.error = log; }
+    const last = heard.at(-1);
+    assert.deepEqual(last.slice(0, 2), ['failed', 'draw_failed']);
+    assert.equal(last[2], 'This view could not be drawn: painter failed. The details are in the browser console.');
+    assert.equal(heard.filter((h) => h[0] === 'failed').length, 1, 'told once');
+});

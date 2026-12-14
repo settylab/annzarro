@@ -66,6 +66,30 @@ export function thinRuns(sizes, total, minShare) {
     return runs;
 }
 
+/**
+ * Pie: the thin levels (`collectedLevels`: under the smallest share, and past Most slices) of a one-input table share one new level,
+ * `@other`, last. Rewrites `map` (reply level -> table level, -1 for none) and `kept` (the table's level ids) in place.
+ * @param {{counts: ArrayLike<number>}} grid
+ * @param {Int32Array} map
+ * @param {string[]} kept
+ * @param {{minShare: number, max: ?number}} how
+ */
+export function collectSmallest(grid, map, kept, how) {
+    const size = new Float64Array(kept.length);
+    for (let i = 0; i < map.length; i++) if (map[i] >= 0) size[map[i]] += grid.counts[i];
+    const gone = collectedLevels(size, how);
+    if (!gone.size) return;
+    const keep = new Set(Array.from(size.keys()).filter((i) => !gone.has(i)));
+    const renumber = new Int32Array(kept.length).fill(-1);
+    const levels = [];
+    kept.forEach((id, i) => { if (keep.has(i)) { renumber[i] = levels.length; levels.push(id); } });
+    const other = levels.length;
+    levels.push('@other');
+    for (let i = 0; i < map.length; i++) if (map[i] >= 0) map[i] = renumber[map[i]] >= 0 ? renumber[map[i]] : other;
+    kept.length = 0;
+    kept.push(...levels);
+}
+
 /** Whether a pie's input is cut into bins (never collected by count): a number by a method that makes bins, not one read by its values. */
 export const slicesAreBins = (input, levels) => !!input && !(input.binning && input.binning.method === 'categories') && (levels || []).some((id) => id.startsWith('bin:') || id === '@zero');
 

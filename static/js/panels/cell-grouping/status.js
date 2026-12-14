@@ -8,7 +8,8 @@
  */
 import { hw } from '../../utils/host-words.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
+import { GROUPING_LIMITS, defaultLabelMaps } from '../../utils/cell-grouping.js';
+import { factorBody } from '../../utils/factor-levels.js';
 import { compactCount } from '../../utils/coverage.js';
 import { durationText } from '../../utils/source-notices.js';
 import { factorKind, tooManyLevelsText } from './factors.js';
@@ -177,4 +178,24 @@ function tableStatus({ snap, tableTitle, gateTable }) {
     if (snap.state === 'refused') return { state: 'refused', text: snap.message || `'${title}' cannot be built here.`, actions: open };
     if (snap.state === 'failed') return { state: 'failed', text: `Groups could not be computed: ${stripStop(snap.message || 'the table could not be built')}.`, actions: [action('retry', 'Retry'), ...open] };
     return { state: 'building', text: `Building '${title}'…`, actions: open };
+}
+
+/**
+ * The reply a grouping shows with the recipe that made it, and for each factor of the recipe now its partitioning of the reply (and the
+ * default level labels, with the renames the recipe has now).
+ * @param {{reply: Object, reading: Object, made: Object, recipe: Object, titleOf: Function}} o
+ */
+export function shownGrouping({ reply, reading, made, recipe, titleOf }) {
+    const named = { ...made, partitionings: made.partitionings.map((p) => {
+        const live = recipe.partitionings.find((q) => factorBody(q) === factorBody(p));
+        return live && live.labels ? { ...p, labels: live.labels } : p;
+    }) };
+    const defaults = defaultLabelMaps(named, reading, titleOf);
+    const used = new Set();
+    const index = recipe.partitionings.map((p) => {
+        const j = made.partitionings.findIndex((q, k) => !used.has(k) && factorBody(q) === factorBody(p));
+        if (j >= 0) used.add(j);
+        return j;
+    });
+    return { reply, reading, made, index, defaults };
 }

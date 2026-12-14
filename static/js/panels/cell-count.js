@@ -46,6 +46,7 @@ import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cel
 import { createControls } from './cell-count/controls.js';
 import { createDrawFailure } from '../utils/draw-failure.js';
 import { makeGroupingOf } from './cell-count/make-grouping.js';
+import { orderPushOf as orderPushFor, pushOrder as pushOrderOf, openGrouping as openGroupingOf } from './cell-count/grouping-actions.js';
 import { createBinsHistogram } from './cell-count/binning-histogram.js';
 import { ringTags, ringsOn, slicesTag } from './cell-count/rings-tags.js';
 import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count/strip-coverage.js';
@@ -79,14 +80,11 @@ import { colourBar } from './plot-utilities/colour-bar.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
 import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
-import { parseLevelId } from '../utils/level-id.js';
-import { isSmallKey } from '../utils/grouping-order.js';
 
 const TYPE = 'cell-count';
 /** Keys of a configuration that are the panel's own, not the plot's. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
 const C = VOCABULARY.countPlot;
-const V_ORDER = VOCABULARY.order;
 const V3 = C.view3d;
 /** The consumer whose providers the selects list (CNT-2): the cell plot's. */
 const MENU_CONSUMER = 'cell-plot';
@@ -128,7 +126,8 @@ function withSharedColourBars(fig, look) {
 const GROUPING_TYPE = 'cell-grouping';
 
 /** The page's provider of a count plot's notices and their buttons (utils/host-binding.js, utils/source-actions.js). */
-const PROVIDER = 'count-grid'; const ROLE = 'grid';
+const PROVIDER = 'count-grid';
+const ROLE = 'grid';
 
 const panelOfHost = (host) => (host && host.__azPanelId ? panelOf(host.__azPanelId) : null);
 const cellsShown = () => (DataManager.getCells() || []).length;
@@ -141,7 +140,8 @@ const binding = createHostBinding({
         const handle = groupSources().sources.watch(setting.id, {
             consumer, option: {},
             visible: () => isVisible(host),
-            onChange: (snap) => { onChange(snap); const p = panelOfHost(host); if (p) p.snapshotChanged(snap); }, onError: (error) => { const p = panelOfHost(host); if (p && p.drawFailed) p.drawFailed(error); }
+            onChange: (snap) => { onChange(snap); const p = panelOfHost(host); if (p) p.snapshotChanged(snap); },
+            onError: (error) => { const p = panelOfHost(host); if (p && p.drawFailed) p.drawFailed(error); }
         });
         return { id: setting.id, handle, host, consumer: { panelId: setting.id } };
     },
@@ -192,7 +192,8 @@ actions.register({
         'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.id); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; },
             run: (id, host) => { openPanel(id, host.__azPanelId); } },
-        'count-open-grouping': { target: (host) => { const p = panelOfHost(host); return p && p.getConfig ? groupingInputOf(p.getConfig()) : null; }, run: (id, host) => { openPanel(id, host.__azPanelId); } }, 'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
+        'count-open-grouping': { target: (host) => { const p = panelOfHost(host); return p && p.getConfig ? groupingInputOf(p.getConfig()) : null; }, run: (id, host) => { openPanel(id, host.__azPanelId); } },
+        'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-bins': { target: (host) => wayTarget(host, 'bins'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
@@ -298,7 +299,10 @@ function vennFitTag(fit) {
         let _levelSource = null;
         let _levelHandle = null;
         let _levelInfo = null;
-        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title, repaint: () => { _controlsFrom = null; paint(); } }), _reasons = createGroupingReasons({ panelId: _id, titleOf: sourceTitleOf, visible: () => _visible && !!_dom, repaint: () => { _drawnFrom = null; paint(); } }), _fail = createDrawFailure({ what: 'The plot', id: _id, show: () => paintState() });
+        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title,
+            repaint: () => { _controlsFrom = null; paint(); } });
+        const _reasons = createGroupingReasons({ panelId: _id, titleOf: sourceTitleOf, visible: () => _visible && !!_dom, repaint: () => { _drawnFrom = null; paint(); } });
+        const _fail = createDrawFailure({ what: 'The plot', id: _id, show: () => paintState() });
         /** Save as grouping's dialog, while open */
         let _dialog = null;
         const _listeners = [];
@@ -496,7 +500,8 @@ function vennFitTag(fit) {
             if (_resize) _resize.disconnect();
             _observer = _resize = null;
             releaseLevels();
-            _bins.release(); _reasons.release();
+            _bins.release();
+            _reasons.release();
             releasePointsGroup();
             if (_pointsAbort) _pointsAbort.abort();
             if (_dialog) _dialog.close();
@@ -609,42 +614,9 @@ function vennFitTag(fit) {
             makeGroupingOf(field, { config: _config, id: _id, page, panels: PanelManager, groupingType: GROUPING_TYPE, groupType: cellGroupType(), titleOf: sourceTitleOf, commit, controls: _controls });
         }
 
-        /**
-         * What "Use this order in the grouping" would write for an input that is a grouping: the keys of the groups as the plot
-         * draws them (its sort and Reverse on top of the grouping's order), and whether that differs from the grouping's own order
-         * of those groups. Null when the input is not a grouping, or the plot shows no order of it (3D, a pie).
-         */
-        function orderPushOf(field) {
-            const info = _infos[field];
-            const shown = _drawing && _drawing.shownOrder ? _drawing.shownOrder[field] : null;
-            if (!info || !Array.isArray(info.order) || !shown) return null;
-            const listed = new Set(info.order);
-            const ids = shown.filter((id) => listed.has(id));
-            const keys = ids.map((id) => parseLevelId(id)).filter((l) => l && l.kind === 'group' && !isSmallKey(l.key)).map((l) => l.key);
-            const own = info.order.filter((id) => ids.includes(id));
-            return { keys, differs: ids.length > 0 && ids.join('\u0001') !== own.join('\u0001') };
-        }
-
-        /** "Use this order in the grouping": the grouping keeps the order the plot shows, as one step of its own; the message undoes that step. */
-        function pushOrder(field) {
-            const p = _config[field];
-            const push = orderPushOf(field);
-            const panel = p && p.source ? PanelManager.getPanel(p.source.key) : null;
-            if (!push || !push.differs || !panel || typeof panel.setOrderFromPlot !== 'function') return;
-            const pushed = panel.setOrderFromPlot(push.keys, _title);
-            if (typeof pushed === 'string') { if (_controls) _controls.say(pushed, null, { undo: false }); return; }
-            if (!pushed) return;
-            if (_controls) _controls.say(V_ORDER.push.strip(sourceTitleOf(p.source) || p.source.key), () => panel.undoLast());
-        }
-
-        /** Go to a grouping's list (Edit names and order…): its panel opened beside this one, or shown, the first group focused. */
-        function openGrouping(key) {
-            const found = globalThis.PanelManager.getPanel(key);
-            if (!found) return;
-            const open = globalThis.PanelManager.getActivePanels().includes(found);
-            const panel = open ? found : globalThis.PanelManager.reopenClosedPanel(key, { nextTo: _id });
-            if (panel && typeof panel.focusGroupList === 'function') panel.focusGroupList();
-        }
+        const orderPushOf = (field) => orderPushFor(_infos, _drawing, field);
+        const pushOrder = (field) => pushOrderOf({ field, config: _config, infos: _infos, drawing: _drawing, title: _title, titleOf: sourceTitleOf, controls: _controls, panels: PanelManager });
+        const openGrouping = (key) => openGroupingOf(globalThis.PanelManager, key, _id);
 
         function getConfig() {
             const cfg = { title: _title, ..._config };
@@ -948,7 +920,8 @@ function vennFitTag(fit) {
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
             const rings = ringTags(config, table, sourceTitleOf);
             setStatusTag(plot, 'ccnt-order', rings.order || orderTag(config, table, sourceTitleOf, VOCABULARY.order));
-            setStatusTag(plot, 'ccnt-rings-left', rings.left); setStatusTag(plot, 'ccnt-slices', slicesTag(config, table, fig));
+            setStatusTag(plot, 'ccnt-rings-left', rings.left);
+            setStatusTag(plot, 'ccnt-slices', slicesTag(config, table, fig));
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
@@ -1282,7 +1255,8 @@ function vennFitTag(fit) {
             transaction,
             groupSource,
             axisSource,
-            snapshotChanged, drawFailed: (error) => _fail.fail(error),
+            snapshotChanged,
+            drawFailed: (error) => _fail.fail(error),
             /** What a notice of a size refusal needs of the plan: the mode, the inputs in the order of the request's axes, their names. */
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,
