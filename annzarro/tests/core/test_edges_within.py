@@ -13,7 +13,7 @@ import pytest
 from annzarro.core import cell_groups as cg
 from annzarro.core import get_reader
 from annzarro.tests.core import grouping_store as gs
-from annzarro.tests.core.test_cell_groups import data, run, store, stores  # noqa: F401  (fixtures)
+from annzarro.tests.core.test_cell_groups import _bitset, data, run, store, stores  # noqa: F401  (fixtures)
 
 N = gs.N_OBS
 
@@ -190,3 +190,80 @@ def test_the_mask_is_current_between_folds_on_every_path_of_the_intersection(sto
         want = gs._edges(v["score"].to_numpy(dtype=np.float64)[keep], second["binning"])
         np.testing.assert_allclose(res.partitionings[3]["edges"], want, rtol=1e-12)
         assert res.partitionings[3]["edges_n"] == int(keep.sum()) and res.n_grouped == int(keep.sum())
+
+
+# edges from all cells within the kept cells: the sweep ------------------------------------------------------
+
+@pytest.mark.parametrize("name", list(FIRST))
+@pytest.mark.parametrize("rows", [None, "third"])
+@pytest.mark.parametrize("method", ["equal_count", "equal_width"])
+def test_edges_from_all_cells_within_the_kept_cells_are_those_of_the_dataset_whatever_the_subset(store, name, rows, method):
+    rows = gs.SHOWN_THIRD if rows == "third" else None
+    res, p = check(store, FIRST[name], binned("score", method, 4), rows, "all", "kept")
+    assert ("edges_within" in p) == (name in LEAVES_OUT)
+
+
+@pytest.mark.parametrize("name", LEAVES_OUT)
+def test_the_invariant_all_and_kept_give_the_edges_the_grouping_has_with_no_subset(store, name):
+    second = binned("score", bins=5, edges_from="all", edges_within="kept")
+    none = run(store, [FIRST[name], second], None).partitionings[1]
+    for rows in (gs.SHOWN_THIRD, list(range(0, N, 7)), list(range(1, 300))):
+        sub = run(store, [FIRST[name], second], rows).partitionings[1]
+        assert sub["edges"] == none["edges"] and sub["edges_n"] == none["edges_n"]
+
+
+def test_values_without_a_level_leave_a_log_binned_factor_above_and_the_zeros_with_a_zero_bin_do_not(store):
+    data = gs.make_data()
+    depth = data.obs["depth"].to_numpy(dtype=np.float64)
+    score = data.obs["score"].to_numpy(dtype=np.float64)
+    for zero_bin, kept in ((False, depth > 0), (True, depth >= 0)):
+        first = {**binned("depth", "log", 3, **({"zero_bin": True} if zero_bin else {})), "rest": "exclude"}
+        second = binned("score", bins=4, edges_from="all", edges_within="kept")
+        res = run(store, [first, second], gs.SHOWN_THIRD)
+        want = gs._edges(score[kept], second["binning"])
+        np.testing.assert_allclose(res.partitionings[1]["edges"], want, rtol=1e-12)
+        assert res.partitionings[1]["edges_n"] == int(kept.sum())
+
+
+def test_a_table_above_gives_the_cells_of_the_table_in_the_subset_and_the_exception_is_pinned(store):
+    rows = np.asarray(gs.SHOWN_THIRD)
+    mask = np.zeros(rows.size, dtype=bool)
+    mask[::2] = True
+    first = {"source": {"type": "table", "ref": "s0"}, "rest": "exclude"}
+    second = binned("score", bins=4, edges_from="all", edges_within="kept")
+    res = run(store, [first, second], gs.SHOWN_THIRD, sets={"s0": _bitset(mask)})
+    in_table = rows[mask]
+    want = gs._edges(gs.make_data().obs["score"].to_numpy(dtype=np.float64)[in_table], second["binning"])
+    np.testing.assert_allclose(res.partitionings[1]["edges"], want, rtol=1e-12)
+    assert res.partitionings[1]["edges_n"] == in_table.size and res.n_grouped == in_table.size
+
+
+def test_the_cell_index_above_gives_the_listed_cells_of_the_subset(store):
+    rows = np.asarray(gs.SHOWN_THIRD)
+    listed = rows[:90]
+    first = {"source": {"type": "obs", "key": "_index"}, "levels": ["c:" + gs.cell(int(i)) for i in listed], "rest": "exclude"}
+    second = binned("score", bins=3, edges_from="all", edges_within="kept")
+    res = run(store, [first, second], gs.SHOWN_THIRD)
+    want = gs._edges(gs.make_data().obs["score"].to_numpy(dtype=np.float64)[listed], second["binning"])
+    np.testing.assert_allclose(res.partitionings[1]["edges"], want, rtol=1e-12)
+    assert res.partitionings[1]["edges_n"] == listed.size
+
+
+def test_a_swept_factor_above_is_read_once_more_over_every_cell_and_a_factor_that_cannot_drop_is_not_read_again(store, monkeypatch):
+    def reads(first):
+        seen = []
+        real = cg.cs.column
+
+        def column(reader, path, source, rows, **kw):
+            seen.append((source.get("key"), None if rows is None else len(rows)))
+            return real(reader, path, source, rows, **kw)
+        monkeypatch.setattr(cg.cs, "column", column)
+        second = binned("score", bins=4, edges_from="all", edges_within="kept")
+        run(store, [first, second], gs.SHOWN_THIRD)
+        monkeypatch.setattr(cg.cs, "column", real)
+        return seen
+    leaves = reads(FIRST["unticked_level"])
+    keeps = reads(FIRST["other_keeps"])
+    assert [r for r in leaves if r[0] == "cell_type"] == [("cell_type", len(gs.SHOWN_THIRD)), ("cell_type", None)]
+    assert [r for r in keeps if r[0] == "cell_type"] == [("cell_type", len(gs.SHOWN_THIRD))]
+    assert [r for r in leaves if r[0] == "score"] == [("score", None)] == [r for r in keeps if r[0] == "score"]

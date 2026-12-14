@@ -724,6 +724,21 @@ def assign(values: Any, e: Edges, counts: Optional[Counts] = None) -> np.ndarray
     return out.reshape(a.shape)
 
 
+def has_level(values: Any, b: Binning) -> np.ndarray:
+    """Whether each value is in some level of ``b`` (:func:`assign` would not give it ``NO_LEVEL``), without any edges.
+
+    Under ``clamp`` a finite value always has a level; a value that is not finite does not, and under log-spaced bins
+    neither does a value at or below 0, unless the zero bin takes the 0 itself. This is what a grouping's sweep needs
+    of a factor above (the cells it leaves out under ``rest: exclude``): a mask, not levels. Not for a count plot's
+    ``outside: exclude``, which leaves out values beyond edges.
+    """
+    x = np.asarray(values)
+    ok = np.isfinite(x)
+    if b.method == "log":
+        ok &= (x >= 0) if b.zero_bin else (x > 0)
+    return ok
+
+
 def _assign_chunk(x: np.ndarray, e: Edges, counts: Optional[Counts]) -> np.ndarray:
     b = e.binning
     if b.method == "equal_width":

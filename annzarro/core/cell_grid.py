@@ -518,7 +518,7 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
     req = plan_.request
     rows = None if shown_rows is None else np.asarray(shown_rows, dtype=np.int64)
     n_shown = plan_.n_cells if rows is None else int(rows.size)
-    ctx = cg._Ctx(plan_.reader, plan_.dataset_path, req.levels, rows, n_shown, should_stop, pause)
+    ctx = cg._Ctx(plan_.reader, plan_.dataset_path, req.levels, rows, n_shown, should_stop, pause, n_cells=plan_.n_cells)
     total = len(plan_.axes)
     yield "progress", {"stage": "grid", "done": 0, "total": total}
     result = GridResult(mode=req.mode, n_shown=n_shown)

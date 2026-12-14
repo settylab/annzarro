@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import dataclasses
 import hashlib
 import json
 import math
@@ -679,6 +680,7 @@ class _Ctx:
     pause: Any
     on_entries: Optional[Callable[[int], None]] = None
     told: int = 0                                   # entries reported so far, by tell()
+    n_cells: int = 0                                # the dataset's cells (a sweep over every cell needs them)
 
     def check(self) -> None:
         if self.should_stop is not None and self.should_stop():
@@ -730,6 +732,9 @@ class _Levels:
         #: Set by ``_resolving`` for a binned factor whose ``edges_within`` is ``kept`` when a factor above can leave
         #: cells out; None otherwise (every cell counts).
         self.kept: Optional[np.ndarray] = None
+        #: The same for the population of edges from all cells with a subset on: one bool per dataset cell, from the
+        #: sweep over the factors above (``_KeptAll``). ``kept`` still masks the cells shown that are assigned.
+        self.kept_all: Optional[np.ndarray] = None
         self._score_values: Optional[np.ndarray] = None     # a score source computed by precompute()
         self._sub: Optional["GroupingResult"] = None        # a grouping source resolved by precompute()
 
@@ -812,6 +817,14 @@ class _Levels:
         return values
 
     def prepare(self) -> None:
+        self.dispatch()
+        limit = grouping_limits()["levels"]
+        if self.n_levels > limit:
+            raise _Refused(reason="too_many_levels", count=self.n_levels, limit=limit,
+                           partitioning=self.index)
+
+    def dispatch(self) -> None:
+        """Set the slots and the slabs of the partitioning's kind; no limit is applied (``prepare()`` applies it)."""
         part = self.part
         if part.kind == "set":
             self._prepare_set()
@@ -821,10 +834,6 @@ class _Levels:
             self._prepare_categorical()
         else:
             self._prepare_binned()
-        limit = grouping_limits()["levels"]
-        if self.n_levels > limit:
-            raise _Refused(reason="too_many_levels", count=self.n_levels, limit=limit,
-                           partitioning=self.index)
 
     def _prepare_set(self) -> None:
         exclude = self.part.spec.rest == "exclude"
@@ -896,10 +905,11 @@ class _Levels:
         from the values here (``core/cell_grid.py``)."""
         return self.part.binning
 
-    def _within(self, held: List[np.ndarray]) -> Callable[[], Iterator[np.ndarray]]:
-        """The held slabs as a source for the edges: only the kept cells' values when ``self.kept`` is set. Each pass
-        cuts the slabs again, so no second copy of the column is ever held."""
-        kept = self.kept
+    def _within(self, held: List[np.ndarray], from_all: bool) -> Callable[[], Iterator[np.ndarray]]:
+        """The held slabs as a source for the edges: only the kept cells' values when ``edges_within`` is ``kept``
+        and a factor above leaves cells out. Each pass cuts the slabs again, so no second copy of the column is ever
+        held. ``held`` covers the cells shown, or every cell when the edges come from all of them with a subset on."""
+        kept = self.kept_all if from_all else self.kept
         if kept is None:
             return lambda: iter(held)
 
@@ -913,12 +923,9 @@ class _Levels:
     def _prepare_binned(self) -> None:
         part = self.part
         from_all = part.binning.edges_from == "all" and self.ctx.rows is not None
-        if from_all and self.kept is not None:
-            raise GroupError(422, "edges_within_unavailable", "Edges from all cells within the kept cells are not available here.",
-                             partitioning=self.index)
         held = self._numbers(None if from_all else self.ctx.rows)
         b = self._binning_of(held)
-        source = self._within(held)
+        source = self._within(held, from_all)
         try:
             e = bn.edges(source, b)
         except bn.BinningError as err:
@@ -1415,6 +1422,90 @@ def _scores_while_resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[int, 
             yield payload
 
 
+def _can_leave_out(part: PartPlan) -> bool:
+    """Whether a factor can leave a cell in no group: only a factor whose rest is ``exclude`` and that is not a member."""
+    return part.spec.rest == "exclude" and part.member is None
+
+
+class _KeptAll:
+    """The cells of the whole dataset that the factors above a binned factor leave in a group (design "Edges from",
+    section 4.2): one bool per dataset cell, all true at the start. It is needed only when the edges come from all
+    cells (``edges_from: all``), a subset is on, and ``edges_within`` is ``kept``: the factors above were resolved over
+    the cells shown, and the edges must be those the grouping has with no subset on.
+
+    ``upto(k)`` brings the mask up to date for the factors before ``k``, in order, each once. It makes a mask, not
+    levels, so the level and group limits are not applied. A factor that cannot leave a cell out (``rest: other``, a
+    member) is not read. A table and the cell index are known only for the cells shown, so a cell outside the subset
+    counts as left out by such a factor: the invariant "the edges are those of no subset" does not hold for them.
+    """
+
+    def __init__(self, gp: GroupingPlan, ctx: _Ctx):
+        self.gp, self.ctx = gp, ctx
+        self.all = dataclasses.replace(ctx, rows=None, n_shown=ctx.n_cells)
+        self.kept = np.ones(ctx.n_cells, dtype=bool)
+        self.done = 0
+
+    def upto(self, k: int) -> Iterator[Tuple[int, int]]:
+        """Fold factors ``done .. k-1`` in, yielding the progress of any score computed meanwhile."""
+        for j in range(self.done, k):
+            part = self.gp.parts[j]
+            if _can_leave_out(part):
+                self.ctx.check()
+                yield from self._factor(part, j)
+        self.done = max(self.done, k)
+
+    def _factor(self, part: PartPlan, j: int) -> Iterator[Tuple[int, int]]:
+        if part.kind == "grouping":
+            sub = yield from _scores_while_resolving(part.nested, self.all)
+            if sub.refused is not None:
+                raise GroupError(422, "upstream_refused", "The grouping used as a factor cannot be computed.",
+                                 partitioning=j, upstream=sub.refused)
+            none = _none_of(sub.codes)
+            for a, b in _spans(sub.codes.size):
+                self.kept[a:b] &= sub.codes[a:b] != none
+        elif part.kind == "number" and not part.categorical:
+            yield from self._binned(part, j)
+        elif part.kind in ("set", "index"):
+            # known for the cells shown only: a cell outside the subset is left out
+            levels = _Levels(part, self.ctx, j)
+            levels.count = False
+            levels.dispatch()
+            here = np.zeros(self.ctx.n_cells, dtype=bool)
+            rows = self.ctx.rows
+            for start, lv in levels:
+                here[rows[start:start + lv.size]] = lv != NONE16
+            self.kept &= here
+        else:
+            levels = _Levels(part, self.all, j)
+            levels.count = False
+            levels.dispatch()
+            seen = 0
+            for start, lv in levels:
+                self.kept[start:start + lv.size] &= lv != NONE16
+                seen += lv.size
+            if seen != self.ctx.n_cells:
+                # a column over the level limit that no level was made for: the cells cannot be told apart
+                raise _Refused(reason="too_many_levels", count=levels.n_levels, limit=grouping_limits()["levels"], partitioning=j)
+
+    def _binned(self, part: PartPlan, j: int) -> Iterator[Tuple[int, int]]:
+        """A binned number: a cell has no level where its value is not finite (or is not above 0 under log bins). No
+        edges are needed, so a column is streamed slab by slab and never held; a score is held while it is read."""
+        levels = _Levels(part, self.all, j)
+        b = part.binning
+        if part.score is not None:
+            values = yield from levels._score(None)
+            self.kept &= bn.has_level(values, b)
+            return
+        start = 0
+        for slab in levels._column(None):
+            if slab.kind != "number":
+                raise _bad("This source is not numeric.", "not_numeric", partitioning=j)
+            self.ctx.check()
+            self.kept[start:start + slab.values.size] &= bn.has_level(slab.values, b)
+            start += slab.values.size
+        self.ctx.tell(part.entries)
+
+
 def _resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[str, Any]]:
     """Resolve ``gp``, yielding ``("part", partitionings done)`` and, while a score source computes (here or in a
     grouping used as a source), ``("score", (genes_done, genes_total))``; returns the GroupingResult.
@@ -1430,6 +1521,7 @@ def _resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[str, Any]]:
     made: List[_Levels] = []
     every_cell_grouped = not any(p.spec.rest == "exclude" and p.member is None for p in gp.parts)
     limit = grouping_limits()["groups"]
+    sweep: Optional[_KeptAll] = None
     try:
         for i, part in enumerate(gp.parts):
             ctx.check()
@@ -1437,10 +1529,15 @@ def _resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[str, Any]]:
             told = ctx.told
             levels = _Levels(part, ctx, i)
             levels.count = not every_cell_grouped
-            if part.binning is not None and part.binning.edges_within == "kept" and any(
-                    q.spec.rest == "exclude" and q.member is None for q in gp.parts[:i]):
+            if part.binning is not None and part.binning.edges_within == "kept" and any(_can_leave_out(q) for q in gp.parts[:i]):
                 levels.kept = fold.codes != fold.none        # the cells the factors above leave in a group
                 levels.count = True
+                if part.binning.edges_from == "all" and ctx.rows is not None:
+                    if sweep is None:
+                        sweep = _KeptAll(gp, ctx)
+                    for progress in sweep.upto(i):
+                        yield "score", progress
+                    levels.kept_all = sweep.kept
             for progress in levels.precompute():
                 yield "score", progress
             levels.prepare()
@@ -1534,7 +1631,8 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, codes: Opti
         return
     rows = None if shown_rows is None else np.asarray(shown_rows, dtype=np.int64)
     n_shown = plan_.n_cells if rows is None else int(rows.size)
-    ctx = _Ctx(plan_.reader, plan_.dataset_path, plan_.request, rows, n_shown, should_stop, pause, on_entries)
+    ctx = _Ctx(plan_.reader, plan_.dataset_path, plan_.request, rows, n_shown, should_stop, pause, on_entries,
+               n_cells=plan_.n_cells)
     yield "progress", {"stage": "groups", "done": 0, "total": total}
     steps = _resolving(plan_.top, ctx)
     done = 0

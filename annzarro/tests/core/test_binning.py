@@ -430,6 +430,22 @@ def test_edges_within_is_population_by_default_and_kept_only_where_there_are_edg
     assert err.value.reason == "bad_edges_within"
 
 
+@pytest.mark.parametrize("method,extra", [("equal_count", {}), ("equal_width", {}), ("equal_width", {"zero_bin": True}), ("log", {}),
+                                          ("log", {"zero_bin": True}), ("manual", {"thresholds": [1.0, 3.0]})])
+def test_has_level_is_what_assign_gives_a_level_to_without_any_edges(method, extra):
+    rng = np.random.default_rng(3)
+    x = np.concatenate((rng.random(200) * 10, np.zeros(40), [np.nan] * 7, [np.inf, -np.inf]))
+    if not extra.get("zero_bin") or method != "log":
+        x = np.concatenate((x, -rng.random(30)))            # a zero bin is refused with a negative value; log is not
+    if extra.get("zero_bin"):
+        x = x[x >= 0]
+    b = make(method, bins=4, **extra)
+    got = binning.has_level(x, b)
+    want = binning.assign(x, binning.edges(slabs_of(x), b)) != NO_LEVEL
+    assert got.dtype == bool and got.shape == x.shape
+    np.testing.assert_array_equal(got, want)
+
+
 def test_the_reply_says_edges_within_only_when_kept():
     x = np.arange(20.0)
     plain = binning.edges(slabs_of(x), make("equal_count", bins=4)).to_reply()
