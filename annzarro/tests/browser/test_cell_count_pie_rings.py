@@ -85,7 +85,6 @@ def test_the_core_is_hovered_through_the_hole_of_the_ring_outside_it(page, serve
     page.mouse.move(core["cx"] + 0.5 * core["r"] * 0.7 + 1, core["cy"] - 0.5 * core["r"] * 0.7)
     until(page, "(s) => !!document.querySelector(s + ' .hoverlayer .hovertext')", S)
     text = page.evaluate("(s) => document.querySelector(s + ' .hoverlayer .hovertext').textContent", S)
-    print("CORE HOVER", repr(text))
     assert text.startswith("cell_type: ") and "Cells: " in text and "condition" not in text, f"the core is one factor deep: {text}"
     # a point in the outer ring says both factors
     outer = rings[1]
@@ -93,7 +92,6 @@ def test_the_core_is_hovered_through_the_hole_of_the_ring_outside_it(page, serve
     page.mouse.move(outer["cx"] + 0.75 * outer["r"] * 0.7 + 1, outer["cy"] - 0.75 * outer["r"] * 0.7)
     until(page, "(s) => /condition: /.test(document.querySelector(s + ' .hoverlayer .hovertext')?.textContent || '')", S)
     both = page.evaluate("(s) => document.querySelector(s + ' .hoverlayer .hovertext').textContent", S)
-    print("OUTER HOVER", repr(both))
     assert both.startswith("cell_type: ") and "Fraction of " in both, both
 
 
@@ -112,3 +110,138 @@ def test_a_link_with_rings_reloads_as_rings_a_one_factor_grouping_refuses_them_a
     cc._open(page, served, {CC: cc._count(mode="pie", x=cc.CELL_TYPE)})
     cc._drawn(page, "pie")
     assert not page.is_visible(f"{S} .ccnt-rings")
+
+
+# ------------------------------------------------------------------ Plot Options
+
+POP = "[data-popover='plot-options']"
+LEGEND = """(s) => [...document.querySelectorAll(s + ' .ccnt-plot .legend .traces')].map((t) => t.querySelector('text').textContent.trim())"""
+SLICES = "(s) => document.querySelectorAll(s + ' .ccnt-plot .pielayer .slice').length"
+DATA = "(s) => document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.type === 'pie').map((t) => ({ hole: t.hole, labels: t.labels, colors: t.marker.colors, values: t.values }))"
+
+
+def _options(page, section):
+    if not page.is_visible(POP):
+        page.click(f"{S} .ccnt-options-btn")
+        page.wait_for_selector(POP)
+    page.evaluate("(id) => { const d = document.querySelector(`[data-popover='plot-options'] details[data-section='${id}']`); if (!d.open) d.querySelector('summary').click(); }", section)
+
+
+def _set(page, option, value):
+    page.fill(f"{POP} [data-option='{option}']", str(value))
+    page.press(f"{POP} [data-option='{option}']", "Enter")
+
+
+def test_the_legend_has_a_heading_per_factor_ring_legends_off_keeps_the_outer_ring_and_an_entry_hides_no_slice(page, served):
+    _open(page, served, rings={"by": "factors"})
+    until(page, "(s) => document.querySelectorAll(s + ' .ccnt-plot .legend .traces').length === 10", S)
+    names = page.evaluate(LEGEND, S)
+    # cell_type (6 levels), condition (2): a heading before each factor's levels
+    assert names[0] == "cell_type" and names[7] == "condition" and names[-2:] == ["ctrl", "treated"], names
+    slices = page.evaluate(SLICES, S)
+    page.locator(f"{S} .ccnt-plot .legend .traces").nth(1).click()
+    page.locator(f"{S} .ccnt-plot .legend .traces").nth(8).click()
+    assert page.evaluate(SLICES, S) == slices, "a legend entry of a ring is inert: hiding is Choose levels' job"
+    _shot(page, "rings-legend.png")
+    _options(page, "legend")
+    page.uncheck(f"{POP} [data-option='ringLegend']")
+    until(page, "(s) => document.querySelectorAll(s + ' .ccnt-plot .legend .traces').length === 2", S)
+    assert page.evaluate(LEGEND, S) == ["ctrl", "treated"], "the outermost ring's entries, no heading"
+    assert cc._config(page)["rings"]["legend"] is False
+    page.click(f"{S} .ccnt-undo")
+    until(page, "(s) => document.querySelectorAll(s + ' .ccnt-plot .legend .traces').length === 10", S)
+
+
+def test_ring_widths_and_hole_size_move_the_radii_and_are_greyed_with_their_reason_where_they_do_not_apply(page, served):
+    _open(page, served, rings={"by": "factors"})
+    _options(page, "panel:pie")
+    assert page.is_disabled(f"{POP} [data-option='holeSize']")
+    assert page.get_attribute(f"{POP} [data-option='holeSize']", "title") == "Turn on Hole."
+    assert page.is_enabled(f"{POP} [data-option='ringRatio']")
+    assert page.is_disabled(f"{POP} [data-option='ringGap']")
+    assert page.get_attribute(f"{POP} [data-option='ringGap']", "title") == "This pie has no groups ring."
+    # Ring widths 2: the outer ring is twice as wide as the core, so the core reaches a third of the radius
+    _set(page, "ringRatio", 2)
+    cc._drawn(page, "pie", "c.rings && c.rings.ratio === 2")
+    until(page, "([s]) => { const t = [...document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace')]; return t.length === 2 && Math.abs(t[0].getBoundingClientRect().width / t[1].getBoundingClientRect().width - 1 / 3) < 0.01; }", [S])
+    # the Hole on, its size 30: the hole of each ring is its inner radius over its outer
+    page.check(f"{S} .ccnt-ring")
+    cc._drawn(page, "pie", "c.ring === true")
+    _options(page, "panel:pie")
+    assert page.is_enabled(f"{POP} [data-option='holeSize']")
+    _set(page, "holeSize", 30)
+    cc._drawn(page, "pie", "c.hole === 30")
+    until(page, "([s]) => { const t = [...document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace')]; return t.length === 2 && Math.abs(t[0].getBoundingClientRect().width / t[1].getBoundingClientRect().width - (0.3 + 0.7 / 3)) < 0.01; }", [S])
+    holes = [d["hole"] for d in page.evaluate(DATA, S)]
+    assert abs(holes[0] - 0.3 / (0.3 + 0.7 / 3)) < 1e-9 and abs(holes[1] - (0.3 + 0.7 / 3)) < 1e-9, holes
+    # the single pie: Ring widths is greyed and says why, Hole size still acts
+    page.select_option(f"{S} .ccnt-rings", "groups")
+    cc._drawn(page, "pie", "!c.rings || !c.rings.by")
+    _options(page, "panel:pie")
+    assert page.is_disabled(f"{POP} [data-option='ringRatio']")
+    assert page.get_attribute(f"{POP} [data-option='ringRatio']", "title") == "This pie has one ring."
+    assert page.evaluate(DATA, S)[0]["hole"] == 0.3
+
+
+def test_the_exported_svg_holds_both_rings_and_the_names(page, served):
+    _open(page, served, rings={"by": "factors"}, labels="count", names=True)
+    until(page, "(s) => document.querySelectorAll(s + ' .ccnt-plot .annotation-text-g text').length > 3", S)
+    svg = page.evaluate("""async (s) => { const X = await import('/static/js/utils/plot-export.js');
+        const raw = String(await X.exportImageData(document.querySelector(s + ' .ccnt-plot'), 'full', { format: 'svg', width: 700, height: 700, scale: 1 }));
+        return (raw.startsWith('data:') ? decodeURIComponent(raw.slice(raw.indexOf(',') + 1)) : raw); }""", S)
+    # two traces (the rings) in the pie layer, 6 slices in the core and 12 in the outer ring
+    assert svg.count('class="trace"') == 2 and svg.count('class="slice"') == 18, (svg.count('class="trace"'), svg.count('class="slice"'))
+    text = svg.replace("\n", " ")
+    for word in ("B cell", "ctrl"):
+        assert word in text, word
+
+
+# ------------------------------------------------------------------ the groups ring
+
+SLICE_AT = """([s, r, deg]) => {
+    const plot = document.querySelector(s + ' .ccnt-plot');
+    const t = [...plot.querySelectorAll('.pielayer .trace')].pop().getBoundingClientRect();
+    const R = t.width / 2, cx = t.left + R, cy = t.top + R;
+    const a = deg * Math.PI / 180;
+    const e = document.elementFromPoint(cx + r * R * Math.sin(a), cy - r * R * Math.cos(a));
+    return !!(e && e.closest && e.closest('.pielayer .slice'));
+}"""
+
+
+def _band(page):
+    """The width of the empty band before the outermost ring, as a fraction of the radius, scanned along one ray."""
+    gone = [r / 1000 for r in range(400, 900, 2)
+            if not page.evaluate(SLICE_AT, [S, r / 1000, 47])]
+    return (max(gone) - min(gone) + 0.002) if gone else 0.0
+
+
+def test_the_groups_ring_is_the_third_ring_in_the_groups_colours_with_a_gap_of_three_percent_and_each_choice_is_one_undo_step(page, served):
+    _open(page, served)
+    single = page.evaluate(DATA, S)[0]
+    page.select_option(f"{S} .ccnt-rings", "factors-groups")
+    cc._drawn(page, "pie", "c.rings && c.rings.groups === true")
+    rings = _rings(page, 3)
+    assert len(rings) == 3
+    data = page.evaluate(DATA, S)
+    # the outer ring is in the colours the single pie has for the same groups (the same order of the groups in each)
+    assert sorted(data[2]["colors"]) == sorted(single["colors"]) and sorted(data[2]["values"]) == sorted(single["values"])
+    _shot(page, "rings-groups.png")
+    # the empty band between rings 2 and 3 is 3% of the radius and no slice is under it; no band elsewhere
+    band = _band(page)
+    assert abs(band - 0.03) < 0.01, band
+    # Gap 0 closes it
+    _options(page, "panel:pie")
+    assert page.is_enabled(f"{POP} [data-option='ringGap']")
+    _set(page, "ringGap", 0)
+    cc._drawn(page, "pie", "c.rings && c.rings.gap === 0")
+    assert _band(page) == 0.0
+    # the legend's last section lists the groups under the grouping's title
+    names = page.evaluate(LEGEND, S)
+    at = names.index("Cell types by condition")
+    assert len(names) - at - 1 == len(data[2]["values"]), names
+    # each choice is one undo step: the gap, then the select, then the select again
+    page.click(f"{S} .ccnt-undo")
+    cc._drawn(page, "pie", "c.rings && c.rings.gap === undefined")
+    page.click(f"{S} .ccnt-undo")
+    cc._drawn(page, "pie", "!c.rings")
+    assert len(_rings(page, 1)) == 1

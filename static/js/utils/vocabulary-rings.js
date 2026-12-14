@@ -12,6 +12,15 @@ export const RING_WORDS = Object.freeze({
     orderTitle: (title) => `Each ring follows its factor's order in '${title}'.`,
     leftOutTag: 'Ring left out',
     leftOutTitle: (n, title) => `${n} ${n === 1 ? "ring's factor is" : "rings' factors are"} no longer in '${title}'.`,
+    /** Plot Options: the Pie section and Ring legends. */
+    options: Object.freeze({
+        section: 'Pie',
+        holeSize: 'Hole size (%)', holeHelp: 'How much of the radius the hole takes.',
+        ratio: 'Ring widths', ratioHelp: 'Each ring is this many times as wide as the ring inside it. 1: equal widths.',
+        gap: 'Gap before the groups ring (%)', gapHelp: 'An empty band of this share of the radius between the factor rings and the groups ring. 0: none.',
+        legend: 'Ring legends', legendHelp: 'Off: only the outermost ring is listed, without a heading.'
+    }),
+    optionsWhy: Object.freeze({ hole: 'Turn on Hole.', oneRing: 'This pie has one ring.', noGroupsRing: 'This pie has no groups ring.' }),
     /** Values, Slice colors, in rings. */
     colorsFrom: (title) => `Colors come from '${title}'.`,
     paletteWhy: "Rings take the grouping's colors.",

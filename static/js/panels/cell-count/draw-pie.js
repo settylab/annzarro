@@ -6,6 +6,7 @@
 import { axisOrder, binSpacingOf } from '../../utils/count-plot-model.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { asHex } from '../../utils/grouping-colours.js';
+import { ringsOf } from '../../utils/factor-hierarchy.js';
 import { scaleKeys, scaleColours } from './colour.js';
 import {
     esc, axisOf, labelSpec, textOf, hoverOf, labelMapsOf, labelFn, colorOf, binPositions, baseLayout
@@ -82,6 +83,9 @@ export function pieFigure(config, table, opts) {
     const maps = labelMapsOf(config, table, opts);
     const labelAt = labelFn(maps);
     const { sort, reverse, ring, names } = opts.options;
+    // Hole size (Plot Options): the hole's share of the radius; the numbers sit at the middle of the ring, 0.75 of the radius in a full pie
+    const holeSize = ringsOf(config).holeSize;
+    const labelRadius = ring ? (1 + holeSize) / 2 : PIE_LABEL_RADIUS;
     const order = axisOrder(table, a, table.count, { sort, reverse });
     // bins of a number take a continuous colour by their value unless the level palette is kept (a continuum reads as one)
     const bins = opts.options.pieColour === 'levels' ? null : sliceBins(config, table, a);
@@ -91,7 +95,7 @@ export function pieFigure(config, table, opts) {
     const labels = order.map((l) => esc(labelAt(table.axes[a].levels[l], a)));
     const trace = {
         // the trace is named (the input's title): a trace with no name is hidden from the legend (utils/legend-entries.js), and with it a pie's
-        type: 'pie', name: esc(opts.inputNames.x || 'Slices'), sort: false, direction: 'clockwise', rotation: 0, hole: ring ? PIE_HOLE : 0,
+        type: 'pie', name: esc(opts.inputNames.x || 'Slices'), sort: false, direction: 'clockwise', rotation: 0, hole: ring ? holeSize : 0,
         labels, values,
         marker: { colors },
         hovertext: order.map((l) => hoverOf(config, table, opts, l, labelAt)), hoverinfo: 'text', textinfo: 'none'
@@ -135,7 +139,7 @@ export function pieFigure(config, table, opts) {
                 before += v;
             });
         }
-        layout.annotations = shown.map((p) => pieNote(PIE_LABEL_RADIUS, p.theta, p.text, p.color));
+        layout.annotations = shown.map((p) => pieNote(labelRadius, p.theta, p.text, p.color));
     }
     return { data, layout };
 }

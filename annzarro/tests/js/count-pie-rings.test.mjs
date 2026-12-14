@@ -277,3 +277,13 @@ test('a pie with no legend of its own is not the legend\'s pie: the single pie s
     const single = styled(make({ rings: null }).figure(), { legendMax: 3 });
     assert.deepEqual(listed(single).map((t) => t.name), ['A, ctl', 'A, trt', 'B, ctl', '+ 2 more']);
 });
+
+test('Hole size acts on the single pie too: its hole, and its numbers at the middle of the ring', () => {
+    const m = make({ rings: null, extra: { ring: true, hole: 30, labels: 'count' } });
+    const f = m.figure();
+    assert.equal(pies(f)[0].hole, 0.3);
+    assert.ok(notes(f).every((a) => Math.abs(Math.hypot(a.x, a.y) - 0.65) < 1e-9), 'the middle of 0.3 to 1');
+    const plain = make({ rings: null, extra: { ring: true, labels: 'count' } }).figure();
+    assert.equal(pies(plain)[0].hole, 0.5);
+    assert.ok(notes(plain).every((a) => Math.abs(Math.hypot(a.x, a.y) - 0.75) < 1e-9), 'today\'s 0.75 at the default');
+});
