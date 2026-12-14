@@ -546,3 +546,34 @@ def test_a_grouping_card_holds_the_preview_space_until_the_histogram_arrives(pag
     assert box and box["height"] > 20, box
     assert held, "the reply was held back, so the card was drawn without it"
     page.unroute("**/data/cell_groups*")  # releases the held requests
+
+
+# ------------------------------------------------------------------ 9. a draft survives the editor being drawn again
+
+def test_a_range_typed_while_the_distribution_arrives_is_entered_when_the_user_tabs_away(page, served):
+    """The card is drawn again when its distribution arrives. Text typed into Range before that must not be lost: the field keeps
+    the focus, still holds the text, and Tab enters it. The reply is held until the low side is typed, so the race is forced."""
+    held = []
+
+    def hold(route):
+        body = json.loads(route.request.post_data or "{}")
+        if (body.get("want") or {}).get("histograms") and not body.get("estimate_only"):
+            held.append(route)
+            page.evaluate("() => { window.__heldHistograms = (window.__heldHistograms || 0) + 1; }")
+        else:
+            route.continue_()
+
+    _open_binned(page, served, [_binned("score", method="equal_width")], expand=False)
+    _ready(page)
+    page.route("**/data/cell_groups*", hold)
+    page.click(f"{A} .az-card[data-index='0'] .az-card__edit")
+    page.wait_for_selector(CTRL)
+    page.wait_for_function("() => window.__heldHistograms === 1")
+    page.fill(f"{CTRL} .pbc-range-lo", "3")
+    held.pop().continue_()
+    _ctrl_ready(page)
+    assert page.input_value(f"{CTRL} .pbc-range-lo") == "3", "the draft is kept"
+    assert page.evaluate("() => document.activeElement.classList.contains('pbc-range-lo')"), "and the field has the focus"
+    assert "range" not in _binning(page), "nothing is entered yet"
+    page.keyboard.press("Tab")
+    _wait_binning(page, {"method": "equal_width", "range": [3, None]})
