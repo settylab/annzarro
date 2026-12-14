@@ -43,6 +43,10 @@ annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only
 `zarr2` runs the section on Python 3.11 with zarr pinned below 3, as `tests.yml`'s `l1-zarr2` job does; use it for a change
 that touches stores.
 
+For a flake's rate, `repeat=N` (2 to 40) runs a section's pytest N times and prints `REPEAT passed K of N`; one failed run fails
+the job. K counts runs in which every listed test passed, not one test's rate: list one test per section for a per-test rate, or
+read the per-run failures in the log. A section that drives a browser runs at `-n 2`, so the rate is under that load.
+
 A skipped test fails the job unless the section has `may-skip`. An empty or malformed list fails the run, as does one
 over 50 ids, 3 runners or 6 sections. A listed file that drives a browser gets one, in whatever folder it is. Never merge a
 changed list into the integration branch.

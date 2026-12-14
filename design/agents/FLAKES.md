@@ -23,5 +23,36 @@ One entry per suspect: test id, commit, Slurm job, failure, `--repeat 5` result,
 | `annzarro/tests/browser/test_rapid_settle.py::test_plot_draws_once[large-reply_in_the_middle]` | 6381d827 | full gate 14030041 shard 2 (under full load) | 10/10 alone on 6381d827 (14030736) | Large plot mode under a loaded node, the LQ2 class (host-only on the nexus per the laptop's LQ2 result); no plot code changed since 8cdfa3e4. |
 | `annzarro/tests/browser/test_table_resolver.py::test_race_back_and_forward_with_other_settings_rebuilds` | 6381d827 | full gate 14030041 shard 2 (under full load) | 10/10 alone on 6381d827 (14030736) | A timing race under a loaded node; no table or plot code changed since 8cdfa3e4. |
 
+## PR 227's five browser intermittents, branch against main
+
+Each failed once in the full CI of PR 227 (fb0414c9). Question: does the branch raise their rate? Passes of the five together
+at `-n 2`, `repeat=20` or `repeat=40`. Main is origin/main 5e40b2aa; its runner runs add only the targeted tooling and the list.
+The branch's app code is the same in all its runs; run 3 also logged what Back does in `view-history.js`.
+
+| Test (`annzarro/tests/browser/`) | Nexus branch / main | Runner branch | Runner main | Verdict |
+|---|---|---|---|---|
+| `test_split_motion.py::test_split_motion_ends_where_layout_did[h]` `(638, 1280, [])` | 19/20, 14/20 | 81/100 (17/20, 31/40, 33/40) | 55/60 (18/20, 37/40) | pre-existing; no branch raise shown |
+| `test_rapid_changes.py::test_one_reply_comes_in_the_middle_of_the_changes[large-oldest_last]` (Back stays on entry 4) | 20/20, 20/20 | 95/100 (17/20, 38/40, 40/40) | 60/60 | no branch raise shown; cause not found |
+| `test_cell_gene_plot_options.py::test_the_point_size_acts_goes_auto_again_and_is_undone[cell-plot]` (wait timeout) | 20/20, 20/20 | 99/100 | 60/60 | no branch raise shown |
+| `test_wheel_flick_smooth.py::test_flick_moves_at_once[slow_across]` | 20/20, 20/20 | 100/100 | 60/60 | not reproduced |
+| `test_autosave_download.py::test_download_writes_the_autosave_without_opening_or_fetching_and_the_file_uploads_to_the_same_view` | 20/20, 20/20 | 100/100 | 60/60 | not reproduced (under L1 load it failed once in CI) |
+
+Runs: nexus 14031694 (branch), 14031695 (main); runner branch 49208693131, 49210266648, 49213881810; runner main 49208697881,
+49210275762.
+
+**Verdict: no branch raise is shown at these n.** It is not shown absent either. On the runner the branch fails more often
+(Fisher two-sided p = 0.07 for split motion, 0.16 for rapid changes); on the nexus split motion fails more often on main, and
+runner plus nexus together give p = 0.69 and 0.16.
+
+**Join grace (ac57a411, the rapid-settle fix of PR 227 CI).** Branch plus that commit, run 49210272087: split motion 37/40, rapid changes 40/40,
+point size 39/40. This is not taken as a fix of either flake: on the nexus neither session gives a data request up or asks for
+a series twice (probes 14032202, 14032204, 14032206), which is what the commit acts on. The same stale grace timer is in
+`plot-utilities/large-plot.js`, a path the large-plot case runs through; neither file differs from main, and no run that
+logged Back caught the failure, so no link is shown.
+
+**Ruled out for these tests:** agent polling and agent scripts (agent connections are off on their servers, and the page then
+loads none). The five test files are those of main. A Back swallowed because an address write was only pending: a probe passes
+on both trees (14032087, 14032088), since the `popstate` handler clears that timer first.
+
 Not flakes (reproducible on the nexus at baseline, in LAPTOP-QUEUE.md): LQ1 bundle gzip (zlib-ng), LQ2 rapid settle
 large-three_plots_in_turn (5/5 fail), LQ3 listing signatures (coarse mtime).
