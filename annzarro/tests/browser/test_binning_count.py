@@ -174,6 +174,8 @@ def test_a_range_typed_keeps_the_cells_outside_it_and_left_out_takes_the_choice_
     assert _config(page)["x"]["binning"] == {"method": "equal_width", "range": [3, None]}
     until(page, "(s) => { const t = document.querySelector(s + ' .ccnt-plot').data.find((d) => d.meta !== 'az-legend'); return Array.from(t.hovertext)[0].startsWith('score 3'); }", S)
     until(page, "() => /cells are outside the range and are left out of this plot/.test(document.querySelector(\"[data-popover='binning'] .pbc-outside-help\").textContent)")
+    # the strip names the input whose range leaves cells out
+    until(page, "(s) => (document.querySelector(s + ' .plot-status').dataset.summary || '').includes('outside the range of score')", S)
 
 
 def test_a_stored_ranged_plot_with_no_choice_opens_with_left_out_selected(page, served):

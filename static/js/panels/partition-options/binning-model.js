@@ -264,7 +264,7 @@ export function lineValues(binning, info, profile) {
  * @returns {Array<{id: string, text: string}>}
  */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function binningNotes(binning, info, profile) {
+export function binningNotes(binning, info, profile, name = '') {
     const P = profileOf(profile);
     if (!info) return [];
     if (info.degenerate) return [{ id: 'degenerate', text: W.notes.degenerate }];
@@ -273,10 +273,13 @@ export function binningNotes(binning, info, profile) {
         notes.push({ id: 'merged', text: W.notes.merged(info.bins_asked, info.bins_made) });
     }
     if (binning.method === 'log' && !binning.zero_bin && typeof info.n_no_value === 'number') {
-        const missing = (info.histogram && info.histogram.n_no_value) || 0;
-        const n = info.n_no_value - missing;
+        // the cells that have a value and no bin: the reply counts them apart (an older reply: what the preview does not call missing)
+        const n = typeof info.n_not_positive === 'number' ? info.n_not_positive : info.n_no_value - ((info.histogram && info.histogram.n_no_value) || 0);
         if (n > 0) notes.push({ id: 'nobin', text: W.notes.noBin(n) });
     }
+    // a plot that leaves cells out says the ones with no value, as its strip does (a grouping puts them in a group of their own)
+    const noValue = P.outside === 'exclude' && typeof info.n_no_value === 'number' ? info.n_no_value - (info.n_not_positive || 0) : 0;
+    if (noValue > 0) notes.push({ id: 'novalue', text: W.notes.noValue(noValue, name) });
     const outside = outsideCount(info);
     if (!P.outsideChoice && P.outside === 'clamp' && binning.outside !== 'exclude' && outside > 0) {
         notes.push({ id: 'clamped', text: W.notes.clamped(outside) });

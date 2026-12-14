@@ -287,7 +287,7 @@ function mount(host, ctx) {
                 apply(before, W.undo.unfreeze(name));
             } } }, W.fields.undo)));
     }
-    const notes = h('div', { class: 'pbc-notes', role: 'status' }, binningNotes(binning, info, profile).map((n) => h('p', { class: `pbc-note az-pop-help pbc-note--${n.id}`, text: n.text })));
+    const notes = h('div', { class: 'pbc-notes', role: 'status' }, binningNotes(binning, info, profile, name).map((n) => h('p', { class: `pbc-note az-pop-help pbc-note--${n.id}`, text: n.text })));
 
     const root = h('div', { class: 'pbc', data: { method } }, rows, preview, ticks, ctx.levels || null, foot, extra, notes, message);
     // Escape closes the control, unless a field that is being typed in took it (it undoes the draft instead)

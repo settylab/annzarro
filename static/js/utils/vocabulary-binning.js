@@ -76,6 +76,8 @@ export const EDITOR_WORDS = Object.freeze({
         degenerate: 'All cells share one value.',
         merged: (asked, made) => `${asked} bins asked, ${made} made: many cells share the same value, so edges merged.`,
         noBin: (n) => `${fmt(n)} cells at or below 0 have no bin. Turn on Zero as its own bin to keep them.`,
+        /** A plot that leaves cells out says so here: they have no value, so no bin and no bar. */
+        noValue: (n, name) => `${fmt(n)} ${n === 1 ? 'cell has' : 'cells have'} no value for ${name} and ${n === 1 ? 'is' : 'are'} not counted.`,
         clamped: (n) => `${fmt(n)} cells outside the range are in the end bins.`
     }),
     /** The help under Range: who asks decides what happens to values outside (SHR-45). */
@@ -95,6 +97,11 @@ export const EDITOR_WORDS = Object.freeze({
             return how === 'clamp' ? `${cells} outside the range: ${n === 1 ? 'it is' : 'they are'} in the first and last bin, labeled ≤ and ≥.` : `${cells} outside the range and ${n === 1 ? 'is' : 'are'} left out of this plot.`;
         },
         undo: Object.freeze({ clamp: (name) => `values outside the range of ${name} in the end bins`, exclude: (name) => `values outside the range of ${name} left out` })
+    }),
+    /** What the Count Plot's strip says of cells a binned input leaves out (design A3). */
+    strip: Object.freeze({
+        outside: (name) => `outside the range of ${name}`,
+        notPositive: (name) => `at or below 0, with no log-spaced bin of ${name}`
     }),
     frozen: (method, population) => `Frozen from ${method.toLowerCase()} on ${population}.`,
     undo: Object.freeze({

@@ -250,7 +250,7 @@ def test_the_banner_says_the_cells_counted_without_a_value_and_outside_the_range
     assert page.get_attribute(f"{S} .plot-status", "data-summary").splitlines() == [
         f"{counted:,} of {N:,} cells shown",
         f"pseudotime: filtered out ({missing} cells) -- without a value for pseudotime",
-        f"filtered out ({outside} cells) -- outside the range"]
+        f"pseudotime: filtered out ({outside} cells) -- outside the range of pseudotime"]
     assert page.query_selector(f"{S} .ccnt-strip") is None, "there is no footer line under the banner"
 
 
