@@ -283,6 +283,17 @@ def test_plot_draws_once(session, name):
     run.check_p4(trace, run.direct_trace)
 
 
+@pytest.mark.parametrize("session", ["large"], indirect=True)
+def test_the_name_index_prewarm_is_neither_counted_nor_held(session):
+    """The page asks the server to build its name index 5 s after a large draw, in the middle of a slow scenario or not at
+    all in a fast one. P1 counts panels' requests, so the harness must not see it: here it is awaited while replies are held."""
+    run = Settle(session, (A,))
+    R.wait(run.page, "the name-index prewarm to be sent", "() => window.__az.prewarms >= 1")
+    R.frame(run.page, 6)      # a held prewarm would have reached the holder by now
+    assert run.page.evaluate("() => window.__az.out") == 0, "the prewarm counts as a panel's request in flight"
+    assert not run.holder.pending, f"the prewarm was held: {run.holder.log}"
+
+
 HOLD_DRAWS = """() => { window.__annzarroLargeDrawsHeld = 0;
   window.__annzarroHoldLargeDraw = new Promise((resolve) => { window.__azLetDraw = resolve; }); }"""
 NEXT_DRAW_HELD = """() => { const let_ = window.__azLetDraw;

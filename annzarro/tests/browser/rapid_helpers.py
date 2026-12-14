@@ -6,6 +6,7 @@ reply until the test releases it (in any order), and readers of what a plot real
 """
 import json
 import os
+import re
 
 import numpy as np
 
@@ -15,6 +16,14 @@ from annzarro.tests.browser.waits import expect_stays
 
 N = 200
 HELD = "/api/v1/data/"
+#: The name-index prewarm (data-manager.js prewarmCellNames: /data/names with an empty query and limit 1) is not a panel's
+#: request, like the fingerprint: neither counted, held nor traced. The page sends it 5 s after a large draw, whenever that
+#: falls in a scenario. ``is_prewarm`` and ``PREWARM`` (the page's copy) must say the same.
+PREWARM = r"""((url) => url.includes('/data/names') && /[?&]q=(&|$)/.test(url) && /[?&]limit=1(&|$)/.test(url))"""
+
+
+def is_prewarm(url):
+    return "/data/names" in url and bool(re.search(r"[?&]q=(&|$)", url)) and bool(re.search(r"[?&]limit=1(&|$)", url))
 #: the held replies of a dataset are released by these (the dataset browser and its listing are never held)
 G = 20          # genes per store
 AXES = {
@@ -139,15 +148,16 @@ def wait_selector(page, what, selector, timeout=30000):
 
 COUNT = """(() => {
   const real = window.fetch.bind(window);
-  window.__az = { out: 0, held: 0, arrived: 0 };
+  window.__az = { out: 0, held: 0, arrived: 0, prewarms: 0 };
   window.fetch = function (...args) {
     const url = String((args[0] && args[0].url) || args[0]);
+    if (PREWARM(url)) { window.__az.prewarms++; return real(...args); }
     const mine = url.includes('/api/v1/data/') && !url.includes('/data/fingerprint');
     if (!mine) return real(...args);
     window.__az.out++;
     return real(...args).finally(() => { window.__az.out--; });
   };
-})()"""
+})()""".replace("PREWARM(url)", PREWARM + "(url)")
 
 
 #: the replies of a panel's own series (an index lookup, columns=_index, is not one): what a plot reads once it knows the dataset (structure, names, cells and genes pass)
@@ -160,9 +170,7 @@ TRACE = """(() => {
   const real = window.fetch;
   window.fetch = function (...args) {
     const url = String((args[0] && args[0].url) || args[0]);
-    // the name-index prewarm (data-manager.js prewarmCellNames: an empty query, limit 1) is not a panel's request, like the fingerprint
-    const prewarm = url.includes('/data/names') && /[?&]q=(&|$)/.test(url) && url.includes('limit=1');
-    if (!url.includes('/api/v1/data/') || url.includes('/data/fingerprint') || prewarm) return real.apply(this, args);
+    if (!url.includes('/api/v1/data/') || url.includes('/data/fingerprint') || PREWARM(url)) return real.apply(this, args);
     const id = ++az.seq;
     az.log.push({ ev: 'req', id, url });
     return real.apply(this, args).then((res) => {
@@ -198,7 +206,7 @@ TRACE = """(() => {
   let held;
   Object.defineProperty(window, 'Plotly', { configurable: true, get() { return held; },
     set(v) { held = v; if (v && !v.__azTraced) { try { wrap(v); v.__azTraced = true; } catch (e) { az.log.push({ ev: 'traceerror', msg: String(e) }); } } } });
-})()"""
+})()""".replace("PREWARM(url)", PREWARM + "(url)")
 
 
 def norm(url):
@@ -313,8 +321,8 @@ class Holder:
         page.route("**/api/v1/data/**", self._handler)
 
     def _handler(self, route):
-        # the dataset browser reads fingerprints to list its rows: never held
-        if self.passing or "/data/fingerprint" in route.request.url:
+        # the dataset browser reads fingerprints to list its rows: never held; nor is the prewarm
+        if self.passing or "/data/fingerprint" in route.request.url or is_prewarm(route.request.url):
             return route.continue_()
         if self.series_only and (not any(k in route.request.url for k in SERIES) or "columns=_index" in route.request.url):
             return route.continue_()      # the page's own lookups of cells by position are not a panel's series
