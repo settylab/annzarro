@@ -8,8 +8,12 @@ background never cancels the listing the dialog shows.
 Needs Playwright with Chromium; skipped without it, or failed when ANNZARRO_REQUIRE_BROWSER=1.
 """
 from annzarro.tests.e2e.dsb_servers import Session, server  # noqa: F401  (fixture)
+import shutil
+import socket
+import threading
 import time
 
+from annzarro.tests.e2e.dsb_servers import FIXTURE
 from annzarro.tests.ui_helpers import BROWSER, BUTTON, ROW, browser_row, close_browser, dataset_state, open_browser, open_dataset, start_open_dataset, wait_for_open
 
 #: Record every fetch of the page and how it ended (the dialog's requests are plain fetches).
@@ -322,3 +326,131 @@ def test_when_the_network_stalls_the_click_the_opening_and_the_cancel_are_all_sh
         assert dataset_state(page)["path"].endswith("other_small.zarr") and dataset_state(page)["status"] == "open"
     finally:
         s.close()
+
+
+# ---- names before counts --------------------------------------------------------------------------------------------
+
+COUNT_CELLS = "() => [...document.querySelectorAll('#dsb-table tbody tr.dsb-row[data-kind=store]')].map(r => [r.dataset.path.split('/').pop(), r.children[1].textContent, r.children[1].title])"
+
+
+def pending_listing(page):
+    """Every store of a folder reply comes back as the server answers `counts=cached` for a store it has not counted."""
+    def answer(route):
+        reply = route.fetch()
+        body = reply.json()
+        for entry in body["entries"]:
+            if entry["kind"] == "store":
+                entry.update(cells=None, genes=None, pending=True)
+        route.fulfill(response=reply, json=body)
+    page.route("**/api/v1/datasets/folder*", answer)
+
+
+def test_names_come_first_and_the_counts_fill_in_when_they_are_read(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        pending_listing(page)
+        lookups = hold(page, "**/api/v1/datasets/lookup")
+        open_dataset(page, f"{data}/other_small.zarr")
+        open_browser(page)
+        page.click("[data-place='root']")
+        browser_row(page, "short.zarr").first.wait_for(timeout=30_000)                 # the names are there
+        wait_fetches(page, r"/api/v1/datasets/lookup", "pending", 2)                       # (the first lookup is Recent's) the counts are asked for
+        cells = page.evaluate(COUNT_CELLS)
+        assert cells and all(c[1] == "…" and c[2] == "Counting…" for c in cells), cells
+        page.wait_for_function("() => /counting \\d+ datasets?…/.test(document.getElementById('dsb-status').textContent)", timeout=5_000)
+        lookups.release()
+        page.wait_for_function(f"() => ({COUNT_CELLS})().every(c => c[1] !== '…')", timeout=30_000)       # (an unreadable store has no count)
+        assert page.evaluate(COUNT_CELLS).count(["short.zarr", "200", ""]) == 1
+        page.wait_for_function("() => !/counting/.test(document.getElementById('dsb-status').textContent)", timeout=5_000)
+    finally:
+        s.close()
+
+
+def test_counts_that_never_arrive_read_a_dash_and_say_so(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        pending_listing(page)
+        open_dataset(page, f"{data}/other_small.zarr")
+        open_browser(page)
+        page.route("**/api/v1/datasets/lookup", lambda route: route.fulfill(status=503, json={"error": "busy"}))
+        page.click("[data-place='root']")
+        browser_row(page, "short.zarr").first.wait_for(timeout=30_000)
+        page.wait_for_function(f"() => ({COUNT_CELLS})().length > 0 && ({COUNT_CELLS})().every(c => c[1] === '—')", timeout=30_000)
+        cells = page.evaluate(COUNT_CELLS)
+        assert all(c[2].startswith("Not counted") and "Refresh" in c[2] for c in cells), cells
+        assert page.evaluate(STATE_OF, [r"/api/v1/datasets/lookup", "pending"]) == 0, "nothing is still being asked"
+    finally:
+        s.close()
+
+
+class SlowFileSystem:
+    """A server in this process whose store opens wait until the test lets them (the real route, the real probe)."""
+
+    def __init__(self, tmp_path, stores=5):
+        from annzarro.core import zarr_reader
+        from annzarro.server import listing_probes
+        from annzarro.server.core import create_app
+        from werkzeug.serving import make_server
+        data = tmp_path / "data"
+        for i in range(stores):
+            shutil.copytree(FIXTURE, data / f"store_{i}.zarr")
+        listing_probes.CACHE.clear()
+        self.release = threading.Event()
+        real = zarr_reader.get_basic_counts
+
+        self.armed = False
+
+        def slow(path):
+            if self.armed:
+                self.release.wait(60)
+            return real(path)
+
+        self.zarr_reader, self.real = zarr_reader, real
+        zarr_reader.get_basic_counts = slow
+        app = create_app({"TESTING": True, "host": "127.0.0.1", "data_dir": str(data), "log_file": str(tmp_path / "t.log"),
+                          "user_file": str(tmp_path / "users.json"), "secret_key": "browser-test"})
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self.server = make_server("127.0.0.1", port, app, threaded=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base, self.data = f"http://127.0.0.1:{port}", str(data)
+
+    def arm(self):
+        from annzarro.server import listing_probes
+        listing_probes.CACHE.clear()      # nothing is counted yet
+        self.armed = True
+
+    def stop(self):
+        self.release.set()
+        self.zarr_reader.get_basic_counts = self.real
+        self.server.shutdown()
+        self.thread.join(10)
+
+
+def test_against_a_server_whose_file_system_is_slow_the_names_are_listed_at_once(tmp_path):
+    slow = SlowFileSystem(tmp_path)
+    s = None
+    try:
+        s = Session(slow.base)
+        page = s.page
+        page.wait_for_function("() => !!(window.annzarro && window.annzarro.ready)", timeout=30_000)
+        slow.arm()                                                                               # from here every store open waits
+        page.click(BUTTON)
+        wait_shown(page)
+        browser_row(page, "store_3.zarr").first.wait_for(timeout=30_000)                       # every name, though no store has been opened
+        cells = page.evaluate(COUNT_CELLS)
+        assert len(cells) == 5 and all(c[1] == "…" for c in cells), cells
+        slow.release.set()                                                                      # the file system answers
+        page.wait_for_function(f"() => ({COUNT_CELLS})().length === 5 && ({COUNT_CELLS})().every(c => c[1] === '200')", timeout=60_000)
+    finally:
+        if s:
+            s.close()
+        slow.stop()

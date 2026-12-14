@@ -45,6 +45,8 @@ import { listingId } from './dataset-listing-cache.js';
 import { isAbort } from './load-scope.js';
 import { createRequestScope, getJson, timedOut } from './dataset-browser-requests.js';
 import { createChooser } from './dataset-browser-choose.js';
+import { configureNative } from './dataset-browser-native.js';
+import { COUNTS_CAP_MS, countCellText, countCellTitle, fillCounts, forCache, settle } from './dataset-browser-counts.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -277,6 +279,7 @@ export function createDatasetBrowser(services) {
         const token = ++S.loadToken;
         // a read that was on its way is no longer wanted (its answer would be dropped below): the request is given up
         const signal = S.scope.signal('folder');
+        S.scope.abort('counts'); S.filling = null;
         const stale = () => !S || S !== owner || token !== S.loadToken;
         const L = S.listing;
         const sort = effectiveSort();
@@ -301,7 +304,7 @@ export function createDatasetBrowser(services) {
         if (background) S.refreshing++; else L.loading = true;
         render();
         const make = offset => {
-            const params = new URLSearchParams({ folder: S.folder, offset: String(offset) });
+            const params = new URLSearchParams({ folder: S.folder, offset: String(offset), counts: 'cached' });      // names first; the counts follow (fillCounts)
             if (sort.server) { params.set('sort', sort.key); params.set('order', sort.dir); }
             return getJson(`${services.urls.folder}?${params}`, signal);
         };
@@ -335,7 +338,9 @@ export function createDatasetBrowser(services) {
             L.folder = first.folder || S.folder;
             L.stale = false;
             if (reset && services.listings) {
-                services.listings.put(cacheUser(), id, { entries: first.entries, total: first.total, parent: L.parent, rel: L.rel, folder: L.folder });
+                // what is kept is what is known: a page still being counted is kept without counts, and again once it is counted
+                L.keep = () => services.listings.put(cacheUser(), id, { entries: forCache(L.entries.slice(0, first.entries.length)), total: first.total, parent: L.parent, rel: L.rel, folder: L.folder });
+                L.keep();
             }
             if (!S.folder) {
                 if (S.ready && refresh) syncPlaces(pages);
@@ -354,17 +359,39 @@ export function createDatasetBrowser(services) {
         release();
         if (!background) L.loading = false;
         render();
+        startCounts();
+    }
+
+    /** Ask for the counts the folder's reply left pending (utils/dataset-browser-counts.js); one fill at a time, ended by a navigation or by closing. */
+    function startCounts() {
+        if (!S || S.filling || !S.listing.entries.some(e => e.pending)) return;
+        const mine = S;
+        const { listing: L, folder } = S;
+        const run = S.filling = {};
+        fillCounts({
+            entries: () => L.entries,
+            lookup: (paths, options) => services.lookup(paths, options),
+            capped: () => S.scope.capped('counts', COUNTS_CAP_MS), timedOut,
+            alive: () => S === mine && S.filling === run && S.folder === folder,
+            apply: results => { L.entries = settle(L.entries, { by: new Map(results.map(r => [r.path, r])) }); render(); },
+            giveUp: paths => { L.entries = settle(L.entries, { paths: new Set(paths) }); render(); }
+        }).then(() => {
+            if (S !== mine || S.filling !== run) return;
+            S.filling = null;
+            if (L.keep) L.keep();
+            render();
+        });
     }
 
     /** Read the data directory's listing for the places, when the folder shown is not it. */
     async function refreshRoot() {
         const id = listingId('', { key: 'name', dir: 'asc' });
         try {
-            const { ok, body } = await getJson(`${services.urls.folder}?${new URLSearchParams({ folder: '', offset: '0', sort: 'name', order: 'asc' })}`, S.scope.signal('root'));
+            const { ok, body } = await getJson(`${services.urls.folder}?${new URLSearchParams({ folder: '', offset: '0', sort: 'name', order: 'asc', counts: 'cached' })}`, S.scope.signal('root'));
             if (!ok) throw new Error(body.error || 'The folder could not be listed');
             if (!S) return;
-            if (services.listings) services.listings.put(cacheUser(), id, { entries: body.entries, total: body.total, parent: body.parent, rel: body.rel_path, folder: body.folder });
-            syncPlaces(body.entries);
+            if (services.listings) services.listings.put(cacheUser(), id, { entries: forCache(body.entries), total: body.total, parent: body.parent, rel: body.rel_path, folder: body.folder });
+            syncPlaces(forCache(body.entries));
         } catch (e) { if (S && !isAbort(e)) S.refreshError = true; }
     }
 
@@ -1103,8 +1130,8 @@ export function createDatasetBrowser(services) {
         tr.appendChild(th);
         const cell = (cls, text, title) => { const td = el('td', cls, text); if (title) td.title = title; tr.appendChild(td); };
         const folderRow = row.kind === 'folder';
-        cell('dsb-num', folderRow ? '' : countLabel(row.cells));
-        cell('dsb-num', folderRow ? '' : countLabel(row.genes));
+        cell('dsb-num', folderRow ? '' : countCellText(row, row.cells), countCellTitle(row));
+        cell('dsb-num', folderRow ? '' : countCellText(row, row.genes), countCellTitle(row));
         cell('', folderRow ? '' : formatLabel(row.format));
         cell('', dateLabel(row.modified), row.modified ? dateTimeLabel(row.modified) : '');
         cell('', openedLabel(row.openedAt), row.openedAt ? dateTimeLabel(row.openedAt / 1000) : '');
@@ -1533,6 +1560,8 @@ export function createDatasetBrowser(services) {
                 const names = rows.filter(r => r.kind === 'store' && !r.textHit).length;
                 text = `${names} name match${names === 1 ? '' : 'es'}, ${described} in descriptions`;
             }
+            const counting = rows.filter(r => r.pending).length;
+            if (counting) text += `, counting ${counting} dataset${counting === 1 ? '' : 's'}…`;
             if (S.mode !== 'change' && S.me && S.me.restricted) text += '. Only datasets shared with you are listed.';
             if (S.notice) text = `${S.notice} ${text}`;
             dom.status.textContent = text;
@@ -1678,34 +1707,6 @@ export function createDatasetBrowser(services) {
         hiddenPromise = new Promise(resolve => root.addEventListener('hidden.bs.modal', () => { hiddenPromise = null; resolve(); }, { once: true }));
     });
 
-    /** One "Open file or folder..." button, or on Windows and Linux one per kind (the system has no dialog for both). */
-    function configureNative() {
-        dom.native.hidden = !services.nativeOpen;
-        for (const extra of nativeButtons.slice(1)) extra.remove();
-        nativeButtons.length = 1;
-        if (!services.nativeOpen) return;
-        const kinds = services.nativeKinds || [undefined];
-        if (kinds.length === 1) {
-            dom.native.dataset.which = '';
-            dom.native.innerHTML = '<i class="fas fa-folder-open" aria-hidden="true"></i> Open file or folder&hellip;';
-            return;
-        }
-        const labels = { h5ad: 'Open .h5ad File\u2026', zarr: 'Open .zarr Folder\u2026' };
-        kinds.forEach((kind, i) => {
-            let b = dom.native;
-            if (i > 0) {
-                b = dom.native.cloneNode(true);
-                b.id = `dsb-open-native-${kind}`;
-                b.addEventListener('click', () => nativeClick(kind));
-                dom.native.after(b);
-                nativeButtons.push(b);
-            }
-            b.dataset.which = kind;
-            b.innerHTML = `<i class="fas fa-folder-open" aria-hidden="true"></i> ${labels[kind]}`;
-            b.classList.toggle('me-2', true);
-        });
-    }
-
     function hide() {
         if (shown || root.classList.contains('show')) modal.hide();
     }
@@ -1739,7 +1740,7 @@ export function createDatasetBrowser(services) {
         dom.regex.setAttribute('aria-pressed', 'false');
         dom.text.hidden = true;
         dom.textState.hidden = true;
-        configureNative();
+        configureNative({ button: dom.native, buttons: nativeButtons, services, click: nativeClick });
         dom.hintPath.textContent = services.shortcut.path;
         dom.tableWrap.textContent = '';
         dom.tableWrap.appendChild(el('div', 'dsb-state', 'Loading…'));
