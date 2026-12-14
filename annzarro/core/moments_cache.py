@@ -54,6 +54,7 @@ import numpy as np
 from . import cost_limits, store_confine
 from . import gene_score as gs
 from .remote import is_remote_path
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -884,7 +885,7 @@ def _load(path: str) -> Optional[_State]:
 def _save(path: str, layer: LayerView, snap: Snapshot, parts: List[Optional[Part]], at: Dict[int, float]) -> None:
     if layer.same_file is not None and not layer.same_file():
         raise StoreChanging(f"'{layer.input_name}' was replaced while it was read; nothing of the old file is kept.")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    private_files.private_dir(os.path.dirname(path))
     blocks, rows = [], []
     off = [0]
     for i, spec in enumerate(snap.blocks):
@@ -901,7 +902,7 @@ def _save(path: str, layer: LayerView, snap: Snapshot, parts: List[Optional[Part
     cat = (lambda f, dt: np.concatenate([getattr(p, f) for p in rows]) if rows else np.empty(0, dtype=dt))   # noqa: E731
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
-        with open(tmp, "wb") as f:
+        with private_files.open_private(tmp, "wb") as f:
             np.savez(f, meta=np.frombuffer(json.dumps(meta).encode("utf-8"), dtype=np.uint8),
                      off=np.asarray(off, dtype=np.int64), gene=cat("genes", np.int32), n=cat("n", np.float64),
                      bad=cat("bad", np.float64), mean=cat("mean", np.float64), m2=cat("m2", np.float64),
@@ -1054,9 +1055,9 @@ class _BuildLock:
         self._last_progress = 0.0
 
     def try_acquire(self) -> bool:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        private_files.private_dir(os.path.dirname(self.path))
         try:
-            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, private_files.FILE_MODE)
         except FileExistsError:
             return False
         with os.fdopen(fd, "w") as f:
@@ -1120,7 +1121,7 @@ class _BuildLock:
         self._last_progress = now
         with contextlib.suppress(OSError):
             tmp = f"{self.progress}.{os.getpid()}"
-            with open(tmp, "w") as f:
+            with private_files.open_private(tmp, "w") as f:
                 json.dump({"done": int(done), "total": int(total), "t": now}, f)
             os.replace(tmp, self.progress)
 

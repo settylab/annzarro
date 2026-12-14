@@ -22,6 +22,7 @@ import annzarro
 from annzarro.server import run_server
 from annzarro.utils import paths
 from annzarro.utils.config_manager import ConfigManager, config_manager
+from annzarro.utils import private_files
 
 # Configure logging
 logging.basicConfig(
@@ -314,7 +315,7 @@ def manage_users(args: argparse.Namespace) -> int:
     # Ensure user file directory exists
     user_file_dir = os.path.dirname(user_file)
     if user_file_dir and not os.path.exists(user_file_dir):
-        os.makedirs(user_file_dir)
+        private_files.makedirs(user_file_dir)
     
     # Initialize auth manager
     auth_manager = AuthManager(user_file=user_file)

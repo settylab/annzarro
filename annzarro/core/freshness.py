@@ -48,6 +48,7 @@ from typing import Optional
 
 from . import store_confine
 from .remote import is_remote_path
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +161,7 @@ def bump(dataset_path=None, **recorded) -> None:
             "time": time.time(), **recorded}
     folder = _generation_dir()
     try:
-        folder.mkdir(parents=True, exist_ok=True)
+        private_files.private_dir(folder)
         fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{key}.")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(body, f)
@@ -256,7 +257,7 @@ def last_check(dataset_path) -> dict:
 def _record_check(dataset_path, body) -> None:
     folder = _generation_dir()
     try:
-        folder.mkdir(parents=True, exist_ok=True)
+        private_files.private_dir(folder)
         fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{_key(dataset_path)}.c.")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(body, f)

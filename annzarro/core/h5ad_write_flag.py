@@ -25,6 +25,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import store_confine
+from annzarro.utils import private_files
 
 __all__ = ["StaleWriteFlagError", "SIGNATURE", "lookup3", "read_superblock", "write_flag_set", "holders", "clear_write_flag", "restore_write_flag",
            "undo_path", "prune_undo_records", "UNDO_DAYS", "STALE_MESSAGE"]
@@ -273,7 +274,7 @@ def clear_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check: 
         new = _cleared_bytes(sb, path)
         record = undo_path(path, state_dir)
         from ..server import atomic_store
-        os.makedirs(os.path.dirname(record), exist_ok=True)
+        private_files.private_dir(os.path.dirname(record))
         atomic_store.write_json(record, {"path": os.path.realpath(path), "offset": sb["offset"], "old": old.hex(), "new": new.hex(),
                                          "cleared_at": time.time(), "annzarro": _version()})
         _write_bytes(path, sb, new)

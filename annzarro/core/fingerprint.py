@@ -69,6 +69,7 @@ import numpy as np
 
 from . import freshness, store_confine
 from .remote import is_remote_path
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -477,9 +478,10 @@ def _load_persisted(dataset_path: str, key: str) -> Optional[Dict[str, Any]]:
 def _persist(dataset_path: str, key: str, fp: Dict[str, Any]) -> None:
     path = _cache_file(dataset_path)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        private_files.private_dir(path.parent)
         tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.write_text(json.dumps({"key": key, "path": dataset_path, "fingerprint": fp}), encoding="utf-8")
+        with private_files.open_private(tmp, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"key": key, "path": dataset_path, "fingerprint": fp}))
         os.replace(tmp, path)
     except OSError as exc:
         logger.warning("Fingerprint of %s kept in memory only: %s", dataset_path, exc)

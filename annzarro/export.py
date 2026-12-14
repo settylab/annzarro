@@ -48,6 +48,7 @@ from annzarro.headless.errors import (EXIT_PANELS_FAILED, ExportError, ExportTim
                                       NoBrowserError)
 from annzarro.headless.recipe import (RECIPE_KEY, decode_view_payload, encode_view_payload, png_text,  # noqa: F401
                                       read_recipe, svg_recipe_text, view_from_link)
+from annzarro.utils import private_files
 
 __all__ = [
     "read_recipe",
@@ -75,7 +76,7 @@ def _free_port() -> int:
 
 def _private_dir(path: Path) -> Path:
     """Create ``path`` (and parents) so that only this user can enter it; refuse one that is not ours."""
-    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    private_files.makedirs(path)
     if os.name == "posix":
         info = os.lstat(path)
         if path.is_symlink() or info.st_uid != os.getuid():

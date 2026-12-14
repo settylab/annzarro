@@ -11,6 +11,9 @@ with the release after it. Older releases are listed on
 ### Added
 - **A setting to keep reads inside the data folders, and a notice about links on the admin page.** `server.follow_symlinks_outside` stays on by default, as before: links in a dataset are followed wherever they point. Set it to false and the server refuses any read for a dataset that resolves outside `data_dir`, `allowed_dirs` or the folders an admin added, including a dataset that is itself a link out of them. The admin Data sources page now says, while it is on, that anyone who can write into a data folder can make the server read any file its account can read.
 
+### Fixed
+- **What AnnZarro writes in its state and cache folders is readable only by you.** Its log was created with the permissions your umask gave, so another account of the computer could read it. The files and folders it writes there (the log and its rotated copies, caches, panel sets) are now made with mode 0600 and 0700 whatever the umask, and those an earlier version left open are closed at the next start. The state folder itself keeps its mode, a folder you name with `server.log_file` or `server.cache_dir` keeps its own, and panel sets in a folder a group shares, or written into a dataset, keep what your umask gives. Something under another account that read the log file (a log shipper) no longer can: the same lines go to standard error, which systemd collects. A state or cache directory that several accounts share is no longer shared: AnnZarro's folders inside it, and `annzarro_admin` beside the users file, are their owner's alone. Give each account its own.
+
 ### Security
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
 
