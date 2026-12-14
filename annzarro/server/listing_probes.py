@@ -294,11 +294,17 @@ def _in_context(ctx, fn, item):
     return ctx.run(fn, item)
 
 
-def map_ordered(fn, items, h5ad=None):
+#: What ``map_ordered`` puts in place of the answer of a job that had not finished within ``budget_s``.
+TIMED_OUT = object()
+
+
+def map_ordered(fn, items, h5ad=None, budget_s=None):
     """``[fn(item) for item in items]``, run in the pool, in the order of ``items``.
 
     ``h5ad(item)`` says which pool an item goes to. With ``server.listing_probe_threads`` at 1 (or one
     item) the work runs here, in order. A failure of ``fn`` raises from here, as it would in a loop.
+    With ``budget_s`` the wait ends after that many seconds and the jobs not finished are ``TIMED_OUT``
+    (one already running goes on to its end; one not yet started is dropped).
     """
     items = list(items)
     if configured_threads() <= 1 or len(items) <= 1:
@@ -307,16 +313,19 @@ def map_ordered(fn, items, h5ad=None):
     cancel.checkpoint("listing")
     futures = [_pool("h5ad" if h5ad is not None and h5ad(item) else "zarr")
                .submit(_in_context, contextvars.copy_context(), fn, item) for item in items]
+    deadline = None if budget_s is None else time.monotonic() + budget_s
     try:
         pending = set(futures)
-        while pending:
+        while pending and (deadline is None or time.monotonic() < deadline):
             _done, pending = wait(pending, timeout=WAIT_SLICE_S)
             cancel.checkpoint("listing")
     except BaseException:
         for future in futures:
             future.cancel()      # one that has not started never will; one that has runs to the end
         raise
-    return [future.result() for future in futures]
+    for future in futures:
+        future.cancel()
+    return [future.result() if future.done() and not future.cancelled() else TIMED_OUT for future in futures]
 
 
 def map_chunks(fn, items, size=CLASSIFY_CHUNK):
