@@ -11,6 +11,8 @@ it; gunicorn's gthread worker and werkzeug hand the app their client socket in t
 environment, which is given here through a socket pair.
 """
 import http.client
+import os
+import shutil
 import socket
 import threading
 
@@ -456,3 +458,116 @@ def test_info_and_uns_the_kill_switch_restores_the_old_behaviour(tmp_path, rich,
                                  "/api/v1/datasets/lookup", "/api/v1/health"])
 def test_other_routes_are_not_probed(url):
     assert not client_gone._DATA_PATH.search(url)
+
+
+# -- the dataset browser's reads (listing, lookup, details, panel sets) ----------------------------------------------
+
+class Leaver:
+    """A client that can be told to have gone: what the server's probe says, set by the test."""
+
+    def __init__(self, monkeypatch, gone=False):
+        self.gone = gone
+        monkeypatch.setattr(client_gone, "probe_of", lambda environ: (lambda: self.gone))
+
+
+FIXTURE_STORE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "fixture_small.zarr")
+
+
+def _listing_app(tmp_path, n=3):
+    data = tmp_path / "data"
+    data.mkdir()
+    for i in range(n):
+        shutil.copytree(FIXTURE_STORE, data / f"s{i}.zarr")
+    return _app(tmp_path), [str(data / f"s{i}.zarr") for i in range(n)]
+
+
+def _hold_probes(monkeypatch):
+    """Every store open waits for the test (and fails after WAIT s so a test cannot hang)."""
+    entered, release = threading.Event(), threading.Event()
+    real = zarr_reader.get_basic_counts
+
+    def held(path):
+        entered.set()
+        assert release.wait(WAIT), "the test never released the probe"
+        return real(path)
+
+    monkeypatch.setattr(zarr_reader, "get_basic_counts", held)
+    return entered, release
+
+
+def _call_in_thread(fn):
+    out = {}
+    worker = threading.Thread(target=lambda: out.update(reply=fn()))
+    worker.start()
+    return worker, out
+
+
+@pytest.mark.parametrize("route", ["folder", "lookup", "datasets"])
+def test_a_listing_stops_waiting_when_its_client_goes_and_the_probe_still_fills_the_cache(tmp_path, monkeypatch, route):
+    from annzarro.server import listing_probes
+    app, paths = _listing_app(tmp_path)
+    leaver = Leaver(monkeypatch)
+    entered, release = _hold_probes(monkeypatch)
+    listing_probes.CACHE.clear()
+    client = app.test_client()
+    calls = {"folder": lambda: client.get("/api/v1/datasets/folder"),
+             "datasets": lambda: client.get("/api/v1/datasets"),
+             "lookup": lambda: client.post("/api/v1/datasets/lookup", json={"paths": paths})}
+    worker, out = _call_in_thread(calls[route])
+    try:
+        assert entered.wait(WAIT)
+        leaver.gone = True
+        worker.join(WAIT)                 # answered while every probe is still held
+        assert not worker.is_alive() and out["reply"].status_code == 499
+    finally:
+        release.set()
+    # the probes that had started went on, and what they learned is there for the next request
+    _until(lambda: all(p in listing_probes.CACHE for p in paths), "the abandoned probes filled the cache")
+    listing_probes.CACHE.clear()
+
+
+def test_a_queued_listing_of_a_gone_client_is_not_started(tmp_path, monkeypatch):
+    app, paths = _listing_app(tmp_path)
+    Leaver(monkeypatch, gone=True)
+    opened = []
+    monkeypatch.setattr(zarr_reader, "get_basic_counts", lambda p: opened.append(p))
+    client = app.test_client()
+    for reply in (client.get("/api/v1/datasets/folder"), client.get("/api/v1/datasets"),
+                  client.get("/api/v1/datasets/details", query_string={"path": paths[0]}),
+                  client.get("/api/v1/datasets/search", query_string={"q": "s"}),
+                  client.post("/api/v1/datasets/lookup", json={"paths": paths}),
+                  client.get("/api/v1/dataset/panel-sets", query_string={"dataset_path": paths[0]})):
+        assert reply.status_code == 499
+    assert opened == []
+
+
+def test_writes_are_never_probed(tmp_path):
+    app = _app(tmp_path)
+    for rule in app.url_map.iter_rules():
+        for method in (rule.methods or set()) & {"POST", "PUT", "PATCH", "DELETE"}:
+            if rule.rule.endswith("/datasets/lookup") and method == "POST":
+                continue                     # the one POST that only reads
+            assert not client_gone.probed(method, rule.rule), (method, rule.rule)
+    assert client_gone.probed("POST", "/api/v1/datasets/lookup")
+    assert not client_gone.probed("GET", "/api/v1/datasets/text-search")      # the text search stays unprobed
+
+
+def test_a_gone_client_releases_the_dataset_lock(tmp_path, monkeypatch):
+    import contextlib
+    from annzarro.core import dataset_panel_sets as ps
+    app, paths = _listing_app(tmp_path, 1)
+    leaver = Leaver(monkeypatch)
+    real = ps.read_lock
+
+    @contextlib.contextmanager
+    def client_leaves_with_the_lock_held(path, state_dir=None):
+        with real(path, state_dir):
+            leaver.gone = True               # the wait for the lock was long: the client has gone
+            yield
+
+    monkeypatch.setattr(ps, "read_lock", client_leaves_with_the_lock_held)
+    reply = app.test_client().get("/api/v1/dataset/panel-sets", query_string={"dataset_path": paths[0]})
+    assert reply.status_code == 499
+    leaver.gone = False
+    with real(paths[0], None):               # taken again at once (the lock times out when it is still held)
+        pass

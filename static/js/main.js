@@ -68,7 +68,9 @@ import { RECENT_LIMIT, basename } from './utils/dataset-picker.js';
 import { DatasetState, documentTitle, isUserSource } from './utils/dataset-state.js';
 import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from './utils/dataset-recents.js';
 import { convenienceStorage, persistentConvenience } from './utils/convenience-storage.js';
-import { formatLabel } from './utils/dataset-browser-model.js';
+import { createFormatFact } from './utils/dataset-format-fact.js';
+import { structureIfKnown } from './app/structure-known.js';
+import { installOpenCancel } from './app/open-cancel.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
@@ -438,6 +440,12 @@ const App = (function() {
     function _installDatasetState() {
         _browser = createDatasetBrowser(_browserServices());
         DatasetState.setOpener(_openDataset);
+        installOpenCancel({
+            state: DatasetState,
+            supersede: _supersedeOpen,
+            loading: () => _currentLoadingAbortController,
+            reopenBrowser: () => _showChangeDataset()
+        });
         DatasetState.subscribe(_followDatasetState);
         window.annzarro = Object.assign(window.annzarro || {}, {
             ready: _booted,
@@ -506,28 +514,7 @@ const App = (function() {
         button.title = none ? 'Open a dataset first' : _shareTitle;
     }
 
-    /** The format of the dataset bar ("zarr v2") for the dataset that opened, from the details the browser reads too. @private */
-    let _formatFor = null;
-    async function _showFormatOf(state) {
-        const fact = document.getElementById('dataset-format-fact');
-        const field = document.getElementById('dataset-format');
-        if (!fact || !field) return;
-        if (!state.path || state.status !== 'open') {
-            if (state.status !== 'opening') { fact.hidden = true; _formatFor = null; }
-            return;
-        }
-        if (_formatFor === state.path) return;
-        _formatFor = state.path;
-        try {
-            const response = await fetch(`${Config.API.DATASET_DETAILS}?path=${encodeURIComponent(state.path)}&check=0`);
-            const body = response.ok ? await response.json() : null;
-            if (_formatFor !== state.path) return;
-            field.textContent = body && body.format ? formatLabel(body.format) : '';
-            fact.hidden = !field.textContent;
-        } catch {
-            fact.hidden = true;
-        }
-    }
+    const _showFormatOf = createFormatFact(Config.API.DATASET_DETAILS);      // the format in the dataset bar (utils/dataset-format-fact.js)
 
     /** With no dataset (or a view without its dataset) the focus inputs say so and are off. @private */
     function _focusInputsFollow(state) {
@@ -1287,16 +1274,16 @@ const App = (function() {
      * @returns {Promise<Array>} orderCandidates output
      * @private
      */
-    async function _storeCandidates(saved, { withErrors = false } = {}) {
+    async function _storeCandidates(saved, { withErrors = false, signal = null } = {}) {
         DataManager.clearCache(Config.API.DATASETS);
-        const listing = (await DataManager.loadDatasets().catch(() => [])) || [];
+        const listing = (await DataManager.loadDatasets(signal).catch(() => [])) || [];
         // the picker also lists the stores this server cannot read, with the reason
         const entries = listing.filter(d => d && d.path && (withErrors || !d.error)).map(d => ({ ...d }));
         const fp = saved && saved.fp;
         if (fp && Number.isFinite(fp.n_obs)) {
             const same = entries.filter(e => e.cells === fp.n_obs && e.genes === fp.n_var).slice(0, 12);
             await Promise.all(same.map(async entry => {
-                const probe = await probeStore(entry.path, { wait: 2 }).catch(() => null);
+                const probe = await probeStore(entry.path, { wait: 2, signal }).catch(() => null);
                 if (probe && probe.ok) entry.cmp = compareStores(fp, probe.fingerprint);
             }));
             entries.forEach(e => {
@@ -2706,13 +2693,13 @@ const App = (function() {
 
     const _isMac = () => /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 
-    /** The keys the open panels use that are in the open dataset (utils/dataset-browser-model.js keysUsedByPanels). @private */
-    async function _usedKeys() {
+    /** The keys the open panels use that are in the open dataset (utils/dataset-browser-model.js keysUsedByPanels); reads the structure already in the cache. @private */
+    function _usedKeys() {
         const current = DataManager.getCurrentDataset();
-        if (!current || !PanelManager.getActivePanels().length) return [];
-        const structure = await DataManager.getDatasetStructure(current).catch(() => null);
+        // while a dataset is opening the panels on screen are of the one being left: no hint then, and never a request for one
+        if (DatasetState.get().status !== 'open' || !current || !PanelManager.getActivePanels().length) return [];
         const layout = PanelManager.saveLayout();
-        return keysUsedByPanels(layout && layout.panelConfigs, structure);
+        return keysUsedByPanels(layout && layout.panelConfigs, structureIfKnown(current));
     }
 
     /** The dataset listings kept for the browser (utils/dataset-listing-cache.js), per server (origin and URL prefix) and user. @private */
@@ -2748,12 +2735,12 @@ const App = (function() {
                 } catch { return { recents: [], pins: [] }; }
             },
             get listings() { return _listingCache(); },      // made when the browser first opens: the site's storage setting is known by then
-            lookup: (paths) => lookupPaths(Config.API.DATASET_LOOKUP, paths),
+            lookup: (paths, options) => lookupPaths(Config.API.DATASET_LOOKUP, paths, options),
             togglePin: (item) => {
                 try { return togglePin(window.localStorage, origin(), user(), item).pinned; } catch { return false; }
             },
             probe: (path) => probeStore(path),
-            candidates: (saved) => _storeCandidates(saved, { withErrors: true }),
+            candidates: (saved, options) => _storeCandidates(saved, { withErrors: true, ...options }),
             currentPath: () => {
                 const state = DatasetState.get();
                 return state.status === 'open' || state.status === 'opening' ? state.path : null;
@@ -2786,7 +2773,7 @@ const App = (function() {
      */
     function _openDataset(datasetPath, { source = 'user' } = {}) {
         if (!datasetPath) return Promise.resolve();
-        const seq = ++_switchSeq;
+        const seq = _supersedeOpen();
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
         if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length, navigation: _bootNavigation.type, ticks: _offerTicks,
@@ -2861,6 +2848,10 @@ const App = (function() {
     let _growthSkip = false;      // "Don't ask again in this session": the ratio trigger only; gone with a reload
 
     let _switchSeq = 0;
+    /** A newer open, or a Cancel, ends what an older one is still asking. @private */
+    function _supersedeOpen() {
+        return ++_switchSeq;
+    }
 
     /**
      * What a switch to `datasetPath` loads: `{request, notice}`, `{cancelled: true}` when the user stays, or null for the size-only path

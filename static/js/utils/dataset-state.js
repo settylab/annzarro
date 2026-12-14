@@ -43,6 +43,8 @@
  * `window.annzarro.getDataset()` returns the state now.
  */
 
+import { during } from './load-progress.js';
+
 export const STATUSES = ['none', 'opening', 'open', 'nodata', 'unavailable'];
 
 /** Sources that are the user's own choice (recorded as recently opened). */
@@ -75,6 +77,8 @@ export function documentTitle(state, appName = 'AnnZarro') {
 export function createDatasetState() {
     let state = NONE;
     let opener = null;
+    let canceller = null;         // () => boolean: gives up the open in flight (main.js)
+    let inflight = null;          // {path, promise}: the open that has not settled
     const listeners = new Set();
     const switchListeners = new Set();
 
@@ -136,26 +140,53 @@ export function createDatasetState() {
             opener = fn;
         },
 
+        /** Register what Cancel does while a dataset is opening and waiting: `() => void` (main.js). */
+        setCanceller(fn) {
+            canceller = fn;
+        },
+
+        /** The dataset being opened is in (its cells and genes are read, `datasetChanged`): a Cancel would no longer put the old one back. */
+        markLeft() {
+            if (inflight) inflight.left = true;
+        },
+
         /**
          * Open `path`. Resolves when the load path has finished (the state
          * then says whether it worked); rejects only when no opener is set.
+         *
+         * A second `open` of the path being opened by the same source, while that has not settled, is that open (its
+         * promise; the opener is not called again): a repeated click restarts nothing. A `refresh` re-reads on purpose,
+         * a different path supersedes, and another source is not joined (the open of a default panel set, `view`,
+         * runs inside the `user` open that asked for it). For a user's own choice, an external one, the default and a
+         * link, the dataset bar says "Opening <name>…" from this call on (utils/load-progress.js), before
+         * anything is asked or read.
          */
-        async open(path, { source = 'user' } = {}) {
-            if (!opener) throw new Error('No dataset can be opened yet');
-            if (!path) return this.get();
+        open(path, { source = 'user' } = {}) {
+            if (!opener) return Promise.reject(new Error('No dataset can be opened yet'));
+            if (!path) return Promise.resolve(this.get());
+            if (source !== 'refresh' && inflight && inflight.path === path && inflight.source === source) return inflight.promise;
             const before = this.get();
-            await opener(path, { source });
-            const after = this.get();
-            if (isUserSource(source)) {
-                for (const listener of [...switchListeners]) {
-                    try {
-                        listener({ before, after, source });
-                    } catch (e) {
-                        console.error('Dataset switch subscriber failed:', e);
+            const run = async () => {
+                await opener(path, { source });
+                const after = this.get();
+                if (isUserSource(source)) {
+                    for (const listener of [...switchListeners]) {
+                        try {
+                            listener({ before, after, source });
+                        } catch (e) {
+                            console.error('Dataset switch subscriber failed:', e);
+                        }
                     }
                 }
-            }
-            return after;
+                return after;
+            };
+            const announced = ['user', 'external', 'default', 'link'].includes(source);
+            const mine = { path, source, promise: null, left: false };
+            mine.promise = (announced
+                ? during({ kind: 'open', name: datasetName({ path }), onCancel: () => canceller && canceller(), canCancel: () => !!canceller && !mine.left }, run)
+                : run()).finally(() => { if (inflight === mine) inflight = null; });
+            inflight = mine;
+            return mine.promise;
         }
     };
 }

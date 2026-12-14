@@ -8,11 +8,12 @@
  *
  * Interface words come from utils/vocabulary.js (factor, level, group, grouping).
  *
- * SEAM (G9b): the binning control mounts through `BINNING_SLOT.mount(host, {partitioning, info, commit})` once it is
- * registered (panels/partition-options/binning-control.js): the count plot's row uses the slot. The Cell Grouping panel
- * mounts the control directly (`mountBinningControl`) in the body of a binned factor's Edit pop-over.
+ * The binning control (panels/partition-options/binning-control.js) is mounted directly by the Cell Grouping panel
+ * (in the body of a binned factor's Edit pop-over) and by the Cell Count Plot's inputs.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { EDITOR_WORDS } from '../../utils/vocabulary-binning.js';
+import { withCopyColours } from '../../utils/grouping-colours.js';
 import { GROUPING_LIMITS, sourceName } from '../../utils/cell-grouping.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { wouldLoop, loopReason } from '../../utils/panel-references.js';
@@ -154,12 +155,16 @@ export function moveFactor(list, from, to) {
     return out;
 }
 
-/** The list with an independent copy of the factor at `i` after it. */
-export function duplicateFactor(list, i) {
+/**
+ * The list with an independent copy of the factor at `i` after it. The copy is a factor added: it gets its own default colours (the start
+ * of the default palette, or the next sequential map) and not its twin's; a palette or overrides the original has are copied as set.
+ * @param {Object} [structure] - the dataset's structure, for the size of a column
+ */
+export function duplicateFactor(list, i, structure) {
     const out = [...list];
     if (i < 0 || i >= out.length) return out;
     out.splice(i + 1, 0, JSON.parse(JSON.stringify(out[i])));
-    return out;
+    return withCopyColours(out, i + 1, structure);
 }
 
 export function removeFactor(list, i) {
@@ -253,9 +258,7 @@ export function factorTitle(p, titleOf, missing = false) {
     return missing ? `${text} (not in this dataset)` : text;
 }
 
-const METHOD_LABEL = Object.freeze({
-    equal_count: 'Equal count', equal_width: 'Equal width', log: 'Log-spaced', manual: 'Manual thresholds', categories: 'Categories'
-});
+const METHOD_LABEL = EDITOR_WORDS.method;
 
 /**
  * The kind and the levels: "categorical · 14 levels", "binned · Equal count · 4 levels", "table · 2 levels". Without a
@@ -585,10 +588,3 @@ function ruleOrdered(p, info, rows) {
 
 // ---------------------------------------------------------------------------------------------- the view
 
-/**
- * Where G9b's binning control mounts in a binned card. `mount` is set by panels/partition-options/binning-control.js;
- * null until then.
- * @type {{mount: (null|((host: HTMLElement, ctx: {partitioning: Object, info: Object, commit: Function}) => {destroy: Function}))}}
- */
-// export-unused-ok: the binning control registers itself here, and the count plot reads it
-export const BINNING_SLOT = { mount: null };

@@ -275,6 +275,19 @@ test('"in no group" says why: each factor that leaves cells out, and hidden smal
         { n_shown: 10, n_grouped: 10, partitionings: [{ levels: ['c:a'], counts: [10] }] }, nameOf(['condition'])), []);
 });
 
+test('a factor with edges within the kept cells counts only its own cells with no value, not those an earlier factor left out', () => {
+    const recipe = normalizeGrouping({ partitionings: [
+        { source: { type: 'obs', key: 'cell_type' }, levels: ['c:B cell'], rest: 'exclude' },
+        { source: { type: 'obs', key: 'score' }, binning: { method: 'equal_count', edges_within: 'kept' }, rest: 'exclude' }] }).recipe;
+    const names = nameOf(['cell_type', 'score']);
+    const reply = (kept) => ({ n_shown: 1200, n_grouped: 497, partitionings: [
+        { levels: ['c:B cell'], counts: [500] },
+        { levels: ['bin:0', 'bin:1'], counts: [248, 249], n_no_value: 3, ...(kept ? { edges_within: 'kept' } : {}) }] });
+    assert.deepEqual(noGroupReasons(recipe, reply(true), names), ['700 are in no ticked level of cell_type', '3 have no value for score']);
+    // the same reply without the kept cells would have said 703 for the score: the cells the first factor left out are not its own
+    assert.deepEqual(noGroupReasons(recipe, reply(false), names), ['700 are in no ticked level of cell_type', '703 have no value for score']);
+});
+
 const base = { title: 'Grouping 1', cells: 8090, nameOf: nameOf(['cell_type', 'sample', 'Cd3e']), missing: [] };
 const recipe3 = normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: 'cell_type' } }, { source: { type: 'obs', key: 'sample' } },
     geneFactor('logged', 'Cd3e')] }).recipe;

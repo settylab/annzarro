@@ -21,7 +21,7 @@ import time
 
 from flask import current_app as app, jsonify, request
 
-from .. import access, confinement, panel_sets, store_walk
+from .. import access, confinement, listing_probes, panel_sets, store_walk
 from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
@@ -175,11 +175,21 @@ def _entry(data_dir, parent, name):
     return {**base, "kind": "folder"}
 
 
+def _apply_counts(entry, counts):
+    """Put the probe's answer on ``entry``: counts, or the reason the store is unreadable."""
+    from ...core.zarr_reader import ZarrFormatError
+    if counts is None:
+        entry.update(cells=None, genes=None, error="Not readable as an AnnData store")
+    elif isinstance(counts, ZarrFormatError):
+        entry.update(cells=None, genes=None, error=str(counts))
+    else:
+        entry.update(cells=counts[0], genes=counts[1])
+
+
 def fill_counts(entry):
     """``cells`` and ``genes`` of the store at ``entry["path"]``, or ``error`` with the reason it is unreadable (the probe cache is shared)."""
     from . import data_routes
     from ...core import get_reader, zarr_reader
-    from ...core.zarr_reader import ZarrFormatError
     path = entry["path"]
 
     def h5ad_counts(p):
@@ -190,19 +200,59 @@ def fill_counts(entry):
         c = zarr_reader.get_basic_counts(p)
         return c["cell_count"], c["gene_count"]
 
-    counts = data_routes._probe_dataset_counts(path, h5ad_counts if entry.pop("h5ad") else zarr_counts)
-    if counts is None:
-        entry.update(cells=None, genes=None, error="Not readable as an AnnData store")
-    elif isinstance(counts, ZarrFormatError):
-        entry.update(cells=None, genes=None, error=str(counts))
+    _apply_counts(entry, data_routes._probe_dataset_counts(path, h5ad_counts if entry.pop("h5ad") else zarr_counts))
+
+
+def fill_cached(entry):
+    """``fill_counts`` that never opens a store: counts known for the store as it is now, else ``pending: True``."""
+    entry.pop("h5ad", None)
+    try:
+        sig = listing_probes.signature(entry["path"])
+    except OSError:
+        _apply_counts(entry, None)          # as the full listing answers a store it cannot stat
+        entry.update(store_meta(entry["path"]))
+        return
+    hit = listing_probes.CACHE.lookup(entry["path"], sig)
+    if hit is None:
+        entry.update(cells=None, genes=None, pending=True)
     else:
-        entry.update(cells=counts[0], genes=counts[1])
+        _apply_counts(entry, hit[1])
+    entry.update(store_meta(entry["path"]))
 
 
 def _fill_store(entry):
     """Counts (or the reason the store is unreadable), format and mtime for a page entry."""
     fill_counts(entry)
     entry.update(store_meta(entry["path"]))
+
+
+#: Seconds ``counts=cached`` spends on the stat calls of one page before it answers with what it has.
+CACHED_BUDGET_S = 1.5
+COUNTS_MODES = ("full", "cached")
+
+
+def _fill_stores(page, counts="full"):
+    """``_fill_store`` for every store of ``page``, in the prober's pool (one job per store).
+
+    ``counts="cached"`` opens nothing: a store whose counts are not known comes back ``pending``, and
+    one whose stat calls have not answered within ``CACHED_BUDGET_S`` also has no format or time.
+    """
+    stores = [e for e in page if e["kind"] == "store"]
+    if counts != "cached":
+        listing_probes.map_ordered(_fill_store, stores, h5ad=lambda e: e.get("h5ad"))
+        return
+    def stat_only(entry):
+        copy = dict(entry)          # a job that outlives the budget must not write into the reply being sent
+        fill_cached(copy)
+        return copy
+
+    done = listing_probes.map_ordered(stat_only, stores, h5ad=lambda e: e.get("h5ad"), budget_s=CACHED_BUDGET_S)
+    for entry, answer in zip(stores, done):
+        entry.pop("h5ad", None)
+        if answer is listing_probes.TIMED_OUT:
+            entry.update(cells=None, genes=None, pending=True, format=None, modified=None)
+        else:
+            entry.update(answer)
 
 
 def _admin_root_entries(config, data_dir, taken):
@@ -227,7 +277,7 @@ def _is_admin_root(config, path):
     return os.path.realpath(path) in overlay.active_data_roots(config)
 
 
-def list_folder(config, folder, offset=0, limit=None, sort="name", order="asc"):
+def list_folder(config, folder, offset=0, limit=None, sort="name", order="asc", counts="full"):
     """One page of ``folder``: subfolders first, then stores, each by ``sort`` (``name`` or ``modified``, ``order`` asc or desc).
     The data directory's own listing also carries the data directories an
     admin added, as folders.
@@ -240,22 +290,21 @@ def list_folder(config, folder, offset=0, limit=None, sort="name", order="asc"):
     limit = max(1, min(int(limit or cap), cap))
     user = access.restricted_user()
     if user and not folder:
-        return _grants_folder(config, user, data_dir, offset, limit, sort, order)
+        return _grants_folder(config, user, data_dir, offset, limit, sort, order, counts)
     path = _resolve_folder(config, folder)
     if not os.path.isdir(path):
         raise FileNotFoundError(path)
     at_top = os.path.realpath(path) == os.path.realpath(data_dir)
     skip = (panel_sets.top_level_skip(config) if at_top else ()) + panel_sets.state_folders_in(config, path)
-    entries = [e for e in (_entry(data_dir, path, n) for n in data_routes._listdir(path) if n not in skip) if e]
+    names = [n for n in data_routes._listdir(path) if n not in skip]
+    entries = [e for e in listing_probes.map_chunks(lambda n: _entry(data_dir, path, n), names) if e]
     if at_top:
         entries += _admin_root_entries(config, data_dir, {e["path"] for e in entries})
     entries = access.filter_entries(entries)
     sort_entries(entries, sort, order)
     page = entries[offset:offset + limit]
     _modified_of_folders(page)
-    for entry in page:
-        if entry["kind"] == "store":
-            _fill_store(entry)
+    _fill_stores(page, counts)
     parent = os.path.dirname(path.rstrip(os.sep))
     if user and not access.may_read(user, parent):
         parent, at_top = None, True    # the folder above a grant is not theirs
@@ -310,14 +359,12 @@ def granted_sources(user):
     return sources
 
 
-def _grants_folder(config, user, data_dir, offset, limit, sort="name", order="asc"):
+def _grants_folder(config, user, data_dir, offset, limit, sort="name", order="asc", counts="full"):
     """``list_folder`` of the virtual root of a restricted user: their grants, with no folder behind it."""
     entries = sort_entries(_grant_entries(user), sort, order) if (sort, order) != ("name", "asc") else _grant_entries(user)
     page = entries[offset:offset + limit]
     _modified_of_folders(page)
-    for entry in page:
-        if entry["kind"] == "store":
-            _fill_store(entry)
+    _fill_stores(page, counts)
     return {"folder": "", "rel_path": "", "parent": None, "entries": page, "total": len(entries),
             "offset": offset, "limit": limit, "more": offset + len(page) < len(entries)}
 
@@ -365,11 +412,14 @@ def register_dataset_folder_routes(app_, api_version):
         if sort not in SORT_KEYS or order not in SORT_ORDERS:
             return jsonify({"error": f"sort is one of {', '.join(SORT_KEYS)} and order one of {', '.join(SORT_ORDERS)}",
                             "reason": "bad_sort"}), 400
+        counts = request.args.get("counts", "full")
+        if counts not in COUNTS_MODES:
+            return jsonify({"error": f"counts is one of {', '.join(COUNTS_MODES)}", "reason": "bad_counts"}), 400
         refused = _confined_refusal(config, folder)
         if refused:
             return refused
         try:
-            return jsonify(list_folder(config, folder, offset, limit, sort, order))
+            return jsonify(list_folder(config, folder, offset, limit, sort, order, counts))
         except FileNotFoundError:
             return jsonify({"error": "Folder not found", "reason": "not_found"}), 404
         except Exception as exc:

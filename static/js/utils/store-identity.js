@@ -12,7 +12,7 @@
  * bounded time.
  */
 import { Config } from '../config.js';
-import { isAbort, readJson } from './load-scope.js';
+import { isAbort, newController, readJson } from './load-scope.js';
 
 const _known = new Map();   // path -> last probe result
 
@@ -54,7 +54,8 @@ export function knownStore(path) {
 
 /** Ask now and keep the answer; never throws. */
 export function prewarmStore(path) {
-    probeStore(path).catch(() => {});
+    const mine = newController();          // the dataset's own: leaving it (abortAllLoads) gives the request up
+    probeStore(path, { signal: mine.signal }).catch(() => {}).finally(() => mine.release());
 }
 
 /**

@@ -66,7 +66,7 @@ const phrase = Object.freeze({
     smallGroups: (threshold) => `Small groups (under ${threshold} cells)`,
     other: (name) => `${name} other`,
     noValue: (name) => `${name} ${word.noValue}`,
-    zero: (name) => `${name} = 0`,
+    zero: (name, belowToo = false) => `${name} ${belowToo ? '≤' : '='} 0`,
     equals: (name, value) => `${name} = ${value}`,
     inTable: (title) => `in ${title}`,
     notInTable: (title) => `not in ${title}`,
@@ -568,7 +568,7 @@ const countPlot = Object.freeze({
     }),
     /** A pie's slices: their names, and their colours (continuous for bins of a number, the level palette for categories). */
     slices: Object.freeze({
-        names: 'Names', namesTitle: 'Print each slice\'s name on it (a slice under 0.03 shows it in its hover only)',
+        names: 'Names', namesTitle: 'Print each slice\'s name on it (a slice too small for it shows it in its hover only)',
         colours: 'Slice colors', continuous: 'Continuous', levels: 'Level palette',
         refused: 'Slices that are categories have no order to color by; bins of a number do.',
         byCentre: 'Slices take the color of their bin\'s center. The bar shows the numbers.',
@@ -576,7 +576,7 @@ const countPlot = Object.freeze({
         barCentre: (name) => `${name} (bin center)`, barOrder: (name) => `${name} (bin order)`
     }),
     buttons: Object.freeze({
-        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot Options', ring: 'Ring', log: 'Log count axis',
+        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot Options', ring: 'Hole', log: 'Log count axis',
         fade: 'Fade by its fraction', csv: 'Download CSV', chooseLevels: `Choose ${plural.level}`, undo: 'Undo',
         adjust: 'Smoothing', bySize: 'Scale curves by level size'
     }),
@@ -1194,12 +1194,12 @@ const definitions = Object.freeze({
         equal_count: Object.freeze({
             short: () => 'Bins that each hold about the same number of cells.',
             formula: 'edges at the quantiles k / bins of the values',
-            notes: () => 'By default the edges follow the cells shown, so they move with the subset (Edges from can use all cells). Equal neighboring edges merge, so heavy ties give fewer bins than asked.'
+            notes: () => 'Edges from chooses the cells the edges come from: all cells, or the cell subset, which moves them when the subset changes. Equal neighboring edges merge, so heavy ties give fewer bins than asked.'
         }),
         equal_width: Object.freeze({
             short: () => 'Bins that each span the same range of values.',
             formula: 'edges at min + k × (max − min) / bins',
-            notes: () => 'Sparse where few cells have a value. By default the edges follow the cells shown; a stored range replaces the minimum or maximum.'
+            notes: () => 'Sparse where few cells have a value. Edges from chooses whose minimum and maximum are used; a stored range replaces either.'
         }),
         log: Object.freeze({
             short: () => 'Bins that each span the same ratio, for values over several orders of magnitude.',

@@ -27,6 +27,7 @@
  * once: a handle is read on every paint, progress frame and hover, and a hash may walk every gene. An applied recipe
  * is a private copy that is never edited (`copyOf`), so what follows from it never changes; an edit replaces it.
  */
+import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, emptyUsage } from './consumer-kinds.js';
 import { limit } from './limits.js';
 
@@ -165,7 +166,14 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
     function notifyHandle(handle) {
         if (handle.released) return;
-        try { handle.onChange(handle.read()); } catch (error) { console.error('Source consumer:', error); }
+        const snap = handle.read();
+        try { handle.onChange(snap); } catch (error) {
+            console.error('Source consumer:', error);
+            // the consumer's drawing threw: it must not sit on "computing" with the error in the console only. A consumer that gave an
+            // `onError` says so in its own words (utils/draw-failure.js); every other hears a failed snapshot, which each already shows
+            const tell = handle.onError || ((e) => handle.onChange({ ...snap, state: 'failed', reason: 'draw_failed', message: drawFailureText('This view', e) }));
+            try { tell(error); } catch (again) { console.error('Source consumer error handler:', again); }
+        }
     }
 
     function notifyListeners(id) {
@@ -401,17 +409,17 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
          * A consumer needs the values of source `id`, read in `option`.
          * @param {string} id
          * @param {{consumer: {kind: string, role?: string, panelId?: ?string, host?: *}, option?: Object,
-         *   visible?: () => boolean, onChange: (snapshot: Object) => void}} spec
+         *   visible?: () => boolean, onChange: (snapshot: Object) => void, onError?: (error: Error) => void}} spec - `onError`: what `onChange` threw
          *   `consumer.kind`: one of utils/consumer-kinds.js; an unknown or missing kind throws. `role`: the slot in the
          *   consumer ('color', 'x', 'column'), not counted. `panelId`: the consumer's panel, which a gate is asked
          *   about. `host`: who shares a request, for "Cancel for 3 plots"; the panel when not given.
          */
-        watch(id, { consumer, option = {}, visible = () => true, onChange }) {
+        watch(id, { consumer, option = {}, visible = () => true, onChange, onError }) {
             const { kind, role = '', panelId = null, host = panelId } = consumer || {};
             countsAs(kind);   // throws for an unknown kind, before anything is registered
             const handle = {
                 id, option, optionKey: optionKeyOf(option), known: isOption(option), kind, role, panelId, host,
-                visible, onChange, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false,
+                visible, onChange, onError, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false,
                 read() { return read(handle); },
                 release() {
                     if (handle.released) return;

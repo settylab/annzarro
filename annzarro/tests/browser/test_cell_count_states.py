@@ -246,11 +246,12 @@ def test_the_banner_says_the_cells_counted_without_a_value_and_outside_the_range
     missing = int(pt.isna().sum())
     outside = int((pt < 0.5).sum())
     counted = N - missing - outside
+    assert outside > missing, "the strip lists the largest cause first"
     # the coverage banner under the plot says it, once; the footer line says nothing more
     assert page.get_attribute(f"{S} .plot-status", "data-summary").splitlines() == [
         f"{counted:,} of {N:,} cells shown",
-        f"pseudotime: filtered out ({missing} cells) -- without a value for pseudotime",
-        f"filtered out ({outside} cells) -- outside the range"]
+        f"X: outside the range of pseudotime ({outside} cells)",
+        f"X: without a value for pseudotime ({missing} cells)"]
     assert page.query_selector(f"{S} .ccnt-strip") is None, "there is no footer line under the banner"
 
 
@@ -277,7 +278,8 @@ def test_save_as_grouping_makes_a_grouping_of_the_plots_inputs_with_the_same_gro
     page.click(f"{S} .ccnt-save__save")
     until(page, f"() => window.PanelManager.getPanelsByType('cell-grouping').length === {before + 1}")
     recipe = page.evaluate("() => { const g = window.PanelManager.getPanelsByType('cell-grouping').slice(-1)[0]; return g.getRecipe(); }")
-    assert recipe == {"version": 1, "partitionings": [cc.CELL_TYPE, cc.CONDITION]}
+    # a grouping made with factors: the second gets its default colours (it starts after cell_type's 6 categories, design 12c)
+    assert recipe == {"version": 1, "partitionings": [cc.CELL_TYPE, {**cc.CONDITION, "colors": {"start": 6}}]}
     assert _dialog(page) is None
     # the grouping computes the groups the plot showed
     until(page, f"""() => {{ const g = window.PanelManager.getPanelsByType('cell-grouping').slice(-1)[0];

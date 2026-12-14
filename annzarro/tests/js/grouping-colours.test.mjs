@@ -370,3 +370,114 @@ test('a palette id this build does not know is kept and drawn with the default c
     const got = factorColours(obs('x', { colors: { palette: 'from-the-future' } }), { levels, categories: levels }, levels);
     assert.deepEqual(levels.map((id) => got.get(id)), groupColours(2));
 });
+
+// --- a later factor continues the default colours: chosen when the factor is added, stored, fixed (design 12c) -------------------------
+
+const DEF64 = groupColours(64);
+const levelsOf = (n) => Array.from({ length: n }, (_, i) => `c:l${i}`);
+
+test('colors.start moves the default palette: colours start..start+n, wrapping at 64', async () => {
+    const { factorColours } = await resolver();
+    const info = { levels: levelsOf(3), categories: levelsOf(3) };
+    const at = (start) => levelsOf(3).map((id) => factorColours(obs('x', { colors: { start } }), info, info.levels).get(id));
+    assert.deepEqual(at(6), DEF64.slice(6, 9));
+    assert.deepEqual(at(63), [DEF64[63], DEF64[0], DEF64[1]]);
+    assert.deepEqual(levelsOf(3).map((id) => factorColours(obs('x'), info, info.levels).get(id)), DEF64.slice(0, 3), 'no start: today\'s colours');
+});
+
+test('a start is used only by the default palette: a named palette, the dataset\'s colours and an override ignore it or win', async () => {
+    const { factorColours } = await resolver();
+    const info = { levels: levelsOf(3), categories: levelsOf(3) };
+    const plain = factorColours(obs('x', { colors: { palette: 'Set1' } }), info, info.levels);
+    const started = factorColours(obs('x', { colors: { palette: 'Set1', start: 6 } }), info, info.levels);
+    assert.deepEqual([...started], [...plain]);
+    const dataset = { ...info, colors: { 'c:l0': '#111111', 'c:l1': '#222222', 'c:l2': '#333333' } };
+    assert.deepEqual([...factorColours(obs('x', { colors: { start: 6 } }), dataset, dataset.levels).values()], ['#111111', '#222222', '#333333']);
+    const over = factorColours(obs('x', { colors: { start: 6, overrides: { 'c:l1': '#abcdef' } } }), info, info.levels);
+    assert.deepEqual(levelsOf(3).map((id) => over.get(id)), [DEF64[6], '#abcdef', DEF64[8]]);
+});
+
+test('the groups\' default colours do not continue, and colors.by on a factor with a start gives the groups that factor\'s colours', async () => {
+    const { groupingColours } = await resolver();
+    const reply = { partitionings: [{ levels: ['c:a', 'c:b'] }, { levels: ['c:p', 'c:q'] }], groups: [g('c:a', 'c:p'), g('c:a', 'c:q'), g('c:b', 'c:p'), g('c:b', 'c:q')] };
+    const started = normalizeGrouping({ partitionings: [obs('a'), obs('b', { colors: { start: 2 } })] }).recipe;
+    const plain = normalizeGrouping({ partitionings: [obs('a'), obs('b')] }).recipe;
+    assert.deepEqual(groupingColours(started, reply, []).groups, groupingColours(plain, reply, []).groups, 'own colours by place, as today');
+    const byB = normalizeGrouping({ partitionings: [obs('a'), obs('b', { colors: { start: 2 } })], colors: { by: 1 } }).recipe;
+    assert.deepEqual(groupingColours(byB, reply, []).groups, [DEF64[2], DEF64[3], DEF64[2], DEF64[3]]);
+});
+
+test('withDefaultColours: the first categorical and the first binned factor store nothing; the second categorical starts after the first\'s size', async () => {
+    const { withDefaultColours } = await resolver();
+    const structure = { obs: { columns_info: { a: { n_categories: 6 }, b: { n_categories: 4 }, c: { n_categories: 3 }, flag: { type: 'bool' } } } };
+    const one = normalizeGrouping({ partitionings: [obs('a')] }).recipe;
+    assert.equal(withDefaultColours(one, 0, structure).partitionings[0].colors, undefined);
+    const two = normalizeGrouping({ partitionings: [obs('a'), obs('b')] }).recipe;
+    assert.equal(withDefaultColours(two, 1, structure).partitionings[1].colors.start, 6);
+    const three = withDefaultColours(withDefaultColours(two, 1, structure), 1, structure);
+    assert.equal(three.partitionings[1].colors.start, 6, 'chosen again it is the same');
+    const abc = normalizeGrouping({ partitionings: [obs('a'), obs('b', { colors: { start: 6 } }), obs('c')] }).recipe;
+    assert.equal(withDefaultColours(abc, 2, structure).partitionings[2].colors.start, 10, 'after the end of b: 6 + 4');
+    // a boolean column and a table take 2; a column with no stored count takes the default block of 10
+    const flag = normalizeGrouping({ partitionings: [obs('flag'), obs('c')] }).recipe;
+    assert.equal(withDefaultColours(flag, 1, structure).partitionings[1].colors.start, 2);
+    const unknown = normalizeGrouping({ partitionings: [obs('mystery'), obs('c')] }).recipe;
+    assert.equal(withDefaultColours(unknown, 1, structure).partitionings[1].colors.start, 10);
+    const table = normalizeGrouping({ partitionings: [{ source: { type: 'table', key: 'T' } }, obs('c')] }).recipe;
+    assert.equal(withDefaultColours(table, 1, structure).partitionings[1].colors.start, 2);
+    // the end wraps at 64; a start of 0 is not written
+    const wrap = normalizeGrouping({ partitionings: [obs('a', { colors: { start: 60 } }), obs('b')] }).recipe;
+    assert.equal(withDefaultColours(wrap, 1, { obs: { columns_info: { a: { n_categories: 4 } } } }).partitionings[1].colors, undefined, '60 + 4 = 64 = 0');
+});
+
+test('withDefaultColours: a factor with a named palette consumes nothing, a grouping factor gets nothing, a stored choice is kept', async () => {
+    const { withDefaultColours } = await resolver();
+    const structure = { obs: { columns_info: { a: { n_categories: 6 }, b: { n_categories: 4 }, c: { n_categories: 3 } } } };
+    const palette = normalizeGrouping({ partitionings: [obs('a', { colors: { palette: 'Set1' } }), obs('b')] }).recipe;
+    assert.equal(withDefaultColours(palette, 1, structure).partitionings[1].colors, undefined, 'the first has a palette: b starts from 0');
+    const grouping = normalizeGrouping({ partitionings: [obs('a'), { source: { type: 'cell-group', key: 'G1' } }] }).recipe;
+    assert.equal(withDefaultColours(grouping, 1, structure).partitionings[1].colors, undefined);
+    const own = normalizeGrouping({ partitionings: [obs('a'), obs('b', { colors: { palette: 'Dark2' } })] }).recipe;
+    assert.equal(withDefaultColours(own, 1, structure).partitionings[1].colors.palette, 'Dark2');
+    const kept = normalizeGrouping({ partitionings: [obs('a'), obs('b', { colors: { start: 20 } })] }).recipe;
+    assert.equal(withDefaultColours(kept, 1, structure).partitionings[1].colors.start, 20);
+});
+
+test('withDefaultColours: binned factors take viridis (nothing), then magma, cividis, plasma, then the least used', async () => {
+    const { withDefaultColours } = await resolver();
+    const bin = (key, extra = {}) => obs(key, { binning: { method: 'equal_width', bins: 4 }, ...extra });
+    const maps = [];
+    let recipe = normalizeGrouping({ partitionings: [bin('d1')] }).recipe;
+    recipe = withDefaultColours(recipe, 0, {});
+    for (const key of ['d2', 'd3', 'd4', 'd5']) {
+        recipe = { ...recipe, partitionings: [...recipe.partitionings, normalizeGrouping({ partitionings: [bin(key)] }).recipe.partitionings[0]] };
+        recipe = withDefaultColours(recipe, recipe.partitionings.length - 1, {});
+        maps.push((recipe.partitionings.at(-1).colors || {}).palette);
+    }
+    assert.deepEqual(maps, ['magma', 'cividis', 'plasma', undefined], 'the fifth: all four are taken once; the least used, the first of them, is viridis: nothing stored');
+    assert.equal(recipe.partitionings[0].colors, undefined, 'viridis is nothing stored');
+});
+
+test('fixedness: reordering, removing the first factor, adding a third and narrowing the levels leave every factor\'s colours as they were', async () => {
+    const { withDefaultColours, factorColours } = await resolver();
+    const structure = { obs: { columns_info: { a: { n_categories: 6 }, b: { n_categories: 4 }, c: { n_categories: 3 } } } };
+    let recipe = normalizeGrouping({ partitionings: [obs('a'), obs('b')] }).recipe;
+    recipe = withDefaultColours(recipe, 1, structure);
+    recipe = { ...recipe, partitionings: [...recipe.partitionings, normalizeGrouping({ partitionings: [obs('c')] }).recipe.partitionings[0]] };
+    recipe = withDefaultColours(recipe, 2, structure);
+    const infoOf = { a: { levels: levelsOf(6), categories: levelsOf(6) }, b: { levels: levelsOf(4), categories: levelsOf(4) }, c: { levels: levelsOf(3), categories: levelsOf(3) } };
+    const coloursOf = (rec, key, levels) => { const p = rec.partitionings.find((x) => x.source.key === key); return levels.map((id) => factorColours(p, infoOf[key], infoOf[key].levels).get(id)); };
+    const before = { a: coloursOf(recipe, 'a', levelsOf(6)), b: coloursOf(recipe, 'b', levelsOf(4)), c: coloursOf(recipe, 'c', levelsOf(3)) };
+    assert.deepEqual(before.a, DEF64.slice(0, 6));
+    assert.deepEqual(before.b, DEF64.slice(6, 10));
+    assert.deepEqual(before.c, DEF64.slice(10, 13));
+    const reordered = { ...recipe, partitionings: [recipe.partitionings[2], recipe.partitionings[0], recipe.partitionings[1]] };
+    const removed = { ...recipe, partitionings: recipe.partitionings.slice(1) };
+    for (const rec of [reordered, removed]) {
+        assert.deepEqual(coloursOf(rec, 'b', levelsOf(4)), before.b);
+        assert.deepEqual(coloursOf(rec, 'c', levelsOf(3)), before.c);
+    }
+    const narrowed = { ...infoOf.b, levels: ['c:l0', 'c:l2'] };
+    const p = recipe.partitionings[1];
+    assert.deepEqual(['c:l0', 'c:l2'].map((id) => factorColours(p, narrowed, narrowed.levels).get(id)), [DEF64[6], DEF64[8]], 'unticking a level moves no colour');
+});

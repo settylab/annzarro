@@ -189,7 +189,8 @@ test('Forget removes the level from either set with its rename and color, and no
 
 test('a factor copied, made a grouping of its own, or saved from a Count Plot input carries the remembered sets and the mode', () => {
     const p = { ...base, unticked: ids('T'), ticked: ids('B'), fixed: true };
-    assert.deepEqual(F.duplicateFactor([p], 0)[1], p);
+    // the copy is a factor added: it carries the sets and the mode, and gets its own default colours (it starts after its twin's 10, design 12c)
+    assert.deepEqual(F.duplicateFactor([p], 0)[1], { ...p, colors: { start: 10 } });
     assert.deepEqual(F.groupingOfFactor(p).partitionings[0], p);
 });
 

@@ -75,8 +75,8 @@ const MAX_CHIPS = 3;
 const KIND_ACTIONS = Object.freeze({
     outside: [['next-part', 'Next part'], ['subset', 'Subset…']],
     table: [['stop-table', 'Stop filtering']],
-    nan: [['show-nan', 'Show NaN']],
-    outliers: [['show-outliers', 'Show outliers']],
+    nan: [['show-nan', 'Show NaN']], outliers: [['show-outliers', 'Show outliers']],
+    'no-group': [['count-open-grouping', 'Open grouping']],
     memory: [['subset-half', 'Half the cells'], ['subset', 'Subset\u2026'], ['close-others', 'Close other plots']]
 });
 
@@ -220,7 +220,7 @@ function stripHtml(host, s) {
     const chipHtml = chips.slice(0, MAX_CHIPS)
         .map(c => `<span class="ps-chip">${escapeHtml(c)}</span>`).join('');
     const rows = b.rows.map(r =>
-        `<tr data-kind="${escapeHtml(r.kind)}"><td class="ps-why">${escapeHtml(r.label)}</td>`
+        `<tr data-kind="${escapeHtml(r.kind)}"><td class="ps-why">${escapeHtml(r.label)}${r.notes && r.notes.length ? `<ul class="ps-row-notes">${r.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}</td>`
         + `<td class="ps-n">${exactCount(r.count)}</td>`
         + `<td class="ps-do">${actionButtons(KIND_ACTIONS[r.kind], host)}</td></tr>`
         + (r.names && r.names.length ? `<tr class="ps-names-row"><td colspan="3">${namesHtml(r.names)}</td></tr>` : '')).join('');

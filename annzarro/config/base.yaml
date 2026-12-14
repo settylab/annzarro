@@ -127,6 +127,9 @@ server:
   # Entries one request of the dataset picker's folder listing returns; a
   # larger folder is read in pages ("show more").
   dataset_folder_max_entries: 500
+  # Datasets a folder listing opens at a time. Raise `threads` with it on a
+  # slow or network file system; 1 reads them one after another.
+  listing_probe_threads: 8
   # How deep, and over how many entries, the picker's search of the data
   # directory goes before it stops and says the result is partial.
   dataset_search_max_depth: 6

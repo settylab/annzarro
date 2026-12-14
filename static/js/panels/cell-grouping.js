@@ -36,8 +36,7 @@ import { makeDom } from './gene-set-utilities/dom.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
-import { normalizeGrouping, defaultLabelMaps, sourceName } from '../utils/cell-grouping.js';
-import { factorBody } from '../utils/factor-levels.js';
+import { normalizeGrouping, sourceName } from '../utils/cell-grouping.js';
 import { createOverKnowledge, needsLevels, factorLimit } from '../utils/factor-limit.js';
 import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
 import { visibleWithoutFactors } from '../utils/group-visible.js';
@@ -64,13 +63,14 @@ import {
 } from './cell-grouping/factors.js';
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
-import { describeStatus, smallLine, noGroupReasons } from './cell-grouping/status.js';
+import { describeStatus, smallLine, noGroupReasons, shownGrouping } from './cell-grouping/status.js';
 import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
-import { factorColours } from '../utils/grouping-colours.js';
+import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
 import { mountBinningControl } from './partition-options/binning-control.js';
 import { usedByText } from '../utils/panel-users.js';
+import { createDrawFailure } from '../utils/draw-failure.js';
 import { createCellMethods } from './cell-grouping/methods.js';
 import { methodsUsedBy } from '../utils/group-statistics.js';
 import {
@@ -368,7 +368,7 @@ function createFactors({ D, id, model, on }) {
         if (op === 'open-grouping') on.openGrouping(ps[i].source.key);
         else if (op === 'up') moveTo(i, i - 1, name);
         else if (op === 'down') moveTo(i, i + 1, name);
-        else if (op === 'duplicate') { closeEditors(); on.commit(duplicateFactor(ps, i), `duplicate factor ${name}`); }
+        else if (op === 'duplicate') { closeEditors(); on.commit(duplicateFactor(ps, i, model().structure), `duplicate factor ${name}`); }
         else if (op === 'remove') {
             closeEditors();
             on.commit(removeFactor(ps, i), `remove factor ${name}`, { said: `Removed ${W.factor} ${name}.` });
@@ -560,7 +560,8 @@ function createFactors({ D, id, model, on }) {
         const levels = el('ul', { class: `cgrp-levels cgrp-bins${staleNow.has(i) ? ' is-stale' : ''}`, role: 'list' }, rows.map((r) => levelRow(i, p, info, r)));
         const mark = stableStringify(p.source);
         entry.mounts.push(mountBinningControl(host, { partitioning: p, info, levels, fresh: fresh.has(mark), settled: () => fresh.delete(mark),
-            titleOf: model().titleOf, cells: model().cells, commit: (next, label) => commitFactor(i, next, label) }));
+            titleOf: model().titleOf, cells: model().cells, commit: (next, label) => commitFactor(i, next, label),
+            position: i, aboveLeaves: model().recipe.partitionings.slice(0, i).some((q) => q.rest === 'exclude') }));
         return [host];
     }
 
@@ -896,7 +897,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
 
 // ================================================================================================ the panel
 
-
 (function () {
     /**
      * @param {HTMLElement} container
@@ -1015,7 +1015,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
                 visible: () => _visible && !!_dom && _dom.root.isConnected,
-                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); }
+                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); },
+                onError: (error) => _fail.fail(error)
             });
             _snap = _handle.read();
             noteKey(_snap);
@@ -1081,21 +1082,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function shown() {
             const snap = _snap;
             const reply = snap && snap.values && snap.values.reply;
-            if (!reply) return null;
-            const made = _made.get(snap.shownKey || snap.key) || _recipe;
-            const reading = groupSources().sources.replyOf(_id, reply);
-            const named = { ...made, partitionings: made.partitionings.map((p) => {
-                const live = _recipe.partitionings.find((q) => factorBody(q) === factorBody(p));
-                return live && live.labels ? { ...p, labels: live.labels } : p;
-            }) };
-            const defaults = defaultLabelMaps(named, reading, sourceTitle);
-            const used = new Set();
-            const index = _recipe.partitionings.map((p) => {
-                const j = made.partitionings.findIndex((q, k) => !used.has(k) && factorBody(q) === factorBody(p));
-                if (j >= 0) used.add(j);
-                return j;
-            });
-            return { reply, reading, made, index, defaults };
+            return reply ? shownGrouping({ reply, reading: groupSources().sources.replyOf(_id, reply), made: _made.get(snap.shownKey || snap.key) || _recipe, recipe: _recipe, titleOf: sourceTitle }) : null;
         }
 
         const sourceTitle = sourceTitleOf;
@@ -1219,7 +1206,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function addFactor(partitioning, label) {
             const p = normalizeGrouping({ partitionings: [partitioning] }).recipe.partitionings[0];
             if (!p) return false;
-            commit({ ..._recipe, partitionings: [..._recipe.partitionings, p] }, label || `add factor ${sourceName(p.source, sourceTitle)}`);
+            // the factor's default colours are chosen here, once, in the same commit (utils/grouping-colours.js withDefaultColours)
+            commit(withDefaultColours({ ..._recipe, partitionings: [..._recipe.partitionings, p] }, _recipe.partitionings.length, structureNow()), label || `add factor ${sourceName(p.source, sourceTitle)}`);
             return true;
         }
 
@@ -1411,10 +1399,12 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 only: !!(ord.status.visible && ord.status.visible.mode === 'only') };
         }
 
-        function paint() {
+        const _fail = createDrawFailure({ what: 'The grouping', id: _id, show: () => _status.paint(_fail.say(), { small: null, reasons: [], usedBy: _usedBy, off: null, savedOrder: null }) });
+        function paint() { _fail.guard(paintNow); }      // a paint that throws ends "computing": the status says so, the console has the details
+        function paintNow() {
             if (!_dom) return;
             const waited = trackWait();
-            const desc = currentStatus();
+            const desc = _fail.say() || currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;
             _status.paint(desc, {
@@ -1589,6 +1579,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             getRecipe,
             getComputeRecipe: () => _lim.computeFor(_recipe),
             getNeedsLevels,
+            getNoGroupReasons() { const s = shown(); return s && s.reply ? noGroupReasons(s.made, s.reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : null; },
             /** Open the list of the factor that makes this grouping wait (the way out of a plot's notice). */
             chooseLevels() { const n = getNeedsLevels(); if (n) _factors.expand(n.index); },
             addFactor,

@@ -17,6 +17,7 @@ dumped as JSON; ``SCHEMA`` names the JSON layout.
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 from dataclasses import asdict, dataclass, field
@@ -53,6 +54,14 @@ class StoreCheckError(RuntimeError):
     def __init__(self, message, safe=True):
         super().__init__(message)
         self.safe = safe
+
+
+def client_message(path: str, exc: StoreCheckError) -> str:
+    """What a client is told about ``exc``: its words when they are ours; otherwise they go to the log only."""
+    if exc.safe:
+        return str(exc)
+    logging.getLogger(__name__).error("Cannot open %s: %s", path, exc)
+    return f"Cannot open {os.path.basename(str(path).rstrip('/'))}"
 
 
 class _BudgetReached(Exception):
@@ -96,7 +105,9 @@ def _open(path: str, max_read_mb: Optional[float]):
         try:
             root = open_remote_group(path, policy)
         except Exception as exc:
-            raise StoreCheckError(str(exc)) from exc
+            from .remote import RemoteAccessDenied, RemoteDependencyError, RemoteTimeout
+            ours = isinstance(exc, (RemoteAccessDenied, RemoteDependencyError, RemoteTimeout))
+            raise StoreCheckError(str(exc), safe=ours) from exc
         consolidated = getattr(getattr(root, "metadata", None), "consolidated_metadata", None) is not None
         if not consolidated:
             consolidated = type(getattr(root, "store", None)).__name__ == "ConsolidatedMetadataStore"

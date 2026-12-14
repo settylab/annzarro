@@ -7,11 +7,16 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { pointsUse } from './controls-model.js';
 import { registerPanelFields, registerDisabled, drawnIn3d } from '../plot-utilities/options-schema.js';
 import { view3dFields } from '../plot-utilities/option-groups.js';
+import { RING_WORDS } from '../../utils/vocabulary-rings.js';
+import { ringsOf } from '../../utils/factor-hierarchy.js';
+import { PIE_MIN_SHARE, SLICE_MIN, SLICES_MAX } from '../../utils/pie-slices.js';
 
 const CL = VOCABULARY.countPlot.colour;
+const RW = RING_WORDS.options;
 
 /** The Points section (A5 M7a): the Cell points layer of a 2D density, shown while it is a layer. */
 const onPoints = (config) => pointsUse(config || {}).points;
+const onPie = (config) => !!config && config.mode === 'pie';
 const onFade = (config) => pointsUse(config || {}).fade;
 
 const FIELDS = Object.freeze([
@@ -20,13 +25,21 @@ const FIELDS = Object.freeze([
     { id: 'pointSize', section: 'panel:points', type: 'number', path: 'pointSize', label: CL.pointSize, dflt: 3, min: 1, max: 12, step: 1, copy: false, look: false, when: onPoints },
     { id: 'pointOpacity', section: 'panel:points', type: 'number', path: 'pointOpacity', label: CL.pointOpacity, dflt: 1, min: 0.05, max: 1, step: 0.05, copy: false, look: false, when: onPoints },
     { id: 'pointFade', section: 'panel:points', type: 'check', path: 'pointFade', label: CL.pointFade, dflt: false, copy: false, look: false, when: onFade },
+    // the Pie section: the hole, the rings' widths and the gap before the groups ring are a look (the rings themselves are chosen in the Slices select)
+    { id: 'holeSize', section: 'panel:pie', type: 'number', path: 'hole', label: RW.holeSize, dflt: 50, min: 10, max: 90, step: 5, help: RW.holeHelp, when: onPie },
+    { id: 'ringRatio', section: 'panel:pie', type: 'number', path: 'rings.ratio', label: RW.ratio, dflt: 1, min: 0.25, max: 4, step: 0.05, help: RW.ratioHelp, when: onPie },
+    { id: 'ringGap', section: 'panel:pie', type: 'number', path: 'rings.gap', label: RW.gap, dflt: 3, min: 0, max: 10, step: 1, help: RW.gapHelp, when: onPie },
+    // not a look: it decides what is shown, so Apply to other plots does not carry it
+    { id: 'sliceMin', section: 'panel:pie', type: 'number', path: 'sliceMin', label: RW.sliceMin, dflt: PIE_MIN_SHARE * 100, min: SLICE_MIN.min, max: SLICE_MIN.max, step: 0.1, help: RW.sliceMinHelp, copy: false, look: false, when: onPie },
+    { id: 'slicesMax', section: 'panel:pie', type: 'number', path: 'slicesMax', label: RW.slices, dflt: null, min: SLICES_MAX.min, max: SLICES_MAX.max, step: 1, help: RW.slicesHelp, copy: false, look: false, when: onPie },
+    { id: 'ringLegend', section: 'legend', type: 'check', path: 'rings.legend', label: RW.legend, dflt: true, help: RW.legendHelp, when: onPie },
     // the 3D section, the same nine fields as the Cell-Gene Plot's (plot-utilities/option-groups.js)
     ...view3dFields()
 ]);
 registerPanelFields('cell-count', FIELDS);
 
 /** The panel's sections for the pop-over (options-popover.js `sections`). */
-export const COUNT_SECTIONS = Object.freeze({ 'panel:points': { title: CL.pointsSection, when: onPoints } });
+export const COUNT_SECTIONS = Object.freeze({ 'panel:points': { title: CL.pointsSection, when: onPoints }, 'panel:pie': { title: RW.section, when: onPie } });
 
 // ---------------------------------------------------------------- the controls a plot cannot act on say why (VOCABULARY.plotOptionsWhy)
 
@@ -54,6 +67,11 @@ function drawsLegend(c, env) {
 }
 
 registerDisabled('cell-count', (field, c, env) => {
+    if (field.id === 'holeSize' && c.ring !== true) return RING_WORDS.optionsWhy.hole;
+    if (field.id === 'ringRatio' && !ringsOf(c).on) return RING_WORDS.optionsWhy.oneRing;
+    if (field.id === 'ringGap' && !ringsOf(c).groups) return RING_WORDS.optionsWhy.noGroupsRing;
+    if (field.id === 'slicesMax' && env.slicesAreBins) return RING_WORDS.optionsWhy.binsNoCap;
+    if (field.id === 'ringLegend' && !ringsOf(c).on) return RING_WORDS.optionsWhy.oneRing;
     if (AXES_FIELDS.has(field.id)) {
         if (c.mode === 'pie' || c.mode === 'venn') return WHY.noAxes;
         if (field.id === 'tickCount' && c.mode === 'heatmap' && !scene3d(c, env)) return WHY.categoryTicks;

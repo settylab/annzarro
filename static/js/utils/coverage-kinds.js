@@ -17,5 +17,17 @@ export const KIND_LABEL = Object.freeze({
     pending: 'not ready yet',
     stopped: 'not available',
     // a gene signature's banner: the dataset's genes that are not ticked ("5 of 3,000 genes selected")
-    unselected: 'not selected'
+    unselected: 'not selected',
+    // a Count Plot's cells that are not counted, each with its own cause: the row says it in its detail, after the input's name
+    ...Object.fromEntries(['no-group', 'no-value', 'not-positive', 'range', 'left-out', 'groups-off'].map((k) => [k, (g) => g.detail]))
 });
+
+/** Short chip text per kind of hidden point (or a function of the gap); see `breakdown`. */
+export const KIND_CHIP = Object.freeze({
+    coords: 'no coordinates', table: 'table filter', nan: 'NaN hidden', outliers: 'outliers hidden', off: 'group off', unselected: 'not selected',
+    unmapped: (g) => `not found in ${g.source || 'the service'}`,
+    ...Object.fromEntries(['no-group', 'no-value', 'not-positive', 'range', 'left-out', 'groups-off'].map((k) => [k, (g) => g.detail]))
+});
+
+/** Order in which the breakdown lists reasons, as createFilterMask attributes them (a kind not listed takes the rank of none, 2). */
+export const KIND_ORDER = Object.freeze({ outside: 0, coords: 1, '': 2, table: 3, nan: 4, outliers: 5, off: 6 });

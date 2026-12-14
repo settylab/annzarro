@@ -100,7 +100,11 @@ function topLevel(over = {}) {
 }
 function one(mode, over = {}) {
     const config = norm({ mode, x: obs('a'), ...over });
-    return { config, table: tableOf(config, { axes: [{ levels: ['c:p', 'c:q', 'c:r'] }], counts: [1, 2, 4], n_counted: 7 }, ['x']) };
+    // a pie's slices include thin ones (3% and 2%), so Smallest slice and Most slices have something to act on
+    const reply = mode === 'pie' ? { axes: [{ levels: ['c:p', 'c:q', 'c:r', 'c:s', 'c:t'] }], counts: [600, 300, 50, 30, 20], n_counted: 1000 }
+        : { axes: [{ levels: ['c:p', 'c:q', 'c:r'] }], counts: [1, 2, 4], n_counted: 7 };
+    // the table is made from the config, as the panel makes it: a pie's Most slices decides what it collects
+    return { config, table: tableOf(config, reply, ['x']), rebuild: (c) => tableOf(c, reply, ['x']) };
 }
 function split(mode, over = {}) {
     const config = norm({ mode, x: obs('a'), split: obs('b'), ...over });
@@ -163,7 +167,7 @@ function countFigure(made, config, how = {}) {
     const fig = made.sets ? DS.buildFigure(made.sets(config), opts.theme, { width: 900 })
         : config.view === '3d' && !how.force2d ? D3.figure3d(config, made.table, { ...opts, view3d: OG.view3dOptions(look) })
         : ['density', 'density2d'].includes(config.mode) ? DD.densityFigure(config, made.table, opts)
-        : D.countFigure(config, made.table, opts);
+        : D.countFigure(config, made.rebuild && config.mode === 'pie' ? made.rebuild(config) : made.table, opts);
     return applyPlotStyle(fig, look, 'cell-count');
 }
 
@@ -353,7 +357,7 @@ export function figureOf(c, patch = {}) {
 
 /** What a field's non-default value is, for a "does it act" probe. `special` maps a field id to a value (a cap of 1 entry shows). */
 // sizeSpacing: Round values, since Even in area equals Even in value when a short slot holds only the two ends (it acts with more dots)
-const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 12, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60, sizeSpacing: 'round' });
+const SPECIAL = Object.freeze({ legendMax: 1, tickCount: 12, legendSpace: 30, titleSize: 30, legendColumns: 2, legendColumnGap: 60, sizeSpacing: 'round', slicesMax: 2, sliceMin: 5 });
 export function altValue(field, kind, config, env) {
     // a value other than the one the configuration holds now (its default, or what a preset set); a control whose unset value is what the
     // view on screen draws (`shown`, Tick marks) is flipped from that

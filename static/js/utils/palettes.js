@@ -186,13 +186,14 @@ export const EXPLICIT_DEFAULT = 'default';
  * @param {string[]} [q.chroma] - the Chroma palettes (a Cell or Gene Plot)
  * @param {boolean} [q.hue] - list "Evenly spaced hues" (a Cell or Gene Plot)
  * @param {string} [q.current] - the palette in use: shown even when no list has it (a link from a newer version)
+ * @param {number} [q.start] - a factor's stored start of the default palette (colors.start): the first option says the colour it starts at, its strip starts there, and the explicit Default is listed to take it back
  * @param {{key?: string, title?: string, colours?: string[]}} [q.of] - the column or grouping the first option's title names, and its colors (for its strip)
  * @returns {{value: string, text: string, title?: string, of?: object, binned?: boolean, group: string|null, kind: string}[]} `group` null: listed loose, before the groups.
  *   `of`: the column or grouping a Dataset or Grouping entry names (the flyout says it); `binned`: the first entry of a binned factor's menu; `title`: only the unknown id's reason.
  *   `kind`: 'registry' (a palette of this module; the first option when it is the default), 'dataset', 'grouping', 'stock' (a named discrete
  *   palette), 'sampled' (a map with no length), 'unknown'
  */
-export function paletteOptions({ first, firstValue, binned = false, discrete = [], continuous = [], chroma = [], hue = false, current = '', of = {} }) {
+export function paletteOptions({ first, firstValue, binned = false, discrete = [], continuous = [], chroma = [], hue = false, current = '', of = {}, start = 0 }) {
     const out = [];
     const known = new Set();
     // `kind` says what the entry's strip shows (see paletteStrip)
@@ -204,8 +205,9 @@ export function paletteOptions({ first, firstValue, binned = false, discrete = [
     }
     if (first === 'dataset') add(null, firstValue, PALETTE_WORDS.datasetColours, 'dataset', { of });
     else if (first === 'grouping') add(null, firstValue, PALETTE_WORDS.groupingColours, 'grouping', { of });
+    else if (start > 0) add(null, firstValue, `${PALETTE_WORDS.defaultColours}, from color ${start + 1}`, 'registry', { start });
     else add(null, firstValue, PALETTE_WORDS.defaultColours, 'registry');
-    if (first !== 'default') add(null, EXPLICIT_DEFAULT, PALETTE_WORDS.defaultColours, 'registry');
+    if (first !== 'default' || start > 0) add(null, EXPLICIT_DEFAULT, PALETTE_WORDS.defaultColours, 'registry');
     for (const id of Object.keys(PALETTES)) {
         if (PALETTES[id].safe) add(PALETTE_WORDS.safeHeading, id, PALETTE_WORDS.names[id], 'registry');
     }
@@ -293,8 +295,10 @@ export function paletteStrip(entry, { colours = [], stock = null, sample = null 
     if (entry.kind === 'registry') {
         const id = isCategoricalPalette(entry.value) ? entry.value : DEFAULT_PALETTE_ID;       // the first option's value is '' or 'uns'
         const palette = PALETTES[id];
-        const strip = of(palette.colours, palette.checkedCount);
-        if (id === DEFAULT_PALETTE_ID) {
+        // a factor's stored start: the default entry previews the colours from there (the 64 of the list)
+        const from = id === DEFAULT_PALETTE_ID && entry.start > 0 ? entry.start : 0;
+        const strip = from ? of(paletteColours(id, 64).slice(from, from + STRIP_MAX_BLOCKS)) : of(palette.colours, palette.checkedCount);
+        if (id === DEFAULT_PALETTE_ID && !from) {
             strip.tail = paletteColours(id, palette.colours.length + STRIP_TAIL).slice(palette.colours.length);
             strip.plus = true;
         }

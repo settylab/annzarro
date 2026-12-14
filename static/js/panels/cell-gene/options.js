@@ -34,15 +34,15 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { view3dFields } from '../plot-utilities/option-groups.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
-import { defaultLabelMaps, sourceName } from '../../utils/cell-grouping.js';
-import { RESERVED } from '../../utils/level-id.js';
+import { sourceName } from '../../utils/cell-grouping.js';
 import { GAP_COLOUR } from '../../utils/plot-theme.js';
 import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
 import { SWARM_FIELDS, SWARM_WORDS, GENE_PALETTES, genesColoured, ticksOf, ownColours, legendOn } from './options-swarm.js';
-import { groupingColours, drawnIndexes, levelsDrawn } from '../../utils/grouping-colours.js';
+import { drawnIndexes } from '../../utils/grouping-colours.js';
+import { factorViews, stripsOf } from '../../utils/grouping-factors.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapSays, reverseText } from '../../ui/map-preview.js';
 import { createMapPicker } from '../../ui/map-picker.js';
@@ -370,27 +370,8 @@ function groupStrips(reply, recipe, groupOrder, titleOf, colors, groups = null, 
         return [{ title: WO.groupBand, colours: Array.from(groupOrder, colourOf), levels: Array.from(groupOrder, nameOf),
             legend: drawnIndexes(reply.groups.length, groupOrder).map((g) => ({ label: nameOf(g), colour: colourOf(g) })) }];
     }
-    const maps = defaultLabelMaps(recipe, reply, titleOf);
-    const factors = colors || groupingColours(recipe, reply).factors;
-    return parts.map((p, i) => {
-        const info = reply.partitionings[i] || {};
-        const levels = Array.isArray(info.levels) ? info.levels : [];
-        const label = (id) => (p.labels && p.labels[id]) || maps[i].get(id) || id;
-        const colour = (id) => (factors[i] && factors[i].get(id)) || GAP_COLOUR;
-        const colours = [];
-        const names = [];
-        for (const g of groupOrder) {
-            const key = reply.groups[g] ? reply.groups[g].key : null;
-            if (!key || (key.length === 1 && key[0] === RESERVED.small) || key[i] === undefined) {
-                colours.push(GAP_COLOUR);
-                names.push('');
-            } else {
-                colours.push(colour(key[i]));
-                names.push(label(key[i]));
-            }
-        }
-        return { title: sourceName(p.source, titleOf), colours, levels: names, legend: levelsDrawn(reply, groupOrder, i, levels).map((id) => ({ label: label(id), colour: colour(id) })) };
-    });
+    const keys = Array.from(groupOrder, (g) => (reply.groups[g] ? reply.groups[g].key : null));
+    return stripsOf(factorViews(recipe, reply, { colours: colors, titleOf }), keys, GAP_COLOUR);
 }
 
 /** The dendrograms of the clustered blocks, each when its Dendrograms switch is on (CXG-24, WP-2). */

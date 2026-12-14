@@ -204,6 +204,11 @@ server:
       type: integer
       description: Entries (folders and stores) one request of the dataset picker's folder listing returns; a larger folder is read in pages with "show more"
       default: 500
+    listing_probe_threads:
+      type: integer
+      minimum: 1
+      description: Datasets a folder listing opens at a time (stores of a page, and the names of a folder, are read in parallel); 1 reads them one after another
+      default: 8
     dataset_search_max_depth:
       type: integer
       description: Folders deep the dataset picker's search of the data directory goes

@@ -20,6 +20,8 @@ globalThis.fetch = async () => ({ ok: false, status: 404, statusText: 'offline i
 
 const K = await import('../../../static/js/panels/cell-count/controls-model.js');
 const M = await import('../../../static/js/utils/count-plot-model.js');
+const P = await import('../../../static/js/utils/binning-profile.js');
+const H = await import('../../../static/js/panels/cell-count/binning-host.js');
 const R = await import('../../../static/js/utils/panel-references.js');
 const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
 const { SCORE_TYPE } = await import('../../../static/js/utils/score-source.js');
@@ -108,17 +110,18 @@ test('the compact binning line says the method, the bins and the range', () => {
         'Bins: manual thresholds · 0.5, 1.75');
 });
 
-test('the binning control is given the count plot\'s bins, and what it gives back is stored without the mode\'s default', () => {
-    assert.deepEqual(K.forControl(obs('depth'), 'histogram').binning, { method: 'equal_width', bins: 50 });
-    assert.deepEqual(K.forControl(obs('depth'), 'hist2d').binning, { method: 'equal_width', bins: 100 });
+test('the binning editor knows the count plot\'s bins, and what it gives back is stored without the mode\'s default', () => {
+    assert.deepEqual(P.countProfile('histogram', 'x').bins, { equal_count: 50, equal_width: 50, log: 50 });
+    assert.deepEqual(P.countProfile('hist2d', 'x').bins, { equal_count: 100, equal_width: 100, log: 100 });
+    const store = (input, mode) => H.storeInput(input, P.countProfile(mode));
     // the count plot's default left out; equal width with nothing else is not written at all
-    assert.deepEqual(K.fromControl({ ...obs('depth'), binning: { method: 'equal_width', bins: 50 } }, 'histogram'), obs('depth'));
+    assert.deepEqual(store({ ...obs('depth'), binning: { method: 'equal_width', bins: 50 } }, 'histogram'), obs('depth'));
     // the grouping's default count (10) is a count like any other here, and so is one past the grouping's limit
-    assert.deepEqual(K.fromControl({ ...obs('depth'), binning: { method: 'equal_width', bins: 10 } }, 'histogram').binning, { method: 'equal_width', bins: 10 });
-    assert.deepEqual(K.fromControl({ ...obs('depth'), binning: { method: 'equal_width', bins: 1500 } }, 'histogram').binning, { method: 'equal_width', bins: 1500 });
-    assert.deepEqual(K.fromControl({ ...obs('depth'), binning: { method: 'equal_count', bins: 50 } }, 'bar').binning, { method: 'equal_count' });
+    assert.deepEqual(store({ ...obs('depth'), binning: { method: 'equal_width', bins: 10 } }, 'histogram').binning, { method: 'equal_width', bins: 10 });
+    assert.deepEqual(store({ ...obs('depth'), binning: { method: 'equal_width', bins: 1500 } }, 'histogram').binning, { method: 'equal_width', bins: 1500 });
+    assert.deepEqual(store({ ...obs('depth'), binning: { method: 'equal_count', bins: 50 } }, 'bar').binning, { method: 'equal_count' });
     // a stored count survives the config's normaliser and reaches the request
-    const config = norm({ mode: 'histogram', x: K.fromControl({ ...obs('depth'), binning: { method: 'equal_width', bins: 1500 } }, 'histogram') });
+    const config = norm({ mode: 'histogram', x: store({ ...obs('depth'), binning: { method: 'equal_width', bins: 1500 } }, 'histogram') });
     const plan = M.planGrid(config, { isNumeric: (s) => s.key === 'depth', levelCount: () => null });
     assert.equal(plan.request.partitionings[0].binning.bins, 1500);
 });

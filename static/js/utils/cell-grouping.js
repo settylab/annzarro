@@ -131,7 +131,7 @@ function normalizeGroupOverrides(raw, bad, offKeys = []) {
 }
 
 /**
- * A `colors` field in its stored form: `{palette?, overrides?}` of a factor, `{by?, palette?}` of a grouping. Invalid parts are
+ * A `colors` field in its stored form: `{palette?, overrides?, start?}` of a factor (`start`: the colour of the default palette its first level takes, 1 to 63, chosen when the factor was added), `{by?, palette?}` of a grouping. Invalid parts are
  * dropped and reported, a default (`by: 'own'`, an empty palette or map) is not stored, unknown fields are kept; null
  * when nothing is left.
  */
@@ -149,12 +149,15 @@ function normalizeColors(raw, bad, field, grouping) {
         if (typeof raw.palette === 'string') out.palette = raw.palette;
         else bad(`${field}.palette`, 'bad_colors');
     }
+    if (!grouping && raw.start !== undefined) {
+        if (Number.isInteger(raw.start) && raw.start >= 0 && raw.start < 64) { if (raw.start > 0) out.start = raw.start; } else bad(`${field}.start`, 'bad_colors');
+    }
     if (!grouping && raw.overrides !== undefined) {
         const overrides = colourMap(raw.overrides, bad, `${field}.overrides`);
         if (overrides) out.overrides = overrides;
     }
     // a group's own colour is a `groupOverrides` entry (decision 38), never stored here
-    unknownFields(raw, grouping ? ['by', 'palette'] : ['palette', 'overrides'], out);
+    unknownFields(raw, grouping ? ['by', 'palette'] : ['palette', 'overrides', 'start'], out);
     return Object.keys(out).length ? out : null;
 }
 
@@ -173,7 +176,7 @@ function normalizeSource(raw, problems) {
 /**
  * A partitioning in its stored form: the grouping's factor and every count-plot input.
  * @param {*} raw
- * @param {Object} [binning] - options of normalizeBinning (`max`, `keepDefault`), for a caller whose bin limits differ
+ * @param {Partial<import('./binning.js').BinningProfile>} [binning] - the host's profile (utils/binning.js), for a caller whose bin limits differ
  * @returns {{partitioning: Object|null, problems: {field: string, reason: string}[]}} null when it has no usable source
  */
 // export-unused-ok: C1 normalises the inputs of a count plot, which are partitionings too
@@ -336,10 +339,10 @@ export function effectiveSmall(recipe) {
 }
 
 /** The part of a partitioning that decides what is computed, as the hash and the request see it. */
-function computed(partitioning) {
+function computed(partitioning, edgesDefault = 'all') {
     const out = { source: partitioning.source, rest: partitioning.rest === 'exclude' ? 'exclude' : 'other' };
     Object.assign(out, effectiveOf(partitioning));          // the effective list only: `levels` of a fixed list, else `unticked`; never both, never `ticked` or `fixed`
-    if (partitioning.binning) out.binning = effectiveBinning(partitioning.binning);
+    if (partitioning.binning) out.binning = effectiveBinning(partitioning.binning, { edgesDefault });
     return out;
 }
 
@@ -422,7 +425,7 @@ export function defaultLabelMaps(recipe, reply, titleOf, generated = false) {
         const info = generated && read.generatedNames ? { ...read, names: read.generatedNames } : read;
         const name = sourceName(p.source, titleOf);
         const map = new Map();
-        if (p.binning) for (const { id, label } of levelLabels(p.binning, info, name)) map.set(id, label);
+        if (p.binning && p.binning.method !== 'categories') for (const { id, label } of levelLabels(p.binning, info, name)) map.set(id, label);      // `categories` comes back categorical: named below
         // a category the plot does not show (unticked) still has its name, which the checklist reads
         // and a group of a grouping that no cell has, or that is off (only its order lists it), has its name too
         for (const id of [...(info.levels || []), ...(info.categories || []), ...(Array.isArray(info.order) ? info.order : [])]) if (!map.has(id)) map.set(id, plainLabel(id, name, info));
@@ -595,10 +598,10 @@ function tableSets() {
     };
 }
 
-function wirePartitions(recipe, ctx, depth, sets) {
+function wirePartitions(recipe, ctx, depth, sets, edgesDefault = 'all') {
     if (depth > MAX_NESTING + 1) throw new Error(`Groupings nest at most ${MAX_NESTING} deep.`);
     return recipe.partitionings.map((p) => {
-        const wire = computed(p);
+        const wire = computed(p, edgesDefault);
         let source = Object.fromEntries(SOURCE_FIELDS.filter((f) => wire.source[f] !== undefined).map((f) => [f, wire.source[f]]));
         const flags = ctx && ctx.bitsetFor && p.source.type === 'table' ? ctx.bitsetFor(p.source) : null;
         if (flags) source = { type: p.source.type, ref: sets.refFor(p.source.key, flags) };
@@ -627,11 +630,13 @@ function wirePartitions(recipe, ctx, depth, sets) {
  *   (the score route's) or a grouping source (a normalised grouping) carries in the request
  * @param {{codes?: boolean, histograms?: number[]}} want - what comes back besides the groups: the codes, and the
  *   histograms of the partitionings it names (by index)
+ * @param {{edgesDefault?: 'all'|'shown'}} [own] - the population of the edges when a binning names none: a count plot's
+ *   own axes say `shown`; a grouping inlined in a source is a grouping and always says `all`
  */
 // export-unused-ok: G7's client sends this body
-export function serverRequest(recipe, ctx, want) {
+export function serverRequest(recipe, ctx, want, { edgesDefault = 'all' } = {}) {
     const sets = tableSets();
-    const request = { shape: 'grouping', partitionings: wirePartitions(recipe, ctx, 1, sets), small: effectiveSmall(recipe),
+    const request = { shape: 'grouping', partitionings: wirePartitions(recipe, ctx, 1, sets, edgesDefault), small: effectiveSmall(recipe),
         subset: (ctx && ctx.subset) || null, want: { codes: !!want.codes, histograms: [...(want.histograms || [])] } };
     if (Object.keys(sets.data).length) request.sets = sets.data;
     if (ctx && ctx.features) request.features = ctx.features;

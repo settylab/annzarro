@@ -8,9 +8,13 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { effectiveOf } from '../../utils/plot-levels.js';
-import { DEFAULT_BINS as GROUPING_DEFAULT_BINS, normalizeBinning } from '../../utils/binning.js';
+import { binningSummary, countProfile } from '../../utils/binning-profile.js';
+import { slicesAreBins } from '../../utils/pie-slices.js';
+
+/** Whether a pie's slices are the bins of a number (never collected): its X as the reply lists its levels. */
+export const pieSlicesAreBins = (config, infos) => config.mode === 'pie' && slicesAreBins(config.x, infos && infos.x && infos.x.levels);
 import {
-    modeReads, keptForOtherModes, densityLayers, binsRange, shareBasesFor, levelLabelsOf, MEASURE_STATS, canonicalMeasureStat, splitUsed
+    modeReads, keptForOtherModes, densityLayers, shareBasesFor, levelLabelsOf, MEASURE_STATS, canonicalMeasureStat, splitUsed
 } from '../../utils/count-plot-model.js';
 import { PANEL_SOURCES, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { getSource } from '../../utils/source-registry.js';
@@ -181,58 +185,13 @@ export function keptLine(config, titleOf) {
     return C.kept(items);
 }
 
-/** The bin count a count plot uses for an input of this mode when none is stored (CNT-9). */
-function defaultBins(mode) {
-    return binsRange(mode).max === 512 ? 100 : 50;
-}
-
-/** The binning a numeric input is read with: the stored one, or the count plot's default (equal width). */
-function binningOf(p) {
-    return isObject(p.binning) ? p.binning : { method: 'equal_width' };
-}
-
-const METHOD_WORDS = Object.freeze({ equal_width: 'equal width', equal_count: 'equal count', log: 'log-spaced', manual: 'manual thresholds' });
-const figure = (x) => String(Number(Number(x).toPrecision(6)));
-
 /**
- * The compact line of a numeric input (UX 4.4): "Bins: equal width · 50 · auto range".
+ * The compact line of a numeric input (UX 4.4): "Bins: equal width · 50 · auto range", from the binning editor's own
+ * words (utils/binning-profile.js).
  * @param {Object} p - the stored input
  * @param {string} mode
  */
-export function binningLine(p, mode) {
-    const b = binningOf(p);
-    const parts = [METHOD_WORDS[b.method] || b.method];
-    if (b.method === 'manual') parts.push((b.thresholds || []).map(figure).join(', '));
-    else if (b.method !== 'categories') parts.push(String(b.bins === undefined ? defaultBins(mode) : b.bins));
-    if (b.zero_bin) parts.push('zero bin');
-    if (b.method === 'equal_width' || b.method === 'log') {
-        const r = Array.isArray(b.range) ? b.range : null;
-        parts.push(r ? `range ${r[0] === null ? 'auto' : figure(r[0])} to ${r[1] === null ? 'auto' : figure(r[1])}` : 'auto range');
-    }
-    return C.bins(parts);
-}
-
-/**
- * The input as the binning control is given it: its binning with the bin count written out, since the control's own
- * default is the grouping's and the count plot's differs (CNT-9).
- */
-export function forControl(p, mode) {
-    const b = { ...binningOf(p) };
-    if (b.method in GROUPING_DEFAULT_BINS && b.bins === undefined) b.bins = defaultBins(mode);
-    return { ...p, binning: b };
-}
-
-/**
- * The input a binning control's commit stores: the bin count left out when it is this mode's default, and a binning
- * that is the count plot's default (equal width, default count, nothing else) not written at all.
- */
-export function fromControl(next, mode) {
-    const b = normalizeBinning(next.binning, { max: binsRange(mode).max, keepDefault: true }).binning;
-    if (b.bins === defaultBins(mode)) delete b.bins;
-    const out = { ...next, binning: b };
-    if (b.method === 'equal_width' && Object.keys(b).length === 1) delete out.binning;
-    return out;
-}
+export const binningLine = (p, mode, info = null) => binningSummary(p.binning, countProfile(mode), info);
 
 /** The choices of Height or Color for a config (UX 4.5), in menu order. `group` heads the share and statistic entries. */
 export function valueChoices(config) {

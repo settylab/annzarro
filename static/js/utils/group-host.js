@@ -234,8 +234,9 @@ function pageHost() {
             }
             // a panel's own cell axis (a Cell-Gene Plot on an obs column): the panel says what it is
             if (typeof id === 'string' && id.startsWith(AXIS_PREFIX)) {
-                const owner = panelOf(id.slice(AXIS_PREFIX.length));
-                return owner && typeof owner.axisSource === 'function' ? owner.axisSource() : null;
+                const [panelId, tag] = id.slice(AXIS_PREFIX.length).split('#');       // 'axis:<id>#<tag>': one of the panel's own sources
+                const owner = panelOf(panelId);
+                return owner && typeof owner.axisSource === 'function' ? owner.axisSource(tag) : null;
             }
             const p = panelOf(id);
             // a panel that is a source of groups in a shape of its own (a count plot's grid) describes itself
@@ -248,7 +249,7 @@ function pageHost() {
         off: (id) => {
             if (tableOfCells(id)) return !Policy.panelEnabled('cell-table');
             if (typeof id === 'string' && id.startsWith(AXIS_PREFIX)) {
-                const owner = panelOf(id.slice(AXIS_PREFIX.length));
+                const owner = panelOf(id.slice(AXIS_PREFIX.length).split('#')[0]);
                 return !!owner && !Policy.panelEnabled(typeOf(owner));
             }
             const p = panelOf(id);

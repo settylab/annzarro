@@ -187,15 +187,15 @@ def _open_trusting(path: str):
     try:
         return zarr_open.open_group(path)
     except Exception as exc:
-        raise StoreCheckError(f"Cannot open {path}: {exc}") from exc
+        raise StoreCheckError(f"Cannot open {path}: {exc}", safe=False) from exc
 
 
 def _describe_zarr(path: str, trust_listing: bool = False) -> Dict[str, Any]:
-    from .store_check import StoreCheckError, _open
+    from .store_check import StoreCheckError, _open, client_message
     try:
         root = _open_trusting(path) if trust_listing else _open(path, None)[0]
     except StoreCheckError as exc:
-        raise StoreDetailsError(str(exc)) from exc
+        raise StoreDetailsError(client_message(path, exc)) from exc
     info = _describe_group(root)
     info["zarr_format"] = int(getattr(getattr(root, "metadata", None), "zarr_format", 2) or 2)
     return info
@@ -224,4 +224,5 @@ def describe_store(path: str, trust_listing: bool = False) -> Dict[str, Any]:
     except StoreDetailsError:
         raise
     except Exception as exc:
-        raise StoreDetailsError(f"Cannot read {os.path.basename(path)} as AnnData: {exc}") from exc
+        from .dataset_info import _cannot_read          # our own words are said, a library's go to the log
+        raise StoreDetailsError(str(_cannot_read(path, exc))) from exc

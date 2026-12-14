@@ -23,11 +23,11 @@ works at 100 thousand and at 100 million cells, with no large-plot mode of its o
 | Control | What it does |
 |---|---|
 | **Mode** | The kind of plot (below) |
-| **X**, **Y** (**Slices** in a pie) | The inputs. A numeric input shows its bins on one line, "Bins: equal width · 50 · auto range", which opens the binning control in a pop-over; a categorical one offers **Choose levels**, also in a pop-over |
+| **X**, **Y** (**Slices** in a pie) | The inputs. A numeric input shows its bins on one line, "Bins: equal width · 50 · auto range", which opens the binning control in a pop-over; a categorical one offers **Choose levels**, also in a pop-over. A pie whose slices are a grouping adds **Rings ▾** after **Choose levels ▾**, to draw its factors as rings and to choose and order them ({ref}`Pie <count-pie>`) |
 | **Color by** | Divides each bar, curve or slice by a further input: **Stacked**, **Side by side** or **Filled** (each bar filled to 1, so the bars show fractions within each X); a histogram has **Overlaid** (each level's bars translucent, over the others) instead of **Side by side**, which is greyed out there because bins of a number cannot sit side by side (pointing at it says so) |
 | **Height** (bar, histogram), **Color** (2D histogram, heatmap, UpSet) | What the bars or rectangles show (below) |
 | **Labels** | Printed on bars, cells, slices and regions: **None**, **Count**, **Fraction** or **Statistic** |
-| **Sort by height**, **Reverse**, **Horizontal**, **Log count axis**, **Ring** | Order and orientation of bars, a logarithmic count axis (bar, histogram), and a pie drawn as a ring. Each is shown only in the modes that have it |
+| **Sort by height**, **Reverse**, **Horizontal**, **Log count axis**, **Hole** | Order and orientation of bars, a logarithmic count axis (bar, histogram), and a pie drawn with a hole in the middle. Each is shown only in the modes that have it |
 | **Smoothing**, **Scale curves by level size**, and for a 2D density **Density as opacity**, **Isolines**, **Filled isolines** | The density modes' own row, with the bandwidth and range notes under it |
 | **Fade by its fraction** | Under the most frequent level's factor, in a 2D histogram or heatmap |
 | **Save as grouping** | On the toolbar: turns the plot's bars into a {doc}`cell-grouping` |
@@ -45,13 +45,14 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 | Text | **Font**, **Font size**, **Text color**, **Plot title**, **Title size** |
 | Background | **Background** |
 | Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level). They act in 3D too, on the scene's three axes (the height axis for **Zero lines** and **Ticks per axis**). A control the plot cannot act on is greyed out with its reason: "This plot has no axes." (a pie, a Venn), "This plot has no legend.", "Not drawn in 3D." |
-| Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25) |
+| Pie | A pie only: **Hole size** (the share of the radius the hole takes, 50 % by default, greyed out with "Turn on Hole." until **Hole** is on), **Ring widths** (each ring this many times as wide as the ring inside it, 1 by default; greyed out with "This pie has one ring." outside rings), **Gap before the groups ring** (3 % of the radius by default, 0 for none; greyed out with "This pie has no groups ring." without one) |
+| Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25); for a pie of rings, **Ring legends** |
 | Margins | Room added on each side, in px |
 | Export | **PNG**, **SVG**, **JPEG**, **WEBP**, **Copy** (the image to the clipboard, at its size on screen), **Copy at export size**; **Width** and **Height** (empty: the size on screen), **Use the size on screen**, **2x resolution**; **Download CSV**, the plotted table |
 | Apply | **Apply to other Cell Count plots**; **Make this the session default**, **Back to built-in** |
 
 A legend with more levels than **Entries, at most** lists the first ones and a last line "+ 3 more"; every level is still
-drawn, and a click on an entry still hides its bars. A pie's slices listed this way are not hidden by a click.
+drawn, and a click on an entry still hides its bars. A pie's slices listed this way are not hidden by a click, and nor are the entries of a pie of rings.
 
 **Pop-overs.** **Choose levels**, the binning line and **Values ▾** open small windows over the plot. They never change the
 size of the panel or move the plot, and a change in one applies at once, as one undo step. **Escape**, a click outside or
@@ -101,7 +102,7 @@ The nine modes, left to right and top to bottom: **Bar**, **Histogram**, **Pie**
 |---|---|---|---|
 | **Bar** | X (categorical or binned), Color by | Cells per level, and per level of Color by | Bars, vertical or horizontal |
 | **Histogram** | X numeric, Color by | As bar, 50 equal-width bins by default | Bars at their bins' values (or evenly, for log and other bins), without gaps, in the number's order; stacked, overlaid or filled |
-| **Pie** | Slices (categorical or binned) | Cells per level; the 12 largest are slices and the rest one more | A pie, or a ring (details under {ref}`Pie <count-pie>`) |
+| **Pie** | Slices (categorical or binned) | Cells per level; a slice under 0.5% of the pie (**Smallest slice** in Plot Options) is drawn together with the other thin ones, and **Most slices** can cap the count; a number is 10 equal-width bins by default | A pie, a pie with a hole, or a pie of several rings (details under {ref}`Pie <count-pie>`) |
 | **2D histogram** | X and Y numeric, Color by up to 8 levels | Cells per pair of bins, 100 × 100 by default, per level of Color by | Rectangles; with Color by, one layer per level |
 | **Heatmap** | X and Y (categorical or binned) | Cells per pair of levels | Rectangles, with values printed if asked |
 | **Density** | X numeric, Color by | 512 bins per level of Color by, smoothed in the browser | Curves |
@@ -110,11 +111,24 @@ The nine modes, left to right and top to bottom: **Bar**, **Histogram**, **Pie**
 | **UpSet** | 2 to 16 sets | Cells in every exclusive intersection, and each set's size | Intersection bars over a matrix of dots, with set-size bars |
 
 (count-pie)=
-**Pie.** Printed numbers sit at one distance from the centre, the middle of a ring's band (three quarters of the radius, in a pie too), so **Ring** moves none of them; a slice under 3% of the cells shows its number in its hover only.
+**Pie.** Printed numbers sit at one distance from the centre, the middle of the pie's band (three quarters of the radius in a full pie, the middle of the ring with a hole), so turning **Hole** on moves none of them at its default size; a slice under 3% of the cells shows its number in its hover only.
 **Names** prints each slice's category or bin name on it, above the number when both are shown (with **Labels** set to None, the names alone); a name longer than 18 characters is cut on the slice and whole in the hover.
 Slices that are categories take their level colours and are listed in the legend, which follows **Plot Options** (**Show legend**, position, columns and the entry cap).
 Slices that are bins of a number are coloured by the bin's value on the colour map of **Values ▾** (the bin's centre, or its order when the bins are drawn evenly: log, equal-count and manual bins), with a colour bar in place of the legend and **Min**, **Max** and **Center** boxes;
 **Slice colors** in **Values ▾** changes this to the level palette, which brings the legend back.
+
+**A pie of rings.** When the slices are a {doc}`cell-grouping` of two factors or more, **Rings ▾**, after **Choose levels ▾**, opens the one menu of rings. Its three presets are **Groups only** (the pie it always was), **All factors** (one ring for each factor, the first factor in the middle, each next ring cutting every slice of the ring inside it by its own levels) and **All factors, then groups** (the grouping's groups as a last ring outside the factor rings, in the groups' own colours and names, set off by a thin empty band, **Gap before the groups ring**). The preset that matches the list is pressed. Below them each factor is a row: untick it to leave it out (the groups it joins are summed), move it inward or outward with its arrows to change which is the core, and tick **Groups, outermost** for the groups ring. Ticking a factor from **Groups only** gives that ring with the groups outside it; unticking the last factor gives **Groups only** again, and the last ring of all cannot be unticked. Every ring adds up to the same cells, so a slice's arc lies inside its parent's.
+A grouping of one factor draws the pie it always did, and **Rings ▾** is greyed out with that reason. The **Ring pie** button in the grouping's own panel opens this plot for it ({doc}`cell-grouping`).
+
+- **Order.** Each ring follows its factor's own order in the grouping ("Order: by factor" in the strip), because rings nested in each other cannot follow the grouping's order of its groups. The groups ring is the exception: inside each parent its groups keep the grouping's order. **Sort by height** and **Reverse** act inside every parent, in every ring.
+- **The largest, for each parent.** A slice draws together the children under **Smallest slice** (a share of the whole pie, in every ring, since the angle on screen is what matters) into one grey "other (3 levels)", which is not cut further and runs through the rings outside it; **Most slices**, when set, caps the children of each slice. A ring whose factor is binned merges runs of thin bins where they are and collects none. The small group of a grouping, the plot's own other and the cells with no value are grey slices of the same width in every ring, named once, on the outermost.
+- **Labels.** **Labels** and **Names** print on every ring, in the middle of its band, and a slice prints them only when its arc is long enough, the inner rings needing a larger share than the outer ones; the rest is in the hover. A thin band prints the name, or the number, on one line. The groups ring prints names only where it repeats the ring inside it, since the number would be the same twice. The hover names each ring's level, then the cells, the fraction, and from the second ring the fraction of the slice it cuts.
+- **Colours.** Each ring takes its factor's colours from the grouping, so "treated" is one colour under every cell type, and the legend lists each factor's levels under its name. A later factor of a grouping continues the default colours of the earlier ones (chosen when it was added, see {doc}`cell-grouping`), so neighbouring rings do not share them; a grouping made before keeps its colours, and two such rings can show the same default colours until a palette is set on one factor. **Slice colors** in **Values ▾** says where the colours come from, and **Level palette** is greyed out with the reason.
+- **Legend.** One section for each ring, headed by the factor, then the groups, headed by the grouping. **Ring legends** in **Plot Options** off keeps only the outermost ring's entries, without a heading. The entries are not hidden by a click: **Choose levels** hides groups.
+- **Widths.** **Ring widths** and **Hole size** in **Plot Options** set the radii; **Hole** turns the hole on for every ring, and for a single pie too.
+- **Reading it.** More than three rings read well only for factors with few levels, and the angles of the outer rings are harder to compare than bars. The same two-factor composition reads more exactly as a stacked or filled bar with **Color by**, or as a heatmap of fractions.
+- **Download CSV** has one row for each slice of the outermost ring and a column for each ring, headed by its factor (the groups ring's by the grouping), then the cells, the fraction and the statistic; a collected slice or a whole-width slice has its name in the first column it exists in.
+- **Apply to other Cell Count plots** carries the look (hole size, ring widths, the gap, ring legends) and not the choice of rings, which is the plot's data.
 
 **Bar or Histogram follows X.** Choosing a number as **X** makes a Bar a **Histogram**; **Bar** stays in the list and
 draws the number's bins as categories (chosen for a number, it is kept). With a categorical X, **Histogram** is greyed out
@@ -127,10 +141,17 @@ numeric X. cell_type is categorical." with **Show as Bar**; "Venn shows 2 or 3 s
 
 ## Bins and ranges
 
-A numeric input is binned by the same control as a grouping's factor ({ref}`grouping-bins`), in a compact line that
-opens in place. In a count plot the defaults are 50 equal-width bins in a histogram and 100 × 100 in a 2D histogram,
-and the limits are 2,000 bins in one dimension and 512 per axis in two, checked where you type ("Enter a whole number
-from 2 to 2,000.").
+A numeric input is binned by the same editor as a grouping's factor ({ref}`grouping-bins`), in a compact line that
+opens in a pop-over: the same rows, words and keys. Like a factor's, it draws the distribution of the values with the bin
+edges on it, lets you drag the lines of manual thresholds (or move one with the arrow keys, 10 times as far with
+**Shift**; each move is one undo step), and lists each bin with its cells below the chart. The list is for reading: a
+plot's bins have no names or colours of their own, so to name or colour bins, make a grouping of them
+({ref}`Save as grouping <count-save-as-grouping>`). The distribution is fetched when you open the pop-over, from the cells
+of the plot's own input alone, so opening it does not count the plot again.
+
+What differs is what suits a plot. The defaults are 50 equal-width bins in a histogram and 100 × 100 in a 2D histogram,
+the limits are 2,000 bins in one dimension and 512 per axis in two, checked where you type ("Enter a whole number
+from 2 to 2,000."), and the edges come from the cells of the cell subset (a grouping's come from all cells).
 
 ```{figure} ../_static/screens/user-guide/count-bins.png
 :class: screenshot
@@ -140,9 +161,58 @@ from 2 to 2,000.").
 The bins line (1) and the pop-over it opens (2): the binning control, as a grouping's factor has it, with the cell count's own **Bins drawn** switch.
 ```
 
-**Values outside a range are left out and counted.** Set a **Range** on an equal-width input and the cells outside it
-are not counted, so the tails of a histogram are true; the strip below the plot says how many. (A grouping puts such
-cells into its end bins instead, because every cell must be in a group.)
+**Zero as its own bin.** When you choose a column or a gene for an input of a histogram, 2D histogram, pie or heat map
+and at least a quarter of its values are exactly 0 (and none is below 0), the plot turns **Zero as its own bin** on for
+you, as a new grouping factor does, as one undo step called "zero as its own bin of depth". Untick it and it stays off:
+a plot opened from a link, a session or a panel set, a reload and an undo never decide it again. The check is offered
+for every input without a negative value, and not at all for one with a negative value.
+
+**Values outside a range.** Once an input has a **Range** (one side or both), **Values outside** says what happens to
+the cells outside it, with how many they are:
+
+- **In the end bins** counts the cells below the range in the first bin and those above it in the last, labelled "<" and
+  "≥" the edge. Setting a range on an input that had none chooses this, so that typing a range never quietly removes
+  cells.
+- **Left out** does not count them, so the tails of a histogram are cut: the strip below the plot says how many cells
+  were left out and names the input, "outside the range of depth".
+
+A plot saved before this choice existed, with a range and no choice, keeps leaving the cells out: the pop-over opens with
+**Left out** selected and says how many, and a plot is never redrawn by opening it. (A grouping always puts such cells
+into its end bins, because every cell must be in a group that its other panels can use. An older version opening a plot
+saved with **In the end bins** leaves the cells out and says so in its strip.)
+
+**Why a cell is not counted.** The line under the plot says how many cells are counted of those shown, and its **details** list every cell
+that is not, one cause for each cell and each input, largest first, so the rows add up to the cells not counted:
+
+- **in no group of 'Grouping 1'** for an input that is a grouping: the cells the grouping itself leaves out. Under that row the
+  details give the grouping's own reasons, as its panel says them ("1,100 are in no ticked level of cell_type", "3 small groups
+  (under 10 cells) are hidden: 104 cells"). Those lines are about the cells shown in that grouping, so they may add up to more
+  than the row. **Open grouping** on that row opens the grouping, where the way out is;
+- **without a value for depth** (no bin for a number, or a missing value under **Leave out**);
+- **at or below 0, with no log-spaced bin of depth**, **outside the range of depth** and **in levels of cell_type left out**;
+- **groups of a grouping turned off**.
+
+A cell lost on two inputs is counted under the first (X, then Y, then Color by). A count nothing explains is shown as "no reason
+given", never as a choice you made.
+
+**At or below 0 on log-spaced bins.** A log scale has no place for 0 or a negative value, so under **Log-spaced** the zero bin
+is **At or below 0 as its own bin**: one bin for everything at or below 0, labelled "depth ≤ 0", offered for a column with negative
+values too. Choosing log-spaced bins turns it on by itself, in the same undo step ("log-spaced bins of depth, with a bin for values
+at or below 0"), when the column has such cells; untick it and the cells have no bin again, which the pop-over and the line under
+the plot say.
+
+**Make a grouping of these bins.** Under the bins, **Names and order** has **Make a grouping of these bins…**: a Cell Grouping
+of this one input, with the bins the plot shows, opens beside the plot with its group list ready, to rename, recolour or reorder
+the bins or to use them in other panels. The plot stays as it is, because an axis that became a grouping would no longer be a
+histogram; the message offers **Use it for X** when you want the switch (one undo step, and the plot becomes a bar chart or a
+heat map). It differs from **Save as grouping**, which takes every input the plot draws, makes one group for each bar, slice or
+rectangle and asks first; this takes one input and asks nothing. An input with more than 1,000 bins says why it cannot, and
+when the range leaves cells out, the section says they are in the grouping's end bins.
+
+**Cells with no value.** A cell without a value for an input has no bin, so it is not counted: the pop-over says how
+many ("312 cells have no value for depth and are not counted.") and the strip below the plot says it too. On
+log-spaced bins, cells at or below 0 are not cells without a value: the strip counts them apart, "at or below 0, with
+no log-spaced bin of depth", and the pop-over says to turn on **Zero as its own bin** to keep them.
 
 **Bins drawn.** In a histogram and a 2D histogram the binning control has a **Bins drawn** switch for each axis:
 **Evenly** draws every bin at the same width, whatever its range, with the ticks at the borders between bins labelled
@@ -370,7 +440,9 @@ The sentence is said once per change. Toggling the subset back to the name you c
 already reported in this session shows only the **Group changed** tag. When several sets change at once, one line says
 "3 groups have changed after the subset changed.", with **Keep all** and **Review**. A level you renamed in the grouping
 is never a change. A key that is no longer a group says "'Cd3e ≥ 1.75' is no longer a group of 'Grouping 1'.", with
-**Choose another**. To stop names moving at all, freeze the grouping's thresholds or take its edges from all cells.
+**Choose another**. A grouping's edges come from all cells by default, so its names move only when you chose **Cell subset**
+for them; to stop names moving at all, freeze the grouping's thresholds or take its edges from all cells. The plot's own bins
+are a different matter: they describe the cells it draws, and **Edges from** there is **Cell subset** unless you choose **All cells**.
 
 ## Limits
 
@@ -405,6 +477,29 @@ of scores (Update, asking first, refusing past 10 minutes, with **Try anyway** w
 **The strip** below the plot says what was counted: "8,090 cells counted · 78 without a value for total_counts · 41
 outside the range".
 
+(count-pie-slices)=
+
+## How many slices a pie shows
+
+**A slice thinner than a share of the pie is drawn together with the others.** **Plot Options ▸ Pie ▸ Smallest slice (%)** is 0.5 unless
+you change it (0 to 5; 0 draws every slice). Categories under it go into one grey slice, "other" (and a single thin slice is kept as it is:
+"other" for one level says less than the level). **Most slices**, empty by default, caps the count of a pie of categories: past it the
+smallest are drawn together too. Neither is carried by **Apply to other Cell Count plots**, because they decide what is shown.
+
+**Bins keep their order.** A number on **Slices** is cut into 10 equal-width bins by default and the bins field takes 2 to 200. Bins are
+never collected by count and never put in a grey slice at the end: a run of two or more adjacent thin bins is drawn as one slice where
+the run is, named by its whole range ("12 to 18") and coloured at its centre on the colour map; a thin bin with no thin neighbor stays a
+slice. The table, the CSV and **Save as grouping** keep every bin. **Most slices** is greyed out for a pie of bins, saying why.
+
+**It says what it draws together, with a swatch of each level's colour.** In the bins pop-over: "Bins under 0.5% of the pie are drawn
+together with their thin neighbors: 38 bins as 2 slices." (or, for a number read by its values, "Values under 0.5% of the pie go into
+other: 18 values."); every row of the bin list has a swatch of the colour the plot draws it in, the rows of a run are tagged "merged" and
+bracketed by a line that names the drawn range, and the values in other have the grey of that slice and "in other". In **Choose levels**
+of a column or a grouping: "Levels under 0.5% of the pie go into other: 9 levels.", a swatch on each row, the collected rows tagged.
+In the line under the plot: **Other: 9 levels**, or **Other: collected per slice** for rings.
+
+(count-save-as-grouping)=
+
 ## Save as grouping and CSV
 
 **Save as grouping** (on the toolbar, or a click on a bar, slice or rectangle) makes a {doc}`cell-grouping` of the plot's
@@ -415,5 +510,5 @@ cell)." A plot that would make more than 2,000 groups keeps the dialog with **Sa
 make 6,840 groups; a grouping holds up to 2,000. Use fewer bins first."). Densities and the sets modes have no Save as
 grouping.
 
-**Download CSV**, in Plot Options ▸ Export, saves the plotted numbers (levels, cells, fraction and the statistic). There is no
+**Download CSV**, in Plot Options ▸ Export, saves the plotted numbers (levels, cells, fraction and the statistic; for a pie of rings, a column for each ring). There is no
 table of them in the panel; the CSV is the table.

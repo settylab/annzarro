@@ -336,3 +336,61 @@ def test_the_factor_and_grouping_palette_menus_name_what_is_drawn_and_offer_clas
     # S5: with one factor the Settings palette is that factor's palette (the card's other door to the same field), so it lists what the card lists
     assert first == [["", "Dataset colors"], ["default", "Default colors"]]
     assert page.input_value(f"{SETTINGS} select.cgrp-group-palette") == "default", "and shows the palette the card chose"
+
+
+# ------------------------------------------------------------------ 6. a later factor continues the default colours (chosen once when it is added)
+
+SAMPLE = {"source": {"type": "obs", "key": "sample"}}
+PIE_COLOURS = "([s]) => document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.type === 'pie').map((t) => t.marker.colors)"
+DEFAULT64 = "async () => { const C = await import('/static/js/panels/plot-utilities/colors.js'); return C.groupColours(64); }"
+
+
+def _pie_rings(page, n):
+    until(page, "([s, n]) => document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace').length === n", [SC, n], timeout=60)
+    return page.evaluate(PIE_COLOURS, [SC])
+
+
+def test_a_later_factor_continues_the_default_colours_stays_when_reordered_and_one_undo_removes_it_and_its_choice(page, served):
+    count = {"id": CC, "title": "Count 1", "version": 1, "mode": "pie", "x": {"source": {"type": "cell-group", "key": GA}}, "rings": {"by": "factors"}}
+    _open(page, served, {GA: _grouping(partitionings=[CONDITION]), CC: count}, (CC, GA))
+    default = page.evaluate(DEFAULT64)
+    page.evaluate("(g) => window.PanelManager.getPanel(g).addFactor({ source: { type: 'obs', key: 'sample' } })", GA)
+    parts = _config(page)["partitionings"]
+    # condition has 2 categories and the first factor stores nothing: the second starts at colour 2
+    assert "colors" not in parts[0] and parts[1]["colors"] == {"start": 2}, parts
+    rings = _pie_rings(page, 2)
+    assert rings[0][:2] == default[:2] and rings[1][0] == default[2], rings
+    assert not (set(rings[0]) & set(rings[1])), "two rings, no shared default colour"
+    # reordered: neither factor's colours move, the rings swap places
+    reordered = {**_config(page), "partitionings": [parts[1], parts[0]]}
+    page.evaluate("(cfg) => window.PanelManager.getPanel('%s').setConfig(cfg)" % GA, reordered)
+    until(page, "([s, c]) => document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.type === 'pie')[0].marker.colors[0] === c", [SC, default[2]], timeout=60)
+    swapped = page.evaluate(PIE_COLOURS, [SC])
+    assert swapped[0][0] == default[2] and swapped[1][:2] == default[:2], swapped
+    # back, then Palette > Default colors takes the start away: the factor draws the plain default from its first colour
+    page.evaluate("(cfg) => window.PanelManager.getPanel('%s').setConfig(cfg)" % GA, {**_config(page), "partitionings": parts})
+    page.click(f"{A} .az-card[data-index='1'] .az-card__edit")
+    page.wait_for_selector(LEVELS, state="visible")
+    choose_palette(page, f"{LEVELS} select.cgrp-palette", "default")
+    until(page, "([s, c]) => document.querySelector(s + ' .ccnt-plot').data.filter((t) => t.type === 'pie')[1].marker.colors[0] === c", [SC, default[0]], timeout=60)
+    assert _config(page)["partitionings"][1]["colors"] == {"palette": "default"}, "the explicit Default, with the start gone"
+
+
+def test_one_undo_removes_a_factor_and_its_default_colour_choice_together(page, served):
+    _open(page, served, {GA: _grouping(partitionings=[CONDITION])}, (GA,))
+    page.evaluate("(g) => window.PanelManager.getPanel(g).addFactor({ source: { type: 'obs', key: 'sample' } })", GA)
+    assert _config(page)["partitionings"][1]["colors"] == {"start": 2}
+    before = _undo_size(page)
+    page.click(f"{A} .cgrp-undo")
+    until(page, "(g) => window.PanelManager.getPanel(g).getConfig().partitionings.length === 1", GA)
+    assert _undo_size(page) == before - 1
+    assert "colors" not in _config(page)["partitionings"][0]
+
+
+def test_a_grouping_from_a_link_without_a_stored_choice_draws_as_before(page, served):
+    count = {"id": CC, "title": "Count 1", "version": 1, "mode": "pie", "x": {"source": {"type": "cell-group", "key": GA}}, "rings": {"by": "factors"}}
+    _open(page, served, {GA: _grouping(partitionings=[CONDITION, SAMPLE]), CC: count}, (CC, GA))
+    default = page.evaluate(DEFAULT64)
+    rings = _pie_rings(page, 2)
+    assert rings[0][:2] == default[:2] and rings[1][:2] == default[:2], "an old recipe: both rings start at the first colour, as they always did"
+    assert all("colors" not in p for p in _config(page)["partitionings"])

@@ -27,6 +27,8 @@ import { limit } from './limits.js';
 import { STATISTIC_INFO } from './group-statistics.js';
 import { cellGroupType } from './cell-group-source.js';
 import { cleanLabels3d } from './scene-3d.js';
+import { ringsApply } from './factor-hierarchy.js';
+import { PIE_BINS, pieCollect, collectSmallest, slicesAreBins } from './pie-slices.js';
 
 const VERSION = 1;
 
@@ -82,7 +84,6 @@ const DEFAULT_BINS = Object.freeze({ one: 50, two: 100 });
  *  server's bins of the dimension, `densityBins`). */
 const DENSITY_BINS = Object.freeze({ density: 512, density2d: 256 });
 const densityBins = (mode) => Math.min(DENSITY_BINS[mode], mode === 'density2d' ? BINS.two.max : BINS.one.max);
-const PIE_LEVELS = 12;
 /** The modes that colour a rectangle by its most frequent level (CNT-18). */
 const TOP_LEVEL_MODES = Object.freeze(['hist2d', 'heatmap']);
 
@@ -129,7 +130,7 @@ const INPUTS = ['x', 'y', 'split'];
 
 /** An input as a partitioning. Its bin count goes to 2,000 and is kept as typed, since the default differs by mode. */
 function normalizeInput(raw, field, bad) {
-    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, keepDefault: true });
+    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, bins: null, edgesDefault: 'shown', outside: 'exclude', outsideChoice: true });
     if (!partitioning) {
         bad(field, 'bad_input');
         return null;
@@ -441,8 +442,8 @@ function prepared(p, mode, input, numeric) {
     const stored = p.binning || { method: 'equal_width' };
     if (stored.method === 'manual') return { ...p, binning: { ...stored } };
     const fixed = m.density && (input === 'x' || input === 'y');
-    const bins = fixed ? densityBins(mode) : (stored.bins === undefined ? DEFAULT_BINS[m.dimension] : stored.bins);
-    return { ...p, binning: { ...stored, bins, outside: 'exclude' } };
+    const bins = fixed ? densityBins(mode) : (stored.bins === undefined ? (mode === 'pie' ? PIE_BINS : DEFAULT_BINS[m.dimension]) : stored.bins);
+    return { ...p, binning: { ...stored, bins, outside: fixed ? 'exclude' : stored.outside || 'exclude' } };   // left out unless the binning keeps them (a density's axes always)
 }
 
 /** The levels an input will have: its bins (zero bin and manual thresholds included), or what the caller knows of it. */
@@ -538,7 +539,7 @@ export function planGrid(config, ctx) {
         inputs = plan.map((e) => ({ input: e.input }));
         partitionings = plan.map((e) => e.partitioning);
     }
-    const body = serverRequest({ partitionings }, ctx, {});
+    const body = serverRequest({ partitionings }, ctx, {}, { edgesDefault: 'shown' });
     const request = { shape: 'grid', mode: mode.wire, partitionings: body.partitionings, subset: body.subset };
     if (body.sets) request.sets = body.sets;
     if (mode.density) request.density = true;
@@ -731,7 +732,7 @@ function gridKey(request, partitionings, members, ctx) {
     return stableStringify({
         v: VERSION, mode: request.mode, density: !!request.density, members,
         p: partitionings.map((p) => ({ source: keyedSource(p.source, ctx), levels: effectiveOf(p),
-            rest: p.rest === 'exclude' ? 'exclude' : 'other', binning: p.binning ? effectiveBinning(p.binning) : null })),
+            rest: p.rest === 'exclude' ? 'exclude' : 'other', binning: p.binning ? effectiveBinning(p.binning, { edgesDefault: 'shown' }) : null })),
         measures: (request.measures || []).map((m) => ({ ...m, source: keyedSource(m.source, ctx) })),
         // which groups are off is part of what is asked (a refusal by the level limit is lifted by hiding some)
         ...(request.groups_off ? { off: request.groups_off } : {})
@@ -883,7 +884,7 @@ const isBinnedAxis = (levels) => levels.some((id) => id.startsWith('bin:') || id
  */
 // export-unused-ok: C3 draws the table and V1 reads the regions of a set grid
 export function countTable(config, grid, inputs) {
-    const pie = config.mode === 'pie';
+    const pie = config.mode === 'pie' && !ringsApply(config, grid.axes[0]);
     const wantTop = !!(config.value && config.value.kind === 'top_level');
     const pad = PAD_MODES.includes(config.mode);
     const key = `${pie}|${wantTop}|${pad}|${inputs.map((i) => `${i.input}${i.set === undefined ? '' : i.set}`).join(',')}`;
@@ -931,28 +932,12 @@ function levelMaps(config, grid, inputs, pie, padding) {
             else if (dropNa && id === RESERVED.na) map[i] = -1;
             else { map[i] = kept.length; kept.push(id); }
         });
-        if (pie && inputs.length === 1 && kept.length > PIE_LEVELS) collectSmallest(grid, a, map, kept);
+        if (pie && inputs.length === 1 && !slicesAreBins(inputOf(config, input), levels)) collectSmallest(grid, map, kept, pieCollect(config));
         // the groups no cell shown has: levels with no cell of the reply behind them
         const extra = padding(a);
         if (extra) kept.push(...extra);
         return { map, levels: kept };
     });
-}
-
-/** Pie: all but the 12 largest levels share one new level, `@other`, last. */
-function collectSmallest(grid, axis, map, kept) {
-    const size = new Float64Array(kept.length);
-    for (let i = 0; i < map.length; i++) if (map[i] >= 0) size[map[i]] += grid.counts[i];
-    const order = Array.from(size.keys()).sort((a, b) => size[b] - size[a] || a - b).slice(0, PIE_LEVELS);
-    const keep = new Set(order);
-    const renumber = new Int32Array(kept.length).fill(-1);
-    const levels = [];
-    kept.forEach((id, i) => { if (keep.has(i)) { renumber[i] = levels.length; levels.push(id); } });
-    const other = levels.length;
-    levels.push(RESERVED.other);
-    for (let i = 0; i < map.length; i++) if (map[i] >= 0) map[i] = renumber[map[i]] >= 0 ? renumber[map[i]] : other;
-    kept.length = 0;
-    kept.push(...levels);
 }
 
 function project(config, grid, inputs, pie, wantTop, padding) {
@@ -1007,7 +992,7 @@ function project(config, grid, inputs, pie, wantTop, padding) {
         }
         for (const a of kept) {
             const to = maps[a].map[at[a]];
-            if (to < 0) { noValue[inputs[a].input] += n; dropped = true; } else row += to * stride[kept.indexOf(a)];
+            if (to < 0) { if (!dropped) noValue[inputs[a].input] += n; dropped = true; } else row += to * stride[kept.indexOf(a)];
         }
         if (!dropped) {
             count[row] += n; if (top && n > 0) top.held[at[factor]] = 1;   // the factor's levels that hold a cell of the table: the legend's
@@ -1051,8 +1036,8 @@ export function levelLabelsOf(config, table, titleOf) {
         const p = inputOf(config, axis);
         if (!isBinnedAxis(axis.info.levels)) return p;
         const stored = p.binning || { method: 'equal_width' };
-        const exclude = stored.method !== 'manual' && stored.method !== 'categories';
-        return { ...p, binning: exclude ? { ...stored, outside: 'exclude' } : stored };
+        const ranged = stored.method !== 'manual' && stored.method !== 'categories';
+        return { ...p, binning: ranged ? { ...stored, outside: stored.outside || 'exclude' } : stored };
     });
     const reply = { partitionings: table.axes.map((axis) => ({ ...axis.info, levels: axis.levels })) };
     return defaultLabelMaps({ partitionings }, reply, titleOf);

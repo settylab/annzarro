@@ -23,7 +23,8 @@
  *  5. After an `await`, a load writes only inside `commit(signal, fn)` (panel data or settings, the panel's DOM,
  *     Plotly, status tags, ledgers). `check(signal)` is an early exit that saves work, never a substitute.
  *  6. `endLoad` comes after the load's last commit, in a `finally`.
- *  7. Controllers come from `newController()`, so that `abortAllLoads` reaches them.
+ *  7. Controllers of a panel's or the dataset's work come from `newController()`, so that `abortAllLoads` reaches
+ *     them. Work a dialog owns takes `uiController()` and is aborted by the dialog.
  *
  * This module imports only the leaf utils/settle-bus.js (a load that ends tells a waiting headless export).
  */
@@ -293,6 +294,15 @@ export function newController() {
 }
 
 /**
+ * An AbortController that `abortAllLoads` does NOT reach, and that `loadsInFlight` does not count: work that belongs
+ * to a dialog (the dataset browser's requests), not to the dataset. Its owner aborts it.
+ * @returns {AbortController}
+ */
+export function uiController() {
+    return new AbortController();
+}
+
+/**
  * Abort every live controller of every panel: the dataset they read is being left. A load started afterwards is a
  * load of what comes next and is not touched.
  * @param {string} [why]
@@ -303,6 +313,14 @@ export function abortAllLoads(why = 'Dataset changed') {
     _live.clear();
     for (const controller of running) controller.abort(abortError(why));
     return running.length;
+}
+
+/**
+ * `error`, or for a load whose `signal` was aborted by the user's Cancel of the open (reason "Opening cancelled") a plain
+ * Error that says so: the open fails and is reverted like any failure, instead of passing as a superseded load.
+ */
+export function asCancelled(error, signal) {
+    return signal && signal.aborted && signal.reason && signal.reason.message === 'Opening cancelled' ? new Error('Opening was cancelled') : error;
 }
 
 /** Whether `signal` was aborted by the Cancel button (not by a newer load). */

@@ -20,6 +20,6 @@ def test_the_vectors_cover_every_method_and_both_outcomes():
     ok = [r for r in doc["recipes"] if r["ok"]]
     assert {r["effective"]["method"] for r in ok} == set(V.B.METHODS)
     assert {r["reason"] for r in doc["recipes"] if not r["ok"]} >= {
-        "bad_method", "bad_bins", "bad_range", "bad_thresholds", "bad_number", "bad_outside", "bad_edges_from", "bad_zero_bin"}
+        "bad_method", "bad_bins", "bad_range", "bad_thresholds", "bad_number", "bad_outside", "bad_edges_from", "bad_edges_within", "bad_zero_bin"}
     assert any(d["reply"]["degenerate"] for d in doc["data"])
     assert any(d["ids"][0] == "@zero" for d in doc["data"])

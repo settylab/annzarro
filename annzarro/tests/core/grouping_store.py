@@ -363,7 +363,8 @@ def ref_partition(data, part, shown, limit=None):
     b = part["binning"]
     v = values.to_numpy(dtype=np.float64)
     finite = np.isfinite(v)
-    pop = in_shown if b.get("edges_from", "shown") == "shown" else np.ones(n, dtype=bool)
+    # an absent edges_from is all cells in a grouping (a number split by its values has no edges, and keeps the cells shown)
+    pop = in_shown if b.get("edges_from", "shown" if b["method"] == "categories" else "all") == "shown" else np.ones(n, dtype=bool)
     zero_on = bool(b.get("zero_bin"))
     base = finite & ~(zero_on & (v == 0))
     manual = b["method"] == "manual"

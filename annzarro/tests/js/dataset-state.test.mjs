@@ -133,3 +133,46 @@ test('onSwitch stops when its remover is called, and a failing listener does not
     await state.open('/d/b.zarr', { source: 'user' });
     assert.equal(calls, 1);
 });
+
+test('a second open of the path being opened is that open: the opener is called once', async () => {
+    const state = createDatasetState();
+    let calls = 0;
+    let release;
+    state.setOpener(() => { calls++; return new Promise(resolve => { release = resolve; }); });
+    const first = state.open('/d/a.zarr', { source: 'user' });
+    const second = state.open('/d/a.zarr', { source: 'user' });
+    assert.equal(second, first, 'the same promise');
+    assert.equal(calls, 1);
+    release();
+    await first;
+    state.open('/d/a.zarr');                     // settled: a new open is a new open
+    assert.equal(calls, 2);
+});
+
+test('another source is not joined: the open of a default panel set runs inside the open that asked for it', async () => {
+    const state = createDatasetState();
+    const opened = [];
+    state.setOpener((path, { source }) => { opened.push(source); return new Promise(() => {}); });
+    state.open('/d/a.zarr', { source: 'user' });
+    state.open('/d/a.zarr', { source: 'view' });
+    assert.deepEqual(opened, ['user', 'view']);
+});
+
+test('a different path is opened (it supersedes), and a refresh re-reads on purpose', async () => {
+    const state = createDatasetState();
+    const opened = [];
+    state.setOpener((path, { source }) => { opened.push(`${source}:${path}`); return new Promise(() => {}); });
+    state.open('/d/a.zarr', { source: 'user' });
+    state.open('/d/b.zarr', { source: 'user' });
+    state.open('/d/b.zarr', { source: 'refresh' });
+    assert.deepEqual(opened, ['user:/d/a.zarr', 'user:/d/b.zarr', 'refresh:/d/b.zarr']);
+});
+
+test('an open that failed can be asked again at once', async () => {
+    const state = createDatasetState();
+    let calls = 0;
+    state.setOpener(async () => { calls++; throw new Error('no'); });
+    await assert.rejects(state.open('/d/a.zarr'));
+    await assert.rejects(state.open('/d/a.zarr'));
+    assert.equal(calls, 2);
+});

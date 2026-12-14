@@ -3947,6 +3947,7 @@ button.dtsb-button.dtsb-clear:hover {
 .plot-status .ps-names-list li { overflow-wrap: anywhere; }
 .plot-status .ps-total td { border-bottom: 0; font-weight: 600; }
 .plot-status .ps-notes { margin: var(--ps-u) 0 0; padding-left: calc(4 * var(--ps-u)); }
+.plot-status .ps-row-notes { margin: var(--ps-u) 0 0; padding-left: calc(3 * var(--ps-u)); color: var(--az-muted); list-style: none; }
 .plot-status .ps-foot { margin-top: var(--ps-u); color: var(--az-muted); font-size: 11px; }
 .plot-status .ps-pop-do { margin-top: calc(2 * var(--ps-u)); }
 .plot-status .ps-action {
@@ -4505,6 +4506,13 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-row.selected > :first-child { box-shadow: inset 3px 0 0 var(--az-link); }
 .dsb-row.dsb-unreadable .dsb-name { color: var(--az-muted); font-weight: 400; }
 .dsb-row.dsb-unreadable .dsb-icon { opacity: 1; }
+/* a click that is being checked (static/js/utils/dataset-browser-choose.js): the row is dimmed and its name carries a small spinner */
+.dsb-row.dsb-row-busy > * { opacity: 0.65; }
+.dsb-row.dsb-row-busy, .dsb-row.dsb-row-busy .dsb-name { cursor: progress; }
+.dsb-row.dsb-row-busy .dsb-name-text::after { content: ''; display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.5em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.1em; animation: dsb-busy-spin 0.8s linear infinite; }
+#dsb-details-open[aria-busy="true"] { cursor: progress; opacity: 0.75; }
+@keyframes dsb-busy-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dsb-row.dsb-row-busy .dsb-name-text::after { animation: none; } }
 .dsb-state { padding: 1rem; color: var(--az-muted); font-size: 0.9rem; }
 .dsb-state.dsb-error { color: var(--az-danger-text); }
 .dsb-more { margin: 0.25rem 0.75rem; }

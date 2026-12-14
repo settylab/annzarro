@@ -10,7 +10,7 @@ import { notify } from './utils/notify.js';
 import { noteDuplicates } from './utils/duplicate-names.js';
 import { plotlyTexts } from './utils/escape-html.js';
 import { csrfFetch } from './utils/csrf.js';
-import { sleep, abortError } from './utils/load-scope.js';
+import { sleep, abortError, asCancelled } from './utils/load-scope.js';
 import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
@@ -445,9 +445,9 @@ const DataManager = (function() {
      * Load list of available datasets
      * @returns {Promise<Array>} - List of datasets
      */
-    async function loadDatasets() {
+    async function loadDatasets(signal = null) {
         try {
-            const data = await _fetchWithCache(Config.API.DATASETS);
+            const data = await _fetchWithCache(Config.API.DATASETS, {}, signal);
             return data;
         } catch (error) {
             console.error('Error loading datasets:', error);
@@ -580,8 +580,8 @@ const DataManager = (function() {
             }
             
             return _datasetStructure;
-        } catch (error) {
-            // Only log non-abort errors
+        } catch (caught) {
+            const error = asCancelled(caught, signal);      // a user's Cancel of the open is a failure to open (reverted below)
             if (!error || error.name !== 'AbortError') {
                 console.error('Error setting dataset:', error);
                 
