@@ -290,7 +290,10 @@ class AuthManager:
         def add(table):
             if username in table:
                 return False
-            table[username] = User(username, self._new_hash(password), is_admin)
+            user = User(username, self._new_hash(password), is_admin)
+            # a login made before the account does not count for it: a removed account of the name leaves none behind
+            user.password_changed_at = time.time()
+            table[username] = user
             return True
 
         if not self.update_users(add):

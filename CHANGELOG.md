@@ -17,6 +17,7 @@ with the release after it. Older releases are listed on
 - **The dataset details no longer show library error text either.** A dataset that cannot be described or checked says so in AnnZarro's own words, and the library's message is in the server log.
 - **Changing several settings in quick succession asks the server for the same data twice less often.** A request that all its plots had moved on from is kept for a moment so the next change can reuse it; a timer from an earlier moment could cancel it early.
 - **The draw of a large plot is no longer stopped early by an earlier change.** It had the same fault: it could be stopped and started over, and a change back to the same settings could join a draw that had already been stopped.
+- **A new account does not inherit the login of a removed one.** After a user was removed and an account of the same name added, a browser still signed in as the removed user was signed in to the new account. It now has to sign in again.
 
 ### Security
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
