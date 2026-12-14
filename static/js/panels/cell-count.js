@@ -1213,7 +1213,7 @@ function vennFitTag(fit) {
         function saveAsGrouping() {
             if (!_drawing || !_dom || !saveOffered(_drawing.config)) return;
             const { config, grid, inputs, names } = _drawing;
-            const plan = savePlan(config, grid, inputs, { nameOf: (field) => names[field] || C.rows[field] || field });
+            const plan = savePlan(config, grid, inputs, { nameOf: (field) => names[field] || C.rows[field] || field, structure: structureRead() });
             if (_dialog) _dialog.close();
             _dialog = openSaveDialog(D, _dom.plotArea, plan, {
                 save: (recipe) => { PanelManager.createPanelNextTo(GROUPING_TYPE, _id, recipe); },

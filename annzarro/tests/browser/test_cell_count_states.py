@@ -277,7 +277,8 @@ def test_save_as_grouping_makes_a_grouping_of_the_plots_inputs_with_the_same_gro
     page.click(f"{S} .ccnt-save__save")
     until(page, f"() => window.PanelManager.getPanelsByType('cell-grouping').length === {before + 1}")
     recipe = page.evaluate("() => { const g = window.PanelManager.getPanelsByType('cell-grouping').slice(-1)[0]; return g.getRecipe(); }")
-    assert recipe == {"version": 1, "partitionings": [cc.CELL_TYPE, cc.CONDITION]}
+    # a grouping made with factors: the second gets its default colours (it starts after cell_type's 6 categories, design 12c)
+    assert recipe == {"version": 1, "partitionings": [cc.CELL_TYPE, {**cc.CONDITION, "colors": {"start": 6}}]}
     assert _dialog(page) is None
     # the grouping computes the groups the plot showed
     until(page, f"""() => {{ const g = window.PanelManager.getPanelsByType('cell-grouping').slice(-1)[0];
