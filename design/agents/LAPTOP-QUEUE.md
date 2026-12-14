@@ -58,7 +58,7 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   in 4 ms ticks. `main` already scans a recently changed h5ad file again.
 - **CI:** job `macos-queued` runs the three tests five times.
 
-## LQ4 (decided) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
+## LQ4 (done: shipped in 0.9.4, 2e55ab010) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
 - Commit: fix 2b45fe2b (+ 526bb175, 4e5c9135) on `nexus/v0100-render-fix`, merged into `dominik/v0100-agents`.
 - What: in 0.9.1, a panel set or share link whose panel configurations lack their own `id` (every hand-written set;
   the app always writes one) opens Cell Count and Cell-Gene Plots with "The count/grouping was deleted." and draws
@@ -69,6 +69,8 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
 
 - **Decided 2026-12-12 by the operator** (laptop request 20261212T085101Z, item 2): no 0.9.x backport. The fix ships
   in 0.10.0 from this branch (2b45fe2b, 526bb175, 4e5c9135, with test_render_hand_written.py).
+- **Shipped in 0.9.4** (2e55ab010, aae4d9f1a, with `annzarro/tests/browser/test_hand_written_set.py`), which supersedes
+  the decision above. Merged into this branch 2026-12-14.
 
 ## LQ5 (open) Publish the five story figures (QUESTIONS Q2)
 - Commit: the M1 head.
@@ -87,12 +89,13 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   stub requestAnimationFrame instead.
 - Depends on it: nothing in M2's gate; a failure becomes a drawing-lane work item.
 
-## LQ7 (decided) 0.9.x: a declined link opens on reload or Back
+## LQ7 (done: shipped in 0.9.4, 2e55ab010) 0.9.x: a declined link opens on reload or Back
 - Found by the 0.10 page review (it predates the agent work): after **Cancel** on the Open link card, a reload or Back
   opens the declined view with no question. 0.10.0 fixes it in the page lane.
 - Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
 - Depends on it: whether a 0.9.x backport is wanted (operator's call).
 - **Decided 2026-12-13 by the operator:** no 0.9.x backport. The fix ships in 0.10.0 from the page lane.
+- **Shipped in 0.9.4** (2e55ab010, f8dcb04bc), which supersedes the decision above. Merged into this branch 2026-12-14.
 
 ## LQ8 (open) The desktop app with `ANNZARRO_ELECTRON_MODE=1` (M3-CONTRACT 10.0, Q20)
 - Commit: the desktop lane's first commit (`serverEnv` sets the variable), on the integration branch.

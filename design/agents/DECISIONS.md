@@ -321,3 +321,21 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   the 30-day lifetimes. The cookie and CSRF keep following `request.is_secure`: distrusting the header there would break
   a working 0.9 deployment behind an undeclared TLS proxy (every change refused), which item 13 does not ask for.
 - 2026-12-13 (M2 item 17, laptop LQ11) **What AnnZarro writes in the state and cache directories is 0600 (folders 0700), whatever the umask** (`annzarro/utils/private_files.py`; before, the server log was 0664 or 0644, and at umask 002 the log made a fresh state directory group-writable, which turned agents off). Missing parents are made 0700 too. What an earlier version left open in AnnZarro's own folders, the log and its rotated copies is closed at the next start. Never changed: the mode of the state directory (operator's rule), a folder named by `server.log_file`, `server.cache_dir` or `server.panel_sets_dir` itself, a link's target, another user's file, a device. Shared on purpose, keeping the umask: datasets and what is written into them (`uns/annzarro/panel_sets`, `annotate`), panel sets in `<data_dir>/sessions` or a folder a group can enter, the default data folder; output the user names on the command line is as before. A new panel set in a folder closed to others is 0600 (an existing one keeps its mode). Accepted: a log reader under another account loses the file (stderr carries the same lines).
+- 2026-12-14 (operator) **`main` 0.9.4 (2e55ab010) is merged into the 0.10 branch.** One implementation per shared fix.
+  Resolutions that are not obvious:
+  - `localhost` without `::1`: `listeners.servable` is kept (it also serves the listeners held for agents); `main`'s
+    `server/servable_host.py` is removed and its test now holds `listeners.servable`.
+  - Error text, private files, account dates, the timers of shared and large draws, a panel's tile id, the cancelled
+    link and the cell-names filter: both sides had the same code, one copy stays; where only comments or tests differed,
+    this branch's is kept (it also covers the agent files and `_index` with `not_in`).
+  - `client_gone.py`: the probed requests are `main`'s list (the dataset browser's reads) plus this branch's waits of
+    `POST /mcp`. No agent route uses the listing prober.
+  - `binning.js`: `main`'s profiles, with this branch's exports for the panel schema.
+  - Panel schema: `rings.by/groups/factors`, a factor's `colors.start` and `binning.edges_within` are declared, and
+    `edges_from` defaults to `all` in a grouping. `rings` holds panel keys and Plot Options, so the check and the
+    agent's view form read both.
+  - Line ceilings: `main`'s, plus this branch's own lines (`main.js` 5086, `count-plot-model.js` 1228,
+    `cell-count.js` 1274, `cell-grouping.js` 644, the last one line above both sides).
+  - `test_names.json`: four tests that `main` renamed with their behaviour are lowered (`test_binning_control.py`,
+    `test_cell_grid.py`, `cell-count-controls.test.mjs`, `count-plot-model.test.mjs`).
+  - CHANGELOG: 0.9.4 as released; the 0.10.0 entries it already shipped are removed from Unreleased.
