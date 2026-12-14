@@ -602,8 +602,8 @@ code-execution sandbox, that calls an application's tools as functions, often in
 returns to the model. That saves round trips and context when an agent makes many calls.
 
 It is not an interface AnnZarro offers. It applies to an application that runs its own AI agent loop on such an API, and
-AnnZarro has no built-in agent and none is planned: your own agents drive it, with their own loop. It is also tied to
-one provider's API, and not every provider's version can call MCP tools.
+AnnZarro has no built-in agent and none is planned: your own agents drive it, with their own loop. Each provider's
+version is also tied to that provider's API, and not every version can call MCP tools.
 
 Any agent with a shell gets the same benefit. It writes one script against the command line or the Python API
 (`annzarro.agent`) and reports only the summary. The script runs on your computer, so the data stays there; the model
