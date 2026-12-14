@@ -959,3 +959,12 @@ def test_the_identity_holds_with_log_bins_at_or_below_zero_and_clamped_cells_in_
     na = int(blocks["counts"].reshape([len(x["levels"]) for x in head["axes"]]).sum(axis=(1, 2))[head["axes"][0]["levels"].index("@na")])
     assert a["n_not_positive"] > 0 and a["n_not_positive"] <= a["n_no_value"]
     assert na > 0 and "n_clamped" in b and sum(b["n_clamped"]) > 0 and b["n_outside"] == [0, 0]
+
+
+def test_a_grid_axis_of_log_bins_with_the_zero_bin_on_a_signed_column_keeps_every_cell_and_the_identity(store, data):
+    x = values(data, "signed")
+    head, blocks = reply(run(store, "1d", [obs("signed", binning={"method": "log", "bins": 4, "zero_bin": True, "outside": "exclude"})]))
+    a = head["axes"][0]
+    assert a["levels"][0] == "@zero" and int(blocks["counts"][0]) == int((x <= 0).sum())
+    assert a["n_not_positive"] == 0 and a["n_no_value"] == 0 and head["n_counted"] == gs.N_OBS
+    _check_identity(head)

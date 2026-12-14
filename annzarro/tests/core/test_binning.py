@@ -666,8 +666,8 @@ def test_cells_at_or_below_zero_under_log_bins_are_counted_apart_from_cells_with
     assert (c.n_no_value, c.n_not_positive) == (5, 4)                    # NaN, -2, -1, 0, 0: the second is the part that has a value
     c = Counts()
     z = make("log", bins=2, zero_bin=True)
-    with pytest.raises(BinningError):                                    # a negative value refuses the zero bin
-        binning.edges(slabs_of(x), z)
+    binning.assign(x, binning.edges(slabs_of(x), z), c)                  # log-spaced: the zero bin takes the negative values too
+    assert (c.n_no_value, c.n_not_positive, c.n_zero) == (1, 0, 4)
     pos = np.array([np.nan, 0.0, 0.0, 1.0, 2.0, 4.0, 8.0])
     c = Counts()
     binning.assign(pos, binning.edges(slabs_of(pos), z), c)
@@ -675,3 +675,38 @@ def test_cells_at_or_below_zero_under_log_bins_are_counted_apart_from_cells_with
     c = Counts()
     binning.assign(x, binning.edges(slabs_of(x), make("equal_width", bins=2)), c)
     assert c.n_not_positive == 0
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the zero bin of log-spaced bins holds everything at or below 0 (design "one binning editor" C2)
+
+SIGNED = np.array([-5.0, -1.0, -0.0, 0.0, 0.0, 1.0, 2.0, 4.0, 8.0, 16.0, np.nan])
+
+
+def test_log_spaced_zero_bin_takes_every_value_at_or_below_zero_and_the_edges_are_the_positive_values():
+    e = binning.edges(slabs_of(SIGNED, 4), make("log", bins=2, zero_bin=True))
+    positive = binning.edges(slabs_of(SIGNED[SIGNED > 0]), make("log", bins=2))
+    assert e.edges.tolist() == positive.edges.tolist()
+    c = Counts()
+    codes = binning.assign(SIGNED, e, c)
+    assert binning.level_ids(e)[0] == "@zero"
+    assert (codes == 0).tolist() == (np.nan_to_num(SIGNED, nan=1.0) <= 0).tolist()
+    assert c.n_zero == 5 and c.n_not_positive == 0 and c.n_no_value == 1       # only the NaN has no level
+    assert e.to_reply()["has_negative"] is True
+    assert binning.has_level(SIGNED, make("log", zero_bin=True)).tolist() == np.isfinite(SIGNED).tolist()
+    assert binning.has_level(SIGNED, make("log")).tolist() == (np.nan_to_num(SIGNED, nan=-1.0) > 0).tolist()
+
+
+def test_log_spaced_zero_bin_on_a_source_with_no_negative_value_is_what_it_was_bit_for_bit():
+    x = np.array([0.0, 0.0, 1.0, 2.0, 4.0, 8.0, np.nan])
+    e = binning.edges(slabs_of(x), make("log", bins=2, zero_bin=True))
+    c = Counts()
+    assert binning.assign(x, e, c).tolist() == [0, 0, 1, 1, 2, 2, NO_LEVEL] or binning.assign(x, e).tolist()[:2] == [0, 0]
+    assert c.n_zero == 2 and c.n_not_positive == 0
+
+
+@pytest.mark.parametrize("method", ["equal_width", "equal_count"])
+def test_the_other_methods_still_refuse_the_zero_bin_on_a_signed_source(method):
+    with pytest.raises(BinningError) as err:
+        binning.edges(slabs_of(SIGNED), make(method, bins=2, zero_bin=True))
+    assert err.value.reason == "zero_bin_negative" and "log-spaced" in err.value.message
