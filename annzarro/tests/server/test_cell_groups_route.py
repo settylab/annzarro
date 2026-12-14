@@ -491,9 +491,14 @@ def test_a_resolve_is_charged_its_codes_its_column_and_the_slab_temporaries(layo
     one = [{"source": {"type": "obs", "key": "score"}, "binning": {"method": "equal_width", "bins": 4}}]
     full, keep = route.reservation(_plan(layout, grouping(one)), n)
     assert full == 4 * n + 8 * n + TEMPORARIES                                 # a float64 column of the cells shown
+    full, _ = route.reservation(_plan(layout, grouping(one)), 300)
+    assert full == 4 * 300 + 8 * N + TEMPORARIES                               # the default is all cells: the column of every cell
     allcells = [{**one[0], "binning": {"method": "equal_width", "bins": 4, "edges_from": "all"}}]
     full, _ = route.reservation(_plan(layout, grouping(allcells)), 300)
-    assert full == 4 * 300 + 8 * N + TEMPORARIES                               # edges_from all: the column of every cell
+    assert full == 4 * 300 + 8 * N + TEMPORARIES                               # edges_from all, written out: the same
+    shown = [{**one[0], "binning": {"method": "equal_width", "bins": 4, "edges_from": "shown"}}]
+    full, _ = route.reservation(_plan(layout, grouping(shown)), 300)
+    assert full == 4 * 300 + 8 * 300 + TEMPORARIES                             # the cell subset: the column of the cells shown
     few = [{"source": {"type": "obs", "key": "condition"}, "levels": ["c:ctrl"]}, one[0]]
     full, _ = route.reservation(_plan(layout, grouping(few)), n)
     assert full == 4 * n + 8 * n + TEMPORARIES                                 # 3 x 7 combinations at most
@@ -511,6 +516,57 @@ def test_a_score_partitioning_adds_its_own_reservation(layout):
     own = N * (8 + 2) * score.vectors + min(gsc.READ_AHEAD_ENTRIES, score.entries) * 12
     assert full == 4 * N + 8 * N + 4 * N + own + TEMPORARIES
     assert keep == full - 128 * MB
+
+
+def _score_part(edges_from=None):
+    recipe = {"genes": [gstore.gene(1), gstore.gene(2)], "method": "mean", "input": "logged"}
+    part = {"source": {"type": "gene-score", "column": "mean", "layer": "logged", "recipe": recipe}}
+    if edges_from:
+        part["binning"] = {"method": "equal_count", "bins": 4, "edges_from": edges_from}
+    return part
+
+
+def test_a_score_binned_from_all_cells_is_scored_for_every_cell_and_reserves_for_every_cell(layout):
+    """Design 5.1: under the new default a score on a subsetted dataset is computed for every cell, so its accumulators
+    and read-ahead are sized by the cells read, not by the cells shown."""
+    n_shown = 300
+    for edges_from, n_read in ((None, N), ("all", N), ("shown", n_shown)):
+        plan = _plan(layout, grouping([_score_part(edges_from)]))
+        full, _ = route.reservation(plan, n_shown)
+        score = plan.groups.top.parts[0].score
+        own = n_read * (8 + 2) * score.vectors + min(gsc.READ_AHEAD_ENTRIES, score.entries) * 12
+        assert full == 4 * n_shown + 8 * n_read + 4 * n_read + own + TEMPORARIES, edges_from
+
+
+def _kept(edges_from, key="score"):
+    return {"source": {"type": "obs", "key": key}, "binning": {"method": "equal_count", "bins": 4, "edges_from": edges_from, "edges_within": "kept"}}
+
+
+LEAVES = {"source": CELL_TYPE, "levels": ["c:B cell"], "rest": "exclude"}
+KEEPS = {"source": CELL_TYPE, "levels": ["c:B cell"], "rest": "other"}
+
+
+def test_edges_within_kept_adds_its_mask_and_the_sweep_to_the_reservation(layout):
+    """Design 5.2: nothing when no factor above leaves cells out; one byte a cell shown for the mask; and with all cells and
+    a subset on, one byte a dataset cell for the mask of the sweep, plus the largest thing the sweep holds."""
+    n_shown = 300
+    base = lambda parts: route.reservation(_plan(layout, grouping(parts)), n_shown)[0]
+    plain = base([KEEPS, _kept("shown")])
+    assert plain == base([KEEPS, {**_kept("shown"), "binning": {**_kept("shown")["binning"], "edges_within": "population"}}])
+    population = base([LEAVES, {**_kept("shown"), "binning": {**_kept("shown")["binning"], "edges_within": "population"}}])
+    assert base([LEAVES, _kept("shown")]) == population + n_shown
+    # all cells + kept, a subset on: the mask of the cells shown and the mask of every cell
+    everything = base([LEAVES, {**_kept("all"), "binning": {**_kept("all")["binning"], "edges_within": "population"}}])
+    assert base([LEAVES, _kept("all")]) == everything + n_shown + N
+    # with no subset (as many cells shown as there are) there is no sweep
+    full = route.reservation(_plan(layout, grouping([LEAVES, _kept("all")])), N)[0]
+    assert full == route.reservation(_plan(layout, grouping([LEAVES, {**_kept("all"), "binning": {**_kept("all")["binning"], "edges_within": "population"}}])), N)[0] + N
+    # a grouping above that leaves cells out is resolved once more over every cell
+    nested = {"source": {"type": "cell-group", "recipe": {"partitionings": [{"source": CELL_TYPE}, {"source": {"type": "obs", "key": "condition"}}]}}, "rest": "exclude"}
+    plan = _plan(layout, grouping([nested, _kept("all")]))
+    inner = route._resolve_bytes(plan.groups.top.parts[0].nested.parts, N, N)
+    without = route.reservation(_plan(layout, grouping([nested, {**_kept("all"), "binning": {**_kept("all")["binning"], "edges_within": "population"}}])), n_shown)[0]
+    assert route.reservation(plan, n_shown)[0] == without + n_shown + N + inner
 
 
 def test_features_add_their_read_ahead_and_their_segments(layout):

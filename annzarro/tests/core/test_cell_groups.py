@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from annzarro.core import cell_groups as cg
+from annzarro.core import cell_sources as cs
 from annzarro.core import gene_score as gsc
 from annzarro.core import get_reader
 from annzarro.tests import zarr_compat
@@ -737,6 +738,40 @@ def test_a_gene_of_a_layer_stored_against_the_read_takes_the_heavy_lane(stores, 
     p = _plan(stores[layout, "zarr"], [{"source": {"type": "layer", "key": "logged", "column": gs.gene(5)}}])
     assert p.lane == lane
     assert p.entries > 0 and p.estimate()["layout"] == layout
+
+
+def test_the_plan_charges_the_sweep_of_edges_within_kept_when_the_recipe_would_need_it(store):
+    """Design 5.2: the plan cannot know whether a subset is on, so it charges every factor above that the sweep would
+    read again, whenever the recipe would need the sweep (edges from all cells, kept, a factor above that leaves cells out)."""
+    leaves = {"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell"], "rest": "exclude"}
+    keeps = {**leaves, "rest": "other"}
+
+    def second(edges_from, within):
+        return {"source": {"type": "obs", "key": "score"}, "binning": {"method": "equal_count", "edges_from": edges_from, "edges_within": within}}
+    base = _plan(store, [leaves, second("all", "population")])
+    extra = cg.RESOLVE_SECONDS_PER_MCELL * gs.N_OBS / 1e6
+    assert _plan(store, [leaves, second("all", "kept")]).seconds == pytest.approx(base.seconds + extra)
+    assert _plan(store, [leaves, second("shown", "kept")]).seconds == pytest.approx(base.seconds)
+    assert _plan(store, [keeps, second("all", "kept")]).seconds == pytest.approx(base.seconds)
+    # a score above that leaves cells out is read and scored again: its own estimate
+    recipe = {"genes": gs.GENE_SETS["b_markers"], "method": "mean", "input": "logged"}
+    score = {"source": {"type": "gene-score", "column": "mean", "layer": "logged", "recipe": recipe}, "rest": "exclude",
+             "binning": {"method": "equal_count"}}
+    plain = _plan(store, [score, second("all", "population")])
+    swept = _plan(store, [score, second("all", "kept")])
+    assert swept.seconds == pytest.approx(plain.seconds + plain.top.parts[0].seconds)
+    assert swept.entries == plain.entries + plain.top.parts[0].entries
+
+
+@pytest.mark.parametrize("edges_from", ["all", "shown"])
+def test_an_obsp_row_on_a_dataset_over_its_limit_is_refused_the_same_whatever_the_edges_come_from(store, cost_limit, edges_from):
+    """Design 5.1: the limit is about the dataset's cells, so the new default adds no failure of its own; both are the clear 422."""
+    cost_limit(obsp_source_max_cells=gs.N_OBS - 1)
+    part = {"source": {"type": "obsp", "key": "connectivities", "column": "3"}, "binning": {"method": "equal_count", "edges_from": edges_from}}
+    with pytest.raises(cs.CellSourceError) as e:
+        _plan(store, [part])
+    assert (e.value.status, e.value.reason) == (422, "obsp_too_large")
+    assert e.value.extra == {"count": gs.N_OBS, "limit": gs.N_OBS - 1}
 
 
 def test_a_score_partitioning_costs_its_score_first(store):

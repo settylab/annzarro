@@ -630,6 +630,22 @@ def _plan_grouping(reader, dataset_path, g: Grouping, request, n_cells, remote) 
     return GroupingPlan(g, [_plan_part(reader, dataset_path, p, request, n_cells, remote) for p in g.partitionings])
 
 
+def _swept(gp: GroupingPlan) -> List[PartPlan]:
+    """The factors the sweep of ``edges_within: kept`` would read again, in this grouping and the groupings used as
+    factors: each factor above a binned factor that takes its edges from all cells within the kept cells, once. The plan
+    cannot know whether a subset is on (the sweep happens only then), so it charges them whenever the recipe would need it."""
+    out: List[PartPlan] = []
+    for i, part in enumerate(gp.parts):
+        if part.nested is not None:
+            out.extend(_swept(part.nested))
+        b = part.binning
+        if b is not None and b.edges_within == "kept" and b.edges_from == "all":
+            for q in gp.parts[:i]:
+                if can_leave_out(q) and not any(q is o for o in out):
+                    out.append(q)
+    return out
+
+
 def plan(reader, dataset_path: str, request: Request) -> Plan:
     """Resolve the request's sources against the store and estimate it (CMP-1, CMP-7). Reads no column.
 
@@ -642,8 +658,9 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     remote = is_remote_path(dataset_path)
     top = _plan_grouping(reader, dataset_path, request.grouping, request, n_cells, remote)
     parts = list(top.all_parts())
-    seconds = gs.BASE_SECONDS + sum(p.seconds for p in top.parts)
-    entries = sum(p.entries for p in parts if p.nested is None)
+    swept = _swept(top)
+    seconds = gs.BASE_SECONDS + sum(p.seconds for p in top.parts) + sum(p.seconds for p in swept)
+    entries = sum(p.entries for p in parts if p.nested is None) + sum(p.entries for p in swept)
     layouts = sorted({p.layout for p in parts if p.entries})
     tier = gs.tier_of(seconds)
     lane = "light" if seconds <= gs.live_max_s() and not any(p.whole_matrix for p in parts) else "heavy"
@@ -1422,7 +1439,7 @@ def _scores_while_resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[int, 
             yield payload
 
 
-def _can_leave_out(part: PartPlan) -> bool:
+def can_leave_out(part: PartPlan) -> bool:
     """Whether a factor can leave a cell in no group: only a factor whose rest is ``exclude`` and that is not a member."""
     return part.spec.rest == "exclude" and part.member is None
 
@@ -1449,7 +1466,7 @@ class _KeptAll:
         """Fold factors ``done .. k-1`` in, yielding the progress of any score computed meanwhile."""
         for j in range(self.done, k):
             part = self.gp.parts[j]
-            if _can_leave_out(part):
+            if can_leave_out(part):
                 self.ctx.check()
                 yield from self._factor(part, j)
         self.done = max(self.done, k)
@@ -1529,7 +1546,7 @@ def _resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[str, Any]]:
             told = ctx.told
             levels = _Levels(part, ctx, i)
             levels.count = not every_cell_grouped
-            if part.binning is not None and part.binning.edges_within == "kept" and any(_can_leave_out(q) for q in gp.parts[:i]):
+            if part.binning is not None and part.binning.edges_within == "kept" and any(can_leave_out(q) for q in gp.parts[:i]):
                 levels.kept = fold.codes != fold.none        # the cells the factors above leave in a group
                 levels.count = True
                 if part.binning.edges_from == "all" and ctx.rows is not None:
