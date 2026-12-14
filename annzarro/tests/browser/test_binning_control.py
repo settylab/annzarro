@@ -448,6 +448,60 @@ def test_edges_come_from_all_cells_by_default_and_the_cell_subset_is_a_choice_th
     assert page.locator(f"{CTRL} .pbc-edges").count() == 0, "manual thresholds have no population"
 
 
+def test_the_edges_can_come_from_the_cells_the_factors_above_keep_and_the_check_follows_the_factor_through_a_move(page, served):
+    leaves = {"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell"], "rest": "exclude"}
+    _open_binned(page, served, [leaves, _binned("score", bins=4)], expand=False)
+    _ready(page)
+    _expand(page, 1)
+    _ctrl_ready(page)
+    b_cells = int((DATA.obs["cell_type"] == "B cell").sum())
+    counts = lambda: page.evaluate("(s) => [...document.querySelectorAll(s + ' .cgrp-level__n')].map(e => Number(e.textContent.replace(/,/g, '')))", BIN)
+    box = f"{CTRL} .pbc-edges-kept"
+    assert page.locator(box).count() == 1 and not page.is_checked(box)
+    assert page.inner_text(f"{CTRL} .pbc-within__check") == "Only the cells that the factors above keep"
+    assert page.locator(f"{CTRL} .pbc-within-help").count() == 0, "a factor above leaves cells out, so the check has an effect"
+    assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from all {N:,} cells of the dataset."
+    page.check(box)
+    _wait_binning(page, {"method": "equal_count", "edges_within": "kept"}, 1)
+    until(page, "(s) => /keep/.test(document.querySelector(s + ' .pbc-edges-line').textContent)", CTRL)
+    assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from {b_cells:,} cells: the cells of the dataset that the factors above keep."
+    _ctrl_ready(page)
+    got = counts()
+    assert sum(got) == b_cells and max(got) - min(got) <= 1, got
+    assert page.get_attribute(f"{A} .cgrp-undo", "title") == "Undo: edges within kept cells of score"
+    expected = [float(v) for v in np.quantile(DATA.obs.loc[DATA.obs["cell_type"] == "B cell", "score"].to_numpy(), [0.25, 0.5, 0.75])]
+    page.click(f"{CTRL} .pbc-freeze")
+    until(page, "(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[1].binning.method === 'manual'", GA)
+    got = _binning(page, 1)["thresholds"]
+    assert all(abs(a - b) < 1e-9 * max(1, abs(b)) for a, b in zip(got, expected)), (got, expected)
+    until(page, "(s) => !!document.querySelector(s + ' .pbc-frozen')", CTRL)
+    assert page.inner_text(f"{CTRL} .pbc-frozen").startswith(f"Frozen from equal count on the {b_cells:,} cells the factors above keep.")
+    page.click(f"{CTRL} .pbc-undo")
+    _wait_binning(page, {"method": "equal_count", "edges_within": "kept"}, 1)
+    # Move up: it is the first factor now, so the check goes (its choice stays stored) and the edges are the whole population's
+    page.click(f"{A} .az-card[data-index='1'] .az-card__more")
+    page.click("[data-popover='card-menu'] [data-op='up']")
+    _expand(page, 0)
+    _ctrl_ready(page)
+    assert page.locator(f"{CTRL} .pbc-edges-kept").count() == 0
+    until(page, "(s) => /all/.test(document.querySelector(s + ' .pbc-edges-line').textContent)", CTRL)
+    assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from all {N:,} cells of the dataset."
+    assert _binning(page, 0) == {"method": "equal_count", "edges_within": "kept"}
+
+
+def test_the_check_says_so_when_no_factor_above_leaves_cells_out(page, served):
+    keeps = {"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell"], "rest": "other"}
+    _open_binned(page, served, [keeps, _binned("score", bins=4)], expand=False)
+    _ready(page)
+    _expand(page, 1)
+    _ctrl_ready(page)
+    assert page.inner_text(f"{CTRL} .pbc-within-help") == "No factor above leaves cells out, so this changes nothing yet."
+    page.check(f"{CTRL} .pbc-edges-kept")
+    _wait_binning(page, {"method": "equal_count", "edges_within": "kept"}, 1)
+    _ctrl_ready(page)
+    assert page.inner_text(f"{CTRL} .pbc-edges-line") == f"Edges from all {N:,} cells of the dataset.", "no cell is kept out, so the edges are the same"
+
+
 # ------------------------------------------------------------------ 7. degenerate data
 
 def test_a_column_of_one_value_says_so_and_invents_no_edge(page, served):

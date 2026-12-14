@@ -12,7 +12,8 @@
  * stateless; what must outlive a redraw (an invalid entry's sentence, a freeze's Undo, the focused slider) is kept in a
  * small table by source.
  *
- * Mounted through factors.js `BINNING_SLOT.mount(host, {partitioning, info, commit, fresh?, settled?, levels?, titleOf?, cells?, kind?, max?})`.
+ * Mounted through factors.js `BINNING_SLOT.mount(host, {partitioning, info, commit, fresh?, settled?, levels?, titleOf?, cells?, kind?, max?, position?, aboveLeaves?})`.
+ * `position` is the factor's place in its grouping and `aboveLeaves` whether a factor above leaves cells out of every group.
  */
 import { BINNING_SLOT } from '../cell-grouping/factors.js';
 import {
@@ -23,11 +24,11 @@ import { createMethodMenu } from '../../ui/method-menu.js';
 import { menuOptions } from '../../utils/definitions.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { stableStringify } from '../../utils/url-history.js';
-import { edgesLine, populationPhrase, movedLine, edgesRow } from './edges-population.js';
+import { edgesLine, populationPhrase, movedLine, movedNotice, edgesRow, withinRow, setEdgesWithin } from './edges-population.js';
 
 // the sentences moved out for room; the control's tests and the count plot read them from here
 // export-unused-ok: the control's model is read by its Node tests
-export { edgesLine, movedLine };
+export { edgesLine, movedLine, setEdgesWithin };
 
 const P = VOCABULARY.phrase;
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -407,10 +408,8 @@ function mount(host, ctx) {
 
     // The edges moved because the cells shown changed (UX 2.4): said once, until the next edit.
     if (info && Number.isInteger(info.edges_n) && method !== 'manual' && method !== 'categories') {
-        if (mem.last && mem.last.sig === sig && mem.last.from === 'shown' && info.edges_from === 'shown' && mem.last.n !== info.edges_n) {
-            mem.moved = info.edges_n;
-        }
-        mem.last = { sig, n: info.edges_n, from: info.edges_from };
+        mem.moved = movedNotice(mem.last, sig, info) ?? mem.moved;
+        mem.last = { sig, n: info.edges_n, from: info.edges_from, within: info.edges_within || 'population' };
     }
 
     // The zero bin is on at 25% zeros (SHR-15), for a factor the user has just added, on its first preview, once. A
@@ -487,6 +486,10 @@ function mount(host, ctx) {
     const rows = [row];
     if (method !== 'manual' && method !== 'categories') {
         rows.push(edgesRow({ h, group: `pbc-edges-${serial}`, binning, apply, name, write: (value) => setEdgesFrom(binning, value, nb), fallback: kind === 'count' ? 'shown' : 'all' }));
+        // from the second factor on: the edges from the cells the factors above keep (a count plot has no factors above)
+        if (kind !== 'count' && ctx.position > 0) {
+            rows.push(withinRow({ h, binning, apply, name, write: (value) => setEdgesWithin(binning, value, nb), aboveLeaves: !!ctx.aboveLeaves }));
+        }
     }
     if (method === 'equal_width' || method === 'log') {
         const range = binning.range || [null, null];
@@ -620,7 +623,7 @@ function mount(host, ctx) {
     const foot = h('div', { class: 'pbc-foot' }, h('span', { class: 'pbc-edges-line az-pop-help', text: line }), freezeBtn);
     const extra = [];
     if (mem.moved !== null && method !== 'manual' && method !== 'categories') {
-        extra.push(h('div', { class: 'pbc-moved az-pop-help', role: 'status' }, movedLine(mem.moved), ' ',
+        extra.push(h('div', { class: 'pbc-moved az-pop-help', role: 'status' }, movedLine(mem.moved, info && info.edges_within), ' ',
             h('button', { type: 'button', class: 'btn btn-sm btn-link pbc-moved__freeze', disabled: !frozen, on: { click: () => freezeBtn.click() } }, 'Freeze thresholds')));
     }
     if (mem.frozen && method === 'manual' && mem.frozen.after === sig) {

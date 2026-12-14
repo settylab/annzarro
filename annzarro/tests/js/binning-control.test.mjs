@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 const C = await import('../../../static/js/panels/partition-options/binning-control.js');
 const B = await import('../../../static/js/utils/binning.js');
-const { populationPhrase, edgesRow } = await import('../../../static/js/panels/partition-options/edges-population.js');
+const { populationPhrase, edgesRow, withinRow, movedNotice } = await import('../../../static/js/panels/partition-options/edges-population.js');
 const { BINNING_WORDS } = await import('../../../static/js/utils/vocabulary-binning.js');
 
 const hist = (extra = {}) => ({ lo: 0, hi: 10, counts: new Array(100).fill(1), n: 100, n_no_value: 0, n_zero: 0, zero_share: 0,
@@ -199,6 +199,67 @@ test('the help under Range depends on who asks', () => {
 test('the frozen line and the moved-edges line', () => {
     assert.equal(C.frozenLine({ method: 'equal_count', population: 'the 8,090 cells of the cell subset' }), 'Frozen from equal count on the 8,090 cells of the cell subset.');
     assert.equal(C.movedLine(2431), 'Edges now come from the 2,431 cells of the cell subset.');
+});
+
+test('the line under the chips says the kept cells: of the dataset under all cells, of the cell subset under the subset', () => {
+    assert.equal(C.edgesLine({ edges_from: 'all', edges_n: 1204, edges_within: 'kept' }), 'Edges from 1,204 cells: the cells of the dataset that the factors above keep.');
+    assert.equal(C.edgesLine({ edges_from: 'shown', edges_n: 1204, edges_within: 'kept' }), 'Edges from 1,204 cells: the cells of the cell subset that the factors above keep.');
+    assert.equal(C.edgesLine({ edges_from: 'all', edges_n: 1, edges_within: 'kept' }), 'Edges from 1 cell: the cell of the dataset that the factors above keep.');
+    assert.equal(C.edgesLine({ edges_from: 'all', edges_n: 8090, edges_within: 'population' }), 'Edges from all 8,090 cells of the dataset.');
+});
+
+test('the moved notice and the frozen phrase for the kept cells', () => {
+    assert.equal(C.movedLine(1204, 'kept'), 'Edges now come from 1,204 cells: the factors above keep other cells now.');
+    assert.equal(C.movedLine(2431), 'Edges now come from the 2,431 cells of the cell subset.');
+    assert.equal(populationPhrase({ edges_from: 'shown', edges_n: 1204, edges_within: 'kept' }), 'the 1,204 cells the factors above keep');
+    assert.equal(populationPhrase({ edges_from: 'all', edges_n: 1204, edges_within: 'kept' }), 'the 1,204 cells the factors above keep');
+});
+
+test('the notice fires when the edges move under the cell subset or under kept, and not under all cells alone', () => {
+    const was = { sig: 's', n: 100, from: 'shown', within: 'population' };
+    assert.equal(movedNotice(was, 's', { edges_from: 'shown', edges_n: 90 }), 90);
+    assert.equal(movedNotice(was, 's', { edges_from: 'shown', edges_n: 100 }), null);
+    assert.equal(movedNotice(was, 'other', { edges_from: 'shown', edges_n: 90 }), null, 'an edit is not a move');
+    assert.equal(movedNotice({ sig: 's', n: 100, from: 'all', within: 'kept' }, 's', { edges_from: 'all', edges_within: 'kept', edges_n: 40 }), 40);
+    assert.equal(movedNotice({ sig: 's', n: 100, from: 'all', within: 'population' }, 's', { edges_from: 'all', edges_n: 99 }), null);
+    assert.equal(movedNotice(null, 's', { edges_from: 'shown', edges_n: 90 }), null);
+});
+
+test('edges_within is written by its own control and kept by the others', () => {
+    const b = norm({ method: 'equal_count', bins: 5 });
+    const kept = C.setEdgesWithin(b, 'kept');
+    assert.deepEqual(kept, { method: 'equal_count', bins: 5, edges_within: 'kept' });
+    assert.deepEqual(C.setEdgesWithin(kept, 'population'), b);
+    assert.deepEqual(C.setBins(kept, 7), { method: 'equal_count', bins: 7, edges_within: 'kept' });
+    assert.deepEqual(C.setEdgesFrom(kept, 'shown'), { method: 'equal_count', bins: 5, edges_from: 'shown', edges_within: 'kept' });
+    assert.deepEqual(C.setMethod(kept, 'equal_width'), { method: 'equal_width', bins: 5, edges_within: 'kept' }, 'the choice stays through a method with edges');
+    assert.equal('edges_within' in C.setMethod(kept, 'manual', { edges: [0, 1, 2], bins_made: 2, degenerate: false }), false, 'manual has no edges to take');
+});
+
+test('the check under Edges from: shown from the second factor on, off in a count plot, and it says when it changes nothing yet', () => {
+    const made = [];
+    const h = (tag, props = {}, ...children) => { const n = { tag, props, children }; made.push(n); return n; };
+    const applied = [];
+    const row = (binning, aboveLeaves) => withinRow({ h, binning, name: 'Cd3e', aboveLeaves, apply: (b, text) => applied.push([b, text]),
+        write: (v) => ({ ...binning, edges_within: v }) });
+    const flat = (n) => (n.children || []).flatMap((c) => (typeof c === 'string' ? [c] : [c, ...flat(c)]));
+    const text = (n) => flat(n).map((c) => (typeof c === 'string' ? c : (c.props && c.props.text) || '')).join('');
+    const r = row({ method: 'equal_count' }, true);
+    assert.equal(text(r), ' Only the cells that the factors above keep');
+    const label = flat(r).find((c) => c.tag === 'label');
+    assert.equal(label.props.title, 'The edges come from the cells that are still in a group after the factors above this one. A factor above set to Leave out of all groups takes its cells out of these edges. Moving a factor up or down changes the edges.');
+    const box = flat(r).find((c) => c.tag === 'input');
+    assert.equal(box.props.type, 'checkbox');
+    assert.equal(box.props.checked, false);
+    assert.equal(flat(r).some((c) => c.props && /pbc-within-help/.test(c.props.class || '')), false);
+    box.checked = true;
+    box.props.on.change();
+    box.checked = false;
+    box.props.on.change();
+    assert.deepEqual(applied.map((a) => a[1]), ['edges within kept cells of Cd3e', 'edges within all cells of Cd3e']);
+    const none = row({ method: 'equal_count', edges_within: 'kept' }, false);
+    assert.equal(flat(none).find((c) => c.tag === 'input').props.checked, true);
+    assert.equal(text(none), ' Only the cells that the factors above keepNo factor above leaves cells out, so this changes nothing yet.');
 });
 
 test('the population as a phrase, for the frozen line', () => {
