@@ -176,3 +176,8 @@
 /* what a set reads from: its source type and name, under its line */
 .ccnt-set__source { margin: 0 0 1px 3.1rem; font-size: 0.6875rem; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ccnt-choose--warn { color: var(--bs-warning-text-emphasis, #997404); font-weight: 600; }
+/* the levels a pie collects into other (design-pie-rings 12d): muted, with a tag, in Choose levels and in the bins' list */
+.ccnt-level.is-collected, .cgrp-level.is-collected { opacity: 0.6; }
+.ccnt-level__other { flex: 0 0 auto; font-size: 0.8em; color: var(--az-muted); border: 1px solid var(--az-border-strong); border-radius: 3px; padding: 0 4px; }
+.ccnt-bin-list__head { list-style: none; color: var(--az-muted); font-size: 0.9em; padding: 1px 0; }
+.ccnt-levels__slices { margin: 0 0 4px; }
