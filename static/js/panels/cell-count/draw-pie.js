@@ -25,16 +25,35 @@ const PIE_LABEL_RADIUS = (1 + PIE_HOLE) / 2;
 const PIE_LABEL_MIN_SHARE = 0.03;
 
 /** Dark text on a light slice, light on a dark one (relative luminance of the slice's colour). */
-function textOn(colour) {
+export function textOn(colour) {
     const hex = asHex(colour);
     if (!hex) return '#000000';
     const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.4 ? '#000000' : '#ffffff';
 }
 
+/**
+ * The hidden axes the labels sit on: one scale from -1 to 1, squeezed to a square (scaleanchor) as the pie is, so 1 is the pie's radius.
+ * @returns {{xaxis: Object, yaxis: Object}}
+ */
+export function pieAxes() {
+    const axis = { visible: false, range: [-1, 1], fixedrange: true, constrain: 'domain' };
+    return { xaxis: { ...axis }, yaxis: { ...axis, scaleanchor: 'x', scaleratio: 1 } };
+}
+
+/** The empty, hidden scatter trace that makes the label axes (with a colour bar's marker, when a pie has one). */
+export const pieLayer = () => ({ type: 'scatter', mode: 'markers', x: [], y: [], hoverinfo: 'skip', showlegend: false, meta: { pieAxes: true } });
+
+/** One label: centred on the point at `radius` (a fraction of the pie's) and `theta` degrees clockwise from 12 o'clock. */
+export function pieNote(radius, theta, text, color) {
+    const rad = (theta * Math.PI) / 180;
+    return { x: radius * Math.sin(rad), y: radius * Math.cos(rad), xref: 'x', yref: 'y', text, showarrow: false, xanchor: 'center', yanchor: 'middle',
+        font: { color }, captureevents: false, name: 'pie-label' };
+}
+
 /** A name longer than this is cut on its slice (the hover has all of it). */
 const PIE_NAME_MAX = 18;
-const sliceName = (name) => (name.length > PIE_NAME_MAX ? `${name.slice(0, PIE_NAME_MAX - 1)}…` : name);
+export const sliceName = (name) => (name.length > PIE_NAME_MAX ? `${name.slice(0, PIE_NAME_MAX - 1)}…` : name);
 
 /**
  * What colours a pie's slices when they are bins of a number: each bin's value (its centre, or its order when the config
@@ -84,9 +103,8 @@ export function pieFigure(config, table, opts) {
     const layout = baseLayout(opts, { showlegend: !bins, legend: { title: { text: esc(opts.inputNames.x) } } });
     const printed = (spec || names) && total > 0;
     if (printed || bins) {
-        const rad = (deg) => (deg * Math.PI) / 180;
         // the layer's axes (an empty, hidden scatter makes them); with a continuous colour it also carries the colour bar
-        const layer = { type: 'scatter', mode: 'markers', x: [], y: [], hoverinfo: 'skip', showlegend: false, meta: { pieAxes: true } };
+        const layer = pieLayer();
         if (bins) {
             const finite = bins.values.filter((v) => v !== null);
             const title = bins.byOrder ? opts.words.slices.barOrder(opts.inputNames.x) : opts.words.slices.barCentre(opts.inputNames.x);
@@ -105,9 +123,7 @@ export function pieFigure(config, table, opts) {
             });
         }
         data.push(layer);
-        const axis = { visible: false, range: [-1, 1], fixedrange: true, constrain: 'domain' };
-        layout.xaxis = { ...axis };
-        layout.yaxis = { ...axis, scaleanchor: 'x', scaleratio: 1 };
+        Object.assign(layout, pieAxes());
         const shown = [];
         if (printed) {
             // each slice's middle angle, clockwise from 12 o'clock as the pie draws it; the name above the number, one text
@@ -119,11 +135,7 @@ export function pieFigure(config, table, opts) {
                 before += v;
             });
         }
-        layout.annotations = shown.map((p) => ({
-            x: PIE_LABEL_RADIUS * Math.sin(rad(p.theta)), y: PIE_LABEL_RADIUS * Math.cos(rad(p.theta)), xref: 'x', yref: 'y',
-            text: p.text, showarrow: false, xanchor: 'center', yanchor: 'middle', font: { color: p.color }, captureevents: false,
-            name: 'pie-label'
-        }));
+        layout.annotations = shown.map((p) => pieNote(PIE_LABEL_RADIUS, p.theta, p.text, p.color));
     }
     return { data, layout };
 }

@@ -20,6 +20,7 @@ import {
     labelFn, colorOf, drawnBins, axisStyle, baseLayout
 } from './draw-shared.js';
 import { pieFigure } from './draw-pie.js';
+import { ringsFigure, ringsRows } from './draw-rings.js';
 
 /** The modes this module draws; the others (density, Venn, UpSet) have their own drawing. */
 // export-unused-ok: C2a offers the count modes that draw here
@@ -319,7 +320,7 @@ export function countFigure(config, table, opts) {
         case 'histogram': return barFigure(config, table, opts);
         case 'hist2d': return axisOf(table, 'split') >= 0 ? layerFigure(config, table, opts) : rectFigure(config, table, opts);
         case 'heatmap': return rectFigure(config, table, opts);
-        case 'pie': return pieFigure(config, table, opts);
+        case 'pie': return ringsFigure(config, table, opts) || pieFigure(config, table, opts);
         default: throw new Error(`The count plot draws ${DRAWN_MODES.join(', ')} here; ${config.mode} has its own drawing.`);
     }
 }
@@ -333,7 +334,7 @@ export function countFigure(config, table, opts) {
  */
 // export-unused-ok: the CSV's rows; Node tests read them (Show as table, their other reader, was dropped in WP-6a)
 export function countRows(config, table, opts) {
-    return tableRows(config, table, {
+    return ringsRows(config, table, opts) || tableRows(config, table, {
         labelOf: labelFn(labelMapsOf(config, table, opts)), inputNames: opts.inputNames, headers: opts.headers, shareBase: valueOf(config).base
     });
 }

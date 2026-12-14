@@ -1,0 +1,279 @@
+/**
+ * The pie of several rings (panels/cell-count/draw-rings.js): one pie trace per ring, nested by their domains and holes; one node a
+ * slice, its label unique; the colours of the factors; the numbers and names at the middle of each band, thinned by arc length; the
+ * hover; the legend by ring; the groups ring and the gap before it; the plotted table's rows.
+ *
+ * Run:  node --test annzarro/tests/js/count-pie-rings.test.mjs
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.fetch = async () => ({ ok: false, status: 404, statusText: 'offline in test' });
+const M = await import('../../../static/js/utils/count-plot-model.js');
+const D = await import('../../../static/js/panels/cell-count/draw.js');
+const K = await import('../../../static/js/panels/cell-count/controls-model.js');
+const F = await import('../../../static/js/utils/grouping-factors.js');
+const H = await import('../../../static/js/utils/factor-hierarchy.js');
+const { normalizeGrouping } = await import('../../../static/js/utils/cell-grouping.js');
+const { groupLevelId } = await import('../../../static/js/utils/level-id.js');
+const { VOCABULARY } = await import('../../../static/js/utils/vocabulary.js');
+const { PLOT_PALETTES } = await import('../../../static/js/utils/plot-theme.js');
+const S = await import('../../../static/js/panels/plot-utilities/options-schema.js');
+const P = await import('../../../static/js/panels/plot-utilities/plot-style.js');
+await import('../../../static/js/panels/cell-count/options.js');
+
+const THEME = PLOT_PALETTES.light;
+const WORDS = { count: 'Cells', fill: '%', hoverCount: 'Cells', hoverShare: 'Fraction', share: () => '', measure: (stat) => `Mean of ${stat}`, slices: VOCABULARY.countPlot.slices };
+const part = (key, extra = {}) => ({ source: { type: 'obs', key }, ...extra });
+const RECIPE = normalizeGrouping({ partitionings: [part('cell_type'), part('condition')] }).recipe;
+const READING = {
+    partitionings: [
+        { levels: ['c:A', 'c:B', 'c:C'], colors: { 'c:A': '#e41a1c', 'c:B': '#377eb8', 'c:C': '#4daf4a' } },
+        { levels: ['c:ctl', 'c:trt'], colors: { 'c:ctl': '#ff7f00', 'c:trt': '#984ea3' } }
+    ]
+};
+const TITLES = (s) => (s.key === 'cell_type' ? 'Cell type' : 'Condition');
+const KEYS = [['c:A', 'c:ctl'], ['c:A', 'c:trt'], ['c:B', 'c:ctl'], ['c:B', 'c:trt'], ['c:C', 'c:ctl']];
+const COUNTS = [10, 20, 30, 5, 7];
+const GROUP_COLOURS = ['#111111', '#222222', '#333333', '#444444', '#555555'];
+
+/** A count plot of a grouping on Slices: the reply's axis carries the grouping's names, colours, order and factors, as the seam gives it. */
+function make({ rings = { by: 'factors' }, extra = {}, keys = KEYS, counts = COUNTS, special = [], factors, order, measured = false } = {}) {
+    const views = factors || F.factorViews(RECIPE, READING, { titleOf: TITLES });
+    const all = [...keys.map((k) => groupLevelId(k)), ...special.map((s) => s.id)];
+    const names = Object.fromEntries(keys.map((k) => [groupLevelId(k), k.map((x) => x.slice(2)).join(', ')]));
+    const colors = Object.fromEntries(keys.map((k, i) => [groupLevelId(k), GROUP_COLOURS[i % 5]]));
+    const config = M.normalizeCountPlot({ version: 1, mode: 'pie', x: { source: { type: 'cell-group', key: 'g1' } }, rings, ...extra }).config;
+    const axis = { levels: all, n_outside: [0, 0], names, colors, order: order || all, factors: views };
+    const reply = { reply: { n_counted: 1000, n_shown: 1000, axes: [axis] }, counts: [...counts, ...special.map((s) => s.n)],
+        measures: measured ? [...counts, ...special.map((s) => s.n)].map((n) => [n, 2 * n, 4 * n, n, 2 * n]) : null };
+    const table = M.countTable(config, M.readGrid(reply), [{ input: 'x' }]);
+    const opts = { options: K.drawOptions(config), words: WORDS, inputNames: { x: 'Cell types by condition' }, palette: ['#111111'], theme: THEME, titleOf: () => undefined };
+    return { config, table, opts, figure: () => D.countFigure(config, table, { ...opts, options: K.drawOptions(config) }) };
+}
+const pies = (f) => f.data.filter((t) => t.type === 'pie');
+const notes = (f) => (f.layout.annotations || []).filter((a) => a.name === 'pie-label');
+const legendNames = (f) => f.data.filter((t) => t.type === 'scatter' && t.showlegend === true).map((t) => t.name);
+
+test('rings are not drawn unless the config asks for them: the single pie is the same figure', () => {
+    const plain = make({ rings: null });
+    const f = plain.figure();
+    assert.equal(pies(f).length, 1);
+    assert.equal(pies(f)[0].labels.length, 5);
+    assert.equal(make({ rings: { by: 'nonsense' } }).figure().data.filter((t) => t.type === 'pie').length, 1);
+});
+
+test('one pie per ring, nested by their domains and holes as ringRadii has them, every ring the same total', () => {
+    const f = make().figure();
+    const rings = pies(f);
+    assert.equal(rings.length, 2);
+    const radii = H.ringRadii(2, {});
+    rings.forEach((t, k) => {
+        const [inner, outer] = radii[k];
+        assert.deepEqual(t.domain, { x: [0.5 - outer / 2, 0.5 + outer / 2], y: [0.5 - outer / 2, 0.5 + outer / 2] });
+        assert.ok(Math.abs(t.hole - inner / outer) < 1e-12);
+        assert.equal(t.sort, false);
+        assert.equal(t.direction, 'clockwise');
+        assert.equal(t.rotation, 0);
+        assert.equal(t.showlegend, false);
+        assert.equal(t.textinfo, 'none');
+        assert.equal(t.hoverinfo, 'text');
+        assert.deepEqual(t.marker.line, { color: THEME.bgColor, width: 1 }, 'the thin gap between slices and rings');
+    });
+    assert.deepEqual(rings.map((t) => t.values.reduce((a, b) => a + b, 0)), [72, 72]);
+    assert.deepEqual(rings[0].values, [30, 35, 7]);
+    assert.deepEqual(rings[1].values, [10, 20, 30, 5, 7]);
+});
+
+test('the labels are unique although a level repeats under several parents (Plotly sums slices that share a label)', () => {
+    const rings = pies(make().figure());
+    for (const t of rings) assert.equal(new Set(t.labels).size, t.labels.length);
+    assert.ok(rings[1].labels.every((l) => typeof l === 'string'));
+});
+
+test('every ring takes its factor\'s colours; reserved levels, collected nodes and whole-depth sectors are grey', () => {
+    const grey = THEME.notInTableColor;
+    const f = make({ special: [{ id: groupLevelId(['@small']), n: 3 }, { id: '@other', n: 4 }] }).figure();
+    const [core, outer] = pies(f);
+    assert.deepEqual(core.marker.colors.slice(0, 3), ['#e41a1c', '#377eb8', '#4daf4a']);
+    assert.deepEqual(outer.marker.colors.slice(0, 5), ['#ff7f00', '#984ea3', '#ff7f00', '#984ea3', '#ff7f00'], 'ctl and trt keep one colour under every parent');
+    assert.deepEqual(core.marker.colors.slice(3), [grey, grey]);
+    assert.deepEqual(outer.marker.colors.slice(5), [grey, grey]);
+});
+
+test('Names and Numbers sit at the middle of each ring\'s band, thinned by arc length; a ring\'s whole-depth sector prints once, outside', () => {
+    const m = make({ extra: { labels: 'count', names: true }, special: [{ id: groupLevelId(['@small']), n: 1 }], counts: [100, 200, 300, 50, 70] });
+    const f = m.figure();
+    const radius = (a) => Math.hypot(a.x, a.y);
+    const near = (a, b) => Math.abs(a - b) < 1e-9;
+    const got = notes(f).map((a) => [Math.round(radius(a) * 1e6) / 1e6, a.text]);
+    // the core has no hole: it prints at 0.75 of its own radius (0.5); the outer band's middle is 0.75
+    assert.ok(got.some(([r, t]) => near(r, 0.375) && t === 'A<br>300'), JSON.stringify(got));
+    assert.ok(got.some(([r, t]) => near(r, 0.75) && t === 'ctl<br>100'), JSON.stringify(got));
+    // 1 cell of 721: under the arc rule nowhere: no note for it
+    assert.equal(got.some(([, t]) => /Small/i.test(t) || t.endsWith('<br>1')), false);
+    // a sector prints on the last ring only
+    const big = make({ extra: { labels: 'count' }, special: [{ id: '@other', n: 400 }], counts: [100, 200, 300, 50, 70] });
+    const bigNotes = notes(big.figure()).map((a) => [radius(a), a.text]);
+    assert.equal(bigNotes.filter(([, t]) => t === '400').length, 1, 'once');
+    assert.ok(near(bigNotes.find(([, t]) => t === '400')[0], 0.75), 'on the outer ring');
+});
+
+test('a node that is an arc too short for its ring is left to its hover, an inner ring needing a larger share than the outer', () => {
+    const m = make({ extra: { labels: 'count' }, counts: [1000, 1000, 1000, 1000, 40] });
+    const text = notes(m.figure()).map((a) => a.text);
+    // the 40 of 4040 is 1%: 0.01 * 0.75 < 0.0225 on the outer ring; C, the whole 40, is 1% on the core ring too
+    assert.equal(text.includes('40'), false);
+    assert.ok(text.includes('2,000') || text.includes('2000'));
+});
+
+test('a thin band prints one line: the name when names are on, else the number; a wide band, both', () => {
+    const rings = { by: 'factors', groups: true, ratio: 0.25 };
+    const radii = H.ringRadii(3, { ratio: 0.25, gap: 0.03 });
+    assert.ok(radii[2][1] - radii[2][0] < 0.16 && radii[1][1] - radii[1][0] >= 0.16);
+    const radiusOf = (a) => Math.hypot(a.x, a.y);
+    const inBand = (f, k) => notes(f).filter((a) => radiusOf(a) > radii[k][0] && radiusOf(a) < radii[k][1]);
+    const both = make({ rings, extra: { labels: 'count', names: true } }).figure();
+    assert.ok(inBand(both, 2).length > 0 && inBand(both, 2).every((a) => !a.text.includes('<br>')), 'a thin band: the name alone');
+    assert.ok(inBand(both, 1).length > 0 && inBand(both, 1).every((a) => a.text.includes('<br>')), 'a wide band: name and number');
+    const numbers = make({ rings, extra: { labels: 'count' } }).figure();
+    assert.ok(inBand(numbers, 1).length > 0);
+});
+
+test('the hover: each ring\'s level in the strips\' "Title: level" form, the cells, the fraction, and the share of the parent from ring 2 on', () => {
+    const [core, outer] = pies(make().figure()).map((t) => t.hovertext);
+    assert.equal(core[0], 'Cell type: A<br>Cells: 30<br>Fraction: 0.417');
+    assert.equal(outer[1], 'Cell type: A<br>Condition: trt<br>Cells: 20<br>Fraction: 0.278<br>Fraction of A: 0.667');
+});
+
+test('the hover has the statistic when one is stored, summed from the nodes\' moments', () => {
+    const m = make({ measured: true, extra: { measure: { source: { type: 'obs', key: 'depth' }, stat: 'mean' }, labels: 'measure' } });
+    const [core, outer] = pies(m.figure());
+    assert.ok(core.hovertext.every((t) => t.endsWith('<br>Mean of mean: 2')), core.hovertext[0]);
+    assert.ok(outer.hovertext[1].endsWith('Fraction of A: 0.667<br>Mean of mean: 2'));
+    // and the label of a node is the statistic of its own moments
+    assert.ok(notes(m.figure()).every((a) => a.text === '2'));
+    const plain = make({ extra: { measure: { source: { type: 'obs', key: 'depth' }, stat: 'mean' } } });
+    assert.ok(!pies(plain.figure())[0].hovertext[0].includes('Mean of'), 'no block of moments, no line');
+});
+
+test('the legend: one section per ring, a bold heading then the levels some node has, in the factor\'s order; pies list none', () => {
+    const f = make().figure();
+    assert.deepEqual(legendNames(f), ['<b>Cell type</b>', 'A', 'B', 'C', '<b>Condition</b>', 'ctl', 'trt']);
+    assert.ok(pies(f).every((t) => t.showlegend === false));
+    assert.equal(f.layout.showlegend, true);
+    assert.equal(f.layout.legend.itemclick, false);
+    assert.equal(f.layout.legend.itemdoubleclick, false);
+    const entries = f.data.filter((t) => t.type === 'scatter' && t.showlegend === true);
+    assert.equal(new Set(entries.map((t) => t.legendgroup)).size, entries.length, 'each entry has a group of its own');
+    assert.ok(entries.every((t) => /^az-ring:\d+:/.test(t.legendgroup)));
+    assert.equal(entries[1].marker.color, '#e41a1c');
+    assert.equal(entries[0].marker.color, 'rgba(0,0,0,0)', 'a heading has no mark');
+    // only the levels a drawn node has
+    const some = make({ keys: KEYS.slice(0, 2), counts: [10, 20] }).figure();
+    assert.deepEqual(legendNames(some), ['<b>Cell type</b>', 'A', '<b>Condition</b>', 'ctl', 'trt']);
+});
+
+test('Ring legends off leaves the outermost ring\'s entries, without a heading', () => {
+    const f = make({ rings: { by: 'factors', legend: false } }).figure();
+    assert.deepEqual(legendNames(f), ['ctl', 'trt']);
+});
+
+test('the table is not collapsed to its 12 largest levels in rings, and is in groups mode', () => {
+    const keys = Array.from({ length: 15 }, (_, i) => ['c:A', `c:s${i}`]);
+    const counts = keys.map((_, i) => 100 - i);
+    const views = [F.factorViews(RECIPE, READING, { titleOf: TITLES })[0], { ...F.factorViews(RECIPE, READING, { titleOf: TITLES })[1], levels: keys.map((k) => k[1]), ordered: keys.map((k) => k[1]) }];
+    const rings = make({ keys, counts, factors: views });
+    assert.equal(rings.table.axes[0].levels.length, 15);
+    const single = make({ keys, counts, factors: views, rings: null });
+    assert.equal(single.table.axes[0].levels.length, 13, '12 and the collected one');
+    // the figure collects the ring's children per parent: 12 and one other
+    const outer = pies(rings.figure())[1];
+    assert.equal(outer.values.length, 13);
+    assert.equal(outer.hovertext.at(-1).startsWith('Cell type: A<br>Condition: other (3 levels)'), true, outer.hovertext.at(-1));
+});
+
+test('a grouping of one factor, and a column on Slices, draw the pie they always drew', () => {
+    const one = F.factorViews(normalizeGrouping({ partitionings: [part('cell_type')] }).recipe, READING, { titleOf: TITLES });
+    const m = make({ factors: one });
+    assert.equal(pies(m.figure()).length, 1);
+    const column = make({ factors: undefined });
+    column.table.axes[0].info.factors = undefined;
+    assert.equal(pies(D.countFigure(column.config, column.table, column.opts)).length, 1);
+});
+
+test('the groups ring: outside the factor rings, in the groups\' colours and names, its hole after the gap', () => {
+    const m = make({ rings: { by: 'factors', groups: true }, extra: { labels: 'count', names: true } });
+    const f = m.figure();
+    const rings = pies(f);
+    assert.equal(rings.length, 3);
+    const radii = H.ringRadii(3, { gap: 0.03 });
+    rings.forEach((t, k) => {
+        const [inner, outer] = radii[k];
+        assert.ok(Math.abs(t.hole - inner / outer) < 1e-12, `ring ${k}`);
+        assert.ok(Math.abs(t.domain.x[1] - t.domain.x[0] - outer) < 1e-12);
+    });
+    assert.deepEqual(rings[2].marker.colors, GROUP_COLOURS);
+    assert.deepEqual(rings[2].values, COUNTS);
+    assert.equal(rings[2].hovertext[1].split('<br>')[0], 'Cell types by condition: A, trt');
+    assert.ok(rings[2].hovertext[1].includes('Condition: trt'));
+    // names only where the arcs repeat the ring inside: the number is printed once, on the factor ring
+    const outerNotes = notes(f).filter((a) => Math.hypot(a.x, a.y) > 0.8);
+    assert.ok(outerNotes.length > 0);
+    assert.ok(outerNotes.every((a) => !/\d/.test(a.text.replace(/[A-Za-z, ]/g, '')) || !a.text.includes('<br>')), JSON.stringify(outerNotes.map((a) => a.text)));
+    // the legend's last section is the groups, headed by the grouping's title
+    assert.deepEqual(legendNames(f).slice(-6), ['<b>Cell types by condition</b>', 'A, ctl', 'A, trt', 'B, ctl', 'B, trt', 'C, ctl']);
+    // no gap: the ring starts where the one inside ends
+    const closed = make({ rings: { by: 'factors', groups: true, gap: 0 } }).figure();
+    const [i2, o2] = H.ringRadii(3, {}).at(-1);
+    assert.ok(Math.abs(pies(closed)[2].hole - i2 / o2) < 1e-12);
+});
+
+test('Hole and Hole size and Ring widths act on every ring', () => {
+    const f = make({ extra: { ring: true, hole: 30 }, rings: { by: 'factors', ratio: 2 } }).figure();
+    const radii = H.ringRadii(2, { hole: true, holeSize: 0.3, ratio: 2 });
+    pies(f).forEach((t, k) => {
+        assert.ok(Math.abs(t.hole - radii[k][0] / radii[k][1]) < 1e-12);
+        assert.ok(Math.abs(t.domain.x[1] - t.domain.x[0] - radii[k][1]) < 1e-12);
+    });
+});
+
+test('the rows of the plotted table in rings: one per node of the outer ring, a column per ring, then the cells and the fraction', () => {
+    const m = make();
+    const rows = D.countRows(m.config, m.table, { ...m.opts, headers: { count: 'Cells', share: 'Fraction' } });
+    assert.deepEqual(rows[0], ['Cell type', 'Condition', 'Cells', 'Fraction']);
+    assert.deepEqual(rows[1], ['A', 'ctl', 10, 10 / 72]);
+    assert.equal(rows.length, 6);
+    const withGroups = make({ rings: { by: 'factors', groups: true } });
+    const g = D.countRows(withGroups.config, withGroups.table, { ...withGroups.opts, headers: { count: 'Cells', share: 'Fraction' } });
+    assert.deepEqual(g[0], ['Cell type', 'Condition', 'Cell types by condition', 'Cells', 'Fraction']);
+    assert.deepEqual(g[2], ['A', 'trt', 'A, trt', 20, 20 / 72]);
+    // a sector has its name in the first column it exists in
+    const sector = make({ special: [{ id: '@other', n: 4 }] });
+    const s = D.countRows(sector.config, sector.table, { ...sector.opts, headers: { count: 'Cells', share: 'Fraction' } });
+    assert.deepEqual(s.at(-1).slice(1), ['', 4, 4 / 76]);
+    assert.ok(s.at(-1)[0].length > 0, 'its name in the first column');
+});
+
+// --- the legend through the count plot's own legend (plot-style.js countLegend) -------------------------------------------------------
+
+const styled = (figure, look) => P.applyPlotStyle(figure, S.resolveStyle({ look }, 'cell-count'), 'cell-count');
+const listed = (f) => f.data.filter((t) => t.type === 'scatter' && t.showlegend !== false && typeof t.name === 'string' && t.name !== '');
+
+test('the count plot\'s legend keeps the headings: plain, capped and in columns', () => {
+    const plain = styled(make().figure(), {});
+    assert.deepEqual(listed(plain).map((t) => t.name), ['<b>Cell type</b>', 'A', 'B', 'C', '<b>Condition</b>', 'ctl', 'trt']);
+    assert.equal(plain.legendShown.proxies, false, 'the figure\'s own entries, no proxies');
+    const capped = styled(make().figure(), { legendMax: 4 });
+    assert.deepEqual(listed(capped).map((t) => t.name), ['<b>Cell type</b>', 'A', 'B', 'C', '+ 3 more']);
+    assert.ok(listed(capped).every((t) => t.meta === 'az-legend'), 'proxies');
+    const columns = styled(make().figure(), { legendColumns: 2 });
+    assert.deepEqual(listed(columns).map((t) => t.name).slice(0, 5), ['<b>Cell type</b>', 'A', 'B', 'C', '<b>Condition</b>']);
+    assert.equal(columns.legendShown.shown, 7);
+    assert.equal(styled(make().figure(), { showLegend: false }).layout.showlegend, false);
+});
+
+test('a pie with no legend of its own is not the legend\'s pie: the single pie still is', () => {
+    const single = styled(make({ rings: null }).figure(), { legendMax: 3 });
+    assert.deepEqual(listed(single).map((t) => t.name), ['A, ctl', 'A, trt', 'B, ctl', '+ 2 more']);
+});

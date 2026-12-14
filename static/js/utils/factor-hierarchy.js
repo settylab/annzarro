@@ -196,3 +196,13 @@ export function pathOf(stored, views) {
     }
     return { path: path.length ? path : every, missing };
 }
+
+/**
+ * Whether a plot draws rings: the config asks for them and the grouping on Slices (`axis`, the table's or the reply's) has two factors
+ * or more. Without one the pie is the single pie, and its table collects the 12 largest levels.
+ * @param {Object} config
+ * @param {?{factors?: Object[]}} axis
+ */
+export function ringsApply(config, axis) {
+    return ringsOf(config).on && !!axis && Array.isArray(axis.factors) && axis.factors.length >= 2;
+}
