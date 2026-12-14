@@ -37,7 +37,10 @@ NO_LEVEL = 0xFFFF
 
 METHODS = ("equal_width", "equal_count", "log", "manual", "categories")
 OUTSIDE = ("clamp", "exclude")
-EDGES_FROM = ("shown", "all")
+EDGES_FROM = ("all", "shown")
+#: Which of the cells the edges are computed over, of the population ``edges_from`` names: all of them, or only
+#: those that the factors above leave in a group. ``"parent"`` (edges within each parent group) is reserved.
+EDGES_WITHIN = ("population", "kept")
 BINS_MIN, BINS_MAX = 2, 1000
 #: Default bin count per method (SHR-14).
 DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
@@ -83,7 +86,8 @@ class Binning:
     zero_bin: bool = False
     range: Optional[Tuple[Optional[float], Optional[float]]] = None   # a side may be None: taken from the values
     outside: str = "clamp"
-    edges_from: str = "shown"
+    edges_from: str = "all"
+    edges_within: str = "population"
 
     def to_dict(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {"method": self.method}
@@ -99,10 +103,12 @@ class Binning:
             out["outside"] = self.outside
         if self.method != "manual":
             out["edges_from"] = self.edges_from
+        if self.edges_within != "population":
+            out["edges_within"] = self.edges_within
         return out
 
 
-_FIELDS = ("method", "bins", "thresholds", "zero_bin", "range", "outside", "edges_from")
+_FIELDS = ("method", "bins", "thresholds", "zero_bin", "range", "outside", "edges_from", "edges_within")
 
 
 def _is_number(v: Any) -> bool:
@@ -115,7 +121,7 @@ def _finite_number(v: Any, what: str) -> float:
     return float(v)
 
 
-def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BINS_MAX) -> Binning:
+def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BINS_MAX, edges_default: str = "all") -> Binning:
     """Validate a binning recipe.
 
     ``numeric`` is whether the source is a numeric column. ``max_bins`` is the most bins the consumer takes: a
@@ -123,6 +129,10 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
     categorical source has no binning but the implied ``categories``. Fields that do not belong to the method
     (``bins`` on manual, ``range`` on equal count ...) are dropped, so a recipe edited through several methods stays
     clean. Unknown fields are refused.
+
+    ``edges_default`` is the population of the edges when the recipe names none: ``all`` in a grouping, ``shown`` on a
+    grid's own axis (its bins describe the cells it draws). A number split by its values (``categories``) has no edges
+    and keeps ``shown``: its levels are those of the cells shown.
     """
     if raw is None:
         raw = {}
@@ -143,9 +153,16 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
     outside = raw.get("outside", "clamp")
     if outside not in OUTSIDE:
         raise BinningError("bad_outside", "outside must be 'clamp' or 'exclude'.")
-    edges_from = raw.get("edges_from", "shown")
+    edges_from = raw.get("edges_from", "shown" if method == "categories" else edges_default)
     if edges_from not in EDGES_FROM:
-        raise BinningError("bad_edges_from", "edges_from must be 'shown' or 'all'.")
+        raise BinningError("bad_edges_from", "edges_from must be 'all' or 'shown'.")
+    edges_within = raw.get("edges_within", "population")
+    if edges_within not in EDGES_WITHIN:
+        raise BinningError("bad_edges_within", "edges_within must be 'population' or 'kept'.")
+    if method in ("manual", "categories"):
+        edges_within = "population"
+    if method == "manual":
+        edges_from = "shown"    # its edges are its thresholds: no cell is needed, so none but the cells shown is read
     zero_bin = raw.get("zero_bin", False)
     if not isinstance(zero_bin, (bool, np.bool_)):
         raise BinningError("bad_zero_bin", "zero_bin must be true or false.")
@@ -188,7 +205,7 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
     if method == "categories":
         zero_bin = False
     return Binning(method=method, bins=bins, thresholds=thresholds, zero_bin=zero_bin, range=rng,
-                   outside=outside, edges_from=edges_from)
+                   outside=outside, edges_from=edges_from, edges_within=edges_within)
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -240,6 +257,8 @@ class Edges:
             "degenerate": bool(self.degenerate),
             "outside": self.binning.outside,
         }
+        if self.binning.edges_within != "population":
+            out["edges_within"] = self.binning.edges_within
         if self.range_used is not None:
             out["range"] = [float(self.range_used[0]), float(self.range_used[1])]
         if self.degenerate:
@@ -705,6 +724,21 @@ def assign(values: Any, e: Edges, counts: Optional[Counts] = None) -> np.ndarray
         c = flat[i:i + CHUNK]
         out[i:i + CHUNK] = _assign_chunk(c if c.dtype == np.float64 else c.astype(np.float64), e, counts)
     return out.reshape(a.shape)
+
+
+def has_level(values: Any, b: Binning) -> np.ndarray:
+    """Whether each value is in some level of ``b`` (:func:`assign` would not give it ``NO_LEVEL``), without any edges.
+
+    Under ``clamp`` a finite value always has a level; a value that is not finite does not, and under log-spaced bins
+    neither does a value at or below 0, unless the zero bin takes the 0 itself. This is what a grouping's sweep needs
+    of a factor above (the cells it leaves out under ``rest: exclude``): a mask, not levels. Not for a count plot's
+    ``outside: exclude``, which leaves out values beyond edges.
+    """
+    x = np.asarray(values)
+    ok = np.isfinite(x)
+    if b.method == "log":
+        ok &= (x >= 0) if b.zero_bin else (x > 0)
+    return ok
 
 
 def _assign_chunk(x: np.ndarray, e: Edges, counts: Optional[Counts]) -> np.ndarray:

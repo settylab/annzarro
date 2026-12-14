@@ -62,7 +62,7 @@ test('a binned input keeps the bins the plot drew; outside cells go into the end
     const grid = gridOf([bins(50), ['c:young', 'c:mid', 'c:old']], counts, 41);
     const out = plan(config, grid);
     const p = out.recipe.partitionings[0];
-    assert.deepEqual(p.binning, { method: 'equal_width', bins: 50 }, 'the count plot\'s default 50 is written; outside is the grouping\'s clamp');
+    assert.deepEqual(p.binning, { method: 'equal_width', bins: 50, edges_from: 'shown' }, 'the count plot\'s default 50 is written, and its edges stay those of the cells shown; outside is the grouping\'s clamp');
     assert.equal(p.binning.outside, undefined);
     assert.deepEqual(normalizeGrouping(out.recipe).problems, [], 'the recipe is a valid grouping as it is');
     assert.equal(out.groups, 75);
@@ -78,7 +78,7 @@ test('a binned input keeps the bins the plot drew; outside cells go into the end
 test('a stored range and a manual binning are kept as the plot has them', () => {
     const config = norm({ mode: 'histogram', x: obs('depth', { binning: { method: 'equal_width', bins: 20, range: [1, null] } }) });
     const out = plan(config, gridOf([bins(20)], Array(20).fill(1)));
-    assert.deepEqual(out.recipe.partitionings[0].binning, { method: 'equal_width', bins: 20, range: [1, null] });
+    assert.deepEqual(out.recipe.partitionings[0].binning, { method: 'equal_width', bins: 20, range: [1, null], edges_from: 'shown' });
     const manual = norm({ mode: 'histogram', x: obs('depth', { binning: { method: 'manual', thresholds: [1, 2] } }) });
     const m = plan(manual, gridOf([bins(3)], [1, 1, 1]));
     assert.deepEqual(m.recipe.partitionings[0].binning, { method: 'manual', thresholds: [1, 2] });

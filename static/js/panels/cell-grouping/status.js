@@ -69,7 +69,9 @@ export function noGroupReasons(recipe, reply, nameOf) {
         const info = reply.partitionings && reply.partitionings[i];
         if (!info || !Array.isArray(info.counts)) return;
         const counted = info.counts.reduce((sum, n) => sum + (typeof n === 'number' ? n : 0), 0);
-        const n = shown - counted;
+        // edges within the kept cells: the factor gave no level to the cells an earlier factor left out, so those are not
+        // its own; its cells with no value are what it counted itself
+        const n = info.edges_within === 'kept' ? (Number(info.n_no_value) || 0) : shown - counted;
         if (n <= 0) return;
         const kind = factorKind(p);
         const name = nameOf(i);

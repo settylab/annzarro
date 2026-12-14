@@ -17,7 +17,7 @@
         {"id": "annzarro/tests/browser/test_autosave_download.py::test_download_writes_the_autosave_without_opening_or_fetching_and_the_file_uploads_to_the_same_view", "reason": "greedy", "seconds": 5.233},
         {"id": "annzarro/tests/browser/test_autosave_download.py::test_load_opens_an_autosave_on_its_dataset_with_its_layout", "reason": "greedy", "seconds": 3.569},
         {"id": "annzarro/tests/browser/test_binning_control.py::test_a_renamed_bin_survives_a_reload_and_keeps_its_label_when_the_edges_move", "reason": "greedy", "seconds": 15.315},
-        {"id": "annzarro/tests/browser/test_binning_control.py::test_edges_from_all_cells_are_the_same_for_every_subset_and_the_line_names_the_population", "reason": "greedy", "seconds": 4.425},
+        {"id": "annzarro/tests/browser/test_binning_control.py::test_edges_come_from_all_cells_by_default_and_the_cell_subset_is_a_choice_that_names_its_cells", "reason": "greedy", "seconds": 4.425},
         {"id": "annzarro/tests/browser/test_cell_count_keeps_zoom.py::test_every_mode_with_a_plane_keeps_the_zoom_through_a_redraw_and_a_link[density2d]", "reason": "greedy", "seconds": 6.242},
         {"id": "annzarro/tests/browser/test_cell_count_keeps_zoom.py::test_every_mode_with_a_plane_keeps_the_zoom_through_a_redraw_and_a_link[hist2d]", "reason": "greedy", "seconds": 2.65},
         {"id": "annzarro/tests/browser/test_cell_count_values_previews.py::test_a_diverging_measure_shows_rdbu_reversed_until_a_map_is_chosen_and_the_direction_stays", "reason": "greedy", "seconds": 5.361},

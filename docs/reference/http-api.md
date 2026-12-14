@@ -525,13 +525,18 @@ A **partitioning** is `{source, binning?, levels?, unticked?, rest?, member?}`:
   input) and `cell-group` (`recipe`: `{partitionings, small?}`, another grouping written out inline, up to 4 deep,
   `nested_too_deep` beyond). The server never sees a panel, so a `key` on the last three is accepted and not used.
 - `levels` is the list of levels kept, in the order given. `unticked` is its complement: every level of the source not named is kept, in the source's order, so a level new to the source is kept. Sending both is `400 bad_levels`, as is an id that is not a category of the source.
-- `binning` makes a numeric source into bins: `{method, bins, thresholds, zero_bin, range, edges_from, outside}`.
+- `binning` makes a numeric source into bins: `{method, bins, thresholds, zero_bin, range, edges_from, edges_within, outside}`.
   `method` is `equal_count` (the default), `equal_width`, `log`, `manual` (with `thresholds`) or `categories` (one level
   per value). `bins` is 2 to 1,000 in a grouping; on a grid an axis takes up to its mode's level limit (below:
   2,000 for the x of a 1D grid, 512 per axis in 2D). Other counts are `400 bad_bins`. Bins are closed below and open above, the last one closed.
   `zero_bin: true` gives exact zeros a level of their own. `range` is `[lo, hi]` with `null` for a side taken from the
-  data. `edges_from` is `shown` (the default: edges from the cells shown) or `all` (from every cell of the dataset,
-  the same for every subset). `outside` is `clamp` (values outside a stored range fall into the end bins) or
+  data. `edges_from` is `all` (the default in a grouping: edges from every cell of the dataset, the same for every
+  subset) or `shown` (from the cells of the request's `subset`; the default on a grid's own axis and for `categories`).
+  `edges_within` is `population` (the default) or `kept`: with `kept` the edges come from the cells of that population that
+  the partitionings before this one leave in a group (a cell is left out only by a partitioning with `rest: "exclude"`
+  that is not a `member`; small groups never count). With `all` the edges are those the grouping has with no `subset`,
+  except that a `table` or the cell index before it counts the cells outside the `subset` as left out. Another value is
+  `400 bad_edges_within`; on a grid's axis `kept` is `400 edges_within_axis`. `outside` is `clamp` (values outside a stored range fall into the end bins) or
   `exclude` (they are left out and counted); a grouping takes `clamp` only, since every cell shown must be in a level.
 - `levels` keeps some categories, by their level ids, in that order, and `rest` says where the others go: `other`
   (one level `@other`, the default) or `exclude` (no group). On a table, `rest: "exclude"` drops the `@out` level.
@@ -584,7 +589,7 @@ the binary blocks it lists, little-endian, in the order listed:
     "categories": ["c:B cell", "c:T cell", ...], "n_no_value": 0},
    {"kind": "binned", "levels": [{"id": "@zero", "n": 732}, {"id": "bin:0", "n": 234, "lo": 0.0917, "hi": 2.6165},
                                  {"id": "bin:1", "n": 234, "lo": 2.6165, "hi": 15.6397}],
-    "edges": [0.0917, 2.6165, 15.6397], "edges_from": "shown", "edges_n": 1200, "bins_asked": 2, "bins_made": 2,
+    "edges": [0.0917, 2.6165, 15.6397], "edges_from": "all", "edges_n": 1200, "bins_asked": 2, "bins_made": 2,
     "degenerate": false, "outside": "clamp", "n_no_value": 0, "n_outside": [0, 0]}],
  "groups": [{"key": ["c:B cell", "@zero"], "n": 313}, {"key": ["c:B cell", "bin:0"], "n": 91}, ...],
  "small": {"threshold": 10, "mode": "keep", "n_small": 4},
@@ -602,7 +607,7 @@ the binary blocks it lists, little-endian, in the order listed:
   running_s` is a rate) and `queue`: `ahead`, the jobs before this one in its lane, and `sharing`, those it takes turns
   with. The server never says whose a job is.
 - `result` of a grouping: the cells shown and those in a group; per partitioning its levels in order with their cells,
-  and for a binned one the edges, the population they came from (`edges_from`, `edges_n`), the bins asked and made
+  and for a binned one the edges, the population they came from (`edges_from`, `edges_n`, and `edges_within: "kept"` when the edges were taken within the kept cells), the bins asked and made
   (equal edges merge, so fewer may be made), whether every value was equal (`degenerate`), the cells without a value
   and those clamped below and above (`n_outside`), and, when asked, its `histogram`; `categories` lists every category
   of a categorical column, and kept levels that hold no cell are listed with `n` 0 under `absent`. `groups` is in the

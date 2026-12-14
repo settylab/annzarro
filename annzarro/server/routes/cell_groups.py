@@ -151,9 +151,15 @@ def _resolve_bytes(parts, n_shown, n_cells, grid=False):
     """Bytes of resolving one grouping's ``parts`` (FX-E's measurement): 4 B a cell shown, the largest numeric
     source column (8 B a cell read: of every cell for ``edges_from: all``, else of the cells shown), 0.35 GB of
     temporaries, 4 B a cell more when an intersection may hold over 65,534 combinations; a score source adds 4 B a
-    cell read and its own reservation, a ``cell-group`` source its own grouping's reservation while it runs."""
-    full, column, combinations = 4 * n_shown + _RESOLVE_TEMPORARIES, 0, 1
-    for part in parts:
+    cell read and its own reservation (sized by the cells it reads, every cell under ``edges_from: all``), a
+    ``cell-group`` source its own grouping's reservation while it runs.
+
+    ``edges_within: kept`` adds one byte a cell shown for its mask when a factor above can leave cells out; with all
+    cells and a subset on it adds one byte a dataset cell for the mask of the sweep and the largest thing the sweep
+    holds (:func:`_sweep_bytes`). These two terms are computed from the design, not yet measured (FX-E measured the
+    rest)."""
+    full, column, combinations, kept = 4 * n_shown + _RESOLVE_TEMPORARIES, 0, 1, 0
+    for i, part in enumerate(parts):
         combinations *= _level_bound(part)
         if part.nested is not None:
             full += _resolve_bytes(part.nested.parts, n_shown, n_cells)
@@ -164,17 +170,39 @@ def _resolve_bytes(parts, n_shown, n_cells, grid=False):
         n_source = n_cells if binned_all else n_shown
         column = max(column, _COLUMN_ITEM * n_source)
         if part.score is not None:
-            accumulators, read_ahead = _score_bytes(part, n_shown)
+            accumulators, read_ahead = _score_bytes(part, n_source)
             full += 4 * n_source + accumulators + read_ahead
+        if part.binning is not None and part.binning.edges_within == "kept" and any(cell_groups.can_leave_out(q) for q in parts[:i]):
+            extra = n_shown
+            if binned_all and n_shown < n_cells:
+                extra += n_cells + _sweep_bytes(parts[:i], n_cells)
+            kept = max(kept, extra)
     if not grid and len(parts) > 1 and combinations > _WIDE_COMBINATIONS:
         full += 4 * n_shown
-    return full + column
+    return full + column + kept
 
 
-def _score_bytes(part, n_shown):
-    """``(accumulators, read-ahead)`` of a score's own reservation, as the score route holds it."""
+def _sweep_bytes(above, n_cells):
+    """The most the sweep holds at once while it reads the factors above that can leave cells out over every cell: a
+    grouping above is resolved over every cell, a score above is held with its own accumulators, and a column is streamed
+    (it holds nothing past the temporaries)."""
+    most = 0
+    for part in above:
+        if not cell_groups.can_leave_out(part):
+            continue
+        if part.nested is not None:
+            most = max(most, _resolve_bytes(part.nested.parts, n_cells, n_cells))
+        elif part.score is not None:
+            accumulators, read_ahead = _score_bytes(part, n_cells)
+            most = max(most, 4 * n_cells + accumulators + read_ahead)
+    return most
+
+
+def _score_bytes(part, n_read):
+    """``(accumulators, read-ahead)`` of a score's own reservation, as the score route holds it: the accumulators are
+    sized by the cells the score is computed for (``n_read``: every cell under ``edges_from: all``)."""
     score = part.score
-    return n_shown * (8 + 2) * score.vectors, min(gene_score.READ_AHEAD_ENTRIES, score.entries) * 12
+    return n_read * (8 + 2) * score.vectors, min(gene_score.READ_AHEAD_ENTRIES, score.entries) * 12
 
 
 def reservation(plan, n_shown, codes_held=False):

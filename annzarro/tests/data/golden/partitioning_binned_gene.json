@@ -8,6 +8,6 @@
   "method": "equal_count",
   "bins": 6,
   "zero_bin": true,
-  "edges_from": "all"
+  "edges_from": "shown"
  }
 }

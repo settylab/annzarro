@@ -12,7 +12,8 @@
  * stateless; what must outlive a redraw (an invalid entry's sentence, a freeze's Undo, the focused slider) is kept in a
  * small table by source.
  *
- * Mounted through factors.js `BINNING_SLOT.mount(host, {partitioning, info, commit, fresh?, settled?, levels?, titleOf?, cells?, kind?, max?})`.
+ * Mounted through factors.js `BINNING_SLOT.mount(host, {partitioning, info, commit, fresh?, settled?, levels?, titleOf?, cells?, kind?, max?, position?, aboveLeaves?})`.
+ * `position` is the factor's place in its grouping and `aboveLeaves` whether a factor above leaves cells out of every group.
  */
 import { BINNING_SLOT } from '../cell-grouping/factors.js';
 import {
@@ -23,6 +24,11 @@ import { createMethodMenu } from '../../ui/method-menu.js';
 import { menuOptions } from '../../utils/definitions.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { stableStringify } from '../../utils/url-history.js';
+import { edgesLine, populationPhrase, movedLine, movedNotice, edgesRow, withinRow, setEdgesWithin } from './edges-population.js';
+
+// the sentences moved out for room; the control's tests and the count plot read them from here
+// export-unused-ok: the control's model is read by its Node tests
+export { edgesLine, movedLine, setEdgesWithin };
 
 const P = VOCABULARY.phrase;
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -107,7 +113,7 @@ export function keepStored(typed, stored) {
 
 /**
  * A binning as the host stores it. `options` are normalizeBinning's: a count plot takes more bins than a grouping, and
- * keeps a bin count equal to the grouping's default, since its own default differs (`{max, keepDefault: true}`).
+ * keeps a bin count equal to the grouping's default, since its own default differs (`{max, keepDefault: true, edgesDefault: 'shown'}`).
  */
 const renormalised = (raw, options) => normalizeBinning(raw, options).binning;
 
@@ -147,7 +153,7 @@ export function setZeroBin(binning, on, options) {
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
 export function setEdgesFrom(binning, population, options) {
     const raw = { ...binning };
-    if (population === 'all') raw.edges_from = 'all'; else delete raw.edges_from;
+    raw.edges_from = population;       // normalizeBinning drops the default of its consumer
     return renormalised(raw, options);
 }
 
@@ -247,22 +253,6 @@ export function lineValues(binning, info) {
 
 // ---------------------------------------------------------------------------------------------- sentences (UX 2.4)
 
-/** The line that names the population the edges came from (SHR-16). */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function edgesLine(info) {
-    if (!info || !Number.isInteger(info.edges_n)) return '';
-    const n = fmt(info.edges_n);
-    if (info.edges_from === 'all') return `Edges from all ${n} cells of the dataset.`;
-    return info.edges_from === 'shown' ? `Edges from the ${n} ${info.edges_n === 1 ? 'cell' : 'cells'} shown.` : '';
-}
-
-/** The population as a phrase, for "Frozen from equal count on ...". */
-function populationPhrase(info) {
-    const n = info && Number.isInteger(info.edges_n) ? fmt(info.edges_n) : null;
-    if (n === null) return 'the cells shown';
-    return info.edges_from === 'all' ? `all ${n} cells of the dataset` : `the ${n} cells shown`;
-}
-
 /**
  * What the engine did that the user should know: fewer bins made, cells with no bin, degenerate data, clamped cells.
  * @param {Object} binning
@@ -304,8 +294,6 @@ export const rangeHelp = (kind) => (kind === 'count'
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
 export const frozenLine = ({ method, population }) => `Frozen from ${METHOD_LABEL[method].toLowerCase()} on ${population}.`;
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const movedLine = (n) => `Edges now come from the ${fmt(n)} cells shown.`;
 
 // ---------------------------------------------------------------------------------------------- what outlives a redraw
 
@@ -398,7 +386,7 @@ function mount(host, ctx) {
     const key = stableStringify(p.source);
     const mem = memoryOf(key);
     // a count plot's bins go past the grouping's limit, and its own default differs, so a count it is given is kept
-    const nb = kind === 'count' ? { max, keepDefault: true } : undefined;
+    const nb = kind === 'count' ? { max, keepDefault: true, edgesDefault: 'shown' } : undefined;
     const binning = normalizeBinning(p.binning, nb).binning;
     const sig = stableStringify(binning);
     const name = sourceName(p.source, ctx.titleOf);
@@ -420,10 +408,8 @@ function mount(host, ctx) {
 
     // The edges moved because the cells shown changed (UX 2.4): said once, until the next edit.
     if (info && Number.isInteger(info.edges_n) && method !== 'manual' && method !== 'categories') {
-        if (mem.last && mem.last.sig === sig && mem.last.from === 'shown' && info.edges_from === 'shown' && mem.last.n !== info.edges_n) {
-            mem.moved = info.edges_n;
-        }
-        mem.last = { sig, n: info.edges_n, from: info.edges_from };
+        mem.moved = movedNotice(mem.last, sig, info) ?? mem.moved;
+        mem.last = { sig, n: info.edges_n, from: info.edges_from, within: info.edges_within || 'population' };
     }
 
     // The zero bin is on at 25% zeros (SHR-15), for a factor the user has just added, on its first preview, once. A
@@ -499,15 +485,11 @@ function mount(host, ctx) {
     // ---- the second row: the population of the edges, the range
     const rows = [row];
     if (method !== 'manual' && method !== 'categories') {
-        const group = `pbc-edges-${serial}`;
-        const radio = (value, text, tip) => {
-            const input = h('input', { type: 'radio', name: group, value, checked: (binning.edges_from || 'shown') === value,
-                on: { change: () => { if (input.checked) apply(setEdgesFrom(binning, value, nb), `edges from ${value === 'all' ? 'all cells' : 'cells shown'} of ${name}`); } } });
-            return h('label', { class: 'pbc-radio az-pop-check', title: tip }, input, ` ${text}`);
-        };
-        rows.push(h('div', { class: 'pbc-row az-pop-field' },
-            h('div', { class: 'pbc-edges', role: 'radiogroup', aria: { label: 'Edges from' } }, h('span', { class: 'pbc-field__name az-pop-field__label', text: 'Edges from' }),
-                radio('shown', 'cells shown', 'Edges follow the subset.'), radio('all', 'all cells', 'The same edges for every subset.'))));
+        rows.push(edgesRow({ h, group: `pbc-edges-${serial}`, binning, apply, name, write: (value) => setEdgesFrom(binning, value, nb), fallback: kind === 'count' ? 'shown' : 'all' }));
+        // from the second factor on: the edges from the cells the factors above keep (a count plot has no factors above)
+        if (kind !== 'count' && ctx.position > 0) {
+            rows.push(withinRow({ h, binning, apply, name, write: (value) => setEdgesWithin(binning, value, nb), aboveLeaves: !!ctx.aboveLeaves }));
+        }
     }
     if (method === 'equal_width' || method === 'log') {
         const range = binning.range || [null, null];
@@ -641,7 +623,7 @@ function mount(host, ctx) {
     const foot = h('div', { class: 'pbc-foot' }, h('span', { class: 'pbc-edges-line az-pop-help', text: line }), freezeBtn);
     const extra = [];
     if (mem.moved !== null && method !== 'manual' && method !== 'categories') {
-        extra.push(h('div', { class: 'pbc-moved az-pop-help', role: 'status' }, movedLine(mem.moved), ' ',
+        extra.push(h('div', { class: 'pbc-moved az-pop-help', role: 'status' }, movedLine(mem.moved, info && info.edges_within), ' ',
             h('button', { type: 'button', class: 'btn btn-sm btn-link pbc-moved__freeze', disabled: !frozen, on: { click: () => freezeBtn.click() } }, 'Freeze thresholds')));
     }
     if (mem.frozen && method === 'manual' && mem.frozen.after === sig) {

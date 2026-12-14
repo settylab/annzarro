@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from annzarro.core import cell_groups as cg
+from annzarro.core import cell_sources as cs
 from annzarro.core import gene_score as gsc
 from annzarro.core import get_reader
 from annzarro.tests import zarr_compat
@@ -213,7 +214,7 @@ def _bins_with_values(data, parts, rows):
         if not b or b["method"] in ("categories", "manual"):
             continue
         v = gs._source_values(data, p["source"]).to_numpy(dtype=np.float64)
-        pop = v if b.get("edges_from") == "all" else v[shown]
+        pop = v if b.get("edges_from", "all") == "all" else v[shown]
         pop = pop[np.isfinite(pop)]
         if b.get("zero_bin"):
             pop = pop[pop != 0]
@@ -556,7 +557,8 @@ def test_degenerate_data_and_no_finite_value_make_one_level(store):
     p = res.partitionings[0]
     assert p["degenerate"] and p["value"] == 2.5 and [lv["id"] for lv in p["levels"]] == ["bin:0"]
     assert p["levels"][0]["lo"] == p["levels"][0]["hi"] == 2.5
-    res = run(store, [{"source": {"type": "obs", "key": "pseudotime"}}], rows=np.flatnonzero(gs.make_data().obs["pseudotime"].isna()))
+    res = run(store, [{"source": {"type": "obs", "key": "pseudotime"}, "binning": {"method": "equal_count", "edges_from": "shown"}}],
+              rows=np.flatnonzero(gs.make_data().obs["pseudotime"].isna()))
     assert [lv["id"] for lv in res.partitionings[0]["levels"]] == ["bin:0", "@na"]
     assert res.groups == [{"key": ["@na"], "n": 20}]
 
@@ -738,6 +740,40 @@ def test_a_gene_of_a_layer_stored_against_the_read_takes_the_heavy_lane(stores, 
     assert p.entries > 0 and p.estimate()["layout"] == layout
 
 
+def test_the_plan_charges_the_sweep_of_edges_within_kept_when_the_recipe_would_need_it(store):
+    """Design 5.2: the plan cannot know whether a subset is on, so it charges every factor above that the sweep would
+    read again, whenever the recipe would need the sweep (edges from all cells, kept, a factor above that leaves cells out)."""
+    leaves = {"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell"], "rest": "exclude"}
+    keeps = {**leaves, "rest": "other"}
+
+    def second(edges_from, within):
+        return {"source": {"type": "obs", "key": "score"}, "binning": {"method": "equal_count", "edges_from": edges_from, "edges_within": within}}
+    base = _plan(store, [leaves, second("all", "population")])
+    extra = cg.RESOLVE_SECONDS_PER_MCELL * gs.N_OBS / 1e6
+    assert _plan(store, [leaves, second("all", "kept")]).seconds == pytest.approx(base.seconds + extra)
+    assert _plan(store, [leaves, second("shown", "kept")]).seconds == pytest.approx(base.seconds)
+    assert _plan(store, [keeps, second("all", "kept")]).seconds == pytest.approx(base.seconds)
+    # a score above that leaves cells out is read and scored again: its own estimate
+    recipe = {"genes": gs.GENE_SETS["b_markers"], "method": "mean", "input": "logged"}
+    score = {"source": {"type": "gene-score", "column": "mean", "layer": "logged", "recipe": recipe}, "rest": "exclude",
+             "binning": {"method": "equal_count"}}
+    plain = _plan(store, [score, second("all", "population")])
+    swept = _plan(store, [score, second("all", "kept")])
+    assert swept.seconds == pytest.approx(plain.seconds + plain.top.parts[0].seconds)
+    assert swept.entries == plain.entries + plain.top.parts[0].entries
+
+
+@pytest.mark.parametrize("edges_from", ["all", "shown"])
+def test_an_obsp_row_on_a_dataset_over_its_limit_is_refused_the_same_whatever_the_edges_come_from(store, cost_limit, edges_from):
+    """Design 5.1: the limit is about the dataset's cells, so the new default adds no failure of its own; both are the clear 422."""
+    cost_limit(obsp_source_max_cells=gs.N_OBS - 1)
+    part = {"source": {"type": "obsp", "key": "connectivities", "column": "3"}, "binning": {"method": "equal_count", "edges_from": edges_from}}
+    with pytest.raises(cs.CellSourceError) as e:
+        _plan(store, [part])
+    assert (e.value.status, e.value.reason) == (422, "obsp_too_large")
+    assert e.value.extra == {"count": gs.N_OBS, "limit": gs.N_OBS - 1}
+
+
 def test_a_score_partitioning_costs_its_score_first(store):
     recipe = {"genes": gs.GENE_SETS["b_markers"], "method": "mean", "input": "logged"}
     p = _plan(store, [{"source": {"type": "gene-score", "column": "mean", "layer": "logged", "recipe": recipe}}])
@@ -758,8 +794,10 @@ def test_the_cache_key_follows_what_changes_the_codes(store):
     k = _plan(store, base).cache_key
     assert _plan(store, json.loads(json.dumps(base))).cache_key == k
     alt = json.loads(json.dumps(base))
-    alt[0]["binning"]["edges_from"] = "all"
+    alt[0]["binning"]["edges_from"] = "shown"           # all cells is the default
     assert _plan(store, alt).cache_key != k
+    alt[0]["binning"]["edges_from"] = "all"
+    assert _plan(store, alt).cache_key == k
     assert _plan(store, base, small={"threshold": 10, "mode": "hide"}).cache_key != k
     assert _plan(store, base, subset={"obs": "x"}).cache_key != k
     inner = {"partitionings": base}

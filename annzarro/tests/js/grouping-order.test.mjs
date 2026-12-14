@@ -121,6 +121,15 @@ test('order is a display field: no order and no rule changes the hash or the req
     assert.equal(groupingHasher(plain)(plain), groupingHasher(reversed)(reversed));
 });
 
+/** The 0.8.1 hash of a recipe, with `"edges_from":"shown"` read as `"all"` where the raw binning named no population. */
+function movedToAllCells(r) {
+    const parts = (r.raw && Array.isArray(r.raw.partitionings) && r.raw.partitionings) || [];
+    const unnamed = parts.filter((p) => p && p.binning && p.binning.edges_from === undefined && p.binning.method !== 'manual' && p.binning.method !== 'categories');
+    let hash = r.hash;
+    for (let i = 0; i < unnamed.length; i++) hash = hash.replace('"edges_from":"shown"', '"edges_from":"all"');
+    return hash;
+}
+
 test('0.8.1 recipes normalise byte for byte as before, with the same problems and the same hash', () => {
     const doc = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', 'recipes_081.json'), 'utf8'));
     assert.ok(doc.recipes.length >= 8);
@@ -128,7 +137,10 @@ test('0.8.1 recipes normalise byte for byte as before, with the same problems an
         const now = normalizeGrouping(r.raw === null ? undefined : r.raw);
         assert.equal(JSON.stringify(now.recipe), r.normalized, r.name);
         assert.deepEqual(now.problems, r.problems, r.name);
-        if (r.hash) assert.equal(groupingHasher(now.recipe)(now.recipe), r.hash, r.name);
+        // The one decided change (design "Edges from"): a binning with no edges_from means all cells now, where 0.8.1
+        // meant the cells shown. The fixture is never regenerated; its hash is mapped through that change, for a raw
+        // recipe that names no edges_from and a method that has edges.
+        if (r.hash) assert.equal(groupingHasher(now.recipe)(now.recipe), movedToAllCells(r), r.name);
     }
 });
 

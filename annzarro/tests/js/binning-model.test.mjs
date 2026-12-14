@@ -47,19 +47,56 @@ test('the field names, methods and limits are the engine\'s', () => {
 
 test('defaults are not written, and what differs from a default is', () => {
     const n = (raw) => B.normalizeBinning(raw).binning;
-    assert.deepEqual(n({ method: 'equal_count', bins: 4, zero_bin: false, outside: 'clamp', edges_from: 'shown' }), { method: 'equal_count' });
+    assert.deepEqual(n({ method: 'equal_count', bins: 4, zero_bin: false, outside: 'clamp', edges_from: 'all' }), { method: 'equal_count' });
     assert.deepEqual(n({ method: 'equal_width', bins: 10 }), { method: 'equal_width' });
-    assert.deepEqual(n({ method: 'equal_count', bins: 7, zero_bin: true, outside: 'exclude', edges_from: 'all' }),
-        { method: 'equal_count', bins: 7, zero_bin: true, outside: 'exclude', edges_from: 'all' });
+    assert.deepEqual(n({ method: 'equal_count', bins: 7, zero_bin: true, outside: 'exclude', edges_from: 'shown' }),
+        { method: 'equal_count', bins: 7, zero_bin: true, outside: 'exclude', edges_from: 'shown' });
     assert.deepEqual(n({ method: 'manual', thresholds: [2, 0.5, 2], bins: 9, range: [0, 5], edges_from: 'all', outside: 'exclude' }),
         { method: 'manual', thresholds: [0.5, 2] });
     assert.deepEqual(n({ method: 'categories', zero_bin: true, outside: 'exclude', bins: 3 }), { method: 'categories' });
     assert.deepEqual(n({ method: 'categories', edges_from: 'all' }), { method: 'categories', edges_from: 'all' });
 });
 
+test('the default population of the edges is all cells in a grouping, the cells shown on a count plot, and always shown for categories', () => {
+    const n = (raw, o) => B.normalizeBinning(raw, o).binning;
+    // a grouping: `all` is the default and is not written; `shown` is a choice and is
+    assert.deepEqual(n({ method: 'equal_count', edges_from: 'all' }), { method: 'equal_count' });
+    assert.deepEqual(n({ method: 'equal_count', edges_from: 'shown' }), { method: 'equal_count', edges_from: 'shown' });
+    // a count plot's own axis: the reverse
+    assert.deepEqual(n({ method: 'equal_count', edges_from: 'shown' }, { edgesDefault: 'shown' }), { method: 'equal_count' });
+    assert.deepEqual(n({ method: 'equal_count', edges_from: 'all' }, { edgesDefault: 'shown' }), { method: 'equal_count', edges_from: 'all' });
+    // a number split by its values has no edges: shown is its default under both
+    for (const o of [undefined, { edgesDefault: 'shown' }]) {
+        assert.deepEqual(n({ method: 'categories', edges_from: 'shown' }, o), { method: 'categories' });
+        assert.deepEqual(n({ method: 'categories', edges_from: 'all' }, o), { method: 'categories', edges_from: 'all' });
+    }
+    // the request and the hash see the same default
+    assert.equal(B.effectiveBinning({ method: 'equal_count' }).edges_from, 'all');
+    assert.equal(B.effectiveBinning({ method: 'equal_count' }, { edgesDefault: 'shown' }).edges_from, 'shown');
+    assert.equal(B.effectiveBinning({ method: 'equal_count', edges_from: 'shown' }).edges_from, 'shown');
+    assert.equal(B.effectiveBinning({ method: 'categories' }).edges_from, 'shown');
+    assert.equal(B.effectiveBinning({ method: 'categories' }, { edgesDefault: 'shown' }).edges_from, 'shown');
+    assert.equal('edges_from' in B.effectiveBinning({ method: 'manual', thresholds: [1] }), false);
+});
+
+test('edges_within is stored only as kept, and only where the method has edges', () => {
+    const n = (raw) => B.normalizeBinning(raw);
+    for (const method of ['equal_count', 'equal_width', 'log']) {
+        assert.deepEqual(n({ method, edges_within: 'kept' }).binning, { method, edges_within: 'kept' });
+        assert.deepEqual(n({ method, edges_within: 'population' }).binning, { method });
+        assert.equal(B.effectiveBinning(n({ method, edges_within: 'kept' }).binning).edges_within, 'kept');
+        assert.equal('edges_within' in B.effectiveBinning(n({ method }).binning), false);
+    }
+    assert.deepEqual(n({ method: 'manual', thresholds: [1], edges_within: 'kept' }).binning, { method: 'manual', thresholds: [1] });
+    assert.deepEqual(n({ method: 'categories', edges_within: 'kept' }).binning, { method: 'categories' });
+    const bad = n({ method: 'equal_count', edges_within: 'parent' });
+    assert.deepEqual(bad.problems, [{ field: 'edges_within', reason: 'bad_edges_within' }]);
+    assert.deepEqual(bad.binning, { method: 'equal_count' });
+});
+
 test('the field order is fixed, so equal recipes are equal text', () => {
-    const a = B.normalizeBinning({ edges_from: 'all', range: [0, 6], zero_bin: true, bins: 3, method: 'equal_width', outside: 'exclude' }).binning;
-    assert.deepEqual(Object.keys(a), ['method', 'bins', 'zero_bin', 'range', 'outside', 'edges_from']);
+    const a = B.normalizeBinning({ edges_within: 'kept', edges_from: 'shown', range: [0, 6], zero_bin: true, bins: 3, method: 'equal_width', outside: 'exclude' }).binning;
+    assert.deepEqual(Object.keys(a), ['method', 'bins', 'zero_bin', 'range', 'outside', 'edges_from', 'edges_within']);
 });
 
 test('a range with one side automatic is [null, hi] or [lo, null], and a range with neither is no range', () => {

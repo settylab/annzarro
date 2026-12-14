@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 globalThis.fetch = async () => ({ ok: false, status: 404, statusText: 'offline in test' });
 const B = await import('../../../static/js/panels/partition-options/binning-control.js');
 
-const COUNT = { max: 2000, keepDefault: true };
+const COUNT = { max: 2000, keepDefault: true, edgesDefault: 'shown' };   // what the control passes for a count plot
 const wide = { method: 'equal_width', bins: 1500 };
 
 test('every write keeps a count plot\'s bin count past the grouping\'s limit', () => {
