@@ -44,6 +44,22 @@ def _open(page, served, rings=None, grouping=TWO, **config):
     cc._drawn(page, "pie")
 
 
+def _preset(page, name):
+    """Open the Rings menu and click a preset."""
+    if not page.is_visible("[data-popover='rings']"):
+        page.click(f"{S} .ccnt-rings-list")
+        page.wait_for_selector("[data-popover='rings']")
+    page.click(f"[data-popover='rings'] .ccnt-ring-preset[data-preset='{name}']")
+
+
+def _pressed(page):
+    """The preset pressed in the open Rings menu (None when the list was edited away from all three)."""
+    if not page.is_visible("[data-popover='rings']"):
+        page.click(f"{S} .ccnt-rings-list")
+        page.wait_for_selector("[data-popover='rings']")
+    return page.evaluate("() => (document.querySelector(\"[data-popover='rings'] .ccnt-ring-preset[aria-pressed='true']\") || { dataset: {} }).dataset.preset || null")
+
+
 def _rings(page, n):
     until(page, "([s, n]) => document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace').length === n", [S, n])
     return page.evaluate(RINGS, S)
@@ -56,7 +72,7 @@ def _config(page):
 def test_rings_by_factor_draw_two_rings_at_the_radii_the_figure_asks_for_and_undo_returns_the_pie(page, served):
     _open(page, served)
     assert len(_rings(page, 1)) == 1
-    page.select_option(f"{S} .ccnt-rings", "factors")
+    _preset(page, "factors")
     cc._drawn(page, "pie", "c.rings && c.rings.by === 'factors'")
     rings = _rings(page, 2)
     _shot(page, "rings-two.png")
@@ -73,7 +89,7 @@ def test_rings_by_factor_draw_two_rings_at_the_radii_the_figure_asks_for_and_und
     page.click(f"{S} .ccnt-undo")
     cc._drawn(page, "pie", "!c.rings")
     assert len(_rings(page, 1)) == 1
-    assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-rings').value", S) == "groups"
+    assert _pressed(page) == "groups"
 
 
 def test_the_core_is_hovered_through_the_hole_of_the_ring_outside_it(page, served):
@@ -98,18 +114,17 @@ def test_the_core_is_hovered_through_the_hole_of_the_ring_outside_it(page, serve
 def test_a_link_with_rings_reloads_as_rings_a_one_factor_grouping_refuses_them_and_a_column_has_no_select(page, served):
     _open(page, served, rings={"by": "factors", "groups": True})
     assert len(_rings(page, 3)) == 3
-    assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-rings').value", S) == "factors-groups"
+    assert _pressed(page) == "factors-groups"
     assert page.inner_text(f"{S} .ccnt-row--labels label:has(.ccnt-ring)").strip() == "Hole"
-    # one factor: the ring entries are greyed with their reason, and the pie is the one it always was
+    # one factor: the Rings menu is greyed with its reason, and the pie is the one it always was
     _open(page, served, rings={"by": "factors"}, grouping=ONE)
     assert len(_rings(page, 1)) == 1
-    disabled = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-rings option')].map((o) => [o.value, o.disabled, o.title])", S)
-    assert disabled[0][:2] == ["groups", False]
-    assert all(d[1] and "has one factor" in d[2] for d in disabled[1:]), disabled
-    # a column on Slices: no select
+    assert page.is_disabled(f"{S} .ccnt-rings-list")
+    assert page.get_attribute(f"{S} .ccnt-rings-list", "title") == "'Cell types' has one factor: its groups are the only ring."
+    # a column on Slices: no Rings menu
     cc._open(page, served, {CC: cc._count(mode="pie", x=cc.CELL_TYPE)})
     cc._drawn(page, "pie")
-    assert not page.is_visible(f"{S} .ccnt-rings")
+    assert not page.is_visible(f"{S} .ccnt-rings-list")
 
 
 # ------------------------------------------------------------------ Plot Options
@@ -175,7 +190,7 @@ def test_ring_widths_and_hole_size_move_the_radii_and_are_greyed_with_their_reas
     holes = [d["hole"] for d in page.evaluate(DATA, S)]
     assert abs(holes[0] - 0.3 / (0.3 + 0.7 / 3)) < 1e-9 and abs(holes[1] - (0.3 + 0.7 / 3)) < 1e-9, holes
     # the single pie: Ring widths is greyed and says why, Hole size still acts
-    page.select_option(f"{S} .ccnt-rings", "groups")
+    _preset(page, "groups")
     cc._drawn(page, "pie", "!c.rings || !c.rings.by")
     _options(page, "panel:pie")
     assert page.is_disabled(f"{POP} [data-option='ringRatio']")
@@ -218,7 +233,7 @@ def _band(page):
 def test_the_groups_ring_is_the_third_ring_in_the_groups_colours_with_a_gap_of_three_percent_and_each_choice_is_one_undo_step(page, served):
     _open(page, served)
     single = page.evaluate(DATA, S)[0]
-    page.select_option(f"{S} .ccnt-rings", "factors-groups")
+    _preset(page, "factors-groups")
     cc._drawn(page, "pie", "c.rings && c.rings.groups === true")
     rings = _rings(page, 3)
     assert len(rings) == 3
@@ -287,18 +302,18 @@ def test_the_ring_list_unticks_and_reorders_the_factors_one_undo_step_each_and_k
     until(page, "() => document.querySelector(\"[data-popover='rings'] .ccnt-ring-note\").textContent === 'A pie needs one ring.'")
     assert len(cc._config(page)["rings"]["factors"]) == 1
     assert page.is_checked(f"{LIST} .ccnt-ring-tick[data-factor='0']")
-    # Every factor, the grouping's order: one step
+    # All factors: one step
     _list(page)
-    page.click(f"{LIST} .ccnt-ring-reset")
+    page.click(f"{LIST} .ccnt-ring-preset[data-preset='factors']")
     cc._drawn(page, "pie", "c.rings && !c.rings.factors")
     until(page, "([s]) => document.querySelector(s + ' .ccnt-plot').data.filter((p) => p.type === 'pie').length === 2", [S])
     page.click(f"{S} .ccnt-undo")
     cc._drawn(page, "pie", "c.rings && c.rings.factors && c.rings.factors.length === 1")
-    # the groups ring from the list is the select's third entry
+    # the Groups row ticks the groups ring; the list is then no preset
     _list(page)
     page.click(f"{LIST} .ccnt-ring-groups")
     cc._drawn(page, "pie", "c.rings && c.rings.groups === true")
-    assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-rings').value", S) == "factors-groups"
+    assert _pressed(page) is None
 
 
 # ------------------------------------------------------------------ the link from the Cell Grouping panel
@@ -347,3 +362,61 @@ def test_the_ring_pie_link_is_disabled_with_its_sentence_for_a_grouping_of_one_f
     assert page.is_disabled(LINK)
     assert page.get_attribute(LINK, "title") == "'Cell types' has one factor: its groups are the only ring."
     assert page.inner_text(LINK) == "Ring pie"
+
+
+# ------------------------------------------------------------------ the Rings menu: presets and fit
+
+def test_each_preset_draws_its_figure_and_is_one_undo_step_and_an_edit_leaves_none_pressed(page, served):
+    _open(page, served)
+    assert _pressed(page) == "groups"
+    expect = {"factors": 2, "factors-groups": 3, "groups": 1}
+    for name, rings in expect.items():
+        _preset(page, name)
+        until(page, "([s, n]) => document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace').length === n", [S, rings])
+        assert _pressed(page) == name
+    # each was one undo step: three undos walk back to the single pie we began with
+    page.click(f"{S} .ccnt-undo")
+    until(page, "([s]) => document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace').length === 3", [S])
+    page.click(f"{S} .ccnt-undo")
+    until(page, "([s]) => document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace').length === 2", [S])
+    page.click(f"{S} .ccnt-undo")
+    until(page, "([s]) => document.querySelectorAll(s + ' .ccnt-plot .pielayer .trace').length === 1", [S])
+    # an edit after a preset: no preset is pressed
+    _preset(page, "factors-groups")
+    cc._drawn(page, "pie", "c.rings && c.rings.groups === true")
+    _list(page)
+    page.click(f"{LIST} .ccnt-ring-row[data-factor='1'] .ccnt-ring-move--in")
+    cc._drawn(page, "pie", "c.rings && c.rings.factors && c.rings.factors[0].key === 'condition'")
+    assert _pressed(page) is None
+    # Groups only: ticking a factor gives that ring and keeps Groups
+    _list(page)
+    page.click(f"{LIST} .ccnt-ring-preset[data-preset='groups']")
+    cc._drawn(page, "pie", "!c.rings || !c.rings.by")
+    _list(page)
+    page.click(f"{LIST} .ccnt-ring-tick[data-factor='1']")
+    cc._drawn(page, "pie", "c.rings && c.rings.groups === true && c.rings.factors && c.rings.factors.length === 1")
+    assert len(_rings(page, 2)) == 2
+
+
+def test_the_rings_trigger_sits_with_choose_levels_in_its_size_and_the_arrows_are_small_squares(page, served):
+    _open(page, served, rings={"by": "factors"})
+    style = """([s]) => {
+        const a = document.querySelector(s + ' [data-input=x] .ccnt-choose:not(.ccnt-rings-list)');
+        const b = document.querySelector(s + ' [data-input=x] .ccnt-rings-list');
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const ca = getComputedStyle(a), cb = getComputedStyle(b);
+        return { top: [ra.top, rb.top], inExtra: !!b.closest('.ccnt-row__extra'), font: [ca.fontSize, cb.fontSize], pad: [ca.padding, cb.padding], deco: [ca.textDecorationLine, cb.textDecorationLine] };
+    }"""
+    got = page.evaluate(style, [S])
+    assert abs(got["top"][0] - got["top"][1]) <= 2, got
+    assert got["inExtra"] and got["font"][0] == got["font"][1] and got["pad"][0] == got["pad"][1] and got["deco"][0] == got["deco"][1], got
+    _list(page)
+    arrows = page.evaluate("""() => {
+        const row = document.querySelector("[data-popover='rings'] .ccnt-ring-row[data-factor='0']");
+        const [up, down] = [...row.querySelectorAll('.ccnt-ring-move')].map((b) => b.getBoundingClientRect());
+        const label = row.querySelector('label').getBoundingClientRect();
+        return { up: [up.width, up.height], down: [down.width, down.height], gap: down.left - up.right, labelGap: up.left - label.right };
+    }""")
+    assert arrows["up"] == [24, 24] and arrows["down"] == [24, 24], arrows
+    assert abs(arrows["gap"] - 4) <= 1 and arrows["labelGap"] >= 3, arrows
+    _shot(page, "rings-menu-open.png")

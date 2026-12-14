@@ -59,16 +59,68 @@ test('a ring moves inward or outward among the rings, and refuses at the ends', 
     assert.deepEqual(stored(L.moveFactor(part, views, 2, -1)), ['c', 'b']);
 });
 
-test('reset puts every factor back in the grouping\'s order and keeps the rest of the rings', () => {
-    const odd = base({ factors: [src('c'), src('a')], ratio: 2 });
-    const reset = L.resetFactors(odd);
-    assert.deepEqual(reset.rings, { by: 'factors', ratio: 2 });
-    assert.equal('rings' in L.resetFactors({ version: 1, mode: 'pie', rings: { factors: [src('a')] } }), false);
-    assert.deepEqual(odd.rings.factors.length, 2, 'the config is not changed');
-});
-
 test('what the ring list stores draws: the hierarchy follows the stored factors', async () => {
     const H = await import('../../../static/js/utils/factor-hierarchy.js');
     const config = L.moveFactor(base(), views, 1, -1);
     assert.deepEqual(H.pathOf(H.ringsOf(config).factors, views).path, [1, 0, 2]);
+});
+
+// --- the presets and the Groups row (the select is gone) --------------------------------------------------------------------------
+
+const pie = (rings) => ({ version: 1, mode: 'pie', ...(rings ? { rings } : {}) });
+
+test('each preset writes exactly what the select\'s entry wrote, and keeps the ratio, the gap and the legend', () => {
+    const look = { ratio: 2, gap: 5, legend: false };
+    assert.equal('rings' in L.applyPreset(pie(), 'groups'), false);
+    assert.deepEqual(L.applyPreset(pie({ by: 'factors', groups: true, factors: [src('c')], ...look }), 'groups').rings, look);
+    assert.deepEqual(L.applyPreset(pie(), 'factors').rings, { by: 'factors' });
+    assert.deepEqual(L.applyPreset(pie({ by: 'factors', groups: true, factors: [src('c')], ...look }), 'factors').rings, { by: 'factors', ...look });
+    assert.deepEqual(L.applyPreset(pie(), 'factors-groups').rings, { by: 'factors', groups: true });
+    assert.deepEqual(L.applyPreset(pie({ by: 'factors', factors: [src('b')], ratio: 2 }), 'factors-groups').rings, { by: 'factors', groups: true, ratio: 2 });
+    const config = pie();
+    L.applyPreset(config, 'factors');
+    assert.equal(config.rings, undefined, 'the config is not changed');
+});
+
+test('presetOf names the list the three presets make, and none for an edited list', () => {
+    assert.equal(L.presetOf(pie(), views), 'groups');
+    assert.equal(L.presetOf(pie({ by: 'factors' }), views), 'factors');
+    assert.equal(L.presetOf(pie({ by: 'factors', groups: true }), views), 'factors-groups');
+    assert.equal(L.presetOf(pie({ by: 'factors', groups: true, ratio: 3 }), views), 'factors-groups', 'a look is no edit of the list');
+    assert.equal(L.presetOf(pie({ by: 'factors', factors: [src('b'), src('a'), src('c')] }), views), null);
+    assert.equal(L.presetOf(pie({ by: 'factors', factors: [src('a'), src('b')] }), views), null);
+    assert.equal(L.presetOf(pie({ by: 'factors', factors: [src('a'), src('b'), src('c')] }), views), 'factors', 'every factor in the grouping\'s order');
+    assert.equal(L.presetOf(pie({ groups: true }), views), 'groups', 'a groups ring needs rings');
+});
+
+test('the rows of Groups only: no factor is a ring and Groups is ticked', () => {
+    assert.deepEqual(rows(pie()), ['-A?', '-B?', '-C?']);
+    assert.equal(L.groupsTicked(pie()), true);
+    assert.equal(L.groupsTicked(pie({ by: 'factors' })), false);
+    assert.equal(L.groupsTicked(pie({ by: 'factors', groups: true })), true);
+});
+
+test('from Groups only, ticking a factor gives that ring and keeps Groups ticked', () => {
+    const next = L.tickFactor(pie(), views, 1, true);
+    assert.deepEqual(next.rings, { by: 'factors', groups: true, factors: [src('b')] });
+    assert.deepEqual(rows(next), ['1B', '-A?', '-C?']);
+    assert.equal(L.groupsTicked(next), true);
+});
+
+test('unticking the last factor gives Groups only when Groups is ticked, and is refused when it is not', () => {
+    const one = L.tickFactor(pie(), views, 1, true);
+    const back = L.tickFactor(one, views, 1, false);
+    assert.equal('rings' in back, false, 'Groups only: today\'s pie');
+    const alone = L.tickGroups(one, views, false);
+    assert.deepEqual(alone.rings, { by: 'factors', factors: [src('b')] }, 'one factor alone');
+    assert.equal(L.tickFactor(alone, views, 1, false), null, 'the last ticked row of all');
+});
+
+test('the Groups row: ticking it adds the groups ring, unticking it takes it off, and Groups only cannot untick it', () => {
+    assert.deepEqual(L.tickGroups(base(), views, true).rings, { by: 'factors', groups: true });
+    assert.deepEqual(L.tickGroups(base({ groups: true }), views, false).rings, { by: 'factors' });
+    assert.equal(L.tickGroups(pie(), views, false), null, 'Groups with no factor is the last row');
+    const same = pie();
+    assert.equal(L.tickGroups(same, views, true), same);
+    assert.equal(L.moveFactor(pie(), views, 0, 1), null, 'no ring to move in Groups only');
 });

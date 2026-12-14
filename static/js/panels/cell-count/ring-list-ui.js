@@ -1,18 +1,20 @@
 /**
- * The ring list's button and pop-over (Cell Count Plot): which factors of the grouping are rings, in what order, and the groups ring
- * outside them. Every edit is one undoable step through the panel's `commit`. The rows are made by utils/ring-list.js; this paints them.
+ * The Rings menu of the Slices row (Cell Count Plot): the only control of a pie of rings. Three presets (Groups only, All factors, All
+ * factors then groups) set the list; every row stays editable: which factors are rings, in what order, and the groups ring outside them.
+ * Every edit is one undoable step through the panel's `commit`. The rules are utils/ring-list.js; this paints them.
  */
 import { createPopover } from '../../ui/popover.js';
-import { ringRows, tickFactor, moveFactor, resetFactors } from '../../utils/ring-list.js';
-import { RING_LIST_WORDS as W } from '../../utils/vocabulary-rings.js';
+import { ringRows, tickFactor, tickGroups, moveFactor, applyPreset, presetOf, groupsTicked } from '../../utils/ring-list.js';
+import { RING_LIST_WORDS as W, RING_WORDS } from '../../utils/vocabulary-rings.js';
 import { ringsOf } from '../../utils/factor-hierarchy.js';
 
 /**
- * @param {{el: Function, commit: (config: Object, label: string) => void, model: () => Object, withSlices: Function}} deps
- * @returns {{button: HTMLElement, paint: (m: Object, drawn: boolean) => void}}
+ * @param {{el: Function, commit: (config: Object, label: string) => void, model: () => Object}} deps
+ * @returns {{button: HTMLElement, paint: (m: Object, shown: boolean) => void, destroy: () => void}}
  */
-export function createRingList({ el, commit, model, withSlices }) {
-    const button = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-rings-list', hidden: true }, `${W.button} ▾`);
+export function createRingList({ el, commit, model }) {
+    // the row's own link class (Choose levels' size, padding and no underline), so the two read as one kind of control
+    const button = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-choose ccnt-rings-list', hidden: true }, `${W.button} ▾`);
     const state = { body: null, note: '' };
 
     const views = () => (model().infos.x && model().infos.x.factors) || [];
@@ -27,9 +29,13 @@ export function createRingList({ el, commit, model, withSlices }) {
         if (!state.body) return;
         const m = model();
         const list = views();
-        const rows = ringRows(m.config, list);
-        const cfg = ringsOf(m.config);
-        const items = rows.map((row) => {
+        const current = presetOf(m.config, list);
+        const presets = el('div', { class: 'ccnt-ring-presets', role: 'group', aria: { label: W.title } }, ...Object.entries(W.presets).map(([name, text]) => {
+            const on = current === name;
+            return el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary ccnt-ring-preset${on ? ' active' : ''}`, data: { preset: name }, aria: { pressed: String(on) },
+                on: { click: () => { state.note = ''; commit(applyPreset(model().config, name), W.labels.preset(name)); } } }, text);
+        }));
+        const items = ringRows(m.config, list).map((row) => {
             const box = el('input', { type: 'checkbox', class: 'ccnt-ring-tick', data: { factor: String(row.index) }, aria: { label: W.tick(row.title) },
                 on: { change: () => edit(tickFactor(model().config, views(), row.index, box.checked), W.labels.tick(row.title, box.checked)) } });
             box.checked = row.ticked;
@@ -43,13 +49,11 @@ export function createRingList({ el, commit, model, withSlices }) {
                 arrow(-1, '▲', W.up(row.title)), arrow(1, '▼', W.down(row.title)));
         });
         const groups = el('input', { type: 'checkbox', class: 'ccnt-ring-groups',
-            on: { change: () => commit(withSlices(model().config, groups.checked ? 'factors-groups' : 'factors'), W.labels.groups(groups.checked)) } });
-        groups.checked = cfg.groups;
-        const reset = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary ccnt-ring-reset', disabled: !cfg.factors,
-            on: { click: () => commit(resetFactors(model().config), W.labels.reset) } }, W.reset);
-        state.body.replaceChildren(el('p', { class: 'az-pop-help', text: W.help }), ...items,
+            on: { change: () => edit(tickGroups(model().config, views(), groups.checked), W.labels.groups(groups.checked)) } });
+        groups.checked = groupsTicked(m.config);
+        state.body.replaceChildren(presets, el('p', { class: 'az-pop-help', text: W.help }), ...items,
             el('div', { class: 'ccnt-ring-row ccnt-ring-row--groups' }, el('label', { class: 'ccnt-opt' }, groups, ` ${W.groups}`)),
-            el('p', { class: 'az-pop-help ccnt-ring-note', role: 'status', text: state.note }), reset);
+            el('p', { class: 'az-pop-help ccnt-ring-note', role: 'status', text: state.note }));
     }
 
     const pop = createPopover({
@@ -64,10 +68,19 @@ export function createRingList({ el, commit, model, withSlices }) {
 
     return {
         button,
-        paint(m, drawn) {
-            button.hidden = !drawn;
-            if (!drawn && pop.isOpen()) pop.close('api');
-            else fill();
+        /** @param {boolean} shown - Slices is a grouping of a pie */
+        paint(m, shown) {
+            button.hidden = !shown;
+            if (!shown) { if (pop.isOpen()) pop.close('api'); return; }
+            const list = (m.infos.x && m.infos.x.factors) || [];
+            const title = m.titleOf(m.config.x.source) || m.config.x.source.key;
+            const one = list.length < 2;
+            button.disabled = one;
+            // the title says the state: Groups only, or the rings in order
+            const r = ringsOf(m.config);
+            const names = r.on ? [...ringRows(m.config, list).filter((x) => x.ticked).map((x) => x.title), ...(r.groups ? [W.groupsWord] : [])] : [];
+            button.title = one ? RING_WORDS.oneFactor(title) : (r.on ? W.state(names) : W.presets.groups);
+            fill();
         },
         destroy: () => pop.destroy()
     };

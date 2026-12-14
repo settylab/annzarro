@@ -25,7 +25,7 @@ import { cellGroupType } from '../../utils/cell-group-source.js';
 import { BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { isGroupingAxis } from './levels.js';
 import { orderSections } from './controls-order.js';
-import { createRingSelect, paintRingColours } from './controls-rings.js';
+import { createRingMenu, paintRingColours } from './controls-rings.js';
 import { createLevelChooser } from './levels-ui.js';
 import { chooseLinkText, LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
 import { levelState } from '../../utils/plot-levels.js';
@@ -458,7 +458,7 @@ export function createControls({ D, id, model, on }) {
             if (!note) note = el('span', { class: 'ccnt-row__levels' });
             note.textContent = `${P.inTable(title)} \u00b7 ${P.notInTable(title)}`;
         }
-        const wanted = isTable ? [note, entry.btn] : [entry.btn];
+        const wanted = [...(isTable ? [note, entry.btn] : [entry.btn]), ...(row.field === 'x' ? [ringSelect.button] : [])];
         if (row.extra.children.length !== wanted.length || wanted.some((e, i) => row.extra.children[i] !== e)) row.extra.replaceChildren(...wanted);
         if (entry.pop.isOpen()) fillEditor(entry);
         flushReveal();
@@ -1153,8 +1153,7 @@ export function createControls({ D, id, model, on }) {
 
     // ---------------------------------------------------------------- the bar
     const xRow = inputRow(INPUT_ROWS[0]);
-    const ringSelect = createRingSelect({ el, commit, model });
-    xRow.element.appendChild(ringSelect.element);
+    const ringSelect = createRingMenu({ el, commit, model });
     const yRow = inputRow(INPUT_ROWS[1]);
     const splitRow = inputRow(INPUT_ROWS[2]);
     splitRow.extra.after(arrangement);

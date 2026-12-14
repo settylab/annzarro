@@ -188,7 +188,7 @@
   "panel-manager.js": 1659,
   "panels/cell-count.js": 1308,
   "panels/cell-count/controls-model.js": 779,
-  "panels/cell-count/controls.js": 1243,
+  "panels/cell-count/controls.js": 1242,
   "panels/cell-count/sets.js": 855,
   "panels/cell-gene.js": 1818,
   "panels/cell-gene/draw.js": 1273,

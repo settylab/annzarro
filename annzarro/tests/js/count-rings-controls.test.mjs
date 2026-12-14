@@ -16,24 +16,6 @@ const { RING_WORDS } = await import('../../../static/js/utils/vocabulary-rings.j
 const views = [{ index: 0, source: { type: 'obs', key: 'a' } }, { index: 1, source: { type: 'obs', key: 'b' } }];
 const pie = (extra = {}) => ({ version: 1, mode: 'pie', x: { source: { type: 'cell-group', key: 'g1' } }, ...extra });
 
-test('withSlices writes rings.by and rings.groups only where they differ from the default, and keeps the rest of the rings', () => {
-    assert.deepEqual(R.withSlices(pie(), 'factors').rings, { by: 'factors' });
-    assert.deepEqual(R.withSlices(pie(), 'factors-groups').rings, { by: 'factors', groups: true });
-    assert.deepEqual(R.withSlices(pie({ rings: { by: 'factors', groups: true, ratio: 2 } }), 'factors').rings, { by: 'factors', ratio: 2 });
-    assert.deepEqual(R.withSlices(pie({ rings: { by: 'factors', ratio: 2 } }), 'groups').rings, { ratio: 2 }, 'a look stays');
-    assert.equal('rings' in R.withSlices(pie({ rings: { by: 'factors' } }), 'groups'), false, 'nothing stored for the pie it always was');
-    const config = pie();
-    R.withSlices(config, 'factors');
-    assert.equal(config.rings, undefined, 'the config is not changed');
-});
-
-test('slicesChoice reads the select\'s value from the config', () => {
-    assert.equal(R.slicesChoice(pie()), 'groups');
-    assert.equal(R.slicesChoice(pie({ rings: { by: 'factors' } })), 'factors');
-    assert.equal(R.slicesChoice(pie({ rings: { by: 'factors', groups: true } })), 'factors-groups');
-    assert.equal(R.slicesChoice(pie({ rings: { groups: true } })), 'groups', 'a groups ring needs rings');
-});
-
 test('rings are drawn for a pie whose grouping has two factors or more, and only then', () => {
     const m = (config, factors) => ({ config, infos: { x: { order: [], factors } } });
     assert.equal(R.ringsDrawn(m(pie({ rings: { by: 'factors' } }), views)), true);

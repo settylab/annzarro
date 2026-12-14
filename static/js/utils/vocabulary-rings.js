@@ -3,9 +3,6 @@
  * node say. UI words, US spelling.
  */
 export const RING_WORDS = Object.freeze({
-    /** The Slices select of a grouping: groups as before, a ring a factor, the factors then the groups. */
-    selectLabel: 'Slices are',
-    choices: Object.freeze({ groups: 'Groups', factors: 'Rings by factor', 'factors-groups': 'Rings by factor, then groups' }),
     oneFactor: (title) => `'${title}' has one factor: its groups are the only ring.`,
     /** The strip's tags. */
     orderTag: 'Order: by factor',
@@ -36,7 +33,9 @@ export const RING_LIST_WORDS = Object.freeze({
     title: 'Rings',
     help: 'The first is the core; each ring splits the one inside it.',
     groups: 'Groups, outermost',
-    reset: "Every factor, the grouping's order",
+    groupsWord: 'groups',
+    presets: Object.freeze({ groups: 'Groups only', factors: 'All factors', 'factors-groups': 'All factors, then groups' }),
+    state: (names) => names.join(' › '),
     lastRing: 'A pie needs one ring.',
     up: (title) => `Move ${title} inward`,
     down: (title) => `Move ${title} outward`,
@@ -44,7 +43,7 @@ export const RING_LIST_WORDS = Object.freeze({
     labels: Object.freeze({
         tick: (title, on) => `ring ${title} ${on ? 'on' : 'off'}`,
         move: (title, step) => `ring ${title} ${step < 0 ? 'inward' : 'outward'}`,
-        reset: 'rings every factor',
+        preset: (name) => `rings ${({ groups: 'groups only', factors: 'all factors', 'factors-groups': 'all factors, then groups' })[name]}`,
         groups: (on) => `groups ring ${on ? 'on' : 'off'}`
     })
 });
