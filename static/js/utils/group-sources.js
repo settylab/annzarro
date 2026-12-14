@@ -40,7 +40,7 @@ import { needsGate, waitsToLearn } from './factor-limit.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
 import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
-import { groupsAsLevels } from './grouping-factors.js';
+import { groupsAsLevels, factorViews } from './grouping-factors.js';
 import { groupingColours, NO_COLOUR } from './grouping-colours.js';
 import { groupingOrder } from './grouping-order.js';
 import { TABLE_LIMITS } from './table-resolver.js';
@@ -506,10 +506,11 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const upNames = by.up.map((u) => (u ? namesOf(u.id, u.reply) : null));
         const upColours = by.up.map((u) => (u ? coloursOf(u.id, u.reply) : null));
         const upOrders = by.up.map((u) => (u ? orderOf(u.id, u.reply) : null));
+        const upFactors = by.up.map((u) => (u ? factorsOf(u.id, u.reply) : null));
         const mine = readings.get(reply) || readings.set(reply, new Map()).get(reply);
         const was = mine.get(id);
         if (was && was.live === live && was.upNames.length === upNames.length && was.upNames.every((n, i) => n === upNames[i])
-            && was.upColours.every((c, i) => c === upColours[i]) && was.upOrders.every((o, i) => o === upOrders[i])) return was;
+            && was.upColours.every((c, i) => c === upColours[i]) && was.upOrders.every((o, i) => o === upOrders[i]) && was.upFactors.every((f, i) => f === upFactors[i])) return was;
         const field = Array.isArray(reply.partitionings) ? 'partitionings' : 'axes';
         // a part that is a grouping carries that grouping's names, colours and order for its groups, as a column carries its own
         // `names` are what its groups are CALLED (a label the user gave shows); `generatedNames` what they are keyed by, which a
@@ -521,9 +522,9 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             const maps = groupsAsLevels(upOrders[i]);
             // `off`: the levels the upstream grouping turned off (a group that has one is off here, which only it can undo), `offIn` its title
             return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status,
-                off: maps.off, offIn: host.titleOf(by.up[i].id) };
+                off: maps.off, offIn: host.titleOf(by.up[i].id), factors: upFactors[i] };
         }) };
-        const out = { live, upNames, upColours, upOrders, recipe: namedRecipe(by.resolved.recipe, live), reading };
+        const out = { live, upNames, upColours, upOrders, upFactors, recipe: namedRecipe(by.resolved.recipe, live), reading };
         mine.set(id, out);
         return out;
     }
@@ -568,6 +569,17 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             }
         }
         return r.order;
+    }
+
+    /**
+     * The factors of a reply's grouping as a consumer draws them (utils/grouping-factors.js `factorViews`): title, levels in the
+     * factor's order, labels and colours. Made once per reply and recipe, as `coloursOf` is, so a consumer redraws when the object
+     * changes and only then.
+     */
+    function factorsOf(id, reply) {
+        const r = readingOf(id, reply);
+        if (!r.factors) r.factors = factorViews(r.recipe, r.reading, { colours: coloursOf(id, reply).factors, order: orderOf(id, reply), titleOf: host.sourceTitle });
+        return r.factors;
     }
 
     function labelsOf(id, reply) {
@@ -670,6 +682,15 @@ export function createGroupSources({ store, host, context, genesStore = null, li
          * @returns {?ReturnType<typeof groupingOrder>}
          */
         orderOf,
+
+        /**
+         * The factors of a reply's grouping, one view each (utils/grouping-factors.js): the way a consumer learns a grouping's
+         * factors, as `namesOf`, `coloursOf` and `orderOf` are the way it learns the rest. An edit of one is no request.
+         * @param {string} id
+         * @param {Object} reply - a snapshot's `values.reply`
+         * @returns {ReturnType<typeof factorViews>}
+         */
+        factorsOf,
 
         /**
          * The groups of a reply by key with their default labels, for a consumer that names one group
