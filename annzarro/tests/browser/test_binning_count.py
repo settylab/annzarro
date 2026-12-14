@@ -10,6 +10,7 @@ The store is the grouping fixture (tests/core/grouping_store.py): ``depth`` has 
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import json
 import os
 
 import pytest
@@ -143,10 +144,9 @@ def _open_bins(page, field="x"):
 
 
 def _type_range(page, lo):
-    """Type the low side and enter it. The editor is drawn again when its distribution arrives, so this is called after
-    `_wait_chart`: a draft typed into a field that is then replaced is kept, but not entered."""
+    """What a user does: type the low side and tab away (no Enter)."""
     page.fill("[data-popover='binning'] .pbc-range-lo", lo)
-    page.press("[data-popover='binning'] .pbc-range-lo", "Enter")
+    page.press("[data-popover='binning'] .pbc-range-lo", "Tab")
 
 
 def _first_hover(page):
@@ -189,3 +189,33 @@ def test_a_stored_ranged_plot_with_no_choice_opens_with_left_out_selected(page, 
     until(page, "() => /left out of this plot/.test(document.querySelector(\"[data-popover='binning'] .pbc-outside-help\").textContent)")
     assert f"{above:,} cells are outside the range" in _sentence(page)
     waits.expect_stays(lambda: "outside" not in _config(page)["x"]["binning"], "opening the editor stores nothing", page=page)
+
+
+def test_a_range_typed_while_the_distribution_arrives_is_entered_when_the_user_tabs_away(page, served):
+    """The editor is drawn again when its distribution arrives. Text typed into Range before that, with the field still focused, must
+    not be lost: the field that replaces it holds the draft and enters it on the same Tab. The reply is held until the low side is
+    typed, then released, so the race is not left to timing."""
+    held = []
+
+    def hold(route):
+        body = json.loads(route.request.post_data or "{}")
+        if (body.get("want") or {}).get("histograms") and not body.get("estimate_only"):
+            held.append(route)
+            page.evaluate("() => { window.__heldHistograms = (window.__heldHistograms || 0) + 1; }")
+        else:
+            route.continue_()
+
+    _open(page, served, {CC: _count(mode="histogram", x=obs("score"))})
+    _drawn(page, "histogram")
+    page.route("**/data/cell_groups*", hold)
+    _open_bins(page)
+    page.wait_for_function("() => window.__heldHistograms === 1")      # the editor is drawn without a chart, its distribution on hold
+    page.fill("[data-popover='binning'] .pbc-range-lo", "3")
+    held.pop().continue_()               # the distribution arrives, the editor is drawn again, around the typed text
+    _wait_chart(page)
+    assert page.input_value("[data-popover='binning'] .pbc-range-lo") == "3", "the draft is kept"
+    assert page.evaluate("() => document.activeElement.classList.contains('pbc-range-lo')"), "and the field has the focus"
+    assert "binning" not in _config(page)["x"], "nothing is entered yet"
+    page.keyboard.press("Tab")
+    _drawn(page, "histogram", "c.x.binning && c.x.binning.outside === 'clamp'")
+    assert _config(page)["x"]["binning"] == {"method": "equal_width", "range": [3, None], "outside": "clamp"}

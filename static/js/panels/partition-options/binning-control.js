@@ -181,12 +181,13 @@ function mount(host, ctx) {
             style: width ? `width:${width}` : undefined, autocomplete: 'off', spellcheck: false });
         if (mem.drafts[cls] !== undefined) input.value = mem.drafts[cls];
         const run = () => {
+            if (destroyed || mem.drafts[cls] === undefined) return;   // enters the draft once; a field drawn again leaves it to its replacement, which enters it on leaving (it never saw it change)
             delete mem.drafts[cls];
             if (input.value !== value) onValue(input, value);
         };
         input.addEventListener('input', () => { mem.drafts[cls] = input.value; });
-        // a change made by leaving the field is entered once the focus has moved, so the field that has it is known
         input.addEventListener('change', () => setTimeout(run, 0));
+        input.addEventListener('blur', () => { if (mem.drafts[cls] !== undefined) setTimeout(run, 0); });
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); run(); }
             else if (e.key === 'Escape') { delete mem.drafts[cls]; input.value = value; }
