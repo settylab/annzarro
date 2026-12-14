@@ -23,7 +23,7 @@ fail-closed and queues the wording for the next design pass. Red-team and review
 
 ## Last full-suite result
 
-See the M2 report. Known baselines: LQ1 bundle gzip, LQ2 three plots in turn, LQ3 listing signatures (with main's
+See the M2 report. Known baselines: LQ1 bundle gzip, LQ3 listing signatures (with main's
 in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue

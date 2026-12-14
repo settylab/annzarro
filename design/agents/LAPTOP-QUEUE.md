@@ -31,10 +31,10 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
 - Why not here: the test reads no clock, so a host-only failure points at the browser build or environment, which
   only a second machine can separate. If it also fails on macOS it is a 0.9.1 defect (P1: a request not needed by the
   final view is left in flight) and becomes a work item.
-- Depends on it: nothing in M1; the nexus treats these two ids as known failures at every gate.
+- Depends on it: nothing in M1; the nexus treated these two ids as known failures at every gate until the fix below.
 - **Laptop result (8cdfa3e4):** 2 passed in each of 3 runs on macOS. Not a 0.9.1 defect.
 - **CI:** job `macos-queued` runs the two ids on macOS; the browser shards already run them on Ubuntu.
-- **Cause (review item 19):** timing, so it showed on slow machines. (a) The test counted the name-index prewarm, which the
+- **Cause (PR 227 CI):** timing, so it showed on slow machines. (a) The test counted the name-index prewarm, which the
   page sends 5 s after a large draw, as a panel's request (the trace already left it out). (b) The test read the page's
   count and its trace in two steps. (c) Page defect: an earlier leave's grace timer cancelled a shared read early and it
   was fetched again. All three fixed; the two ids are no longer known failures.
