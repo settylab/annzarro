@@ -16,20 +16,25 @@ export const RING_WORDS = Object.freeze({
         ratio: 'Ring widths', ratioHelp: 'Each ring is this many times as wide as the ring inside it. 1: equal widths.',
         gap: 'Gap before the groups ring (%)', gapHelp: 'An empty band of this share of the radius between the factor rings and the groups ring. 0: none.',
         legend: 'Ring legends', legendHelp: 'Off: only the outermost ring is listed, without a heading.',
-        slices: 'Most slices', slicesHelp: 'The largest levels are slices; the rest become one grey slice, other. Bins of a number are all drawn.'
+        sliceMin: 'Smallest slice (%)', sliceMinHelp: 'Slices under this share of the pie are drawn together. 0: every slice is drawn.',
+        slices: 'Most slices', slicesHelp: 'At most this many slices; past it the smallest are drawn together too. Empty: no limit. Bins of a number are never collected by count: their thin neighbors are drawn together where they are.'
     }),
-    /** What a pie says of the levels it collects into other (12d): the binning editor's note, Choose levels' line and tags, the strip's tag. */
+    /** What a pie says of the levels it collects into other and the thin bins it draws together (12d-A): the editor's notes, the lists' tags, the strip's tag. */
     slices: Object.freeze({
-        note: (max, more) => `The pie shows the ${max} largest values; ${more} more go into other. Most slices in Plot Options changes this.`,
-        levelsLine: (max, more) => `The pie shows the ${max} largest levels; ${more} more go into other.`,
+        valuesNote: (pct, n) => `Values under ${pct}% of the pie go into other: ${n} ${n === 1 ? 'value' : 'values'}. Smallest slice in Plot Options changes this.`,
+        mergedNote: (pct, bins, slices) => `Bins under ${pct}% of the pie are drawn together with their thin neighbors: ${bins} bins as ${slices} ${slices === 1 ? 'slice' : 'slices'}. Smallest slice in Plot Options changes this.`,
+        levelsLine: (pct, n, max) => `Levels under ${pct}% of the pie go into other: ${n} ${n === 1 ? 'level' : 'levels'}.${max ? ` The pie shows at most ${max}.` : ''}`,
         inOther: 'in other',
+        merged: 'merged',
         listHead: (n) => `${n} in other`,
+        run: (range) => `drawn together: ${range}`,
         tag: (n) => `Other: ${n} ${n === 1 ? 'level' : 'levels'}`,
-        tagTitle: (max) => `The ${max} largest levels are slices. Most slices in Plot Options changes this.`,
+        tagTitle: (pct, max) => `Levels under ${pct}% of the pie are drawn together${max ? `, and the pie shows at most ${max}` : ''}. Smallest slice in Plot Options changes this.`,
         tagRings: 'Other: collected per slice',
-        tagRingsTitle: (max) => `The ${max} largest levels of each slice are slices. Most slices in Plot Options changes this.`
+        tagRingsTitle: (pct, max) => `Levels under ${pct}% of the pie are drawn together in each slice${max ? `, at most ${max} of each` : ''}. Smallest slice in Plot Options changes this.`,
+        bins: (n) => `${n} bins`
     }),
-    optionsWhy: Object.freeze({ binsAllDrawn: 'Bins are all drawn.', hole: 'Turn on Hole.', oneRing: 'This pie has one ring.', noGroupsRing: 'This pie has no groups ring.' }),
+    optionsWhy: Object.freeze({ binsNoCap: 'Bins are never collected by count.', hole: 'Turn on Hole.', oneRing: 'This pie has one ring.', noGroupsRing: 'This pie has no groups ring.' }),
     /** Values, Slice colors, in rings. */
     colorsFrom: (title) => `Colors come from '${title}'.`,
     paletteWhy: "Rings take the grouping's colors.",

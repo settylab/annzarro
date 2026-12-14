@@ -9,7 +9,7 @@ import { binSpacingOf } from '../../utils/count-plot-model.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { RING_WORDS } from '../../utils/vocabulary-rings.js';
-import { collectedLevels } from '../../utils/pie-slices.js';
+import { pieMarks, slicesAreBins } from '../../utils/pie-slices.js';
 
 const C = VOCABULARY.countPlot;
 let _group = 0;
@@ -43,23 +43,40 @@ function spacingRow(el, value, set) {
             drawn('even', W.even, W.tips.even), drawn('value', W.value, W.tips.value)));
 }
 
+/** The swatch of the colour a level is drawn in (an empty outlined one while the plot has not drawn it yet). */
+export const swatch = (el, colour) => el('span', { class: `ccnt-swatch${colour ? '' : ' is-empty'}`, ...(colour ? { style: `background:${colour}` } : {}), aria: { hidden: 'true' } });
+
 /**
- * The bins with their cells, read-only (a count plot's levels are its own: a name or a color is the grouping's to give).
+ * The bins with their cells, read-only (a count plot's levels are its own: a name or a colour is the grouping's to give). On a pie each
+ * row has a swatch of the colour the plot draws it in (what `drawn` says: the figure's, never computed here), a run of thin bins drawn
+ * together is bracketed by a line that names the drawn range and its rows are tagged "merged", and a value that goes into other has the
+ * grey of the other slice and "in other".
  * @param {Function} el
  * @param {?Object} info - this input's part of the grid reply: `levels` and `counts`
  * @param {Map<string, string>} labels - the default label of each level
- * @param {?{max: number}} collect - a pie's limit, for a number read by its values: the smallest values beyond it are in other
+ * @param {?{collect: {minShare: number, max: ?number}, bins: boolean, drawn: ?{colours: Object, names: Object}}} pie - given for a pie
  * @returns {?HTMLElement}
  */
-function binList(el, info, labels, collect) {
+function binList(el, info, labels, pie) {
     if (!info || !Array.isArray(info.levels) || !Array.isArray(info.counts)) return null;
-    const real = info.levels.map((id, i) => i).filter((i) => !info.levels[i].startsWith('@'));
-    const gone = collect ? collectedLevels(real.map((i) => info.counts[i]), collect.max) : new Set();
-    const goneAt = new Set([...gone].map((k) => real[k]));
-    const rows = info.levels.map((id, i) => el('li', { class: `cgrp-level${goneAt.has(i) ? ' is-collected' : ''}`, data: { id } },
-        el('span', { class: 'cgrp-level__label', text: labels.get(id) || id }), ...(goneAt.has(i) ? [el('span', { class: 'ccnt-level__other', text: RING_WORDS.slices.inOther })] : []),
-        el('span', { class: 'cgrp-level__n', text: fmt(info.counts[i]) })));
-    return rows.length ? el('ul', { class: 'cgrp-levels cgrp-bins ccnt-bin-list', role: 'list' }, ...(gone.size ? [el('li', { class: 'ccnt-bin-list__head', text: RING_WORDS.slices.listHead(gone.size) })] : []), rows) : null;
+    const marks = pie ? pieMarks(info.levels, info.counts, pie.collect, pie.bins) : { runs: [], other: new Set() };
+    const colours = pie && pie.drawn && pie.drawn.colours.x ? pie.drawn.colours.x : new Map();
+    const names = pie && pie.drawn && pie.drawn.names.x ? pie.drawn.names.x : new Map();
+    const runOf = new Map(marks.runs.flatMap(([f, t]) => Array.from({ length: t - f + 1 }, (_, k) => [f + k, f])));
+    const rows = info.levels.flatMap((id, i) => {
+        const merged = runOf.has(i);
+        const other = marks.other.has(i);
+        const colour = other ? colours.get('@other') : colours.get(id);
+        const li = el('li', { class: `cgrp-level${merged ? ' is-merged' : ''}${other ? ' is-collected' : ''}`, data: { id } },
+            ...(pie ? [swatch(el, colour)] : []), el('span', { class: 'cgrp-level__label', text: labels.get(id) || id }),
+            ...(merged || other ? [el('span', { class: 'ccnt-level__other', text: merged ? RING_WORDS.slices.merged : RING_WORDS.slices.inOther })] : []),
+            el('span', { class: 'cgrp-level__n', text: fmt(info.counts[i]) }));
+        const last = merged ? marks.runs.find(([f]) => f === runOf.get(i))[1] : -1;
+        const head = merged && runOf.get(i) === i ? [el('li', { class: 'ccnt-bin-list__run', text: RING_WORDS.slices.run(names.get(id) || `${labels.get(id) || id} … ${labels.get(info.levels[last]) || info.levels[last]}`) })] : [];
+        return [...head, li];
+    });
+    const head = marks.other.size ? [el('li', { class: 'ccnt-bin-list__head', text: RING_WORDS.slices.listHead(marks.other.size) })] : [];
+    return rows.length ? el('ul', { class: 'cgrp-levels cgrp-bins ccnt-bin-list', role: 'list' }, ...head, rows) : null;
 }
 
 /**
@@ -69,19 +86,20 @@ function binList(el, info, labels, collect) {
  * @param {string} o.field - 'x', 'y', 'split', ...
  * @param {Object} o.config - the plot's config now
  * @param {?Object} o.info - this input's part of the grid reply
+ * @param {?{colours: Object, names: Object}} [o.slices] - what the plot drew each level in (a pie's slices), for the list's swatches
  * @param {?Object} o.histogram - its distribution, once it has come (asked when the editor opens)
  * @param {Map<string, string>} [o.labels] - the default label of each level
  * @param {() => Object} o.model - the panel's current model (`config`, `titleOf`)
  * @param {(config: Object, label: string) => void} o.commit - one undoable step
  * @param {() => void} o.close
  */
-export function bindingCtx({ el, field, config, info, histogram, labels = new Map(), model, commit, close }) {
+export function bindingCtx({ el, field, config, info, histogram, labels = new Map(), slices = null, model, commit, close }) {
     const profile = countProfile(config.mode, field, config);
     const p = config[field];
     // a 2D histogram and a histogram only; a density is smoothed on a linear grid
     const drawn = ['hist2d', 'histogram'].includes(config.mode) && ['x', 'y'].includes(field);
     return {
-        partitioning: p, info: histogram ? { ...info, histogram } : info, profile, titleOf: model().titleOf, levels: binList(el, info, labels, p.binning && p.binning.method === 'categories' ? profile.collect : null),
+        partitioning: p, info: histogram ? { ...info, histogram } : info, profile, titleOf: model().titleOf, levels: binList(el, info, labels, profile.collect && field === 'x' ? { collect: profile.collect, bins: !!info && slicesAreBins(p, info.levels), drawn: slices } : null),
         commit: (next, label) => {
             const c = model().config;
             commit({ ...c, [field]: storeInput(next, countProfile(c.mode)) }, label);

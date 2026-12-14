@@ -7,6 +7,7 @@ import {
 } from '../../utils/binning.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
 import { RING_WORDS } from '../../utils/vocabulary-rings.js';
+import { pieMarks, percentText } from '../../utils/pie-slices.js';
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 
@@ -287,10 +288,13 @@ export function binningNotes(binning, info, profile, name = '') {
         const n = typeof info.n_not_positive === 'number' ? info.n_not_positive : info.n_no_value - ((info.histogram && info.histogram.n_no_value) || 0);
         if (n > 0) notes.push({ id: 'nobin', text: W.notes.noBin(n, zeroBelow('log', info) ? W.fields.zeroLog : W.fields.zero) });
     }
-    // a pie that shows only its largest values says how many go into other, where the number of values is read
-    if (P.collect && binning.method === 'categories' && Array.isArray(info.levels)) {
-        const more = info.levels.filter((id) => !id.startsWith('@')).length - P.collect.max;
-        if (more > 0) notes.push({ id: 'collected', text: RING_WORDS.slices.note(P.collect.max, more) });
+    // a pie says what it draws together: thin bins with their neighbors, or thin values in other (the reply's counts, read as the figure does)
+    if (P.collect && Array.isArray(info.levels) && Array.isArray(info.counts)) {
+        const bins = binning.method !== 'categories';
+        const marks = pieMarks(info.levels, info.counts, P.collect, bins);
+        const pct = percentText(P.collect.minShare);
+        if (bins && marks.runs.length) notes.push({ id: 'collected', text: RING_WORDS.slices.mergedNote(pct, marks.runs.reduce((s, [f, t]) => s + t - f + 1, 0), marks.runs.length) });
+        if (!bins && marks.other.size) notes.push({ id: 'collected', text: RING_WORDS.slices.valuesNote(pct, marks.other.size) });
     }
     // a plot that leaves cells out says the ones with no value, as its strip does (a grouping puts them in a group of their own)
     const noValue = P.outside === 'exclude' && typeof info.n_no_value === 'number' ? info.n_no_value - (info.n_not_positive || 0) : 0;

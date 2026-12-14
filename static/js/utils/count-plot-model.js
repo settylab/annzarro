@@ -28,7 +28,7 @@ import { STATISTIC_INFO } from './group-statistics.js';
 import { cellGroupType } from './cell-group-source.js';
 import { cleanLabels3d } from './scene-3d.js';
 import { ringsApply } from './factor-hierarchy.js';
-import { PIE_BINS, slicesMaxOf, collectedLevels, slicesAreBins } from './pie-slices.js';
+import { PIE_BINS, pieCollect, collectedLevels, slicesAreBins } from './pie-slices.js';
 
 const VERSION = 1;
 
@@ -931,7 +931,7 @@ function levelMaps(config, grid, inputs, pie, padding) {
             else if (dropNa && id === RESERVED.na) map[i] = -1;
             else { map[i] = kept.length; kept.push(id); }
         });
-        if (pie && inputs.length === 1 && !slicesAreBins(inputOf(config, input), levels)) collectSmallest(grid, a, map, kept, slicesMaxOf(config));
+        if (pie && inputs.length === 1 && !slicesAreBins(inputOf(config, input), levels)) collectSmallest(grid, a, map, kept, pieCollect(config));
         // the groups no cell shown has: levels with no cell of the reply behind them
         const extra = padding(a);
         if (extra) kept.push(...extra);
@@ -939,11 +939,11 @@ function levelMaps(config, grid, inputs, pie, padding) {
     });
 }
 
-/** Pie: all but the `max` largest levels (`collectedLevels`) share one new level, `@other`, last. */
-function collectSmallest(grid, axis, map, kept, max) {
+/** Pie: the thin levels (`collectedLevels`: under the smallest share, and past Most slices) share one new level, `@other`, last. */
+function collectSmallest(grid, axis, map, kept, how) {
     const size = new Float64Array(kept.length);
     for (let i = 0; i < map.length; i++) if (map[i] >= 0) size[map[i]] += grid.counts[i];
-    const gone = collectedLevels(size, max); if (!gone.size) return;
+    const gone = collectedLevels(size, how); if (!gone.size) return;
     const keep = new Set(Array.from(size.keys()).filter((i) => !gone.has(i)));
     const renumber = new Int32Array(kept.length).fill(-1);
     const levels = [];

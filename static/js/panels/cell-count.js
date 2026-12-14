@@ -832,7 +832,7 @@ function vennFitTag(fit) {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
-                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, histogramOf: (field) => (_config[field] ? _bins.of(_config[field]) : null), densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, drawnLevels: _drawing && _drawing.levelColours ? { colours: _drawing.levelColours, names: _drawing.levelNames || {} } : null, histogramOf: (field) => (_config[field] ? _bins.of(_config[field]) : null), densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };
@@ -972,7 +972,7 @@ function vennFitTag(fit) {
                 // what a test or a style reads: the mode drawn, once the drawing is of the config now
                 if (serial === _drawSerial && config === live) root.dataset.drawn = config.mode;
             }, (error) => console.error(`Cell count plot ${_id}:`, error));
-            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, shownOrder: in3d ? null : fig.shownOrder || null };
+            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, levelColours: fig.levelColours || null, levelNames: fig.levelNames || null, shownOrder: in3d ? null : fig.shownOrder || null };
             // what Choose levels and the binning control read: each input's axis of the reply, with its cells per level
             const defaults = levelLabelsOf(config, table, sourceTitleOf);
             _infos = {};

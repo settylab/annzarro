@@ -415,7 +415,7 @@ export function createControls({ D, id, model, on }) {
         if (entry.kind === 'binning') {
             const host = el('div', { class: 'ccnt-binning' });
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host), ...(m.config.mode === 'density' || m.config.mode === 'density2d' ? [] : [binsGroupingSection({ el, on }, row.field, p, m, entry, (((m.infos[row.field] || {}).n_outside || [0, 0]).reduce((a, b) => a + b, 0)))])));
-            entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, histogram: m.histogramOf ? m.histogramOf(row.field) : null, labels: m.labelsOf(row.field), model, commit, close: () => entry.pop.close('button') })));
+            entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, histogram: m.histogramOf ? m.histogramOf(row.field) : null, labels: m.labelsOf(row.field), slices: m.drawnLevels || null, model, commit, close: () => entry.pop.close('button') })));
         } else {
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
                 ...orderSections({ el, on }, row.field, p, m, entry)));
@@ -541,7 +541,7 @@ export function createControls({ D, id, model, on }) {
                     on: { click: () => on.wayOut(action) } }, label)))];
         }
         if (!info) return [el('small', { class: 'ccnt-levels__wait az-pop-help', text: `${VOCABULARY.plural.level[0].toUpperCase()}${VOCABULARY.plural.level.slice(1)} follow once the cells are counted.` })];
-        return withSlicesNotice(el, chooseLevels.list(field, p, info, m.labelsOf(field)), { config: m.config, field, info }, () => optionsBtn.click());
+        return withSlicesNotice(el, chooseLevels.list(field, p, info, m.labelsOf(field)), { config: m.config, field, info, drawn: m.drawnLevels || null }, () => optionsBtn.click());
     }
 
     // ---------------------------------------------------------------- Color by's arrangement

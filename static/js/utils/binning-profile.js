@@ -9,7 +9,7 @@ import { GROUPING_PROFILE, normalizeBinning, profileOf } from './binning.js';
 import { EDITOR_WORDS as W } from './vocabulary-binning.js';
 import { VOCABULARY } from './vocabulary.js';
 import { binsRange } from './count-plot-model.js';
-import { PIE_BINS, slicesMaxOf } from './pie-slices.js';
+import { PIE_BINS, pieCollect } from './pie-slices.js';
 
 // export-unused-ok: the Cell Grouping's profile is the editor's default, and its Node tests read it here
 export { GROUPING_PROFILE };
@@ -30,7 +30,7 @@ export function countProfile(mode, field, config) {
     const n = defaultBinsOf(mode);
     return Object.freeze({
         id: 'count', method: 'equal_width', bins: Object.freeze({ equal_count: n, equal_width: n, log: n }), max: binsRange(mode, field).max,
-        edgesDefault: 'shown', outside: 'exclude', outsideChoice: true, kept: false, collect: mode === 'pie' ? { max: slicesMaxOf(config) } : null
+        edgesDefault: 'shown', outside: 'exclude', outsideChoice: true, kept: false, collect: mode === 'pie' ? pieCollect(config) : null
     });
 }
 

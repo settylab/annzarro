@@ -181,3 +181,7 @@
 .ccnt-level__other { flex: 0 0 auto; font-size: 0.8em; color: var(--az-muted); border: 1px solid var(--az-border-strong); border-radius: 3px; padding: 0 4px; }
 .ccnt-bin-list__head { list-style: none; color: var(--az-muted); font-size: 0.9em; padding: 1px 0; }
 .ccnt-levels__slices { margin: 0 0 4px; }
+.ccnt-swatch { flex: 0 0 auto; width: 0.9em; height: 0.9em; border-radius: 2px; border: 1px solid var(--az-border-strong); display: inline-block; }
+.ccnt-swatch.is-empty { background: none; }
+.cgrp-level.is-merged { opacity: 0.8; }
+.ccnt-bin-list__run { list-style: none; color: var(--az-muted); font-size: 0.85em; border-top: 1px solid var(--az-border-strong); padding-top: 1px; }

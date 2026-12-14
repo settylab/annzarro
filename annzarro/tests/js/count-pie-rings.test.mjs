@@ -179,14 +179,15 @@ test('Ring legends off leaves the outermost ring\'s entries, without a heading',
     assert.deepEqual(legendNames(f), ['ctl', 'trt']);
 });
 
-test('the table is not collapsed to its 12 largest levels in rings, and is in groups mode', () => {
+test('the table is not collapsed in rings, and is in groups mode (Most slices 12 draws the 12 largest and one other)', () => {
     const keys = Array.from({ length: 15 }, (_, i) => ['c:A', `c:s${i}`]);
     const counts = keys.map((_, i) => 100 - i);
     const views = [F.factorViews(RECIPE, READING, { titleOf: TITLES })[0], { ...F.factorViews(RECIPE, READING, { titleOf: TITLES })[1], levels: keys.map((k) => k[1]), ordered: keys.map((k) => k[1]) }];
-    const rings = make({ keys, counts, factors: views });
+    const rings = make({ keys, counts, factors: views, extra: { slicesMax: 12 } });
     assert.equal(rings.table.axes[0].levels.length, 15);
-    const single = make({ keys, counts, factors: views, rings: null });
+    const single = make({ keys, counts, factors: views, rings: null, extra: { slicesMax: 12 } });
     assert.equal(single.table.axes[0].levels.length, 13, '12 and the collected one');
+    assert.equal(make({ keys, counts, factors: views, rings: null }).table.axes[0].levels.length, 15, 'by default no level is thin: all are slices');
     // the figure collects the ring's children per parent: 12 and one other
     const outer = pies(rings.figure())[1];
     assert.equal(outer.values.length, 13);

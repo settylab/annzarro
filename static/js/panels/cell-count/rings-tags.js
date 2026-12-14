@@ -4,7 +4,7 @@
  */
 import { ringsOf, ringsApply, pathOf } from '../../utils/factor-hierarchy.js';
 import { RING_WORDS as W } from '../../utils/vocabulary-rings.js';
-import { slicesMaxOf, slicesAreBins } from '../../utils/pie-slices.js';
+import { pieCollect, percentText, slicesAreBins } from '../../utils/pie-slices.js';
 
 /**
  * @param {Object} config
@@ -31,12 +31,15 @@ export function ringTags(config, table, titleOf) {
  */
 export function slicesTag(config, table, fig) {
     if (config.mode !== 'pie') return null;
-    const max = slicesMaxOf(config);
-    if (fig && fig.collectedPerSlice) return { text: W.slices.tagRings, title: W.slices.tagRingsTitle(max) };
+    const collect = pieCollect(config);
+    const pct = percentText(collect.minShare);
+    if (fig && fig.collectedPerSlice) return { text: W.slices.tagRings, title: W.slices.tagRingsTitle(pct, collect.max) };
     const axis = table.axes.find((a) => a.input === 'x');
-    if (!axis || !axis.levels.includes('@other') || slicesAreBins(config.x, axis.info.levels)) return null;
-    const more = axis.info.levels.filter((id) => !id.startsWith('@')).length - max;
-    return more > 0 ? { text: W.slices.tag(more), title: W.slices.tagTitle(max) } : null;
+    if (!axis || !Array.isArray(axis.info.levels) || slicesAreBins(config.x, axis.info.levels)) return null;
+    // the reply's levels less those the table kept: what the pie drew together (the table is made by the same `collectedLevels`)
+    const real = (ids) => ids.filter((id) => !id.startsWith('@')).length;
+    const more = real(axis.info.levels) - real(axis.levels);
+    return more > 0 ? { text: W.slices.tag(more), title: W.slices.tagTitle(pct, collect.max) } : null;
 }
 
 /** Whether the plot is a pie asked to draw rings: its names are fitted to the plot's size. */

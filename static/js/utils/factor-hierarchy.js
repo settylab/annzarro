@@ -6,7 +6,7 @@
  */
 import { isPath } from './grouping-factors.js';
 import { stableStringify } from './url-history.js';
-import { DEFAULT_SLICES_MAX, collectedLevels } from './pie-slices.js';
+import { PIE_MIN_SHARE, collectedLevels, thinRuns } from './pie-slices.js';
 
 /** Ring widths: each ring is this many times as wide as the ring inside it. */
 const RATIO = { min: 0.25, max: 4, def: 1 };
@@ -41,7 +41,8 @@ function rankFn(view) {
  *   ids, keys (null for one with none) and cells; a key that is no path (the small group, other, no value) is a whole-depth sector
  * @param {Object[]} spec.views - the grouping's factors (utils/grouping-factors.js `factorViews`)
  * @param {number[]} spec.path - the factors that are rings, in ring order
- * @param {number} [spec.cap] - the children a parent keeps (Most slices); a ring whose factor is binned keeps every bin
+ * @param {{minShare: number, max: ?number}} [spec.collect] - what a parent collects into other (`collectedLevels`): its children under `minShare`
+ *   of the whole pie, and past `max`; a ring whose factor is binned collects none, and draws its runs of thin bins as one node (`merged`)
  * @param {string} [spec.sort] - 'height' sorts the siblings by cells
  * @param {boolean} [spec.reverse]
  * @param {{order: string[]}|null} [spec.groups] - add the groups ring, its siblings in this order of the groups' ids
@@ -49,7 +50,7 @@ function rankFn(view) {
  *   key, path, parent, n, moments, leaves, from, to}`, with `levels` (how many it holds) on a collected one and `carried: true`
  *   on the copy of a whole-depth sector in a ring after the one it starts in
  */
-export function factorHierarchy({ leaves, views, path, cap = DEFAULT_SLICES_MAX, sort, reverse, groups = null }) {
+export function factorHierarchy({ leaves, views, path, collect = { minShare: PIE_MIN_SHARE, max: null }, sort, reverse, groups = null }) {
     const bySize = sort === 'height' || sort === true;
     const live = leaves.map((l, i) => i).filter((i) => leaves[i].n > 0);
     const pathed = live.filter((i) => isPath(leaves[i].key, views));
@@ -64,6 +65,20 @@ export function factorHierarchy({ leaves, views, path, cap = DEFAULT_SLICES_MAX,
     const make = (kind, id, key, nodePath, parent, picks, extra = {}) => ({
         kind, id, key, path: nodePath, parent, n: count(picks), moments: summed(leaves, picks), leaves: picks, from: 0, to: 0, ...extra
     });
+
+    /** The thin bins of a parent that sit next to each other (in the factor's order) become one entry, at the first one's place: the run's ids are `ids`. */
+    function mergeThin(entries) {
+        const runs = thinRuns(entries.map((e) => e.n), total, collect.minShare);
+        const out = [];
+        let at = 0;
+        for (const [from, to] of runs) {
+            out.push(...entries.slice(at, from));
+            const run = entries.slice(from, to + 1);
+            out.push({ id: run[0].id, ids: run.map((e) => e.id), got: run.flatMap((e) => e.got), n: run.reduce((s, e) => s + e.n, 0), rank: run[0].rank });
+            at = to + 1;
+        }
+        return [...out, ...entries.slice(at)];
+    }
 
     /** Put a node in ring `k` and, for a whole-depth one, its copies in the rings outside it. */
     function place(k, node) {
@@ -92,9 +107,12 @@ export function factorHierarchy({ leaves, views, path, cap = DEFAULT_SLICES_MAX,
             bucket.get(id).push(i);
         }
         let entries = Array.from(bucket, ([id, got]) => ({ id, got, n: count(got), rank: rank(id) }));
-        entries.sort(bySize ? (a, b) => b.n - a.n || a.rank - b.rank : (a, b) => a.rank - b.rank);
+        entries.sort((a, b) => a.rank - b.rank);
+        const binned = !inGroups && rings[k].view.binned;
+        if (binned) entries = mergeThin(entries);
+        if (bySize) entries.sort((a, b) => b.n - a.n || a.rank - b.rank);
         const items = [];
-        const gone = !inGroups && rings[k].view.binned ? new Set() : collectedLevels(entries.map((e) => e.n), cap);
+        const gone = binned ? new Set() : collectedLevels(entries.map((e) => e.n), { ...collect, total });
         entries.forEach((e, at) => { if (!gone.has(at)) items.push({ kind: inGroups ? 'group' : 'level', e }); });
         if (gone.size) items.push({ kind: 'collected', got: entries.filter((_, at) => gone.has(at)).flatMap((e) => e.got), levels: gone.size });
         for (const i of sectors) items.push({ kind: 'whole', i });
@@ -106,7 +124,7 @@ export function factorHierarchy({ leaves, views, path, cap = DEFAULT_SLICES_MAX,
                 place(k, make('collected', '@other', JSON.stringify(['collected', ...parentPath]), [...parentPath, '@other'], parent, item.got, { levels: item.levels }));
             } else {
                 const nodePath = [...parentPath, item.e.id];
-                place(k, make(item.kind, item.e.id, JSON.stringify(nodePath), nodePath, parent, item.e.got));
+                place(k, make(item.kind, item.e.id, JSON.stringify(nodePath), nodePath, parent, item.e.got, item.e.ids ? { merged: item.e.ids } : {}));
                 expand(k + 1, item.e.got, rings[k].nodes.length - 1, nodePath);
             }
         }

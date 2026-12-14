@@ -10,24 +10,32 @@
    "labels": [
     "p",
     "q",
-    "r"
+    "r",
+    "s",
+    "t"
    ],
    "values": [
-    1,
-    2,
-    4
+    600,
+    300,
+    50,
+    30,
+    20
    ],
    "marker": {
     "colors": [
      "#0072b2",
      "#e69f00",
-     "#009e73"
+     "#009e73",
+     "#cc79a7",
+     "#56b4e9"
     ]
    },
    "hovertext": [
-    "p<br>Cells: 1<br>Share: 0.143",
-    "q<br>Cells: 2<br>Share: 0.286",
-    "r<br>Cells: 4<br>Share: 0.571"
+    "p<br>Cells: 600<br>Share: 0.6",
+    "q<br>Cells: 300<br>Share: 0.3",
+    "r<br>Cells: 50<br>Share: 0.05",
+    "s<br>Cells: 30<br>Share: 0.03",
+    "t<br>Cells: 20<br>Share: 0.02"
    ],
    "hoverinfo": "text",
    "textinfo": "none"
@@ -69,8 +77,8 @@
   }
  },
  "legendShown": {
-  "entries": 3,
-  "shown": 3,
+  "entries": 5,
+  "shown": 5,
   "more": 0,
   "proxies": false
  }
