@@ -27,7 +27,7 @@ import { mountBinningControl } from '../partition-options/binning-control.js';
 import { bindingCtx } from './binning-host.js';
 import { createZeroDefault } from './zero-default.js';
 import { isGroupingAxis } from './levels.js';
-import { orderSections } from './controls-order.js';
+import { orderSections, binsGroupingSection } from './controls-order.js';
 import { createRingMenu, paintRingColours } from './controls-rings.js';
 import { createLevelChooser } from './levels-ui.js';
 import { chooseLinkText, LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
@@ -138,7 +138,9 @@ export function createControls({ D, id, model, on }) {
     const switchText = el('span', { class: 'ccnt-switch-note__text' });
     let switchUndoFn = null;
     const switchUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__undo', on: { click: () => { switchNote.hidden = true; (switchUndoFn || on.undo)(); } } }, C.buttons.undo);
-    const switchNote = el('div', { class: 'ccnt-help ccnt-switch-note', role: 'status', hidden: true }, switchText, switchUndo);
+    let switchUseFn = null;
+    const switchUse = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__use', hidden: true, on: { click: () => { switchNote.hidden = true; if (switchUseFn) switchUseFn(); } } });
+    const switchNote = el('div', { class: 'ccnt-help ccnt-switch-note', role: 'status', hidden: true }, switchText, switchUndo, switchUse);
     modeRow.appendChild(switchNote);
     let switchTimer = 0;
 
@@ -411,7 +413,7 @@ export function createControls({ D, id, model, on }) {
         D.clear(body);
         if (entry.kind === 'binning') {
             const host = el('div', { class: 'ccnt-binning' });
-            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host)));
+            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host), ...(m.config.mode === 'density' || m.config.mode === 'density2d' ? [] : [binsGroupingSection({ el, on }, row.field, p, m, entry, (((m.infos[row.field] || {}).n_outside || [0, 0]).reduce((a, b) => a + b, 0)))])));
             entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, histogram: m.histogramOf ? m.histogramOf(row.field) : null, labels: m.labelsOf(row.field), model, commit, close: () => entry.pop.close('button') })));
         } else {
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
@@ -1192,13 +1194,16 @@ export function createControls({ D, id, model, on }) {
     return {
         element,
         /** Say what the last step did, with its Undo, for 6 seconds; `{undo: false}` for a sentence about nothing that was done (a refusal). */
-        say(text, undoFn = null, { undo = true } = {}) {
+        say(text, undoFn = null, { undo = true, use = null } = {}) {
             switchUndoFn = undoFn;
+            switchUseFn = use ? use.run : null;
+            switchUse.hidden = !use;
+            if (use) switchUse.textContent = use.label;
             switchUndo.hidden = !undo;
             switchText.textContent = text;
             switchNote.hidden = false;
             clearTimeout(switchTimer);
-            switchTimer = setTimeout(() => { switchNote.hidden = true; }, 6000);
+            switchTimer = setTimeout(() => { switchNote.hidden = true; }, use ? 15000 : 6000);
         },
         /** Where the sets of Venn and UpSet are drawn (V1). */
         setsElement: setsSlot,

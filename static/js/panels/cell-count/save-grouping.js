@@ -127,8 +127,8 @@ export function openSaveDialog(D, host, plan, on) {
 /**
  * A Cell Grouping of one input, as the stand-in the user can edit names and order in (category-order 5, UX 4.1): the input's
  * source, kept levels (the ones this dataset lacks included), `rest`, renames and colours, as the plot has them, and the plot's
- * config with that input turned into the grouping. A binned input has none (Save as grouping serves it); nor a number, a table
- * or a grouping.
+ * config with that input turned into the grouping. A binned input (`isBinned`) is one factor with the bins the plot shows, as Save as
+ * grouping makes it of every input (`binningForGrouping`); a table or a grouping has none.
  *
  * Colours (model 5.1): the grouping's factor takes the plot's level palette when the plot has one, else the input's own `colors`;
  * the dataset's and the app's colours are the factor's defaults and need nothing written. The plot's palette is removed
@@ -136,21 +136,23 @@ export function openSaveDialog(D, host, plan, on) {
  * a plot with no split keeps it as its one colour.
  * @param {Object} config - the plot's config
  * @param {string} field - 'x', 'y' or 'split'
- * @param {{title: string, isCategorical: (source: Object) => boolean, groupType: string}} ctx - `groupType`: the source type of a grouping's groups
+ * @param {{title: string, isCategorical: (source: Object) => boolean, isBinned?: (source: Object) => boolean, groupType: string}} ctx - `groupType`: the source type of a grouping's groups
  * @returns {?{recipe: Object, title: string, next: (id: string) => Object}} null when the input has no such stand-in
  */
-export function groupingFromInput(config, field, { title, isCategorical, groupType }) {
+export function groupingFromInput(config, field, { title, isCategorical, isBinned = () => false, groupType }) {
     const p = config && config[field];
-    if (!p || !p.source || p.binning || !isCategorical(p.source)) return null;
+    const binned = !!p && !!p.source && !(p.binning && p.binning.method === 'categories') && isBinned(p.source);
+    if (!p || !p.source || (!binned && (p.binning || !isCategorical(p.source)))) return null;
     const palette = config.color && typeof config.color.palette === 'string' && config.color.palette ? config.color.palette : '';
     const part = { source: p.source };
     for (const f of ['levels', 'unticked', 'ticked', 'fixed', 'rest', 'labels']) if (p[f] !== undefined) part[f] = p[f];
-    if (palette) part.colors = { palette };
+    if (binned) part.binning = binningForGrouping(p.binning, countProfile(config.mode, field));
+    if (palette && !binned) part.colors = { palette };
     else if (p.colors) part.colors = p.colors;
     const { recipe } = normalizeGrouping({ partitionings: [part] });
     // The palette colours the levels of Color by, and the slices of a pie (X). On a bar, a histogram or a density with no split it is the
     // plot's one colour (its first), which the plot keeps: removing it would redraw those bars in the default's first colour.
-    const coloursByLevel = field === 'split' || (field === 'x' && !config.split && config.mode === 'pie');
+    const coloursByLevel = !binned && field === 'split' || (field === 'x' && !config.split && config.mode === 'pie');
     return {
         recipe: { ...recipe, title },
         title,
@@ -165,4 +167,10 @@ export function groupingFromInput(config, field, { title, isCategorical, groupTy
             return out;
         }
     };
+}
+
+/** Why a binned input cannot be made a grouping (more bins than a grouping's factor holds), or null. */
+export function binGroupingProblem(p, name) {
+    const n = p && p.binning ? binsOf(p) : null;
+    return n > BINS_MAX ? W.overBins(name, n, BINS_MAX) : null;
 }

@@ -99,6 +99,18 @@ export const EDITOR_WORDS = Object.freeze({
         },
         undo: Object.freeze({ clamp: (name) => `values outside the range of ${name} in the end bins`, exclude: (name) => `values outside the range of ${name} left out` })
     }),
+    /** A Cell Grouping of one binned input (design "one binning editor" C1): its section of the bins pop-over and its message. */
+    grouping: Object.freeze({
+        section: 'Names and order',
+        help: 'Bins are named by their edges. To rename, recolor or reorder them, or to use them in other panels, make a Cell Grouping of them.',
+        make: 'Make a grouping of these bins\u2026',
+        makes: (title) => `Makes the grouping "${title}" beside this plot, with the bins this plot shows. This plot stays as it is.`,
+        clamp: (n) => `${fmt(n)} ${n === 1 ? 'cell' : 'cells'} outside the range ${n === 1 ? 'is' : 'are'} left out of this plot; in the grouping ${n === 1 ? 'it is' : 'they are'} in the end bins.`,
+        title: (name) => `${name} bins`,
+        made: (title) => `Made the grouping "${title}".`,
+        use: (row) => `Use it for ${row}`,
+        step: (title, row) => `use grouping ${title} for ${row}`
+    }),
     /** What the Count Plot's strip says of cells a binned input leaves out (design A3). */
     strip: Object.freeze({
         noGroup: (title) => `in no group of '${title}'`,

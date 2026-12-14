@@ -44,6 +44,7 @@ import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
+import { makeGroupingOf } from './cell-count/make-grouping.js';
 import { createBinsHistogram } from './cell-count/binning-histogram.js';
 import { ringTags, ringsOn } from './cell-count/rings-tags.js';
 import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count/strip-coverage.js';
@@ -79,7 +80,6 @@ import { orderTag } from './cell-count/levels.js';
 import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
 import { parseLevelId } from '../utils/level-id.js';
 import { isSmallKey } from '../utils/grouping-order.js';
-import { groupingFromInput } from './cell-count/save-grouping.js';
 
 const TYPE = 'cell-count';
 /** Keys of a configuration that are the panel's own, not the plot's. */
@@ -606,16 +606,7 @@ function vennFitTag(fit) {
          * input is switched to it, in one undo step; the new panel's first group takes the focus.
          */
         function makeGrouping(field) {
-            const p = _config[field];
-            const title = p && p.source ? p.source.key : '';
-            const plan = groupingFromInput(_config, field, { title, groupType: cellGroupType(), isCategorical: (s) => s.type === 'obs' && !page.isNumeric(s) });
-            if (!plan) return;
-            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, plan.recipe);
-            if (!panel) return;
-            const row = C.rows[field] || field;
-            commit(plan.next(panel.getId()), V_ORDER.switchStep(title, row));
-            if (_controls) _controls.say(V_ORDER.switched(row, title));
-            if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
+            makeGroupingOf(field, { config: _config, id: _id, page, panels: PanelManager, groupingType: GROUPING_TYPE, groupType: cellGroupType(), titleOf: sourceTitleOf, commit, controls: _controls });
         }
 
         /**
