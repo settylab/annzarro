@@ -15809,6 +15809,7 @@
   "test_the_wrappers_set_no_geometry_on_a_strip"
  ],
  "annzarro/tests/static/test_test_ratchet.py": [
+  "test_every_test_is_listed",
   "test_no_listed_test_is_gone",
   "test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file",
   "test_write_only_adds_and_lower_takes_out_the_named_file_alone"
