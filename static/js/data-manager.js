@@ -580,8 +580,7 @@ const DataManager = (function() {
             }
             
             return _datasetStructure;
-        } catch (error) {
-            // Only log non-abort errors
+        } catch (caught) { const error = signal && signal.aborted && signal.reason && signal.reason.message === 'Opening cancelled' ? new Error('Opening was cancelled') : caught;   // the user's Cancel is a failure to open (reverted below), not a superseded load
             if (!error || error.name !== 'AbortError') {
                 console.error('Error setting dataset:', error);
                 

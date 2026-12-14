@@ -48,10 +48,31 @@ def wait_shown(page):
     page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'", timeout=5_000)
 
 
+class Held(list):
+    """The requests taken by ``hold`` (their routes); ``release`` lets them, and every later request, through."""
+
+    def __init__(self):
+        super().__init__()
+        self.open = False
+
+    def release(self):
+        self.open = True
+        for route in self:
+            route.continue_()
+        self.clear()
+
+
 def hold(page, pattern):
-    """Requests matching ``pattern`` are taken and never answered; returns the list of the routes taken."""
-    held = []
-    page.route(pattern, lambda route: held.append(route))
+    """Requests matching ``pattern`` are taken and never answered until ``release()``; returns the ``Held`` taken."""
+    held = Held()
+
+    def take(route):
+        if held.open:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route(pattern, take)
     return held
 
 
@@ -118,14 +139,11 @@ def test_a_dataset_opening_does_not_cancel_the_listing_the_dialog_shows(server):
         wait_shown(page)
         page.click("[data-place='root']")                        # and read again behind it
         wait_fetches(page, r"/api/v1/datasets/folder", "pending")
-        for route in structure:                                  # the new dataset's structure arrives: the page leaves the old one
-            route.continue_()
+        structure.release()
         wait_for_open(page, f"{data}/short.zarr")
         assert page.evaluate(STATE_OF, [r"/api/v1/datasets/folder", "aborted"]) == 0, "the open cancelled the folder read of the dialog"
         assert page.evaluate(STATE_OF, [r"/api/v1/datasets/folder", "pending"]) >= 1
-        page.unroute("**/api/v1/datasets/folder*")
-        for route in folder:
-            route.continue_()
+        folder.release()
         wait_fetches(page, r"/api/v1/datasets/folder", "done")
         assert page.locator("#dsb-refresh-note").is_hidden() and page.locator(ROW).count() > 0
     finally:
@@ -150,8 +168,7 @@ def test_the_dialog_lists_a_folder_while_a_dataset_is_still_opening(server):
         page.click("[data-place='root']")
         browser_row(page, "short.zarr").first.wait_for(timeout=30_000)          # listed while the open is still held
         assert page.evaluate(STATE_OF, [r"/data/dataset_structure\?.*short\.zarr", "pending"]) >= 1
-        for route in structure:
-            route.continue_()
+        structure.release()
         wait_for_open(page, f"{data}/short.zarr")
     finally:
         s.close()
@@ -232,5 +249,76 @@ def test_a_row_the_server_listed_opens_without_any_lookup(server):
         result = page.evaluate(CLICK_ROW, "short.zarr")
         assert result["busy"] is None and result["lookups"] == before, "a confirmed row is not checked"
         wait_for_open(page, f"{data}/short.zarr")
+    finally:
+        s.close()
+
+
+# ---- the open --------------------------------------------------------------------------------------------------------
+
+PROGRESS = "#load-progress"
+
+
+def progress_text(page):
+    return page.inner_text(PROGRESS) if page.is_visible(PROGRESS) else ""
+
+
+def test_the_open_says_it_started_before_the_server_has_answered_anything(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        held = hold(page, "**/api/v1/dataset/panel-sets*")           # the default panel set is looked for first, on the welcome screen
+        start_open_dataset(page, f"{data}/short.zarr")
+        page.wait_for_function("() => /Opening short\\.zarr/.test(document.getElementById('load-progress').innerText)", timeout=10_000)
+        wait_fetches(page, r"/api/v1/dataset/panel-sets", "pending")
+        held.release()
+        wait_for_open(page, f"{data}/short.zarr")
+        page.wait_for_function("() => document.getElementById('load-progress').hidden", timeout=10_000)
+    finally:
+        s.close()
+
+
+def test_repeated_opens_of_one_dataset_send_one_request_each(server):
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        structure = hold(page, "**/api/v1/data/dataset_structure*short.zarr*")
+        for _ in range(3):
+            start_open_dataset(page, f"{data}/short.zarr")
+        wait_fetches(page, r"/data/dataset_structure\?.*short\.zarr", "pending")
+        structure.release()
+        wait_for_open(page, f"{data}/short.zarr")
+        assert page.evaluate(STATE_OF, [r"/data/dataset_structure\?.*short\.zarr", "done"]) == 1
+        assert page.evaluate("() => window.__fetches.filter(f => /dataset\\/panel-sets\\?/.test(f.url)).length") == 1
+    finally:
+        s.close()
+
+
+def test_when_the_network_stalls_the_click_the_opening_and_the_cancel_are_all_shown(server):
+    """Every API request is held and never answered (the browser's queue is full, or the server is stuck)."""
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        record(page)
+        open_dataset(page, f"{data}/short.zarr")
+        open_dataset(page, f"{data}/other_small.zarr")                 # both are recents; short.zarr is not the open one
+        hold(page, "**/api/**")
+        page.click(BUTTON)
+        wait_shown(page)
+        row = browser_row(page, "short.zarr")
+        row.first.wait_for(timeout=30_000)                             # Recent, named by its stored label: no answer is needed
+        clicked = page.evaluate(CLICK_ROW, "short.zarr")
+        assert clicked["busy"] == "true" and clicked["busyClass"] and clicked["status"].startswith("Checking "), "the click is shown in its own task"
+        # nothing answers: after the check's cap the dataset is opened anyway, and the dataset bar says so
+        page.wait_for_function("() => /Opening short\\.zarr/.test(document.getElementById('load-progress').innerText)", timeout=30_000)
+        page.wait_for_function("() => /Still waiting for the server/.test(document.getElementById('load-progress').innerText)", timeout=30_000)
+        page.locator("#load-progress .load-progress-cancel").click()
+        page.wait_for_function("() => document.getElementById('load-progress').hidden", timeout=10_000)
+        page.locator(BROWSER).wait_for(state="visible", timeout=10_000)         # back where the user chose
+        assert dataset_state(page)["path"].endswith("other_small.zarr") and dataset_state(page)["status"] == "open"
     finally:
         s.close()

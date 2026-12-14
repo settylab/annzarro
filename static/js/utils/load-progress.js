@@ -50,9 +50,9 @@ export function panelLabel(type, config = {}) {
 
 /** The overall line of a load. @returns {string} */
 export function describeLoad({ kind, name, total = 0, ready = 0 }) {
-    const what = kind === 'set' ? 'Loading panel set' : kind === 'switch' ? 'Switching to' : 'Opening link';
-    const head = kind === 'switch' ? `${what} ${name}…` : `${what}: ${name}`;
-    if (!total) return head + (kind === 'switch' ? '' : '…');
+    const what = kind === 'set' ? 'Loading panel set' : kind === 'switch' ? 'Switching to' : kind === 'open' ? 'Opening' : 'Opening link';
+    const head = kind === 'switch' || kind === 'open' ? `${what} ${name}…` : `${what}: ${name}`;
+    if (!total) return head + (kind === 'switch' || kind === 'open' ? '' : '…');
     return `${head}, ${total} panel${total === 1 ? '' : 's'}${ready ? ` (${ready} ready)` : ''}`;
 }
 
@@ -149,8 +149,12 @@ export function dropSkeleton() {
 
 // -- one load at a time ----------------------------------------------------------
 
-let current = null;     // {token, kind, name, total, ready:Set}
+let current = null;     // {token, kind, name, total, ready:Set, slow, onCancel, canCancel, timer}
 let nextToken = 0;
+
+/** Seconds' worth of waiting after which the line says it is still waiting (and offers Cancel, when the load can be). */
+export const SLOW_MS = 3000;
+export const STILL_WAITING = 'Still waiting for the server…';
 
 function paint() {
     if (typeof document === 'undefined') return;
@@ -158,7 +162,24 @@ function paint() {
     if (!el) return;
     if (!current) { el.hidden = true; el.textContent = ''; return; }
     el.textContent = describeLoad({ ...current, ready: current.ready.size });
+    if (current.slow) {
+        el.append(` ${STILL_WAITING}`);
+        if (current.onCancel && (!current.canCancel || current.canCancel())) {
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'btn btn-link btn-sm p-0 ms-2 align-baseline load-progress-cancel';
+            cancel.textContent = 'Cancel';
+            const token = current.token;
+            cancel.addEventListener('click', () => { if (!isCurrent(token)) return; const ask = current.onCancel; end(token); ask(); });
+            el.append(cancel);
+        }
+    }
     el.hidden = false;
+}
+
+/** The load ends (or is replaced): its slow timer stops with it. */
+function stopTimer() {
+    if (current && current.timer) clearInterval(current.timer);
 }
 
 /**
@@ -166,10 +187,21 @@ function paint() {
  * @param {{kind: 'link'|'set'|'switch', name: string, ids?: string[]}} load - ids: the tiles it opens
  * @returns {number} its token
  */
-export function begin({ kind, name, ids = [] }) {
-    current = { token: ++nextToken, kind, name, ids: new Set(ids), total: ids.length, ready: new Set() };
+export function begin({ kind, name, ids = [], onCancel = null, canCancel = null }) {
+    stopTimer();
+    const mine = current = { token: ++nextToken, kind, name, ids: new Set(ids), total: ids.length, ready: new Set(), slow: false, shown: '', onCancel, canCancel, timer: null };
     paint();
-    return current.token;
+    // after SLOW_MS the line says it is still waiting; while it does, a Cancel that no longer applies is taken away
+    const slowAt = Date.now() + SLOW_MS;
+    mine.timer = setInterval(() => {
+        if (current !== mine) return;
+        const was = mine.shown;
+        if (!mine.slow && Date.now() >= slowAt) mine.slow = true;
+        mine.shown = `${mine.slow}:${mine.slow && !!mine.onCancel && (!mine.canCancel || mine.canCancel())}`;
+        if (mine.slow && mine.shown !== was) paint();      // only when something changed: a button repainted twice a second cannot be clicked
+    }, 500);
+    if (mine.timer.unref) mine.timer.unref();
+    return mine.token;
 }
 
 /** Whether `token` is still the load shown. */
@@ -187,6 +219,7 @@ export function panelReady(id) {
 /** The load ended; does nothing for one that was superseded. */
 export function end(token) {
     if (!isCurrent(token)) return;
+    stopTimer();
     current = null;
     paint();
     dropSkeleton();
@@ -195,4 +228,14 @@ export function end(token) {
 /** The load now shown (a copy), or null. */
 export function currentLoad() {
     return current ? { kind: current.kind, name: current.name, total: current.total, ready: current.ready.size } : null;
+}
+
+/**
+ * Show `load` (see `begin`) for as long as `work` takes: begun now, ended when it settles, whatever a newer load did in between.
+ * `work` is a promise or a function that makes one (called after the line is up).
+ * @returns {Promise<*>} what `work` gave
+ */
+export async function during(load, work) {
+    const token = begin(load);
+    try { return await (typeof work === 'function' ? work() : work); } finally { end(token); }
 }
