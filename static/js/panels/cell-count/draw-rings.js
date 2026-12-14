@@ -9,7 +9,8 @@
  * the grouping on Slices has two factors or more: the pie is then the single pie of draw-pie.js.
  */
 import { shareValues, measureValues } from '../../utils/count-plot-model.js';
-import { keyOf, legendOf } from '../../utils/grouping-factors.js';
+import { keyOf, legendOf, ringColours } from '../../utils/grouping-factors.js';
+import { groupColours } from '../plot-utilities/colors.js';
 import { factorHierarchy, ringRadii, ringsOf, pathOf } from '../../utils/factor-hierarchy.js';
 import { RING_WORDS } from '../../utils/vocabulary-rings.js';
 import { esc, num, frac, measureShow, axisOf, labelSpec, textOf, labelMapsOf, labelFn, colorOf, baseLayout } from './draw-shared.js';
@@ -60,12 +61,24 @@ function ringsModel(config, table, opts) {
         if (node.kind === 'level') return h.rings[k].view.labelOf(node.id);
         return labelAt(node.id, a);
     };
+    // one colour map for each ring, made once: the slices and the legend read these and no other. A ring on the default palette starts where
+    // the ring inside it stopped; the groups ring follows its rule (as set, a factor's colour in this figure, or the default after the rings)
+    const rc = ringColours(views, path);
+    const defaults = groupColours(64);
     const colourOf = (k, node) => {
-        if (node.kind === 'level') return h.rings[k].view.colourOf(node.id) || grey;
+        if (node.kind === 'level') return rc.maps[k].get(node.id) || grey;
         if (node.kind === 'collected') return grey;
+        const rule = node.kind === 'group' && axis.info.groupRules ? axis.info.groupRules[node.id] : null;
+        if (rule && rule.place !== undefined) return defaults[(rc.next + rule.place) % 64];
+        if (rule && rule.by !== undefined) {
+            const ring = path.indexOf(rule.by);
+            const level = (keyOf(node.id) || [])[rule.by];
+            const colour = ring >= 0 ? rc.maps[ring].get(level) : views[rule.by].colourOf(level);
+            if (colour) return colour;
+        }
         return colorOf(config, table, a, node.leaves[0], opts);
     };
-    return { a, views, h, radii, path, depth, repeats: path.length === views.length, labelOf, colourOf, tables: h.rings.map((ring) => ringTable(table, ring.nodes)), R };
+    return { a, views, h, radii, path, depth, repeats: path.length === views.length, labelOf, colourOf, ringMaps: rc.maps, tables: h.rings.map((ring) => ringTable(table, ring.nodes)), R };
 }
 
 /** The node's ancestors, from ring 0 to itself: `[ring, node]` pairs. */
@@ -119,7 +132,7 @@ function legendEntries(m, opts, table) {
         if (ring.view) {
             // the levels some node has, in the factor's order, each with its label and colour
             const keys = ring.nodes.filter((n) => n.kind === 'level').map((n) => { const key = []; key[ring.view.index] = n.id; return key; });
-            for (const e of legendOf(ring.view, keys, opts.theme.notInTableColor, { ordered: true })) out.push(entry(esc(e.label), `az-ring:${k}:${e.id}`, e.colour));
+            for (const e of legendOf({ ...ring.view, colourOf: (id) => m.ringMaps[k].get(id) || null }, keys, opts.theme.notInTableColor, { ordered: true })) out.push(entry(esc(e.label), `az-ring:${k}:${e.id}`, e.colour));
         } else {
             const order = Array.isArray(table.axes[m.a].info.order) ? table.axes[m.a].info.order : [];
             const rank = new Map(order.map((id, i) => [id, i]));

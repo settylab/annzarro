@@ -370,3 +370,48 @@ test('a palette id this build does not know is kept and drawn with the default c
     const got = factorColours(obs('x', { colors: { palette: 'from-the-future' } }), { levels, categories: levels }, levels);
     assert.deepEqual(levels.map((id) => got.get(id)), groupColours(2));
 });
+
+// --- default colours that continue from ring to ring (the pie of rings, design 12b.3) ------------------------------------------------
+
+test('the first n default colours do not depend on n (a shifted ring reads them from one list of 64)', () => {
+    for (const n of [3, 10, 23, 64]) assert.deepEqual(groupColours(n), groupColours(64).slice(0, n), `n = ${n}`);
+});
+
+test('defaultSteps: the colour steps a factor on the default consumes, and 0 for one that is not on it', async () => {
+    const { defaultSteps } = await resolver();
+    const info = (extra = {}) => ({ levels: ['c:a', 'c:b', 'c:c'], categories: ['c:a', 'c:b', 'c:c', 'c:d'], ...extra });
+    assert.equal(defaultSteps(obs('x'), info(), info().levels), 4, 'the column\'s full category count, not the levels shown');
+    assert.equal(defaultSteps(obs('x'), info({ categories: undefined }), ['c:a', 'c:b']), 2);
+    assert.equal(defaultSteps(obs('x', { colors: { palette: 'default' } }), info(), info().levels), 4, 'the explicit default is the default');
+    assert.equal(defaultSteps(obs('x', { colors: { palette: 'Set1' } }), info(), info().levels), 0, 'a palette of its own');
+    assert.equal(defaultSteps(obs('x'), info({ colors: { 'c:a': '#111111', 'c:b': '#222222', 'c:c': '#333333' } }), info().levels), 0, 'the dataset\'s colours');
+    assert.equal(defaultSteps(obs('x', { binning: { method: 'equal_width', bins: 3 } }), info(), info().levels), 0, 'bins take a stepped map');
+    assert.equal(defaultSteps(obs('x'), info({ categories: Array.from({ length: 100 }, (_, i) => `c:${i}`) }), info().levels), 64, 'at most the 64 colours');
+});
+
+test('factorColours with an offset starts the default palette further along, and an override or another palette ignores it', async () => {
+    const { factorColours } = await resolver();
+    const info = { levels: ['c:a', 'c:b', 'c:c'], categories: ['c:a', 'c:b', 'c:c'] };
+    const base = groupColours(64);
+    const shifted = factorColours(obs('x'), info, info.levels, { offset: 3 });
+    assert.deepEqual(info.levels.map((id) => shifted.get(id)), [base[3], base[4], base[5]]);
+    assert.deepEqual(info.levels.map((id) => factorColours(obs('x'), info, info.levels).get(id)), base.slice(0, 3), 'no offset: today\'s colours');
+    const over = factorColours(obs('x', { colors: { overrides: { 'c:b': '#abcdef' } } }), info, info.levels, { offset: 3 });
+    assert.equal(over.get('c:b'), '#abcdef');
+    assert.equal(over.get('c:a'), base[3]);
+    const palette = factorColours(obs('x', { colors: { palette: 'Set1' } }), info, info.levels, { offset: 3 });
+    assert.deepEqual([...palette.values()], [...factorColours(obs('x', { colors: { palette: 'Set1' } }), info, info.levels).values()]);
+    const wrapped = factorColours(obs('x'), info, info.levels, { offset: 63 });
+    assert.deepEqual(info.levels.map((id) => wrapped.get(id)), [base[63], base[0], base[1]], 'past the 64 the palette repeats');
+});
+
+test('groupingColours says which groups are on the default by their place, and which follow a factor', async () => {
+    const { groupingColours } = await resolver();
+    const recipe = normalizeGrouping({ partitionings: [obs('a'), obs('b')] }).recipe;
+    const reply = { partitionings: [{ levels: ['c:x', 'c:y'] }, { levels: ['c:p', 'c:q'] }], groups: [g('c:x', 'c:p'), g('c:x', 'c:q'), g('c:y', 'c:p'), { key: ['@small'], n: 1 }] };
+    assert.deepEqual(groupingColours(recipe, reply, []).rules, [{ place: 0 }, { place: 1 }, { place: 2 }, null]);
+    const by = normalizeGrouping({ partitionings: [obs('a'), obs('b')], colors: { by: 1 } }).recipe;
+    assert.deepEqual(groupingColours(by, reply, []).rules.slice(0, 3), [{ by: 1 }, { by: 1 }, { by: 1 }]);
+    const named = normalizeGrouping({ partitionings: [obs('a'), obs('b')], colors: { palette: 'Set1' } }).recipe;
+    assert.deepEqual(groupingColours(named, reply, []).rules, [null, null, null, null], 'a palette of the grouping\'s own is as set');
+});

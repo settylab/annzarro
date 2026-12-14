@@ -238,8 +238,12 @@ def test_the_groups_ring_is_the_third_ring_in_the_groups_colours_with_a_gap_of_t
     rings = _rings(page, 3)
     assert len(rings) == 3
     data = page.evaluate(DATA, S)
-    # the outer ring is in the colours the single pie has for the same groups (the same order of the groups in each)
-    assert sorted(data[2]["colors"]) == sorted(single["colors"]) and sorted(data[2]["values"]) == sorted(single["values"])
+    # the outer ring holds the same groups with the same cells; its default colours continue after the factor rings (cell_type 6 steps,
+    # condition 2), where the single pie's start at the first
+    default = page.evaluate("async () => { const C = await import('/static/js/panels/plot-utilities/colors.js'); return C.groupColours(64); }")
+    assert sorted(data[2]["values"]) == sorted(single["values"])
+    assert sorted(single["colors"]) == sorted(default[:len(single["colors"])])
+    assert sorted(data[2]["colors"]) == sorted(default[8:8 + len(data[2]["colors"])])
     _shot(page, "rings-groups.png")
     # the empty band between rings 2 and 3 is 3% of the radius and no slice is under it; no band elsewhere
     band = _band(page)
@@ -420,3 +424,36 @@ def test_the_rings_trigger_sits_with_choose_levels_in_its_size_and_the_arrows_ar
     assert arrows["up"] == [24, 24] and arrows["down"] == [24, 24], arrows
     assert abs(arrows["gap"] - 4) <= 1 and arrows["labelGap"] >= 3, arrows
     _shot(page, "rings-menu-open.png")
+
+
+# ------------------------------------------------------------------ default colours that continue
+
+COLOURS = """([s]) => { const t = document.querySelector(s + ' .ccnt-plot').data.filter((p) => p.type === 'pie'); return t.map((p) => p.marker.colors); }"""
+LEGEND_COLOURS = """([s]) => [...document.querySelectorAll(s + ' .ccnt-plot .legend .traces')].map((t) => {
+    const mark = t.querySelector('.legendpoints path');
+    return mark && getComputedStyle(mark).fillOpacity !== '0' ? getComputedStyle(mark).fill : null; }).filter(Boolean)"""
+
+
+def _rgb(hexcolour):
+    h = hexcolour.lstrip("#")
+    return f"rgb({int(h[0:2], 16)}, {int(h[2:4], 16)}, {int(h[4:6], 16)})"
+
+
+def test_default_colours_continue_from_ring_to_ring_and_a_palette_set_in_the_grouping_shows_in_its_ring(page, served):
+    _open(page, served, rings={"by": "factors", "groups": True})
+    default = page.evaluate("async () => { const C = await import('/static/js/panels/plot-utilities/colors.js'); return C.groupColours(64); }")
+    core, outer, groups = page.evaluate(COLOURS, [S])
+    # cell_type has 6 steps, condition 2: the rings share no colour and each starts where the one inside it stopped
+    assert core == default[:6] and outer[:2] == default[6:8], (core, outer)
+    assert groups[0] == default[8], groups
+    assert not (set(core) & set(outer)) and not (set(outer) & set(groups)) and not (set(core) & set(groups))
+    # the legend's three sections hold the same colours as the slices
+    legend = page.evaluate(LEGEND_COLOURS, [S])
+    assert set(legend) == {_rgb(c) for c in set(core) | set(outer) | set(groups)}, legend
+    # a palette on condition in the grouping: that ring shows it; the groups ring still continues after cell_type (6 steps), not after the palette
+    edited = {**TWO, "partitionings": [cc.CELL_TYPE, {**cc.CONDITION, "colors": {"palette": "Set1"}}]}
+    page.evaluate("(cfg) => window.PanelManager.getPanel('%s').setConfig(cfg)" % GA, edited)
+    set1 = page.evaluate("async () => { const C = await import('/static/js/panels/plot-utilities/colors.js'); return C.groupColours(2, 'Set1'); }")
+    until(page, "([s, c]) => { const t = document.querySelector(s + ' .ccnt-plot').data.filter((p) => p.type === 'pie'); return t[1].marker.colors[0] === c; }", [S, set1[0]])
+    core2, outer2, groups2 = page.evaluate(COLOURS, [S])
+    assert core2 == default[:6] and outer2[:2] == set1 and groups2[0] == default[6], (core2, outer2, groups2)

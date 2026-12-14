@@ -4,7 +4,7 @@
  * (utils/group-sources.js). No DOM, no page state.
  */
 import { groupLevelId, parseLevelId, RESERVED } from './level-id.js';
-import { NO_COLOUR, groupingColours } from './grouping-colours.js';
+import { NO_COLOUR, groupingColours, factorColours, defaultSteps } from './grouping-colours.js';
 import { defaultLabelMaps, sourceName } from './cell-grouping.js';
 
 /**
@@ -44,6 +44,8 @@ export function groupsAsLevels(ord) {
  * @property {string[]} ordered - the ids in the factor's display order (the grouping's rule for it, the tail last); `levels` when no order is given
  * @property {(id: string) => string} labelOf - a rename, else the default label
  * @property {(id: string) => (string|null)} colourOf - the factor's colour of a level, null when it has none (a reserved level)
+ * @property {number} defaultSteps - the colour steps it takes of the default palette (0 when it has colours of its own)
+ * @property {(offset: number) => Map<string, string>} coloursFrom - its colours with the default palette started `offset` steps along
  */
 
 /**
@@ -65,6 +67,8 @@ export function factorViews(recipe, reading, { colours, order, titleOf } = {}) {
         const sorted = order && Array.isArray(order.levels) && Array.isArray(order.levels[i]) ? order.levels[i] : levels;
         return {
             index: i, source: p.source, title: sourceName(p.source, titleOf), levels, ordered: sorted,
+            // the colour steps the factor takes of the default palette, and its colours with the palette started `offset` steps along (the pie's rings)
+            defaultSteps: defaultSteps(p, info, levels), coloursFrom: (offset) => factorColours(p, info, levels, { offset }),
             labelOf: (id) => (p.labels && p.labels[id]) || maps[i].get(id) || id,
             colourOf: (id) => (factors[i] && factors[i].get(id)) || null
         };
@@ -139,4 +143,34 @@ export function stripsOf(views, keys, grey) {
         }
         return { title: view.title, colours, levels: names, legend: legendOf(view, keys, grey).map(({ label, colour }) => ({ label, colour })) };
     });
+}
+
+/**
+ * The colours of the rings of a pie, one map for each factor ring in ring order, and where the default palette stands after them. Going
+ * outwards, a ring on the default palette starts where the ring inside it stopped, so no two neighbours share a default colour; a ring with
+ * colours of its own keeps them and takes no steps. The figure's slices and its legend read these maps and no other.
+ * @param {FactorView[]} views - the grouping's factors
+ * @param {number[]} path - the factors that are rings, in ring order
+ * @returns {{maps: Map<string, string>[], next: number}} `next`: the first default step no ring has taken (the groups ring's)
+ */
+export function ringColours(views, path) {
+    let next = 0;
+    const maps = path.map((i) => {
+        const view = views[i];
+        if (!view.defaultSteps) return new Map(view.levels.map((id) => [id, view.colourOf(id)]).filter(([, c]) => c));
+        const map = view.coloursFrom(next);
+        next += view.defaultSteps;
+        return map;
+    });
+    return { maps, next };
+}
+
+/**
+ * How each group is coloured where a pie of rings must read it again (utils/grouping-colours.js `rules`), by the group's level id: only the
+ * groups that follow the default palette by their place, or a factor. Attached to a part that is a grouping, as `groupRules`.
+ */
+export function groupRulesOf(groups, rules) {
+    const out = {};
+    groups.forEach((g, i) => { if (rules[i]) out[groupLevelId(g.key)] = rules[i]; });
+    return out;
 }

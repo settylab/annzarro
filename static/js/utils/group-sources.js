@@ -40,7 +40,7 @@ import { needsGate, waitsToLearn } from './factor-limit.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
 import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
-import { groupsAsLevels, factorViews } from './grouping-factors.js';
+import { groupsAsLevels, factorViews, groupRulesOf } from './grouping-factors.js';
 import { groupingColours, NO_COLOUR } from './grouping-colours.js';
 import { groupingOrder } from './grouping-order.js';
 import { TABLE_LIMITS } from './table-resolver.js';
@@ -521,7 +521,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
             if (!upOrders[i]) return p;
             const maps = groupsAsLevels(upOrders[i]);
             // `off`: the levels the upstream grouping turned off (a group that has one is off here, which only it can undo), `offIn` its title
-            return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status,
+            return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, groupRules: groupRulesOf(by.up[i].reply.groups, upColours[i].rules), order: maps.order, orderStatus: upOrders[i].status,
                 off: maps.off, offIn: host.titleOf(by.up[i].id), factors: upFactors[i] };
         }) };
         const out = { live, upNames, upColours, upOrders, upFactors, recipe: namedRecipe(by.resolved.recipe, live), reading };
@@ -545,7 +545,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         if (!r.colours) {
             const generated = generatedGroupNames(r.recipe, r.reading, host.sourceTitle);
             const got = groupingColours(r.recipe, r.reading, generated);
-            r.colours = { factors: got.factors, groups: got.groups.map((c) => c || NO_COLOUR), generated };
+            r.colours = { factors: got.factors, groups: got.groups.map((c) => c || NO_COLOUR), generated, rules: got.rules };
         }
         return r.colours;
     }

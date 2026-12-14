@@ -356,7 +356,7 @@ Names are made in the browser from the levels and their renames; two groups that
 
 ### Colours
 
-One grouping has the same colours in every panel: the group list, a Cell Plot coloured by it (large plots too), the
+One grouping has the same colours in every panel, apart from the rings of a Cell Count Plot's pie, where rings on the default palette continue it from ring to ring ({ref}`Pie <count-pie>`): the group list, a Cell Plot coloured by it (large plots too), the
 Cell-Gene Plot's strips and their legend, the rings of a Cell Count Plot's pie, and a Cell Count Plot split by it. Nothing is asked of the server when you
 change a colour, and the change is one undo step.
 
@@ -411,7 +411,7 @@ a plot, and enter no statistic.
 | **Cell Plot** colour, x, y and z, by a cell table | In the same **grouping** list, after the groupings, **Cell tables** lists every cell table, open or closed. The plot then has two levels, **in Table 1** and **not in Table 1**, read from the rows the table passes now; nothing is asked of the server. A table that has to be built first leaves the points uncoloured and says so, with **Build filter** where it asks. This is a different thing from the Table filter row, which greys or removes cells whatever the colour is; both can name the same table. Hiding an entry in the legend is kept by its id (**in** or **not in**), so a renamed table keeps it. A cell table lists its cells only in a regular plot: above the large-plot threshold the plot says so and asks for a subset |
 | **Cell Table** | The column chooser has a **Cell groupings** tab. The column shows each cell's group, sorts in group order and filters with **Equals** like a categorical column |
 | **Cell-Gene Plot** | As **Groups** ({doc}`cell-gene-plot`) |
-| **Cell Count Plot** | As X, Y or **Color by**: choose **grouping**, then the grouping or a cell table; there is no aggregation button and no layer box. One group of it is also a set ({doc}`cell-count-plot`). On a pie, **Slices are** can draw its factors as rings, one ring for each factor, and its groups as a last ring ({ref}`Pie <count-pie>`) |
+| **Cell Count Plot** | As X, Y or **Color by**: choose **grouping**, then the grouping or a cell table; there is no aggregation button and no layer box. One group of it is also a set ({doc}`cell-count-plot`). On a pie, **Rings ▾** can draw its factors as rings, one ring for each factor, and its groups as a last ring ({ref}`Pie <count-pie>`) |
 | **Another grouping** | As a factor: its groups become the levels |
 
 A grouping chooses no statistics for the plots built on it: each plot lists every statistic and every layer itself
