@@ -72,3 +72,36 @@ test('the pie\'s own default is 10 bins, equal width: it is not written, and a s
     assert.equal(plan('pie', { method: 'equal_width', bins: 40 }).request.partitionings[0].binning.bins, 40);
     assert.equal(plan('histogram').request.partitionings[0].binning.bins, 50, 'other modes keep theirs');
 });
+
+test('the binning editor knows a pie\'s limit through its profile, and says what goes into other where the values are read', () => {
+    assert.deepEqual(P.countProfile('pie', 'x', { slicesMax: 20 }).collect, { max: 20 });
+    assert.deepEqual(P.countProfile('pie', 'x').collect, { max: S.DEFAULT_SLICES_MAX });
+    for (const mode of ['bar', 'histogram', 'hist2d', 'heatmap']) assert.equal(P.countProfile(mode, 'x').collect, null, mode);
+    assert.equal(B.GROUPING_PROFILE.collect, null);
+});
+
+test('the strip says how many levels a pie collects, or that rings collect per slice, and nothing for bins', async () => {
+    const { slicesTag } = await import('../../../static/js/panels/cell-count/rings-tags.js');
+    const cats = ids(14, 'c:');
+    const config = { version: 1, mode: 'pie', x: obs('cell_type') };
+    const t = table(config, gridOf(cats, cats.map((_, i) => 100 - i)));
+    assert.deepEqual(slicesTag(t.config || config, t, null), { text: 'Other: 2 levels', title: 'The 12 largest levels are slices. Most slices in Plot Options changes this.' });
+    assert.equal(slicesTag({ ...config, slicesMax: 20 }, table({ ...config, slicesMax: 20 }, gridOf(cats, cats.map((_, i) => 100 - i))), null), null);
+    assert.equal(slicesTag(config, t, { collectedPerSlice: true }).text, 'Other: collected per slice');
+    assert.equal(slicesTag({ ...config, mode: 'bar' }, t, null), null);
+    const bins = ids(50, 'bin:').map((_, i) => `bin:${i}`);
+    const tb = table({ ...config, x: obs('depth', { binning: { method: 'equal_width', bins: 50 } }) }, gridOf(bins, bins.map(() => 1)));
+    assert.equal(slicesTag({ ...config, x: obs('depth', { binning: { method: 'equal_width', bins: 50 } }) }, tb, null), null);
+});
+
+test('the note under the preview says how many values go into other, only for a pie of values over the limit', async () => {
+    const MD = await import('../../../static/js/panels/partition-options/binning-model.js');
+    const pie = P.countProfile('pie', 'x');
+    const info = (n) => ({ levels: ids(n, 'bin:').map((_, i) => `bin:${i}`), bins_asked: n, bins_made: n });
+    const by = { method: 'categories' };
+    assert.deepEqual(MD.binningNotes(by, info(30), pie, 'batch').map((n) => n.text), ['The pie shows the 12 largest values; 18 more go into other. Most slices in Plot Options changes this.']);
+    assert.deepEqual(MD.binningNotes(by, info(12), pie, 'batch').map((n) => n.id), []);
+    assert.deepEqual(MD.binningNotes({ method: 'equal_width' }, info(30), pie, 'batch').map((n) => n.id), [], 'bins are all drawn');
+    assert.deepEqual(MD.binningNotes(by, info(30), P.countProfile('bar', 'x'), 'batch').map((n) => n.id), []);
+    assert.equal(MD.binningNotes(by, info(30), P.countProfile('pie', 'x', { slicesMax: 40 }), 'batch').length, 0);
+});

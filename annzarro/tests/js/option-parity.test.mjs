@@ -50,6 +50,7 @@ const ONLY = Object.freeze({
     holeSize: { has: CC, row: 'pie rings 3', why: "a pie's hole; the Cell-Gene Plot draws no pie" },
     ringRatio: { has: CC, row: 'pie rings 3', why: "the rings' widths of a pie" },
     ringGap: { has: CC, row: 'pie rings 4a', why: "the gap before a pie's groups ring" },
+    slicesMax: { has: CC, row: 'pie slices 12d', why: 'the most slices of a pie of categories (the rest are collected into other)' },
     ringLegend: { has: CC, row: 'pie rings 5', why: "a pie of rings lists its rings' levels; the Cell-Gene Plot's strip legend is its own switch" },
     // Box and Violin (cellgene-box-legend-083 A.6): only the Cell-Gene Plot has them
     boxWhiskers: { has: CG, row: 'A.6', why: 'Box and Violin: Tukey or min to max' },

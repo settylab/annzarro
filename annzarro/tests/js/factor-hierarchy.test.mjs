@@ -221,3 +221,18 @@ test('ringsOf cleans the stored fields to their defaults', () => {
     assert.equal(H.ringsOf(null).on, false);
     assert.equal(H.ringsOf({ rings: 'x' }).on, false);
 });
+
+test('Most slices is the cap, and a ring whose factor is binned keeps every bin (design-pie-rings 12d)', () => {
+    const many = Array.from({ length: 20 }, (_, i) => `bin:${i}`);
+    const leaves = many.flatMap((t, i) => [leaf([t, 'c:ctl'], 100 - i), leaf([t, 'c:trt'], 1)]);
+    const binned = H.factorHierarchy({ leaves, views: [view(0, many, { binned: true }), VIEWS[1]], path: [0, 1] });
+    assert.equal(binned.rings[0].nodes.length, 20, 'twenty bins, no other');
+    assert.equal(binned.rings[0].nodes.some((n) => n.kind === 'collected'), false);
+    const named = H.factorHierarchy({ leaves, views: [view(0, many), VIEWS[1]], path: [0, 1], cap: 15 });
+    assert.deepEqual([named.rings[0].nodes.length, named.rings[0].nodes.at(-1).levels], [16, 5], 'the cap is Most slices');
+    const wide = H.factorHierarchy({ leaves, views: [view(0, many), VIEWS[1]], path: [0, 1], cap: 20 });
+    assert.equal(wide.rings[0].nodes.some((n) => n.kind === 'collected'), false);
+    // the default is the named constant
+    const dflt = H.factorHierarchy({ leaves, views: [view(0, many), VIEWS[1]], path: [0, 1] });
+    assert.equal(dflt.rings[0].nodes.length, 13);
+});

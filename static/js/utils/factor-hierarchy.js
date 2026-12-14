@@ -6,9 +6,8 @@
  */
 import { isPath } from './grouping-factors.js';
 import { stableStringify } from './url-history.js';
+import { DEFAULT_SLICES_MAX, collectedLevels } from './pie-slices.js';
 
-/** A parent keeps this many children; the rest become one collected child (the pie's 12 largest levels, per parent). */
-const RING_CHILDREN = 12;
 /** Ring widths: each ring is this many times as wide as the ring inside it. */
 const RATIO = { min: 0.25, max: 4, def: 1 };
 /** The gap before the groups ring and the hole, as the stored percent of the radius. */
@@ -42,7 +41,7 @@ function rankFn(view) {
  *   ids, keys (null for one with none) and cells; a key that is no path (the small group, other, no value) is a whole-depth sector
  * @param {Object[]} spec.views - the grouping's factors (utils/grouping-factors.js `factorViews`)
  * @param {number[]} spec.path - the factors that are rings, in ring order
- * @param {number} [spec.cap] - the children a parent keeps
+ * @param {number} [spec.cap] - the children a parent keeps (Most slices); a ring whose factor is binned keeps every bin
  * @param {string} [spec.sort] - 'height' sorts the siblings by cells
  * @param {boolean} [spec.reverse]
  * @param {{order: string[]}|null} [spec.groups] - add the groups ring, its siblings in this order of the groups' ids
@@ -50,7 +49,7 @@ function rankFn(view) {
  *   key, path, parent, n, moments, leaves, from, to}`, with `levels` (how many it holds) on a collected one and `carried: true`
  *   on the copy of a whole-depth sector in a ring after the one it starts in
  */
-export function factorHierarchy({ leaves, views, path, cap = RING_CHILDREN, sort, reverse, groups = null }) {
+export function factorHierarchy({ leaves, views, path, cap = DEFAULT_SLICES_MAX, sort, reverse, groups = null }) {
     const bySize = sort === 'height' || sort === true;
     const live = leaves.map((l, i) => i).filter((i) => leaves[i].n > 0);
     const pathed = live.filter((i) => isPath(leaves[i].key, views));
@@ -95,12 +94,9 @@ export function factorHierarchy({ leaves, views, path, cap = RING_CHILDREN, sort
         let entries = Array.from(bucket, ([id, got]) => ({ id, got, n: count(got), rank: rank(id) }));
         entries.sort(bySize ? (a, b) => b.n - a.n || a.rank - b.rank : (a, b) => a.rank - b.rank);
         const items = [];
-        const kept = entries.length > cap ? entries.slice(0, cap) : entries;
-        for (const e of kept) items.push({ kind: inGroups ? 'group' : 'level', e });
-        if (entries.length > cap) {
-            const rest = entries.slice(cap);
-            items.push({ kind: 'collected', got: rest.flatMap((e) => e.got), levels: rest.length });
-        }
+        const gone = !inGroups && rings[k].view.binned ? new Set() : collectedLevels(entries.map((e) => e.n), cap);
+        entries.forEach((e, at) => { if (!gone.has(at)) items.push({ kind: inGroups ? 'group' : 'level', e }); });
+        if (gone.size) items.push({ kind: 'collected', got: entries.filter((_, at) => gone.has(at)).flatMap((e) => e.got), levels: gone.size });
         for (const i of sectors) items.push({ kind: 'whole', i });
         if (reverse) items.reverse();
         for (const item of items) {

@@ -210,7 +210,7 @@ function mount(host, ctx) {
 
     if (method in profile.bins) {
         const shown = String(binning.bins === undefined ? profile.bins[method] : binning.bins);
-        row.append(label(W.fields.bins, textInput('pbc-bins', shown, W.tips.bins(max), (input, was) => {
+        row.append(label(W.fields.bins, textInput('pbc-bins', shown, W.tips.bins(max, !!profile.collect), (input, was) => {
             const r = parseBins(input.value, { max });
             if (!r.ok) refuse(input, r.message, was);
             else apply(setBins(binning, r.value, profile), W.undo.bins(r.value, name));

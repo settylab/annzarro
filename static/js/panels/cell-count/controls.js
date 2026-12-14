@@ -26,6 +26,7 @@ import { TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { mountBinningControl } from '../partition-options/binning-control.js';
 import { bindingCtx } from './binning-host.js';
 import { createZeroDefault } from './zero-default.js';
+import { withSlicesNotice } from './slices-notice.js';
 import { isGroupingAxis } from './levels.js';
 import { orderSections, binsGroupingSection } from './controls-order.js';
 import { createRingMenu, paintRingColours } from './controls-rings.js';
@@ -540,7 +541,7 @@ export function createControls({ D, id, model, on }) {
                     on: { click: () => on.wayOut(action) } }, label)))];
         }
         if (!info) return [el('small', { class: 'ccnt-levels__wait az-pop-help', text: `${VOCABULARY.plural.level[0].toUpperCase()}${VOCABULARY.plural.level.slice(1)} follow once the cells are counted.` })];
-        return chooseLevels.list(field, p, info, m.labelsOf(field));
+        return withSlicesNotice(el, chooseLevels.list(field, p, info, m.labelsOf(field)), { config: m.config, field, info }, () => optionsBtn.click());
     }
 
     // ---------------------------------------------------------------- Color by's arrangement

@@ -9,6 +9,10 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { effectiveOf } from '../../utils/plot-levels.js';
 import { binningSummary, countProfile } from '../../utils/binning-profile.js';
+import { slicesAreBins } from '../../utils/pie-slices.js';
+
+/** Whether a pie's slices are the bins of a number (never collected): its X as the reply lists its levels. */
+export const pieSlicesAreBins = (config, infos) => config.mode === 'pie' && slicesAreBins(config.x, infos && infos.x && infos.x.levels);
 import {
     modeReads, keptForOtherModes, densityLayers, shareBasesFor, levelLabelsOf, MEASURE_STATS, canonicalMeasureStat, splitUsed
 } from '../../utils/count-plot-model.js';

@@ -8,6 +8,8 @@ import { normalizeBinning } from '../../utils/binning.js';
 import { binSpacingOf } from '../../utils/count-plot-model.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { RING_WORDS } from '../../utils/vocabulary-rings.js';
+import { collectedLevels } from '../../utils/pie-slices.js';
 
 const C = VOCABULARY.countPlot;
 let _group = 0;
@@ -46,13 +48,18 @@ function spacingRow(el, value, set) {
  * @param {Function} el
  * @param {?Object} info - this input's part of the grid reply: `levels` and `counts`
  * @param {Map<string, string>} labels - the default label of each level
+ * @param {?{max: number}} collect - a pie's limit, for a number read by its values: the smallest values beyond it are in other
  * @returns {?HTMLElement}
  */
-function binList(el, info, labels) {
+function binList(el, info, labels, collect) {
     if (!info || !Array.isArray(info.levels) || !Array.isArray(info.counts)) return null;
-    const rows = info.levels.map((id, i) => el('li', { class: 'cgrp-level', data: { id } },
-        el('span', { class: 'cgrp-level__label', text: labels.get(id) || id }), el('span', { class: 'cgrp-level__n', text: fmt(info.counts[i]) })));
-    return rows.length ? el('ul', { class: 'cgrp-levels cgrp-bins ccnt-bin-list', role: 'list' }, rows) : null;
+    const real = info.levels.map((id, i) => i).filter((i) => !info.levels[i].startsWith('@'));
+    const gone = collect ? collectedLevels(real.map((i) => info.counts[i]), collect.max) : new Set();
+    const goneAt = new Set([...gone].map((k) => real[k]));
+    const rows = info.levels.map((id, i) => el('li', { class: `cgrp-level${goneAt.has(i) ? ' is-collected' : ''}`, data: { id } },
+        el('span', { class: 'cgrp-level__label', text: labels.get(id) || id }), ...(goneAt.has(i) ? [el('span', { class: 'ccnt-level__other', text: RING_WORDS.slices.inOther })] : []),
+        el('span', { class: 'cgrp-level__n', text: fmt(info.counts[i]) })));
+    return rows.length ? el('ul', { class: 'cgrp-levels cgrp-bins ccnt-bin-list', role: 'list' }, ...(gone.size ? [el('li', { class: 'ccnt-bin-list__head', text: RING_WORDS.slices.listHead(gone.size) })] : []), rows) : null;
 }
 
 /**
@@ -69,12 +76,12 @@ function binList(el, info, labels) {
  * @param {() => void} o.close
  */
 export function bindingCtx({ el, field, config, info, histogram, labels = new Map(), model, commit, close }) {
-    const profile = countProfile(config.mode, field);
+    const profile = countProfile(config.mode, field, config);
     const p = config[field];
     // a 2D histogram and a histogram only; a density is smoothed on a linear grid
     const drawn = ['hist2d', 'histogram'].includes(config.mode) && ['x', 'y'].includes(field);
     return {
-        partitioning: p, info: histogram ? { ...info, histogram } : info, profile, titleOf: model().titleOf, levels: binList(el, info, labels),
+        partitioning: p, info: histogram ? { ...info, histogram } : info, profile, titleOf: model().titleOf, levels: binList(el, info, labels, p.binning && p.binning.method === 'categories' ? profile.collect : null),
         commit: (next, label) => {
             const c = model().config;
             commit({ ...c, [field]: storeInput(next, countProfile(c.mode)) }, label);

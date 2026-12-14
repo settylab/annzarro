@@ -4,6 +4,7 @@
  */
 import { ringsOf, ringsApply, pathOf } from '../../utils/factor-hierarchy.js';
 import { RING_WORDS as W } from '../../utils/vocabulary-rings.js';
+import { slicesMaxOf, slicesAreBins } from '../../utils/pie-slices.js';
 
 /**
  * @param {Object} config
@@ -18,6 +19,24 @@ export function ringTags(config, table, titleOf) {
     const title = titleOf(config.x.source) || config.x.source.key;
     const { missing } = pathOf(ringsOf(config).factors, axis.info.factors);
     return { order: { text: W.orderTag, title: W.orderTitle(title) }, left: missing ? { text: W.leftOutTag, title: W.leftOutTitle(missing, title) } : null };
+}
+
+/**
+ * The strip's tag for the levels a pie collects into other (design-pie-rings 12d), so it is said without opening anything: how many levels
+ * of a single pie, or "collected per slice" for rings. Null when nothing is collected (and always for bins, which never are).
+ * @param {Object} config
+ * @param {Object} table - from countTable
+ * @param {?{collectedPerSlice?: boolean}} fig - the figure drawn
+ * @returns {?{text: string, title: string}}
+ */
+export function slicesTag(config, table, fig) {
+    if (config.mode !== 'pie') return null;
+    const max = slicesMaxOf(config);
+    if (fig && fig.collectedPerSlice) return { text: W.slices.tagRings, title: W.slices.tagRingsTitle(max) };
+    const axis = table.axes.find((a) => a.input === 'x');
+    if (!axis || !axis.levels.includes('@other') || slicesAreBins(config.x, axis.info.levels)) return null;
+    const more = axis.info.levels.filter((id) => !id.startsWith('@')).length - max;
+    return more > 0 ? { text: W.slices.tag(more), title: W.slices.tagTitle(max) } : null;
 }
 
 /** Whether the plot is a pie asked to draw rings: its names are fitted to the plot's size. */

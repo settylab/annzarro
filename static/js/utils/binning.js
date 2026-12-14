@@ -39,13 +39,14 @@ const DEFAULT_METHOD = 'equal_count';
  * Cell Grouping's. The Cell Count Plot's is made by `countProfile` (utils/binning-profile.js).
  * `bins` is the bin count of each derived method when none is stored (it is left out of the stored form when equal to
  * it); null keeps every valid count. `outside` is what a binning with no stored choice does with a value outside its
- * range: a grouping clamps it into the end bins (it needs every cell in a group), a plot leaves it out.
+ * range: a grouping clamps it into the end bins (it needs every cell in a group), a plot leaves it out. `collect` is how many levels
+ * of a number read by its values the host shows before it collects the rest into other (a pie), null: all of them.
  * @typedef {{id: string, method: string, bins: ?Object<string, number>, max: number, edgesDefault: 'all'|'shown',
- *   outside: 'clamp'|'exclude', outsideChoice: boolean, kept: boolean}} BinningProfile
+ *   outside: 'clamp'|'exclude', outsideChoice: boolean, kept: boolean, collect: ?{max: number}}} BinningProfile
  */
 /** @type {BinningProfile} */
 export const GROUPING_PROFILE = Object.freeze({
-    id: 'grouping', method: DEFAULT_METHOD, bins: DEFAULT_BINS, max: BINS_MAX, edgesDefault: 'all', outside: 'clamp', outsideChoice: false, kept: true
+    id: 'grouping', method: DEFAULT_METHOD, bins: DEFAULT_BINS, max: BINS_MAX, edgesDefault: 'all', outside: 'clamp', outsideChoice: false, kept: true, collect: null
 });
 /** A profile with its missing fields filled in from the Cell Grouping's. */
 export const profileOf = (profile) => ({ ...GROUPING_PROFILE, ...profile });

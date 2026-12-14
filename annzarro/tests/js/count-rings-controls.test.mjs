@@ -49,10 +49,10 @@ const S = await import('../../../static/js/panels/plot-utilities/options-schema.
 await import('../../../static/js/panels/cell-count/options.js');
 const field = (id) => S.fieldOf('cell-count', id);
 
-test('the Pie section has Hole size, Ring widths and the gap before the groups ring, each at the key it is stored at; Ring legends is in Legend', () => {
+test('the Pie section has Hole size, Ring widths and the gap before the groups ring, each at the key it is stored at, and Most slices; Ring legends is in Legend', () => {
     const pieSection = S.sectionsOf('cell-count').find((s) => s.id === 'panel:pie');
     assert.deepEqual(pieSection.fields.map((f) => [f.id, f.path, f.dflt, f.min, f.max, f.step]), [
-        ['holeSize', 'hole', 50, 10, 90, 5], ['ringRatio', 'rings.ratio', 1, 0.25, 4, 0.05], ['ringGap', 'rings.gap', 3, 0, 10, 1]]);
+        ['holeSize', 'hole', 50, 10, 90, 5], ['ringRatio', 'rings.ratio', 1, 0.25, 4, 0.05], ['ringGap', 'rings.gap', 3, 0, 10, 1], ['slicesMax', 'slicesMax', 12, 2, 200, 1]]);
     assert.equal(field('ringLegend').section, 'legend');
     assert.equal(field('ringLegend').path, 'rings.legend');
     // each is stored only where it differs from the default
@@ -64,7 +64,7 @@ test('the Pie section has Hole size, Ring widths and the gap before the groups r
 });
 
 test('the Pie fields are shown for a pie only', () => {
-    for (const id of ['holeSize', 'ringRatio', 'ringGap', 'ringLegend']) {
+    for (const id of ['holeSize', 'ringRatio', 'ringGap', 'slicesMax', 'ringLegend']) {
         assert.equal(field(id).when(pie()), true, id);
         assert.equal(field(id).when({ ...pie(), mode: 'bar' }), false, id);
     }

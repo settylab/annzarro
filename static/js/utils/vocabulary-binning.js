@@ -54,7 +54,7 @@ export const EDITOR_WORDS = Object.freeze({
         zero: 'Zero as its own bin', zeroLog: 'At or below 0 as its own bin', binsDrawn: 'Bins drawn', freeze: 'Freeze thresholds', undo: 'Undo'
     }),
     tips: Object.freeze({
-        bins: (max) => `A whole number from 2 to ${fmt(max)}.`,
+        bins: (max, every = false) => (every ? `2 to ${fmt(max)}. Every bin is a slice.` : `A whole number from 2 to ${fmt(max)}.`),
         thresholds: 'Numbers separated by commas; sorted for you. Drag a line on the chart to move one.',
         zero: 'Cells at exactly 0 form one bin; the method divides the rest.',
         zeroLog: 'Cells at or below 0 form one bin, labeled ≤ 0; the log-spaced bins divide the values above 0.',

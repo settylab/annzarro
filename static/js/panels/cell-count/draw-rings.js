@@ -11,6 +11,7 @@
 import { shareValues, measureValues } from '../../utils/count-plot-model.js';
 import { keyOf, legendOf } from '../../utils/grouping-factors.js';
 import { factorHierarchy, ringRadii, ringsOf, pathOf } from '../../utils/factor-hierarchy.js';
+import { slicesMaxOf } from '../../utils/pie-slices.js';
 import { RING_WORDS } from '../../utils/vocabulary-rings.js';
 import { esc, num, frac, measureShow, axisOf, labelSpec, textOf, labelMapsOf, labelFn, colorOf, baseLayout } from './draw-shared.js';
 import { fitLines, radiusPx } from './label-fit.js';
@@ -50,7 +51,7 @@ function ringsModel(config, table, opts) {
     const { path } = pathOf(R.factors, views);
     const leaves = axis.levels.map((id, r) => ({ id, key: keyOf(id), n: table.count[r], ...(table.moments ? { moments: table.moments.subarray(r * MOMENTS, (r + 1) * MOMENTS) } : {}) }));
     const order = Array.isArray(axis.info.order) ? axis.info.order : axis.levels;
-    const h = factorHierarchy({ leaves, views, path, sort: opts.options.sort, reverse: opts.options.reverse, groups: R.groups ? { order } : null });
+    const h = factorHierarchy({ leaves, views, path, cap: slicesMaxOf(config), sort: opts.options.sort, reverse: opts.options.reverse, groups: R.groups ? { order } : null });
     const depth = h.rings.length;
     const radii = ringRadii(depth, { hole: !!opts.options.ring, holeSize: R.holeSize, ratio: R.ratio, gap: R.groups ? R.gap : 0 });
     const labelAt = labelFn(labelMapsOf(config, table, opts));
@@ -189,7 +190,7 @@ export function ringsFigure(config, table, opts) {
         });
     });
     layout.annotations = notes;
-    return { data, layout };
+    return { data, layout, collectedPerSlice: h.rings.some((ring) => ring.nodes.some((n) => n.kind === 'collected' && !n.carried)) };
 }
 
 /**

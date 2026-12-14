@@ -6,6 +6,7 @@ import {
     BINS_MIN, BINS_MAX, DEFAULT_BINS, normalizeBinning, freezeThresholds, recipeEdges, profileOf
 } from '../../utils/binning.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
+import { RING_WORDS } from '../../utils/vocabulary-rings.js';
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 
@@ -285,6 +286,11 @@ export function binningNotes(binning, info, profile, name = '') {
         // the cells that have a value and no bin: the reply counts them apart (an older reply: what the preview does not call missing)
         const n = typeof info.n_not_positive === 'number' ? info.n_not_positive : info.n_no_value - ((info.histogram && info.histogram.n_no_value) || 0);
         if (n > 0) notes.push({ id: 'nobin', text: W.notes.noBin(n, zeroBelow('log', info) ? W.fields.zeroLog : W.fields.zero) });
+    }
+    // a pie that shows only its largest values says how many go into other, where the number of values is read
+    if (P.collect && binning.method === 'categories' && Array.isArray(info.levels)) {
+        const more = info.levels.filter((id) => !id.startsWith('@')).length - P.collect.max;
+        if (more > 0) notes.push({ id: 'collected', text: RING_WORDS.slices.note(P.collect.max, more) });
     }
     // a plot that leaves cells out says the ones with no value, as its strip does (a grouping puts them in a group of their own)
     const noValue = P.outside === 'exclude' && typeof info.n_no_value === 'number' ? info.n_no_value - (info.n_not_positive || 0) : 0;

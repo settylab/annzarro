@@ -46,12 +46,12 @@ import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cel
 import { createControls } from './cell-count/controls.js';
 import { makeGroupingOf } from './cell-count/make-grouping.js';
 import { createBinsHistogram } from './cell-count/binning-histogram.js';
-import { ringTags, ringsOn } from './cell-count/rings-tags.js';
+import { ringTags, ringsOn, slicesTag } from './cell-count/rings-tags.js';
 import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
-    isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback
+    isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback, pieSlicesAreBins
 } from './cell-count/controls-model.js';
 import {
     AXIS_PREFIX, groupSources, panelOf, isOpen, cycleIds, loadStructure, structureRead, resetStructure, sourceTitleOf
@@ -801,7 +801,7 @@ function vennFitTag(fit) {
                 copyImage: (settings, how) => (_dom && _drawing ? copyPlotToClipboard(_dom.plot, settings, how) : false),
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
-                sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
+                sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d, slicesAreBins: pieSlicesAreBins(_config, _infos) } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 classes: { csv: 'ccnt-csv' }
             });
             if (PARTS.sets && PARTS.sets.mount) {
@@ -948,7 +948,7 @@ function vennFitTag(fit) {
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
             const rings = ringTags(config, table, sourceTitleOf);
             setStatusTag(plot, 'ccnt-order', rings.order || orderTag(config, table, sourceTitleOf, VOCABULARY.order));
-            setStatusTag(plot, 'ccnt-rings-left', rings.left);
+            setStatusTag(plot, 'ccnt-rings-left', rings.left); setStatusTag(plot, 'ccnt-slices', slicesTag(config, table, fig));
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');

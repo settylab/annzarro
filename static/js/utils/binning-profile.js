@@ -9,7 +9,7 @@ import { GROUPING_PROFILE, normalizeBinning, profileOf } from './binning.js';
 import { EDITOR_WORDS as W } from './vocabulary-binning.js';
 import { VOCABULARY } from './vocabulary.js';
 import { binsRange } from './count-plot-model.js';
-import { PIE_BINS } from './pie-slices.js';
+import { PIE_BINS, slicesMaxOf } from './pie-slices.js';
 
 // export-unused-ok: the Cell Grouping's profile is the editor's default, and its Node tests read it here
 export { GROUPING_PROFILE };
@@ -23,13 +23,14 @@ const defaultBinsOf = (mode) => (mode === 'pie' ? PIE_BINS : binsRange(mode).max
  * factors above that could leave cells out.
  * @param {string} mode
  * @param {string} [field] - 'x', 'y', 'split', ...: an input may take fewer bins than the mode (UX 4.3)
+ * @param {Object} [config] - the plot's config: a pie's Most slices says how many values it shows before it collects the rest
  * @returns {import('./binning.js').BinningProfile}
  */
-export function countProfile(mode, field) {
+export function countProfile(mode, field, config) {
     const n = defaultBinsOf(mode);
     return Object.freeze({
         id: 'count', method: 'equal_width', bins: Object.freeze({ equal_count: n, equal_width: n, log: n }), max: binsRange(mode, field).max,
-        edgesDefault: 'shown', outside: 'exclude', outsideChoice: true, kept: false
+        edgesDefault: 'shown', outside: 'exclude', outsideChoice: true, kept: false, collect: mode === 'pie' ? { max: slicesMaxOf(config) } : null
     });
 }
 
