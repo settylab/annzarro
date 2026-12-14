@@ -16,8 +16,10 @@
 #
 # The default is a small demonstration; change it on the targeted branch, not on the integration branch.
 
-[ubuntu-24.04]
-annzarro/tests/server/test_listeners.py
 
-[macos-latest lo0-alias]
-annzarro/tests/server/test_listeners.py
+[ubuntu-24.04 browser repeat=40]
+annzarro/tests/browser/test_wheel_flick_smooth.py::test_flick_moves_at_once[slow_across]
+annzarro/tests/browser/test_cell_gene_plot_options.py::test_the_point_size_acts_goes_auto_again_and_is_undone[cell-plot]
+annzarro/tests/browser/test_rapid_changes.py::test_one_reply_comes_in_the_middle_of_the_changes[large-oldest_last]
+annzarro/tests/browser/test_split_motion.py::test_split_motion_ends_where_layout_did[h]
+annzarro/tests/browser/test_autosave_download.py::test_download_writes_the_autosave_without_opening_or_fetching_and_the_file_uploads_to_the_same_view
