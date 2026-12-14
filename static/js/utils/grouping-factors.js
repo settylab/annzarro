@@ -101,6 +101,7 @@ export function isPath(key, views) {
  * @param {(string[]|null)[]} keys
  * @param {{ordered?: boolean}} [how]
  */
+// export-unused-ok: the Node tests read it; legendOf is its caller
 export function levelsPresent(view, keys, { ordered = false } = {}) {
     const present = new Set();
     for (const key of keys) if (key && key[view.index] !== undefined) present.add(key[view.index]);

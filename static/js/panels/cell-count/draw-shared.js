@@ -14,7 +14,7 @@ import { plotlyText } from '../../utils/escape-html.js';
 export const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
 export const num = (v) => (Number.isInteger(v) ? v.toLocaleString('en-US') : String(Number(v.toPrecision(4))));
 /** The measure statistics that are fractions (0 to 1). */
-export const FRACTION_STATS = Object.freeze(['fraction_of_cells']);
+const FRACTION_STATS = Object.freeze(['fraction_of_cells']);
 /** A fraction (0 to 1) as text: hover and labels read `0.25`, `0.342` (utils/cell-gene-model.js formatFraction). */
 export const frac = (f) => formatFraction(f, 3);
 export const measureShow = (stat) => (FRACTION_STATS.includes(stat) ? frac : num);
@@ -131,10 +131,10 @@ export function binPositions(table, a, { lenient = false } = {}) {
 }
 
 /** A bin edge as a tick or a hover shows it: three significant figures. */
-export const edgeText = (v) => String(Number(Number(v).toPrecision(3)));
+const edgeText = (v) => String(Number(Number(v).toPrecision(3)));
 
 /** Ticks of an index axis are thinned to about this many labels. */
-export const MAX_BORDER_LABELS = 12;
+const MAX_BORDER_LABELS = 12;
 
 /**
  * The bins of axis `a` drawn evenly (WP-9, decision 28): each level at its index in `order` with width 1, and the ticks

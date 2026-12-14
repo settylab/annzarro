@@ -9,7 +9,7 @@
  * the grouping on Slices has two factors or more: the pie is then the single pie of draw-pie.js.
  */
 import { shareValues, measureValues } from '../../utils/count-plot-model.js';
-import { keyOf } from '../../utils/grouping-factors.js';
+import { keyOf, legendOf } from '../../utils/grouping-factors.js';
 import { factorHierarchy, ringRadii, ringsOf, pathOf } from '../../utils/factor-hierarchy.js';
 import { RING_WORDS } from '../../utils/vocabulary-rings.js';
 import { esc, num, frac, measureShow, axisOf, labelSpec, textOf, labelMapsOf, labelFn, colorOf, baseLayout } from './draw-shared.js';
@@ -17,9 +17,9 @@ import { textOn, sliceName, pieAxes, pieLayer, pieNote } from './draw-pie.js';
 
 const MOMENTS = 5;
 /** A node prints its numbers and names when its arc, at the radius they sit on, is this long (the single pie's 3% at 0.75 of the radius). */
-export const PIE_LABEL_MIN_ARC = 0.03 * 0.75;
+const PIE_LABEL_MIN_ARC = 0.03 * 0.75;
 /** A band thinner than this (a fraction of the radius) takes one line of text, not two. */
-export const RING_TWO_LINES_MIN_BAND = 0.16;
+const RING_TWO_LINES_MIN_BAND = 0.16;
 /** The line between slices and between rings. */
 const RING_LINE_PX = 1;
 const NO_MARK = 'rgba(0,0,0,0)';
@@ -38,7 +38,7 @@ function ringTable(table, nodes) {
  * @returns {?{a: number, views: Object[], h: Object, radii: number[][], path: number[], depth: number, repeats: boolean, labelOf: Function,
  *   colourOf: Function, tables: Object[]}}
  */
-export function ringsModel(config, table, opts) {
+function ringsModel(config, table, opts) {
     const R = ringsOf(config);
     const a = axisOf(table, 'x');
     const axis = a >= 0 ? table.axes[a] : null;
@@ -113,19 +113,15 @@ function legendEntries(m, opts, table) {
     for (let k = first; k <= last; k++) {
         const ring = m.h.rings[k];
         if (m.R.legend) out.push(entry(`<b>${esc(ring.view ? ring.view.title : opts.inputNames.x)}</b>`, `az-ring:${k}:heading`, NO_MARK));
-        let ids;
         if (ring.view) {
-            const present = new Set(ring.nodes.filter((n) => n.kind === 'level').map((n) => n.id));
-            ids = [...ring.view.ordered.filter((id) => present.has(id)), ...[...present].filter((id) => !ring.view.ordered.includes(id))];
+            // the levels some node has, in the factor's order, each with its label and colour
+            const keys = ring.nodes.filter((n) => n.kind === 'level').map((n) => { const key = []; key[ring.view.index] = n.id; return key; });
+            for (const e of legendOf(ring.view, keys, opts.theme.notInTableColor, { ordered: true })) out.push(entry(esc(e.label), `az-ring:${k}:${e.id}`, e.colour));
         } else {
             const order = Array.isArray(table.axes[m.a].info.order) ? table.axes[m.a].info.order : [];
             const rank = new Map(order.map((id, i) => [id, i]));
-            ids = ring.nodes.filter((n) => n.kind === 'group').map((n) => n.id).sort((x, y) => (rank.has(x) ? rank.get(x) : Infinity) - (rank.has(y) ? rank.get(y) : Infinity));
-        }
-        const byId = new Map(ring.nodes.filter((n) => n.kind === 'level' || n.kind === 'group').map((n) => [n.id, n]));
-        for (const id of ids) {
-            const node = byId.get(id);
-            out.push(entry(esc(m.labelOf(k, node)), `az-ring:${k}:${id}`, m.colourOf(k, node)));
+            const groups = ring.nodes.filter((n) => n.kind === 'group').sort((x, y) => (rank.has(x.id) ? rank.get(x.id) : Infinity) - (rank.has(y.id) ? rank.get(y.id) : Infinity));
+            for (const node of groups) out.push(entry(esc(m.labelOf(k, node)), `az-ring:${k}:${node.id}`, m.colourOf(k, node)));
         }
     }
     return out;

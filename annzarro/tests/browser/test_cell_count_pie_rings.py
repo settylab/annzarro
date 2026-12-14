@@ -245,3 +245,57 @@ def test_the_groups_ring_is_the_third_ring_in_the_groups_colours_with_a_gap_of_t
     page.click(f"{S} .ccnt-undo")
     cc._drawn(page, "pie", "!c.rings")
     assert len(_rings(page, 1)) == 1
+
+
+# ------------------------------------------------------------------ the ring list
+
+LIST = "[data-popover='rings']"
+FIRST = "(s) => { const t = document.querySelector(s + ' .ccnt-plot').data.filter((p) => p.type === 'pie'); return { rings: t.length, core: t[0].labels.length }; }"
+
+
+def _list(page):
+    if not page.is_visible(LIST):
+        page.click(f"{S} .ccnt-rings-list")
+        page.wait_for_selector(LIST)
+
+
+def test_the_ring_list_unticks_and_reorders_the_factors_one_undo_step_each_and_keeps_one_ring(page, served):
+    _open(page, served, rings={"by": "factors"})
+    assert page.is_visible(f"{S} .ccnt-rings-list")
+    page.click(f"{S} .ccnt-rings-list")
+    page.wait_for_selector(LIST)
+    rows = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='rings'] .ccnt-ring-row[data-factor]\")].map((r) => [r.dataset.factor, r.dataset.ring])")
+    assert rows == [["0", "1"], ["1", "2"]], rows
+    core = page.evaluate(FIRST, S)["core"]
+    # condition inward: it becomes the core (2 slices), stored as the sources in ring order
+    page.click(f"{LIST} .ccnt-ring-row[data-factor='1'] .ccnt-ring-move--in")
+    cc._drawn(page, "pie", "c.rings && c.rings.factors && c.rings.factors[0].key === 'condition'")
+    until(page, "([s]) => document.querySelector(s + ' .ccnt-plot').data.filter((p) => p.type === 'pie')[0].labels.length === 2", [S])
+    assert [f["key"] for f in cc._config(page)["rings"]["factors"]] == ["condition", "cell_type"]
+    _shot(page, "rings-reordered.png")
+    # one undo step back to the grouping's order: nothing stored
+    page.click(f"{S} .ccnt-undo")
+    cc._drawn(page, "pie", "c.rings && !c.rings.factors")
+    assert page.evaluate(FIRST, S)["core"] == core
+    # untick the second factor: a pie of the first alone
+    _list(page)
+    page.click(f"{LIST} .ccnt-ring-tick[data-factor='1']")
+    cc._drawn(page, "pie", "c.rings && c.rings.factors && c.rings.factors.length === 1")
+    until(page, "([s]) => document.querySelector(s + ' .ccnt-plot').data.filter((p) => p.type === 'pie').length === 1", [S])
+    # the last ring cannot be unticked: it says why and the config is as it was
+    page.click(f"{LIST} .ccnt-ring-tick[data-factor='0']")
+    until(page, "() => document.querySelector(\"[data-popover='rings'] .ccnt-ring-note\").textContent === 'A pie needs one ring.'")
+    assert len(cc._config(page)["rings"]["factors"]) == 1
+    assert page.is_checked(f"{LIST} .ccnt-ring-tick[data-factor='0']")
+    # Every factor, the grouping's order: one step
+    _list(page)
+    page.click(f"{LIST} .ccnt-ring-reset")
+    cc._drawn(page, "pie", "c.rings && !c.rings.factors")
+    until(page, "([s]) => document.querySelector(s + ' .ccnt-plot').data.filter((p) => p.type === 'pie').length === 2", [S])
+    page.click(f"{S} .ccnt-undo")
+    cc._drawn(page, "pie", "c.rings && c.rings.factors && c.rings.factors.length === 1")
+    # the groups ring from the list is the select's third entry
+    _list(page)
+    page.click(f"{LIST} .ccnt-ring-groups")
+    cc._drawn(page, "pie", "c.rings && c.rings.groups === true")
+    assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-rings').value", S) == "factors-groups"

@@ -8,7 +8,7 @@ import { isPath } from './grouping-factors.js';
 import { stableStringify } from './url-history.js';
 
 /** A parent keeps this many children; the rest become one collected child (the pie's 12 largest levels, per parent). */
-export const RING_CHILDREN = 12;
+const RING_CHILDREN = 12;
 /** Ring widths: each ring is this many times as wide as the ring inside it. */
 const RATIO = { min: 0.25, max: 4, def: 1 };
 /** The gap before the groups ring and the hole, as the stored percent of the radius. */

@@ -257,6 +257,7 @@ export function drawnIndexes(count, groupOrder) {
 }
 
 /** The ids of a strip's `levels` (factor `i` of the grouping) that some drawn group has, in the levels' order and so with the colours they have. */
+// export-unused-ok: kept for its test (drawn-legend); the strips read levelsPresent (utils/grouping-factors.js)
 export function levelsDrawn(reply, groupOrder, i, levels) {
     const present = new Set();
     for (const g of groupOrder) { const key = reply.groups[g] && reply.groups[g].key; if (key && key[i] !== undefined) present.add(key[i]); }

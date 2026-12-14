@@ -29,3 +29,22 @@ export const RING_WORDS = Object.freeze({
     /** The hover line of a node's share of the node it splits: "Fraction of T cell". */
     shareOf: (shareWord, parentLabel) => `${shareWord} of ${parentLabel}`
 });
+
+/** The ring list's words (its button, its pop-over). */
+export const RING_LIST_WORDS = Object.freeze({
+    button: 'Rings',
+    title: 'Rings',
+    help: 'The first is the core; each ring splits the one inside it.',
+    groups: 'Groups, outermost',
+    reset: "Every factor, the grouping's order",
+    lastRing: 'A pie needs one ring.',
+    up: (title) => `Move ${title} inward`,
+    down: (title) => `Move ${title} outward`,
+    tick: (title) => `${title} is a ring`,
+    labels: Object.freeze({
+        tick: (title, on) => `ring ${title} ${on ? 'on' : 'off'}`,
+        move: (title, step) => `ring ${title} ${step < 0 ? 'inward' : 'outward'}`,
+        reset: 'rings every factor',
+        groups: (on) => `groups ring ${on ? 'on' : 'off'}`
+    })
+});

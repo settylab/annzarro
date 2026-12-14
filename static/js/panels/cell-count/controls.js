@@ -1237,6 +1237,7 @@ export function createControls({ D, id, model, on }) {
         destroy() {
             for (const field of [...editors.keys()]) destroyEditor(field);
             colorPop.destroy();
+            ringSelect.destroy();
         }
     };
 }
