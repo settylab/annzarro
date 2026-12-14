@@ -21,7 +21,7 @@ import time
 
 from flask import current_app as app, jsonify, request
 
-from .. import access, confinement, panel_sets, store_walk
+from .. import access, confinement, listing_probes, panel_sets, store_walk
 from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
@@ -205,6 +205,12 @@ def _fill_store(entry):
     entry.update(store_meta(entry["path"]))
 
 
+def _fill_stores(page):
+    """``_fill_store`` for every store of ``page``, in the prober's pool (one job per store)."""
+    listing_probes.map_ordered(_fill_store, [e for e in page if e["kind"] == "store"],
+                               h5ad=lambda e: e.get("h5ad"))
+
+
 def _admin_root_entries(config, data_dir, taken):
     """The data directories admins added, as folders of the data directory's
     own listing (the picker's top level). The path is the root as the admin
@@ -246,16 +252,15 @@ def list_folder(config, folder, offset=0, limit=None, sort="name", order="asc"):
         raise FileNotFoundError(path)
     at_top = os.path.realpath(path) == os.path.realpath(data_dir)
     skip = (panel_sets.top_level_skip(config) if at_top else ()) + panel_sets.state_folders_in(config, path)
-    entries = [e for e in (_entry(data_dir, path, n) for n in data_routes._listdir(path) if n not in skip) if e]
+    names = [n for n in data_routes._listdir(path) if n not in skip]
+    entries = [e for e in listing_probes.map_chunks(lambda n: _entry(data_dir, path, n), names) if e]
     if at_top:
         entries += _admin_root_entries(config, data_dir, {e["path"] for e in entries})
     entries = access.filter_entries(entries)
     sort_entries(entries, sort, order)
     page = entries[offset:offset + limit]
     _modified_of_folders(page)
-    for entry in page:
-        if entry["kind"] == "store":
-            _fill_store(entry)
+    _fill_stores(page)
     parent = os.path.dirname(path.rstrip(os.sep))
     if user and not access.may_read(user, parent):
         parent, at_top = None, True    # the folder above a grant is not theirs
@@ -315,9 +320,7 @@ def _grants_folder(config, user, data_dir, offset, limit, sort="name", order="as
     entries = sort_entries(_grant_entries(user), sort, order) if (sort, order) != ("name", "asc") else _grant_entries(user)
     page = entries[offset:offset + limit]
     _modified_of_folders(page)
-    for entry in page:
-        if entry["kind"] == "store":
-            _fill_store(entry)
+    _fill_stores(page)
     return {"folder": "", "rel_path": "", "parent": None, "entries": page, "total": len(entries),
             "offset": offset, "limit": limit, "more": offset + len(page) < len(entries)}
 

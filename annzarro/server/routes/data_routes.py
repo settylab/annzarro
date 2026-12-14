@@ -29,7 +29,7 @@ from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
-from .. import http_cache
+from .. import http_cache, listing_probes
 from . import compute_stream, dataset_folders, dataset_lookup
 from ...core.array_response import wants_binary, wants_codes, numeric_json_text
 from ...core import obsp_row
@@ -42,51 +42,18 @@ from ...data.scan import DEFAULT_MAX_ENTRIES as DEFAULT_SCAN_ENTRIES
 logger = logging.getLogger(__name__)
 
 
-# Per-entry result of probing a dataset for the /datasets listing, keyed by
-# path and validated against a cheap stat signature. Listing used to OPEN every
-# store on every call (1.3-4.9 s for 33 datasets on the live service); with
-# this, a repeat listing costs a handful of stat() calls per entry and only a
-# new or rewritten store is opened again. Only DEFINITE answers are cached:
-# counts, or the ZarrFormatError of a store in a format this server cannot
-# read. A failed open is never cached: it can be transient (a link swapped
-# under the listing, an NFS hiccup), and a cached failure kept the store
-# unlisted in that worker until its stat signature changed.
-_LISTING_PROBE_CACHE = {}
-
-# entry path -> stat signature of its last failed probe. Not a result cache:
-# it only decides that a store which keeps failing is logged once per
-# signature and is not retried within a single listing, so a broken store
-# costs one open per listing, not two plus a warning each time.
-_LISTING_PROBE_FAILURES = {}
+# The listing's probe cache and its prober live in server/listing_probes.py; these names stay
+# because the tests and the routes below reach them here (the same objects, not copies).
+_LISTING_PROBE_CACHE = listing_probes.CACHE
+_LISTING_PROBE_FAILURES = listing_probes.FAILURES
 
 # Pause before the one retry of a first failure (chosen: long enough for a
 # link swap or a writer's rename to land, short against a listing's cost).
 _LISTING_RETRY_DELAY_S = 0.2
 
-# Members whose stat changes when a store is (re)written. anndata recreates
-# groups on write, so their directory mtimes move; zarr.json covers v3 stores; .zmetadata is the
-# consolidated metadata a v2 store is opened from, and an edit in place leaves every directory alone.
-_LISTING_SIGNATURE_MEMBERS = (".zgroup", ".zattrs", ".zmetadata", "zarr.json", "obs", "var", "X")
-
-
-def _listing_signature(entry_path):
-    """Cheap fingerprint of a dataset entry: stat() only, never opens it.
-
-    It follows symlinks and carries the target's device and inode, so a link
-    retargeted at another store changes the signature even when the two
-    stores' mtimes and sizes agree.
-    """
-    st = os.stat(entry_path)
-    if not os.path.isdir(entry_path):
-        return (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
-    parts = [st.st_dev, st.st_ino, st.st_mtime_ns]
-    for member in _LISTING_SIGNATURE_MEMBERS:
-        try:
-            mst = os.stat(os.path.join(entry_path, member))
-            parts.append((member, mst.st_mtime_ns, mst.st_size))
-        except OSError:
-            parts.append((member, None))
-    return tuple(parts)
+_LISTING_SIGNATURE_MEMBERS = listing_probes.SIGNATURE_MEMBERS
+_listing_signature = listing_probes.signature
+_probe_dataset_counts = listing_probes.probe_counts
 
 
 def _listdir(path):
@@ -96,48 +63,6 @@ def _listdir(path):
     except OSError as exc:
         logger.warning(f"Error listing directory {path}: {exc}")
         return []
-
-
-def _probe_dataset_counts(entry_path, probe):
-    """
-    (cells, genes) for a listing entry, None if it could not be read as a
-    dataset this time, or the ZarrFormatError when it is one in a zarr format
-    this server cannot read. `probe` does the expensive open; it runs only
-    when the entry's stat signature differs from the cached one, or when the
-    last probe failed (failures are never cached, see _LISTING_PROBE_CACHE).
-    The first failure at a signature is retried once after a short pause.
-    """
-    try:
-        signature = _listing_signature(entry_path)
-    except OSError:
-        return None
-    cached = _LISTING_PROBE_CACHE.get(entry_path)
-    if cached is not None and cached[0] == signature:
-        return cached[1]
-    known_failure = _LISTING_PROBE_FAILURES.get(entry_path) == signature
-    attempts = 1 if known_failure else 2
-    for attempt in range(attempts):
-        try:
-            counts = probe(entry_path)
-        except ZarrFormatError as exc:
-            # A real dataset this server cannot read. Listing it, with the
-            # reason, beats dropping it: a store that silently vanishes from
-            # the list is as unexplained as one that silently reads as empty.
-            counts = exc
-        except Exception as exc:
-            if attempt + 1 < attempts:
-                time.sleep(_LISTING_RETRY_DELAY_S)
-                continue
-            if not known_failure:
-                logger.warning(f"Not listing {entry_path} (retried on later listings): "
-                               f"{type(exc).__name__}: {exc}")
-            _LISTING_PROBE_FAILURES[entry_path] = signature
-            _LISTING_PROBE_CACHE.pop(entry_path, None)
-            return None
-        if _LISTING_PROBE_FAILURES.pop(entry_path, None) is not None:
-            logger.info(f"Listing {entry_path} again: it opened after an earlier failure")
-        _LISTING_PROBE_CACHE[entry_path] = (signature, counts)
-        return counts
 
 
 def _category_rules_for(reader, dataset_path, entity, column_names, n_rows):
@@ -2348,111 +2273,95 @@ def register_data_routes(app, api_version):
                 if os.path.isdir(datasets_dir):
                     search += [(datasets_dir, entry) for entry in _listdir(datasets_dir)]
             
-            # List for storing zarr datasets
+            def _list_one(source):
+                """The listing entry of one name of the data directory, or None (one prober job)."""
+                parent, entry = source
+                entry_path = os.path.join(parent, entry)
+
+                # Skip hidden files and directories
+                if entry.startswith('.'):
+                    return None
+
+                # A link a hosted server would refuse to open is not offered
+                if not confinement.listable(app.config, entry_path):
+                    return None
+
+                # nor opened for a restricted user who may not read it
+                if restricted and not access.may_read(restricted, entry_path):
+                    return None
+
+                # H5AD files are served directly by the h5ad reader (no zarr
+                # conversion needed); list them alongside zarr stores so
+                # plain .h5ad datasets are browsable. isfile() follows
+                # symlinks, so symlinked .h5ad entries are picked up too.
+                if entry.endswith(".h5ad") and os.path.isfile(entry_path):
+                    def _h5ad_counts(path):
+                        # get_metadata reads only the file's structure (not
+                        # the matrices), and it is the cached metadata every
+                        # route uses once the dataset is opened: get_reader
+                        # returns the same reader the routes read through.
+                        shape = get_reader(path).get_metadata(path).get("shape", (0, 0))
+                        return int(shape[0]), int(shape[1])
+
+                    counts = _probe_dataset_counts(entry_path, _h5ad_counts)
+                    if counts is None:
+                        # Not a readable AnnData h5ad: skip it.
+                        return None
+                    return {
+                        "name": entry,
+                        "path": entry_path,
+                        "is_link": os.path.islink(entry_path),
+                        "cells": counts[0],
+                        "genes": counts[1],
+                        "rel_path": dataset_folders.rel_path(entry_path, data_dir),
+                        **dataset_folders.store_meta(entry_path)
+                    }
+
+                # Skip if not a directory
+                if not os.path.isdir(entry_path):
+                    return None
+
+                # Enhanced zarr store detection
+                is_zarr = (
+                    entry.endswith(".zarr")                                             # 1. the .zarr extension
+                    or os.path.exists(os.path.join(entry_path, ".zgroup"))               # 2. zarr's standard marker
+                    or os.path.exists(os.path.join(entry_path, ".zarray"))               # 3. used in some zarr stores
+                    # 4. zarr subdir structure (X, obs, var, obsm, layers are common)
+                    or any(os.path.exists(os.path.join(entry_path, subdir))
+                           for subdir in ["X", "obs", "var", "obsm", "layers"]))
+                if not is_zarr:
+                    return None
+
+                # Try to get basic info about the zarr store
+                def _zarr_counts(path):
+                    # Use the fast method to get only cell and gene counts
+                    c = zarr_reader.get_basic_counts(path)
+                    return c['cell_count'], c['gene_count']
+
+                counts = _probe_dataset_counts(entry_path, _zarr_counts)
+                if counts is None:
+                    # If we can't open the zarr store or it's not a valid AnnData structure, skip it
+                    return None
+                if isinstance(counts, ZarrFormatError):
+                    cells, genes, error = None, None, {"error": str(counts)}
+                else:
+                    (cells, genes), error = counts, {}
+                return {
+                    "name": entry,
+                    "path": entry_path,
+                    "is_link": os.path.islink(entry_path),
+                    "cells": cells,
+                    "genes": genes,
+                    **error,
+                    "rel_path": dataset_folders.rel_path(entry_path, data_dir),
+                    **dataset_folders.store_meta(entry_path)
+                }
+
+            # One job per name, in the prober's pool; the answers come back in the order of the names
             zarr_stores = []
-            
             try:
-                # Only the first level of each directory
-                for parent, entry in search:
-                    entry_path = os.path.join(parent, entry)
-                    
-                    # Skip hidden files and directories
-                    if entry.startswith('.'):
-                        continue
-
-                    # A link a hosted server would refuse to open is not offered
-                    if not confinement.listable(app.config, entry_path):
-                        continue
-
-                    # nor opened for a restricted user who may not read it
-                    if restricted and not access.may_read(restricted, entry_path):
-                        continue
-
-                    # H5AD files are served directly by the h5ad reader (no zarr
-                    # conversion needed); list them alongside zarr stores so
-                    # plain .h5ad datasets are browsable. isfile() follows
-                    # symlinks, so symlinked .h5ad entries are picked up too.
-                    if entry.endswith(".h5ad") and os.path.isfile(entry_path):
-                        def _h5ad_counts(path):
-                            # get_metadata reads only the file's structure (not
-                            # the matrices), and it is the cached metadata every
-                            # route uses once the dataset is opened: get_reader
-                            # returns the same reader the routes read through.
-                            shape = get_reader(path).get_metadata(path).get("shape", (0, 0))
-                            return int(shape[0]), int(shape[1])
-
-                        counts = _probe_dataset_counts(entry_path, _h5ad_counts)
-                        if counts is None:
-                            # Not a readable AnnData h5ad — skip it.
-                            continue
-                        cells, genes = counts
-
-                        zarr_stores.append({
-                            "name": entry,
-                            "path": entry_path,
-                            "is_link": os.path.islink(entry_path),
-                            "cells": cells,
-                            "genes": genes,
-                            "rel_path": dataset_folders.rel_path(entry_path, data_dir),
-                            **dataset_folders.store_meta(entry_path)
-                        })
-                        continue
-
-                    # Skip if not a directory
-                    if not os.path.isdir(entry_path):
-                        continue
-
-                    # Enhanced zarr store detection
-                    is_zarr = False
-                    
-                    # 1. Check for .zarr extension
-                    if entry.endswith(".zarr"):
-                        is_zarr = True
-                    # 2. Check for .zgroup file (standard zarr marker)
-                    elif os.path.exists(os.path.join(entry_path, ".zgroup")):
-                        is_zarr = True
-                    # 3. Check for .zarray file (used in some zarr stores)
-                    elif os.path.exists(os.path.join(entry_path, ".zarray")):
-                        is_zarr = True
-                    # 4. Check for zarr subdir structure (X, obs, var, obsm, layers are common)
-                    elif any(os.path.exists(os.path.join(entry_path, subdir)) 
-                            for subdir in ["X", "obs", "var", "obsm", "layers"]):
-                        is_zarr = True
-                        
-                    if is_zarr:
-                        # Try to get basic info about the zarr store
-                        def _zarr_counts(path):
-                            # Use the fast method to get only cell and gene counts
-                            c = zarr_reader.get_basic_counts(path)
-                            return c['cell_count'], c['gene_count']
-
-                        counts = _probe_dataset_counts(entry_path, _zarr_counts)
-                        if counts is None:
-                            # If we can't open the zarr store or it's not a valid AnnData structure, skip it
-                            continue
-                        if isinstance(counts, ZarrFormatError):
-                            zarr_stores.append({
-                                "name": entry,
-                                "path": entry_path,
-                                "is_link": os.path.islink(entry_path),
-                                "cells": None,
-                                "genes": None,
-                                "error": str(counts),
-                                "rel_path": dataset_folders.rel_path(entry_path, data_dir),
-                                **dataset_folders.store_meta(entry_path)
-                            })
-                            continue
-                        cells, genes = counts
-                        
-                        zarr_stores.append({
-                            "name": entry,
-                            "path": entry_path,
-                            "is_link": os.path.islink(entry_path),
-                            "cells": cells,
-                            "genes": genes,
-                            "rel_path": dataset_folders.rel_path(entry_path, data_dir),
-                            **dataset_folders.store_meta(entry_path)
-                        })
+                zarr_stores = [e for e in listing_probes.map_ordered(
+                    _list_one, search, h5ad=lambda s: s[1].endswith(".h5ad")) if e]
             except Exception as e:
                 logger.warning(f"Error listing directory {datasets_dir}: {e}")
             
