@@ -434,7 +434,7 @@ export function createControls({ D, id, model, on }) {
         }
         const entry = editorOf(row, kind, sourceName(p.source, m.titleOf));
         const check = kind === 'levels' && m.overOf ? m.overOf(row.field).check : null;
-        entry.btn.textContent = kind === 'binning' ? `${binningLine(p, m.config.mode)} ▾` : chooseLinkText(levelState(p), check);
+        entry.btn.textContent = kind === 'binning' ? `${binningLine(p, m.config.mode, m.infos[row.field])} ▾` : chooseLinkText(levelState(p), check);
         entry.btn.classList.toggle('ccnt-choose--warn', !!(check && check.inactive));
         entry.btn.title = check && check.inactive ? L.linkWarnTitle : '';
         // a cell table is two levels: the row names them in muted text, then Choose levels (UX 4.6)

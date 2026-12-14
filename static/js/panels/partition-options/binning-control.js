@@ -19,7 +19,7 @@ import { GROUPING_PROFILE, normalizeBinning } from '../../utils/binning.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
 import {
     parseBins, parseThresholds, parseRange, thresholdText, keepStored, setMethod, setBins, setZeroBin, setEdgesFrom, setRange, setThresholds,
-    freeze, zeroBinOffered, zeroBinDefault, binningNotes, rangeHelp, frozenLine
+    freeze, zeroBinOffered, zeroBelow, zeroBinDefault, binningNotes, rangeHelp, frozenLine
 } from './binning-model.js';
 import { createMethodMenu } from '../../ui/method-menu.js';
 import { menuOptions } from '../../utils/definitions.js';
@@ -203,7 +203,7 @@ function mount(host, ctx) {
     const methodMenu = createMethodMenu({
         label: W.fields.method, axis: 'binning', look: 'named', parent: () => root,
         methods: () => menuOptions('binning', { ids: methods, chosen: method, nameOf: (id) => METHOD_LABEL[id] }),
-        onPick: (value) => { picked = true; apply(setMethod(binning, value, info, profile), W.undo.method(METHOD_LABEL[value], name), { kind: 'field', cls: 'pbc-method' }); }
+        onPick: (value) => { picked = true; const next = setMethod(binning, value, info, profile); apply(next, (next.zero_bin && !binning.zero_bin && value === 'log' ? W.undo.methodLogZero : W.undo.method)(METHOD_LABEL[value], name), { kind: 'field', cls: 'pbc-method' }); }
     });
     methodMenu.button.classList.add('pbc-method');
     const row = h('div', { class: 'pbc-row pbc-rows' }, label(W.fields.method, methodMenu.button));
@@ -224,10 +224,10 @@ function mount(host, ctx) {
             else apply(setThresholds(binning, keepStored(r.value, binning.thresholds), profile), W.undo.thresholds(name));
         }, '12rem')));
     }
-    if (method !== 'categories' && zeroBinOffered(info)) {
+    if (method !== 'categories' && zeroBinOffered(info, method)) {
         const box = h('input', { type: 'checkbox', class: 'pbc-zero', checked: !!binning.zero_bin,
             on: { change: () => apply(setZeroBin(binning, box.checked, profile), W.undo.zero(box.checked, name)) } });
-        row.append(h('label', { class: 'pbc-zero-field az-pop-check', title: W.tips.zero }, box, ` ${W.fields.zero}`));
+        row.append(h('label', { class: 'pbc-zero-field az-pop-check', title: zeroBelow(method, info) ? W.tips.zeroLog : W.tips.zero }, box, ` ${zeroBelow(method, info) ? W.fields.zeroLog : W.fields.zero}`));
     }
 
     // ---- the second row: the population of the edges, the range

@@ -244,7 +244,7 @@ export function levelLabels(binning, info, name) {
     const ids = levelIds(binning, info);
     const edges = (info && info.edges) || recipeEdges(binning) || [];
     const labels = [];
-    if (binning.zero_bin) labels.push(P.zero(name));
+    if (binning.zero_bin) labels.push(P.zero(name, binning.method === 'log' && !!(info && info.has_negative)));
     const n = ids.length - labels.length;
     const method = binning.method;
     if (method === 'categories') {

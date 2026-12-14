@@ -38,14 +38,15 @@ const figure = (x) => String(Number(Number(x).toPrecision(6)));
  * The compact line of a binning: "Bins: equal width · 50 · auto range". The method names are the editor's menu, lower case.
  * @param {?Object} stored - the stored binning (null: the profile's own)
  * @param {Partial<import('./binning.js').BinningProfile>} profile
+ * @param {?Object} [info] - this input's part of the reply: under log-spaced bins its zero bin says "≤ 0" when the source has a negative value
  */
-export function binningSummary(stored, profile) {
+export function binningSummary(stored, profile, info = null) {
     const P = profileOf(profile);
     const b = normalizeBinning(stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : undefined, P).binning;
     const parts = [(W.method[b.method] || b.method).toLowerCase()];
     if (b.method === 'manual') parts.push((b.thresholds || []).map(figure).join(', '));
     else if (b.method !== 'categories') parts.push(String(b.bins === undefined ? P.bins[b.method] : b.bins));
-    if (b.zero_bin) parts.push('zero bin');
+    if (b.zero_bin) parts.push(b.method === 'log' && info && info.has_negative ? '≤ 0 bin' : 'zero bin');
     if (b.method === 'equal_width' || b.method === 'log') {
         const r = Array.isArray(b.range) ? b.range : null;
         parts.push(r ? `range ${r[0] === null ? 'auto' : figure(r[0])} to ${r[1] === null ? 'auto' : figure(r[1])}` : 'auto range');

@@ -101,6 +101,11 @@ export function setMethod(binning, method, info = null, profile) {
         raw.thresholds = frozen ? frozen.thresholds
             : h && Number.isFinite(h.lo) && Number.isFinite(h.hi) && h.lo < h.hi ? [Number(((h.lo + h.hi) / 2).toPrecision(3))] : [0];
     }
+    // choosing log-spaced bins must not drop cells quietly: the bin for what is at or below 0 comes on with it when there is any;
+    // leaving log-spaced bins takes it off when the source has a negative value, which the other methods refuse it for
+    const zeros = info && (info.n_zero > 0 || (info.histogram && info.histogram.n_zero > 0));
+    if (method === 'log' && !raw.zero_bin && (zeros || scanOf(info, 'has_negative'))) raw.zero_bin = true;
+    if (binning.method === 'log' && scanOf(info, 'has_negative')) delete raw.zero_bin;
     return renormalised(raw, profile);
 }
 
@@ -193,9 +198,13 @@ const scanOf = (info, field) => {
     return !!(info && info.histogram && info.histogram[field] === true);
 };
 
-/** Whether the zero bin is offered: not when a negative value was found. */
+/** Whether the zero bin is offered: always under log-spaced bins (it takes every value at or below 0), else not when a negative value was found. */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const zeroBinOffered = (info) => !scanOf(info, 'has_negative');
+export const zeroBinOffered = (info, method) => method === 'log' || !scanOf(info, 'has_negative');
+
+/** Whether the zero bin of this binning holds values below 0 too, which its words and label then say: log-spaced bins of a signed source. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export const zeroBelow = (method, info) => method === 'log' && scanOf(info, 'has_negative');
 
 /**
  * Whether the zero bin should be turned on now (SHR-15): at least 25% zeros and no negative value, and the binning is
@@ -275,7 +284,7 @@ export function binningNotes(binning, info, profile, name = '') {
     if (binning.method === 'log' && !binning.zero_bin && typeof info.n_no_value === 'number') {
         // the cells that have a value and no bin: the reply counts them apart (an older reply: what the preview does not call missing)
         const n = typeof info.n_not_positive === 'number' ? info.n_not_positive : info.n_no_value - ((info.histogram && info.histogram.n_no_value) || 0);
-        if (n > 0) notes.push({ id: 'nobin', text: W.notes.noBin(n) });
+        if (n > 0) notes.push({ id: 'nobin', text: W.notes.noBin(n, zeroBelow('log', info) ? W.fields.zeroLog : W.fields.zero) });
     }
     // a plot that leaves cells out says the ones with no value, as its strip does (a grouping puts them in a group of their own)
     const noValue = P.outside === 'exclude' && typeof info.n_no_value === 'number' ? info.n_no_value - (info.n_not_positive || 0) : 0;

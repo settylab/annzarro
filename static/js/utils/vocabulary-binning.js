@@ -51,12 +51,13 @@ export const EDITOR_WORDS = Object.freeze({
     }),
     fields: Object.freeze({
         method: 'Method', bins: 'Bins', thresholds: 'Thresholds', range: 'Range', auto: 'auto', to: ' to ',
-        zero: 'Zero as its own bin', binsDrawn: 'Bins drawn', freeze: 'Freeze thresholds', undo: 'Undo'
+        zero: 'Zero as its own bin', zeroLog: 'At or below 0 as its own bin', binsDrawn: 'Bins drawn', freeze: 'Freeze thresholds', undo: 'Undo'
     }),
     tips: Object.freeze({
         bins: (max) => `A whole number from 2 to ${fmt(max)}.`,
         thresholds: 'Numbers separated by commas; sorted for you. Drag a line on the chart to move one.',
         zero: 'Cells at exactly 0 form one bin; the method divides the rest.',
+        zeroLog: 'Cells at or below 0 form one bin, labeled ≤ 0; the log-spaced bins divide the values above 0.',
         rangeSide: 'A number, or empty for auto.',
         freeze: 'Keeps today\'s edges as manual thresholds, so the bins no longer move.',
         even: 'Every bin the same width, with the edges on the axis.',
@@ -75,7 +76,7 @@ export const EDITOR_WORDS = Object.freeze({
     notes: Object.freeze({
         degenerate: 'All cells share one value.',
         merged: (asked, made) => `${asked} bins asked, ${made} made: many cells share the same value, so edges merged.`,
-        noBin: (n) => `${fmt(n)} cells at or below 0 have no bin. Turn on Zero as its own bin to keep them.`,
+        noBin: (n, check = 'Zero as its own bin') => `${fmt(n)} cells at or below 0 have no bin. Turn on ${check} to keep them.`,
         /** A plot that leaves cells out says so here: they have no value, so no bin and no bar. */
         noValue: (n, name) => `${fmt(n)} ${n === 1 ? 'cell has' : 'cells have'} no value for ${name} and ${n === 1 ? 'is' : 'are'} not counted.`,
         clamped: (n) => `${fmt(n)} cells outside the range are in the end bins.`
@@ -110,6 +111,7 @@ export const EDITOR_WORDS = Object.freeze({
     frozen: (method, population) => `Frozen from ${method.toLowerCase()} on ${population}.`,
     undo: Object.freeze({
         method: (method, name) => `${method.toLowerCase()} bins of ${name}`,
+        methodLogZero: (method, name) => `${method.toLowerCase()} bins of ${name}, with a bin for values at or below 0`,
         bins: (n, name) => `${n} bins of ${name}`,
         thresholds: (name) => `thresholds of ${name}`,
         range: (name) => `range of ${name}`,

@@ -219,3 +219,27 @@ def test_a_range_typed_while_the_distribution_arrives_is_entered_when_the_user_t
     page.keyboard.press("Tab")
     _drawn(page, "histogram", "c.x.binning && c.x.binning.outside === 'clamp'")
     assert _config(page)["x"]["binning"] == {"method": "equal_width", "range": [3, None], "outside": "clamp"}
+
+
+# ------------------------------------------------------------------ 4. the bin for what is at or below 0 under log-spaced bins
+
+def test_log_spaced_bins_of_a_signed_column_get_the_bin_at_or_below_0_in_one_step_and_the_gap_goes(page, served):
+    from annzarro.tests.browser.method_menu import pick_method
+    summary = "(s) => document.querySelector(s + ' .plot-status').dataset.summary || ''"
+    _open(page, served, {CC: _count(mode="histogram", x=obs("signed"))})
+    _drawn(page, "histogram")
+    _open_bins(page)
+    _wait_chart(page)
+    assert page.locator("[data-popover='binning'] .pbc-zero").count() == 0, "a negative value: no zero bin under equal width"
+    pick_method(page.locator("[data-popover='binning'] .pbc-method"), "log")
+    _drawn(page, "histogram", "c.x.binning && c.x.binning.method === 'log' && c.x.binning.zero_bin === true")
+    assert _undo_label(page) == "Undo: log-spaced bins of signed, with a bin for values at or below 0"
+    assert page.is_checked("[data-popover='binning'] .pbc-zero")
+    assert "At or below 0 as its own bin" in page.inner_text("[data-popover='binning'] .pbc-zero-field")
+    until(page, "(s) => { const t = document.querySelector(s + ' .ccnt-plot').data.find((d) => d.meta !== 'az-legend'); return Array.from(t.hovertext)[0].startsWith('signed ≤ 0'); }", S)
+    until(page, "(s) => !(document.querySelector(s + ' .plot-status').dataset.summary || '').includes('at or below 0')", S)
+    # unticking: the cells have no bin again, and the strip and the note say so
+    page.uncheck("[data-popover='binning'] .pbc-zero")
+    _drawn(page, "histogram", "c.x.binning && c.x.binning.method === 'log' && !c.x.binning.zero_bin")
+    until(page, "(s) => (document.querySelector(s + ' .plot-status').dataset.summary || '').includes('at or below 0, with no log-spaced bin of signed')", S)
+    until(page, "() => /cells at or below 0 have no bin\\. Turn on At or below 0 as its own bin/.test(document.querySelector(\"[data-popover='binning'] .pbc-notes\").textContent)")

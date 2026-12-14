@@ -187,7 +187,7 @@ export function keptLine(config, titleOf) {
  * @param {Object} p - the stored input
  * @param {string} mode
  */
-export const binningLine = (p, mode) => binningSummary(p.binning, countProfile(mode));
+export const binningLine = (p, mode, info = null) => binningSummary(p.binning, countProfile(mode), info);
 
 /** The choices of Height or Color for a config (UX 4.5), in menu order. `group` heads the share and statistic entries. */
 export function valueChoices(config) {
