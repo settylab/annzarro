@@ -163,10 +163,13 @@ class _Form:
         options = self.options(ptype)
         tops = {k.split(".")[0] for k in options}
         for key, value in cfg.items():
-            if key in tops and key not in specs:
+            if key in tops:
                 made = self.look(options, key, value)
-                if made is not _DROP:
-                    out[key] = made
+                if made is _DROP:
+                    continue
+                if key in specs:            # `rings`: the panel's keys and Plot Options under one object
+                    made = {**out.get(key, {}), **made}
+                out[key] = made
         return out
 
     # -- the view

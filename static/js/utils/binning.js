@@ -53,7 +53,7 @@ export const profileOf = (profile) => ({ ...GROUPING_PROFILE, ...profile });
 // export-unused-ok: panel-schema-dedupe.test.mjs holds a grouping's binning.outside to it
 export const OUTSIDE = ['clamp', 'exclude'];
 export const EDGES_FROM = ['shown', 'all'];
-const EDGES_WITHIN = ['population', 'kept'];
+export const EDGES_WITHIN = ['population', 'kept'];
 const KNOWN = ['method', 'bins', 'thresholds', 'zero_bin', 'range', 'outside', 'edges_from', 'edges_within'];
 /** The methods whose edges come from data: the ones with a population and a Within choice. */
 const DERIVED = ['equal_count', 'equal_width', 'log'];

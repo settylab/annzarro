@@ -412,6 +412,12 @@
   "test_the_schema_is_a_copy",
   "test_the_schema_lists_the_nine_panel_types"
  ],
+ "annzarro/tests/agent/test_schema_stored_settings.py": [
+  "test_a_groupings_bins_take_their_edges_from_all_cells_by_default",
+  "test_a_misspelt_key_of_rings_is_still_found",
+  "test_the_stored_settings_are_not_unknown_keys",
+  "test_the_view_an_agent_reads_keeps_both_parts_of_rings"
+ ],
  "annzarro/tests/agent/test_stories.py": [
   "test_a_story_has_a_description_and_two_to_four_panels",
   "test_a_story_is_clean_on_the_demonstration_store",

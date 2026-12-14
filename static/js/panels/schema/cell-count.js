@@ -20,7 +20,7 @@ const DATA_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupTyp
 
 const input = (role, doc) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, ` +
     'levels?/ticked?/unticked?/fixed? (which levels are kept), rest? (\'other\' by default, or \'exclude\'), labels? ({levelId: text}), ' +
-    'binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside?}; a numeric column is binned), ' +
+    'binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), ' +
     'colors? ({palette?, overrides?})}. `source` is {type: \'obs\', key: <column>}, or {type: \'cell-group\', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.',
     { slots: DATA_SLOTS, role });
 
@@ -90,7 +90,16 @@ export const descriptor = {
             ['height', ...UPSET_SORTS]),
         horizontal: boolean('Bar and histogram: draw the bars horizontally.', { default: false }),
         log: boolean('Bar and histogram: logarithmic count axis.', { default: false }),
-        ring: boolean('Pie: draw a ring (donut).', { default: false }),
+        ring: boolean('Pie: draw a ring (donut); `hole` sets how large the hole is.', { default: false }),
+        rings: object('Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.', {
+            by: enumOf('factors: draw the grouping’s factors as rings.', ['factors']),
+            groups: boolean('Also draw the groups themselves, as a last ring outside the factors.', { default: false }),
+            factors: list('The factors that are rings, from the core outwards, each by its source. Absent: every factor, in the grouping’s order.',
+                object('The `source` of a factor of the grouping.', {
+                    type: string('The slot, as in the grouping.'), key: string('The key in that slot.'),
+                    column: string('The column or name, where the source has one.', { accepts: ['number'] }), layer: string('The layer, for a score.')
+                }, { open: true }))
+        }),
         names: boolean('Pie: print the slice names on the slices.', { default: false }),
         fade: boolean('Density: fade by density.', { default: false }),
         adjust: number('Density and 2D density: multiplier of the smoothing bandwidth.', { min: ADJUST.min, max: ADJUST.max, default: 1 }),

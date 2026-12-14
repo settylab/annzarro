@@ -6,7 +6,7 @@
 import { string, number, boolean, enumOf, list, object, factor } from './vocabulary.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { BINNING_METHODS, BINS_MIN, BINS_MAX, DEFAULT_BINS, DEFAULT_METHOD, EDGES_FROM } from '../../utils/binning.js';
+import { BINNING_METHODS, BINS_MIN, BINS_MAX, DEFAULT_BINS, DEFAULT_METHOD, EDGES_FROM, EDGES_WITHIN, GROUPING_PROFILE } from '../../utils/binning.js';
 import { SMALL_MODES, REST_VALUES } from '../../utils/cell-grouping.js';
 import { KNOWN_RULES } from '../../utils/order-schema.js';
 import { MODES as VISIBLE_MODES } from '../../utils/group-visible.js';
@@ -26,12 +26,14 @@ const binning = object('How a numeric source is cut into bins. A field at its de
     zero_bin: boolean('Put exact zeros in their own first bin (level @zero). Ignored for categories.', { default: false }),
     range: list('For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.', number('A bound, or null for automatic.', { nullable: true })),
     outside: enumOf('What happens to values beyond the range: clamp them into the end bins. A grouping does not accept exclude (it is dropped with a problem).', ['clamp'], { default: 'clamp' }),
-    edges_from: enumOf('Compute the edges from the cells shown or from all cells. Not for manual.', EDGES_FROM, { default: EDGES_FROM[0] })
+    edges_from: enumOf('Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.', EDGES_FROM, { default: GROUPING_PROFILE.edgesDefault }),
+    edges_within: enumOf('kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.', EDGES_WITHIN, { default: EDGES_WITHIN[0] })
 });
 
 const factorColors = object('How the factor is coloured; the colours of the groups are drawn from these.', {
     palette: string('Name of a palette (a built-in one or one stored with the dataset).'),
-    overrides: object('Level id to CSS colour, for single levels.', {}, { open: true })
+    overrides: object('Level id to CSS colour, for single levels.', {}, { open: true }),
+    start: number('The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.', { integer: true, min: 0, max: 63, default: 0 })
 });
 
 const partitioning = object('One factor of the grouping: a source cut into levels. The groups are the combinations of the levels of all factors.', {
