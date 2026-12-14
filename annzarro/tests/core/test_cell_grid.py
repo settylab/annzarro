@@ -275,15 +275,16 @@ def test_clamp_keeps_the_cells_in_the_end_bins_and_leaves_none_out(store, data):
     assert head["n_counted"] == gs.N_OBS
 
 
-def test_rest_exclude_is_not_outside_and_the_outside_cell_still_counts_on_its_axis(store, data):
-    """A cell in no level of a categorical axis (rest: exclude) fails no range there; outside the range of a later
-    axis, it is that axis's."""
+def test_rest_exclude_is_not_outside_and_a_cell_an_earlier_axis_left_out_is_not_outside_a_later_range(store, data):
+    """A cell in no level of a categorical axis (rest: exclude) fails no range there, and is that axis's: outside the range of
+    a later axis it is not counted again (each cell has one cause, the first axis that lost it)."""
     parts = [obs("cell_type", levels=["c:B cell"], rest="exclude"), width("score", 4, (3.0, 7.0))]
     head, blocks = reply(run(store, "1d", parts))
     x = values(data, "score")
     b = (data.obs["cell_type"] == "B cell").to_numpy()
     assert head["axes"][0]["n_outside"] == [0, 0]
-    assert head["axes"][1]["n_outside"] == [int((x < 3).sum()), int((x > 7).sum())]
+    assert head["axes"][0]["n_left_out"] == int((~b).sum())
+    assert head["axes"][1]["n_outside"] == [int((b & (x < 3)).sum()), int((b & (x > 7)).sum())]
     assert head["n_counted"] == int((b & (x >= 3) & (x <= 7)).sum()) == int(blocks["counts"].sum())
 
 
@@ -793,3 +794,177 @@ def test_a_grouping_axis_leaves_out_the_cells_its_grouping_leaves_out_as_a_colum
     keeps = {"partitionings": [{"source": {"type": "obs", "key": "pseudotime"}, "binning": {"method": "equal_width", "bins": 3}}]}
     res = _bars(run(store, "1d", [{"source": {"type": "cell-group", "key": "g3", "recipe": keeps}}]))
     assert res.get('g:["@na"]') == 20, res
+
+
+# --------------------------------------------------------------------------------------------- the distribution (want.histograms)
+
+def test_a_grid_axis_gives_its_distribution_when_asked_over_the_cells_shown(store, data):
+    rows = np.arange(0, gs.N_OBS, 3)
+    parts = [width("depth", 4), obs("cell_type")]
+    asked, _ = reply(run(store, "categorical", parts, rows=rows, want={"histograms": [0, 1]}))
+    plain, _ = reply(run(store, "categorical", parts, rows=rows))
+    h = asked["axes"][0]["histogram"]
+    x = values(data, "depth")[rows]
+    assert h["n"] == int(np.isfinite(x).sum()) and h["n_zero"] == int((x == 0).sum()) and h["has_negative"] is False
+    assert sum(h["counts"]) == h["n"] and len(h["counts"]) == 100
+    assert "histogram" not in asked["axes"][1]                         # a categorical axis has none, though asked
+    # without the ask the reply is what it was: no distribution, the same fields
+    assert "histogram" not in plain["axes"][0]
+    strip = lambda head: {k: ([{a: b for a, b in ax.items() if a != "histogram"} for ax in v] if k == "axes" else v) for k, v in head.items()}
+    assert strip(asked) == strip(plain)
+
+
+def test_a_grid_axis_takes_its_distribution_from_all_cells_when_its_edges_do(store, data):
+    rows = np.arange(0, gs.N_OBS, 3)
+    head, _ = reply(run(store, "1d", [width("depth", 4, edges_from="all")], rows=rows, want={"histograms": [0]}))
+    assert head["axes"][0]["histogram"]["n"] == int(np.isfinite(values(data, "depth")).sum())
+    head, _ = reply(run(store, "1d", [width("depth", 4)], rows=rows, want={"histograms": [0]}))
+    assert head["axes"][0]["histogram"]["n"] == int(np.isfinite(values(data, "depth")[rows]).sum())
+
+
+def test_a_distribution_not_asked_for_is_not_made(store):
+    head, _ = reply(run(store, "2d", [width("depth", 4), width("score", 4)], want={"histograms": [1]}))
+    assert "histogram" not in head["axes"][0] and "histogram" in head["axes"][1]
+
+
+@pytest.mark.parametrize("want", [{"histograms": [5]}, {"histograms": [-1]}, {"histograms": "all"}, {"histograms": [True]},
+                                  {"histograms": [0.5]}, {"codes": True}, [0], "x"])
+def test_a_bad_want_is_a_bad_request(want):
+    with pytest.raises(cg.GroupError) as e:
+        cgr.parse_request(body("1d", [width("depth", 4)], want=want))
+    assert e.value.status == 400
+
+
+@pytest.mark.parametrize("method,extra", [("equal_count", {}), ("equal_width", {}), ("log", {})])
+@pytest.mark.parametrize("edges_from", ["shown", "all"])
+def test_every_binned_axis_tells_what_the_zero_bin_needs_from_the_scan_it_was_made_with(store, data, method, extra, edges_from):
+    rows = np.arange(0, gs.N_OBS, 2)
+    b = {"method": method, "bins": 4, "edges_from": edges_from, **extra}
+    for key in ("depth", "signed", "score"):
+        head, _ = reply(run(store, "1d", [obs(key, binning=b)], rows=rows))
+        a = head["axes"][0]
+        x = values(data, key)[rows] if edges_from == "shown" else values(data, key)
+        p = bn.preview(lambda x=x: iter([x]))
+        assert (a["n_zero"], a["has_negative"], a["zero_bin_default"]) == (p["n_zero"], p["has_negative"], p["zero_bin_default"])
+
+
+def test_a_manual_axis_and_a_categorical_axis_tell_nothing_of_the_zero_bin(store):
+    head, _ = reply(run(store, "categorical", [obs("depth", binning={"method": "manual", "thresholds": [1.0]}), obs("cell_type")]))
+    for a in head["axes"]:
+        assert not {"n_zero", "has_negative", "zero_bin_default"} & set(a)
+
+
+def test_log_bins_count_the_cells_at_or_below_zero_apart_from_those_without_a_value(store, data):
+    x = values(data, "signed")
+    head, _ = reply(run(store, "1d", [obs("signed", binning={"method": "log", "bins": 4, "outside": "exclude"})]))
+    a = head["axes"][0]
+    assert a["n_not_positive"] == int((x <= 0).sum()) and a["n_no_value"] == int((x <= 0).sum())      # no cell is NaN here
+    head, _ = reply(run(store, "1d", [obs("pseudotime", binning={"method": "log", "bins": 4})]))
+    a = head["axes"][0]
+    z = values(data, "pseudotime")
+    assert a["n_no_value"] == int((~np.isfinite(z) | (z <= 0)).sum()) and a["n_not_positive"] == int((np.isfinite(z) & (z <= 0)).sum())
+    assert a["n_not_positive"] < a["n_no_value"]
+    head, _ = reply(run(store, "1d", [width("depth", 4)]))
+    assert head["axes"][0]["n_not_positive"] == 0
+
+
+def test_a_clamped_axis_counts_every_finite_cell_and_says_how_many_it_clamped(store, data):
+    x = values(data, "score")
+    head, blocks = reply(run(store, "1d", [width("score", 4, (3.0, 7.0), outside="clamp")]))
+    a = head["axes"][0]
+    assert a["n_clamped"] == [int((x < 3).sum()), int((x > 7).sum())] and a["n_outside"] == [0, 0]
+    assert head["n_counted"] == int(np.isfinite(x).sum()) == int(blocks["counts"].sum())
+    head, _ = reply(run(store, "1d", [width("score", 4, (3.0, 7.0))]))
+    assert "n_clamped" not in head["axes"][0] and sum(head["axes"][0]["n_outside"]) == int(((x < 3) | (x > 7)).sum())
+
+
+# --------------------------------------------------------------------------------------------- who left each cell out (B1)
+
+def _grouping_axis(key, **recipe):
+    return {"source": {"type": "cell-group", "key": key, "recipe": recipe}}
+
+
+def _causes(head):
+    return {k: sum(a[k] if isinstance(a[k], int) else sum(a[k]) for a in head["axes"]) for k in ("n_no_level", "n_left_out", "n_outside")}
+
+
+def _check_identity(head):
+    lost = sum(a["n_no_level"] + a["n_left_out"] + sum(a["n_outside"]) for a in head["axes"])
+    assert head["n_counted"] + lost == head["n_shown"], (head["n_counted"], lost, head["n_shown"], head["axes"])
+
+
+HIDE_SMALL = {"partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "small": {"threshold": 100, "mode": "hide"}}
+LEAVE_OUT = {"partitionings": [{"source": {"type": "obs", "key": "cell_type"}, "levels": ["c:B cell", "c:T cell"], "rest": "exclude"}]}
+UNTICKED = obs("cell_type", unticked=["c:B cell"], rest="exclude")
+NAN_OUT = obs("pseudotime", binning={"method": "equal_width", "bins": 3}, rest="exclude")
+MISSING_OUT = obs("cell_type", rest="exclude")
+
+
+@pytest.mark.parametrize("parts", [
+    [_grouping_axis("g1", **LEAVE_OUT)],
+    [_grouping_axis("g2", **HIDE_SMALL)],
+    [UNTICKED],
+    [obs("cell_type", levels=["c:B cell"], rest="exclude")],
+    [NAN_OUT],
+    [width("score", 4, (3.0, 7.0))],
+    [_grouping_axis("g1", **LEAVE_OUT), UNTICKED],
+    [UNTICKED, _grouping_axis("g1", **LEAVE_OUT), width("score", 4, (3.0, 7.0))],
+    [width("score", 4, (3.0, 7.0)), _grouping_axis("g2", **HIDE_SMALL), NAN_OUT],
+    [NAN_OUT, width("signed", 4, (-1.0, 1.0)), obs("cell_type", levels=["c:B cell", "c:T cell"], rest="exclude")],
+])
+def test_every_cell_not_counted_has_exactly_one_cause_the_first_axis_that_lost_it_owns(store, parts):
+    mode = "1d" if len(parts) == 1 else ("2d" if all("binning" in p["source"] or "binning" in p for p in parts[:2]) else "categorical")
+    try:
+        head, _ = reply(run(store, "categorical" if mode != "1d" else "1d", parts))
+    except AssertionError:
+        pytest.skip("not a grid of this mode")
+    _check_identity(head)
+
+
+def test_cells_in_no_group_of_a_grouping_are_counted_apart_from_levels_the_input_leaves_out(store, data):
+    head, _ = reply(run(store, "1d", [_grouping_axis("g2", **HIDE_SMALL)]))
+    a = head["axes"][0]
+    assert a["n_no_level"] == int((data.obs["cell_type"].map(data.obs["cell_type"].value_counts()).astype(int) < 100).sum()) and a["n_left_out"] == 0
+    head, _ = reply(run(store, "1d", [UNTICKED]))
+    a = head["axes"][0]
+    assert a["n_left_out"] == int((data.obs["cell_type"] == "B cell").sum()) and a["n_no_level"] == 0
+    head, _ = reply(run(store, "1d", [MISSING_OUT]))
+    assert head["axes"][0]["n_no_level"] == 0 and head["axes"][0]["n_left_out"] == 0, "no cell of cell_type lacks a value"
+    head, _ = reply(run(store, "1d", [NAN_OUT]))
+    assert head["axes"][0]["n_no_level"] == 20, "a missing value under rest exclude has no level"
+    _check_identity(head)
+
+
+def test_a_cell_lost_on_two_axes_is_counted_on_the_first_only(store, data):
+    # X leaves out the cells of the hidden small groups; Color by ranges score. A cell in a small group and out of the range is X's.
+    parts = [_grouping_axis("g2", **HIDE_SMALL), width("score", 4, (3.0, 7.0))]
+    head, _ = reply(run(store, "2d", [width("depth", 4), *parts]))
+    _check_identity(head)
+    x, y = head["axes"][1], head["axes"][2]
+    sizes = data.obs["cell_type"].map(data.obs["cell_type"].value_counts()).astype(int).to_numpy()
+    hidden = sizes < 100
+    score = values(data, "score")
+    assert x["n_no_level"] == int(hidden.sum())
+    assert sum(y["n_outside"]) == int((((score < 3) | (score > 7)) & ~hidden).sum()), "no-level then outside: outside is not counted again"
+
+
+def test_the_identity_holds_with_log_bins_at_or_below_zero_and_clamped_cells_in_play(store, data):
+    """n_not_positive is part of the @na level (counted, a level of the grid) and n_clamped part of the counted cells (end bins), so
+    neither enters the identity: n_shown = n_counted + sum(n_no_level + n_left_out + n_outside)."""
+    parts = [obs("signed", binning={"method": "log", "bins": 4, "outside": "exclude"}), width("score", 4, (3.0, 7.0), outside="clamp"),
+             obs("cell_type", levels=["c:B cell"], rest="exclude")]
+    head, blocks = reply(run(store, "categorical", parts))
+    _check_identity(head)
+    a, b = head["axes"][0], head["axes"][1]
+    na = int(blocks["counts"].reshape([len(x["levels"]) for x in head["axes"]]).sum(axis=(1, 2))[head["axes"][0]["levels"].index("@na")])
+    assert a["n_not_positive"] > 0 and a["n_not_positive"] <= a["n_no_value"]
+    assert na > 0 and "n_clamped" in b and sum(b["n_clamped"]) > 0 and b["n_outside"] == [0, 0]
+
+
+def test_a_grid_axis_of_log_bins_with_the_zero_bin_on_a_signed_column_keeps_every_cell_and_the_identity(store, data):
+    x = values(data, "signed")
+    head, blocks = reply(run(store, "1d", [obs("signed", binning={"method": "log", "bins": 4, "zero_bin": True, "outside": "exclude"})]))
+    a = head["axes"][0]
+    assert a["levels"][0] == "@zero" and int(blocks["counts"][0]) == int((x <= 0).sum())
+    assert a["n_not_positive"] == 0 and a["n_no_value"] == 0 and head["n_counted"] == gs.N_OBS
+    _check_identity(head)

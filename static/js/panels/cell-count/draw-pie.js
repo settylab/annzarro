@@ -8,8 +8,9 @@ import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { asHex } from '../../utils/grouping-colours.js';
 import { ringsOf } from '../../utils/factor-hierarchy.js';
 import { scaleKeys, scaleColours } from './colour.js';
+import { mergedSlices, runLabel, runHover } from './pie-merge.js';
 import {
-    esc, axisOf, labelSpec, textOf, hoverOf, labelMapsOf, labelFn, colorOf, binPositions, baseLayout
+    esc, axisOf, labelSpec, textOf, hoverOf, labelMapsOf, labelFn, colorOf, binPositions, baseLayout, num, frac, attach
 } from './draw-shared.js';
 
 /**
@@ -83,26 +84,43 @@ export function pieFigure(config, table, opts) {
     const maps = labelMapsOf(config, table, opts);
     const labelAt = labelFn(maps);
     const { sort, reverse, ring, names } = opts.options;
+    const levels = table.axes[a].levels;
     // Hole size (Plot Options): the hole's share of the radius; the numbers sit at the middle of the ring, 0.75 of the radius in a full pie
     const holeSize = ringsOf(config).holeSize;
     const labelRadius = ring ? (1 + holeSize) / 2 : PIE_LABEL_RADIUS;
-    const order = axisOrder(table, a, table.count, { sort, reverse });
+    // the slices: one level each, or a run of thin bins together (pie-merge.js), then Sort by height and Reverse on top
+    const merging = mergedSlices(config, table, a);
+    const total = levels.reduce((sum, _, l) => sum + (Number.isFinite(table.count[l]) ? table.count[l] : 0), 0);
+    let items;
+    if (merging) {
+        items = merging.items.map((it) => ({ ...it, first: it.ls[0] }));
+        if (sort) items.sort((x, y) => y.n - x.n || x.first - y.first);
+        if (reverse) items.reverse();
+    } else {
+        items = axisOrder(table, a, table.count, { sort, reverse }).map((l) => ({ ls: [l], n: table.count[l], first: l }));
+    }
+    const single = (it) => it.ls.length === 1;
+    const nameOf = (it) => (single(it) ? labelAt(levels[it.first], a) : runLabel(table, a, it.ls, opts.inputNames.x, labelAt));
     // bins of a number take a continuous colour by their value unless the level palette is kept (a continuum reads as one)
     const bins = opts.options.pieColour === 'levels' ? null : sliceBins(config, table, a);
-    const scaled = bins ? scaleColours(bins.values, opts.options, opts.theme.notInTableColor) : null;
-    const colors = order.map((l) => (scaled ? scaled.colours[l] : colorOf(config, table, a, l, opts)));
-    const values = order.map((l) => table.count[l]);
-    const labels = order.map((l) => esc(labelAt(table.axes[a].levels[l], a)));
+    // a run's value is the middle of its bins' values (their orders, when the bins are drawn evenly)
+    const valueOfItem = bins ? (it) => { const v = it.ls.map((l) => bins.values[l]).filter((x) => x !== null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; } : null;
+    const itemValues = bins ? items.map(valueOfItem) : null;
+    const scaled = bins ? scaleColours(itemValues, opts.options, opts.theme.notInTableColor) : null;
+    const colors = items.map((it, k) => (scaled ? scaled.colours[k] : colorOf(config, table, a, it.first, opts)));
+    const values = items.map((it) => it.n);
+    const labels = items.map((it) => esc(nameOf(it)));
+    const hover = items.map((it) => (single(it) ? hoverOf(config, table, opts, it.first, labelAt)
+        : runHover(esc(nameOf(it)), { bins: it.ls.length }, num(it.n), frac(total > 0 ? it.n / total : 0), opts.words)));
     const trace = {
         // the trace is named (the input's title): a trace with no name is hidden from the legend (utils/legend-entries.js), and with it a pie's
         type: 'pie', name: esc(opts.inputNames.x || 'Slices'), sort: false, direction: 'clockwise', rotation: 0, hole: ring ? holeSize : 0,
         labels, values,
         marker: { colors },
-        hovertext: order.map((l) => hoverOf(config, table, opts, l, labelAt)), hoverinfo: 'text', textinfo: 'none'
+        hovertext: hover, hoverinfo: 'text', textinfo: 'none'
     };
     const data = [trace];
     const spec = labelSpec(config, table, opts);
-    const total = values.reduce((sum, v) => sum + (Number.isFinite(v) ? v : 0), 0);
     // the colour bar says a continuous colour; the legend lists a level palette's
     const layout = baseLayout(opts, { showlegend: !bins, legend: { title: { text: esc(opts.inputNames.x) } } });
     const printed = (spec || names) && total > 0;
@@ -110,19 +128,19 @@ export function pieFigure(config, table, opts) {
         // the layer's axes (an empty, hidden scatter makes them); with a continuous colour it also carries the colour bar
         const layer = pieLayer();
         if (bins) {
-            const finite = bins.values.filter((v) => v !== null);
+            const finite = itemValues.filter((v) => v !== null);
             const title = bins.byOrder ? opts.words.slices.barOrder(opts.inputNames.x) : opts.words.slices.barCentre(opts.inputNames.x);
             const bar = { title: { text: esc(title) } };
             if (bins.byOrder) {
                 // an order's numbers mean nothing: the bar's ticks name the bins, a few of them
                 const step = Math.max(1, Math.ceil(finite.length / 6));
-                const ticks = bins.ranks.map((l, k) => ({ at: k, text: labelAt(table.axes[a].levels[l], a) })).filter((t) => t.at % step === 0);
+                const ticks = bins.ranks.map((l, k) => ({ at: k, text: labelAt(levels[l], a) })).filter((t) => t.at % step === 0);
                 bar.tickvals = ticks.map((t) => t.at);
                 bar.ticktext = ticks.map((t) => esc(t.text));
             }
             Object.assign(layer, {
-                x: bins.values.map(() => null), y: bins.values.map(() => null),
-                marker: { color: bins.values, colorscale: scaleKeys(opts.options, 'marker').colorscale, ...(opts.options.colour.reverse ? { reversescale: true } : {}),
+                x: itemValues.map(() => null), y: itemValues.map(() => null),
+                marker: { color: itemValues, colorscale: scaleKeys(opts.options, 'marker').colorscale, ...(opts.options.colour.reverse ? { reversescale: true } : {}),
                     cmin: scaled.lo, cmax: scaled.hi, showscale: true, colorbar: bar }
             });
         }
@@ -132,14 +150,19 @@ export function pieFigure(config, table, opts) {
         if (printed) {
             // each slice's middle angle, clockwise from 12 o'clock as the pie draws it; the name above the number, one text
             let before = 0;
-            order.forEach((l, k) => {
+            items.forEach((it, k) => {
                 const v = Number.isFinite(values[k]) ? values[k] : 0;
-                const text = v / total >= PIE_LABEL_MIN_SHARE ? [names ? esc(sliceName(labelAt(table.axes[a].levels[l], a))) : '', textOf(spec, l)].filter(Boolean).join('<br>') : '';
+                const number = single(it) ? textOf(spec, it.first) : (spec ? num(it.n) : '');
+                const text = v / total >= PIE_LABEL_MIN_SHARE ? [names ? esc(sliceName(nameOf(it))) : '', number].filter(Boolean).join('<br>') : '';
                 if (text) shown.push({ theta: ((before + v / 2) / total) * 360, text, color: textOn(colors[k]) });
                 before += v;
             });
         }
         layout.annotations = shown.map((p) => pieNote(labelRadius, p.theta, p.text, p.color));
     }
-    return { data, layout };
+    // the colour each level is drawn in (a run's levels share its slice's): what the lists beside the plot show as swatches
+    const levelColours = { x: new Map(items.flatMap((it, k) => it.ls.map((l) => [levels[l], colors[k]]))) };
+    // and the name a run of thin bins is drawn under (its whole range), for the levels it holds
+    const levelNames = { x: new Map(items.filter((it) => !single(it)).flatMap((it) => it.ls.map((l) => [levels[l], nameOf(it)]))) };
+    return attach({ data, layout }, { levelColours, levelNames, mergedBins: merging ? merging.merged : 0 });
 }

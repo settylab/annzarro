@@ -66,7 +66,7 @@ const phrase = Object.freeze({
     smallGroups: (threshold) => `Small groups (under ${threshold} cells)`,
     other: (name) => `${name} other`,
     noValue: (name) => `${name} ${word.noValue}`,
-    zero: (name) => `${name} = 0`,
+    zero: (name, belowToo = false) => `${name} ${belowToo ? '≤' : '='} 0`,
     equals: (name, value) => `${name} = ${value}`,
     inTable: (title) => `in ${title}`,
     notInTable: (title) => `not in ${title}`,

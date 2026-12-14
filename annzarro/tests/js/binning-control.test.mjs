@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 const C = await import('../../../static/js/panels/partition-options/binning-control.js');
 const B = await import('../../../static/js/utils/binning.js');
+const { countProfile } = await import('../../../static/js/utils/binning-profile.js');
 const { populationPhrase, edgesRow, withinRow, movedNotice } = await import('../../../static/js/panels/partition-options/edges-population.js');
 const { BINNING_WORDS } = await import('../../../static/js/utils/vocabulary-binning.js');
 
@@ -186,14 +187,14 @@ test('the notes say fewer bins made, cells with no bin, degenerate data and clam
     assert.deepEqual(clamp.map((n) => n.text), ['41 cells outside the range are in the end bins.']);
     const clampPair = C.binningNotes(norm({ method: 'equal_width', range: [0, 5] }), { bins_asked: 10, bins_made: 10, n_outside: [30, 11] });
     assert.deepEqual(clampPair.map((n) => n.text), ['41 cells outside the range are in the end bins.'], 'the reply gives [below, above]');
-    assert.deepEqual(C.binningNotes(norm({ method: 'equal_width', range: [0, 5], outside: 'exclude' }), { n_outside: 41, bins_asked: 10, bins_made: 10 }, { kind: 'count' })
+    assert.deepEqual(C.binningNotes(norm({ method: 'equal_width', range: [0, 5], outside: 'exclude' }), { n_outside: 41, bins_asked: 10, bins_made: 10 }, countProfile('histogram', 'x'))
         .map((n) => n.text), [], 'a count plot says it in its status strip');
     assert.deepEqual(C.binningNotes(norm({ method: 'equal_count' }), null), []);
 });
 
 test('the help under Range depends on who asks', () => {
-    assert.equal(C.rangeHelp('grouping'), 'Values outside go into the first or last bin, labelled ≤ and ≥.');
-    assert.equal(C.rangeHelp('count'), 'Values outside are left out and counted.');
+    assert.equal(C.rangeHelp(B.GROUPING_PROFILE), 'Values outside go into the first or last bin, labelled ≤ and ≥.');
+    assert.equal(C.rangeHelp(countProfile('histogram', 'x')), 'Values outside are left out and counted.');
 });
 
 test('the frozen line and the moved-edges line', () => {
@@ -307,4 +308,14 @@ test('typed thresholds that read as a stored one keep its full value', () => {
     assert.deepEqual(C.keepStored([2.55346, 7], [2.55345568525, 6]), [2.55345568525, 7]);
     assert.deepEqual(C.keepStored([2.5535, 7], [2.55345568525, 6]), [2.5535, 7], 'a different number is the user\'s');
     assert.deepEqual(C.keepStored([1], []), [1]);
+});
+
+test('a number read by its values (the categories method) is labelled as the categories the engine answers with, not as bins (a plot of it never drew)', async () => {
+    const { defaultLabelMaps } = await import('../../../static/js/utils/cell-grouping.js');
+    const recipe = { partitionings: [{ source: { type: 'obs', key: 'batch' }, binning: { method: 'categories' } }] };
+    // the engine answers a column split by its values as a categorical partitioning: levels `c:<value>`, no edges, no bins_made
+    const reply = { partitionings: [{ kind: 'categorical', levels: ['c:0', 'c:1', 'c:2.5'], categories: ['c:0', 'c:1', 'c:2.5'] }] };
+    const [labels] = defaultLabelMaps(recipe, reply);
+    assert.deepEqual([...labels.keys()], ['c:0', 'c:1', 'c:2.5']);
+    assert.equal(labels.get('c:2.5'), '2.5');
 });

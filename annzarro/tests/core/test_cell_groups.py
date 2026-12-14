@@ -893,3 +893,10 @@ def test_a_range_with_one_automatic_side_takes_it_from_the_values(store, data, r
         run(store, [{"source": {"type": "obs", "key": "score"},
                      "binning": {"method": "equal_width", "range": [float(v.max()) + 1, None]}}])
     assert (e.value.status, e.value.reason) == (422, "bad_range")
+
+
+def test_small_groups_say_how_many_cells_they_hold(stores):
+    for mode in ("keep", "collect", "hide"):
+        res = run(stores["csc", "zarr"], [{"source": CT}], small={"threshold": 100, "mode": mode})
+        sizes = [g["n"] for g in gs.reference_groups(gs.make_data(), [{"source": CT}])["groups"]]
+        assert res.small["n_cells"] == sum(n for n in sizes if n < 100) and res.small["n_small"] == sum(1 for n in sizes if n < 100)

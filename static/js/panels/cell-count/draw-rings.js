@@ -11,8 +11,9 @@
 import { shareValues, measureValues } from '../../utils/count-plot-model.js';
 import { keyOf, legendOf } from '../../utils/grouping-factors.js';
 import { factorHierarchy, ringRadii, ringsOf, pathOf } from '../../utils/factor-hierarchy.js';
+import { pieCollect } from '../../utils/pie-slices.js';
 import { RING_WORDS } from '../../utils/vocabulary-rings.js';
-import { esc, num, frac, measureShow, axisOf, labelSpec, textOf, labelMapsOf, labelFn, colorOf, baseLayout } from './draw-shared.js';
+import { esc, num, frac, measureShow, axisOf, labelSpec, textOf, labelMapsOf, labelFn, colorOf, baseLayout, attach } from './draw-shared.js';
 import { fitLines, radiusPx } from './label-fit.js';
 import { textOn, sliceName, pieAxes, pieLayer, pieNote } from './draw-pie.js';
 
@@ -50,18 +51,20 @@ function ringsModel(config, table, opts) {
     const { path } = pathOf(R.factors, views);
     const leaves = axis.levels.map((id, r) => ({ id, key: keyOf(id), n: table.count[r], ...(table.moments ? { moments: table.moments.subarray(r * MOMENTS, (r + 1) * MOMENTS) } : {}) }));
     const order = Array.isArray(axis.info.order) ? axis.info.order : axis.levels;
-    const h = factorHierarchy({ leaves, views, path, sort: opts.options.sort, reverse: opts.options.reverse, groups: R.groups ? { order } : null });
+    const h = factorHierarchy({ leaves, views, path, collect: pieCollect(config), sort: opts.options.sort, reverse: opts.options.reverse, groups: R.groups ? { order } : null });
     const depth = h.rings.length;
     const radii = ringRadii(depth, { hole: !!opts.options.ring, holeSize: R.holeSize, ratio: R.ratio, gap: R.groups ? R.gap : 0 });
     const labelAt = labelFn(labelMapsOf(config, table, opts));
     const grey = opts.theme.notInTableColor;
     const labelOf = (k, node) => {
         if (node.kind === 'collected') return RING_WORDS.other(node.levels);
+        // a run of thin bins drawn as one node: its first and last bin, and how many
+        if (node.merged) return `${h.rings[k].view.labelOf(node.merged[0])} … ${h.rings[k].view.labelOf(node.merged.at(-1))} (${RING_WORDS.slices.bins(node.merged.length)})`;
         if (node.kind === 'level') return h.rings[k].view.labelOf(node.id);
         return labelAt(node.id, a);
     };
     const colourOf = (k, node) => {
-        if (node.kind === 'level') return h.rings[k].view.colourOf(node.id) || grey;
+        if (node.kind === 'level') return h.rings[k].view.colourOf(node.merged ? node.merged[Math.floor(node.merged.length / 2)] : node.id) || grey;
         if (node.kind === 'collected') return grey;
         return colorOf(config, table, a, node.leaves[0], opts);
     };
@@ -189,7 +192,7 @@ export function ringsFigure(config, table, opts) {
         });
     });
     layout.annotations = notes;
-    return { data, layout };
+    return attach({ data, layout }, { collectedPerSlice: h.rings.some((ring) => ring.nodes.some((n) => n.kind === 'collected' && !n.carried)) });
 }
 
 /**

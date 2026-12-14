@@ -9,6 +9,7 @@ import { registerPanelFields, registerDisabled, drawnIn3d } from '../plot-utilit
 import { view3dFields } from '../plot-utilities/option-groups.js';
 import { RING_WORDS } from '../../utils/vocabulary-rings.js';
 import { ringsOf } from '../../utils/factor-hierarchy.js';
+import { PIE_MIN_SHARE, SLICE_MIN, SLICES_MAX } from '../../utils/pie-slices.js';
 
 const CL = VOCABULARY.countPlot.colour;
 const RW = RING_WORDS.options;
@@ -28,6 +29,9 @@ const FIELDS = Object.freeze([
     { id: 'holeSize', section: 'panel:pie', type: 'number', path: 'hole', label: RW.holeSize, dflt: 50, min: 10, max: 90, step: 5, help: RW.holeHelp, when: onPie },
     { id: 'ringRatio', section: 'panel:pie', type: 'number', path: 'rings.ratio', label: RW.ratio, dflt: 1, min: 0.25, max: 4, step: 0.05, help: RW.ratioHelp, when: onPie },
     { id: 'ringGap', section: 'panel:pie', type: 'number', path: 'rings.gap', label: RW.gap, dflt: 3, min: 0, max: 10, step: 1, help: RW.gapHelp, when: onPie },
+    // not a look: it decides what is shown, so Apply to other plots does not carry it
+    { id: 'sliceMin', section: 'panel:pie', type: 'number', path: 'sliceMin', label: RW.sliceMin, dflt: PIE_MIN_SHARE * 100, min: SLICE_MIN.min, max: SLICE_MIN.max, step: 0.1, help: RW.sliceMinHelp, copy: false, look: false, when: onPie },
+    { id: 'slicesMax', section: 'panel:pie', type: 'number', path: 'slicesMax', label: RW.slices, dflt: null, min: SLICES_MAX.min, max: SLICES_MAX.max, step: 1, help: RW.slicesHelp, copy: false, look: false, when: onPie },
     { id: 'ringLegend', section: 'legend', type: 'check', path: 'rings.legend', label: RW.legend, dflt: true, help: RW.legendHelp, when: onPie },
     // the 3D section, the same nine fields as the Cell-Gene Plot's (plot-utilities/option-groups.js)
     ...view3dFields()
@@ -66,6 +70,7 @@ registerDisabled('cell-count', (field, c, env) => {
     if (field.id === 'holeSize' && c.ring !== true) return RING_WORDS.optionsWhy.hole;
     if (field.id === 'ringRatio' && !ringsOf(c).on) return RING_WORDS.optionsWhy.oneRing;
     if (field.id === 'ringGap' && !ringsOf(c).groups) return RING_WORDS.optionsWhy.noGroupsRing;
+    if (field.id === 'slicesMax' && env.slicesAreBins) return RING_WORDS.optionsWhy.binsNoCap;
     if (field.id === 'ringLegend' && !ringsOf(c).on) return RING_WORDS.optionsWhy.oneRing;
     if (AXES_FIELDS.has(field.id)) {
         if (c.mode === 'pie' || c.mode === 'venn') return WHY.noAxes;

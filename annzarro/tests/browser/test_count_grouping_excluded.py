@@ -45,3 +45,34 @@ def test_a_grouping_with_the_small_groups_hidden_draws_the_bars_its_column_draws
     heights = sorted(v for _, v in grouping)
     assert heights == [150, 200, 300, 500], grouping
     assert not any("no value" in k[0] for k, _ in grouping), grouping
+
+
+@pytest.mark.parametrize("grouping_open", [True, False])
+def test_the_strip_names_the_grouping_for_the_cells_in_no_group_and_lists_its_reasons_under_the_row(page, served, grouping_open):
+    """B2/B3 (the reasons come from the grouping's own reply, so they show with its panel open or closed): cells in no group of a grouping used as X are 'in no group of <title>', not 'in levels left out'; the details list
+    the grouping's own reasons under that row, and the rows add up to the cells not counted."""
+    two = {"partitionings": [KEPT, {"source": {"type": "obs", "key": "condition"}}], "small": {"threshold": 200, "mode": "hide"}}
+    obs = cc.DATA.obs
+    in_kept = obs["cell_type"].isin(["B cell", "T cell"])
+    size = obs.groupby(["cell_type", "condition"], observed=True)["cell_type"].transform("size")
+    grouped = int((in_kept & (size >= 200)).sum())
+    no_group = cc.N - grouped
+    assert no_group > 400, "the case holds both causes"
+    cc._open(page, served, {CC: cc._count(mode="bar", x={"source": {"type": "cell-group", "key": GA}}), GA: _grouping(two)}, open_ids=(CC, GA) if grouping_open else (CC,))
+    cc._drawn(page, "bar")
+    read = """(s) => { const t = document.querySelector(s + ' .plot-status');
+        return { chips: [...t.querySelectorAll('.ps-chip')].map(e => e.textContent),
+                 rows: [...t.querySelectorAll('.ps-rows tr[data-kind]')].map(r => ({ kind: r.dataset.kind, why: r.querySelector('.ps-why').firstChild.textContent,
+                     n: Number(r.querySelector('.ps-n').textContent.replace(/,/g, '')), notes: [...r.querySelectorAll('.ps-row-notes li')].map(l => l.textContent) })),
+                 total: t.querySelector('.ps-total .ps-n') ? Number(t.querySelector('.ps-total .ps-n').textContent.replace(/,/g, '')) : null }; }"""
+    cc.until(page, "(s) => { const t = document.querySelector(s + ' .ps-rows'); return !!t && t.querySelector('tr[data-kind=no-group] .ps-row-notes li'); }", cc.S)
+    got = page.evaluate(read, cc.S)
+    row = next(r for r in got["rows"] if r["kind"] == "no-group")
+    assert row["why"] == "X: in no group of 'Grouping 1'" and row["n"] == no_group
+    assert got["chips"][0] == f"{no_group:,} in no group of 'Grouping 1'" or got["chips"][0].endswith("in no group of 'Grouping 1'")
+    assert row["notes"][0] == "Of the cells shown, in that grouping:"
+    assert any("are in no ticked level of cell_type" in n for n in row["notes"]) and any("hidden" in n for n in row["notes"])
+    assert not any("levels left out" in r["why"] for r in got["rows"]), got
+    assert sum(r["n"] for r in got["rows"]) == got["total"] == no_group, "the rows add up to the cells not counted"
+    # Open grouping: the way out is in the grouping, one click away
+    assert page.locator(f"{cc.S} .plot-status tr[data-kind=no-group] .ps-action").text_content() == "Open grouping"

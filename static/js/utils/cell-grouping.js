@@ -175,7 +175,7 @@ function normalizeSource(raw, problems) {
 /**
  * A partitioning in its stored form: the grouping's factor and every count-plot input.
  * @param {*} raw
- * @param {Object} [binning] - options of normalizeBinning (`max`, `keepDefault`), for a caller whose bin limits differ
+ * @param {Partial<import('./binning.js').BinningProfile>} [binning] - the host's profile (utils/binning.js), for a caller whose bin limits differ
  * @returns {{partitioning: Object|null, problems: {field: string, reason: string}[]}} null when it has no usable source
  */
 // export-unused-ok: C1 normalises the inputs of a count plot, which are partitionings too
@@ -424,7 +424,7 @@ export function defaultLabelMaps(recipe, reply, titleOf, generated = false) {
         const info = generated && read.generatedNames ? { ...read, names: read.generatedNames } : read;
         const name = sourceName(p.source, titleOf);
         const map = new Map();
-        if (p.binning) for (const { id, label } of levelLabels(p.binning, info, name)) map.set(id, label);
+        if (p.binning && p.binning.method !== 'categories') for (const { id, label } of levelLabels(p.binning, info, name)) map.set(id, label);      // `categories` comes back categorical: named below
         // a category the plot does not show (unticked) still has its name, which the checklist reads
         // and a group of a grouping that no cell has, or that is off (only its order lists it), has its name too
         for (const id of [...(info.levels || []), ...(info.categories || []), ...(Array.isArray(info.order) ? info.order : [])]) if (!map.has(id)) map.set(id, plainLabel(id, name, info));

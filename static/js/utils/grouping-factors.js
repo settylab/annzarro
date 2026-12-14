@@ -65,6 +65,7 @@ export function factorViews(recipe, reading, { colours, order, titleOf } = {}) {
         const sorted = order && Array.isArray(order.levels) && Array.isArray(order.levels[i]) ? order.levels[i] : levels;
         return {
             index: i, source: p.source, title: sourceName(p.source, titleOf), levels, ordered: sorted,
+            binned: !!p.binning && p.binning.method !== 'categories',      // its bins are never collected into other (design-pie-rings 12d)
             labelOf: (id) => (p.labels && p.labels[id]) || maps[i].get(id) || id,
             colourOf: (id) => (factors[i] && factors[i].get(id)) || null
         };

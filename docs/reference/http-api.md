@@ -511,7 +511,7 @@ code per cell.
 | `small` | grouping | `{"threshold": 10, "mode": "keep"}`: groups with fewer cells than `threshold` are kept (`keep`), collected into one group with the key `["@small"]` (`collect`), or put in no group (`hide`) |
 | `features` | grouping | rows of a Cell-Gene Plot: `{"id", "kind": "gene", "name", "layer": "X", "detect_above": 0}` (optionally `"transform": "zscore"` with `"clip": 10`, a number above 0 or `null`: the moments are those of the gene's z-score over all cells of the dataset, clipped, as a one-gene z-score mean signature would score it; the threshold is then on the z-score; a gene with no spread has the status `constant`; `clip` needs `transform`), or `{"id", "kind": "score", "recipe", "column", "layer", "above": 0}`, where `recipe` is the score route's ({ref}`http-gene-score`) and `column` (the method) and `layer` (its input) override it |
 | `measures` | both | one numeric per-cell source per measure: `{"id", "source", "above": 0}`, the source an `obs`, `obsm`, `layer`, `obsp` or `gene-score` source as below. A grouping takes up to 16, a grid 1 (`too_many_measures`) |
-| `want` | grouping | `{"codes": false, "histograms": []}`: whether to send one code per cell, and the indices of the binned partitionings whose distribution (a 100-bin count with its share of zeros) to send |
+| `want` | both | `{"codes": false, "histograms": []}`: whether to send one code per cell, and the indices of the binned partitionings whose distribution (a 100-bin count with its share of zeros) to send. A grid takes only `histograms` (it never sends codes, `unknown_field` otherwise), asks for the distribution of the axes it names over the cells its edges come from, and ignores a position that is not a binned axis; a position that is not a number from 0 to the last axis is `400` |
 | `groups_off` | grid | optional: one list of level ids for each partitioning, the ones the browser has turned off (a Cell Grouping's groups, `g:` and the group's key as JSON). They do not count for the axis's level limit, before or after the read, so hiding groups lifts a `too_many_levels` refusal; the grid still counts every cell, and a list that is not one list of strings per partitioning is `400`. An id the axis does not have is ignored |
 | `mode` | grid | `1d` (x, then an optional split), `2d` (x, y, an optional split), `categorical` (x, y, and an optional factor whose most frequent level is wanted) or `sets` (2 to 16 binary partitionings) |
 | `density` | grid | `true` for the two passes of a density (`1d` and `2d` only): the first takes each density axis's `n`, SD and its 0.1st and 99.9th percentiles, the second bins the range those give, padded by 3 bandwidths. The smoothing is the browser's |
@@ -529,7 +529,8 @@ A **partitioning** is `{source, binning?, levels?, unticked?, rest?, member?}`:
   `method` is `equal_count` (the default), `equal_width`, `log`, `manual` (with `thresholds`) or `categories` (one level
   per value). `bins` is 2 to 1,000 in a grouping; on a grid an axis takes up to its mode's level limit (below:
   2,000 for the x of a 1D grid, 512 per axis in 2D). Other counts are `400 bad_bins`. Bins are closed below and open above, the last one closed.
-  `zero_bin: true` gives exact zeros a level of their own. `range` is `[lo, hi]` with `null` for a side taken from the
+  `zero_bin: true` gives exact zeros a level of their own; under `log` it gives every value at or below 0 that level (`@zero`), so a source
+  with negative values is accepted there (`422 zero_bin_negative` stays for the other methods). `range` is `[lo, hi]` with `null` for a side taken from the
   data. `edges_from` is `all` (the default in a grouping: edges from every cell of the dataset, the same for every
   subset) or `shown` (from the cells of the request's `subset`; the default on a grid's own axis and for `categories`).
   `edges_within` is `population` (the default) or `kept`: with `kept` the edges come from the cells of that population that
@@ -592,7 +593,7 @@ the binary blocks it lists, little-endian, in the order listed:
     "edges": [0.0917, 2.6165, 15.6397], "edges_from": "all", "edges_n": 1200, "bins_asked": 2, "bins_made": 2,
     "degenerate": false, "outside": "clamp", "n_no_value": 0, "n_outside": [0, 0]}],
  "groups": [{"key": ["c:B cell", "@zero"], "n": 313}, {"key": ["c:B cell", "bin:0"], "n": 91}, ...],
- "small": {"threshold": 10, "mode": "keep", "n_small": 4},
+ "small": {"threshold": 10, "mode": "keep", "n_small": 4, "n_cells": 52},
  "features": [{"id": "f0", "status": "ok"}], "measures": [],
  "moments": ["n", "sum", "sumsq", "n_above", "sum_above"],
  "blocks": [{"name": "codes", "dtype": "uint8", "length": 1200},
@@ -609,18 +610,27 @@ the binary blocks it lists, little-endian, in the order listed:
 - `result` of a grouping: the cells shown and those in a group; per partitioning its levels in order with their cells,
   and for a binned one the edges, the population they came from (`edges_from`, `edges_n`, and `edges_within: "kept"` when the edges were taken within the kept cells), the bins asked and made
   (equal edges merge, so fewer may be made), whether every value was equal (`degenerate`), the cells without a value
-  and those clamped below and above (`n_outside`), and, when asked, its `histogram`; `categories` lists every category
+  and those clamped below and above (`n_outside`), and, when asked, its `histogram`; and, for the methods that read the data
+  (`equal_count`, `equal_width`, `log`), what the zero bin is decided from, taken in the scan that made the edges and so at no
+  read of its own: `n_zero` (finite values exactly 0), `has_negative` and `zero_bin_default` (at least a quarter of the
+  values are 0 and none is negative), over the cells the edges came from; and `n_not_positive`, the cells that have a value
+  and no bin because they are at or below 0 under `log` with no zero bin (part of `n_no_value`). `categories` lists every category
   of a categorical column, and kept levels that hold no cell are listed with `n` 0 under `absent`. `groups` is in the
   order the groups are drawn, and a group's index there is its code. Each `features` and `measures` entry has a
   `status`: `ok`, `missing` (a gene the dataset lacks) or `no_score` with its `reason`.
+- `small` of a result says the groups under the threshold (`n_small`) and the cells in them (`n_cells`), whatever the mode does with them.
 - The blocks of a grouping: `codes` (`uint8` up to 255 groups, the value 255 meaning no group; else `uint16` and
   65535), one per cell shown, when `want.codes` asked; `feature_moments` and `measure_moments`, `float64` of shape
   `[features, groups, 5]`.
 - `result` of a grid: `axes`, each with its levels (ids only), the same binning fields and `n_outside` (each cell left
-  out counted once, on the first axis whose range it fails), and for a density `density: {n, sigma, bandwidth,
+  out counted once, on the first axis whose range it fails; `[0, 0]` under `clamp`, which leaves nothing out and says the
+  cells it put in the end bins in `n_clamped`, `[below, above]`), `n_no_level` (cells shown that the axis's source gives no level:
+  in no group of a grouping used as the axis, or without a value under `rest: exclude`) and `n_left_out` (cells in a level the
+  input leaves out), the `histogram` of an axis `want` named, and for a density `density: {n, sigma, bandwidth,
   quantiles, range}`; `n_counted`, the cells counted. Its blocks: `counts` (`uint32`, one per combination of levels,
   empty ones included, the first axis slowest) and `measure_moments` (`[1, combinations, 5]`). A grid never sends
-  codes. An axis lists every declared level (all categories, kept or not, all bins) and of `@other`, `@na` and `@zero`
+  codes. Every cell shown that is not counted has one cause, owned by the first axis that lost it:
+  `n_shown = n_counted + Σ (n_no_level + n_left_out + sum(n_outside))`. An axis lists every declared level (all categories, kept or not, all bins) and of `@other`, `@na` and `@zero`
   only those that hold a cell; `@in` and `@out` are always listed.
 - `error`: `{"reason", "message"}` when the work fails after the stream began. The status is already `200`, so a
   stream that ends without a `result` frame has failed.

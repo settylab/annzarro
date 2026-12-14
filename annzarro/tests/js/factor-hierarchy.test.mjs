@@ -67,10 +67,11 @@ test('Sort by height sorts the siblings inside each parent, Reverse reverses the
     for (const h of [sorted, reversed]) for (const ring of h.rings) assert.equal(sum(ring.nodes), TOTAL);
 });
 
-test('more than 12 children collect per parent into one grey node that is not split further, whole-depth outwards', () => {
+test('children thinner than the smallest share of the whole pie collect per parent into one grey node that is not split further, whole-depth outwards', () => {
     const many = Array.from({ length: 14 }, (_, i) => `c:T${String(i).padStart(2, '0')}`);
     const views = [view(0, many), VIEWS[1]];
-    const leaves = many.flatMap((t, i) => [leaf([t, 'c:ctl'], 100 - i), leaf([t, 'c:trt'], 1)]);
+    // twelve even types and two slivers (0.1% of the pie each)
+    const leaves = many.flatMap((t, i) => (i < 12 ? [leaf([t, 'c:ctl'], 1000), leaf([t, 'c:trt'], 100)] : [leaf([t, 'c:ctl'], 6), leaf([t, 'c:trt'], 6)]));
     const h = H.factorHierarchy({ leaves, views, path: [0, 1] });
     const ring0 = h.rings[0].nodes;
     assert.equal(ring0.length, 13);
@@ -78,8 +79,8 @@ test('more than 12 children collect per parent into one grey node that is not sp
     assert.equal(other.kind, 'collected');
     assert.equal(other.id, '@other');
     assert.equal(other.levels, 2, 'the number of levels it holds');
-    assert.deepEqual(ids(ring0.slice(0, 12)), many.slice(0, 12), 'the 12 largest, in their order');
-    assert.equal(other.n, (100 - 12 + 1) + (100 - 13 + 1));
+    assert.deepEqual(ids(ring0.slice(0, 12)), many.slice(0, 12), 'the others, in their order');
+    assert.equal(other.n, 24);
     // the next ring has the same arc for it, once, and no split of it
     const out = h.rings[1].nodes.filter((n) => n.parent === 12);
     assert.equal(out.length, 1);
@@ -89,9 +90,40 @@ test('more than 12 children collect per parent into one grey node that is not sp
     assert.equal(out[0].carried, true);
     assert.equal(h.rings[0].nodes.some((n) => n.carried), false);
     for (const ring of h.rings) assert.equal(sum(ring.nodes), h.total);
-    // the cap is per parent: with a smaller cap, ring 2 keeps the larger of the two conditions of each type, the other is collected
-    const small = H.factorHierarchy({ leaves, views, path: [0, 1], cap: 1 });
-    assert.deepEqual(small.rings[1].nodes.filter((n) => n.parent === 0).map((n) => [n.kind, n.id, n.n]), [['level', 'c:ctl', 100], ['collected', '@other', 1]]);
+    // a lone thin child is kept: "other" for one level says less than the level
+    const lone = H.factorHierarchy({ leaves: leaves.slice(0, 24).concat([leaf([many[12], 'c:ctl'], 6)]), views, path: [0, 1] });
+    assert.equal(lone.rings[0].nodes.some((n) => n.kind === 'collected'), false);
+    // Smallest slice 0 collects nothing
+    assert.equal(H.factorHierarchy({ leaves, views, path: [0, 1], collect: { minShare: 0, max: null } }).rings[0].nodes.length, 14);
+});
+
+test('the share is of the whole pie in every ring: a child that is 30% of a 2% parent is collected, a 4% child of a large parent is not', () => {
+    const views = [view(0, ['c:small', 'c:big']), view(1, ['c:a', 'c:b', 'c:c', 'c:d'])];
+    const leaves = [leaf(['c:small', 'c:a'], 2), leaf(['c:small', 'c:b'], 3), leaf(['c:small', 'c:c'], 0),
+        leaf(['c:big', 'c:a'], 960), leaf(['c:big', 'c:b'], 40), leaf(['c:big', 'c:c'], 3), leaf(['c:big', 'c:d'], 2)];
+    const h = H.factorHierarchy({ leaves, views, path: [0, 1] });
+    const under = (parent) => h.rings[1].nodes.filter((n) => n.parent === parent).map((n) => [n.kind, n.id, n.n]);
+    assert.deepEqual(under(0), [['collected', '@other', 5]], 'the tiny parent: both children are slivers of the whole, and they are one other');
+    assert.deepEqual(under(1), [['level', 'c:a', 960], ['level', 'c:b', 40], ['collected', '@other', 5]]);
+});
+
+test('Most slices caps the children of each parent past the share; a ring whose factor is binned merges its thin neighbors where they are and collects none', () => {
+    const conds = view(1, ['c:ctl', 'c:trt', 'c:x']);
+    const many = Array.from({ length: 6 }, (_, i) => `c:T${i}`);
+    const leaves = many.flatMap((t, i) => [leaf([t, 'c:ctl'], 100 - i), leaf([t, 'c:trt'], 5), leaf([t, 'c:x'], 1)]);
+    const capped = H.factorHierarchy({ leaves, views: [view(0, many), conds], path: [0, 1], collect: { minShare: 0, max: 1 } });
+    assert.deepEqual(capped.rings[1].nodes.filter((n) => n.parent === 0).map((n) => [n.kind, n.id, n.n]), [['level', 'c:ctl', 100], ['collected', '@other', 6]], 'the smallest past the cap');
+    const two = H.factorHierarchy({ leaves: leaves.filter((l) => l.key[1] !== 'c:x'), views: [view(0, many), conds], path: [0, 1], collect: { minShare: 0, max: 1 } });
+    assert.equal(two.rings[1].nodes.filter((n) => n.parent === 0).some((n) => n.kind === 'collected'), false, 'one level past the cap is kept: "other" for one level says less than the level');
+    const bins = Array.from({ length: 10 }, (_, i) => `bin:${i}`);
+    const sizes = [300, 2, 2, 2, 300, 2, 300, 2, 2, 90];
+    const bleaves = bins.flatMap((b, i) => [leaf([b, 'c:ctl'], sizes[i]), leaf([b, 'c:trt'], 0)]);
+    const binned = H.factorHierarchy({ leaves: bleaves, views: [view(0, bins, { binned: true }), VIEWS[1]], path: [0, 1] });
+    const ring = binned.rings[0].nodes;
+    assert.deepEqual(ring.map((n) => [n.id, n.n, n.merged || null]), [['bin:0', 300, null], ['bin:1', 6, ['bin:1', 'bin:2', 'bin:3']], ['bin:4', 300, null], ['bin:5', 2, null], ['bin:6', 300, null],
+        ['bin:7', 4, ['bin:7', 'bin:8']], ['bin:9', 90, null]], 'runs of thin bins are one node at the first one\'s place; a thin bin alone stays');
+    assert.equal(ring.some((n) => n.kind === 'collected'), false);
+    for (const r of binned.rings) assert.equal(sum(r.nodes), binned.total);
 });
 
 test('the small group, the plot\'s other and no value are whole-depth sectors, last, the same arc in every ring', () => {

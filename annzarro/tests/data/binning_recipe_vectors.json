@@ -767,7 +767,10 @@
     "range": [
      0.0,
      6.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "bin:0",
@@ -815,7 +818,10 @@
     "range": [
      -2.5,
      2.5
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "bin:0",
@@ -872,7 +878,10 @@
     "range": [
      0.1,
      0.9
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "@zero",
@@ -952,7 +961,10 @@
     "range": [
      0.0,
      1.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "bin:0",
@@ -1034,7 +1046,10 @@
     "range": [
      1.0,
      1000.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "bin:0",
@@ -1082,7 +1097,10 @@
     "range": [
      0.5,
      500.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "bin:0",
@@ -1138,7 +1156,10 @@
     "range": [
      0.001,
      1000.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "@zero",
@@ -1214,7 +1235,10 @@
     "bins_asked": 4,
     "bins_made": 4,
     "degenerate": false,
-    "outside": "clamp"
+    "outside": "clamp",
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -1294,7 +1318,10 @@
     "bins_asked": 4,
     "bins_made": 4,
     "degenerate": false,
-    "outside": "clamp"
+    "outside": "clamp",
+    "n_zero": 10,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "@zero",
@@ -1377,7 +1404,10 @@
     "range": [
      0.0,
      1.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -1447,7 +1477,10 @@
     "range": [
      1.0,
      5.0
-    ]
+    ],
+    "n_zero": 4,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "@zero",
@@ -1527,7 +1560,10 @@
     "range": [
      0.0,
      6.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": true,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -1597,7 +1633,10 @@
     "range": [
      0.0,
      6.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": true,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -1660,7 +1699,10 @@
     "range": [
      1.0,
      1000.0
-    ]
+    ],
+    "n_zero": 0,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -1712,7 +1754,10 @@
     "bins_made": 1,
     "degenerate": true,
     "outside": "clamp",
-    "value": 1.2
+    "value": 1.2,
+    "n_zero": 0,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0"
@@ -1752,7 +1797,10 @@
     "bins_made": 1,
     "degenerate": true,
     "outside": "clamp",
-    "value": 2.5
+    "value": 2.5,
+    "n_zero": 2,
+    "has_negative": false,
+    "zero_bin_default": true
    },
    "ids": [
     "@zero",
@@ -1792,7 +1840,10 @@
     "bins_made": 1,
     "degenerate": true,
     "outside": "clamp",
-    "value": null
+    "value": null,
+    "n_zero": 0,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0"
@@ -1835,7 +1886,10 @@
     "bins_asked": 8,
     "bins_made": 3,
     "degenerate": false,
-    "outside": "clamp"
+    "outside": "clamp",
+    "n_zero": 0,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -1966,7 +2020,10 @@
     "range": [
      0.0,
      6.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -2031,7 +2088,10 @@
     "range": [
      2.0,
      8.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -2096,7 +2156,10 @@
     "range": [
      0.0,
      6.0
-    ]
+    ],
+    "n_zero": 1,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",
@@ -2160,7 +2223,10 @@
     "range": [
      1.0,
      100.0
-    ]
+    ],
+    "n_zero": 0,
+    "has_negative": false,
+    "zero_bin_default": false
    },
    "ids": [
     "bin:0",

@@ -212,3 +212,33 @@ test('Save as grouping gives each factor after the first its default colours, fr
     const one = plan(norm({ mode: 'bar', x: obs('cell_type') }), gridOf([['c:B', 'c:T']], [1, 1]));
     assert.equal(one.recipe.partitionings[0].colors, undefined, 'one factor: nothing');
 });
+
+// --- a grouping of one binned input (design "one binning editor" C1) -------------------------------------------------------
+
+test('a binned input makes the same factor Save as grouping makes of it, as a grouping of its own, and the plot stays as it is', () => {
+    const config = norm({ mode: 'histogram', x: obs('total_counts', { binning: { method: 'equal_width', range: [0, 5], zero_bin: true, outside: 'exclude' } }), split: obs('age') });
+    const isNumber = (s) => s.key === 'total_counts' || s.key === 'age';
+    const made = G.groupingFromInput(config, 'x', { title: 'total_counts bins', isCategorical: categorical, isBinned: isNumber, groupType: 'cell-group' });
+    const saved = plan(config, gridOf([bins(50), ['c:young', 'c:mid', 'c:old']], Array(150).fill(1))).recipe.partitionings[0];
+    assert.deepEqual(made.recipe.partitionings[0], saved, 'one factor, the one Save as grouping makes of this input');
+    assert.deepEqual(made.recipe.partitionings[0].binning, { method: 'equal_width', bins: 50, range: [0, 5], zero_bin: true, edges_from: 'shown' }, 'the bin count written, no outside');
+    assert.equal(made.recipe.title, 'total_counts bins');
+    assert.deepEqual(normalizeGrouping(made.recipe).problems, []);
+    assert.deepEqual(made.next('g').x, { source: { type: 'cell-group', key: 'g' } }, 'Use it for X switches only on that step');
+    assert.deepEqual(config.x.binning.outside, 'exclude', 'the plot\'s own config is not touched');
+});
+
+test('a number read by its values, a density-less input with no source and a column of categories keep their own rules', () => {
+    const isNumber = (s) => s.key === 'depth';
+    const ctx = { title: 't', isCategorical: categorical, isBinned: isNumber, groupType: 'cell-group' };
+    assert.equal(G.groupingFromInput(norm({ mode: 'bar', x: obs('depth', { binning: { method: 'categories' } }) }), 'x', ctx), null);
+    assert.ok(G.groupingFromInput(norm({ mode: 'bar', x: obs('depth') }), 'x', ctx), 'a number at the plot\'s default binning is binned too');
+    assert.ok(G.groupingFromInput(norm({ mode: 'bar', x: obs('cell_type') }), 'x', ctx));
+});
+
+test('over a grouping factor\'s 1,000 bins the action says why not, and only then', () => {
+    assert.equal(G.binGroupingProblem(obs('depth', { binning: { method: 'equal_width', bins: 1500 } }), 'depth'),
+        'depth has 1,500 bins; a factor of a grouping holds up to 1,000. Use fewer bins first.');
+    assert.equal(G.binGroupingProblem(obs('depth', { binning: { method: 'equal_width', bins: 40 } }), 'depth'), null);
+    assert.equal(G.binGroupingProblem(obs('depth'), 'depth'), null);
+});

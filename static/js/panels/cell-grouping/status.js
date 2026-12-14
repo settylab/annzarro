@@ -8,11 +8,17 @@
  */
 import { hw } from '../../utils/host-words.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
+import { GROUPING_LIMITS, defaultLabelMaps } from '../../utils/cell-grouping.js';
+import { factorBody } from '../../utils/factor-levels.js';
 import { compactCount } from '../../utils/coverage.js';
 import { durationText } from '../../utils/source-notices.js';
 import { factorKind, tooManyLevelsText } from './factors.js';
 import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
+import { noGroupReasons } from '../../utils/no-group-reasons.js';
+
+// the reasons moved to utils/no-group-reasons.js, which the Cell Count Plot reads too; the grouping panel and its tests read them from here
+// export-unused-ok: the grouping panel's status is read by its Node tests
+export { noGroupReasons };
 
 const W = VOCABULARY.word;
 const P = VOCABULARY.phrase;
@@ -49,42 +55,8 @@ export function smallLine(reply) {
     if (!n) return null;
     const head = `${n} ${plural(n, W.smallGroup, `${W.smallGroup}s`)} (under ${small.threshold} cells)`;
     if (small.mode === 'collect') return `${head}, collected into "${P.smallGroups(small.threshold)}"`;
-    if (small.mode === 'hide') return `${head}, hidden: their cells are in no ${W.group}`;
+    if (small.mode === 'hide') return `${head}, hidden: ${small.n_cells ? `their ${fmt(small.n_cells)} cells are` : 'their cells are'} in no ${W.group}`;
     return `${head}, kept`;
-}
-
-/**
- * Why cells are in no group: each factor that leaves cells out (its levels' cells fall short of the cells shown), and
- * the hidden small groups. A cell may be left out by more than one factor, so the lines are not a sum.
- * @param {Object} recipe
- * @param {Object} reply - as the group store reads it (levels with their counts apart)
- * @param {(i: number) => string} nameOf - the short name of factor i's source (a table's title)
- * @returns {string[]}
- */
-export function noGroupReasons(recipe, reply, nameOf) {
-    const out = [];
-    const shown = Number(reply.n_shown) || 0;
-    recipe.partitionings.forEach((p, i) => {
-        if (p.rest !== 'exclude') return;
-        const info = reply.partitionings && reply.partitionings[i];
-        if (!info || !Array.isArray(info.counts)) return;
-        const counted = info.counts.reduce((sum, n) => sum + (typeof n === 'number' ? n : 0), 0);
-        // edges within the kept cells: the factor gave no level to the cells an earlier factor left out, so those are not
-        // its own; its cells with no value are what it counted itself
-        const n = info.edges_within === 'kept' ? (Number(info.n_no_value) || 0) : shown - counted;
-        if (n <= 0) return;
-        const kind = factorKind(p);
-        const name = nameOf(i);
-        out.push(kind === 'table' ? `${fmt(n)} are ${P.notInTable(name)}`
-            : kind === 'binned' ? `${fmt(n)} have ${W.noValue} for ${name}`
-                : `${fmt(n)} are in no ticked ${W.level} of ${name}`);
-    });
-    const small = reply.small;
-    if (small && small.mode === 'hide' && small.n_small > 0) {
-        const n = small.n_small;
-        out.push(`${n} ${plural(n, W.smallGroup, `${W.smallGroup}s`)} (under ${small.threshold} cells) ${plural(n, 'is', 'are')} hidden`);
-    }
-    return out;
 }
 
 const action = (id, label) => ({ id, label });
@@ -206,4 +178,24 @@ function tableStatus({ snap, tableTitle, gateTable }) {
     if (snap.state === 'refused') return { state: 'refused', text: snap.message || `'${title}' cannot be built here.`, actions: open };
     if (snap.state === 'failed') return { state: 'failed', text: `Groups could not be computed: ${stripStop(snap.message || 'the table could not be built')}.`, actions: [action('retry', 'Retry'), ...open] };
     return { state: 'building', text: `Building '${title}'…`, actions: open };
+}
+
+/**
+ * The reply a grouping shows with the recipe that made it, and for each factor of the recipe now its partitioning of the reply (and the
+ * default level labels, with the renames the recipe has now).
+ * @param {{reply: Object, reading: Object, made: Object, recipe: Object, titleOf: Function}} o
+ */
+export function shownGrouping({ reply, reading, made, recipe, titleOf }) {
+    const named = { ...made, partitionings: made.partitionings.map((p) => {
+        const live = recipe.partitionings.find((q) => factorBody(q) === factorBody(p));
+        return live && live.labels ? { ...p, labels: live.labels } : p;
+    }) };
+    const defaults = defaultLabelMaps(named, reading, titleOf);
+    const used = new Set();
+    const index = recipe.partitionings.map((p) => {
+        const j = made.partitionings.findIndex((q, k) => !used.has(k) && factorBody(q) === factorBody(p));
+        if (j >= 0) used.add(j);
+        return j;
+    });
+    return { reply, reading, made, index, defaults };
 }

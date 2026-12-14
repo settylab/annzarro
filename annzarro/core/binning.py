@@ -233,6 +233,7 @@ class Edges:
     edges_n: int = 0                  # finite values the edges were computed over, zeros included
     n_zero: int = 0
     n_no_value: int = 0               # not finite, in the population the edges came from
+    has_negative: bool = False        # a finite value below 0, in the population the edges came from
 
     @property
     def method(self) -> str:
@@ -263,7 +264,18 @@ class Edges:
             out["range"] = [float(self.range_used[0]), float(self.range_used[1])]
         if self.degenerate:
             out["value"] = self.degenerate_value
+        if self.method in DEFAULT_BINS:
+            # what the zero bin needs to know, from the scan the edges were made with (no read of its own)
+            out["n_zero"] = int(self.n_zero)
+            out["has_negative"] = bool(self.has_negative)
+            out["zero_bin_default"] = zero_bin_default(self.edges_n, self.n_zero, self.has_negative)
         return out
+
+
+def zero_bin_default(n_finite: int, n_zero: int, has_negative: bool) -> bool:
+    """Whether the zero bin defaults to on (SHR-15): at least ``ZERO_BIN_SHARE`` of the finite values are exactly 0
+    and none is negative. The one rule of :func:`preview` and of the reply of a binned partitioning."""
+    return bool(n_finite and not has_negative and n_zero / n_finite >= ZERO_BIN_SHARE)
 
 
 def level_ids(e: Edges) -> List[str]:
@@ -407,10 +419,13 @@ def edges(slabs: Callable[[], Iterable[np.ndarray]], b: Binning) -> Edges:
 
     log = b.method == "log"
     s = _scan(slabs, b.zero_bin, positive=log)
-    if b.zero_bin and s.n_negative:
-        raise BinningError("zero_bin_negative", "The zero bin is offered only when the source has no negative value.",
-                           n_negative=s.n_negative)
-    common = dict(binning=b, bins_asked=b.bins, edges_n=s.n_total - s.n_no_value, n_zero=s.n_zero, n_no_value=s.n_no_value)
+    # log-spaced bins put every value at or below 0 in the zero bin, so a negative value loses nothing there; the other methods
+    # have a bin for it, and a bin of exactly 0 beside it would be a bin of one value inside a range
+    if b.zero_bin and s.n_negative and not log:
+        raise BinningError("zero_bin_negative", "The zero bin is offered only when the source has no negative value "
+                           "(log-spaced bins put every value at or below 0 in it).", n_negative=s.n_negative)
+    common = dict(binning=b, bins_asked=b.bins, edges_n=s.n_total - s.n_no_value, n_zero=s.n_zero, n_no_value=s.n_no_value,
+                  has_negative=bool(s.n_negative))
 
     def degenerate(value: Optional[float]) -> Edges:
         v = None if value is None else float(value)
@@ -642,6 +657,7 @@ class Counts:
     n_above: int = 0        # above the last edge
     n_unmatched: int = 0    # a value no category matches (categories only)
     n_zero: int = 0         # exactly 0 under the zero bin
+    n_not_positive: int = 0  # finite and <= 0 under log-spaced bins, with no zero bin to take them: part of ``n_no_value``
 
     @property
     def n_outside(self) -> List[int]:
@@ -730,14 +746,14 @@ def has_level(values: Any, b: Binning) -> np.ndarray:
     """Whether each value is in some level of ``b`` (:func:`assign` would not give it ``NO_LEVEL``), without any edges.
 
     Under ``clamp`` a finite value always has a level; a value that is not finite does not, and under log-spaced bins
-    neither does a value at or below 0, unless the zero bin takes the 0 itself. This is what a grouping's sweep needs
+    neither does a value at or below 0, unless the zero bin is on: under log-spaced bins it takes every value at or below 0. This is what a grouping's sweep needs
     of a factor above (the cells it leaves out under ``rest: exclude``): a mask, not levels. Not for a count plot's
     ``outside: exclude``, which leaves out values beyond edges.
     """
     x = np.asarray(values)
     ok = np.isfinite(x)
-    if b.method == "log":
-        ok &= (x >= 0) if b.zero_bin else (x > 0)
+    if b.method == "log" and not b.zero_bin:
+        ok &= x > 0                                    # with the zero bin, every finite value is in it or above 0
     return ok
 
 
@@ -754,7 +770,7 @@ def _assign_chunk(x: np.ndarray, e: Edges, counts: Optional[Counts]) -> np.ndarr
     base = 0
     if e.zero_bin:
         base = 1
-        z = ok & (x == 0)
+        z = ok & ((x <= 0) if b.method == "log" else (x == 0))      # log-spaced bins: the zero bin holds everything at or below 0
         code[z] = 0
         if counts is not None:
             counts.n_zero += int(np.count_nonzero(z))
@@ -762,7 +778,9 @@ def _assign_chunk(x: np.ndarray, e: Edges, counts: Optional[Counts]) -> np.ndarr
     if b.method == "log":
         pos = x > 0
         if counts is not None:
-            counts.n_no_value += int(np.count_nonzero(ok & ~pos))
+            not_positive = int(np.count_nonzero(ok & ~pos))
+            counts.n_no_value += not_positive
+            counts.n_not_positive += not_positive
         ok &= pos
     if not ok.any():
         return code
@@ -816,7 +834,7 @@ def preview(slabs: Callable[[], Iterable[np.ndarray]], bins: int = 100) -> Dict[
     share = (s.n_zero / n_finite) if n_finite else 0.0
     out: Dict[str, Any] = {
         "n": int(n_finite), "n_no_value": int(s.n_no_value), "n_zero": int(s.n_zero), "zero_share": share,
-        "has_negative": bool(s.n_negative), "zero_bin_default": bool(n_finite and share >= ZERO_BIN_SHARE and not s.n_negative),
+        "has_negative": bool(s.n_negative), "zero_bin_default": zero_bin_default(n_finite, s.n_zero, bool(s.n_negative)),
         "degenerate": False,
     }
     if n_finite == 0:

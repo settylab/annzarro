@@ -12,6 +12,8 @@ import { plotlyText } from '../../utils/escape-html.js';
 
 // a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js); this plot also writes `>` as an entity
 export const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
+/** Facts about a figure that are not Plotly's (the colours the levels were drawn in, what a pie collected): on it, but not in it, so it serialises and exports as it did. */
+export const attach = (fig, facts) => { for (const [key, value] of Object.entries(facts)) Object.defineProperty(fig, key, { value, enumerable: false }); return fig; };
 export const num = (v) => (Number.isInteger(v) ? v.toLocaleString('en-US') : String(Number(v.toPrecision(4))));
 /** The measure statistics that are fractions (0 to 1). */
 const FRACTION_STATS = Object.freeze(['fraction_of_cells']);

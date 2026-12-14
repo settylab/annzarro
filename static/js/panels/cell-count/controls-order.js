@@ -6,9 +6,29 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { isGroupingAxis, plotLine } from './levels.js';
 import { orderSection, orderPush } from '../../ui/order-section.js';
+import { EDITOR_WORDS } from '../../utils/vocabulary-binning.js';
+import { binGroupingProblem } from './save-grouping.js';
 
 const C = VOCABULARY.countPlot;
 const O = VOCABULARY.order;
+
+/**
+ * The Names and order section of a binned input's Bins pop-over (design "one binning editor" C1): Make a grouping of these bins…, which
+ * opens a grouping of this one input beside the plot and leaves the plot as it is (Use it for X is in its message). Disabled, with
+ * the reason, over the grouping's limit of bins; says the cells a range leaves out, which the grouping puts in its end bins.
+ * @param {number} outside - the cells left out of this plot by the input's range (0: none)
+ */
+export function binsGroupingSection({ el, on }, field, p, m, entry, outside = 0) {
+    const G = EDITOR_WORDS.grouping;
+    const name = m.titleOf(p.source) || p.source.key;
+    const problem = binGroupingProblem(p, name);
+    const button = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary ccnt-bins-grouping', disabled: !!problem, title: problem || '',
+        on: { click: () => { entry.pop.close('button'); on.makeGrouping(field); } } }, G.make);
+    return el('details', { class: 'az-pop-section az-pop-order', open: true }, el('summary', { class: 'az-pop-section__title', text: G.section }),
+        el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: G.help }), button,
+            el('p', { class: 'az-pop-help', text: problem || G.makes(G.title(name)) }),
+            ...(outside > 0 && (p.binning && p.binning.outside !== 'clamp') ? [el('p', { class: 'az-pop-help ccnt-bins-grouping-clamp', text: G.clamp(outside) })] : [])));
+}
 
 /**
  * The Names and order section of an input's pop-over (UX 4.3): for a grouping, the two orders and Edit names and order…, which
