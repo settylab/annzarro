@@ -1,6 +1,7 @@
 """The CI jobs for what one Linux host cannot run (full-suite.yml), the targeted runs (targeted.yml) and the switches that make their
 tests fail instead of skip (design/agents/CI.md)."""
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -372,3 +373,31 @@ def test_a_checkout_the_second_user_can_read_holds_no_token(workflow, job):
     steps = load(WORKFLOWS / workflow)["jobs"][job]["steps"]
     [checkout] = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
     assert checkout["with"]["persist-credentials"] is False
+
+
+# ---- tests.yml: L1 as two jobs and the required check over them ---------------------------------------------------------------
+
+def test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup():
+    jobs = load(WORKFLOWS / "tests.yml")["jobs"]
+    a, b = jobs["l1-browser"], jobs["l1-rest"]
+    assert "needs" not in a and "needs" not in b
+    assert a["runs-on"] == b["runs-on"] and a["steps"][1] == b["steps"][1], "same runner, same setup step"
+    assert "scripts/gate.py L1 --lane A" in runs(a) and "scripts/gate.py L1 --lane B" in runs(b)
+    assert "canary-linux.json" in runs(b) and "canary-linux.json" not in runs(a)
+
+
+def test_the_l1_check_fails_unless_both_jobs_passed():
+    [step] = load(WORKFLOWS / "tests.yml")["jobs"]["l1"]["steps"]
+    for a in ("success", "failure", "cancelled", "skipped"):
+        for b in ("success", "failure", "cancelled", "skipped"):
+            done = subprocess.run(["bash", "-e", "-c", step["run"]], capture_output=True,
+                                  env={**os.environ, "BROWSER": a, "REST": b})
+            assert (done.returncode == 0) is (a == b == "success"), (a, b)
+
+
+def test_a_listed_test_belongs_to_the_job_its_folder_says():
+    """CI.md: tests/browser and tests/e2e run in job A, every other Python test in job B."""
+    lanes = json.loads((ROOT / "annzarro" / "tests" / "layers" / "l1.json").read_text(encoding="utf-8"))["lanes"]
+    in_page = ("annzarro/tests/browser/", "annzarro/tests/e2e/")
+    assert [t["id"] for t in lanes["browser"]["tests"] if not t["id"].startswith(in_page)] == []
+    assert [t["id"] for t in lanes["python"]["tests"] if t["id"].startswith(in_page)] == []

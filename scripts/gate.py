@@ -49,6 +49,8 @@ CONFIG = os.path.join(LAYERS, "config.json")
 BUDGET_RUNS = 20
 BUDGET_MEDIAN_S = 480
 BUDGET_P90_S = 600
+# CI runs one job per L1 lane (tests.yml); the limit is gate.py's own time, in each of them
+LANE_JOBS = {"A": "job A (browser)", "B": "job B (static, Node, Python)"}
 MAX_CLASSIFY = 30           # more failures than this: label nothing, the run is broken, not flaky
 PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
 # Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
@@ -642,11 +644,11 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
         entry["cpu_throttle"] = options["cpu_throttle"]
     if ledger:
         append_ledger(entry)
-    report(level, results, wall, say)
+    report(level, results, wall, say, options.get("lane"))
     return (0 if result == PASS else 1), entry
 
 
-def report(level, results, wall, say):
+def report(level, results, wall, say, lane=None):
     for r in results:
         if r.status == FAIL:
             say("")
@@ -668,7 +670,9 @@ def report(level, results, wall, say):
     verdict = "PASS" if not any(r.status == FAIL for r in results) else "FAIL"
     say("GATE %s: %s in %.0fs" % (level, verdict, wall))
     if level == "L1" and wall > BUDGET_P90_S:
-        say("WARNING: L1 took %.0fs, over the %ds limit (machine load? run `gate budget`)" % (wall, BUDGET_P90_S))
+        say("WARNING: L1 %stook %.0fs, over the %ds limit (%s)"
+            % (LANE_JOBS[lane] + " " if lane else "", wall, BUDGET_P90_S,
+               "slow machine or load?" if lane else "machine load? run `gate budget`"))
 
 
 # ------------------------------------------------------------------------------------------ rerun, status, budget

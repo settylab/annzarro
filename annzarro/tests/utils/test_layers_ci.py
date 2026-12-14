@@ -67,7 +67,7 @@ def test_tests_yml_l1_jobs_call_the_gate_and_the_canary():
     assert set(jobs) == {"l1-browser", "l1-rest", "l1", "l1-zarr2", "import"}
     assert "scripts/gate.py L1 --lane A" in json.dumps(jobs["l1-browser"])
     assert "scripts/gate.py L1 --lane B" in json.dumps(jobs["l1-rest"])
-    assert "canary-linux.json" in json.dumps(jobs["l1-browser"])
+    assert "canary-linux.json" in json.dumps(jobs["l1-rest"])
     # the required check keeps its name, runs whatever the lanes did (a skipped check counts as passed) and needs both
     l1 = jobs["l1"]
     assert l1["name"] == "L1 (Python 3.13)" and l1["needs"] == ["l1-browser", "l1-rest"] and l1["if"] == "always()"

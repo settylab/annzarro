@@ -92,6 +92,17 @@ def test_one_lane_runs_only_its_stages_and_the_two_lanes_make_the_whole_gate(gat
     assert ran == {"A": ["browser"], "B": ["manifest", "static", "compile310", "lint", "node", "python"]}
 
 
+@pytest.mark.parametrize("lane, name", [("A", "L1 job A (browser) took 601s"), ("B", "L1 job B (static, Node, Python) took 601s"),
+                                        (None, "L1 took 601s")])
+def test_the_over_limit_warning_names_the_job(gate, lane, name):
+    said = []
+    gate.report("L1", [], 601.0, said.append, lane)
+    assert [line for line in said if line.startswith("WARNING")][0].startswith("WARNING: %s, over the 600s limit" % name)
+    said.clear()
+    gate.report("L1", [], 599.0, said.append, lane)
+    assert not [line for line in said if line.startswith("WARNING")]
+
+
 def test_both_lanes_are_reported_when_both_fail(gate, tree):
     plan = {"lint": (1, "x\n✖ 3 problems (3 errors, 0 warnings)\n"), "browser": (1, "FAILED t/browser/test_b.py::test_x - boom\n")}
     out = []

@@ -15840,6 +15840,7 @@
  "annzarro/tests/utils/test_ci_jobs.py": [
   "test_a_browser_test_is_known_by_what_it_uses_not_by_its_folder",
   "test_a_checkout_the_second_user_can_read_holds_no_token",
+  "test_a_listed_test_belongs_to_the_job_its_folder_says",
   "test_a_malformed_list_is_refused",
   "test_a_new_job_runs_with_l3_and_fails_on_a_skip",
   "test_an_empty_list_fails_the_plan_step",
@@ -15854,10 +15855,12 @@
   "test_the_command_of_a_section",
   "test_the_committed_list_is_the_demonstration",
   "test_the_ids_in_use_are_accepted",
+  "test_the_l1_check_fails_unless_both_jobs_passed",
   "test_the_list_is_capped",
   "test_the_macos_job_runs_without_the_alias_first_then_with_it",
   "test_the_queued_jobs_name_their_tests",
   "test_the_suites_own_conftest_has_the_fail_on_skip_hooks",
+  "test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
   "test_the_two_user_job_runs_the_test_after_the_second_user_action",
   "test_the_verdict_waits_for_every_new_job_and_reads_every_result",
   "test_without_127_0_0_2_the_listener_tests_fail_under_the_switch",
@@ -16071,6 +16074,7 @@
   "test_the_l1_manifest_is_well_formed_and_within_its_lane_budgets",
   "test_the_manifest_check_names_ids_that_are_not_collected",
   "test_the_manifest_note_shortens_a_huge_id",
+  "test_the_over_limit_warning_names_the_job",
   "test_the_tree_hash_changes_with_an_uncommitted_edit_and_an_untracked_file"
  ],
  "annzarro/tests/utils/test_layers_l1.py": [
