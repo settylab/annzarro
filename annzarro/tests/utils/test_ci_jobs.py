@@ -159,7 +159,7 @@ def test_the_committed_list_is_the_demonstration():
     ("[]\n", "test id"), (f"[solaris]\n{LISTENERS}\n", "unknown runner"), (f"[ubuntu-24.04 sudo]\n{LISTENERS}\n", "unknown flag"),
     (f"[macos-latest second-user]\n{LISTENERS}\n", "needs a ubuntu runner"),
     (f"[ubuntu-24.04 lo0-alias]\n{LISTENERS}\n", "needs a macos runner"),
-    (f"[ubuntu-24.04 repeat=1]\n{LISTENERS}\n", "repeat=N"), (f"[ubuntu-24.04 repeat=21]\n{LISTENERS}\n", "repeat=N"),
+    (f"[ubuntu-24.04 repeat=1]\n{LISTENERS}\n", "repeat=N"), (f"[ubuntu-24.04 repeat=41]\n{LISTENERS}\n", "repeat=N"),
     (f"[ubuntu-24.04 repeat=2 repeat=3]\n{LISTENERS}\n", "repeat=N"), (f"[ubuntu-24.04 repeat=]\n{LISTENERS}\n", "unknown flag"),
     ("[ubuntu-24.04]\n-k listeners\n", "starts with annzarro/"), ("[ubuntu-24.04]\nannzarro/../x.py\n", "starts with annzarro/"),
     (f"[ubuntu-24.04]\n{LISTENERS} -x\n", "not a test id"),

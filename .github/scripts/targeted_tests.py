@@ -30,7 +30,7 @@ TEST_ID = re.compile(r"annzarro(/[A-Za-z0-9_.-]+)*/?((::[A-Za-z_]\w*)+(\[[A-Za-z
 MAX_IDS, MAX_RUNNERS, MAX_SECTIONS = 50, 3, 6
 #: ``repeat=N`` runs a section's pytest N times, for flake rates; capped (chosen) so it stays within the job's 60 minutes
 REPEAT = re.compile(r"repeat=([1-9][0-9]?)")
-MAX_REPEAT = 20
+MAX_REPEAT = 40
 
 
 class Malformed(ValueError):
