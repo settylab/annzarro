@@ -556,9 +556,11 @@ def _rate_seconds(layout: str, entries: int, remote: bool) -> float:
 
 
 def _plan_part(reader, dataset_path: str, p: Partitioning, request: Request, n_cells: int,
-               remote: bool, *, allow_exclude: bool = False, max_bins: int = bn.BINS_MAX) -> PartPlan:
-    """One partitioning against the store. ``allow_exclude`` and ``max_bins`` are a count plot's: values outside a
-    range may be left out (a grouping clamps, SHR-45), and its axis's bin limit (a grouping's is 1,000)."""
+               remote: bool, *, allow_exclude: bool = False, max_bins: int = bn.BINS_MAX,
+               edges_default: str = "all") -> PartPlan:
+    """One partitioning against the store. ``allow_exclude``, ``max_bins`` and ``edges_default`` are a count plot's:
+    values outside a range may be left out (a grouping clamps, SHR-45), its axis's bin limit (a grouping's is 1,000),
+    and the population of its edges when the axis names none (a grouping's is all cells)."""
     t = p.source["type"]
     if t == "obs":
         kind, integer = _obs_node_kind(reader, dataset_path, p.source["key"])
@@ -587,11 +589,11 @@ def _plan_part(reader, dataset_path: str, p: Partitioning, request: Request, n_c
                         seconds=sum(q.seconds for q in nested.parts),
                         whole_matrix=any(q.whole_matrix for q in nested.all_parts()))
     part.seconds += RESOLVE_SECONDS_PER_MCELL * n_cells / 1e6
-    _check_part(part, allow_exclude, max_bins)
+    _check_part(part, allow_exclude, max_bins, edges_default)
     return part
 
 
-def _check_part(part: PartPlan, allow_exclude: bool = False, max_bins: int = bn.BINS_MAX) -> None:
+def _check_part(part: PartPlan, allow_exclude: bool = False, max_bins: int = bn.BINS_MAX, edges_default: str = "all") -> None:
     """Refuse what the source's kind rules out; parse the binning of a numeric source."""
     p, kind = part.spec, part.kind
     numeric = kind == "number"
@@ -609,9 +611,11 @@ def _check_part(part: PartPlan, allow_exclude: bool = False, max_bins: int = bn.
             raise _bad("Only a numeric source can be binned.", "not_numeric")
     if numeric:
         try:
-            part.binning = bn.parse(p.binning, numeric=True, max_bins=max_bins)
+            part.binning = bn.parse(p.binning, numeric=True, max_bins=max_bins, edges_default=edges_default)
         except bn.BinningError as e:
             raise GroupError(400, e.reason, e.message, **e.extra) from None
+        if allow_exclude and part.binning.edges_within == "kept":
+            raise _bad("A count plot's axis has no factors above it; use a grouping.", "edges_within_axis")
         if part.binning.outside == "exclude" and part.binning.method != "categories" and not allow_exclude:
             raise _bad("A grouping clamps values outside the range (outside: 'clamp'), so every cell has a level.",
                        "outside_exclude")

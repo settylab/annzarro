@@ -252,6 +252,20 @@ def test_an_axis_without_a_range_reports_no_cell_outside(store):
     assert [a["n_outside"] for a in head["axes"]] == [[0, 0], [0, 0]]
 
 
+def test_an_axis_without_edges_from_takes_its_edges_from_the_cells_shown_where_a_grouping_takes_all(store, data):
+    rows = np.arange(0, gs.N_OBS, 3)
+    head, _ = reply(run(store, "1d", [width("score", 4)], rows=rows))
+    assert head["axes"][0]["edges_from"] == "shown" and head["axes"][0]["edges_n"] == int(np.isfinite(values(data, "score")[rows]).sum())
+    head, _ = reply(run(store, "1d", [width("score", 4, edges_from="all")], rows=rows))
+    assert head["axes"][0]["edges_from"] == "all" and head["axes"][0]["edges_n"] == int(np.isfinite(values(data, "score")).sum())
+
+
+def test_edges_within_kept_is_refused_on_an_axis(store):
+    with pytest.raises(cg.GroupError) as e:
+        plan_of(store, "1d", [width("score", 4, edges_within="kept")])
+    assert (e.value.status, e.value.reason) == (400, "edges_within_axis")
+
+
 def test_clamp_keeps_the_cells_in_the_end_bins_and_leaves_none_out(store, data):
     res = run(store, "1d", [width("score", 4, (3.0, 7.0), outside="clamp")])
     head, blocks = reply(res)

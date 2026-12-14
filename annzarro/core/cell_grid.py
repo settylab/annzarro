@@ -316,7 +316,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
         n_cells = cs.n_cells(root)
     remote = is_remote_path(dataset_path)
     axes = [cg._plan_part(reader, dataset_path, p, request.levels, n_cells, remote, allow_exclude=True,
-                          max_bins=_axis_limit(request.mode, i) or gf.grid_cells())
+                          max_bins=_axis_limit(request.mode, i) or gf.grid_cells(), edges_default="shown")
             for i, p in enumerate(request.partitionings)]
     _check_kinds(request, axes)
     declared = [_declared(reader, dataset_path, a, _axis_limit(request.mode, i)) for i, a in enumerate(axes)]

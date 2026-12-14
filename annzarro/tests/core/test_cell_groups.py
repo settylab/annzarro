@@ -213,7 +213,7 @@ def _bins_with_values(data, parts, rows):
         if not b or b["method"] in ("categories", "manual"):
             continue
         v = gs._source_values(data, p["source"]).to_numpy(dtype=np.float64)
-        pop = v if b.get("edges_from") == "all" else v[shown]
+        pop = v if b.get("edges_from", "all") == "all" else v[shown]
         pop = pop[np.isfinite(pop)]
         if b.get("zero_bin"):
             pop = pop[pop != 0]
@@ -556,7 +556,8 @@ def test_degenerate_data_and_no_finite_value_make_one_level(store):
     p = res.partitionings[0]
     assert p["degenerate"] and p["value"] == 2.5 and [lv["id"] for lv in p["levels"]] == ["bin:0"]
     assert p["levels"][0]["lo"] == p["levels"][0]["hi"] == 2.5
-    res = run(store, [{"source": {"type": "obs", "key": "pseudotime"}}], rows=np.flatnonzero(gs.make_data().obs["pseudotime"].isna()))
+    res = run(store, [{"source": {"type": "obs", "key": "pseudotime"}, "binning": {"method": "equal_count", "edges_from": "shown"}}],
+              rows=np.flatnonzero(gs.make_data().obs["pseudotime"].isna()))
     assert [lv["id"] for lv in res.partitionings[0]["levels"]] == ["bin:0", "@na"]
     assert res.groups == [{"key": ["@na"], "n": 20}]
 
@@ -758,8 +759,10 @@ def test_the_cache_key_follows_what_changes_the_codes(store):
     k = _plan(store, base).cache_key
     assert _plan(store, json.loads(json.dumps(base))).cache_key == k
     alt = json.loads(json.dumps(base))
-    alt[0]["binning"]["edges_from"] = "all"
+    alt[0]["binning"]["edges_from"] = "shown"           # all cells is the default
     assert _plan(store, alt).cache_key != k
+    alt[0]["binning"]["edges_from"] = "all"
+    assert _plan(store, alt).cache_key == k
     assert _plan(store, base, small={"threshold": 10, "mode": "hide"}).cache_key != k
     assert _plan(store, base, subset={"obs": "x"}).cache_key != k
     inner = {"partitionings": base}
