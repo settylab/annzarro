@@ -83,6 +83,15 @@ def test_all_green_exits_zero_and_writes_a_ledger_line(gate, tree, tmp_path):
     assert {"wall", "load_start", "load_end", "diff", "ts", "stages"} <= set(row)
 
 
+def test_one_lane_runs_only_its_stages_and_the_two_lanes_make_the_whole_gate(gate, tree, tmp_path):
+    ran = {}
+    for lane in ("A", "B"):
+        code, entry = gate.run_level("L1", str(tree), dict(lane=lane), runner=Fake({}), say=lambda *_: None)
+        assert code == 0 and entry["lane"] == lane
+        ran[lane] = [s["name"] for s in entry["stages"]]
+    assert ran == {"A": ["browser"], "B": ["manifest", "static", "compile310", "lint", "node", "python"]}
+
+
 def test_both_lanes_are_reported_when_both_fail(gate, tree):
     plan = {"lint": (1, "x\n✖ 3 problems (3 errors, 0 warnings)\n"), "browser": (1, "FAILED t/browser/test_b.py::test_x - boom\n")}
     out = []

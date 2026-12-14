@@ -16055,6 +16055,7 @@
   "test_l2_with_only_node_suites_has_no_python_stage",
   "test_l2_without_a_list_is_an_error",
   "test_lint_cap_is_enforced_on_warnings",
+  "test_one_lane_runs_only_its_stages_and_the_two_lanes_make_the_whole_gate",
   "test_preflight_stops_a_tree_that_is_not_ready",
   "test_provisional_manifest_cuts_python_by_duration_and_excludes_other_stages",
   "test_rerun_records_the_pass_count_in_the_ledger",
@@ -16293,6 +16294,10 @@
   "test_refuses_a_pid_that_is_not_annzarro",
   "test_stale_pid_file_is_removed",
   "test_stops_an_annzarro_process"
+ ],
+ "annzarro/tests/utils/test_store_cache.py": [
+  "test_one_key_is_built_once_and_each_caller_gets_its_own_new_copy",
+  "test_without_a_cache_folder_every_call_builds_at_the_path"
  ],
  "annzarro/tests/utils/test_toolchain_pins.py": [
   "test_ci_installs_with_the_constraints",

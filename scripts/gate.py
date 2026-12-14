@@ -2,6 +2,7 @@
 """The layered-test gate: ``gate.py L1|L2|L3``, machine-neutral (CI calls it, the local shim wraps it).
 
     gate.py L1 [WORKTREE]            static, compile check, lint, Node suites, the L1 manifest's Python and browser tests
+    gate.py L1 [WORKTREE] --lane A|B  one lane only (A: browser; B: the rest), for two machines; the gate is both
     gate.py L2 [WORKTREE] [--repeat N] [--py310] [--cpu-throttle N]   the tests in .gate/L2-plan.txt and .gate/L2-extra.txt
     gate.py L3 [WORKTREE]            everything
     gate.py plan [WORKTREE] [--base REF] [--budget S] [--map FILE] [--declare WHY]   the L2 impact tests of this diff
@@ -472,7 +473,10 @@ def manifest_stage(py, manifest):
     def collect(lane, paths):
         return " ".join(shlex.quote(a) for a in [py, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider",
                                                   "--select-from", "%s:%s" % (manifest, lane)] + paths)
-    script = "%s; a=$?; %s; b=$?; [ $a -eq 0 ] && [ $b -eq 0 ]" % (
+    # the two collections run side by side (each imports the whole suite), each to its own file: interleaved output
+    # would break the list of missing ids
+    script = ('d=$(mktemp -d) || exit 2; %s >"$d/python" 2>&1 & p=$!; %s >"$d/browser" 2>&1; b=$?; wait $p; a=$?; '
+              'cat "$d/python" "$d/browser"; rm -rf "$d"; [ $a -eq 0 ] && [ $b -eq 0 ]') % (
         collect("python", ["annzarro/tests", "--ignore=annzarro/tests/browser", "--ignore=annzarro/tests/e2e"]),
         collect("browser", ["annzarro/tests/browser", "annzarro/tests/e2e"]))
     return Stage("manifest", "B", ["sh", "-c", script], check=manifest_check)
@@ -618,6 +622,8 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                 say("-- repeat %d of %d" % (n + 1, repeat))
                 options["logdir"] = os.path.join(logdir, "repeat%d" % (n + 1))
             stages = level_stages(level, root, config, options)
+            if options.get("lane"):
+                stages = [s for s in stages if s.lane == options["lane"]]
             results += run_lanes(stages, root, gate_env(root), options["logdir"], runner, say)
     wall = time.time() - started
     failed = [r for r in results if r.status == FAIL]
@@ -628,6 +634,8 @@ def run_level(level, root, options=None, runner=subprocess_runner, say=say_now, 
                  failed=[dict(id=i, label=lab) for r in results for i, lab in r.failed],
                  skipped=[r.name for r in results if r.status == SKIP],
                  toolchain_drift=["%s %s (pinned %s)" % d for d in drift])
+    if options.get("lane"):
+        entry["lane"] = options["lane"]
     if options.get("repeat"):
         entry["repeat"] = options["repeat"]
     if options.get("cpu_throttle"):
@@ -742,7 +750,7 @@ def budget_verdict(walls):
 
 def cmd_budget(root, say=say_now):
     version = manifest_version(root)
-    rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version][-BUDGET_RUNS:]
+    rows = [r for r in read_ledger() if r.get("level") == "L1" and r.get("manifest") == version and not r.get("lane")][-BUDGET_RUNS:]
     if len(rows) < 5:
         say("budget: %d L1 runs of manifest %s in the ledger; need at least 5" % (len(rows), version))
         return 2
@@ -1119,6 +1127,8 @@ def main(argv=None):
         p.add_argument("worktree", nargs="?")
         p.add_argument("--repeat", type=int, default=None)
         p.add_argument("--py310", action="store_true")
+        if level == "L1":
+            p.add_argument("--lane", choices=("A", "B"), help="run one lane only (A: browser, B: the rest)")
         p.add_argument("--cpu-throttle", type=float, default=None, metavar="N",
                        help="L2 only: slow every browser page N times (N > 1); recorded in the log and the ledger")
     p = sub.add_parser("rerun")
@@ -1175,7 +1185,8 @@ def main(argv=None):
             except ValueError as exc:
                 parser.error(str(exc))
         code, _ = run_level(args.cmd, resolve_root(args.worktree),
-                            dict(repeat=args.repeat, py310=args.py310, cpu_throttle=args.cpu_throttle))
+                            dict(repeat=args.repeat, py310=args.py310, cpu_throttle=args.cpu_throttle,
+                                 lane=getattr(args, "lane", None)))
         return code
     if args.cmd == "rerun":
         if args.cpu_throttle is not None:
