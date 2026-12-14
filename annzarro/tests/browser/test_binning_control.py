@@ -287,8 +287,12 @@ def test_methods_change_the_recipe_and_log_spaced_bins_say_which_cells_have_no_b
     pick_method(page.locator(f"{CTRL} .pbc-method"), "equal_width")
     _wait_binning(page, {"method": "equal_width", "bins": 5})
     pick_method(page.locator(f"{CTRL} .pbc-method"), "log")
-    _wait_binning(page, {"method": "log", "bins": 5})
+    # log-spaced bins put the cells at or below 0 in their zero bin by themselves when the column has any: none is dropped quietly
+    _wait_binning(page, {"method": "log", "bins": 5, "zero_bin": True})
     zeros = int((DATA.obs["depth"] == 0).sum())
+    until(page, "(s) => !/have no bin/.test(document.querySelector(s + ' .pbc-notes').textContent)", CTRL)
+    page.uncheck(f"{CTRL} .pbc-zero")
+    _wait_binning(page, {"method": "log", "bins": 5})
     until(page, "(s) => /have no bin/.test(document.querySelector(s + ' .pbc-notes').textContent)", CTRL)
     assert page.inner_text(f"{CTRL} .pbc-notes") == f"{zeros:,} cells at or below 0 have no bin. Turn on Zero as its own bin to keep them."
     page.check(f"{CTRL} .pbc-zero")
