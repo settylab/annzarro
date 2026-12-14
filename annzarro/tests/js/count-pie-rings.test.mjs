@@ -287,3 +287,45 @@ test('Hole size acts on the single pie too: its hole, and its numbers at the mid
     assert.equal(pies(plain)[0].hole, 0.5);
     assert.ok(notes(plain).every((a) => Math.abs(Math.hypot(a.x, a.y) - 0.75) < 1e-9), 'today\'s 0.75 at the default');
 });
+
+// --- a name fits its slice, and never leaves the plot ------------------------------------------------------------------------------
+
+const CHAR = 6.6 / 180;       // a character's width in radii at the reference radius draw-rings.js reads without a plot size
+const textWidth = (text) => text.split('<br>').map((t) => t.length).reduce((a, b) => Math.max(a, b), 0) * CHAR;
+
+test('a long name on a narrow slice is cut with an ellipsis or dropped, and no label crosses the plot area', () => {
+    const keys = [['c:A', 'c:ctl'], ['c:A', 'c:trt'], ['c:B', 'c:ctl'], ['c:B', 'c:trt'], ['c:C', 'c:ctl']];
+    const m = make({ keys, counts: [400, 60, 300, 70, 55], rings: { by: 'factors', groups: true }, extra: { labels: 'count', names: true } });
+    const long = 'Monocyte | treated with a very long description';
+    for (const id of Object.keys(m.table.axes[0].info.names)) m.table.axes[0].info.names[id] = long;
+    const f = D.countFigure(m.config, m.table, m.opts);
+    const all = notes(f);
+    assert.ok(all.length > 0);
+    for (const a of all) {
+        assert.ok(Math.abs(a.x) + textWidth(a.text) / 2 <= 1 + 1e-9, `inside the plot: ${a.text} at ${a.x}`);
+    }
+    const names = all.map((a) => a.text.split('<br>')[0]).filter((t) => /Monocyte/.test(t));
+    assert.ok(names.every((t) => t.length < long.length), 'cut');
+    assert.ok(names.some((t) => t.endsWith('…')), 'with an ellipsis');
+    // the narrow slices (55 and 60 cells of 885) cannot hold a name: it is left to the hover
+    const narrow = pies(f)[2].hovertext.filter((h) => /Cells: (55|60)</.test(h));
+    assert.equal(narrow.length, 2);
+    assert.ok(narrow.every((h) => h.includes(long)), 'the hover keeps the whole name');
+    const wide = all.filter((a) => /400|300/.test(a.text) || a.text.includes('Monocyte'));
+    assert.ok(wide.length > 0);
+});
+
+test('a short name that fits is printed whole', () => {
+    const f = make({ extra: { labels: 'count', names: true } }).figure();
+    assert.ok(notes(f).some((a) => a.text === 'A<br>30'));
+});
+
+test('the plot\'s size sets how much a name may take: the same figure in a small plot cuts more', () => {
+    const m = make({ extra: { labels: 'count', names: true }, rings: { by: 'factors', groups: true } });
+    const widest = (size) => notes(D.countFigure(m.config, m.table, { ...m.opts, size })).map((a) => (a.text.split('<br>')[0] || '').length).reduce((a, b) => Math.max(a, b), 0);
+    assert.ok(widest([1000, 900]) >= widest([380, 380]));
+    const long = Object.fromEntries(Object.keys(m.table.axes[0].info.names).map((id) => [id, 'a very long group name indeed']));
+    m.table.axes[0].info.names = long;
+    const text = (size) => notes(D.countFigure(m.config, m.table, { ...m.opts, size })).map((a) => a.text.split('<br>')[0]).join('|').length;
+    assert.ok(text([1000, 900]) > text([300, 300]));
+});

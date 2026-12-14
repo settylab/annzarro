@@ -22,6 +22,18 @@ const PIE_LABEL_MIN_ARC = 0.03 * 0.75;
 const RING_TWO_LINES_MIN_BAND = 0.16;
 /** The line between slices and between rings. */
 const RING_LINE_PX = 1;
+/**
+ * What a name may take: text is measured in radii at the pie's radius in px, which the panel's plot size gives (`opts.size`; the legend
+ * and the margins taken off), a reference radius (a 400 px panel's) without it, and a character is 6.6 px wide. A name is cut to the room its slice has (a rotated box: the ring's band by the arc, seen
+ * horizontally, as the text is), down to MIN_NAME_CHARS, else left to the hover; and never reaches past the plot area (radius 1).
+ */
+const REFERENCE_RADIUS_PX = 180;
+/** The pie's radius in px, from the plot's size: the legend beside it and the margins are taken off. */
+function radiusPx(size) {
+    if (!Array.isArray(size) || !(size[0] > 0) || !(size[1] > 0)) return REFERENCE_RADIUS_PX;
+    return Math.max(60, Math.min(size[0] - Math.min(220, 0.4 * size[0]) - 80, size[1] - 80) / 2);
+}
+const MIN_NAME_CHARS = 4;
 const NO_MARK = 'rgba(0,0,0,0)';
 
 /** A ring as the one-axis table the numbers read (`shareValues`, `measureValues`). */
@@ -148,6 +160,8 @@ export function ringsFigure(config, table, opts) {
     data.push(...legendEntries(m, opts, table));
     const layout = baseLayout(opts, { showlegend: true, legend: { title: { text: '' }, itemclick: false, itemdoubleclick: false }, ...pieAxes() });
     const notes = [];
+    const CHAR = 6.6 / radiusPx(opts.size);
+    const LINE = 15 / radiusPx(opts.size);
     h.rings.forEach((ring, k) => {
         const [inner, outer] = radii[k];
         const at = inner === 0 ? outer * 0.75 : (inner + outer) / 2;
@@ -158,10 +172,22 @@ export function ringsFigure(config, table, opts) {
             if ((node.kind === 'whole' || node.kind === 'collected') && k !== depth - 1) return;
             if (!(h.total > 0) || (node.n / h.total) * at < PIE_LABEL_MIN_ARC) return;
             // the groups ring that repeats the ring inside it prints the name only: the number is the same number twice
-            const number = node.kind === 'group' && m.repeats ? '' : textOf(spec, i);
-            const name = names ? esc(sliceName(m.labelOf(k, node))) : '';
-            const text = thin ? (name || number) : [name, number].filter(Boolean).join('<br>');
-            if (text) notes.push(pieNote(at, ((node.from + node.to) / 2) * 360, text, textOn(m.colourOf(k, node))));
+            let number = node.kind === 'group' && m.repeats ? '' : textOf(spec, i);
+            let name = names ? sliceName(m.labelOf(k, node)) : '';
+            // the room of the slice at its label, seen horizontally and vertically, and the room left in the plot to its side
+            const theta = ((node.from + node.to) / 2) * 360;
+            const turn = (theta * Math.PI) / 180;
+            const band = outer - inner;
+            const arc = 2 * at * Math.sin(Math.PI * (node.n / h.total));
+            const wide = Math.min(band * Math.abs(Math.sin(turn)) + arc * Math.abs(Math.cos(turn)), 2 * (1 - Math.abs(at * Math.sin(turn))));
+            const tall = band * Math.abs(Math.cos(turn)) + arc * Math.abs(Math.sin(turn));
+            const chars = Math.floor(wide / CHAR);
+            if (name.length > chars) name = chars >= MIN_NAME_CHARS ? `${name.slice(0, chars - 1)}…` : '';
+            if (number.length > chars) number = '';
+            let lines = [name, number].filter(Boolean);
+            if (lines.length > 1 && (thin || tall < lines.length * LINE)) lines = [lines[0]];
+            if (lines.length === 1 && tall < LINE) lines = [];
+            if (lines.length) notes.push(pieNote(at, theta, lines.map(esc).join('<br>'), textOn(m.colourOf(k, node))));
         });
     });
     layout.annotations = notes;

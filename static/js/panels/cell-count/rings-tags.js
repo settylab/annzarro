@@ -19,3 +19,6 @@ export function ringTags(config, table, titleOf) {
     const { missing } = pathOf(ringsOf(config).factors, axis.info.factors);
     return { order: { text: W.orderTag, title: W.orderTitle(title) }, left: missing ? { text: W.leftOutTag, title: W.leftOutTitle(missing, title) } : null };
 }
+
+/** Whether the plot is a pie asked to draw rings: its names are fitted to the plot's size. */
+export const ringsOn = (config) => config.mode === 'pie' && ringsOf(config).on;

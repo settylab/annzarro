@@ -44,7 +44,7 @@ import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
-import { ringTags } from './cell-count/rings-tags.js';
+import { ringTags, ringsOn } from './cell-count/rings-tags.js';
 import { coverageOf } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
@@ -452,8 +452,8 @@ function vennFitTag(fit) {
                     cancelAnimationFrame(frame);
                     frame = requestAnimationFrame(() => {
                         if (_dom && _dom.plot._fullLayout && window.Plotly) window.Plotly.Plots.resize(_dom.plot);
-                        // an area-proportional Venn decides inside or beside the diagram by the plot's size: drawn again when it moved
-                        if (_dom && _config.mode === 'venn' && _config.vennArea === true && _vennSize
+                        // an area-proportional Venn decides inside or beside the diagram by the plot's size, a pie of rings fits its names to it: drawn again when it moved
+                        if (_dom && (_config.mode === 'venn' ? _config.vennArea === true : ringsOn(_config)) && _vennSize
                             && (Math.abs(_dom.plot.clientWidth - _vennSize[0]) >= 24 || Math.abs(_dom.plot.clientHeight - _vennSize[1]) >= 24)) {
                             clearTimeout(_vennTimer);
                             _vennTimer = setTimeout(() => { if (_dom) { _drawnFrom = null; draw(); } }, 150);
@@ -915,7 +915,7 @@ function vennFitTag(fit) {
             const opts = {
                 options: drawOptions(config), words: C, inputNames: names, labels, palette: groupColours(1, config.color && config.color.palette),
                 theme: styleTheme(look, PLOT_PALETTES[theme]),
-                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id
+                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id, size: [_dom.plot.clientWidth, _dom.plot.clientHeight]
             };
             const wantsPoints = config.mode === 'density2d' && opts.options.layers && opts.options.layers.points;
             if (wantsPoints) {
@@ -928,7 +928,7 @@ function vennFitTag(fit) {
                 _points = { key: null, state: 'none' };
             }
             const part = PARTS.draw[config.mode];
-            _vennSize = config.mode === 'venn' ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
+            _vennSize = config.mode === 'venn' || ringsOn(config) ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
             // 3D (UX 6b): within the bar cap and for a mode with bars; else the plot is 2D, and over the cap the strip says why
             const gate3d = config.view === '3d' && !part ? view3dGate(config, table.rows) : null;
             const in3d = !!(gate3d && gate3d.ok);
