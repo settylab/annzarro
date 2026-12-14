@@ -315,6 +315,14 @@ export function abortAllLoads(why = 'Dataset changed') {
     return running.length;
 }
 
+/**
+ * `error`, or for a load whose `signal` was aborted by the user's Cancel of the open (reason "Opening cancelled") a plain
+ * Error that says so: the open fails and is reverted like any failure, instead of passing as a superseded load.
+ */
+export function asCancelled(error, signal) {
+    return signal && signal.aborted && signal.reason && signal.reason.message === 'Opening cancelled' ? new Error('Opening was cancelled') : error;
+}
+
 /** Whether `signal` was aborted by the Cancel button (not by a newer load). */
 export function wasCancelled(signal) {
     return !!signal && _cancelled.has(signal);

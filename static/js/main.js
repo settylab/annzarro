@@ -69,6 +69,7 @@ import { DatasetState, documentTitle, isUserSource } from './utils/dataset-state
 import { loadRecents, recordRecent, userKey, lookupPaths, recentEntries } from './utils/dataset-recents.js';
 import { convenienceStorage, persistentConvenience } from './utils/convenience-storage.js';
 import { createFormatFact } from './utils/dataset-format-fact.js';
+import { structureIfKnown } from './app/structure-known.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
@@ -2688,7 +2689,7 @@ const App = (function() {
         // while a dataset is opening the panels on screen are of the one being left: no hint then, and never a request for one
         if (DatasetState.get().status !== 'open' || !current || !PanelManager.getActivePanels().length) return [];
         const layout = PanelManager.saveLayout();
-        return keysUsedByPanels(layout && layout.panelConfigs, DataManager.structureIfKnown(current));
+        return keysUsedByPanels(layout && layout.panelConfigs, structureIfKnown(current));
     }
 
     /** The dataset listings kept for the browser (utils/dataset-listing-cache.js), per server (origin and URL prefix) and user. @private */

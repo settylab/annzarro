@@ -10,7 +10,7 @@ import { notify } from './utils/notify.js';
 import { noteDuplicates } from './utils/duplicate-names.js';
 import { plotlyTexts } from './utils/escape-html.js';
 import { csrfFetch } from './utils/csrf.js';
-import { sleep, abortError } from './utils/load-scope.js';
+import { sleep, abortError, asCancelled } from './utils/load-scope.js';
 import { CacheManager } from './cache-manager.js';
 import { BINARY_FORMAT, categoricalValues, decodeVector, isBinaryResponse, toJSONShape } from './utils/wire.js';
 import { PackedNames, categoryCodesFromJSON, namesReplyPlan } from './utils/packed-names.js';
@@ -580,7 +580,8 @@ const DataManager = (function() {
             }
             
             return _datasetStructure;
-        } catch (caught) { const error = signal && signal.aborted && signal.reason && signal.reason.message === 'Opening cancelled' ? new Error('Opening was cancelled') : caught;   // the user's Cancel is a failure to open (reverted below), not a superseded load
+        } catch (caught) {
+            const error = asCancelled(caught, signal);      // a user's Cancel of the open is a failure to open (reverted below)
             if (!error || error.name !== 'AbortError') {
                 console.error('Error setting dataset:', error);
                 
@@ -2650,7 +2651,7 @@ const DataManager = (function() {
 
     // Public API
     return {
-        loadDatasets, structureIfKnown: path => CacheManager.get(`${Config.API.DATASET_STRUCTURE}?${new URLSearchParams(_withSubset(Config.API.DATASET_STRUCTURE, { dataset_path: path }))}`) || null,
+        loadDatasets,
         setCurrentDataset,
         reloadSubset,
         loadCells,
