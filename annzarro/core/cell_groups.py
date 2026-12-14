@@ -726,6 +726,10 @@ class _Levels:
         self.counts: Optional[np.ndarray] = None
         self.count = True
         self._slabs: Iterator[Tuple[int, np.ndarray]] = iter(())
+        #: Edges within the kept cells: one bool per cell shown, true where the factors above leave the cell in a group.
+        #: Set by ``_resolving`` for a binned factor whose ``edges_within`` is ``kept`` when a factor above can leave
+        #: cells out; None otherwise (every cell counts).
+        self.kept: Optional[np.ndarray] = None
         self._score_values: Optional[np.ndarray] = None     # a score source computed by precompute()
         self._sub: Optional["GroupingResult"] = None        # a grouping source resolved by precompute()
 
@@ -892,13 +896,31 @@ class _Levels:
         from the values here (``core/cell_grid.py``)."""
         return self.part.binning
 
+    def _within(self, held: List[np.ndarray]) -> Callable[[], Iterator[np.ndarray]]:
+        """The held slabs as a source for the edges: only the kept cells' values when ``self.kept`` is set. Each pass
+        cuts the slabs again, so no second copy of the column is ever held."""
+        kept = self.kept
+        if kept is None:
+            return lambda: iter(held)
+
+        def cut() -> Iterator[np.ndarray]:
+            start = 0
+            for h in held:
+                yield h[kept[start:start + h.size]]
+                start += h.size
+        return cut
+
     def _prepare_binned(self) -> None:
         part = self.part
         from_all = part.binning.edges_from == "all" and self.ctx.rows is not None
+        if from_all and self.kept is not None:
+            raise GroupError(422, "edges_within_unavailable", "Edges from all cells within the kept cells are not available here.",
+                             partitioning=self.index)
         held = self._numbers(None if from_all else self.ctx.rows)
         b = self._binning_of(held)
+        source = self._within(held)
         try:
-            e = bn.edges(lambda: iter(held), b)
+            e = bn.edges(source, b)
         except bn.BinningError as err:
             raise GroupError(422, err.reason, err.message, partitioning=self.index, **err.extra) from None
         ids = bn.level_ids(e)
@@ -908,17 +930,32 @@ class _Levels:
             if ids[i] != "@zero":
                 self.bounds[i] = (lo, hi)
         if self.index in self.ctx.request.histograms:
-            self.info["histogram"] = bn.preview(lambda: iter(held))
+            self.info["histogram"] = bn.preview(source)
         counts = self.bin_counts = bn.Counts()
         self.info.update(e.to_reply())
+        if self.kept is None:
+            self.info.pop("edges_within", None)         # said only when a factor above could leave cells out
         na = NONE16 if exclude else len(ids)
         # Left out (SHR-45): only a count plot's axis, and only where a cell can fall outside the edges.
         drop = self.allow_exclude and b.outside == "exclude" and b.method in bn.DEFAULT_BINS and not e.degenerate
         lo, hi = (float(e.edges[0]), float(e.edges[-1])) if drop else (0.0, 0.0)
         log = b.method == "log"
 
+        kept = self.kept
+
         def slabs():
             for start, v in self._shown_values(held, from_all):
+                if kept is not None:
+                    # a cell with no group so far gets no level here, and is not counted: the edges, the counts and the
+                    # "no value" cells are the kept cells'
+                    m = kept[start:start + v.size]
+                    part_lv = bn.assign(v[m], e, counts)
+                    if na != NONE16:
+                        np.minimum(part_lv, na, out=part_lv)
+                    lv = np.full(v.size, NONE16, dtype=np.uint16)
+                    lv[m] = part_lv
+                    yield start, lv
+                    continue
                 lv = bn.assign(v, e, counts)
                 gone = lv == bn.NO_LEVEL if drop else None
                 if gone is not None and gone.any():
@@ -1400,6 +1437,10 @@ def _resolving(gp: GroupingPlan, ctx: _Ctx) -> Iterator[Tuple[str, Any]]:
             told = ctx.told
             levels = _Levels(part, ctx, i)
             levels.count = not every_cell_grouped
+            if part.binning is not None and part.binning.edges_within == "kept" and any(
+                    q.spec.rest == "exclude" and q.member is None for q in gp.parts[:i]):
+                levels.kept = fold.codes != fold.none        # the cells the factors above leave in a group
+                levels.count = True
             for progress in levels.precompute():
                 yield "score", progress
             levels.prepare()
