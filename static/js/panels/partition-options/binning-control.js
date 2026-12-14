@@ -23,6 +23,11 @@ import { createMethodMenu } from '../../ui/method-menu.js';
 import { menuOptions } from '../../utils/definitions.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { stableStringify } from '../../utils/url-history.js';
+import { edgesLine, populationPhrase, movedLine, edgesRow } from './edges-population.js';
+
+// the sentences moved out for room; the control's tests and the count plot read them from here
+// export-unused-ok: the control's model is read by its Node tests
+export { edgesLine, movedLine };
 
 const P = VOCABULARY.phrase;
 const fmt = (n) => Number(n).toLocaleString('en-US');
@@ -247,22 +252,6 @@ export function lineValues(binning, info) {
 
 // ---------------------------------------------------------------------------------------------- sentences (UX 2.4)
 
-/** The line that names the population the edges came from (SHR-16). */
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function edgesLine(info) {
-    if (!info || !Number.isInteger(info.edges_n)) return '';
-    const n = fmt(info.edges_n);
-    if (info.edges_from === 'all') return `Edges from all ${n} cells of the dataset.`;
-    return info.edges_from === 'shown' ? `Edges from the ${n} ${info.edges_n === 1 ? 'cell' : 'cells'} shown.` : '';
-}
-
-/** The population as a phrase, for "Frozen from equal count on ...". */
-function populationPhrase(info) {
-    const n = info && Number.isInteger(info.edges_n) ? fmt(info.edges_n) : null;
-    if (n === null) return 'the cells shown';
-    return info.edges_from === 'all' ? `all ${n} cells of the dataset` : `the ${n} cells shown`;
-}
-
 /**
  * What the engine did that the user should know: fewer bins made, cells with no bin, degenerate data, clamped cells.
  * @param {Object} binning
@@ -304,8 +293,6 @@ export const rangeHelp = (kind) => (kind === 'count'
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
 export const frozenLine = ({ method, population }) => `Frozen from ${METHOD_LABEL[method].toLowerCase()} on ${population}.`;
-// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const movedLine = (n) => `Edges now come from the ${fmt(n)} cells shown.`;
 
 // ---------------------------------------------------------------------------------------------- what outlives a redraw
 
@@ -499,15 +486,7 @@ function mount(host, ctx) {
     // ---- the second row: the population of the edges, the range
     const rows = [row];
     if (method !== 'manual' && method !== 'categories') {
-        const group = `pbc-edges-${serial}`;
-        const radio = (value, text, tip) => {
-            const input = h('input', { type: 'radio', name: group, value, checked: (binning.edges_from || 'shown') === value,
-                on: { change: () => { if (input.checked) apply(setEdgesFrom(binning, value, nb), `edges from ${value === 'all' ? 'all cells' : 'cells shown'} of ${name}`); } } });
-            return h('label', { class: 'pbc-radio az-pop-check', title: tip }, input, ` ${text}`);
-        };
-        rows.push(h('div', { class: 'pbc-row az-pop-field' },
-            h('div', { class: 'pbc-edges', role: 'radiogroup', aria: { label: 'Edges from' } }, h('span', { class: 'pbc-field__name az-pop-field__label', text: 'Edges from' }),
-                radio('shown', 'cells shown', 'Edges follow the subset.'), radio('all', 'all cells', 'The same edges for every subset.'))));
+        rows.push(edgesRow({ h, group: `pbc-edges-${serial}`, binning, apply, name, write: (value) => setEdgesFrom(binning, value, nb) }));
     }
     if (method === 'equal_width' || method === 'log') {
         const range = binning.range || [null, null];
