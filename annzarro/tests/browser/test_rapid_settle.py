@@ -155,22 +155,30 @@ class Settle(Run):
             holder.open_dataset_through(mark)
         self.trail.append(R.raw_snapshot(page, self.ids))
 
-    def unsettled(self, need=None):
+    def unsettled(self, need=None, trace=None):
         """The requests started and not ended yet, as (id, address); those whose address is in ``need`` when it is given."""
-        trace = R.Trace.of(self.page)
+        trace = trace or R.Trace.of(self.page)
         done = trace.ended("res") | trace.ended("abort") | trace.ended("fail")
         return [(i, u) for i, u in trace.requests().items() if i not in done and (need is None or u in need)]
 
+    def in_flight(self):
+        """The page's own count of requests in flight and its trace, read at one instant: between two reads a request
+        that all its loads have left can be aborted (its grace is over), and the two would not agree."""
+        out, events = self.page.evaluate("() => [window.__az.out, window.__az.log]")
+        return out, R.Trace(events)
+
     def stopped(self, need):
         """P1: wait until the page has nothing in flight that the final view does not need."""
-        page = self.page
         for _ in range(100):
-            if page.evaluate("() => window.__az.out") == len(self.unsettled(need)):
+            out, trace = self.in_flight()
+            if out == len(self.unsettled(need, trace)):
                 break
-            R.frame(page, 6)
-        stray = [(i, u) for i, u in self.unsettled() if u not in need]
+            R.frame(self.page, 6)
+        else:
+            out, trace = self.in_flight()
+        stray = [(i, u) for i, u in self.unsettled(trace=trace) if u not in need]
         assert not stray, f"P1: requests started before the last change, not needed by the final view, never aborted: {stray}"
-        out, live = page.evaluate("() => window.__az.out"), len(self.unsettled(need))
+        live = len(self.unsettled(need, trace))
         assert out == live, f"P1: {out} requests in flight, {live} of them needed by the final view"
 
     def check_p2_p3(self, trace, need):
