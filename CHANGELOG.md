@@ -28,6 +28,8 @@ with the release after it. Older releases are listed on
 - **A new account does not inherit the login of a removed one.** After a user was removed and an account of the same name added, a browser still signed in as the removed user was signed in to the new account. It now has to sign in again.
 - **`annzarro start --host localhost` starts where there is no IPv6 loopback.** Where `localhost` also stands for `::1` but the computer has none (some containers), the server gave up the whole start; it now serves on the address there is.
 - **A filter on cell names that a link or panel set carries is shown and kept.** The Cell subset dialog has no column for cell names, so the condition appeared as a row it could not hold, and a change of dataset set it aside as missing. It is now one row ("Cell names: 3 listed") that you can remove, and it stays applied.
+- **A panel set or link written by hand now opens its counts and Cell-Gene Plots.** A panel whose configuration left out its own `id` opened with "The count was deleted." or "The grouping was deleted." and drew nothing; the panel now takes the id of its tile.
+- **A link you cancelled no longer opens on reload or Back.** After **Cancel** on the **Open this link?** card, reloading the page or coming back to it opened the view without asking; it now asks again.
 
 ### Security
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.

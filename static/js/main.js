@@ -55,7 +55,7 @@ import { riskLines } from './utils/try-anyway.js';
 import { colourKind } from './utils/memory-guard.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
-import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
+import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, noteAnswer, wasDeclined, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
 import { carriedRequest, intentAfterChoice, intentAfterView, loadSubsetIntent, saveSubsetIntent, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
@@ -881,14 +881,14 @@ const App = (function() {
         if (!link || !link.view) return { ask: false };
         const assessed = _linkAssess(link.view, null);
         const wanted = shouldConfirmLink({
-            navigation, hasView: true, ticked: linkConfirmTicked(window.localStorage),
+            navigation, hasView: true, ticked: linkConfirmTicked(window.localStorage), declined: wasDeclined(window.sessionStorage, link.view),
             siteAsks: siteConfirmsLinks(Config.DEFAULTS.CONFIRM_LINKS), heavy: assessed.heavy
         });
         if (!wanted) return { ask: false };
         if (onAsk) onAsk();
         const result = await _linkResult({ datasetPath: link.datasetPath, view: link.view, host: null });
         const answer = await _linkDialog().ask(result);
-        if (answer.tick) setLinkConfirm(window.localStorage, false);
+        noteAnswer(window, answer, link.view);
         endLoadGrant();
         if (answer.pick === 'open' && answer.grant) grantLoad(answer.grant);
         const view = answer.pick === 'sample' && answer.size ? withSubsetSize(link.view, answer.size, _linkDefaults().seed || 0) : link.view;
