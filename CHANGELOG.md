@@ -62,6 +62,9 @@ with the release after it. Older releases are listed on
 - **`annzarro stop` gives the server 15 seconds (was 5) to finish before it kills it**, so that a request in progress does not stop the server from cleaning up its files.
 - **The desktop app now behaves as the desktop app.** It saves panel sets into the dataset you open by default (so a set made in one place is there on the next machine that opens the file), offers **Clear stale flag** for an .h5ad file left marked as open for writing, shows which programs have such a file open, and words its messages for one person on one computer rather than for a shared server. These features have been in the code since 0.9.x, but the app never switched them on: it did not tell its own server that it is the desktop app.
 
+### Fixed
+- **Export CSV of a Cell Grouping now writes the group names exactly as the panel shows them.** A name that began with `=`, `+`, `-` or `@` (such as `+/+` or `-ve`) came out with an apostrophe in front, in the groups file, the cross-table file and the group column of Export cells. Cell names keep the protection that stops a spreadsheet running them as a formula.
+
 ### Security
 - **The pairing code is never part of a command line.** `annzarro agent connect --code-file` reads it from a private file the agent writes; a program that starts the command itself can use `--code-stdin`, and at a terminal it is asked for. A server with TLS reached on loopback gets a code. The line about adding `/mcp` as an MCP server appears only for an HTTPS address, not loopback, without a pinned certificate. A server with sign-in says that `--local` does not apply.
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.

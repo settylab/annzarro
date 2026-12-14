@@ -22,6 +22,20 @@ const NAMES = ['B | old', 'B | young', 'T | old', 'T | young', 'T | mid'];
 const COLORS = ['#111111', '#222222', '#333333', '#444444', '#555555'];
 const SMALL = { threshold: 10, mode: 'keep' };
 
+/** A CSV text as rows of fields (RFC 4180: quoted fields, doubled quotes, line breaks inside quotes). */
+function parseCsv(text) {
+    const rows = [];
+    let row = [], field = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quoted) {
+            if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; } else if (ch === '"') quoted = false; else field += ch;
+        } else if (ch === '"') quoted = true;
+        else if (ch === ',') { row.push(field); field = ''; } else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; } else field += ch;
+    }
+    return rows;
+}
+
 test('a row has colour, name, cells, share and a small mark; the mark is a count under the threshold', () => {
     const rows = M.groupRows({ reply: REPLY, names: NAMES, colors: COLORS, small: SMALL });
     assert.equal(rows.length, 5);
@@ -91,11 +105,28 @@ test('the list grid\'s columns, and the CSV that has exactly them after the key'
     assert.equal(lines[1], '"[""c:B"",""c:old""]",B | old,40,40%,yes', 'the key is the typed ids as JSON; the share is a percent');
 });
 
-test('a name or key that looks like a formula is written as text', () => {
-    const reply = { n_shown: 1, partitionings: [{ levels: ['c:=1+1'] }], groups: [{ key: ['c:=1+1'], n: 1 }] };
-    const rows = M.groupRows({ reply, names: ['=1+1'], colors: ['#000000'], small: SMALL });
-    const csv = M.listCsv({ rows, columns: M.listColumns() });
-    assert.ok(csv.split('\n')[1].includes("'=1+1"), csv);
+test('a group name that starts like a formula is written exactly as the panel shows it; the key and the headers stay as they were', () => {
+    const reply = { n_shown: 3, partitionings: [{ levels: ['c:=1+1', 'c:+/+', 'c:-ve'] }], groups: [{ key: ['c:=1+1'], n: 1 }, { key: ['c:+/+'], n: 1 }, { key: ['c:-ve'], n: 1 }] };
+    const names = ['=1+1', '+/+', '-ve'];
+    const rows = M.groupRows({ reply, names, colors: ['#000000', '#000000', '#000000'], small: SMALL });
+    const lines = M.listCsv({ rows, columns: M.listColumns() }).split('\n');
+    assert.deepEqual(lines.slice(1, 4).map((l) => l.split(',').slice(-4)[0]), names, 'no apostrophe before = + - @');
+    assert.equal(lines[0], 'Key,Name,Cells,Share,Shown');
+});
+
+test('every name in the list CSV is the name of its row, whatever it holds (comma, quote, line break, formula start)', () => {
+    const odd = ['a, b', 'say "hi"', 'two\nlines', '@home', '-', '  padded  ', '=x'];
+    const reply = { n_shown: odd.length, partitionings: [{ levels: odd.map((n) => `c:${n}`) }], groups: odd.map((n) => ({ key: [`c:${n}`], n: 1 })) };
+    const rows = M.groupRows({ reply, names: odd, colors: odd.map(() => '#000000'), small: SMALL });
+    const back = parseCsv(M.listCsv({ rows, columns: M.listColumns() }));
+    assert.deepEqual(back.slice(1).map((r) => r[1]), rows.map((r) => r.name));
+});
+
+test('the cross-table CSV has the names the grid draws: the corner, the rows and the columns, formula-like ones included', () => {
+    const cross = M.crossTable({ reply: REPLY, levelName: (i, id) => ({ 'c:B': '-B', 'c:T': '+T', 'c:old': '@old', 'c:young': '=young', 'c:mid': 'mid' })[id] });
+    const back = parseCsv(M.crossCsv(cross, ['-factor', 'age']));
+    assert.deepEqual(back[0], ['-factor', '@old', '=young', 'mid']);
+    assert.deepEqual(back.slice(1).map((r) => r[0]), ['-B', '+T']);
 });
 
 test('the cross-table CSV is the table: the first factor down, the second across', () => {
