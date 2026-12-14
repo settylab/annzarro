@@ -6,7 +6,7 @@
 .cgg { padding: 6px 8px 8px; border-top: 1px solid var(--az-border); flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .cgg[hidden] { display: none; }
 .cgg__bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-bottom: 6px; }
-.cgg__title { font-weight: 600; margin-right: auto; }
+.cgg__title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* read by the search field (aria-describedby), not drawn */
 .cgg__search { width: 11rem; max-width: 100%; }
 .cgg__view { display: inline-flex; border: 1px solid var(--az-border-strong); border-radius: 4px; overflow: hidden; }
 .cgg__viewbtn { border: 0; border-radius: 0; background: var(--az-surface); padding: 2px 10px; font-size: 0.8125rem; color: inherit; }

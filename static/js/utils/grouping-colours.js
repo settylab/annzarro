@@ -94,10 +94,9 @@ function levelIndexes(info, plain) {
  * @param {{binning?: Object, colors?: {palette?: string, overrides?: Object}}} partitioning - the factor, from the recipe
  * @param {{levels?: string[], colors?: Object}} info - the reply's partitioning of it: the colours a column carries
  * @param {string[]} [levels] - the ids to colour, in order (default: the reply's levels)
- * @param {{offset?: number}} [how] - `offset`: start the default palette this many steps along (the rings of a pie; a factor that is not on the default ignores it)
  * @returns {Map<string, string>} level id to colour; a reserved level is not in it
  */
-export function factorColours(partitioning, info, levels, { offset = 0 } = {}) {
+export function factorColours(partitioning, info, levels) {
     const part = partitioning || {};
     const spec = isObject(part.colors) ? part.colors : {};
     const ids = Array.isArray(levels) ? levels : (info && Array.isArray(info.levels) ? info.levels : []);
@@ -112,37 +111,16 @@ export function factorColours(partitioning, info, levels, { offset = 0 } = {}) {
         const { index, total } = levelIndexes(info, plain);
         // a sampled palette is sampled over the column's full category count, never over the levels shown
         const steps = Math.min(Math.max(total, plain.length), GROUP_COLOURS);
-        const own = named(steps, spec.palette);
-        // a ring of a pie that has default-coloured rings inside it starts the default palette `offset` steps along (one list of 64: its first n colours do not depend on n)
-        colours = own || groupColours(offset ? GROUP_COLOURS : steps);
-        const shift = own ? 0 : offset;
+        colours = named(steps, spec.palette) || groupColours(steps);
         const dataset = spec.palette ? null : (info && isObject(info.colors) ? info.colors : null);
         const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
         const usable = !!dataset && given.length > 0 && given.every((id) => valid(dataset[id]));
-        plain.forEach((id) => out.set(id, usable && valid(dataset[id]) ? dataset[id] : at(colours, index.get(id) + shift)));
+        plain.forEach((id) => out.set(id, usable && valid(dataset[id]) ? dataset[id] : at(colours, index.get(id))));
     }
     if (isObject(spec.overrides)) {
         for (const id of plain) if (valid(spec.overrides[id])) out.set(id, spec.overrides[id]);
     }
     return out;
-}
-
-/**
- * The colour steps a factor consumes of the default palette: the column's full category count (at most 64), never the levels shown; 0 for a
- * factor that is not on the default: binned, a palette of its own, or the colours the dataset stores.
- */
-export function defaultSteps(partitioning, info, levels) {
-    const part = partitioning || {};
-    const spec = isObject(part.colors) ? part.colors : {};
-    const ids = Array.isArray(levels) ? levels : (info && Array.isArray(info.levels) ? info.levels : []);
-    const plain = ids.filter((id) => !isReserved(id));
-    if (part.binning) return 0;
-    const { total } = levelIndexes(info, plain);
-    if (named(1, spec.palette)) return 0;
-    const dataset = spec.palette ? null : (info && isObject(info.colors) ? info.colors : null);
-    const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
-    if (dataset && given.length > 0 && given.every((id) => valid(dataset[id]))) return 0;
-    return Math.min(Math.max(total, plain.length), GROUP_COLOURS);
 }
 
 /**
@@ -169,9 +147,8 @@ const isCollected = (key) => Array.isArray(key) && key.length === 1 && key[0] ==
  * @param {Object} reply - the server's reply: `partitionings[i].{levels, colors}` and `groups[].key`
  * @param {string[]} [generated] - the generated name of each group (cell-grouping.js `generatedGroupNames`); without it no
  *   group's own colour applies
- * @returns {{groups: (string|null)[], factors: Map<string, string>[], rules: ({place: number}|{by: number}|null)[]}} `groups` has one entry per
- *   group of the reply, null for a group with no colour (the collected small group); `rules` says how a group is coloured where a pie of rings must
- *   re-read it: `{place}` by its place in the app's default colours, `{by}` as factor `by`'s level, null as set (its own colour, a palette, or none)
+ * @returns {{groups: (string|null)[], factors: Map<string, string>[]}} `groups` has one entry per group of the reply,
+ *   null for a group with no colour (the collected small group)
  */
 export function groupingColours(recipe, reply, generated) {
     const parts = recipe && Array.isArray(recipe.partitionings) ? recipe.partitionings : [];
@@ -183,15 +160,8 @@ export function groupingColours(recipe, reply, generated) {
     const by = Number.isInteger(spec.by) && spec.by >= 0 && spec.by < parts.length ? spec.by : null;
     const own = named(GROUP_COLOURS, spec.palette) || groupColours(GROUP_COLOURS);
     const of = (factor, key) => (factors[factor] && factors[factor].get(key[factor])) || null;
-    const fresh = !named(1, spec.palette);
-    const rule = (g, i) => {
-        if (valid(entries[i] ? entries[i].color : undefined) || isCollected(g.key) || parts.length === 1) return null;
-        if (by !== null) return { by };
-        return fresh ? { place: groupOf(i) } : null;
-    };
     return {
         factors,
-        rules: groups.map(rule),
         groups: groups.map((g, i) => {
             const mine = entries[i] ? entries[i].color : undefined;
             if (valid(mine)) return mine;

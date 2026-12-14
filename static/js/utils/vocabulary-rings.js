@@ -19,7 +19,7 @@ export const RING_WORDS = Object.freeze({
     }),
     optionsWhy: Object.freeze({ hole: 'Turn on Hole.', oneRing: 'This pie has one ring.', noGroupsRing: 'This pie has no groups ring.' }),
     /** Values, Slice colors, in rings. */
-    colorsFrom: (title) => `Colors come from '${title}'. Rings without colors of their own continue the default palette.`,
+    colorsFrom: (title) => `Colors come from '${title}'.`,
     paletteWhy: "Rings take the grouping's colors.",
     /** The collected node of a parent's smallest children. */
     other: (levels) => `other (${levels} ${levels === 1 ? 'level' : 'levels'})`,

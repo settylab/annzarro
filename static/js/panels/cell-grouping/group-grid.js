@@ -76,9 +76,9 @@ function mount(host, ctx) {
 
     // ---------------------------------------------------------------------------------- the bar and the frame
 
-    const title = el('span', { class: 'cgg__title', aria: { live: 'polite' } });
+    const title = el('span', { class: 'cgg__title', id: `cgg-count-${ctx.panelId}`, aria: { live: 'polite' } });
     const searchBox = el('input', { type: 'search', class: 'form-control form-control-sm cgg__search', placeholder: 'Search groups',
-        aria: { label: 'Search groups' }, autocomplete: 'off', spellcheck: 'false' });
+        aria: { label: 'Search groups', describedby: `cgg-count-${ctx.panelId}` }, autocomplete: 'off', spellcheck: 'false' });
     const viewButtons = {
         list: el('button', { type: 'button', class: 'btn btn-sm cgg__viewbtn', role: 'radio', data: { view: 'list' } }, 'List'),
         cross: el('button', { type: 'button', class: 'btn btn-sm cgg__viewbtn', role: 'radio', data: { view: 'cross' } }, 'Cross-table')

@@ -356,7 +356,7 @@ Names are made in the browser from the levels and their renames; two groups that
 
 ### Colours
 
-One grouping has the same colours in every panel, apart from the rings of a Cell Count Plot's pie, where rings on the default palette continue it from ring to ring ({ref}`Pie <count-pie>`): the group list, a Cell Plot coloured by it (large plots too), the
+One grouping has the same colours in every panel: the group list, a Cell Plot coloured by it (large plots too), the
 Cell-Gene Plot's strips and their legend, the rings of a Cell Count Plot's pie, and a Cell Count Plot split by it. Nothing is asked of the server when you
 change a colour, and the change is one undo step.
 

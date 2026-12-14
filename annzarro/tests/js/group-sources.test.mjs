@@ -1007,8 +1007,6 @@ test('a grouping used as a factor carries that grouping\'s factors on its part, 
     assert.deepEqual(first.factors.map((f) => f.title), ['cell_type', 'condition']);
     assert.deepEqual(first.factors[0].levels, ['c:B cell', 'c:T cell']);
     assert.equal(first.factors[1].labelOf('c:trt'), 'trt');
-    assert.deepEqual(Object.values(first.groupRules), [{ place: 0 }, { place: 1 }, { place: 2 }], 'the groups on the default palette, by their place');
-    assert.deepEqual(Object.keys(first.groupRules), keys.map((k) => groupLevelId(k)));
     assert.equal(w.sources.replyOf('g2', reply).partitionings[0].factors, first.factors, 'the same object until something changes');
     // a colour of the upstream's factor is a display field: no request, new views
     const computes = w.calls.compute.length;
