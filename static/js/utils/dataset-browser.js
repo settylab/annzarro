@@ -23,12 +23,12 @@
  *   me()            Promise of auth/me (null when it cannot be read)
  *   stored()        {recents, pins}: [{path, label, openedAt|pinnedAt}], newest first (the user is known)
  *   listings        the cache of utils/dataset-listing-cache.js (listings read before, shown at once while fresh ones are read), or null
- *   lookup(paths)   Promise of the server's answer for those paths (POST /datasets/lookup)
+ *   lookup(paths, {signal}) Promise of the server's answer for those paths (POST /datasets/lookup)
  *   togglePin(item) true when the item is now pinned
  *   probe(path)     Promise of probeStore(path)
- *   candidates(saved) Promise of the data directory's stores with `match` against the saved store
+ *   candidates(saved, {signal}) Promise of the data directory's stores with `match` against the saved store (asked only for a view being given a dataset)
  *   currentPath()   the dataset open now, or null
- *   usedKeys()      Promise of the keys the open panels use ([{key, kind}])
+ *   usedKeys()      the keys the open panels use ([{key, kind}]); reads no network, none while a dataset is opening
  *   label(path)     how the interface names a dataset (relative to the data directory)
  *   nativeOpen      the desktop app's `openDatasetDialog(which)` (a function), or null
  *   nativeKinds     [undefined] where one dialog takes a file or a folder, ['h5ad', 'zarr'] where two buttons are needed
@@ -42,7 +42,12 @@ import {
 } from './dataset-picker.js';
 import { recentEntries, userKey } from './dataset-recents.js';
 import { listingId } from './dataset-listing-cache.js';
-import { newController, readJson } from './load-scope.js';
+import { isAbort } from './load-scope.js';
+import { createRequestScope, getJson, timedOut } from './dataset-browser-requests.js';
+import { createChooser } from './dataset-browser-choose.js';
+import { configureNative } from './dataset-browser-native.js';
+import { dropUnavailable, paintChecking as paintBusy } from './dataset-browser-busy.js';
+import { COUNTS_CAP_MS, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -135,13 +140,6 @@ function formatBytes(n) {
     return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
-async function getJson(url, signal) {
-    const response = await fetch(url, { signal });
-    // an unreadable body is an empty one; a read given up (the request aborted) is not an answer at all
-    const body = await readJson(response, { fallback: {}, signal });
-    return { ok: response.ok, status: response.status, body };
-}
-
 /** Whether typed text names a place on disk or a URL (offered as "Open <path>"), not a search for a name. */
 export function looksLikePath(text) {
     const t = String(text || '').trim();
@@ -172,12 +170,8 @@ export function createDatasetBrowser(services) {
     let hiddenPromise = null;      // while the dialog is closing: settles when it has closed
     let returnFocus = null;
     let detailsTimer = null;
-    let detailsAbort = null;
     let searchTimer = null;
-    let searchAbort = null;
-    let folderAbort = null;       // the folder read on its way: given up when another read starts or the dialog closes
     let textTimer = null;
-    let textAbort = null;
     let typeBuffer = '';
     let typeTimer = null;
     let statusTimer = null;
@@ -215,6 +209,9 @@ export function createDatasetBrowser(services) {
             focus: null,
             used: [],
             loadToken: 0,
+            confirmed: new Set(),          // paths the server has confirmed since the dialog opened: a click on one checks nothing
+            checking: null,                // the path of the click being checked
+            scope: createRequestScope(),   // the dialog's requests: closing the dialog aborts them all
             refreshing: 0,                 // reads running in the background (the refresh button is busy)
             notice: '',                    // said in the status line until the user goes elsewhere
             refreshError: false,           // the last background read failed: what is shown may be old
@@ -282,8 +279,9 @@ export function createDatasetBrowser(services) {
     async function loadFolder({ reset = true, refresh = false } = {}) {
         const token = ++S.loadToken;
         // a read that was on its way is no longer wanted (its answer would be dropped below): the request is given up
-        if (folderAbort) folderAbort.abort();
-        const abort = folderAbort = newController();
+        const signal = S.scope.signal('folder');
+        S.scope.abort('counts');
+        S.filling = null;
         const stale = () => !S || S !== owner || token !== S.loadToken;
         const L = S.listing;
         const sort = effectiveSort();
@@ -302,15 +300,15 @@ export function createDatasetBrowser(services) {
         const release = () => {
             if (released) return;
             released = true;
-            abort.release();
+            owner.scope.end('folder', signal);
             if (background) owner.refreshing--;
         };
         if (background) S.refreshing++; else L.loading = true;
         render();
         const make = offset => {
-            const params = new URLSearchParams({ folder: S.folder, offset: String(offset) });
+            const params = new URLSearchParams({ folder: S.folder, offset: String(offset), counts: 'cached' });      // names first; the counts follow (fillCounts)
             if (sort.server) { params.set('sort', sort.key); params.set('order', sort.dir); }
-            return getJson(`${services.urls.folder}?${params}`, abort.signal);
+            return getJson(`${services.urls.folder}?${params}`, signal);
         };
         try {
             const pages = [];
@@ -332,6 +330,7 @@ export function createDatasetBrowser(services) {
                 if (!(refresh && body.more && body.entries.length && offset < reach)) break;
             }
             if (reset) L.entries = [];
+            for (const e of pages) owner.confirmed.add(e.path);
             L.entries.push(...pages);
             L.offset = L.entries.length;
             L.total = last.total;
@@ -341,14 +340,16 @@ export function createDatasetBrowser(services) {
             L.folder = first.folder || S.folder;
             L.stale = false;
             if (reset && services.listings) {
-                services.listings.put(cacheUser(), id, { entries: first.entries, total: first.total, parent: L.parent, rel: L.rel, folder: L.folder });
+                // what is kept is what is known: a page still being counted is kept without counts, and again once it is counted
+                L.keep = () => services.listings.put(cacheUser(), id, { entries: forCache(L.entries.slice(0, first.entries.length)), total: first.total, parent: L.parent, rel: L.rel, folder: L.folder });
+                L.keep();
             }
             if (!S.folder) {
                 if (S.ready && refresh) syncPlaces(pages);
                 else if (!S.rootEntries.length) S.rootEntries = pages.slice();
             }
         } catch (e) {
-            if (stale()) return release();
+            if (stale() || isAbort(e)) return release();
             const refused = e && e.refused;
             if (background && !refused) S.refreshError = true;     // keep what is shown, say it is not fresh
             else {
@@ -360,18 +361,30 @@ export function createDatasetBrowser(services) {
         release();
         if (!background) L.loading = false;
         render();
+        startCounts();
     }
+
+    /** Ask for the counts the folder's reply left pending (utils/dataset-browser-counts.js): one fill at a time, ended by a navigation or by closing. */
+    const startCounts = () => fillPending({
+        state: () => S,
+        render,
+        lookup: (paths, options) => services.lookup(paths, options),
+        capped: () => S.scope.capped('counts', COUNTS_CAP_MS),
+        timedOut
+    });
 
     /** Read the data directory's listing for the places, when the folder shown is not it. */
     async function refreshRoot() {
         const id = listingId('', { key: 'name', dir: 'asc' });
         try {
-            const { ok, body } = await getJson(`${services.urls.folder}?${new URLSearchParams({ folder: '', offset: '0', sort: 'name', order: 'asc' })}`);
+            const { ok, body } = await getJson(`${services.urls.folder}?${new URLSearchParams({ folder: '', offset: '0', sort: 'name', order: 'asc', counts: 'cached' })}`, S.scope.signal('root'));
             if (!ok) throw new Error(body.error || 'The folder could not be listed');
             if (!S) return;
-            if (services.listings) services.listings.put(cacheUser(), id, { entries: body.entries, total: body.total, parent: body.parent, rel: body.rel_path, folder: body.folder });
-            syncPlaces(body.entries);
-        } catch { if (S) S.refreshError = true; }
+            if (services.listings) services.listings.put(cacheUser(), id, { entries: forCache(body.entries), total: body.total, parent: body.parent, rel: body.rel_path, folder: body.folder });
+            syncPlaces(forCache(body.entries));
+        } catch (e) {
+            if (S && !isAbort(e)) S.refreshError = true;
+        }
     }
 
     /** Read everything the browser shows again (the button): the folder, the places, Recent and Pinned. */
@@ -380,6 +393,7 @@ export function createDatasetBrowser(services) {
         const mine = S;
         const hadFocus = document.activeElement === dom.refresh;
         detailsCache.clear();
+        S.confirmed.clear();
         S.refreshError = false;
         const atRoot = inFolderPlace() && !S.folder;
         await whileRefreshing(() => Promise.all([
@@ -397,10 +411,17 @@ export function createDatasetBrowser(services) {
         const { recents, pins } = services.stored();
         const names = [...new Set([...recents.map(r => r.path), ...pins.map(p => p.path)])];
         let results = [];
-        try { results = await services.lookup(names); } catch {
-            if (keep) { if (S) S.refreshError = true; return; }     // a refresh keeps what the last read said
+        try { results = await services.lookup(names, { signal: S.scope.signal('quick') }); } catch (e) {
+            if (!S || isAbort(e)) return;
+            if (keep) { S.refreshError = true; return; }     // a refresh keeps what the last read said
         }
+        if (!S) return;
         const byPath = new Map(names.map((p, i) => [p, results[i]]));
+        for (const [name, found] of byPath) {
+            if (!found || found.status === 'unavailable') continue;
+            S.confirmed.add(name);
+            if (found.path) S.confirmed.add(found.path);
+        }
         const mk = (items, key) => {
             const entries = recentEntries(items, items.map(i => byPath.get(i.path)));
             return entries.map((entry, i) => ({ ...entry, kind: 'store', [key]: items[i][key === 'openedAt' ? 'openedAt' : 'pinnedAt'] }));
@@ -455,7 +476,7 @@ export function createDatasetBrowser(services) {
     function scheduleSearch() {
         scheduleText();
         clearTimeout(searchTimer);
-        if (searchAbort) searchAbort.abort();
+        S.scope.abort('search');
         S.remote = null;
         S.searching = null;
         if (!S.query || looksLikePath(S.query)) return;
@@ -464,18 +485,18 @@ export function createDatasetBrowser(services) {
         S.searching = new Promise(resolve => { done = resolve; });
         searchTimer = setTimeout(async () => {
             if (!S) return done();
-            searchAbort = new AbortController();
+            const signal = S.scope.signal('search');
             const params = new URLSearchParams({ q: S.query, mode: S.regex ? 'regex' : 'substring' });
             // the search stays inside the folder shown (the root listing searches everywhere)
             if (inFolderPlace() && S.folder) params.set('folder', S.folder);
             try {
-                const { ok, body } = await getJson(`${services.urls.search}?${params}`, searchAbort.signal);
+                const { ok, body } = await getJson(`${services.urls.search}?${params}`, signal);
                 if (key !== searchKey()) return done();
                 if (!ok) throw new Error(body.error || 'The search failed');
                 S.remote = { key, entries: body.results || [], truncated: !!body.truncated };
+                for (const e of S.remote.entries) S.confirmed.add(e.path);
             } catch (e) {
-                if (e && e.name === 'AbortError') return done();
-                if (key !== searchKey()) return done();
+                if (isAbort(e) || key !== searchKey()) return done();
                 S.remote = { key, error: (e && e.message) || 'The search failed' };
             }
             done();
@@ -494,7 +515,7 @@ export function createDatasetBrowser(services) {
     function scheduleText(immediate = false) {
         if (!S) return;
         clearTimeout(textTimer);
-        if (textAbort) textAbort.abort();
+        S.scope.abort('text');
         S.textSearching = null;
         if (!wantsText()) return;
         const key = textKey();
@@ -502,9 +523,9 @@ export function createDatasetBrowser(services) {
         S.textSearching = new Promise(resolve => { done = resolve; });
         textTimer = setTimeout(async () => {
             if (!S) return done();
-            textAbort = new AbortController();
+            const signal = S.scope.signal('text');
             try {
-                const { ok, status, body } = await getJson(`${services.urls.textSearch}?${textParams()}`, textAbort.signal);
+                const { ok, status, body } = await getJson(`${services.urls.textSearch}?${textParams()}`, signal);
                 if (!S || key !== textKey()) return done();
                 if (!ok) {
                     if (status === 404 || (status === 403 && body.reason === 'disabled_by_policy')) {
@@ -516,8 +537,7 @@ export function createDatasetBrowser(services) {
                     S.text.index = body.index || null;
                 }
             } catch (e) {
-                if (e && e.name === 'AbortError') return done();
-                if (!S || key !== textKey()) return done();
+                if (isAbort(e) || !S || key !== textKey()) return done();
                 S.text.hits = { key, error: (e && e.message) || 'The description search failed' };
             }
             done();
@@ -544,7 +564,7 @@ export function createDatasetBrowser(services) {
         hits.loadingMore = true;
         render();
         try {
-            const { ok, body } = await getJson(`${services.urls.textSearch}?${textParams(hits.results.length)}`);
+            const { ok, body } = await getJson(`${services.urls.textSearch}?${textParams(hits.results.length)}`, S.scope.signal('textMore'));
             if (!S || S.text.hits !== hits || key !== textKey()) return;
             if (!ok) throw new Error(body.error || 'The description search failed');
             hits.results = hits.results.concat(body.results || []);
@@ -1019,6 +1039,10 @@ export function createDatasetBrowser(services) {
         if (row.error) tr.classList.add('dsb-unreadable');
         if (row.textHit) tr.classList.add('dsb-text-hit');
         if (S.selected === row.path) tr.classList.add('selected');
+        if (S.checking === row.path) {
+            tr.classList.add('dsb-row-busy');
+            tr.setAttribute('aria-busy', 'true');
+        }
         const th = el('th', 'dsb-namecell');
         th.scope = 'row';
         const nameLine = el('div', 'dsb-nameline');
@@ -1105,8 +1129,8 @@ export function createDatasetBrowser(services) {
         tr.appendChild(th);
         const cell = (cls, text, title) => { const td = el('td', cls, text); if (title) td.title = title; tr.appendChild(td); };
         const folderRow = row.kind === 'folder';
-        cell('dsb-num', folderRow ? '' : countLabel(row.cells));
-        cell('dsb-num', folderRow ? '' : countLabel(row.genes));
+        cell('dsb-num', folderRow ? '' : countCellText(row, row.cells), countCellTitle(row));
+        cell('dsb-num', folderRow ? '' : countCellText(row, row.genes), countCellTitle(row));
         cell('', folderRow ? '' : formatLabel(row.format));
         cell('', dateLabel(row.modified), row.modified ? dateTimeLabel(row.modified) : '');
         cell('', openedLabel(row.openedAt), row.openedAt ? dateTimeLabel(row.openedAt / 1000) : '');
@@ -1180,29 +1204,40 @@ export function createDatasetBrowser(services) {
         choose(row.path, { check: !!row.textHit });
     }
 
-    async function choose(path, { check = false } = {}) {
+    /** A click on a dataset: a path the server has not confirmed since the dialog opened is asked after first (capped), see dataset-browser-choose.js. */
+    function choose(path, { check = false } = {}) {
         if (!path || !S) return null;
-        // a row of a listing kept from earlier, or of a hit in an index up to its age old, may name a dataset that is gone:
-        // ask before the dialog closes
-        if ((S.listing.stale || check) && !isRemote(path)) {
-            const mine = S;
-            const found = await services.lookup([path]).catch(() => []);
-            if (S !== mine) return null;
-            if (found[0] && found[0].status === 'unavailable') {
-                S.listing.entries = S.listing.entries.filter(e => e.path !== path);
-                S.listing.offset = S.listing.entries.length;
-                if (S.text.hits && S.text.hits.results) S.text.hits.results = S.text.hits.results.filter(e => (e.path || e.rel_path) !== path);
-                if (S.selected === path) S.selected = null;
-                S.notice = 'That dataset is no longer available.';
-                render();
-                return null;
-            }
-        }
-        const onChoose = S.onChoose;
-        hide();
-        if (onChoose) await onChoose(path);
-        return path;
+        return chooser.choose(path, { needsCheck: !isRemote(path) && (check || !S.confirmed.has(path)) });
     }
+
+    /** The click was received: the row, the status line and the details pane's button say so at once (also when the check ends). */
+    function paintChecking() {
+        if (S) paintBusy(S, { table: dom.tableWrap, open: $('dsb-details-open'), status: dom.status, label: services.label, restoreStatus: announceSoon });
+    }
+
+    const chooser = createChooser({
+        lookup: (paths, options) => services.lookup(paths, options),
+        capped: ms => S.scope.capped('choose', ms), timedOut,
+        onBusy: path => {
+            S.checking = path;
+            paintChecking();
+        },
+        onIdle: () => {
+            if (!S) return;
+            S.checking = null;
+            paintChecking();
+        },
+        onUnavailable: path => {
+            dropUnavailable(S, path);
+            render();
+        },
+        proceed: async path => {
+            const onChoose = S && S.onChoose;
+            hide();
+            if (onChoose) await onChoose(path);
+            return path;
+        }
+    });
 
     // ---- the details pane ----------------------------------------------------------------
 
@@ -1230,7 +1265,7 @@ export function createDatasetBrowser(services) {
         if (!force && S.detailsFor === key && (row || dom.details.firstChild)) return;
         S.detailsFor = key;
         clearTimeout(detailsTimer);
-        if (detailsAbort) { detailsAbort.abort(); detailsAbort = null; }
+        S.scope.abort('details');
         const pane = dom.details;
         pane.textContent = '';
         if (!row) {
@@ -1341,13 +1376,13 @@ export function createDatasetBrowser(services) {
 
     async function loadDetails(row) {
         if (!S || S.selected !== row.path) return;
-        const abort = detailsAbort = new AbortController();
+        const signal = S.scope.signal('details');
         const url = (check) => `${services.urls.details}?path=${encodeURIComponent(row.path)}&check=${check}`;
         let meta = detailsCache.get(`${row.path}|0`);
         try {
             if (!meta) {
-                const { ok, body } = await getJson(url(0), abort.signal);
-                if (S.selected !== row.path || abort.signal.aborted) return;
+                const { ok, body } = await getJson(url(0), signal);
+                if (S.selected !== row.path || signal.aborted) return;
                 if (!ok) { showDetailsError(row, body.error || 'Not available'); return; }
                 meta = body;
                 detailsCache.set(`${row.path}|0`, meta);
@@ -1355,13 +1390,13 @@ export function createDatasetBrowser(services) {
             repaintDetails(row, meta);
             // a local store is checked on its own (within the server's budget); a remote one on request
             if (!meta.remote && meta.readable && !detailsCache.has(`${row.path}|1`)) {
-                const { ok, body } = await getJson(url(1), abort.signal);
-                if (!S || S.selected !== row.path || abort.signal.aborted) return;
+                const { ok, body } = await getJson(url(1), signal);
+                if (!S || S.selected !== row.path || signal.aborted) return;
                 if (ok) detailsCache.set(`${row.path}|1`, body);
             }
-            if (S && S.selected === row.path && !abort.signal.aborted) repaintDetails(row, meta);
+            if (S && S.selected === row.path && !signal.aborted) repaintDetails(row, meta);
         } catch (e) {
-            if (e && e.name === 'AbortError') return;
+            if (isAbort(e)) return;
             if (S && S.selected === row.path) showDetailsError(row, (e && e.message) || 'The details could not be read');
         }
     }
@@ -1512,12 +1547,18 @@ export function createDatasetBrowser(services) {
             const folders = rows.filter(r => r.kind === 'folder').length;
             const sort = effectiveSort();
             const among = inFolderPlace() && !searching() && sort.key && !sort.server && S.listing.more ? S.listing.offset : null;
+            if (S.checking) {
+                dom.status.textContent = `Checking ${services.label(S.checking)}…`;
+                return;
+            }
             let text = S.listing.loading && inFolderPlace() ? 'Loading…' : countSummary({ stores, folders, query: S.query, truncated: !!(S.remote && S.remote.truncated), sortedAmong: among });
             const described = rows.filter(r => r.textHit).length;
             if (described && !(S.listing.loading && inFolderPlace())) {
                 const names = rows.filter(r => r.kind === 'store' && !r.textHit).length;
                 text = `${names} name match${names === 1 ? '' : 'es'}, ${described} in descriptions`;
             }
+            const counting = rows.filter(r => r.pending).length;
+            if (counting) text += `, counting ${counting} dataset${counting === 1 ? '' : 's'}…`;
             if (S.mode !== 'change' && S.me && S.me.restricted) text += '. Only datasets shared with you are listed.';
             if (S.notice) text = `${S.notice} ${text}`;
             dom.status.textContent = text;
@@ -1647,10 +1688,8 @@ export function createDatasetBrowser(services) {
         clearTimeout(searchTimer);
         clearTimeout(textTimer);
         clearTimeout(detailsTimer);
-        if (textAbort) textAbort.abort();
-        if (searchAbort) searchAbort.abort();
-        if (folderAbort) folderAbort.abort();
-        if (detailsAbort) detailsAbort.abort();
+        chooser.cancel();
+        if (S) S.scope.abortAll('Dataset browser closed');
         const target = returnFocus && document.contains(returnFocus) ? returnFocus : document.getElementById('dataset-button');
         const resolve = S && S.resolve;
         S = null;
@@ -1664,34 +1703,6 @@ export function createDatasetBrowser(services) {
         closing = true;
         hiddenPromise = new Promise(resolve => root.addEventListener('hidden.bs.modal', () => { hiddenPromise = null; resolve(); }, { once: true }));
     });
-
-    /** One "Open file or folder..." button, or on Windows and Linux one per kind (the system has no dialog for both). */
-    function configureNative() {
-        dom.native.hidden = !services.nativeOpen;
-        for (const extra of nativeButtons.slice(1)) extra.remove();
-        nativeButtons.length = 1;
-        if (!services.nativeOpen) return;
-        const kinds = services.nativeKinds || [undefined];
-        if (kinds.length === 1) {
-            dom.native.dataset.which = '';
-            dom.native.innerHTML = '<i class="fas fa-folder-open" aria-hidden="true"></i> Open file or folder&hellip;';
-            return;
-        }
-        const labels = { h5ad: 'Open .h5ad File\u2026', zarr: 'Open .zarr Folder\u2026' };
-        kinds.forEach((kind, i) => {
-            let b = dom.native;
-            if (i > 0) {
-                b = dom.native.cloneNode(true);
-                b.id = `dsb-open-native-${kind}`;
-                b.addEventListener('click', () => nativeClick(kind));
-                dom.native.after(b);
-                nativeButtons.push(b);
-            }
-            b.dataset.which = kind;
-            b.innerHTML = `<i class="fas fa-folder-open" aria-hidden="true"></i> ${labels[kind]}`;
-            b.classList.toggle('me-2', true);
-        });
-    }
 
     function hide() {
         if (shown || root.classList.contains('show')) modal.hide();
@@ -1726,7 +1737,7 @@ export function createDatasetBrowser(services) {
         dom.regex.setAttribute('aria-pressed', 'false');
         dom.text.hidden = true;
         dom.textState.hidden = true;
-        configureNative();
+        configureNative({ button: dom.native, buttons: nativeButtons, services, click: nativeClick });
         dom.hintPath.textContent = services.shortcut.path;
         dom.tableWrap.textContent = '';
         dom.tableWrap.appendChild(el('div', 'dsb-state', 'Loading…'));
@@ -1737,78 +1748,65 @@ export function createDatasetBrowser(services) {
         renderRefresh();
         modal.show();
         const mine = S;
-        const [me, textAllowed] = await Promise.all([
-            services.me().catch(() => null),
-            services.textSearchAllowed ? services.textSearchAllowed().catch(() => true) : Promise.resolve(false)
-        ]);
+        // nothing below waits for the network but `me`, which the caller has read already (cached): every read starts at
+        // once, and each repaints when it lands
+        const me = await services.me().catch(() => null);
         if (S !== mine) return closed;
         S.me = me;
-        S.textAllowed = !!textAllowed;
-        renderTextToggle();
+        const landed = job => job.then(value => {
+            if (S === mine) render();
+            return value;
+        });
+        (services.textSearchAllowed ? services.textSearchAllowed().catch(() => true) : Promise.resolve(false)).then(allowed => {
+            if (S !== mine) return;
+            S.textAllowed = !!allowed;
+            renderTextToggle();
+            if (!S.ready || !wantsText()) return;
+            scheduleText(true);
+            render();
+        });
         const stored = services.stored();
         S.pinned = new Set(stored.pins.map(p => p.path));
         setBanner();
-        // the first page of the root listing: the admin roots and the grants are places
         const saved = (S.pending && S.pending.saved) || null;
         // a root listing read before is shown at once, and read again behind it
-        const rootSort = { key: 'name', dir: 'asc' };
-        const kept = services.listings ? services.listings.get(cacheUser(), listingId('', rootSort)) : null;
-        const landing = () => {
-            S.ready = true;
-            scheduleSearch();
-            if (options.startFolder) {
-                // a folder the desktop app was handed: the place that holds it, then the folder itself
-                const holder = S.places.find(p => p.kind === 'folder' && p.folder && options.startFolder.startsWith(p.folder.replace(/\/+$/, '') + '/'));
-                if (holder) { S.placeId = holder.id; S.folderRoot = holder.folder; }
-                goFolder(options.startFolder);
-            } else if (!S.query && S.mode === 'change' && S.recents.length > 0) goPlace('recent');
-            else render();
-        };
-        const quick = Promise.all([
-            loadQuick(),
-            services.candidates(saved).catch(() => []),
-            S.mode === 'change' ? services.usedKeys().catch(() => []) : Promise.resolve([])
-        ]);
-        let candidates; let used;
+        const kept = services.listings ? services.listings.get(cacheUser(), listingId('', { key: 'name', dir: 'asc' })) : null;
+        S.folder = '';
+        S.placeId = 'root';
+        S.viewMatches = !!saved;
         if (kept) {
-            // the places and Recent come from what is kept; Recent's rows are named by their stored labels until the lookup answers
-            S.folder = '';
-            S.placeId = 'root';
             applyListing(S.listing, kept);
             S.listing.stale = true;
             syncPlaces(kept.entries);
-            S.recents = recentEntries(stored.recents, []).map((entry, i) => ({ ...entry, kind: 'store', openedAt: stored.recents[i].openedAt }));
-            S.pinsList = recentEntries(stored.pins, []).map((entry, i) => ({ ...entry, kind: 'store', pinnedAt: stored.pins[i].pinnedAt }));
-            S.viewMatches = !!saved;
-            landing();
-            const atRoot = inFolderPlace() && !S.folder;
-            const rootRead = atRoot ? loadFolder({ refresh: true }) : whileRefreshing(refreshRoot);
-            quick.then(() => { if (S === mine) render(); });
-            [, candidates, used] = await quick;
-            await rootRead;
-            if (S !== mine) return closed;
-            S.used = used || [];
+        } else syncPlaces([]);
+        // Recent and Pinned are named by their stored labels until the lookup answers
+        S.recents = recentEntries(stored.recents, []).map((entry, i) => ({ ...entry, kind: 'store', openedAt: stored.recents[i].openedAt }));
+        S.pinsList = recentEntries(stored.pins, []).map((entry, i) => ({ ...entry, kind: 'store', pinnedAt: stored.pins[i].pinnedAt }));
+        S.ready = true;
+        scheduleSearch();
+        if (options.startFolder) {
+            // a folder the desktop app was handed: the place that holds it, then the folder itself
+            const holder = S.places.find(p => p.kind === 'folder' && p.folder && options.startFolder.startsWith(p.folder.replace(/\/+$/, '') + '/'));
+            if (holder) { S.placeId = holder.id; S.folderRoot = holder.folder; }
+            goFolder(options.startFolder);
+        } else if (!S.query && S.mode === 'change' && S.recents.length > 0) goPlace('recent');
+        else render();
+        const atRoot = inFolderPlace() && !S.folder;
+        // the folder read is not behind the lookup, the matches or the open panels: it is its own
+        landed(atRoot ? loadFolder({ refresh: !!kept }) : whileRefreshing(refreshRoot)).then(() => {
+            if (S !== mine || kept || !S.ready) return;
+            syncPlaces(S.rootEntries);
+            render();
+        });
+        landed(loadQuick());
+        S.used = S.mode === 'change' ? services.usedKeys() : [];
+        // the stores that match the view (only a view that is being given a dataset has any), the filter on unless the user has started on something else
+        if (saved) landed(services.candidates(saved, { signal: S.scope.signal('candidates') }).catch(() => [])).then(candidates => {
+            if (S !== mine) return;
             for (const c of candidates || []) if (c.match && c.match !== 'other') S.matchOf.set(c.path, c);
-            // the stores that match a view without data, unless the user has started on something else
             if (S.mode !== 'change' && !S.query && !filtersActive(S.filters) && [...S.matchOf.values()].some(c => matchesView(c))) S.filters.matches = true;
             render();
-            return closed;
-        }
-        [, candidates, used] = await quick;
-        if (S !== mine) return closed;
-        S.used = used || [];
-        for (const c of candidates || []) if (c.match && c.match !== 'other') S.matchOf.set(c.path, c);
-        S.viewMatches = !!saved;
-        S.filters.matches = false;
-        S.folder = '';
-        S.placeId = 'root';
-        await loadFolder();
-        if (S !== mine) return closed;
-        S.places = buildPlaces({ me, rootEntries: S.rootEntries });
-        const anyMatch = [...S.matchOf.values()].some(c => matchesView(c));
-        // where to land: the stores that match a view without data, else Recent when there is any, else the data directory
-        if (S.mode !== 'change' && anyMatch) S.filters.matches = true;
-        landing();
+        });
         return closed;
     }
 

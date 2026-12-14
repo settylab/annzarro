@@ -452,6 +452,29 @@ sure no worker keeps the old one open. Adding a new dataset (a new link in the d
 needs no restart; it appears after **Refresh** in the dataset browser is clicked (not the header's
 **Refresh dataset**, which reads one dataset again).
 
+(lab-server-slow-fs)=
+## Slow or network file systems
+
+On a network file system a folder listing can wait for the file system, not for AnnZarro. What the
+server does about it:
+
+- A folder's datasets are read in parallel: `server.listing_probe_threads` (default 8) of them at a
+  time, `.h5ad` files one at a time (one library lock serialises them). `1` reads them one after
+  another, as before.
+- The counts are kept in the cache folder (`server.cache_dir`, one small file per dataset), so each
+  worker process opens a dataset once, not once each. Put `server.cache_dir` on local disk.
+- The dataset browser lists the names of a folder first and asks for the counts afterwards, so a slow
+  folder is usable at once.
+- The listing, lookup, details and panel-set reads stop for a browser that has gone away
+  (`server.abandon_on_disconnect`), and a request that waited in a blocked worker's queue while its browser
+  left is not started.
+- Raise `server.threads` (8 to 16) when reads block for seconds: each blocked read holds a thread.
+- A TLS proxy that speaks HTTP/2 removes the browser's limit of six connections to one host, so a few
+  slow requests no longer queue the interface behind them.
+
+AnnZarro can show that it is waiting and stop waiting; it cannot make a file system that has stopped
+answering finish its read.
+
 (lab-server-logs)=
 ## Logs
 
