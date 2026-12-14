@@ -299,3 +299,51 @@ def test_the_ring_list_unticks_and_reorders_the_factors_one_undo_step_each_and_k
     page.click(f"{LIST} .ccnt-ring-groups")
     cc._drawn(page, "pie", "c.rings && c.rings.groups === true")
     assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-rings').value", S) == "factors-groups"
+
+
+# ------------------------------------------------------------------ the link from the Cell Grouping panel
+
+GROUPING = f".tile[data-tile-id=\"{GA}\"]"
+LINK = f"{GROUPING} .cgg__ring-pie"
+PLOTS = "() => window.PanelManager.getActivePanels().filter((p) => p.getType() === 'cell-count').map((p) => p.getId())"
+
+
+def _grouping_only(page, served, grouping):
+    cc._goto_fresh(page, cc._url(served, [GA], {GA: grouping}))
+    page.wait_for_selector(LINK, state="visible", timeout=30000)
+
+
+def test_the_ring_pie_link_opens_a_ring_pie_beside_the_grouping_then_shows_it_and_opens_a_new_one_after_a_mode_change(page, served):
+    _grouping_only(page, served, TWO)
+    assert page.is_enabled(LINK)
+    assert page.evaluate(PLOTS) == []
+    page.click(LINK)
+    until(page, "() => window.PanelManager.getActivePanels().filter((p) => p.getType() === 'cell-count').length === 1")
+    plot = page.evaluate(PLOTS)[0]
+    until(page, "(id) => { const p = window.PanelManager.getPanel(id); return document.querySelectorAll(`.tile[data-tile-id='${id}'] .ccnt-plot .pielayer .trace`).length === 3; }", plot)
+    config = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig()", plot)
+    assert config["mode"] == "pie" and config["rings"] == {"by": "factors", "groups": True} and config["x"]["source"]["key"] == GA, config
+    # beside the grouping: the same row of the layout
+    boxes = page.evaluate("([a, b]) => [a, b].map((id) => { const r = document.querySelector(`.tile[data-tile-id='${id}']`).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })", [GA, plot])
+    assert boxes[0][2] <= boxes[1][0] + 2 or boxes[1][2] <= boxes[0][0] + 2, boxes
+    # a second click opens nothing and shows the plot: its tile is marked and its title focused (PanelManager.revealPanel)
+    page.evaluate("() => { document.querySelectorAll('.tile.tile-revealed').forEach((t) => t.classList.remove('tile-revealed')); }")
+    page.click(LINK)
+    until(page, "(id) => !!document.querySelector(`.tile[data-tile-id='${id}'].tile-revealed`)", plot)
+    assert len(page.evaluate(PLOTS)) == 1
+    assert page.evaluate("(id) => document.activeElement === document.querySelector(`.tile[data-tile-id='${id}'] .tile-title`)", plot)
+    # a look edit keeps it the grouping's ring pie
+    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ ...window.PanelManager.getPanel(id).getConfig(), ring: true })", plot)
+    page.click(LINK)
+    assert len(page.evaluate(PLOTS)) == 1
+    # switched to Bar, it is not: a click opens a new one
+    page.evaluate("([id, ga]) => window.PanelManager.getPanel(id).updateConfig({ version: 1, mode: 'bar', x: { source: { type: 'cell-group', key: ga } } })", [plot, GA])
+    page.click(LINK)
+    until(page, "() => window.PanelManager.getActivePanels().filter((p) => p.getType() === 'cell-count').length === 2")
+
+
+def test_the_ring_pie_link_is_disabled_with_its_sentence_for_a_grouping_of_one_factor(page, served):
+    _grouping_only(page, served, ONE)
+    assert page.is_disabled(LINK)
+    assert page.get_attribute(LINK, "title") == "'Cell types' has one factor: its groups are the only ring."
+    assert page.inner_text(LINK) == "Ring pie"

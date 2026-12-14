@@ -313,6 +313,7 @@ places.
 
 **Export CSV** downloads the list (key, name, cells and share), or the cross-table.
 **Export cells** downloads every cell shown with its group, up to 1,000,000 cells.
+**Ring pie** opens a {doc}`cell-count-plot` beside the panel: a pie with one ring for each factor, then the groups ({ref}`Pie <count-pie>`). If that plot is already open, the button shows it (its tile is marked for a moment) instead of opening another; a plot switched to another mode or grouping no longer counts. With one factor the button is greyed out, and so it is when every group is turned off, and each says why when you point at it.
 
 **Settings** (a button in the toolbar; its pop-over holds):
 

@@ -48,3 +48,10 @@ export const RING_LIST_WORDS = Object.freeze({
         groups: (on) => `groups ring ${on ? 'on' : 'off'}`
     })
 });
+
+/** The Cell Grouping panel's link to its ring pie. */
+export const RING_PIE_WORDS = Object.freeze({
+    button: 'Ring pie',
+    title: 'Open a Cell Count Plot beside this panel: a pie with one ring per factor, then the groups.',
+    allOff: 'Every group is turned off: there is nothing to draw.'
+});

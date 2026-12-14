@@ -195,7 +195,7 @@
   "panels/cell-gene/options.js": 985,
   "panels/cell-gene/sections.js": 621,
   "panels/cell-grouping.js": 1658,
-  "panels/cell-grouping/group-grid.js": 1279,
+  "panels/cell-grouping/group-grid.js": 1274,
   "panels/cell-plot.js": 783,
   "panels/cell-table.js": 670,
   "panels/gene-plot.js": 705,
