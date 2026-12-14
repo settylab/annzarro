@@ -12,6 +12,7 @@
 #          lo0-alias    (macOS) add 127.0.0.2 to lo0 first
 #          second-user  (Ubuntu) add a second user for sudo -n -u
 #          may-skip     a skipped test is allowed; without it a skip fails the job
+#          repeat=N     run the section's tests N times (2 to 20), for a flake's rate; any failed run fails the job
 #
 # The default is a small demonstration; change it on the targeted branch, not on the integration branch.
 

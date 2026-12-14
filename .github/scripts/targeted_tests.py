@@ -2,7 +2,7 @@
 """Targeted CI runs (targeted.yml): read ``.github/targeted-tests.txt``, whose format is described at its top and in design/agents/CI.md.
 
 ``targeted_tests.py matrix``      the job matrix, one cell per section (``matrix=...`` into $GITHUB_OUTPUT)
-``targeted_tests.py run <index>`` pytest on the test ids of that section
+``targeted_tests.py run <index>`` pytest on the test ids of that section, ``repeat=N`` times if it has the flag (any failure fails)
 
 An empty or malformed file is an error: a run that tests nothing must not read green.
 """
@@ -28,6 +28,9 @@ HEADER = re.compile(r"^\[([^\[\]]+)\]$")
 TEST_ID = re.compile(r"annzarro(/[A-Za-z0-9_.-]+)*/?((::[A-Za-z_]\w*)+(\[[A-Za-z0-9_.,:=+/@%-]+\])?)?", re.ASCII)
 #: caps that keep a targeted run small (chosen)
 MAX_IDS, MAX_RUNNERS, MAX_SECTIONS = 50, 3, 6
+#: ``repeat=N`` runs a section's pytest N times, for flake rates; capped (chosen) so it stays within the job's 60 minutes
+REPEAT = re.compile(r"repeat=([1-9][0-9]?)")
+MAX_REPEAT = 20
 
 
 class Malformed(ValueError):
@@ -53,12 +56,19 @@ def parse(text, root=ROOT):
             runner, flags = words[0], words[1:]
             if runner not in RUNNERS:
                 bad(f"unknown runner (known: {', '.join(RUNNERS)})")
+            repeat = 1
             for flag in flags:
+                times = REPEAT.fullmatch(flag)
+                if times:
+                    if repeat != 1 or not 2 <= int(times.group(1)) <= MAX_REPEAT:
+                        bad(f"repeat=N takes N from 2 to {MAX_REPEAT}, once")
+                    repeat = int(times.group(1))
+                    continue
                 if flag not in FLAGS:
                     bad(f"unknown flag {flag!r} (known: {', '.join(FLAGS)})")
                 if FLAGS[flag] and not runner.startswith(FLAGS[flag]):
                     bad(f"flag {flag!r} needs a {FLAGS[flag]} runner")
-            sections.append({"os": runner, "flags": flags, "ids": [], "line": number})
+            sections.append({"os": runner, "flags": flags, "repeat": repeat, "ids": [], "line": number})
             continue
         if not sections:
             bad("a test id before the first section header")
@@ -170,6 +180,23 @@ def command(section):
     return argv + section["ids"], env
 
 
+def run(section):
+    """pytest on the section, ``repeat`` times; every run is made, and the job fails if any one failed."""
+    args, env = command(section)
+    times = section.get("repeat", 1)
+    print(env, args, flush=True)
+    failed = []
+    for number in range(1, times + 1):
+        rc = subprocess.call(args, cwd=ROOT, env={**os.environ, **env})
+        if times == 1:
+            return rc
+        print(f"REPEAT run {number} of {times}: exit {rc}", flush=True)
+        if rc:
+            failed.append(rc)
+    print(f"REPEAT passed {times - len(failed)} of {times}", flush=True)
+    return failed[0] if failed else 0
+
+
 def main(argv):
     with open(FILE, encoding="utf-8") as fh:
         text = fh.read()
@@ -186,9 +213,7 @@ def main(argv):
                 fh.write(out + "\n")
         return 0
     if len(argv) == 2 and argv[0] == "run":
-        args, env = command(sections[int(argv[1])])
-        print(env, args, flush=True)
-        return subprocess.call(args, cwd=ROOT, env={**os.environ, **env})
+        return run(sections[int(argv[1])])
     print(__doc__)
     return 2
 
