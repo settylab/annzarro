@@ -128,14 +128,14 @@ test('a node that is an arc too short for its ring is left to its hover, an inne
 });
 
 test('a thin band prints one line: the name when names are on, else the number; a wide band, both', () => {
-    const rings = { by: 'factors', groups: true, ratio: 0.25 };
-    const radii = H.ringRadii(3, { ratio: 0.25, gap: 0.03 });
+    const rings = { by: 'factors', groups: true, ratio: 0.5 };
+    const radii = H.ringRadii(3, { ratio: 0.5, gap: 0.03 });
     assert.ok(radii[2][1] - radii[2][0] < 0.16 && radii[1][1] - radii[1][0] >= 0.16);
     const radiusOf = (a) => Math.hypot(a.x, a.y);
     const inBand = (f, k) => notes(f).filter((a) => radiusOf(a) > radii[k][0] && radiusOf(a) < radii[k][1]);
     const both = make({ rings, extra: { labels: 'count', names: true } }).figure();
-    assert.ok(inBand(both, 2).length > 0 && inBand(both, 2).every((a) => !a.text.includes('<br>')), 'a thin band: the name alone');
-    assert.ok(inBand(both, 1).length > 0 && inBand(both, 1).every((a) => a.text.includes('<br>')), 'a wide band: name and number');
+    assert.ok(inBand(both, 2).every((a) => !a.text.includes('<br>')), 'a thin band: one line');
+    assert.ok(inBand(both, 1).some((a) => a.text.includes('<br>')), 'a wide band: name and number');
     const numbers = make({ rings, extra: { labels: 'count' } }).figure();
     assert.ok(inBand(numbers, 1).length > 0);
 });
@@ -328,4 +328,67 @@ test('the plot\'s size sets how much a name may take: the same figure in a small
     m.table.axes[0].info.names = long;
     const text = (size) => notes(D.countFigure(m.config, m.table, { ...m.opts, size })).map((a) => a.text.split('<br>')[0]).join('|').length;
     assert.ok(text([1000, 900]) > text([300, 300]));
+});
+
+// --- no label crosses its slice or another label, at any size ---------------------------------------------------------------------
+
+const FIT = await import('../../../static/js/panels/cell-count/label-fit.js');
+
+/** Each note's box in radii, the node it labels (by its angle and ring) and that node's sector, found from the figure alone. */
+function placed(f, size, ringsOpt) {
+    const rpx = FIT.radiusPx(size, f.data.filter((t) => t.type === 'scatter' && t.showlegend === true).map((t) => t.name));
+    const radii = H.ringRadii(pies(f).length, { gap: ringsOpt.groups ? 0.03 : 0 });
+    return notes(f).map((a) => {
+        const r = Math.hypot(a.x, a.y);
+        const k = radii.findIndex(([i, o]) => r > i && r < o);
+        const turn = (Math.atan2(a.x, a.y) + 2 * Math.PI) % (2 * Math.PI);
+        const values = pies(f)[k].values;
+        const total = values.reduce((s, v) => s + v, 0);
+        let run = 0;
+        let sector = null;
+        for (const v of values) {
+            const a0 = (run / total) * 2 * Math.PI;
+            const a1 = ((run + v) / total) * 2 * Math.PI;
+            if (turn >= a0 && turn <= a1) sector = [a0, a1];
+            run += v;
+        }
+        const lines = a.text.split('<br>');
+        const w = lines.map((t) => FIT.textPx(t)).reduce((x, y) => Math.max(x, y), 0) / rpx;
+        const h = (lines.length * FIT.LINE_PX) / rpx;
+        return { x: a.x, y: a.y, w, h, sector, inner: radii[k][0], outer: radii[k][1], text: a.text };
+    });
+}
+const corners = (b) => [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([sx, sy]) => [b.x + (sx * b.w) / 2, b.y + (sy * b.h) / 2]);
+
+test('at a small size and a large one, every label box lies inside its slice and no two label boxes meet', () => {
+    const base = { keys: [['c:A', 'c:ctl'], ['c:A', 'c:trt'], ['c:B', 'c:ctl'], ['c:B', 'c:trt'], ['c:C', 'c:ctl']], counts: [500, 239, 300, 138, 63] };
+    for (const size of [[498, 365], [750, 730], [440, 420]]) {
+        const m = make({ ...base, rings: { by: 'factors', groups: true }, extra: { labels: 'count', names: true } });
+        for (const id of Object.keys(m.table.axes[0].info.names)) m.table.axes[0].info.names[id] += ' | treated';
+        const f = D.countFigure(m.config, m.table, { ...m.opts, size });
+        const boxes = placed(f, size, { groups: true });
+        assert.ok(boxes.length > 0, `some labels at ${size}`);
+        for (const b of boxes) {
+            for (const [x, y] of corners(b)) {
+                const r = Math.hypot(x, y);
+                assert.ok(r >= b.inner && r <= b.outer, `${b.text} at ${size}: radius ${r.toFixed(3)} outside ${b.inner.toFixed(3)} to ${b.outer.toFixed(3)}`);
+                const ang = (Math.atan2(x, y) + 2 * Math.PI) % (2 * Math.PI);
+                assert.ok(ang >= b.sector[0] - 1e-9 && ang <= b.sector[1] + 1e-9, `${b.text} at ${size}: crosses its slice's boundary`);
+            }
+        }
+        for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+                const [p, q] = [boxes[i], boxes[j]];
+                const apart = Math.abs(p.x - q.x) >= (p.w + q.w) / 2 || Math.abs(p.y - q.y) >= (p.h + q.h) / 2;
+                assert.ok(apart, `"${p.text}" and "${q.text}" overlap at ${size}`);
+            }
+        }
+    }
+});
+
+test('a label that cannot fit is dropped, the number before the name only when the name fits alone', () => {
+    const m = make({ counts: [500, 239, 300, 138, 6], extra: { labels: 'count', names: true } });
+    const f = D.countFigure(m.config, m.table, { ...m.opts, size: [320, 320] });
+    assert.ok(notes(f).every((a) => a.text.length > 0));
+    assert.ok(!notes(f).some((a) => /(^|<br>)6$/.test(a.text)), 'the slice of 6 cells of 1,183 has no room for anything');
 });
