@@ -28,7 +28,7 @@ export function countProfile(mode, field) {
     const n = defaultBinsOf(mode);
     return Object.freeze({
         id: 'count', method: 'equal_width', bins: Object.freeze({ equal_count: n, equal_width: n, log: n }), max: binsRange(mode, field).max,
-        edgesDefault: 'shown', outside: 'exclude', outsideChoice: false, kept: false
+        edgesDefault: 'shown', outside: 'exclude', outsideChoice: true, kept: false
     });
 }
 

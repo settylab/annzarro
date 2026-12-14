@@ -16,16 +16,17 @@
  * `position` is the factor's place in its grouping and `aboveLeaves` whether a factor above leaves cells out of every group.
  */
 import { GROUPING_PROFILE, normalizeBinning } from '../../utils/binning.js';
-import { VOCABULARY } from '../../utils/vocabulary.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
 import {
     parseBins, parseThresholds, parseRange, thresholdText, keepStored, setMethod, setBins, setZeroBin, setEdgesFrom, setRange, setThresholds,
-    moveThreshold, freeze, zeroBinOffered, zeroBinDefault, fractionOf, valueAt, keyStep, barHeights, lineValues, binningNotes, rangeHelp, frozenLine
+    freeze, zeroBinOffered, zeroBinDefault, binningNotes, rangeHelp, frozenLine
 } from './binning-model.js';
 import { createMethodMenu } from '../../ui/method-menu.js';
 import { menuOptions } from '../../utils/definitions.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { stableStringify } from '../../utils/url-history.js';
+import { outsideRows } from './outside-row.js';
+import { drawPreview } from './binning-preview.js';
 import { edgesLine, populationPhrase, movedLine, movedNotice, edgesRow, withinRow, setEdgesWithin } from './edges-population.js';
 
 // the model moved out for room; the control's tests and the count plot read it from here
@@ -37,10 +38,6 @@ export {
     moveThreshold, freeze, zeroBinOffered, zeroBinDefault, fractionOf, valueAt, keyStep, barHeights, lineValues, binningNotes, rangeHelp, frozenLine
 } from './binning-model.js';
 
-const P = VOCABULARY.phrase;
-const fmt = (n) => Number(n).toLocaleString('en-US');
-/** A number to three significant digits, written plainly. */
-const figure = (x) => String(Number(Number(x).toPrecision(3)));
 
 const METHOD_LABEL = W.method;
 /** The order of the menu (UX 2.4); `categories` only for a column that is already split by its values. */
@@ -257,101 +254,18 @@ function mount(host, ctx) {
         };
         rows.push(h('div', { class: 'pbc-row pbc-range az-pop-field' }, h('span', { class: 'pbc-field__name az-pop-field__label', text: W.fields.range }),
             side('pbc-range-lo', range[0], 0), W.fields.to, side('pbc-range-hi', range[1], 1)),
-        h('div', { class: 'pbc-help pbc-range-help az-pop-help', text: rangeHelp(profile) }));
+        ...(profile.outsideChoice ? (binning.range ? outsideRows({ h, group: `pbc-outside-${serial}`, binning, info, profile, apply, name }) : [])
+            : [h('div', { class: 'pbc-help pbc-range-help az-pop-help', text: rangeHelp(profile) })]));
     }
 
     // ---- the host's own rows (a count plot's "Bins drawn", WP-9)
     if (method !== 'categories') rows.push(...(ctx.rows || []));
 
     // ---- the preview with the edges on it (SHR-18), and the sliders (GRP-5)
-    const values = lineValues(binning, info);
-    const preview = h('div', { class: `pbc-hist${hist ? '' : ' is-empty'}`, role: 'group', aria: { label: W.aria.distribution(name) } });
-    const bars = h('div', { class: 'pbc-bars', aria: { hidden: 'true' } });
-    if (hist) for (const f of barHeights(hist, { zeroBin: !!binning.zero_bin })) bars.append(h('span', { class: 'pbc-bar', style: `height:${(f * 100).toFixed(1)}%` }));
-    const lines = h('div', { class: 'pbc-lines' });
-    preview.append(bars, lines);
-    if (hist && binning.zero_bin && hist.lo === 0 && hist.n_zero > 0) {
-        preview.classList.add('has-zero');
-        preview.append(h('span', { class: 'pbc-zero-bar', title: `${P.zero(name)}: ${fmt(hist.n_zero)} cells`, aria: { hidden: 'true' } }));
-    }
-    const slidable = method === 'manual' && !!hist;
-    const drag = { i: -1 };
-    const readout = h('div', { class: 'pbc-readout', aria: { hidden: 'true' }, hidden: true });
-    const neighbours = (i) => {
-        const lo = i > 0 ? values[i - 1] : hist.lo;
-        const hi = i < values.length - 1 ? values[i + 1] : hist.hi;
-        return [lo, hi];
-    };
-    const place = (line, v) => {
-        line.style.left = `${(fractionOf(v, hist) * 100).toFixed(3)}%`;
-        line.setAttribute('aria-valuenow', String(v));
-        line.setAttribute('aria-valuetext', figure(v));
-    };
-    const commitMove = (i, v) => {
-        const next = moveThreshold(binning, i, v, profile);
-        if (next) apply(next, W.undo.move(i + 1, name));
-    };
-    if (hist) {
-        values.forEach((v, i) => {
-            if (!slidable) { lines.append(h('div', { class: 'pbc-line pbc-line--fixed', style: `left:${(fractionOf(v, hist) * 100).toFixed(3)}%`, aria: { hidden: 'true' } })); return; }
-            const [lo, hi] = neighbours(i);
-            const line = h('div', { class: 'pbc-line', role: 'slider', tabIndex: 0, aria: { label: W.aria.threshold(i + 1, values.length),
-                valuemin: String(lo), valuemax: String(hi), valuenow: String(v), valuetext: figure(v), orientation: 'horizontal' } });
-            line.style.left = `${(fractionOf(v, hist) * 100).toFixed(3)}%`;
-            const margin = (hist.hi - hist.lo) / 1000;
-            line.addEventListener('keydown', (e) => {
-                const step = keyStep(hist, e.shiftKey);
-                const [a, b] = neighbours(i);
-                let target = null;
-                if (e.key === 'ArrowRight' || e.key === 'ArrowUp') target = values[i] + step;
-                else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') target = values[i] - step;
-                else if (e.key === 'Home') target = i === 0 ? hist.lo : a + keyStep(hist, false);
-                else if (e.key === 'End') target = i === values.length - 1 ? hist.hi : b - keyStep(hist, false);
-                if (target === null) return;
-                e.preventDefault();
-                commitMove(i, Math.min(Math.max(target, a + (i > 0 ? margin : 0)), b - (i < values.length - 1 ? margin : 0)));
-            });
-            line.addEventListener('pointerdown', (e) => {
-                if (e.button !== 0) return;
-                e.preventDefault();
-                line.setPointerCapture(e.pointerId);
-                line.focus();
-                const rect = line.getBoundingClientRect();
-                drag.i = i;
-                drag.offset = e.clientX - (rect.left + rect.width / 2);
-                drag.value = v;
-                readout.hidden = false;
-                readout.textContent = figure(v);
-                readout.style.left = line.style.left;
-            });
-            line.addEventListener('pointermove', (e) => {
-                if (drag.i !== i) return;
-                const box = preview.getBoundingClientRect();
-                const [a, b] = neighbours(i);
-                const raw = valueAt(Math.min(1, Math.max(0, (e.clientX - drag.offset - box.left) / box.width)), hist);
-                drag.value = Math.min(Math.max(raw, a + (i > 0 ? margin : 0)), b - (i < values.length - 1 ? margin : 0));
-                place(line, drag.value);
-                readout.textContent = figure(drag.value);
-                readout.style.left = line.style.left;
-            });
-            const release = (e, keep) => {
-                if (drag.i !== i) return;
-                drag.i = -1;
-                readout.hidden = true;
-                if (line.hasPointerCapture(e.pointerId)) line.releasePointerCapture(e.pointerId);
-                if (keep) commitMove(i, drag.value); else place(line, v);
-            };
-            line.addEventListener('pointerup', (e) => release(e, true));
-            line.addEventListener('pointercancel', (e) => release(e, false));
-            lines.append(line);
-        });
-        preview.append(readout);
-    }
-    const ticks = h('div', { class: `pbc-ticks${preview.classList.contains('has-zero') ? ' has-zero' : ''}`, aria: { hidden: 'true' } });
-    if (hist && values.length <= 12) for (const v of values) ticks.append(h('span', { class: 'pbc-tick', text: figure(v), style: `left:${(fractionOf(v, hist) * 100).toFixed(3)}%` }));
+    const { preview, ticks, lines } = drawPreview({ h, binning, info, hist, profile, name, apply });
 
     // ---- under the chips: the population, Freeze thresholds, and what the engine did
-    const frozen = freeze(binning, info);
+    const frozen = freeze(binning, info, profile);
     const freezeBtn = h('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary pbc-freeze', disabled: !frozen,
         title: W.tips.freeze,
         on: { click: () => {

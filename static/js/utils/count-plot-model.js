@@ -130,7 +130,7 @@ const INPUTS = ['x', 'y', 'split'];
 
 /** An input as a partitioning. Its bin count goes to 2,000 and is kept as typed, since the default differs by mode. */
 function normalizeInput(raw, field, bad) {
-    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, bins: null, edgesDefault: 'shown', outside: 'exclude' });
+    const { partitioning, problems } = normalizePartitioning(raw, { max: BINS.one.max, bins: null, edgesDefault: 'shown', outside: 'exclude', outsideChoice: true });
     if (!partitioning) {
         bad(field, 'bad_input');
         return null;
@@ -442,7 +442,7 @@ function prepared(p, mode, input, numeric) {
     if (stored.method === 'manual') return { ...p, binning: { ...stored } };
     const fixed = m.density && (input === 'x' || input === 'y');
     const bins = fixed ? densityBins(mode) : (stored.bins === undefined ? DEFAULT_BINS[m.dimension] : stored.bins);
-    return { ...p, binning: { ...stored, bins, outside: 'exclude' } };
+    return { ...p, binning: { ...stored, bins, outside: fixed ? 'exclude' : stored.outside || 'exclude' } };   // left out unless the binning keeps them (a density's axes always)
 }
 
 /** The levels an input will have: its bins (zero bin and manual thresholds included), or what the caller knows of it. */
@@ -1051,8 +1051,8 @@ export function levelLabelsOf(config, table, titleOf) {
         const p = inputOf(config, axis);
         if (!isBinnedAxis(axis.info.levels)) return p;
         const stored = p.binning || { method: 'equal_width' };
-        const exclude = stored.method !== 'manual' && stored.method !== 'categories';
-        return { ...p, binning: exclude ? { ...stored, outside: 'exclude' } : stored };
+        const ranged = stored.method !== 'manual' && stored.method !== 'categories';
+        return { ...p, binning: ranged ? { ...stored, outside: stored.outside || 'exclude' } : stored };
     });
     const reply = { partitionings: table.axes.map((axis) => ({ ...axis.info, levels: axis.levels })) };
     return defaultLabelMaps({ partitionings }, reply, titleOf);

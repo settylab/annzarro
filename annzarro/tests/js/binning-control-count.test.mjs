@@ -20,7 +20,7 @@ test('every write keeps a count plot\'s bin count past the grouping\'s limit', (
     assert.deepEqual(B.setBins({ method: 'equal_width', bins: 50 }, 1500, COUNT), wide);
     assert.deepEqual(B.setZeroBin(wide, true, COUNT), { ...wide, zero_bin: true });
     assert.deepEqual(B.setEdgesFrom(wide, 'all', COUNT), { ...wide, edges_from: 'all' });
-    assert.deepEqual(B.setRange(wide, [0, null], COUNT), { ...wide, range: [0, null] });
+    assert.deepEqual(B.setRange(wide, [0, null], COUNT), { ...wide, range: [0, null], outside: 'clamp' });   // a range typed keeps the cells outside it
     assert.deepEqual(B.setMethod(wide, 'equal_count', null, COUNT), { method: 'equal_count', bins: 1500 });
     assert.deepEqual(B.setMethod(wide, 'manual', { edges: [0, 1, 2], bins_made: 2, degenerate: false }, COUNT).method, 'manual');
 });

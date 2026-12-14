@@ -83,6 +83,19 @@ export const EDITOR_WORDS = Object.freeze({
         count: 'Values outside are left out and counted.',
         grouping: 'Values outside go into the first or last bin, labelled ≤ and ≥.'
     }),
+    /** The Cell Count Plot's choice for values outside a stored range (A2): none is dropped without being said. */
+    outside: Object.freeze({
+        label: 'Values outside',
+        clamp: Object.freeze({ label: 'in the end bins', tip: 'Cells below the range count in the first bin and cells above it in the last; the bins are labeled ≤ and ≥.' }),
+        exclude: Object.freeze({ label: 'left out', tip: 'Cells outside the range are not counted in this plot. The line under the plot says how many.' }),
+        /** @param {number} n @param {'clamp'|'exclude'} how */
+        sentence: (n, how) => {
+            const cells = `${fmt(n)} ${n === 1 ? 'cell is' : 'cells are'}`;
+            if (n === 0) return 'No cell is outside the range.';
+            return how === 'clamp' ? `${cells} outside the range: ${n === 1 ? 'it is' : 'they are'} in the first and last bin, labeled ≤ and ≥.` : `${cells} outside the range and ${n === 1 ? 'is' : 'are'} left out of this plot.`;
+        },
+        undo: Object.freeze({ clamp: (name) => `values outside the range of ${name} in the end bins`, exclude: (name) => `values outside the range of ${name} left out` })
+    }),
     frozen: (method, population) => `Frozen from ${method.toLowerCase()} on ${population}.`,
     undo: Object.freeze({
         method: (method, name) => `${method.toLowerCase()} bins of ${name}`,

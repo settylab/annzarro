@@ -38,12 +38,27 @@ function requestOf(p, mode) {
     } catch (e) { return `refused:${e.reason || e.message}`; }
 }
 
+/**
+ * The one decided change since f38b7b865 (design A2.2): a range typed where there was none keeps the cells outside it
+ * (`outside: 'clamp'`, stored with it), so such a row's stored form and request carry it. Every other row is as it was.
+ */
+function expected(v) {
+    const typed = v.step && v.step[0] === 'setRange' && v.step[1][0] && typeof v.stored === 'object' && v.stored.binning && v.stored.binning.range
+        && !(v.input.binning && v.input.binning.range) && !(v.input.binning && v.input.binning.outside);
+    if (!typed) return v;
+    return { ...v, stored: { ...v.stored, binning: { ...v.stored.binning, outside: 'clamp' } }, request: v.request && typeof v.request === 'object' ? { ...v.request, outside: 'clamp' } : v.request };
+}
+
 test('every stored count plot input and setter gives the stored form and the request of f38b7b865', () => {
     assert.ok(VECTORS.length >= 1000);
-    for (const v of VECTORS) {
+    let typed = 0;
+    for (const raw of VECTORS) {
+        const v = expected(raw);
+        typed += v === raw ? 0 : 1;
         const where = `${v.mode} ${JSON.stringify(v.input)} ${JSON.stringify(v.step)}`;
         const stored = v.step ? storedAfter(v.input, v.mode, v.step) : v.input;
         assert.deepEqual(stored, v.stored, where);
         assert.deepEqual(typeof stored === 'string' ? null : requestOf(stored, v.mode), v.request, `request: ${where}`);
     }
+    assert.ok(typed > 10, 'the vectors hold ranges typed where there was none');
 });

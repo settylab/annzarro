@@ -21,6 +21,7 @@ else:
 
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import _captured_url  # noqa: E402
 
 served = cc.served
@@ -92,3 +93,55 @@ def test_a_link_with_the_same_input_and_no_binning_opens_with_no_zero_bin_and_a_
     page.wait_for_selector("[data-popover='binning'] .pbc")
     assert page.locator("[data-popover='binning'] .pbc-zero").count() == 0, "a negative value: no zero bin to offer"
     assert "binning" not in _config(page)["x"]
+
+
+# ------------------------------------------------------------------ 3. values outside a range
+
+def _open_bins(page, field="x"):
+    page.click(f"{_row(field)} .ccnt-bins")
+    page.wait_for_selector("[data-popover='binning'] .pbc")
+
+
+def _type_range(page, lo, hi=""):
+    page.fill("[data-popover='binning'] .pbc-range-lo", lo)
+    page.fill("[data-popover='binning'] .pbc-range-hi", hi)
+    page.press("[data-popover='binning'] .pbc-range-hi", "Enter")
+
+
+def _first_hover(page):
+    return page.evaluate("(s) => { const t = document.querySelector(s + ' .ccnt-plot').data.find((d) => d.meta !== 'az-legend'); return Array.from(t.hovertext)[0]; }", S)
+
+
+def _sentence(page):
+    return page.evaluate("() => { const e = document.querySelector(\"[data-popover='binning'] .pbc-outside-help\"); return e ? e.textContent : null; }")
+
+
+def test_a_range_typed_keeps_the_cells_outside_it_and_left_out_takes_the_choice_away(page, served):
+    below = int((cc.DATA.obs["score"] < 3.0).sum())
+    _open(page, served, {CC: _count(mode="histogram", x=obs("score"))})
+    _drawn(page, "histogram")
+    _open_bins(page)
+    assert page.locator("[data-popover='binning'] .pbc-outside").count() == 0, "no range, nothing outside it"
+    _type_range(page, "3")
+    _drawn(page, "histogram", "c.x.binning && c.x.binning.outside === 'clamp'")
+    assert _config(page)["x"]["binning"] == {"method": "equal_width", "range": [3, None], "outside": "clamp"}
+    assert page.is_checked("[data-popover='binning'] .pbc-outside-clamp")
+    until(page, "() => /cells are outside the range: they are in the first and last bin/.test(document.querySelector(\"[data-popover='binning'] .pbc-outside-help\").textContent)")
+    assert f"{below:,} cells are outside the range" in _sentence(page)
+    assert _first_hover(page).startswith("score &lt;"), "the end bin is open: it holds the cells below the range"
+    page.click("[data-popover='binning'] .pbc-outside-exclude")
+    _drawn(page, "histogram", "c.x.binning && !('outside' in c.x.binning) && c.x.binning.range")
+    assert _config(page)["x"]["binning"] == {"method": "equal_width", "range": [3, None]}
+    until(page, "(s) => { const t = document.querySelector(s + ' .ccnt-plot').data.find((d) => d.meta !== 'az-legend'); return Array.from(t.hovertext)[0].startsWith('score 3'); }", S)
+    until(page, "() => /cells are outside the range and are left out of this plot/.test(document.querySelector(\"[data-popover='binning'] .pbc-outside-help\").textContent)")
+
+
+def test_a_stored_ranged_plot_with_no_choice_opens_with_left_out_selected(page, served):
+    above = int((cc.DATA.obs["score"] > 7.0).sum()) + int((cc.DATA.obs["score"] < 3.0).sum())
+    _open(page, served, {CC: _count(mode="histogram", x=obs("score", binning={"method": "equal_width", "range": [3, 7]}))})
+    _drawn(page, "histogram")
+    _open_bins(page)
+    assert page.is_checked("[data-popover='binning'] .pbc-outside-exclude")
+    until(page, "() => /left out of this plot/.test(document.querySelector(\"[data-popover='binning'] .pbc-outside-help\").textContent)")
+    assert f"{above:,} cells are outside the range" in _sentence(page)
+    waits.expect_stays(lambda: "outside" not in _config(page)["x"]["binning"], "opening the editor stores nothing", page=page)

@@ -94,7 +94,7 @@ export function setMethod(binning, method, info = null, profile) {
     if (binning.method === method) return binning;
     const raw = { ...binning, method };
     delete raw.thresholds;
-    delete raw.range;
+    if (raw.range) { delete raw.range; if (profileOf(profile).outsideChoice && raw.outside === 'clamp') delete raw.outside; }
     if (method === 'manual') {
         const frozen = freezeThresholds(binning, info, profile);
         const h = info && info.histogram;
@@ -121,12 +121,43 @@ export function setEdgesFrom(binning, population, profile) {
     return renormalised(raw, profile);
 }
 
-/** @param {?Array<?number>} range - `[lo, hi]` with a side null for auto; null for no range */
+/**
+ * A range. In a host that offers the choice of what a value outside it does (the count plot), a range typed where there was
+ * none keeps the cells outside it in the end bins (`outside: 'clamp'`, in the same step: typing a range must not quietly
+ * remove cells), and removing the range removes that choice with it.
+ * @param {?Array<?number>} range - `[lo, hi]` with a side null for auto; null for no range
+ */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
 export function setRange(binning, range, profile) {
     const raw = { ...binning };
+    const choice = profileOf(profile).outsideChoice;
+    const typed = !!range && choice && !binning.range && raw.outside === undefined;
     if (range) raw.range = range; else delete raw.range;
+    if (!range && choice && raw.outside === 'clamp') delete raw.outside;
+    if (typed) raw.outside = 'clamp';
+    const out = renormalised(raw, profile);
+    if (typed && !out.range) delete out.outside;           // a range the method cannot use (log from 0, equal count) keeps nothing
+    return out;
+}
+
+/** What a value outside the range does in this binning: its stored choice, else the host's own. */
+export const outsideOf = (binning, profile) => binning.outside || profileOf(profile).outside;
+
+/** Values outside the range: kept in the end bins, or left out. The host's own default is the absence of the key. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function setOutside(binning, how, profile) {
+    const raw = { ...binning };
+    if (how === profileOf(profile).outside) delete raw.outside; else raw.outside = how;
     return renormalised(raw, profile);
+}
+
+/** The cells outside the range, from the reply: kept in the end bins (`n_clamped` of a grid, `n_outside` of a grouping) or left out (`n_outside`); null when it does not say. */
+// export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
+export function outsideCells(info, how) {
+    if (!info) return null;
+    const v = how === 'clamp' && info.n_clamped !== undefined ? info.n_clamped : info.n_outside;
+    if (v === undefined || v === null) return null;
+    return Array.isArray(v) ? v.reduce((a, b) => a + (Number(b) || 0), 0) : Number(v) || 0;
 }
 
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
