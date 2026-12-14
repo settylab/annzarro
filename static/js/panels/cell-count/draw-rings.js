@@ -82,6 +82,11 @@ function chain(m, k, node) {
     return out;
 }
 
+/** A ring's heading: its factor's title, the groups ring's (it has no factor) the input's name. */
+function ringTitle(ring, opts) {
+    return ring.view ? ring.view.title : opts.inputNames.x;
+}
+
 function hoverOf(config, table, opts, m, k, node, i) {
     const { words, inputNames } = opts;
     const lines = [];
@@ -92,7 +97,7 @@ function hoverOf(config, table, opts, m, k, node, i) {
         const key = keyOf(node.id);
         m.views.forEach((v) => { if (key && key[v.index] !== undefined) lines.push(`${esc(v.title)}: ${esc(v.labelOf(key[v.index]))}`); });
     } else {
-        for (const [j, at] of chain(m, k, node)) lines.push(`${esc(m.h.rings[j].view.title)}: ${esc(m.labelOf(j, at))}`);
+        for (const [j, at] of chain(m, k, node)) lines.push(`${esc(ringTitle(m.h.rings[j], opts))}: ${esc(m.labelOf(j, at))}`);
     }
     const rt = m.tables[k];
     lines.push(`${esc(words.hoverCount)}: ${num(node.n)}`);
@@ -118,7 +123,7 @@ function legendEntries(m, opts, table) {
     const first = m.R.legend ? 0 : last;
     for (let k = first; k <= last; k++) {
         const ring = m.h.rings[k];
-        if (m.R.legend) out.push(entry(`<b>${esc(ring.view ? ring.view.title : opts.inputNames.x)}</b>`, `az-ring:${k}:heading`, NO_MARK));
+        if (m.R.legend) out.push(entry(`<b>${esc(ringTitle(ring, opts))}</b>`, `az-ring:${k}:heading`, NO_MARK));
         if (ring.view) {
             // the levels some node has, in the factor's order, each with its label and colour
             const keys = ring.nodes.filter((n) => n.kind === 'level').map((n) => { const key = []; key[ring.view.index] = n.id; return key; });
@@ -143,7 +148,7 @@ export function ringsFigure(config, table, opts) {
         const [inner, outer] = radii[k];
         const rt = m.tables[k];
         return {
-            type: 'pie', name: esc(ring.view ? ring.view.title : opts.inputNames.x), sort: false, direction: 'clockwise', rotation: 0,
+            type: 'pie', name: esc(ringTitle(ring, opts)), sort: false, direction: 'clockwise', rotation: 0,
             hole: outer > 0 ? inner / outer : 0, domain: { x: [0.5 - outer / 2, 0.5 + outer / 2], y: [0.5 - outer / 2, 0.5 + outer / 2] },
             labels: ring.nodes.map((n) => n.key), values: Array.from(rt.count), showlegend: false,
             marker: { colors: ring.nodes.map((n) => m.colourOf(k, n)), line: { color: opts.theme.bgColor, width: RING_LINE_PX } },
@@ -207,7 +212,7 @@ export function ringsRows(config, table, opts) {
     const rt = m.tables[last];
     const share = shareValues(rt, 'all');
     const measure = config.measure ? measureValues(rt, config.measure.stat) : null;
-    const header = [...m.h.rings.map((r) => (r.view ? r.view.title : opts.inputNames.x)), opts.headers.count, opts.headers.share, ...(measure ? [opts.headers.measure] : [])];
+    const header = [...m.h.rings.map((r) => ringTitle(r, opts)), opts.headers.count, opts.headers.share, ...(measure ? [opts.headers.measure] : [])];
     const rows = [header];
     m.h.rings[last].nodes.forEach((node, i) => {
         const cells = Array(m.depth).fill('');

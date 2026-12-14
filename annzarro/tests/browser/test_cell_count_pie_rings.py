@@ -420,3 +420,17 @@ def test_the_rings_trigger_sits_with_choose_levels_in_its_size_and_the_arrows_ar
     assert arrows["up"] == [24, 24] and arrows["down"] == [24, 24], arrows
     assert abs(arrows["gap"] - 4) <= 1 and arrows["labelGap"] >= 3, arrows
     _shot(page, "rings-menu-open.png")
+
+
+def test_a_groups_ring_that_carries_a_collected_node_draws_and_its_hover_names_the_grouping(page, served):
+    """The groups ring has no factor: a collected node carried into it (Most slices) made the hover read `null.title` and the plot not draw."""
+    errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    _open(page, served, rings={"by": "factors", "groups": True}, slicesMax=2)
+    cc._drawn(page, "pie", "c.rings && c.rings.groups === true")
+    assert len(_rings(page, 3)) == 3
+    state = f"{S} .ccnt-state"
+    assert page.is_hidden(state) or "could not be drawn" not in page.inner_text(f"{state} .ccnt-state__text")
+    hover = page.evaluate("(s) => { const g = document.querySelector(s + ' .ccnt-plot'); const t = g.data.filter((d) => d.type === 'pie').at(-1); return t.hovertext; }", S)
+    assert any("<br>Cell types by condition: other (" in h for h in hover), hover
+    assert not any("could not be drawn" in e for e in errors), errors

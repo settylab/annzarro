@@ -435,3 +435,18 @@ test('Font size 16 fits fewer labels than 12, and none of either crosses its sli
         }
     }
 });
+
+test('hovering the groups ring does not throw when a collected node is carried into it: the ring has no factor, the input names it', () => {
+    // Most slices folds the thin levels of Condition into one collected node; the groups ring (whose view is null) carries a copy outwards
+    const keys = Array.from({ length: 15 }, (_, i) => ['c:A', `c:s${i}`]);
+    const counts = keys.map((_, i) => 100 - i);
+    const factors = F.factorViews(RECIPE, READING, { titleOf: TITLES });
+    const views = [factors[0], { ...factors[1], levels: keys.map((k) => k[1]), ordered: keys.map((k) => k[1]) }];
+    const m = make({ keys, counts, factors: views, rings: { by: 'factors', groups: true }, extra: { slicesMax: 12 } });
+    const f = m.figure();
+    const groupsRing = pies(f).at(-1);
+    assert.equal(groupsRing.name, 'Cell types by condition');
+    const other = groupsRing.hovertext.find((t) => t.includes('other ('));
+    assert.ok(other, groupsRing.hovertext.join(' | '));
+    assert.ok(other.includes('Cell types by condition: other ('), other);
+});
