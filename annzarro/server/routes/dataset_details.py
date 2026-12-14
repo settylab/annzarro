@@ -113,7 +113,7 @@ def _run_check(path, budget):
     try:
         report = store_check.check_store(path, deadline=deadline)
     except store_check.StoreCheckError as exc:
-        return _empty_check("unavailable", error=str(exc))
+        return _empty_check("unavailable", error=store_check.client_message(path, exc))
     partial = bool(report.get("partial"))
     return {"ran": True, "reason": None, "complete": not partial, "budget_reached": partial,
             "budget_s": budget, "worst": report["worst"], "counts": report["counts"],
