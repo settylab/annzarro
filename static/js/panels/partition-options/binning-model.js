@@ -153,18 +153,26 @@ export const freeze = (binning, info, profile) => freezeThresholds(binning, info
 
 // ---------------------------------------------------------------------------------------------- the zero bin (SHR-15)
 
-/** Whether the zero bin is offered: not when the preview found a negative value. */
+/**
+ * What the reply says of the zero bin: the scan the edges were made with (`has_negative`, `zero_bin_default`) in the
+ * partitioning's own part, else the preview's (a reply that predates the scan fields). Both hosts read the same.
+ */
+const scanOf = (info, field) => {
+    if (info && typeof info[field] === 'boolean') return info[field];
+    return !!(info && info.histogram && info.histogram[field] === true);
+};
+
+/** Whether the zero bin is offered: not when a negative value was found. */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export const zeroBinOffered = (info) => !(info && info.histogram && info.histogram.has_negative);
+export const zeroBinOffered = (info) => !scanOf(info, 'has_negative');
 
 /**
- * Whether the zero bin should be turned on now (SHR-15): the preview found at least 25% zeros and no negative value, and
- * the binning is still what a factor starts with, so nothing the user chose is overruled.
+ * Whether the zero bin should be turned on now (SHR-15): at least 25% zeros and no negative value, and the binning is
+ * still what a factor of this host starts with, so nothing the user chose is overruled.
  */
 // export-unused-ok: the control's model is read by its Node tests, and the count plot (C2a) reads it
-export function zeroBinDefault(binning, info) {
-    return binning.method === 'equal_count' && Object.keys(binning).length === 1
-        && !!(info && info.histogram && info.histogram.zero_bin_default === true);
+export function zeroBinDefault(binning, info, profile) {
+    return binning.method === profileOf(profile).method && Object.keys(binning).length === 1 && scanOf(info, 'zero_bin_default');
 }
 
 // ---------------------------------------------------------------------------------------------- the preview and its lines

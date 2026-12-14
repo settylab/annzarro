@@ -840,7 +840,7 @@ function vennFitTag(fit) {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
-                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };
@@ -988,7 +988,7 @@ function vennFitTag(fit) {
             inputs.forEach((input, a) => {
                 if (input.input === 'sets' || input.input === 'factor') return;
                 const totals = levelTotals(grid, a);
-                _infos[input.input] = { ...grid.axes[a], counts: grid.axes[a].levels.map((_, i) => totals[i]) };
+                _infos[input.input] = { ...grid.axes[a], counts: grid.axes[a].levels.map((_, i) => totals[i]), drawnSource: config[input.input].source };
                 const t = table.axes.findIndex((x) => x.input === input.input);
                 if (t >= 0) _labelMaps[input.input] = defaults[t];
             });

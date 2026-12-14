@@ -162,11 +162,12 @@ function mount(host, ctx) {
         mem.last = { sig, n: info.edges_n, from: info.edges_from, within: info.edges_within || 'population' };
     }
 
-    // The zero bin is on at 25% zeros (SHR-15), for a factor the user has just added, on its first preview, once. A
-    // factor that comes from a link, a panel set or a reload is never changed: its binning is the user's.
-    if (hist && ctx.fresh) {
+    // The zero bin is on at 25% zeros (SHR-15), for a factor the user has just added, on its first reply, once. A
+    // factor that comes from a link, a panel set or a reload is never changed: its binning is the user's. (A count plot
+    // decides for itself, in the panel: its editor is usually closed when an input is chosen.)
+    if ((hist || (info && typeof info.zero_bin_default === 'boolean')) && ctx.fresh) {
         if (ctx.settled) ctx.settled();
-        if (zeroBinDefault(binning, info)) {
+        if (zeroBinDefault(binning, info, profile)) {
             setTimeout(() => ctx.commit({ ...p, binning: setZeroBin(binning, true, profile) }, W.undo.zeroNew(name)), 0);
         }
     }

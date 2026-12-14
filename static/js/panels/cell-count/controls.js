@@ -25,6 +25,7 @@ import { cellGroupType } from '../../utils/cell-group-source.js';
 import { TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { mountBinningControl } from '../partition-options/binning-control.js';
 import { bindingCtx } from './binning-host.js';
+import { createZeroDefault } from './zero-default.js';
 import { isGroupingAxis } from './levels.js';
 import { orderSections } from './controls-order.js';
 import { createRingMenu, paintRingColours } from './controls-rings.js';
@@ -92,6 +93,7 @@ export function createControls({ D, id, model, on }) {
     const { el } = D;
     const histories = new Map();          // a row's remembered sources by type, as a cell plot keeps them
     const rows = new Map();               // field -> row
+    const zero = createZeroDefault();   // a new numeric input with 25% zeros gets its zero bin (A1)
     const editors = new Map();            // `${field}` -> {row, kind, btn, pop, body, ctl, mounts}: the levels or binning pop-over of an input
 
     const option = (value, text, extra = {}) => {
@@ -175,6 +177,7 @@ export function createControls({ D, id, model, on }) {
         const next = { ...c };
         const was = inputOf(field);
         const p = inputFromSource(was, source);
+        if (p && p !== was) zero.mark(field, p.source);
         if (field === 'measure') {
             if (!p) return;
             next.measure = { ...(c.measure || {}), source: p.source };
@@ -1183,6 +1186,7 @@ export function createControls({ D, id, model, on }) {
         undoBtn.disabled = !m.undo;
         undoBtn.title = m.undo ? `Undo: ${m.undo}` : 'Nothing to undo';
         undoBtn.setAttribute('aria-label', m.undo ? `Undo: ${m.undo}` : C.buttons.undo);
+        zero.settle(m, commit, () => model().config);
     }
 
     return {
