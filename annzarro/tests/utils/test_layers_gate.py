@@ -201,6 +201,24 @@ def test_status_prints_only_entries_of_this_exact_tree(gate, tree):
     assert gate.cmd_status(str(tree), say=out.append) == 1 and "0 ledger entries" in out[0]
 
 
+def test_a_run_of_one_lane_is_not_a_green_l1_and_status_names_the_lane(gate, tree):
+    manifest = {"lanes": {"python": ["a/test_x.py::t"], "browser": ["b/test_y.py::t"]}}
+    (tree / "annzarro/tests/layers/l1.json").write_text(json.dumps(manifest))
+    head, diff = gate.tree_id(str(tree))
+    row = dict(level="L1", result=gate.PASS, head=head, diff=diff, worktree=str(tree), ts="t", wall=1)
+    gate.append_ledger(dict(row, lane="A"))
+    gate.append_ledger(dict(row, lane="B"))
+    assert gate.green_l1_ids(str(tree)) == set(), "L2 would skip the other lane's tests"
+    out = []
+    gate.cmd_status(str(tree), say=out.append)
+    assert [("lane=A only" in line, "lane=B only" in line) for line in out[1:]] == [(True, False), (False, True)]
+    gate.append_ledger(row)
+    assert gate.green_l1_ids(str(tree)) == {"a/test_x.py::t", "b/test_y.py::t"}
+    out.clear()
+    gate.cmd_status(str(tree), say=out.append)
+    assert "lane=" not in out[-1]
+
+
 def test_budget_arithmetic(gate):
     ok, med, p90 = gate.budget_verdict([400] * 18 + [550, 590])
     assert ok and med == 400 and p90 == pytest.approx(415)       # index 17.1 of 20 sorted values

@@ -283,13 +283,12 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   suite and is unchanged. Rule for a new test: `design/agents/CI.md`.
 - 2026-12-13 (ev-l1time, review M2 item 21) L1 time is cut where no coverage is lost. Test stores are built once per run
   and copied (`annzarro/tests/store_cache.py`), the test apps hash their two passwords once a process, one test parses the
-  config schema once, and the gate's two manifest collections run side by side. Left out of L1 (all stay in L3): 10
-  entries the static stage already runs; one browser test whose behaviour a Node test asserts
-  (`test_hover_copy.py::test_typing_and_chords_leave_the_clipboard[large]`); 5 parameter variants of
-  `test_group_boxes.py` and `test_genes_all_groups.py` whose every layout, backend and layer still runs in another
-  variant; 23 owner-mode variants of three agent refusal lists (every case still runs with sign-in on, and each function
-  keeps one owner case). Not taken: a cut of tests by line coverage (a reading of the assertions found that most of
-  those tests assert something no other L1 test does).
+  config schema once, and the gate's two manifest collections run side by side. Left out of L1: only
+  10 entries of four hygiene files that the static stage already runs. Not taken, after the review of this lane: 29 ids
+  whose behaviour L1 asserts only in part elsewhere (5 layout variants, 23 owner-mode variants of three agent refusal
+  lists, one browser clipboard test) stay listed; and a cut of tests by line coverage (a reading of the assertions found
+  that most of those tests assert something no other L1 test does). The guards of the two jobs and of the store cache
+  run in the static stage (`STATIC_PINS`).
 - 2026-12-13 (M2 eval items 10, 12; review of lane ev-wait) Agents receive dataset names, never server paths: every string of a tool's answer is rewritten at the MCP boundary, in one pass, so a label or agent-supplied text that quotes a server path reaches the agent altered (accepted for the goal). The one shared loopback predicate (`utils/loopback.is_loopback`) also accepts a zone suffix (`127.0.0.1%x`, `::1%`) for every caller and answers False for no address where two callers raised; neither changes a reachable case. Guard and routes core read an IPv4-mapped loopback as not loopback (fail closed), as before.
 - 2026-12-13 (operator, item 4) Three limits that contract 3h dropped stay dropped: the pairing code voided after 5 wrong tries, the unlock key at 5 a minute, and `prove` and `local/hello` at 30 a minute. Why: any unauthenticated caller could trip them to void the owner's code or lock the owner out. Brute force is already hopeless against 128-bit secrets and against a 40-bit code that works once and expires within 10 minutes. The budgets on mass guessing stay; no single local user may be able to exhaust a pairing budget (item 5-L1).
 - 2026-12-13 (operator, item 4) Restored: the tries of a pairing code are counted once for the whole server, so N gunicorn workers give one budget of 10 a minute, not N (supersedes the per-worker count of M2-CONTRACT 3j item 2). How: `limits.code_try` keeps the stamps in `<state_dir>/run/limits.json` under `codes`, keyed by the code's finder, under the file's lock, beside the call budgets. Only a try that finds a live code counts; a try that finds none hashes nothing slowly and writes nothing; a refused try is not counted; a count goes when it is stale or its code is gone; the slow hash runs outside the lock; a try that cannot be counted is refused.

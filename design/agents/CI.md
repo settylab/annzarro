@@ -16,7 +16,8 @@ make belongs there, where it is also cheaper.
 
 The limit is 600 s of `gate.py`'s own time (`GATE L1: PASS in Ns`), in each job; setup and the canary set do not count.
 Over it, the gate warns and names the job. If one job stays well above the other, move work by measured time, not by the
-number of files or tests (compare the two `GATE L1` lines, and `.gate/runs/*/durations.jsonl` in the jobs' `gate-l1-*`
+number of files or tests. Since the folder decides a test's job, the two ways to move work are to make a page test's check
+in Node or a server test instead, or to move a stage to the other lane in `gate.py` (compare the two `GATE L1` lines, and `.gate/runs/*/durations.jsonl` in the jobs' `gate-l1-*`
 artifacts). Locally, `gate.py L1` still runs both lanes at once.
 
 ## Permanent jobs (`full-suite.yml`, part of L3)

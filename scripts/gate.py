@@ -53,10 +53,16 @@ BUDGET_P90_S = 600
 LANE_JOBS = {"A": "job A (browser)", "B": "job B (static, Node, Python)"}
 MAX_CLASSIFY = 30           # more failures than this: label nothing, the run is broken, not flaky
 PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
-# Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests).
+# Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests, and the guards of L1's split
+# into two CI jobs and of the test-store cache).
 STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_no_conflict_markers.py",
                "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
-               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py"]
+               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py",
+               "annzarro/tests/utils/test_store_cache.py",
+               "annzarro/tests/utils/test_layers_ci.py::test_tests_yml_l1_jobs_call_the_gate_and_the_canary",
+               "annzarro/tests/utils/test_ci_jobs.py::test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
+               "annzarro/tests/utils/test_ci_jobs.py::test_the_l1_check_fails_unless_both_jobs_passed",
+               "annzarro/tests/utils/test_ci_jobs.py::test_a_listed_test_belongs_to_the_job_its_folder_says"]
 
 
 # --------------------------------------------------------------------------------------------------------- basics
@@ -733,6 +739,8 @@ def cmd_status(root, say=say_now):
         stages = " ".join("%s=%s" % (s["name"], s["status"]) for s in r.get("stages", []))
         extra = "wall=%ss manifest=%s %s" % (r["wall"], r.get("manifest"), stages) if "wall" in r else \
             "%s x%s passed %s" % (",".join(r.get("ids", [])), r.get("repeat"), r.get("passed"))
+        if r.get("lane"):
+            extra += " lane=%s only" % r["lane"]
         if r.get("cpu_throttle"):
             extra += " cpu_throttle=%g" % r["cpu_throttle"]
         say("%s %s %s %s" % (r["ts"], r["level"], r["result"], extra))
@@ -1075,10 +1083,11 @@ def default_map():
 
 
 def green_l1_ids(root):
-    """Ids of the L1 manifest when an L1 run of this exact tree passed (the ledger line says so): L2 need not repeat them."""
+    """Ids of the L1 manifest when an L1 run of this exact tree passed (the ledger line says so): L2 need not repeat them.
+    A run of one lane only (``--lane``) left the other lane's ids unrun, so it does not count."""
     head, diff = tree_id(root)
-    if not any(e.get("level") == "L1" and e.get("result") == PASS and e.get("head") == head and e.get("diff") == diff
-               and e.get("worktree") == root for e in read_ledger()):
+    if not any(e.get("level") == "L1" and e.get("result") == PASS and not e.get("lane") and e.get("head") == head
+               and e.get("diff") == diff and e.get("worktree") == root for e in read_ledger()):
         return set()
     try:
         with open(os.path.join(root, MANIFEST), encoding="utf-8") as fh:
