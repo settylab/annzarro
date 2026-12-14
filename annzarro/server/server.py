@@ -16,6 +16,7 @@ from typing import Dict, Any, List, Optional
 from flask import Flask, current_app
 
 from .core import create_app, DEFAULT_CONFIG, load_config_from_file
+from . import servable_host
 from annzarro.utils.paths import default_data_dir
 from annzarro.utils import private_files
 
@@ -205,6 +206,7 @@ def run_server(
             # Determine server parameters
             use_host = final_config.get("host", "127.0.0.1")
             use_port = final_config.get("port", 8000)
+            use_host = servable_host.servable(use_host)     # "localhost" where there is no ::1
             
             # Determine if we should try to open a browser and if we're in headless mode
             should_open_browser = not no_browser

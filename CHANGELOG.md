@@ -18,6 +18,7 @@ with the release after it. Older releases are listed on
 - **Changing several settings in quick succession asks the server for the same data twice less often.** A request that all its plots had moved on from is kept for a moment so the next change can reuse it; a timer from an earlier moment could cancel it early.
 - **The draw of a large plot is no longer stopped early by an earlier change.** It had the same fault: it could be stopped and started over, and a change back to the same settings could join a draw that had already been stopped.
 - **A new account does not inherit the login of a removed one.** After a user was removed and an account of the same name added, a browser still signed in as the removed user was signed in to the new account. It now has to sign in again.
+- **`annzarro start --host localhost` starts where there is no IPv6 loopback.** Where `localhost` also stands for `::1` but the computer has none (some containers), the server gave up the whole start; it now serves on the address there is.
 
 ### Security
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
