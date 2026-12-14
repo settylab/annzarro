@@ -141,10 +141,17 @@ numeric X. cell_type is categorical." with **Show as Bar**; "Venn shows 2 or 3 s
 
 ## Bins and ranges
 
-A numeric input is binned by the same control as a grouping's factor ({ref}`grouping-bins`), in a compact line that
-opens in place. In a count plot the defaults are 50 equal-width bins in a histogram and 100 × 100 in a 2D histogram,
-and the limits are 2,000 bins in one dimension and 512 per axis in two, checked where you type ("Enter a whole number
-from 2 to 2,000.").
+A numeric input is binned by the same editor as a grouping's factor ({ref}`grouping-bins`), in a compact line that
+opens in a pop-over: the same rows, words and keys. Like a factor's, it draws the distribution of the values with the bin
+edges on it, lets you drag the lines of manual thresholds (or move one with the arrow keys, 10 times as far with
+**Shift**; each move is one undo step), and lists each bin with its cells below the chart. The list is for reading: a
+plot's bins have no names or colours of their own, so to name or colour bins, make a grouping of them
+({ref}`Save as grouping <count-save-as-grouping>`). The distribution is fetched when you open the pop-over, from the cells
+of the plot's own input alone, so opening it does not count the plot again.
+
+What differs is what suits a plot. The defaults are 50 equal-width bins in a histogram and 100 × 100 in a 2D histogram,
+the limits are 2,000 bins in one dimension and 512 per axis in two, checked where you type ("Enter a whole number
+from 2 to 2,000."), and the edges come from the cells of the cell subset (a grouping's come from all cells).
 
 ```{figure} ../_static/screens/user-guide/count-bins.png
 :class: screenshot
@@ -154,9 +161,30 @@ from 2 to 2,000.").
 The bins line (1) and the pop-over it opens (2): the binning control, as a grouping's factor has it, with the cell count's own **Bins drawn** switch.
 ```
 
-**Values outside a range are left out and counted.** Set a **Range** on an equal-width input and the cells outside it
-are not counted, so the tails of a histogram are true; the strip below the plot says how many. (A grouping puts such
-cells into its end bins instead, because every cell must be in a group.)
+**Zero as its own bin.** When you choose a column or a gene for an input of a histogram, 2D histogram, pie or heat map
+and at least a quarter of its values are exactly 0 (and none is below 0), the plot turns **Zero as its own bin** on for
+you, as a new grouping factor does, as one undo step called "zero as its own bin of depth". Untick it and it stays off:
+a plot opened from a link, a session or a panel set, a reload and an undo never decide it again. The check is offered
+for every input without a negative value, and not at all for one with a negative value.
+
+**Values outside a range.** Once an input has a **Range** (one side or both), **Values outside** says what happens to
+the cells outside it, with how many they are:
+
+- **In the end bins** counts the cells below the range in the first bin and those above it in the last, labelled "<" and
+  "≥" the edge. Setting a range on an input that had none chooses this, so that typing a range never quietly removes
+  cells.
+- **Left out** does not count them, so the tails of a histogram are cut: the strip below the plot says how many cells
+  were left out and names the input, "outside the range of depth".
+
+A plot saved before this choice existed, with a range and no choice, keeps leaving the cells out: the pop-over opens with
+**Left out** selected and says how many, and a plot is never redrawn by opening it. (A grouping always puts such cells
+into its end bins, because every cell must be in a group that its other panels can use. An older version opening a plot
+saved with **In the end bins** leaves the cells out and says so in its strip.)
+
+**Cells with no value.** A cell without a value for an input has no bin, so it is not counted: the pop-over says how
+many ("312 cells have no value for depth and are not counted.") and the strip below the plot says it too. On
+log-spaced bins, cells at or below 0 are not cells without a value: the strip counts them apart, "at or below 0, with
+no log-spaced bin of depth", and the pop-over says to turn on **Zero as its own bin** to keep them.
 
 **Bins drawn.** In a histogram and a 2D histogram the binning control has a **Bins drawn** switch for each axis:
 **Evenly** draws every bin at the same width, whatever its range, with the ticks at the borders between bins labelled
@@ -420,6 +448,8 @@ of scores (Update, asking first, refusing past 10 minutes, with **Try anyway** w
 
 **The strip** below the plot says what was counted: "8,090 cells counted · 78 without a value for total_counts · 41
 outside the range".
+
+(count-save-as-grouping)=
 
 ## Save as grouping and CSV
 
