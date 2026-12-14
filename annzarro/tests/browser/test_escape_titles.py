@@ -27,6 +27,8 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.zarr_compat import new_array  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 PAY1 = "<img src=x onerror=window.__pwned=1>"
@@ -45,7 +47,7 @@ def _port():
 
 
 def _strings(group, name, values):
-    a = group.create_array(name, shape=(len(values),), dtype=str)
+    a = new_array(group, name, shape=(len(values),), dtype=str)
     a[:] = np.array(values, dtype=object)
     a.attrs.update(STRING)
 
@@ -59,25 +61,25 @@ def _store(path):
     obs.attrs.update({"_index": "_index", "column-order": [PAY1, "grp"],
                       "encoding-type": "dataframe", "encoding-version": "0.2.0"})
     _strings(obs, "_index", [PAY1 if i == 0 else f"cell{i}" for i in range(N)])
-    num = obs.create_array(PAY1, shape=(N,), dtype="float32")
+    num = new_array(obs, PAY1, shape=(N,), dtype="float32")
     num[:] = rng.random(N).astype("float32")
     num.attrs.update(ARRAY)
     cat = obs.create_group("grp")
     cat.attrs.update({"ordered": False, "encoding-type": "categorical", "encoding-version": "0.2.0"})
     _strings(cat, "categories", ["a", PAY2])
-    c = cat.create_array("codes", shape=(N,), dtype="int8")
+    c = new_array(cat, "codes", shape=(N,), dtype="int8")
     c[:] = (np.arange(N) % 2).astype("int8")
     c.attrs.update(ARRAY)
     var = g.create_group("var")
     var.attrs.update({"_index": "_index", "column-order": [], "encoding-type": "dataframe",
                       "encoding-version": "0.2.0"})
     _strings(var, "_index", ["G1", PAY2])
-    x = g.create_array("X", shape=(N, 2), dtype="float32")
+    x = new_array(g, "X", shape=(N, 2), dtype="float32")
     x[:] = rng.random((N, 2)).astype("float32")
     x.attrs.update(ARRAY)
     obsm = g.create_group("obsm")
     obsm.attrs.update({"encoding-type": "dict", "encoding-version": "0.1.0"})
-    umap = obsm.create_array("X_umap", shape=(N, 2), dtype="float32")
+    umap = new_array(obsm, "X_umap", shape=(N, 2), dtype="float32")
     umap[:] = rng.normal(0, 1, (N, 2)).astype("float32")
     umap.attrs.update(ARRAY)
     for name in ("layers", "obsp", "uns", "varm", "varp"):
