@@ -11,6 +11,7 @@ counts of a count plot; ``core/cell_grid.py``). The body is plan 1.2's::
      "partitionings": [...], "sets": {...}, "subset": "<spec>" | {...},
      "small": {...}, "features": [...], "measures": [...], "want": {...},      # grouping
      "mode": "2d" | "1d" | "categorical" | "sets", "density": false,            # grid
+     "want": {"histograms": [0]},                                               # grid: the distribution of these axes
      "group": [...], "member": "<set>", "layer": "X", "thresholds": [0],        # genes
      "estimate_only": false, "confirm": false, "force": false}
 

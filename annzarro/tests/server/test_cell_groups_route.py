@@ -771,7 +771,7 @@ def test_sixteen_full_size_bitsets_fit_the_body_limit(client, layout):
     ('{"shape": "grid", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}', "bad_mode"),
     ('{"shape": "grid", "mode": "1d", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "small": {}}',
      "unknown_field"),
-    ('{"shape": "grid", "mode": "1d", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "want": {}}',
+    ('{"shape": "grid", "mode": "1d", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}], "want": {"codes": true}}',
      "unknown_field"),
 ])
 def test_a_bad_request_is_a_400_with_a_reason(client, layout, body, reason):

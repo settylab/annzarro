@@ -793,3 +793,85 @@ def test_a_grouping_axis_leaves_out_the_cells_its_grouping_leaves_out_as_a_colum
     keeps = {"partitionings": [{"source": {"type": "obs", "key": "pseudotime"}, "binning": {"method": "equal_width", "bins": 3}}]}
     res = _bars(run(store, "1d", [{"source": {"type": "cell-group", "key": "g3", "recipe": keeps}}]))
     assert res.get('g:["@na"]') == 20, res
+
+
+# --------------------------------------------------------------------------------------------- the distribution (want.histograms)
+
+def test_a_grid_axis_gives_its_distribution_when_asked_over_the_cells_shown(store, data):
+    rows = np.arange(0, gs.N_OBS, 3)
+    parts = [width("depth", 4), obs("cell_type")]
+    asked, _ = reply(run(store, "categorical", parts, rows=rows, want={"histograms": [0, 1]}))
+    plain, _ = reply(run(store, "categorical", parts, rows=rows))
+    h = asked["axes"][0]["histogram"]
+    x = values(data, "depth")[rows]
+    assert h["n"] == int(np.isfinite(x).sum()) and h["n_zero"] == int((x == 0).sum()) and h["has_negative"] is False
+    assert sum(h["counts"]) == h["n"] and len(h["counts"]) == 100
+    assert "histogram" not in asked["axes"][1]                         # a categorical axis has none, though asked
+    # without the ask the reply is what it was: no distribution, the same fields
+    assert "histogram" not in plain["axes"][0]
+    strip = lambda head: {k: ([{a: b for a, b in ax.items() if a != "histogram"} for ax in v] if k == "axes" else v) for k, v in head.items()}
+    assert strip(asked) == strip(plain)
+
+
+def test_a_grid_axis_takes_its_distribution_from_all_cells_when_its_edges_do(store, data):
+    rows = np.arange(0, gs.N_OBS, 3)
+    head, _ = reply(run(store, "1d", [width("depth", 4, edges_from="all")], rows=rows, want={"histograms": [0]}))
+    assert head["axes"][0]["histogram"]["n"] == int(np.isfinite(values(data, "depth")).sum())
+    head, _ = reply(run(store, "1d", [width("depth", 4)], rows=rows, want={"histograms": [0]}))
+    assert head["axes"][0]["histogram"]["n"] == int(np.isfinite(values(data, "depth")[rows]).sum())
+
+
+def test_a_distribution_not_asked_for_is_not_made(store):
+    head, _ = reply(run(store, "2d", [width("depth", 4), width("score", 4)], want={"histograms": [1]}))
+    assert "histogram" not in head["axes"][0] and "histogram" in head["axes"][1]
+
+
+@pytest.mark.parametrize("want", [{"histograms": [5]}, {"histograms": [-1]}, {"histograms": "all"}, {"histograms": [True]},
+                                  {"histograms": [0.5]}, {"codes": True}, [0], "x"])
+def test_a_bad_want_is_a_bad_request(want):
+    with pytest.raises(cg.GroupError) as e:
+        cgr.parse_request(body("1d", [width("depth", 4)], want=want))
+    assert e.value.status == 400
+
+
+@pytest.mark.parametrize("method,extra", [("equal_count", {}), ("equal_width", {}), ("log", {})])
+@pytest.mark.parametrize("edges_from", ["shown", "all"])
+def test_every_binned_axis_tells_what_the_zero_bin_needs_from_the_scan_it_was_made_with(store, data, method, extra, edges_from):
+    rows = np.arange(0, gs.N_OBS, 2)
+    b = {"method": method, "bins": 4, "edges_from": edges_from, **extra}
+    for key in ("depth", "signed", "score"):
+        head, _ = reply(run(store, "1d", [obs(key, binning=b)], rows=rows))
+        a = head["axes"][0]
+        x = values(data, key)[rows] if edges_from == "shown" else values(data, key)
+        p = bn.preview(lambda x=x: iter([x]))
+        assert (a["n_zero"], a["has_negative"], a["zero_bin_default"]) == (p["n_zero"], p["has_negative"], p["zero_bin_default"])
+
+
+def test_a_manual_axis_and_a_categorical_axis_tell_nothing_of_the_zero_bin(store):
+    head, _ = reply(run(store, "categorical", [obs("depth", binning={"method": "manual", "thresholds": [1.0]}), obs("cell_type")]))
+    for a in head["axes"]:
+        assert not {"n_zero", "has_negative", "zero_bin_default"} & set(a)
+
+
+def test_log_bins_count_the_cells_at_or_below_zero_apart_from_those_without_a_value(store, data):
+    x = values(data, "signed")
+    head, _ = reply(run(store, "1d", [obs("signed", binning={"method": "log", "bins": 4, "outside": "exclude"})]))
+    a = head["axes"][0]
+    assert a["n_not_positive"] == int((x <= 0).sum()) and a["n_no_value"] == int((x <= 0).sum())      # no cell is NaN here
+    head, _ = reply(run(store, "1d", [obs("pseudotime", binning={"method": "log", "bins": 4})]))
+    a = head["axes"][0]
+    z = values(data, "pseudotime")
+    assert a["n_no_value"] == int((~np.isfinite(z) | (z <= 0)).sum()) and a["n_not_positive"] == int((np.isfinite(z) & (z <= 0)).sum())
+    assert a["n_not_positive"] < a["n_no_value"]
+    head, _ = reply(run(store, "1d", [width("depth", 4)]))
+    assert head["axes"][0]["n_not_positive"] == 0
+
+
+def test_a_clamped_axis_counts_every_finite_cell_and_says_how_many_it_clamped(store, data):
+    x = values(data, "score")
+    head, blocks = reply(run(store, "1d", [width("score", 4, (3.0, 7.0), outside="clamp")]))
+    a = head["axes"][0]
+    assert a["n_clamped"] == [int((x < 3).sum()), int((x > 7).sum())] and a["n_outside"] == [0, 0]
+    assert head["n_counted"] == int(np.isfinite(x).sum()) == int(blocks["counts"].sum())
+    head, _ = reply(run(store, "1d", [width("score", 4, (3.0, 7.0))]))
+    assert "n_clamped" not in head["axes"][0] and sum(head["axes"][0]["n_outside"]) == int(((x < 3) | (x > 7)).sum())

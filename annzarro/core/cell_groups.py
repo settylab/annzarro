@@ -992,6 +992,7 @@ class _Levels:
                     np.minimum(lv, na, out=lv)          # every level is below na; only NO_LEVEL is above
                 yield start, lv
             self.info["n_no_value"] = counts.n_no_value
+            self.info["n_not_positive"] = counts.n_not_positive
             self.info["n_outside"] = counts.n_outside
         self._slabs = slabs()
 

@@ -11,6 +11,8 @@ two differences that a count needs:
 * **Values outside a range are excluded** when the binning says ``outside: 'exclude'`` (SHR-45), and counted:
   ``axes[i].n_outside`` is ``[below, above]``, each excluded cell attributed to the first axis, in request order,
   whose range it fails, so the sum over the axes counts each excluded cell once. A grouping refuses ``exclude``.
+  Under ``clamp`` nothing is left out and ``axes[i].n_clamped`` is ``[below, above]``, the cells in the end bins.
+* **``want: {histograms: [i, ...]}``** adds the distribution (``histogram``, as a grouping's) to the binned axes it names.
 * **A one-dimensional axis takes up to 2,000 bins**; a grouping's binning stops at 1,000.
 
 An axis lists its declared levels (every category, kept level or bin) and, of the reserved levels ``@other``,
@@ -75,7 +77,7 @@ DENSITY_PAD = 3.0
 #: A count plot has one measure (CNT-16).
 MAX_MEASURES = 1
 
-_BODY_FIELDS = ("shape", "mode", "partitionings", "sets", "subset", "measures", "density", "groups_off", "estimate_only", "confirm")
+_BODY_FIELDS = ("shape", "mode", "partitionings", "sets", "subset", "measures", "density", "groups_off", "estimate_only", "confirm", "want")
 #: Methods with a bin count and a range: the ones a density can bin.
 _RANGED = tuple(bn.DEFAULT_BINS)
 
@@ -159,9 +161,23 @@ def parse_request(body: Any) -> Request:
     measures = gf.parse_measures(raw_measures)
     groups_off = _parse_groups_off(body.get("groups_off"), n)
     levels = cg.Request(shape="grid", grouping=cg.Grouping(parts), sets=sets, set_hashes={},
-                        subset=body.get("subset"))
+                        subset=body.get("subset"), histograms=_parse_want(body.get("want"), n))
     return Request(mode=mode, partitionings=parts, levels=levels, density=cg._flag(body, "density"),
                    measures=measures, groups_off=groups_off, estimate_only=cg._flag(body, "estimate_only"), confirm=cg._flag(body, "confirm"))
+
+
+def _parse_want(raw: Any, n_axes: int) -> Tuple[int, ...]:
+    """``want.histograms``: the positions of the axes whose distribution is wanted (the grouping's own field); absent: none.
+    A position that is not a binned axis of data-derived edges is ignored. A grid never carries codes, so there is no other want."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise _bad("want must be an object.")
+    cg._unknown(raw, ("histograms",), "want")
+    hist = raw.get("histograms", [])
+    if not isinstance(hist, list) or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n_axes for i in hist):
+        raise _bad("want.histograms lists partitioning positions.")
+    return tuple(sorted(set(hist)))
 
 
 def _parse_groups_off(raw: Any, n_axes: int) -> Tuple[frozenset, ...]:
@@ -556,6 +572,10 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
     result.axes, keeps = [], []
     for axis, out in zip(made, outside):
         info = axis.reply()
+        # under clamp the binning's own count is of the cells in the end bins, which nothing is left out of; said apart so
+        # that ``n_outside`` stays the cells left out (the strip's arithmetic) whatever the binning does with them
+        if axis.bin_counts is not None and axis.part.binning.outside == "clamp" and "n_outside" in info:
+            info["n_clamped"] = [int(v) for v in info["n_outside"]]
         info["n_outside"] = out
         listed = set(info["levels"])
         keeps.append(np.asarray([k for k, sid in enumerate(axis.slots) if sid in listed], dtype=np.int64))
