@@ -128,13 +128,13 @@ test('a node that is an arc too short for its ring is left to its hover, an inne
 });
 
 test('a thin band prints one line: the name when names are on, else the number; a wide band, both', () => {
-    const rings = { by: 'factors', groups: true, ratio: 0.5 };
-    const radii = H.ringRadii(3, { ratio: 0.5, gap: 0.03 });
+    const rings = { by: 'factors', groups: true, ratio: 0.25 };
+    const radii = H.ringRadii(3, { ratio: 0.25, gap: 0.03 });
     assert.ok(radii[2][1] - radii[2][0] < 0.16 && radii[1][1] - radii[1][0] >= 0.16);
     const radiusOf = (a) => Math.hypot(a.x, a.y);
     const inBand = (f, k) => notes(f).filter((a) => radiusOf(a) > radii[k][0] && radiusOf(a) < radii[k][1]);
     const both = make({ rings, extra: { labels: 'count', names: true } }).figure();
-    assert.ok(inBand(both, 2).every((a) => !a.text.includes('<br>')), 'a thin band: one line');
+    assert.ok(inBand(both, 2).every((a) => !a.text.includes('<br>')), 'a thin band: no label, or one line');
     assert.ok(inBand(both, 1).some((a) => a.text.includes('<br>')), 'a wide band: name and number');
     const numbers = make({ rings, extra: { labels: 'count' } }).figure();
     assert.ok(inBand(numbers, 1).length > 0);
@@ -335,8 +335,8 @@ test('the plot\'s size sets how much a name may take: the same figure in a small
 const FIT = await import('../../../static/js/panels/cell-count/label-fit.js');
 
 /** Each note's box in radii, the node it labels (by its angle and ring) and that node's sector, found from the figure alone. */
-function placed(f, size, ringsOpt) {
-    const rpx = FIT.radiusPx(size, f.data.filter((t) => t.type === 'scatter' && t.showlegend === true).map((t) => t.name));
+function placed(f, size, ringsOpt, fontPx = 12) {
+    const rpx = FIT.radiusPx(size, f.data.filter((t) => t.type === 'scatter' && t.showlegend === true).map((t) => t.name), fontPx);
     const radii = H.ringRadii(pies(f).length, { gap: ringsOpt.groups ? 0.03 : 0 });
     return notes(f).map((a) => {
         const r = Math.hypot(a.x, a.y);
@@ -353,8 +353,8 @@ function placed(f, size, ringsOpt) {
             run += v;
         }
         const lines = a.text.split('<br>');
-        const w = lines.map((t) => FIT.textPx(t)).reduce((x, y) => Math.max(x, y), 0) / rpx;
-        const h = (lines.length * FIT.LINE_PX) / rpx;
+        const w = lines.map((t) => FIT.textPx(t, fontPx)).reduce((x, y) => Math.max(x, y), 0) / rpx;
+        const h = (lines.length * FIT.lineHeight(fontPx)) / rpx;
         return { x: a.x, y: a.y, w, h, sector, inner: radii[k][0], outer: radii[k][1], text: a.text };
     });
 }
@@ -391,4 +391,46 @@ test('a label that cannot fit is dropped, the number before the name only when t
     const f = D.countFigure(m.config, m.table, { ...m.opts, size: [320, 320] });
     assert.ok(notes(f).every((a) => a.text.length > 0));
     assert.ok(!notes(f).some((a) => /(^|<br>)6$/.test(a.text)), 'the slice of 6 cells of 1,183 has no room for anything');
+});
+
+// --- one label radius for each ring, searched across its band; the plot's font size --------------------------------------------------
+
+test('a large core wedge keeps its name and number at 750 by 730 (the ring takes the label radius that fits the most)', () => {
+    const views = F.factorViews(RECIPE, READING, { titleOf: TITLES }).map((v) => ({ ...v, labelOf: (id) => ({ 'c:A': 'B cell', 'c:B': 'T cell', 'c:C': 'NK cell', 'c:ctl': 'ctrl', 'c:trt': 'treated' })[id] || id }));
+    const m = make({ factors: views, counts: [261, 239, 162, 138, 100], rings: { by: 'factors', groups: true }, extra: { labels: 'count', names: true } });
+    const f = D.countFigure(m.config, m.table, { ...m.opts, size: [750, 730], fontPx: 12 });
+    assert.ok(notes(f).some((a) => a.text === 'B cell<br>500'), notes(f).map((a) => a.text).join(' | '));
+    assert.ok(notes(f).some((a) => a.text === 'T cell<br>300'));
+    // one radius for each ring: every label of a ring is at the same distance from the centre
+    const radii = H.ringRadii(3, { gap: 0.03 });
+    radii.forEach(([i, o]) => {
+        const at = notes(f).map((a) => Math.hypot(a.x, a.y)).filter((r) => r > i && r < o);
+        assert.ok(at.every((r) => Math.abs(r - at[0]) < 1e-9), 'one radius');
+    });
+    // the core without a hole is searched from 0.35 to 0.8 of its radius
+    const core = notes(f).map((a) => Math.hypot(a.x, a.y)).filter((r) => r < radii[0][1]);
+    assert.ok(core[0] >= 0.35 * radii[0][1] - 1e-9 && core[0] <= 0.8 * radii[0][1] + 1e-9);
+});
+
+test('Font size 16 fits fewer labels than 12, and none of either crosses its slice or another label', () => {
+    const m = make({ counts: [400, 239, 200, 138, 100], rings: { by: 'factors', groups: true }, extra: { labels: 'count', names: true } });
+    for (const id of Object.keys(m.table.axes[0].info.names)) m.table.axes[0].info.names[id] += ' | treated';
+    const size = [560, 500];
+    const at = (fontPx) => D.countFigure(m.config, m.table, { ...m.opts, size, fontPx });
+    const [small, large] = [at(12), at(16)];
+    const count = (f) => notes(f).reduce((n, a) => n + a.text.split('<br>').length, 0);
+    assert.ok(count(large) < count(small), `${count(large)} vs ${count(small)}`);
+    for (const [f, fontPx] of [[small, 12], [large, 16]]) {
+        const boxes = placed(f, size, { groups: true }, fontPx);
+        for (const b of boxes) for (const [x, y] of corners(b)) {
+            const r = Math.hypot(x, y);
+            assert.ok(r >= b.inner && r <= b.outer, `${b.text} at ${fontPx}px leaves its ring`);
+            const ang = (Math.atan2(x, y) + 2 * Math.PI) % (2 * Math.PI);
+            assert.ok(ang >= b.sector[0] - 1e-9 && ang <= b.sector[1] + 1e-9, `${b.text} at ${fontPx}px crosses its slice`);
+        }
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+            const [p, q] = [boxes[i], boxes[j]];
+            assert.ok(Math.abs(p.x - q.x) >= (p.w + q.w) / 2 || Math.abs(p.y - q.y) >= (p.h + q.h) / 2, `labels overlap at ${fontPx}px`);
+        }
+    }
 });

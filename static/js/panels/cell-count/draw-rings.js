@@ -23,6 +23,8 @@ const PIE_LABEL_MIN_ARC = 0.03 * 0.75;
 const RING_TWO_LINES_MIN_BAND = 0.16;
 /** The line between slices and between rings. */
 const RING_LINE_PX = 1;
+/** The label radii tried across a ring's band. */
+const LABEL_RADII = 12;
 const NO_MARK = 'rgba(0,0,0,0)';
 
 /** A ring as the one-axis table the numbers read (`shareValues`, `measureValues`). */
@@ -149,25 +151,41 @@ export function ringsFigure(config, table, opts) {
     data.push(...legendEntries(m, opts, table));
     const layout = baseLayout(opts, { showlegend: true, legend: { title: { text: '' }, itemclick: false, itemdoubleclick: false }, ...pieAxes() });
     const notes = [];
-    const rpx = radiusPx(opts.size, data.filter((t) => t.showlegend === true && typeof t.name === 'string').map((t) => t.name));
+    const fontPx = opts.fontPx > 0 ? opts.fontPx : 12;
+    const rpx = radiusPx(opts.size, data.filter((t) => t.showlegend === true && typeof t.name === 'string').map((t) => t.name), fontPx);
     h.rings.forEach((ring, k) => {
         const [inner, outer] = radii[k];
-        const at = inner === 0 ? outer * 0.75 : (inner + outer) / 2;
         const thin = outer - inner < RING_TWO_LINES_MIN_BAND;
         const spec = labelSpec(config, m.tables[k], opts);
+        // what each node prints: a ring that runs through (a sector) names itself once, on the outermost
+        const wanted = [];
         ring.nodes.forEach((node, i) => {
-            // a sector that runs through the rings names itself once, on the outermost
             if ((node.kind === 'whole' || node.kind === 'collected') && k !== depth - 1) return;
-            if (!(h.total > 0) || (node.n / h.total) * at < PIE_LABEL_MIN_ARC) return;
             // the groups ring that repeats the ring inside it prints the name only: the number is the same number twice
             const number = node.kind === 'group' && m.repeats ? '' : textOf(spec, i);
             const name = names ? sliceName(m.labelOf(k, node)) : '';
-            // a label is the fullest text that fits inside its slice, or none (the hover has it all)
-            const theta = ((node.from + node.to) / 2) * 360;
-            const turn = (theta * Math.PI) / 180;
-            const lines = fitLines({ name, number, thin }, { x: at * Math.sin(turn), y: at * Math.cos(turn) },
-                { inner, outer, a0: node.from * 2 * Math.PI, a1: node.to * 2 * Math.PI }, rpx);
-            if (lines) notes.push(pieNote(at, theta, lines.map(esc).join('<br>'), textOn(m.colourOf(k, node))));
+            if (name || number) wanted.push({ node, name, number });
+        });
+        // one radius for the ring: of those across its band (the core without a hole, 0.35 to 0.8 of its radius), the one that fits the most
+        // labels at their fullest, the middle of the band (three quarters of the core's radius) among equals
+        const band = outer - inner;
+        const middle = inner === 0 ? outer * 0.75 : (inner + outer) / 2;
+        const [lo, hi] = inner === 0 ? [0.35 * outer, 0.8 * outer] : [inner + 0.15 * band, inner + 0.85 * band];
+        const tries = [middle, ...Array.from({ length: LABEL_RADII + 1 }, (_, j) => lo + ((hi - lo) * j) / LABEL_RADII)];
+        let best = null;
+        for (const at of tries) {
+            const fits = wanted.map(({ node, name, number }) => {
+                if (!(h.total > 0) || (node.n / h.total) * at < PIE_LABEL_MIN_ARC) return { lines: null, cost: 0 };
+                const turn = (((node.from + node.to) / 2) * 2 * Math.PI);
+                return fitLines({ name, number, thin }, { x: at * Math.sin(turn), y: at * Math.cos(turn) },
+                    { inner, outer, a0: node.from * 2 * Math.PI, a1: node.to * 2 * Math.PI }, rpx, fontPx);
+            });
+            const cost = fits.reduce((c, f) => c + f.cost, 0);
+            if (!best || cost < best.cost - 1e-9 || (Math.abs(cost - best.cost) < 1e-9 && Math.abs(at - middle) < Math.abs(best.at - middle) - 1e-12)) best = { at, cost, fits };
+        }
+        wanted.forEach(({ node }, j) => {
+            const lines = best.fits[j].lines;
+            if (lines) notes.push(pieNote(best.at, ((node.from + node.to) / 2) * 360, lines.map(esc).join('<br>'), textOn(m.colourOf(k, node))));
         });
     });
     layout.annotations = notes;

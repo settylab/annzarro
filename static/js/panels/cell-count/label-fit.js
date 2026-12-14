@@ -7,11 +7,12 @@
  * page, and with a per-character width table of the same font (Open Sans, 12 px) where there is not (Node tests). Sizes are in
  * radii (1 = the pie's radius), so the pie's radius in px is needed: `radiusPx`.
  */
+/** The plot's default font size; the plot's own (`look.fontSize`) is passed where it is known. */
 const FONT_PX = 12;
-/** A line of text takes this many px of height; a label keeps this much clear of its slice's edges. */
-// export-unused-ok: the Node test measures the boxes with it
-export const LINE_PX = 15;
+/** A line of text takes 1.25 times the font size in height; a label keeps this much clear of its slice's edges. */
 const PAD_PX = 3;
+// export-unused-ok: the Node test measures the boxes with it
+export const lineHeight = (fontPx = FONT_PX) => fontPx * 1.25;
 
 let _ctx;
 function context() {
@@ -19,7 +20,7 @@ function context() {
     _ctx = null;
     if (typeof document !== 'undefined') {
         const c = document.createElement('canvas').getContext('2d');
-        if (c) { c.font = `${FONT_PX}px "Open Sans", Verdana, Arial, sans-serif`; _ctx = c; }
+        if (c) _ctx = c;
     }
     return _ctx;
 }
@@ -40,9 +41,11 @@ function tableWidth(text) {
 
 /** The width in px of a line of text in the plot's font. */
 // export-unused-ok: the Node test measures the boxes with it
-export function textPx(text) {
+export function textPx(text, fontPx = FONT_PX) {
     const c = context();
-    return c ? c.measureText(text).width : tableWidth(text);
+    if (!c) return (tableWidth(text) * fontPx) / FONT_PX;
+    c.font = `${fontPx}px "Open Sans", Verdana, Arial, sans-serif`;
+    return c.measureText(text).width;
 }
 
 /**
@@ -51,9 +54,9 @@ export function textPx(text) {
  * @param {?number[]} size - the plot's width and height in px; null: a reference plot
  * @param {string[]} legendNames - the legend's entries (tags and all)
  */
-export function radiusPx(size, legendNames) {
+export function radiusPx(size, legendNames, fontPx = FONT_PX) {
     if (!Array.isArray(size) || !(size[0] > 0) || !(size[1] > 0)) return 180;
-    const legend = legendNames.reduce((w, n) => Math.max(w, textPx(n.replace(/<[^>]+>/g, '')) * (/<b>/.test(n) ? 1.08 : 1)), 0) + 58;
+    const legend = legendNames.reduce((w, n) => Math.max(w, textPx(n.replace(/<[^>]+>/g, ''), fontPx) * (/<b>/.test(n) ? 1.08 : 1)), 0) + 58;
     return Math.max(40, Math.min(size[0] - 80 - legend, size[1] - 70) / 2);
 }
 
@@ -80,15 +83,16 @@ function boxInSector({ x, y, w, h }, { inner, outer, a0, a1 }, pad) {
 }
 
 /**
- * The text a node's label may take, the fullest that fits its slice, or null. In order of preference: the name and the number on two lines,
- * then the name alone, then the number alone; a name is cut with an ellipsis (down to four characters) before the number is dropped.
+ * The text a node's label may take, the fullest that fits its slice. In order of preference: the name and the number on two lines, then
+ * the name alone, then the number alone; a name is cut with an ellipsis (down to four characters) before the number is dropped.
  * @param {{name: string, number: string, thin: boolean}} text - `thin`: the ring's band takes one line only
  * @param {{x: number, y: number}} at - where the label is centred, in radii
  * @param {{inner: number, outer: number, a0: number, a1: number}} sector
  * @param {number} rpx - the pie's radius in px
- * @returns {?string[]} the lines
+ * @param {number} [fontPx]
+ * @returns {{lines: ?string[], cost: number}} the lines (null: none fits) and how far down the preference list they are (the cost of a dropped label is large)
  */
-export function fitLines({ name, number, thin }, at, sector, rpx) {
+export function fitLines({ name, number, thin }, at, sector, rpx, fontPx = FONT_PX) {
     const cuts = (full) => {
         const out = [full];
         for (let n = full.length - 1; n >= 4; n--) out.push(`${full.slice(0, n - 1)}…`);
@@ -98,9 +102,10 @@ export function fitLines({ name, number, thin }, at, sector, rpx) {
     if (name && number && !thin) for (const c of cuts(name)) candidates.push([c, number]);
     if (name) for (const c of cuts(name)) candidates.push([c]);
     if (number) candidates.push([number]);
-    for (const lines of candidates) {
-        const box = { x: at.x, y: at.y, w: lines.reduce((w, t) => Math.max(w, textPx(t)), 0) / rpx, h: (lines.length * LINE_PX) / rpx };
-        if (boxInSector(box, sector, PAD_PX / rpx)) return lines;
+    for (let k = 0; k < candidates.length; k++) {
+        const lines = candidates[k];
+        const box = { x: at.x, y: at.y, w: lines.reduce((w, t) => Math.max(w, textPx(t, fontPx)), 0) / rpx, h: (lines.length * lineHeight(fontPx)) / rpx };
+        if (boxInSector(box, sector, PAD_PX / rpx)) return { lines, cost: k };
     }
-    return null;
+    return { lines: null, cost: 1000 };
 }

@@ -915,7 +915,7 @@ function vennFitTag(fit) {
             const opts = {
                 options: drawOptions(config), words: C, inputNames: names, labels, palette: groupColours(1, config.color && config.color.palette),
                 theme: styleTheme(look, PLOT_PALETTES[theme]),
-                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id, size: [_dom.plot.clientWidth, _dom.plot.clientHeight]
+                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id, size: [_dom.plot.clientWidth, _dom.plot.clientHeight], fontPx: look.fontSize
             };
             const wantsPoints = config.mode === 'density2d' && opts.options.layers && opts.options.layers.points;
             if (wantsPoints) {
