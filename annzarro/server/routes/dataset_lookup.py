@@ -142,8 +142,10 @@ def lookup(config, paths):
     Remote stores are answered here, in order (each is a network round trip with its own budget); the
     local ones are read together by the prober's pool.
     """
+    from ...core import cancel
     results, probes, local = [None] * len(paths), [0], []
     for index, path in enumerate(paths):
+        cancel.checkpoint("lookup")        # between the remote round trips
         if not is_remote_path(path):
             local.append(index)
             continue

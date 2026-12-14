@@ -151,11 +151,14 @@ def describe(config, path, check=None):
         remote.check_remote_access(path)
     elif not os.path.exists(path):
         raise FileNotFoundError(path)
+    from ...core import cancel
+    cancel.checkpoint("details")
     signature = _signature(path, is_remote)
     entry = _cached(path, signature)
     if entry is None:
         entry = {"meta": _remote_meta(path) if is_remote else _local_meta(path), "checks": {}}
         _remember(path, signature, entry)
+    cancel.checkpoint("details")           # between the meta and the store check; the meta is kept for the next ask
     meta = entry["meta"]
     if not meta["readable"]:
         found = _empty_check("unreadable")

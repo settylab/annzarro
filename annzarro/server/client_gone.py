@@ -12,9 +12,24 @@ from what the server under it offers, and nothing else:
   request from a client that is still there; no data is "alive"; a TLS socket cannot peek, so it is
   never probed. A probe that cannot tell leaves the request unprobed: no false cancellation.
 
-Only ``GET`` requests under ``/api/<version>/data/``, a dataset's ``info`` and its ``uns`` routes are probed. Everything else keeps today's
-behaviour, so no work shared between requests (computed streams, caches) can be abandoned under
-another request that waits for it.
+Probed requests, and no others:
+
+* ``GET`` under ``/api/<version>/data/``, a dataset's ``info`` and its ``uns`` routes;
+* the reads of the dataset browser: ``GET /datasets``, ``/datasets/folder``, ``/datasets/details``,
+  ``/datasets/search``, ``GET /dataset/panel-sets``, ``/load`` and ``/write-check``, and the one POST that
+  only reads, ``POST /datasets/lookup``. Their work is in the listing prober (``listing_probes.py``) or
+  holds a lock that its ``with`` releases, so the request only waits and can stop waiting: a probe
+  that has started runs to its end and fills the cache for the next request.
+
+Every write, the text search and the compute streams keep today's behaviour, so no work shared between
+requests (computed streams, caches) can be abandoned under another request that waits for it.
+A request that waited in a blocked worker's queue while its client went away is answered 499 at its
+start, without touching the file system: with the browser aborting what it no longer wants, this is
+what drains a stuck worker's backlog when it unblocks.
+
+Limits: a thread inside one blocked system call (a ``stat`` on a stalled mount) or waiting on h5py's lock
+cannot be interrupted, a TLS socket cannot be peeked (unchanged), and behind a proxy the detection depends
+on the proxy closing the upstream connection.
 
 ``server.abandon_on_disconnect: false`` is the kill switch: no probe, the old behaviour.
 """
@@ -34,7 +49,17 @@ STATUS_CLIENT_CLOSED = 499
 # The data routes, and the per-request GET reads beside them: a dataset's info and its uns (structure and values).
 # Their work belongs to the one request; nothing is shared or cached under another request's wait.
 _DATA_PATH = re.compile(r"/api/v\d+/(?:data/|datasets/[^?]+/info$|datasets/(?:[^?]+/)?uns(?:/|$))")
+# The dataset browser's reads (see the module docstring); GET, and POST for the lookup alone.
+_BROWSER_GET = re.compile(r"/api/v\d+/(?:datasets(?:/(?:folder|details|search))?|dataset/panel-sets(?:/(?:load|write-check))?)/?$")
+_BROWSER_POST = re.compile(r"/api/v\d+/datasets/lookup/?$")
 _PEEK = socket.MSG_PEEK | getattr(socket, "MSG_DONTWAIT", 0)
+
+
+def probed(method, path) -> bool:
+    """Whether a request of ``method`` for ``path`` is one whose client is asked for."""
+    if method == "GET":
+        return bool(_DATA_PATH.search(path) or _BROWSER_GET.search(path))
+    return method == "POST" and bool(_BROWSER_POST.search(path))
 
 
 def enabled(config) -> bool:
@@ -77,7 +102,7 @@ def install(app) -> None:
     def _probe_the_client():
         # on every request, either way: gthread and waitress workers reuse their threads
         cancel.set_probe(None)
-        if request.method == "GET" and _DATA_PATH.search(request.path):
+        if probed(request.method, request.path):
             ask = probe_of(request.environ)
             if ask is not None:
                 cancel.set_probe(ask)

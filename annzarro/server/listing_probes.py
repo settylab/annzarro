@@ -307,9 +307,13 @@ def map_ordered(fn, items, h5ad=None, budget_s=None):
     (one already running goes on to its end; one not yet started is dropped).
     """
     items = list(items)
-    if configured_threads() <= 1 or len(items) <= 1:
-        return [fn(item) for item in items]
     from ..core import cancel
+    if configured_threads() <= 1 or len(items) <= 1:
+        results = []
+        for item in items:
+            cancel.checkpoint("listing")
+            results.append(fn(item))
+        return results
     cancel.checkpoint("listing")
     futures = [_pool("h5ad" if h5ad is not None and h5ad(item) else "zarr")
                .submit(_in_context, contextvars.copy_context(), fn, item) for item in items]
