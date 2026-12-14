@@ -13,6 +13,7 @@ with the release after it. Older releases are listed on
 
 ### Fixed
 - **The desktop app now behaves as the desktop app.** It saves panel sets into the dataset you open by default (so a set made in one place is there on the next machine that opens the file), offers **Clear stale flag** for an .h5ad file left marked as open for writing, shows which programs have such a file open, and words its messages for one person on one computer rather than for a shared server. These features have been in the code since 0.9.x, but the app never switched them on: it did not tell its own server that it is the desktop app.
+- **Export CSV of a Cell Grouping now writes the group names exactly as the panel shows them.** A name that began with `=`, `+`, `-` or `@` (such as `+/+` or `-ve`) came out with an apostrophe in front, in the groups file, the cross-table file and the group column of Export cells. Cell names keep the protection that stops a spreadsheet running them as a formula.
 
 ### Security
 - **Read errors no longer carry array sizes or library error text.** A failed read of a dataset, a failed stream and a failed session or directory request now say only that they failed; the details stay in the server log.
