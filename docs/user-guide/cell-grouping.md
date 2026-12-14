@@ -117,7 +117,8 @@ cells. A factor you have just added opens it for you:
 | **Method** | **Equal count**: about the same cells per bin. **Equal width**: bins of equal range. **Log-spaced**: equal ratios, for values spanning orders of magnitude. **Manual thresholds**: your thresholds |
 | **Bins** | A whole number from 2 to 1,000 in a grouping (a {doc}`Cell Count Plot <cell-count-plot>` allows 2,000 in one dimension) |
 | **Zero as its own bin** | Cells at exactly 0 form one bin; the method divides the rest. Offered only when no value is negative, and on from the start when at least 25% of the values are 0 (most genes, every row of a neighbour graph) |
-| **Edges from** | **cells shown**: the edges follow the subset. **all cells**: the same edges for every subset (hidden for manual thresholds) |
+| **Edges from** | **All cells** (the default): the edges come from every cell of the dataset, so they are the same for every subset. **Cell subset**: from the cells of the {doc}`cell subset <subsets>`, the sample and its filter, so a new subset moves them (hidden for manual thresholds) |
+| **Only the cells that the factors above keep** | Under **Edges from**, from the second factor on: the edges ignore the cells that an earlier factor leaves out of every group ({ref}`grouping-edges-within`) |
 | **Thresholds** | Numbers separated by commas, sorted for you. Drag a line on the chart to move one, or focus it and use the arrow keys |
 | **Range** | For equal width and log-spaced bins: a side left on **auto** is taken from the data. Values outside go into the first or last bin, labelled ≤ and ≥ |
 | **Freeze thresholds** | Turns today's edges into manual thresholds, so the bins no longer move |
@@ -127,8 +128,9 @@ exactly over every value, never estimated from a sample. Bin names give the sour
 significant digits: `Cd3e < 0.41`, `Cd3e 0.41 to 0.93`, `Cd3e ≥ 1.6`, and with the zero bin `Cd3e = 0` and
 `0 < Cd3e < 0.41`.
 
-The line under the chips names the population the edges came from, "Edges from the 8,090 cells shown." or "Edges from
-all 8,090 cells of the dataset.", and says what happened to the data:
+The line under the chips names the population the edges came from, "Edges from all 8,090 cells of the dataset.", "Edges
+from the 3,000 cells of the cell subset." or "Edges from 1,204 cells: the cells of the dataset that the factors above
+keep.", and says what happened to the data:
 
 - "4 bins asked, 3 made: many cells share the same value, so edges merged." Equal-count edges that coincide merge.
 - "312 cells at or below 0 have no bin. Turn on Zero as its own bin to keep them." (log-spaced bins)
@@ -146,21 +148,76 @@ The **Edit ▾** pop-over of a numeric factor: the binning control with the dist
 (grouping-subset-changes)=
 ### When the subset changes
 
-With **Edges from: cells shown**, the default, the edges are computed from the cells shown, so a new subset moves them
-and renames the bins. The pop-over says so once, "Edges now come from the 2,431 cells shown.", with **Freeze thresholds**
-beside it. Two ways keep the bins where they are, whatever the subset:
+With **Edges from: All cells**, the default, the edges are computed from every cell of the dataset, so a new subset
+moves neither the edges nor the bins' names. With **Edges from: Cell subset** the edges come from the cells of the
+subset (the sample, and its filter if it has one), so a new subset moves them and renames the bins. The pop-over says so
+once, "Edges now come from the 2,431 cells of the cell subset.", with **Freeze thresholds** beside it. Two ways keep the
+bins where they are, whatever the subset:
 
 - **Freeze thresholds** keeps the current edges as manual thresholds, in one step you can undo. The method then reads
-  **Manual thresholds**, and the pop-over says what they were frozen from ("Frozen from equal count on the cells shown.").
-- **Edges from: all cells** takes the edges from every cell of the dataset, which no subset changes.
+  **Manual thresholds**, and the pop-over says what they were frozen from ("Frozen from equal count on all 8,090 cells of
+  the dataset.").
+- **Edges from: All cells** takes the edges from every cell of the dataset, which no subset changes.
+
+A grouping saved before **All cells** became the default, with no choice made, now takes its edges from all cells. With a
+subset on, its bins move once, and their generated names with them; the renames, the colours and the order you gave stay on
+the same bins. A name you gave a group before 0.8.2 is matched by its generated name, which has changed: that entry goes
+inactive and stays stored, as it does whenever edges move. Choose **Cell subset** to have the old bins back.
 
 A plot that names **one group** of the grouping by its bin (a set "Group of a grouping" in a Venn or UpSet) notices
 when that group's name changes. It keeps drawing the same bin and says "This group has changed: was 'Cd3e 0.5 to
 1.75', now 'Cd3e 0.62 to 1.9'.", with **Keep** and **Choose another** (see {ref}`count-group-sets`). With edges from
-the cells shown, switching a subset on and off moves such a group between the two names each time, so "Group changed"
+the cell subset, switching a subset on and off moves such a group between the two names each time, so "Group changed"
 can come and go as you toggle. It says the sentence only the first time a name is seen and clears silently when the
 name returns; **Keep** makes the set follow its bin from then on. Freeze thresholds, or edges from all cells, ends it
 for good: the names stop moving.
+
+**All cells costs more on a large dataset shown through a subset.** The factor's values are read for every cell of the
+dataset, not for the cells shown: a column is cheap, a gene reads its whole column, and a gene signature is scored for
+every cell, which on a dataset of millions of cells is many times the work of scoring the subset. The memory held while it
+runs counts every cell, and the time estimate counts the whole dataset either way ({doc}`long-computations`). Choose
+**Cell subset** for a score you only need on the cells shown.
+
+(grouping-edges-within)=
+### Edges within the cells the factors above keep
+
+Tick **Only the cells that the factors above keep** on a numeric factor, from the second factor on, and its edges ignore
+the cells that an earlier factor leaves out of every group. To cut a score into quartiles among the T cells only, put the
+cell type factor first, tick only T cells, choose **Leave out of all groups** for the rest, and tick the check on the score
+factor: the quartiles are the T cells'. Without the check they are the quartiles of every cell, and only the T cells'
+share of each bin is counted.
+
+A cell is *kept* when the factors above leave it in a group. Only a factor set to **Leave out of all groups** can leave a
+cell out:
+
+| In a factor above, a cell that ... | **Leave out of all groups** | **Group as Other** |
+|---|---|---|
+| is in an unticked level | is not kept | is kept (it is in Other) |
+| has no value | is not kept | is kept (it is in the no-value group) |
+| is not in the factor's table | is not kept | is kept |
+| is in no group of a grouping used as a factor (that grouping's own left-out cells and hidden small groups) | is not kept | is kept |
+| is out of an in/out comparison | is kept | is kept |
+
+Small groups of this grouping never count, hidden or collected: smallness is decided on the final groups, which depend on
+the factor's own bins. The small groups hidden inside a grouping used as a factor above do count, since that grouping is
+finished first.
+
+- **The order matters.** Move the factor above the one that leaves cells out and it has every cell again. The line
+  under the chips says how many cells the edges came from and whose, and the pop-over says once when a change above (a
+  move, a tick, a rule) changes that count. The first factor has nothing above it: the check is not shown, a stored choice
+  stays in the recipe and has no effect, and moving the factor down brings it back. When no factor above leaves cells out
+  the pop-over says "No factor above leaves cells out, so this changes nothing yet."
+- **With each Edges from choice.** With **Cell subset** the edges come from the cells of the subset that are kept. With
+  **All cells** they come from the cells of the whole dataset that are kept: the edges are those the grouping has with no
+  subset on, whatever the subset. A **table** or the **cell index** above is known only for the cells shown, so with a
+  subset on a cell outside it counts as left out by such a factor, and the edges are then those of the subset's kept cells.
+- **The chips and counts describe the kept cells.** The cells that no earlier factor keeps get no bin here (they are in no
+  group already), and "no value" counts the kept cells with no value. Equal-count bins are equal to within one.
+- **Cost.** With **Cell subset**, or with no subset on, the check costs nothing but a mask of one byte per cell. With
+  **All cells**, a subset on, and a factor above that can leave cells out, each such factor is read once more over every cell
+  of the dataset (its estimate counts it) and the mask holds one byte per cell of the dataset.
+- **Not here.** A Cell Count Plot's own axes have no factors above them and refuse the check; a grouping a Cell Count Plot
+  uses honours it. Edges within each parent group separately is not offered.
 
 ## Groups
 
@@ -466,5 +523,7 @@ Links, panel sets and history hold the recipe only: the factors, their bins and 
 `fixed`; a link from before 0.9.1 with `levels` reads as a fixed list and is not rewritten until you change it), renames, the
 separator, and the small-group rule. A build before 0.9.1 knows none of the three keys, so it keeps every level of such a factor, and the
 grouping has more groups than its author saw: the first difference to expect when an older version opens a newer link. No group, edge computed from data or count is ever stored, so a link
-recomputes the same groups from the same data. Edges taken from the cells shown follow the subset of whoever opens
-the link; freeze them to send fixed bins.
+recomputes the same groups from the same data. Edges taken from the cell subset follow the subset of whoever opens
+the link; freeze them to send fixed bins. A grouping saved before **All cells** became the default, with no choice made,
+now takes its edges from all cells. A build that does not know the check **Only the cells that the factors above keep**
+ignores it and takes the edges from its whole population.

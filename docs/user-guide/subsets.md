@@ -323,8 +323,8 @@ sampling (there across cell lines) is built step by step in {ref}`tut-millions-d
   first; the others follow, tagged **not shown**, and can be focused too
   ({ref}`focus-outside-subset`).
 - **The newer panels** work on the cells shown: a Cell Grouping's groups, a Cell-Gene Plot's rows and a Cell Count Plot's bars are
-  made from them (a grouping can keep its bin edges from all cells,
-  {ref}`grouping-subset-changes`). A gene score is one value per cell shown, with each gene scaled over all cells of the
+  made from them. A grouping's bin edges do not follow the subset by default: they come from all cells, unless you choose
+  **Cell subset** for them ({ref}`grouping-subset-changes`). A gene score is one value per cell shown, with each gene scaled over all cells of the
   dataset, so a subset changes which cells are listed and not what the score means.
 - **Share links, panel sets and the autosaved view** store the subset's description, so they
   reopen on the same cells (a link to the subset above is 1,351 characters). A view saved with

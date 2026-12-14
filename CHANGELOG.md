@@ -8,7 +8,11 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- **Bin edges of a Cell Grouping come from all cells by default.** A numeric factor's bins no longer move when the cell subset changes. Choose **Edges from: Cell subset** (it was called "cells shown") for edges that follow the subset. A grouping saved earlier with default edges now takes them from all cells: with a subset on, its bins move once, and their generated names with them; renames, colours and order stay on the same bins. A binned factor now reads every cell of the dataset, which takes longer on a large dataset shown through a subset, most of all for a gene signature score. The Cell Count Plot's own bins are unchanged.
+
 ### Added
+- **Bin edges within the cells the factors above keep.** Tick **Only the cells that the factors above keep** on a numeric factor of a Cell Grouping, from the second factor on, and its edges ignore the cells that an earlier factor leaves out of every group, for example quartiles of a score among the T cells only.
 - **A setting to keep reads inside the data folders, and a notice about links on the admin page.** `server.follow_symlinks_outside` stays on by default, as before: links in a dataset are followed wherever they point. Set it to false and the server refuses any read for a dataset that resolves outside `data_dir`, `allowed_dirs` or the folders an admin added, including a dataset that is itself a link out of them. The admin Data sources page now says, while it is on, that anyone who can write into a data folder can make the server read any file its account can read.
 
 ### Security

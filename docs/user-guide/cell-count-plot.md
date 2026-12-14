@@ -370,7 +370,9 @@ The sentence is said once per change. Toggling the subset back to the name you c
 already reported in this session shows only the **Group changed** tag. When several sets change at once, one line says
 "3 groups have changed after the subset changed.", with **Keep all** and **Review**. A level you renamed in the grouping
 is never a change. A key that is no longer a group says "'Cd3e ≥ 1.75' is no longer a group of 'Grouping 1'.", with
-**Choose another**. To stop names moving at all, freeze the grouping's thresholds or take its edges from all cells.
+**Choose another**. A grouping's edges come from all cells by default, so its names move only when you chose **Cell subset**
+for them; to stop names moving at all, freeze the grouping's thresholds or take its edges from all cells. The plot's own bins
+are a different matter: they describe the cells it draws, and **Edges from** there is **Cell subset** unless you choose **All cells**.
 
 ## Limits
 
