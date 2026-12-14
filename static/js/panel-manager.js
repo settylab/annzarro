@@ -1005,7 +1005,7 @@ const PanelManager = (function() {
                 
                 // Get the panel config from the layout
                 const savedConfig = layout.panelConfigs && layout.panelConfigs[id];
-                const panelConfig = savedConfig ? savedConfig : { id };
+                const panelConfig = savedConfig ? (savedConfig.id === id ? savedConfig : { ...savedConfig, id }) : { id };   // the tile's id is the panel's, even if a hand-written config omits it
 
                 // A saved config describes this panel exactly; an existing
                 // instance with the same id (the same set loaded twice, or a
