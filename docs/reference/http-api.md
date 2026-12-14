@@ -529,7 +529,8 @@ A **partitioning** is `{source, binning?, levels?, unticked?, rest?, member?}`:
   `method` is `equal_count` (the default), `equal_width`, `log`, `manual` (with `thresholds`) or `categories` (one level
   per value). `bins` is 2 to 1,000 in a grouping; on a grid an axis takes up to its mode's level limit (below:
   2,000 for the x of a 1D grid, 512 per axis in 2D). Other counts are `400 bad_bins`. Bins are closed below and open above, the last one closed.
-  `zero_bin: true` gives exact zeros a level of their own. `range` is `[lo, hi]` with `null` for a side taken from the
+  `zero_bin: true` gives exact zeros a level of their own; under `log` it gives every value at or below 0 that level (`@zero`), so a source
+  with negative values is accepted there (`422 zero_bin_negative` stays for the other methods). `range` is `[lo, hi]` with `null` for a side taken from the
   data. `edges_from` is `all` (the default in a grouping: edges from every cell of the dataset, the same for every
   subset) or `shown` (from the cells of the request's `subset`; the default on a grid's own axis and for `categories`).
   `edges_within` is `population` (the default) or `kept`: with `kept` the edges come from the cells of that population that

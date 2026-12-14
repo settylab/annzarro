@@ -195,6 +195,20 @@ that is not, one cause for each cell and each input, largest first, so the rows 
 A cell lost on two inputs is counted under the first (X, then Y, then Color by). A count nothing explains is shown as "no reason
 given", never as a choice you made.
 
+**At or below 0 on log-spaced bins.** A log scale has no place for 0 or a negative value, so under **Log-spaced** the zero bin
+is **At or below 0 as its own bin**: one bin for everything at or below 0, labelled "depth ≤ 0", offered for a column with negative
+values too. Choosing log-spaced bins turns it on by itself, in the same undo step ("log-spaced bins of depth, with a bin for values
+at or below 0"), when the column has such cells; untick it and the cells have no bin again, which the pop-over and the line under
+the plot say.
+
+**Make a grouping of these bins.** Under the bins, **Names and order** has **Make a grouping of these bins…**: a Cell Grouping
+of this one input, with the bins the plot shows, opens beside the plot with its group list ready, to rename, recolour or reorder
+the bins or to use them in other panels. The plot stays as it is, because an axis that became a grouping would no longer be a
+histogram; the message offers **Use it for X** when you want the switch (one undo step, and the plot becomes a bar chart or a
+heat map). It differs from **Save as grouping**, which takes every input the plot draws, makes one group for each bar, slice or
+rectangle and asks first; this takes one input and asks nothing. An input with more than 1,000 bins says why it cannot, and
+when the range leaves cells out, the section says they are in the grouping's end bins.
+
 **Cells with no value.** A cell without a value for an input has no bin, so it is not counted: the pop-over says how
 many ("312 cells have no value for depth and are not counted.") and the strip below the plot says it too. On
 log-spaced bins, cells at or below 0 are not cells without a value: the strip counts them apart, "at or below 0, with

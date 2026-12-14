@@ -116,7 +116,7 @@ cells. A factor you have just added opens it for you:
 |---|---|
 | **Method** | **Equal count**: about the same cells per bin. **Equal width**: bins of equal range. **Log-spaced**: equal ratios, for values spanning orders of magnitude. **Manual thresholds**: your thresholds |
 | **Bins** | A whole number from 2 to 1,000 in a grouping (a {doc}`Cell Count Plot <cell-count-plot>` allows 2,000 in one dimension) |
-| **Zero as its own bin** | Cells at exactly 0 form one bin; the method divides the rest. Offered only when no value is negative, and on from the start when at least 25% of the values are 0 (most genes, every row of a neighbour graph) |
+| **Zero as its own bin** | Cells at exactly 0 form one bin; the method divides the rest. Offered only when no value is negative, and on from the start when at least 25% of the values are 0 (most genes, every row of a neighbour graph). Under **Log-spaced** it is **At or below 0 as its own bin**: it holds every value at or below 0, so it is offered for a column with negative values too, is labelled "Cd3e ≤ 0" there, and comes on by itself when you choose log-spaced bins for a column that has such values |
 | **Edges from** | **All cells** (the default): the edges come from every cell of the dataset, so they are the same for every subset. **Cell subset**: from the cells of the {doc}`cell subset <subsets>`, the sample and its filter, so a new subset moves them (hidden for manual thresholds) |
 | **Only the cells that the factors above keep** | Under **Edges from**, from the second factor on: the edges ignore the cells that an earlier factor leaves out of every group ({ref}`grouping-edges-within`) |
 | **Thresholds** | Numbers separated by commas, sorted for you. Drag a line on the chart to move one, or focus it and use the arrow keys |
@@ -126,7 +126,7 @@ cells. A factor you have just added opens it for you:
 Bins include their lower edge and not their upper one, except the last, which includes both. Edges are computed
 exactly over every value, never estimated from a sample. Bin names give the source's short name and the range to three
 significant digits: `Cd3e < 0.41`, `Cd3e 0.41 to 0.93`, `Cd3e ≥ 1.6`, and with the zero bin `Cd3e = 0` and
-`0 < Cd3e < 0.41`.
+`0 < Cd3e < 0.41` (log-spaced bins of a column with negative values: `Cd3e ≤ 0`).
 
 The line under the chips names the population the edges came from, "Edges from all 8,090 cells of the dataset.", "Edges
 from the 3,000 cells of the cell subset." or "Edges from 1,204 cells: the cells of the dataset that the factors above
