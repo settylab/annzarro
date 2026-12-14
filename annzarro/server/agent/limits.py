@@ -8,8 +8,8 @@ dropped, so a clock set back locks nobody out. Each worker keeps the calls it co
 from them and never admits more. A count that cannot be written refuses the request: it never passes uncounted (:class:`Unavailable`).
 
 **A caller that has proved nothing** writes nothing (3h item 7). The one count left for it is a pairing code's tries
-(:func:`code_try`), kept in each worker's memory: with W workers a code can be tried ``CODE_TRIES`` x W times a minute, and only by
-who already holds the half that finds it.
+(:func:`code_try`), made only by who already holds the half that finds the code. It is counted once for the whole server, in the same
+file under ``"codes"``, by the code's finder. A try that finds no code never gets here, and a refused try writes nothing.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ BUDGETS = {
     "propose": Budget(6, ("propose_view",)),
     "figures": Budget(40, ("resources/read",)),
 }
-CODE_TRIES = 10          # slow tries of one pairing code, a minute and worker (chosen)
+CODE_TRIES = 10          # slow tries of one pairing code, a minute, for the whole server (chosen)
 WINDOW_S = 60
 WAITS_PER_USER = 2
 WAIT_MARK_S = WAIT_MAX_S + 5      # the longest wait and a margin: frees a mark whose worker died
@@ -47,7 +47,6 @@ clock = time.time       # wall-clock time: the one clock every worker shares
 
 _lock = threading.Lock()
 _counted = {name: {} for name in BUDGETS}      # budget -> grant -> stamps this worker put into the file
-_code_tries = {}                               # a code's finder -> stamps of its slow tries in this worker
 
 
 class Unavailable(Exception):
@@ -124,18 +123,33 @@ def take(config, grant, budget):
     return wait
 
 
-def code_try(finder):
-    """Count one slow try of the code ``finder`` finds: None when it may be made, else the seconds to wait. A refused try is not
-    counted, so a limit delays and never grows. Only a live code has a finder, so only live codes have a count."""
-    now = clock()
-    with _lock:
-        for stale in [k for k, v in _code_tries.items() if not _fresh(v, now)]:
-            del _code_tries[stale]
-        tries = _fresh(_code_tries.get(finder, []), now)
-        if len(tries) >= CODE_TRIES:
-            return _until_room(tries, CODE_TRIES, now)
-        _code_tries[finder] = tries + [now]
-    return None
+def code_try(config, finder):
+    """Count one slow try of the code ``finder`` finds, for the whole server: None when it may be made, else the seconds to wait. A
+    refused try is not counted and writes nothing, so a limit delays and never grows. A count is dropped once it is stale or its code is
+    no longer in the store. Raises Unavailable."""
+    from . import store
+    path = _path(config)
+    try:
+        with atomic_store.locked(path):
+            now = clock()
+            try:
+                data = atomic_store.read_json(path, {})
+            except ValueError:
+                data = {}
+            data = data if isinstance(data, dict) else {}
+            rows = data.get("codes") if isinstance(data.get("codes"), dict) else {}
+            tries = _fresh(rows.get(finder, []), now)
+            if len(tries) >= CODE_TRIES:
+                return _until_room(tries, CODE_TRIES, now)
+            # read inside this lock, past every cache: a code made a moment ago must not lose its count
+            codes = atomic_store.read_json(store.path(config), {}).get("codes", {})
+            live = {entry.get("finder") for entry in codes.values()}
+            data["codes"] = {k: v for k, v in rows.items() if k in live and _fresh(v, now)}
+            data["codes"][finder] = tries + [now]
+            atomic_store.write_json(path, data, durable=False)
+            return None
+    except (OSError, atomic_store.LockTimeout, AttributeError, TypeError, ValueError):
+        raise Unavailable() from None
 
 
 def wait_room(config) -> int:
@@ -241,6 +255,5 @@ def reset(config=None):
     with _lock:
         for counted in _counted.values():
             counted.clear()
-        _code_tries.clear()
     if config is not None:
         clear(config)

@@ -433,3 +433,56 @@ test("a large draw of other settings is stopped at once by the next load of the 
     DataManager.getDatasetStructure = saved;
   }
 });
+
+// The draw's join grace (JOIN_GRACE_MS = 300 in large-plot.js). The draw stays at its first read, so its `finally` never
+// runs and an aborted entry is still there for the next caller to find.
+async function heldDraw(t, body) {
+  const { createLargePlot } = await import(js("panels/plot-utilities/large-plot.js"));
+  const { DataManager } = await import(js("data-manager.js"));
+  const saved = DataManager.getDatasetStructure;
+  const RealController = globalThis.AbortController;
+  const made = [];
+  globalThis.AbortController = class extends RealController { constructor() { super(); made.push(this); } };
+  DataManager.getDatasetStructure = () => new Promise(() => {});
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const host = { dataset: {}, style: {}, classList: { add() {}, remove() {} }, querySelector: () => null, querySelectorAll: () => [] };
+    const call = () => {
+      const caller = new RealController();
+      const promise = createLargePlot(host, settings(), {}, null, null, caller.signal);
+      promise.catch(() => {});
+      return { caller, promise, leave: () => { caller.abort(); return assert.rejects(promise, { name: "AbortError" }); } };
+    };
+    await body(call, made);
+  } finally {
+    t.mock.timers.reset();
+    globalThis.AbortController = RealController;
+    DataManager.getDatasetStructure = saved;
+  }
+}
+
+test("a large draw's grace runs from the last caller to leave: an earlier leave does not stop the draw early", (t) =>
+  heldDraw(t, async (call, made) => {
+    const a = call();
+    const drawn = made[0].signal;      // the draw's own signal
+    await a.leave();                   // the first leaves: its grace starts
+    t.mock.timers.tick(200);
+    const b = call();                  // a newer load of the same settings joins ...
+    await b.leave();                   // ... and is replaced too
+    t.mock.timers.tick(299);           // past the first leave's grace, within the second's
+    assert.equal(drawn.aborted, false, "the next load still has its moment to join");
+    t.mock.timers.tick(1);
+    assert.equal(drawn.aborted, true);
+    assert.equal(made.length, 1, "one draw served both");
+  }));
+
+test("a large draw that was stopped is not joined: the next load of the same settings draws anew", (t) =>
+  heldDraw(t, async (call, made) => {
+    await call().leave();
+    t.mock.timers.tick(300);
+    assert.equal(made[0].signal.aborted, true);
+    const next = call();               // the stopped draw has not unwound yet
+    assert.equal(made.length, 2, "a new draw, not the stopped one");
+    assert.equal(made[1].signal.aborted, false);
+    await next.leave();
+  }));

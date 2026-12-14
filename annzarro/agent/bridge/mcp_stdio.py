@@ -18,6 +18,7 @@ from annzarro.agent.bridge import figures, local, tokens
 from annzarro.agent.bridge.reach import HELLO_PATH, unknown_host_message
 from annzarro.agent.bridge.transport import Connection, StepError, error_word, parse_url
 from annzarro.core.user_error import UserFacingError
+from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +45,10 @@ NO_PROOF_ON_LOOPBACK = ("The token was not sent: this connection is to plain loo
                         "run file of that AnnZarro, so it cannot tell the server from another program holding the "
                         "port. Run the agent on the computer where AnnZarro runs, as the user who started it, or "
                         "ask the user to serve AnnZarro over HTTPS. Tell the user.")
-NO_PROOF_OVER_HTTP = ("The token was not sent: the address is plain HTTP beyond this computer, and nothing proves "
-                      "the server over it. Use HTTPS. Tell the user.")
+NO_PROOF_OVER_HTTP = ("The token was not sent: the address is plain HTTP beyond this computer, and this AnnZarro does "
+                      "not take agents over it. Use HTTPS. Tell the user.")
+NOT_PROVED_OVER_HTTP = ("The token was not sent: the program at `{url}` could not prove that it is the AnnZarro holding this "
+                        "connection. The connection may have ended (revoked or expired); connect again. Tell the user.")
 CANNOT_PROVE = "Pair again: this record cannot prove its server."
 
 
@@ -82,7 +85,7 @@ class Forwarder:
         if target.scheme == "https":  # the certificate is the proof (system authorities, --ca, or the pin), then the id
             return self._open_remote()
         if not target.is_loopback:
-            raise StepError(NO_PROOF_OVER_HTTP)
+            return self._open_plain_http()
         run = local.find_run_file(self.state_dir, rec["instance"])
         if run is not None:  # the run file wins: its address, not the record's, and the two-way handshake
             return self._open_with_run_file(run)
@@ -91,6 +94,22 @@ class Forwarder:
                 raise StepError(NO_PROOF_OVER_HTTP)
             return self._open_with_prove()
         raise StepError(NO_PROOF_ON_LOOPBACK)
+
+    def _open_plain_http(self) -> Connection:
+        """Plain HTTP beyond this computer: only to a server that says it takes it (sign-in on), and only after it has shown, on this
+        connection, that it holds this grant (``prove``): a program that took the port after a restart is handed no token."""
+        rec = self.record
+        conn = Connection(rec["url"], proxy=self.proxy, env=self.env)
+        try:
+            conn.open()
+            hello = self._check_hello(conn)
+            if hello.get("pairing") != "open" or hello.get("transport") != "http":
+                raise StepError(NO_PROOF_OVER_HTTP)
+            self._check_proof(conn, NOT_PROVED_OVER_HTTP)
+        except StepError:
+            conn.close()
+            raise
+        return conn
 
     def _open_remote(self) -> Connection:
         rec = self.record
@@ -103,12 +122,13 @@ class Forwarder:
             raise
         return conn
 
-    def _check_hello(self, conn: Connection) -> None:
+    def _check_hello(self, conn: Connection) -> dict:
         ans = conn.request("GET", HELLO_PATH)
         body = ans.json() if ans.status == 200 else None
         if not (isinstance(body, dict) and body.get("annzarro") is True and body.get("instance") == self.record["instance"]):
             raise StepError("The server at the saved address is not the AnnZarro this token was made for "
                             f"({self.record['instance'][:8]}). The token was not sent.")
+        return body
 
     def _open_with_run_file(self, run: local.RunFile) -> Connection:
         session = local.LocalSession(run)
@@ -121,23 +141,30 @@ class Forwarder:
 
     def _open_with_prove(self) -> Connection:
         rec = self.record
-        grant = rec.get("grant")
-        if not isinstance(grant, str) or not grant:
+        if not isinstance(rec.get("grant"), str) or not rec.get("grant"):
             raise StepError(CANNOT_PROVE)
         conn = Connection(rec["url"], proxy=self.proxy, ca_file=rec.get("ca"), pin=rec.get("pin"), env=self.env)
         try:
             conn.open()
-            nonce = secrets.token_hex(16)
-            ans = conn.request("POST", PROVE_PATH, json.dumps({"grant": grant, "nonce": nonce}).encode("utf-8"))
-            body = ans.json() if ans.status == 200 else None
-            want = local.proof(proof_key(rec["token"]), "grant", rec["instance"], grant, nonce)
-            if not (isinstance(body, dict) and body.get("instance") == rec["instance"]
-                    and isinstance(body.get("proof"), str) and hmac.compare_digest(body["proof"], want)):
-                raise StepError(NOT_PAIRED_WITH.format(url=conn.target.url))
+            self._check_proof(conn, NOT_PAIRED_WITH)
         except StepError:
             conn.close()
             raise
         return conn
+
+    def _check_proof(self, conn: Connection, failed: str) -> None:
+        """``prove`` on ``conn``: the far end knows this grant's proof key, or ``failed`` (with the address) stops it."""
+        rec = self.record
+        grant = rec.get("grant")
+        if not isinstance(grant, str) or not grant:
+            raise StepError(CANNOT_PROVE)
+        nonce = secrets.token_hex(16)
+        ans = conn.request("POST", PROVE_PATH, json.dumps({"grant": grant, "nonce": nonce}).encode("utf-8"))
+        body = ans.json() if ans.status == 200 else None
+        want = local.proof(proof_key(rec["token"]), "grant", rec["instance"], grant, nonce)
+        if not (isinstance(body, dict) and body.get("instance") == rec["instance"]
+                and isinstance(body.get("proof"), str) and hmac.compare_digest(body["proof"], want)):
+            raise StepError(failed.format(url=conn.target.url))
 
     def close(self) -> None:
         if self.conn is not None:
@@ -166,7 +193,10 @@ class Forwarder:
         if ans.status in (202, 204) and not ans.body:
             return None
         if ans.status in (401, 403):
-            err = error_word((ans.json() or {}).get("error")) if isinstance(ans.json(), dict) else None
+            said = ans.json() if isinstance(ans.json(), dict) else {}
+            err = error_word(said.get("error"))
+            if said.get("reason") == UNDECLARED_PROXY:  # the token is kept: the server's setting is wrong, not the token
+                return _error(msg_id, UNDECLARED_PROXY_MESSAGE) if needs_answer else None
             if err == "unknown_host":  # the token file is kept: the name is wrong, not the token
                 return _error(msg_id, unknown_host_message(parse_url(self.record["url"]).host)) if needs_answer else None
             return _error(msg_id, f"AnnZarro refused the token ({ans.status}{': ' + err if err else ''}). "

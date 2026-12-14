@@ -21,6 +21,7 @@ import threading
 import time
 import weakref
 from typing import Dict, Iterator, Optional
+from annzarro.utils import private_files
 
 try:
     import fcntl
@@ -101,7 +102,7 @@ def shared(path: str, state_dir: Optional[str] = None, timeout: Optional[float] 
         if fcntl is not None:
             base = lock_base(path, state_dir) + ".lock"
             try:
-                os.makedirs(os.path.dirname(base), exist_ok=True)
+                private_files.private_dir(os.path.dirname(base))
                 fd = os.open(base, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
             except OSError:
                 fd = None                       # no usable state directory: reads are never refused for that
@@ -141,7 +142,7 @@ def exclusive(path: str, state_dir: Optional[str] = None, timeout: Optional[floa
     timeout = _timeout() if timeout is None else timeout
     deadline = time.monotonic() + timeout
     base = lock_base(path, state_dir)
-    os.makedirs(os.path.dirname(base), exist_ok=True)
+    private_files.private_dir(os.path.dirname(base))
     with atomic_store.locked(base, timeout=timeout):
         with _cond:
             _entry(real)["writing"] += 1

@@ -230,12 +230,17 @@ def test_a_run_file_of_another_instance_is_no_proof(stub, record, state, tmp_pat
     assert "cannot read the run file" in out[0]["error"]["message"] and stub.requests == []
 
 
-def test_plain_http_beyond_loopback_sends_no_token_and_opens_no_connection(record, run_lines, monkeypatch):
-    import socket
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: pytest.fail("a name was resolved"))
-    rec = dict(record, url="http://lab.example.org:8765")
-    out = run_lines(rec, [RPC])
-    assert "plain HTTP beyond this computer" in out[0]["error"]["message"]
+def test_plain_http_beyond_loopback_sends_no_token_to_a_server_that_does_not_take_it(stub, record, run_lines):
+    """The far end says pairing open but not that the request came over plain HTTP: ``hello`` is asked, no token follows."""
+    from annzarro.tests.agent.bridge.stub import StubProxy
+    proxy = StubProxy(stub.port)
+    try:
+        rec = dict(record, url="http://lab.example.org:8765")
+        out = run_lines(rec, [RPC], proxy=f"http://127.0.0.1:{proxy.port}")
+        assert "plain HTTP beyond this computer" in out[0]["error"]["message"]
+        assert stub.paths() == ["/api/v1/agent/hello"] and tokens_seen(stub) == []
+    finally:
+        proxy.stop()
 
 
 def test_the_grant_proof_is_built_and_one_condition_away_if_q8_is_answered_a(stub, record, monkeypatch):

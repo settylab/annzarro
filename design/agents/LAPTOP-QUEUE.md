@@ -1,9 +1,13 @@
 # Laptop and operator queue
 
 One entry per item: commit; what to check and how; expected; why not on the nexus; what depends on it.
-Status: open | done | failed (notes) | changed | waived.
+Status: open | done | failed (notes) | changed | waived | decided.
 
-## LQ1 (open) Bundle gzip budget: host-sensitive on the nexus
+LQ1 and LQ3 are **host-only baselines on the nexus**: they pass elsewhere, and the nexus keeps treating them as known there.
+LQ2 was listed with them until the macOS runner failed it too; it was not host-only (see its entry).
+What a GitHub runner can check is now a job of the full suite (`full-suite.yml`, `design/agents/CI.md`), which gates the tag.
+
+## LQ1 (done, host-only on the nexus) Bundle gzip budget: host-sensitive on the nexus
 - Commit: 687ad2ce (baseline) and every later commit.
 - Check: `python -m pytest annzarro/tests/static/test_bundle_size.py` with a Python whose zlib is stock zlib (CI's,
   macOS python.org or Homebrew); expect pass.
@@ -13,8 +17,11 @@ Status: open | done | failed (notes) | changed | waived.
   738,721 bytes (passes). No code change made; the test is untouched.
 - Why not here: no stock-zlib Python 3.11+ on the nexus host.
 - Depends on it: nothing; the nexus treats this one failure as known at every gate.
+- **Laptop result (8cdfa3e4):** stock zlib 1.2.12, `test_bundle_size.py` 2 passed. The failure comes from zlib-ng on the
+  nexus only.
+- **CI:** job `stock-zlib` ("bundle gzip budget under stock zlib"), which fails if its Python links zlib-ng.
 
-## LQ2 (open) `test_rapid_settle` [large-three_plots_in_turn] fails 5/5 on the nexus at baseline
+## LQ2 (done, fixed; was not host-only) `test_rapid_settle` [large-three_plots_in_turn] fails 5/5 on the nexus at baseline
 - Commit: 687ad2ce (baseline, = v0.9.1 + design files); not touched by the agent work.
 - Check: `ANNZARRO_REQUIRE_BROWSER=1 python -m pytest annzarro/tests/browser/test_rapid_settle.py -k large-three_plots_in_turn`
   on macOS (and, if possible, the CI runner); expect 2 passed.
@@ -24,9 +31,15 @@ Status: open | done | failed (notes) | changed | waived.
 - Why not here: the test reads no clock, so a host-only failure points at the browser build or environment, which
   only a second machine can separate. If it also fails on macOS it is a 0.9.1 defect (P1: a request not needed by the
   final view is left in flight) and becomes a work item.
-- Depends on it: nothing in M1; the nexus treats these two ids as known failures at every gate until answered.
+- Depends on it: nothing in M1; the nexus treated these two ids as known failures at every gate until the fix below.
+- **Laptop result (8cdfa3e4):** 2 passed in each of 3 runs on macOS. Not a 0.9.1 defect.
+- **CI:** job `macos-queued` runs the two ids on macOS; the browser shards already run them on Ubuntu.
+- **Cause (PR 227 CI):** timing, so it showed on slow machines. (a) The test counted the name-index prewarm, which the
+  page sends 5 s after a large draw, as a panel's request (the trace already left it out). (b) The test read the page's
+  count and its trace in two steps. (c) Page defect: an earlier leave's grace timer cancelled a shared read early and it
+  was fetched again. All three fixed; the two ids are no longer known failures.
 
-## LQ3 (open) Listing-signature tests: coarse file timestamps on the nexus kernel
+## LQ3 (done, host-only on the nexus) Listing-signature tests: coarse file timestamps on the nexus kernel
 - Commit: 687ad2ce (baseline); not touched by the agent work.
 - Check: `python -m pytest annzarro/tests/server/test_dataset_listing_consolidated.py::test_an_in_place_rewrite_of_zmetadata_changes_the_listing_signature annzarro/tests/server/test_admin_audit.py::test_verify_cached_follows_changes`
   five times on macOS; expect 5 of 5 passes.
@@ -41,6 +54,9 @@ Status: open | done | failed (notes) | changed | waived.
   rewrite within one coarse clock tick.
 - Why not here: needs a host with fine-grained file timestamps.
 - Depends on it: nothing in M1. If it also fails on macOS, the listing signature needs a content check (a work item).
+- **Laptop result (8cdfa3e4):** the three tests passed 15 of 15 on macOS. Cause on the nexus: its tmpfs stamps files
+  in 4 ms ticks. `main` already scans a recently changed h5ad file again.
+- **CI:** job `macos-queued` runs the three tests five times.
 
 ## LQ4 (decided) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
 - Commit: fix 2b45fe2b (+ 526bb175, 4e5c9135) on `nexus/v0100-render-fix`, merged into `dominik/v0100-agents`.
@@ -71,11 +87,12 @@ Status: open | done | failed (notes) | changed | waived.
   stub requestAnimationFrame instead.
 - Depends on it: nothing in M2's gate; a failure becomes a drawing-lane work item.
 
-## LQ7 (open) 0.9.x: a declined link opens on reload or Back
+## LQ7 (decided) 0.9.x: a declined link opens on reload or Back
 - Found by the 0.10 page review (it predates the agent work): after **Cancel** on the Open link card, a reload or Back
   opens the declined view with no question. 0.10.0 fixes it in the page lane.
 - Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
 - Depends on it: whether a 0.9.x backport is wanted (operator's call).
+- **Decided 2026-12-13 by the operator:** no 0.9.x backport. The fix ships in 0.10.0 from the page lane.
 
 ## LQ8 (open) The desktop app with `ANNZARRO_ELECTRON_MODE=1` (M3-CONTRACT 10.0, Q20)
 - Commit: the desktop lane's first commit (`serverEnv` sets the variable), on the integration branch.
@@ -131,7 +148,7 @@ Status: open | done | failed (notes) | changed | waived.
   absent from the answer.
 - Depends on it: nothing in 0.10's gate; `main`'s call whether to fix in a 0.9.x or with 0.10.0.
 
-## LQ11 (open) Amendment 4: two real operating-system identities
+## LQ11 (failed; fix in lane ev-modes, check now in CI) Amendment 4: two real operating-system identities
 - Test: `annzarro/tests/server/test_agent_owner.py::test_two_real_identities`. Run it on a machine with two accounts:
   `ANNZARRO_TEST_SECOND_USER=<B> python -m pytest <that id>` as A. Preconditions: `sudo -n -u <B>` needs no password, and B
   can run A's Python interpreter and read A's checkout (both are on its command line). The test makes its server's folders
@@ -148,8 +165,15 @@ Status: open | done | failed (notes) | changed | waived.
 - Expected: as above. A failure is a security item for the agent lanes.
 - Why not here: the nexus sandbox has one user.
 - Depends on it: amendment 4's done criterion ("every security test of amendments 1 to 4 written and green").
+- **Laptop result (8cdfa3e4): failed, a real defect (M2 item 17).** `test_two_real_identities` fails: the other account
+  can read the server log (`state/logs/annzarro_server.log`), created with the process umask in a folder of default mode.
+  Fixed in lane ev-modes. The manual checks passed: B cannot read A's run file; B's `agent connect --local` fails without
+  sending anything; B gets 403 `locked` on the page state route; B cannot bind A's port.
+- **CI, replaces the laptop step:** job `two-users` creates the second account and runs `test_two_real_identities` and
+  `test_the_second_users_page_shows_only_the_lock` (B's browser, by Playwright: the lock and the unlock dialog, no agent
+  panel). The job fails until the item 17 fix is on the branch.
 
-## LQ12 (open) Listener and Host tests made portable to macOS, not yet run there
+## LQ12 (open: moved to CI, the alias half not yet run) Listener and Host tests made portable to macOS
 - Commit: the commit that adds this item (`annzarro/tests/server/test_listeners.py`, `test_agent_guards.py`); no product change.
 - Check on macOS: `python -m pytest annzarro/tests/server/test_listeners.py annzarro/tests/server/test_agent_guards.py`,
   with gunicorn installed so that `test_a_serve_start_holds_the_run_files_address` runs. Then once more after
@@ -163,3 +187,7 @@ Status: open | done | failed (notes) | changed | waived.
   (`test_whatever_host_names_nobody_else_can_listen_on_the_address_the_run_file_names` is its test). A failure is a security
   item. `annzarro/tests/agent/bridge/test_check.py::test_the_hostname_must_match_the_certificate` dials 127.0.0.2 too, where its
   stub does not listen: on every platform it passes on the `connection` step and does not exercise the certificate's name.
+- **Laptop result (8cdfa3e4), macOS without the alias:** `test_listeners.py`, `test_agent_guards.py` and
+  `test_agent_owner.py`: 200 passed, 1 skipped (`test_two_real_identities`, LQ11), 0 failed.
+- **CI, replaces the laptop step:** job `macos-listeners` runs the three files without the alias, then with
+  `127.0.0.2` on `lo0`. The alias part has not run yet: the first full run with this job answers it.

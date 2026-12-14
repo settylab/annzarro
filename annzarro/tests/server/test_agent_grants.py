@@ -24,7 +24,7 @@ REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cer
 
 @pytest.fixture(autouse=True)
 def _fresh_limits():
-    """The limits are in this process's memory: a test starts with an empty minute (``local/hello`` allows 30 a minute per address)."""
+    """A worker keeps some counts in memory: a test starts with an empty one."""
     from annzarro.server.agent import limits
     limits.reset()
     yield
@@ -384,7 +384,7 @@ def test_pair_answers_with_a_token_and_a_pending_grant(world):
     app, page = world
     code = page.post("pairing").get_json()["code"]
     body = app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "Claude Code"}).get_json()
-    assert set(body) == {"token", "grant", "instance", "status"} and body["status"] == "pending"
+    assert set(body) == {"token", "grant", "instance", "status", "transport"} and body["status"] == "pending"
     assert re.fullmatch(r"azagt_[A-Za-z0-9_-]{43}", body["token"]) and body["instance"] == app.extensions["annzarro_agent"].instance
     grant = page.get("state").get_json()["grants"][0]
     assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == body["grant"] and grant["status"] == "pending"
@@ -399,6 +399,11 @@ def test_pair_refuses_a_browser_plain_remote_http_and_a_bearer_has_no_use_there(
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"},
                        base_url="https://localhost").status_code == 200, "and none of those refusals spent the code"
     code = page.post("pairing").get_json()["code"]
+    if app.config["auth_enabled"]:          # with sign-in, plain HTTP is refused only where the sign-in itself is (item 13)
+        reply = client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"})
+        assert (reply.status_code, reply.get_json()["transport"]) == (200, "http")
+        code = page.post("pairing").get_json()["code"]
+        app.config["cookie_secure"] = True
     assert client.post("/api/v1/agent/pair", json={"code": code, "name": "x"}, environ_base={"REMOTE_ADDR": "203.0.113.7"}).get_json() == {"error": "insecure_transport"}
 
 
@@ -523,7 +528,7 @@ def test_an_agent_never_gets_more_than_the_user_a_restricted_user_keeps_their_gr
 @pytest.mark.parametrize("auth", [True, False])
 def test_agents_get_nothing_outside_the_data_directories_even_where_the_server_itself_is_not_confined(tmp_path, auth):
     from annzarro.tests.server.rich_store import make_rich_store
-    make_rich_store(tmp_path / "outside" / "z.zarr")
+    make_rich_store(tmp_path / "outside" / "z.zarr", zarr2=True)
     app = make_world(tmp_path, auth=auth)
     admin = Page(app, "root")
     token, gid = admin.pair()
@@ -1107,12 +1112,13 @@ def test_no_slow_hash_is_computed_under_the_store_lock(world, monkeypatch):
     assert len(held) == 3 and not any(held), held
 
 
-def test_two_first_codes_made_at_once_share_the_salt_that_was_written_first():
+def test_two_first_codes_made_at_once_share_the_salt_that_was_written_first(world):
+    app, page = world
     data = {"codes": {}}
     first, second = pairing.prepare(data), pairing.prepare(data)     # both read a store without a salt
     one, two = pairing.make(data, "user:a", 0.0, first), pairing.make(data, "user:b", 0.0, second)
     for user, made in (("user:a", one), ("user:b", two)):
-        assert pairing.look(data, made["code"], 1.0)[0] == user
+        assert pairing.look(app.config, data, made["code"], 1.0)[0] == user
 
 
 def test_a_pair_body_over_sixteen_kibibytes_is_refused_before_anything_else(world):

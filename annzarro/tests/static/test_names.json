@@ -89,7 +89,7 @@
  ],
  "annzarro/tests/agent/bridge/test_connect.py": [
   "test_a_403_unknown_host_from_pair_prints_the_sentence_and_saves_nothing",
-  "test_a_code_is_never_sent_over_plain_http_beyond_loopback_whatever_the_far_end_says",
+  "test_a_code_is_not_sent_over_plain_http_beyond_loopback_unless_the_server_says_it_takes_it",
   "test_a_code_is_not_sent_to_plain_loopback_through_a_proxy_either",
   "test_a_malformed_code_is_refused_before_anything_is_sent",
   "test_a_pairing_answer_from_another_instance_saves_nothing",
@@ -188,7 +188,7 @@
   "test_a_server_restarted_on_another_port_is_found_by_the_run_file_and_the_old_port_is_never_dialled",
   "test_an_answer_stamped_with_another_instance_is_dropped",
   "test_no_silent_reconnect_a_closed_connection_is_proved_again_and_a_squatter_gets_no_token",
-  "test_plain_http_beyond_loopback_sends_no_token_and_opens_no_connection",
+  "test_plain_http_beyond_loopback_sends_no_token_to_a_server_that_does_not_take_it",
   "test_plain_loopback_without_a_readable_run_file_sends_no_token_while_q8_says_b",
   "test_requests_are_forwarded_with_the_token_and_notifications_get_no_answer",
   "test_run_looks_the_connection_up_by_url_and_refuses_a_mismatch",
@@ -197,6 +197,20 @@
   "test_the_token_never_reaches_stdout",
   "test_the_transport_never_reopens_a_connection_that_ended",
   "test_unparsable_input_is_a_parse_error_and_the_loop_continues"
+ ],
+ "annzarro/tests/agent/bridge/test_plain_http.py": [
+  "test_a_code_file_is_kept_where_the_server_does_not_take_plain_http",
+  "test_a_code_goes_over_plain_http_to_a_server_that_takes_it",
+  "test_a_code_is_not_sent_where_the_server_does_not_say_it_takes_plain_http",
+  "test_a_refusal_behind_an_undeclared_proxy_names_it",
+  "test_a_refused_message_behind_an_undeclared_proxy_does_not_blame_the_token",
+  "test_a_token_goes_over_plain_http_after_hello_and_the_grants_proof",
+  "test_a_token_is_not_sent_over_plain_http_to_a_server_that_cannot_prove_itself",
+  "test_a_token_is_not_sent_where_the_server_does_not_say_it_takes_plain_http",
+  "test_connect_says_why_the_lifetime_is_short_behind_an_undeclared_proxy",
+  "test_connect_tells_the_user_once_that_the_connection_is_plain_http",
+  "test_the_note_cannot_be_taken_out_of_the_answer",
+  "test_the_refusal_names_only_ways_that_work"
  ],
  "annzarro/tests/agent/bridge/test_prompt_vs_bridge.py": [
   "test_every_command_the_text_prints_is_one_the_bridge_sends",
@@ -514,6 +528,9 @@
  "annzarro/tests/browser/test_admin_vs_user.py": [
   "test_admin_and_user_through_the_login_page"
  ],
+ "annzarro/tests/browser/test_agent_flow_page.py": [
+  "test_unlock_allow_read_draw_and_lock"
+ ],
  "annzarro/tests/browser/test_agent_lane.py": [
   "test_a_drawing_in_the_stage_frame_leaves_the_view_untouched",
   "test_a_request_that_saves_never_leaves_the_frame",
@@ -586,7 +603,7 @@
   "test_connect_over_plain_http_beyond_loopback_makes_no_code",
   "test_connect_same_account_is_not_offered_where_the_server_cannot_do_it",
   "test_connect_same_account_makes_no_code_at_all",
-  "test_connect_with_sign_in_over_plain_http_is_one_notice",
+  "test_connect_with_sign_in_over_plain_http_offers_pairing_at_the_pages_own_address",
   "test_decline_a_drawing",
   "test_deny_pause_resume_revoke_and_the_scopes",
   "test_escape_closes_the_panel_and_gives_the_focus_back_to_the_button",
@@ -2709,6 +2726,7 @@
   "test_renaming_an_inner_group_is_display_only_and_the_outer_override_stays_active",
   "test_tab_saves_and_edits_the_next_group",
   "test_the_colour_beside_the_field_is_the_groups_colour_everywhere_and_undo_restores_it",
+  "test_the_groups_csv_has_the_names_the_panel_shows_whatever_they_look_like",
   "test_the_ways_out_of_a_group_name_editor"
  ],
  "annzarro/tests/browser/test_grouping_legend_in_place.py": [
@@ -3767,7 +3785,8 @@
   "test_every_control_works_before_the_first_draw",
   "test_plot_draws_once",
   "test_settle",
-  "test_shared_axis_survives"
+  "test_shared_axis_survives",
+  "test_the_name_index_prewarm_is_neither_counted_nor_held"
  ],
  "annzarro/tests/browser/test_redraw_once.py": [
   "test_a_plot_with_hide_outliers_is_drawn_once_by_a_split",
@@ -6609,6 +6628,7 @@
   "an agent's text is framed in every one-line place: the button label, the activity line, the revoke question, the drawing line (C4)",
   "the Activity line: no agent frame on the user's own records, and a name in the server's sentence goes through the frame (F2)",
   "the Allow dialog names the address, how the agent came, when, and the sentence that stops a leaked code (M13)",
+  "the Allow dialog, the waiting card and the agent's row say 'over plain HTTP' when the grant's record does, and only then",
   "the lock dialog carries the tunnel sentence (item 3 e)",
   "the pairing code is shown once: after a reload the panel has a sentence and no code (item 1)",
   "the unlock key: the first well-formed value counts and the address is cleaned of every owner parameter (L26)",
@@ -6685,7 +6705,9 @@
   "oneLine and cleanBlock remove every format character, tag characters and the soft hyphen included (F6)",
   "plain HTTP beyond loopback: no code is made, the sentence says why",
   "sign-in over HTTPS asks the usual question and makes a code",
-  "sign-in over plain HTTP: no question, no code, one notice that HTTPS is needed",
+  "sign-in over plain HTTP from a loopback page: the loopback rows, as without sign-in",
+  "sign-in over plain HTTP from the network: the usual question, a code, the page's own http address, never --local",
+  "sign-in over plain HTTP: no certificate fingerprint goes on an http address, the bridge would refuse it",
   "the agent is told once that the user allows it",
   "the certificate pin is carried only where the server holds it, on both commands",
   "the dataset's name is data: cleaned to one short line, so it cannot add lines to the text",
@@ -6705,6 +6727,7 @@
   "in the app a locked answer shows no lock and asks again; the app renews the token",
   "in the app the main window never claims; the lane host does",
   "no text of an agent module says \"server\" for itself: the app has the words of its host",
+  "opening the panel asks the server at once, not at the next poll",
   "the app hears of a change only",
   "the app is wanted to draw while there is an allowed agent that is not paused",
   "the app's Connect text is --local's with the app's words: no address, no code, the instance once",
@@ -7159,6 +7182,7 @@
   "255 is a real group in two-byte codes, not the missing value",
   "RFC 4180: a comma, a quote and a line break in a name are quoted, a quote doubled",
   "a cell in no group reads \"Not in any group\" (1-byte missing 255)",
+  "a group name is written as the panel shows it: no apostrophe before = + - @; a cell name keeps it",
   "a ready grouping gives the CSV, reads the codes as an export consumer and lets go of them",
   "codes of two bytes (over 255 groups) keep their groups and read 65535 as missing",
   "groups that cannot be read say so and ask for no names",
@@ -9317,9 +9341,10 @@
   "a cross-table of two factors: the first one down, the second across, counts, a muted 0 where nothing is",
   "a drop on a row of a bad index does nothing",
   "a drop takes the position of the row under the pointer, at every y of the row",
-  "a name or key that looks like a formula is written as text",
+  "a group name that starts like a formula is written exactly as the panel shows it; the key and the headers stay as they were",
   "a row has colour, name, cells, share and a small mark; the mark is a count under the threshold",
   "an off row: its class, its mark, its title and the foot count; an inner grouping says where it is off",
+  "every name in the list CSV is the name of its row, whatever it holds (comma, quote, line break, formula start)",
   "eyeState: on, off by its own switch, off by another grouping only, both, the collected group, a row that is not a group",
   "footCounts: custom and groups with 0 cells; the collected group is not counted; a keep: true entry of an old link counts as custom",
   "footItems: one item per kind of group with a count, none at zero (custom and 0 cells)",
@@ -9330,6 +9355,7 @@
   "orderedRows: display order, the groups with 0 cells among them, presence and origin, each row\\'s place",
   "rowDecor: classes, the mark and the title come from the row; an unknown field is ignored",
   "the CSV lists a group that is off with Shown no, its cells and no share; the shares of the groups that are on sum to 1",
+  "the cross-table CSV has the names the grid draws: the corner, the rows and the columns, formula-like ones included",
   "the cross-table CSV is the table: the first factor down, the second across",
   "the cross-table follows each factor\\'s order when it is given",
   "the eye\\'s strings, exactly",
@@ -9937,6 +9963,8 @@
   "a large 3D plot draws the opacity set, 1 above the translucency cap, and no marker above the cap size",
   "a large 3D point trace has exactly the attributes that keep the fork on its typed path",
   "a large draw of other settings is stopped at once by the next load of the panel; one of the same settings is left to join",
+  "a large draw that was stopped is not joined: the next load of the same settings draws anew",
+  "a large draw's grace runs from the last caller to leave: an earlier leave does not stop the draw early",
   "above the threshold: unsupported types, 3D, Hover and table filter off with the tooltip; the highlight stays",
   "above the translucency cap the opacity controls are off with the reason and come back with their own titles",
   "an obsp row is spread over the cells: NaN where the matrix has no entry, the count of those that have one",
@@ -12313,6 +12341,7 @@
   "loadUns does not ask for a key the dataset structure does not list",
   "one waiter aborting does not cancel the request for the others",
   "sparse decodes to the dense row; float64 keeps what float32 cannot",
+  "the grace runs from the last caller to leave: an earlier leave does not cancel the request early",
   "when every waiter aborts, the request is cancelled and the next caller starts afresh"
  ],
  "annzarro/tests/js/would-loop.test.mjs": [
@@ -12635,6 +12664,7 @@
   "test_list_filters_pages_and_reports_usage",
   "test_lock_timeout_answers_503",
   "test_login_off_answers_404",
+  "test_new_sets_are_the_owners_alone_and_an_existing_set_keeps_its_mode",
   "test_no_limit_is_null",
   "test_reassign_by_names_is_audited_and_the_new_owner_may_modify",
   "test_reassign_does_not_rewrite_an_unreadable_file",
@@ -12642,7 +12672,6 @@
   "test_reassign_owner_takes_every_set_of_one_owner_under_the_shared_lock",
   "test_reassign_refusals_move_nothing",
   "test_rename_is_atomic_and_never_writes_through_a_link",
-  "test_sets_keep_the_mode_open_w_gave",
   "test_the_old_owner_route_still_assigns",
   "test_usage_is_what_the_quota_module_counts"
  ],
@@ -12847,9 +12876,14 @@
   "test_a_token_sent_unprotected_from_beyond_the_machine_ends_its_grant_and_says_so",
   "test_an_owner_token_sent_unprotected_is_ended",
   "test_an_unlock_key_sent_unprotected_opens_nothing",
+  "test_an_unprotected_code_is_voided_though_its_tries_are_used_up_and_the_answer_and_a_miss_tell_nothing",
+  "test_an_unprotected_code_is_voided_though_its_try_cannot_be_counted_and_a_wrong_one_voids_nothing",
   "test_behind_a_declared_proxy_a_request_without_forwarded_for_is_refused_and_nothing_is_spent",
   "test_every_proxy_header_of_an_undeclared_proxy_refuses_plain_http",
   "test_over_tls_nothing_is_spent"
+ ],
+ "annzarro/tests/server/test_agent_flow.py": [
+  "test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked"
  ],
  "annzarro/tests/server/test_agent_grants.py": [
   "test_a_body_nested_deeper_than_any_route_reads_is_a_bad_request",
@@ -13168,6 +13202,7 @@
   "test_the_page_routes_are_refused_without_proof_with_a_wrong_one_and_with_a_cookie_in_its_place",
   "test_the_run_file_goes_at_a_clean_stop_and_a_crash_leaves_a_dead_secret",
   "test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_fields",
+  "test_the_second_users_page_shows_only_the_lock",
   "test_the_secret_is_never_in_an_answer",
   "test_the_server_proves_it_holds_the_secret_with_the_documented_hmac",
   "test_the_unlock_file_for_start_holds_a_working_key_and_only_where_there_is_a_run_file",
@@ -13211,15 +13246,54 @@
  "annzarro/tests/server/test_agent_pairing_code.py": [
   "test_a_code_is_sixteen_characters_in_four_groups",
   "test_a_code_of_eight_characters_is_invalid_and_costs_nothing",
+  "test_a_count_goes_with_its_code",
   "test_a_flood_of_wrong_codes_delays_nobody",
+  "test_a_found_try_writes_the_count_once_and_a_refused_one_writes_nothing",
+  "test_a_try_that_cannot_be_counted_is_refused_and_hashes_nothing",
   "test_a_wrong_try_with_the_right_first_half_leaves_the_stored_code_as_it_was",
   "test_no_new_per_process_state_arrives_unlisted",
   "test_ten_tries_of_a_found_code_a_minute_then_429_and_the_code_stays",
+  "test_ten_tries_split_across_two_worker_processes_are_ten_in_all",
   "test_the_hosting_checklist_says_which_limit_is_a_workers",
   "test_the_same_flood_under_a_declared_proxy_delays_nobody",
   "test_the_store_holds_two_hashes_and_no_part_of_a_code",
+  "test_tries_refused_in_one_worker_are_not_counted_in_the_other",
   "test_tries_that_find_no_code_are_counted_nowhere_and_written_nowhere",
-  "test_two_codes_with_their_second_halves_exchanged_are_both_refused"
+  "test_two_codes_with_their_second_halves_exchanged_are_both_refused",
+  "test_two_worker_processes_racing_one_code_make_exactly_ten_tries"
+ ],
+ "annzarro/tests/server/test_agent_plain_http.py": [
+  "test_a_changed_setting_holds_for_earlier_grants_from_the_next_start",
+  "test_a_grant_made_over_https_takes_the_shorter_lifetimes_from_its_first_use_over_plain_http",
+  "test_a_grant_made_over_plain_http_ends_after_a_day_though_it_is_in_use",
+  "test_a_grant_made_over_plain_http_ends_after_two_hours_unused",
+  "test_a_pair_tool_session_made_over_https_is_shortened_by_a_use_over_plain_http",
+  "test_a_plain_http_lifetime_from_the_environment_stays_a_whole_number",
+  "test_a_plain_http_lifetime_out_of_bounds_stops_the_start_and_names_the_key",
+  "test_a_scheme_only_an_undeclared_forwarder_says_is_plain_http",
+  "test_a_token_over_plain_http_is_not_spent_where_the_sign_in_is_taken_there",
+  "test_after_one_use_over_plain_http_the_two_hours_unused_hold_over_https_too",
+  "test_an_environment_value_that_is_no_whole_number_refuses",
+  "test_an_undeclared_proxy_that_says_https_is_still_plain_http",
+  "test_behind_a_declared_proxy_the_forwarded_scheme_decides",
+  "test_hello_says_the_transport_and_the_sentence_only_over_plain_http",
+  "test_https_and_loopback_keep_the_normal_lifetimes",
+  "test_no_proxy_reason_where_no_undeclared_proxy_says_https",
+  "test_pairing_over_plain_http_with_sign_in_works_and_the_token_then_works",
+  "test_the_configured_lifetime_is_the_one_a_plain_http_grant_gets",
+  "test_the_header_is_advice_and_changes_nothing_else",
+  "test_the_pair_result_says_the_transport_over_http_and_over_mcp",
+  "test_the_pair_tool_over_plain_http_with_sign_in_binds_the_session",
+  "test_the_pair_tools_note_keeps_the_normal_lifetime_elsewhere",
+  "test_the_pair_tools_note_says_the_plain_http_lifetime",
+  "test_the_plain_http_defaults_are_a_day_and_two_hours",
+  "test_the_record_says_plain_http_while_pending_and_after_allow",
+  "test_the_server_warns_once_that_a_proxy_is_not_declared",
+  "test_with_sign_in_the_agent_learns_that_an_undeclared_proxy_shortened_its_lifetime",
+  "test_with_the_secure_cookie_forced_a_sign_in_server_refuses_plain_http",
+  "test_without_sign_in_a_scheme_only_an_undeclared_forwarder_says_opens_no_pairing",
+  "test_without_sign_in_plain_http_from_beyond_loopback_is_refused_as_before",
+  "test_without_sign_in_the_refusal_says_the_proxy_is_not_declared"
  ],
  "annzarro/tests/server/test_agent_poisoned.py": [
   "test_a_record_names_the_dataset_as_the_grant_does_not_as_the_agent_wrote_it",
@@ -14266,6 +14340,8 @@
   "test_the_stream"
  ],
  "annzarro/tests/server/test_gunicorn_config.py": [
+  "test_a_loopback_peer_saying_https_under_gunicorn",
+  "test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say",
   "test_control_socket_is_disabled_where_gunicorn_has_one",
   "test_deploy_files_use_the_importable_config",
   "test_every_setting_in_the_module_is_valid_for_gunicorn",
@@ -14836,6 +14912,19 @@
   "test_update_canonicalises",
   "test_update_reports_and_changes_nothing_on_error",
   "test_version_changes_with_every_layer"
+ ],
+ "annzarro/tests/server/test_private_modes.py": [
+  "test_a_log_that_is_a_device_keeps_its_mode",
+  "test_a_panel_set_in_a_folder_a_group_shares_keeps_what_the_umask_gives",
+  "test_an_existing_state_folder_keeps_its_mode_and_its_own_folders_are_closed",
+  "test_clearing_a_write_flag_keeps_its_undo_record_closed",
+  "test_logs_of_an_earlier_start_are_closed_and_a_rotated_log_starts_closed",
+  "test_migrated_panel_sets_lose_the_mode_of_the_old_folder",
+  "test_missing_parents_are_made_closed",
+  "test_nothing_the_writers_make_in_the_state_folder_is_open_to_others",
+  "test_saving_into_a_named_panel_sets_folder_leaves_it_and_its_sets_to_the_group",
+  "test_the_dataset_lock_of_a_zarr_store_makes_closed_folders",
+  "test_user_add_on_a_fresh_install_makes_closed_folders"
  ],
  "annzarro/tests/server/test_proposal_form.py": [
   "test_a_document_is_text_of_sorted_keys_and_no_spaces",
@@ -15756,6 +15845,37 @@
   "test_a_spawned_process_imports_this_checkouts_annzarro",
   "test_the_cli_a_server_is_started_with_is_this_checkouts"
  ],
+ "annzarro/tests/utils/test_ci_jobs.py": [
+  "test_a_browser_test_is_known_by_what_it_uses_not_by_its_folder",
+  "test_a_checkout_the_second_user_can_read_holds_no_token",
+  "test_a_listed_test_belongs_to_the_job_its_folder_says",
+  "test_a_malformed_list_is_refused",
+  "test_a_new_job_runs_with_l3_and_fails_on_a_skip",
+  "test_a_repeated_section_makes_every_run_and_fails_if_one_failed",
+  "test_an_empty_list_fails_the_plan_step",
+  "test_an_id_is_matched_against_a_strict_pattern",
+  "test_every_sudo_of_the_second_user_action_is_one_that_is_needed_and_says_why",
+  "test_fail_on_skip",
+  "test_no_other_workflow_fires_on_a_targeted_branch",
+  "test_stock_zlib_is_required_only_under_the_switch",
+  "test_targeted_runs_on_its_branches_only",
+  "test_targeted_workflow_reads_the_list_and_sets_up_what_it_asks",
+  "test_the_browser_tests_of_this_tree_are_recognised",
+  "test_the_command_of_a_section",
+  "test_the_committed_list_is_the_demonstration",
+  "test_the_ids_in_use_are_accepted",
+  "test_the_l1_check_fails_unless_both_jobs_passed",
+  "test_the_list_is_capped",
+  "test_the_macos_job_runs_without_the_alias_first_then_with_it",
+  "test_the_queued_jobs_name_their_tests",
+  "test_the_suites_own_conftest_has_the_fail_on_skip_hooks",
+  "test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
+  "test_the_two_user_job_runs_the_test_after_the_second_user_action",
+  "test_the_verdict_waits_for_every_new_job_and_reads_every_result",
+  "test_without_127_0_0_2_the_listener_tests_fail_under_the_switch",
+  "test_without_a_second_user_the_two_identity_test_skips_and_under_the_switch_fails",
+  "test_without_the_alias_only_a_failure_that_says_it_needs_the_address_is_expected"
+ ],
  "annzarro/tests/utils/test_config_precedence.py": [
   "test_auth_disabled_env_var",
   "test_cli_exits_nonzero_on_missing_config_file",
@@ -15932,6 +16052,7 @@
   "test_a_missing_python39_is_reported_as_skipped_not_passed",
   "test_a_plain_l2_run_records_no_throttle",
   "test_a_plain_rerun_has_no_throttle",
+  "test_a_run_of_one_lane_is_not_a_green_l1_and_status_names_the_lane",
   "test_a_throttle_that_slows_nothing_is_refused",
   "test_all_green_exits_zero_and_writes_a_ledger_line",
   "test_an_id_with_a_machine_path_or_a_file_count_is_unstable",
@@ -15947,6 +16068,7 @@
   "test_l2_with_only_node_suites_has_no_python_stage",
   "test_l2_without_a_list_is_an_error",
   "test_lint_cap_is_enforced_on_warnings",
+  "test_one_lane_runs_only_its_stages_and_the_two_lanes_make_the_whole_gate",
   "test_preflight_stops_a_tree_that_is_not_ready",
   "test_provisional_manifest_cuts_python_by_duration_and_excludes_other_stages",
   "test_rerun_records_the_pass_count_in_the_ledger",
@@ -15962,6 +16084,7 @@
   "test_the_l1_manifest_is_well_formed_and_within_its_lane_budgets",
   "test_the_manifest_check_names_ids_that_are_not_collected",
   "test_the_manifest_note_shortens_a_huge_id",
+  "test_the_over_limit_warning_names_the_job",
   "test_the_tree_hash_changes_with_an_uncommitted_edit_and_an_untracked_file"
  ],
  "annzarro/tests/utils/test_layers_l1.py": [
@@ -16185,6 +16308,10 @@
   "test_refuses_a_pid_that_is_not_annzarro",
   "test_stale_pid_file_is_removed",
   "test_stops_an_annzarro_process"
+ ],
+ "annzarro/tests/utils/test_store_cache.py": [
+  "test_one_key_is_built_once_and_each_caller_gets_its_own_new_copy",
+  "test_without_a_cache_folder_every_call_builds_at_the_path"
  ],
  "annzarro/tests/utils/test_toolchain_pins.py": [
   "test_ci_installs_with_the_constraints",

@@ -5,6 +5,7 @@ This module contains core functionality for the Annzarro server,
 including configuration, initialization, and routing.
 """
 
+import glob
 import io
 import os
 import re
@@ -27,6 +28,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from annzarro.utils.paths import default_data_dir
 from ..core.remote import is_remote_path
 from annzarro.utils.host_words import hw, webonly
+from annzarro.utils import private_files
 
 __all__ = [
     "create_app",
@@ -686,6 +688,28 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
             x_prefix=config.get("proxy_count", 0)
         )
 
+#: Folders of the state directory that only AnnZarro writes; closing one closes what an earlier install left in it
+_STATE_FOLDERS = ("logs", "auth", "cache", "panel-sets", "fingerprints", "freshness", "dataset-locks",
+                  "dataset-writes", "write-flag-undo", "agent-proposals", "agent-renders", "agents", "figures")
+_CACHE_FOLDERS = ("moments", "name_repeats", "text-index", "export")
+
+
+def _close_old_files(config: Dict[str, Any], log_file: str) -> None:
+    """Make the log's folder (0700) and close (0700, 0600) what earlier starts left open to others: AnnZarro's own
+    folders in the state and cache directories, the log and its rotated copies (``<log>.1``, ``<log>.2.gz``). The state
+    directory, and a folder named by ``server.log_file``, ``server.cache_dir`` or ``server.panel_sets_dir`` itself,
+    keep their mode: they may be ``/var/log``, the home directory or a folder a group shares."""
+    from annzarro.utils import paths
+    state = str(config.get("state_dir") or paths.user_state_dir())
+    cache = str(config.get("cache_dir") or paths.cache_dir())
+    private_files.makedirs(os.path.dirname(os.path.abspath(log_file)))
+    for folder in [os.path.join(state, name) for name in _STATE_FOLDERS] + \
+                  [os.path.join(cache, name) for name in _CACHE_FOLDERS]:
+        private_files.tighten(os.path.expanduser(folder))
+    for path in [log_file, *glob.glob(glob.escape(log_file) + ".*")]:
+        private_files.tighten(path)
+
+
 def setup_logging(config: Dict[str, Any]) -> None:
     """
     Set up logging configuration.
@@ -700,10 +724,8 @@ def setup_logging(config: Dict[str, Any]) -> None:
     # Convert string log level to numeric value
     log_level = getattr(logging, log_level_str.upper(), logging.INFO)
     
-    # Create logs directory if it doesn't exist
-    log_dir = os.path.dirname(log_file)
-    if log_dir:
-        os.makedirs(log_dir, exist_ok=True)
+    # The log holds URLs and user names: 0600 in a 0700 folder, whatever the umask
+    _close_old_files(config, log_file)
     
     # Reset the root logger to avoid duplicate handlers
     root_logger = logging.getLogger("")
@@ -715,7 +737,7 @@ def setup_logging(config: Dict[str, Any]) -> None:
                                  datefmt="%Y-%m-%d %H:%M:%S")
     
     # File handler
-    file_handler = logging.FileHandler(log_file)
+    file_handler = private_files.PrivateFileHandler(log_file)
     file_handler.setLevel(log_level)
     file_handler.setFormatter(formatter)
     

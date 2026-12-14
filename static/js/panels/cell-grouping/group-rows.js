@@ -307,7 +307,7 @@ export function listColumns() {
 export function listCsv({ rows, columns }) {
     const lines = [['Key', ...columns.map((c) => c.header), RO.off.shownHeader].map((h) => csvField(h, { text: true })).join(',')];
     for (const r of rows) {
-        lines.push([csvField(JSON.stringify(r.key), { text: true }), csvField(r.name, { text: true }), String(r.n),
+        lines.push([csvField(JSON.stringify(r.key), { text: true }), csvField(r.name), String(r.n),
             r.share === null || r.share === undefined ? '' : `${Number((r.share * 100).toFixed(2))}%`, r.off ? RO.off.shownNo : RO.off.shownYes].join(','));
     }
     return `${lines.join('\n')}\n`;
@@ -315,10 +315,12 @@ export function listCsv({ rows, columns }) {
 
 /** The cross-table as CSV: the first factor's name in the corner, its levels down, the second's across. */
 export function crossCsv(cross, factorNames) {
+    // the names the grid draws, as the grid draws them: a name that starts with = + - @ is not a formula here, and an apostrophe
+    // would make the file say something else than the panel
     const head = [factorNames[0] || '', ...cross.cols.map((c) => c.label)];
-    const lines = [head.map((h) => csvField(h, { text: true })).join(',')];
+    const lines = [head.map((h) => csvField(h)).join(',')];
     cross.rows.forEach((row, r) => {
-        lines.push([csvField(row.label, { text: true }), ...cross.cols.map((_, c) => String(cross.count(r, c)))].join(','));
+        lines.push([csvField(row.label), ...cross.cols.map((_, c) => String(cross.count(r, c)))].join(','));
     });
     return `${lines.join('\n')}\n`;
 }

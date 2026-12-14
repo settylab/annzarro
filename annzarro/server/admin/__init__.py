@@ -16,6 +16,7 @@ import logging
 import os
 
 from ..auth import resolve_user_file
+from annzarro.utils import private_files
 
 STATE_DIR_NAME = "annzarro_admin"
 
@@ -27,9 +28,8 @@ def state_dir(config, create=False):
     """The admin state directory for this configuration (0700 when created)."""
     users_dir = os.path.dirname(os.path.abspath(resolve_user_file(config.get("user_file") or "users.json")))
     path = os.path.join(users_dir, STATE_DIR_NAME)
-    if create and not os.path.isdir(path):
-        os.makedirs(path, mode=0o700, exist_ok=True)
-        os.chmod(path, 0o700)
+    if create:
+        private_files.private_dir(path)
     return path
 
 

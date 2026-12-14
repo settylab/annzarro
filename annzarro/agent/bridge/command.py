@@ -22,6 +22,7 @@ import os
 import sys
 
 from annzarro.agent.bridge import app, code_file, connect, local, mcp_stdio, reach, tokens, transport
+from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY_NOTE
 
 EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for http://), else ALL_PROXY; NO_PROXY is "
               "honoured. A SOCKS proxy (socks5h://host:port) needs the extra annzarro[socks].")
@@ -180,6 +181,11 @@ def cmd_connect(args) -> int:
             why = connect.refusal(args.url, local.find_run_file(state_dir, args.instance) is not None, args.proxy)
             if why:
                 return _fail(why)
+            target = transport.parse_url(args.url)
+            if target.scheme == "http" and not target.is_loopback:  # the server decides: ask it before a code is taken
+                found = reach.check_reach(args.url, args.instance, proxy=args.proxy, ca_file=args.ca, pin=args.cert_sha256)
+                if not found.ok:
+                    return _fail(found.message)
             if args.code_file:
                 named = reach.normalise_instance(args.instance)  # hexadecimal: a plain file name
                 code = code_file.take(named)
@@ -197,6 +203,12 @@ def cmd_connect(args) -> int:
         return _fail(getattr(e, "message", None) or str(e))
     print(f"Connected as '{name}' to instance {out['instance'][:8]}. The connection is {out['status']}: the user must "
           f"press Allow in AnnZarro. Token saved in {out['path']}.{_short_id_note(args.instance)}")
+    # its own knowledge of the address first: the answer's field can be taken out on the way
+    address = transport.parse_url(args.url) if args.url else None          # --local and --app take none
+    if address is not None and address.scheme == "http" and not address.is_loopback:
+        print(f"Tell the user: {PLAIN_HTTP_NOTE}")
+    elif out.get("plain_http"):     # the user's end may be HTTPS: then the server's reason says what would help
+        print(f"Tell the user: {UNDECLARED_PROXY_NOTE if out.get('undeclared_proxy') else PLAIN_HTTP_NOTE}")
     return 0
 
 

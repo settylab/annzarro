@@ -8,12 +8,29 @@ shared host can create, and SIGTERM/SIGKILL whatever PID it named.
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import psutil
 import pytest
 
 from annzarro import cli
+
+
+def _spawn(*extra):
+    """A sleeping child with ``extra`` on its command line, returned once the system shows that command line: right after ``Popen`` a
+    process can still show its parent's (seen for up to some 30 ms under load), and ``stop`` would take it for a stranger.
+    ``start --detach`` waits a second before it writes the PID file, so a user's ``stop`` never looks that early."""
+    command = [sys.executable, "-c", "import time; time.sleep(60)", *extra]
+    proc = subprocess.Popen(command)
+    seen, deadline = psutil.Process(proc.pid), time.monotonic() + 10
+    while seen.cmdline()[1:] != command[1:]:          # not [0]: a launcher may name the interpreter differently
+        if time.monotonic() > deadline:
+            proc.kill()
+            proc.wait()
+            pytest.fail(f"the child never showed its own command line, but {seen.cmdline()}")
+        time.sleep(0.001)
+    return proc
 
 
 @pytest.fixture
@@ -23,7 +40,7 @@ def state(tmp_path, monkeypatch):
     procs = []
 
     def spawn(*extra):
-        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", *extra])
+        proc = _spawn(*extra)
         procs.append(proc)
         return proc
     yield tmp_path / "state" / "server.pid", spawn

@@ -292,3 +292,27 @@ def test_a_wait_on_a_plot_with_no_figure_retries_instead_of_raising(page, served
         page.evaluate("(s) => document.querySelector(s).data.some((d) => d.name === 'B cell')", f"{C} .js-plotly-plot")
     with pytest.raises(Exception, match="undefined"):
         page.evaluate("(s) => document.querySelector(s).layout.yaxis.ticktext.includes('B cell')", f"{GT} .cgene-plot")
+
+
+AWKWARD = {"T cell": "+/+", "NK cell": "-ve", "Monocyte": "=total", "Dendritic": "a, b", "Platelet": 'say "hi"'}
+
+
+def _rename_in_panel(page, old, new):
+    page.dblclick(f"{A} .cgg-row:has(.cgg-name:text-is('{old}')) .cgg-name")
+    page.wait_for_selector(FIELD)
+    page.fill(FIELD, new)
+    page.keyboard.press("Enter")
+    _gone(page, f"{A} .cgg-edit")
+
+
+def test_the_groups_csv_has_the_names_the_panel_shows_whatever_they_look_like(page, served):
+    """Export CSV writes each group's name as the row shows it: renamed in the panel, or a label that starts like a formula, holds a comma or a quote."""
+    labels = [{"name": old, "label": new} for old, new in AWKWARD.items()]
+    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE], groupOverrides=labels)}, (GA,))
+    _rename_in_panel(page, B, "-B lymphocytes")
+    shown = _names(page)
+    assert "-B lymphocytes" in shown and B not in shown
+    assert {new for _, new in AWKWARD.items()} & set(shown), shown
+    table = _download_rows(page, f"{A} .cgg__export")
+    assert table[0] == ["Key", "Name", "Cells", "Share", "Shown"]
+    assert sorted(row[1] for row in table[1:]) == sorted(shown), "every row's name in the file is the name the panel shows"

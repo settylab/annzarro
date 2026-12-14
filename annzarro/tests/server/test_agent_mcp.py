@@ -148,7 +148,7 @@ def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world
     reply = rpc(client, "tools/call", {"name": "pair", "arguments": {"code": code, "name": "Claude Code"}}, session=session)
     assert "azagt_" not in reply.get_data(as_text=True) and session not in reply.get_data(as_text=True), "no secret in a tool result (C1)"
     payload, is_error = reply.get_json()["result"]["structuredContent"], reply.get_json()["result"]["isError"]
-    assert not is_error and payload["status"] == "pending" and set(payload) == {"grant", "status", "note"}
+    assert not is_error and payload["status"] == "pending" and set(payload) == {"grant", "status", "note", "transport"}
     grant = page.get("state").get_json()["grants"][0]
     assert grant["id"] == payload["grant"] and grant["status"] == "pending"
     from datetime import datetime, timezone
@@ -160,7 +160,7 @@ def test_the_pair_tool_makes_a_pending_grant_that_ends_within_twelve_hours(world
 
 
 @pytest.mark.usefixtures("one_minute")
-def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
+def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world, monkeypatch):
     app, page, client = world
     code = page.post("pairing").get_json()["code"]
     session = new_session(client)
@@ -173,7 +173,8 @@ def test_the_pair_tool_shares_the_codes_limits_with_the_http_route(world):
     assert reply.status_code == 429 and 0 < int(reply.headers["Retry-After"]) <= 60
     assert reply.get_json()["result"]["structuredContent"]["error"] == "rate_limited"
     assert app.test_client().post("/api/v1/agent/pair", json={"code": code, "name": "x"}).status_code == 429
-    limits.reset()
+    later = limits.clock() + 61
+    monkeypatch.setattr(limits, "clock", lambda: later)
     assert not call(client, None, "pair", {"code": code, "name": "x"}, session=session)[1], "no wrong try voided it"
 
 
@@ -322,7 +323,7 @@ def test_a_dataset_that_is_not_a_name_is_a_bad_argument(world, value):
 def test_a_symlink_out_of_the_data_directory_is_not_followed(world, tmp_path):
     app, page, client = world
     from annzarro.tests.server.rich_store import make_rich_store
-    make_rich_store(tmp_path / "outside" / "z.zarr")
+    make_rich_store(tmp_path / "outside" / "z.zarr", zarr2=True)
     os.symlink(tmp_path / "outside" / "z.zarr", tmp_path / "data" / "link.zarr")
     token, gid = page.pair()
     assert page.post(f"grants/{gid}/allow", {"datasets": ["link.zarr"]}).status_code == 400, "refused at Allow, in both login modes"
@@ -510,6 +511,9 @@ def test_mcp_refuses_a_browser_a_foreign_host_and_plain_remote_http_before_it_re
     app, page, client = world
     token, gid = allowed(page)
     assert rpc(client, "ping", token=token, base_url="https://localhost", environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
+    if app.config["auth_enabled"]:          # with sign-in, plain HTTP is refused only where the sign-in itself is (item 13)
+        assert rpc(client, "ping", token=token, environ_base={"REMOTE_ADDR": "203.0.113.7"}).status_code == 200
+        app.config["cookie_secure"] = True
     for headers, kwargs, error in (({"Origin": OTHER_SITE}, {}, "browser_request"), ({"Sec-Fetch-Site": "cross-site"}, {}, "browser_request"),
                                    ({"Host": "evil.example"}, {}, "unknown_host"),
                                    ({}, {"environ_base": {"REMOTE_ADDR": "203.0.113.7"}}, "insecure_transport")):
@@ -1032,7 +1036,7 @@ def test_no_tool_answers_a_server_path_and_every_one_takes_the_name_it_gave(worl
     from annzarro.tests.server.rich_store import make_rich_store
     app, page, client = world
     (tmp_path / "data" / "sub").mkdir()
-    make_rich_store(tmp_path / "data" / "sub" / "c.zarr")
+    make_rich_store(tmp_path / "data" / "sub" / "c.zarr", zarr2=True)
     token, gid = allowed(page, datasets=("a.zarr", "sub/c.zarr"), see_view=True)
     who, _ = _told(app, client, token, "whoami")
     assert who["datasets"] == ["a.zarr", "sub/c.zarr"] and sorted(who["scopes"]) == who["datasets"]
@@ -1069,7 +1073,7 @@ def test_text_from_a_page_that_names_a_server_path_reaches_the_agent_as_the_name
 def test_a_dataset_outside_the_data_directory_is_named_from_its_root(tmp_path):
     from annzarro.tests.server.rich_store import make_rich_store
     (tmp_path / "shelf").mkdir()
-    make_rich_store(tmp_path / "shelf" / "a.zarr")
+    make_rich_store(tmp_path / "shelf" / "a.zarr", zarr2=True)
     app = make_world(tmp_path, allowed_dirs=[str(tmp_path / "shelf")])
     page, client = Page(app, "alice"), app.test_client()
     token, gid = page.pair()

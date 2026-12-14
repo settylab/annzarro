@@ -582,6 +582,10 @@ ways, and the address a request comes from never counts, loopback included:
   ({ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`).
 - **The desktop app:** its own window.
 
+**Plain HTTP.** Without login, tokens and pairing codes are refused over plain HTTP from another machine. With login they are
+accepted wherever the sign-in itself is (not with `auth.cookie_secure: true`), with the shorter lifetimes of
+`agent.http_max_age_h` and `agent.http_idle_h` below ({ref}`Agents over plain HTTP <agents-plain-http>`).
+
 A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to
 the machine, not the port on it). On a shared machine use login. The Agents panel says so while login is off.
 
@@ -593,6 +597,8 @@ The settings below are read at start, like the switch.
 | [`agent.values`]{#policy-agent-values} | `false` (default) or `true`: whether a user may let an agent receive SVG drawings (exact coordinates). |
 | [`agent.owner_max_age_h`]{#policy-agent-owner-max-age-h} | Without sign-in: hours after an unlock at which a page is locked again, used or not. A whole number from 1 to 2160; default 168 (7 days). A value outside stops the start. |
 | [`agent.owner_idle_h`]{#policy-agent-owner-idle-h} | Without sign-in: hours without a request from the page after which it is locked again. A whole number from 1 to 720, not above `agent.owner_max_age_h`; default 24. A value outside, or above the other, stops the start, so lowering `owner_max_age_h` under 24 means lowering this too. |
+| [`agent.http_max_age_h`]{#policy-agent-http-max-age-h} | With sign-in: hours after its first use over plain HTTP at which an agent has to pair again. A whole number from 1 to 720; default 24. A value outside stops the start. |
+| [`agent.http_idle_h`]{#policy-agent-http-idle-h} | With sign-in: hours without a request after which an agent that used plain HTTP has to pair again. A whole number from 1 to 168, not above `agent.http_max_age_h`; default 2. A value outside, or above the other, stops the start. |
 | [`agent.renders_per_hour`]{#policy-agent-renders-per-hour} | Drawing requests per agent and hour (default 20; plots three times as many). |
 | [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
 | [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |
@@ -603,7 +609,7 @@ The settings below are read at start, like the switch.
 A proxy in front that asks for its own sign-in must let `<prefix>/mcp` and `<prefix>/api/v1/agent/` through: these authenticate
 themselves. (A proxy that sends HTTP Basic credentials is fine: the Agents page ignores a scheme other than `Bearer`.) Behind a proxy, set
 `server.proxy_count` to the number of proxies: a request that carries `Forwarded` or `X-Forwarded-*` headers while it is 0 is not
-treated as coming from this machine, so plain HTTP is refused for it, and the owner's unlock and local pairing with it. Agents' kept
+treated as coming from this machine: without sign-in plain HTTP is then refused for it, and the owner's unlock and local pairing with it; with sign-in it counts as plain HTTP. Agents' kept
 view of the page is a file in the state directory's `run/` folder (private, 30 minutes at most, removed when the server stops).
 
 ### Outbound hosts

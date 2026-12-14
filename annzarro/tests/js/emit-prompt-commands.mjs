@@ -15,6 +15,7 @@ const cases = [
     ["public_url", { ...base, publicUrl: "https://agents.example.org/annzarro" }, { reach: "yes" }],
     ["network_pinned", { ...base, certSha256: "b".repeat(64) }, { reach: "yes" }],
     ["login_plain_http", { ...local, login: true, localConnect: false }, { where: "here" }],
+    ["login_plain_http_network", { ...base, login: true, localConnect: false, plainHttpBeyondLoopback: true, browserAddress: "http://lab.example.org/annzarro" }, { reach: "yes" }],
     ["no_run_file_here", { ...local, localConnect: false }, { where: "here" }],
     ["no_run_file_other_user", { ...local, localConnect: false }, { where: "server_other_user" }],
     ["no_run_file_elsewhere", { ...local, localConnect: false }, { where: "elsewhere" }],

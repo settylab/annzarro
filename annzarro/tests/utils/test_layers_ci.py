@@ -64,10 +64,16 @@ def test_l3_workflow_run_starts_only_when_tests_succeeded():
 
 def test_tests_yml_l1_jobs_call_the_gate_and_the_canary():
     jobs = load("tests.yml")["jobs"]
-    assert set(jobs) == {"l1", "l1-zarr2", "import"}
-    l1 = json.dumps(jobs["l1"])
-    assert "scripts/gate.py L1" in l1
-    assert "canary-linux.json" in l1
+    assert set(jobs) == {"l1-browser", "l1-rest", "l1", "l1-zarr2", "import"}
+    assert "scripts/gate.py L1 --lane A" in json.dumps(jobs["l1-browser"])
+    assert "scripts/gate.py L1 --lane B" in json.dumps(jobs["l1-rest"])
+    assert "canary-linux.json" in json.dumps(jobs["l1-rest"])
+    # the required check keeps its name, runs whatever the lanes did (a skipped check counts as passed) and needs both
+    l1 = jobs["l1"]
+    assert l1["name"] == "L1 (Python 3.13)" and l1["needs"] == ["l1-browser", "l1-rest"] and l1["if"] == "always()"
+    step = json.dumps(l1["steps"])
+    assert "needs.l1-browser.result" in step and "needs.l1-rest.result" in step
+    assert step.count("= success") == 2
     zarr2 = json.dumps(jobs["l1-zarr2"])
     assert '"python": "3.11"' in zarr2 and "zarr<3" in zarr2 and "--select-from" in zarr2 and "l1.json:python" in zarr2 and "--test" in zarr2
 

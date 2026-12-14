@@ -30,6 +30,7 @@ from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
 from . import datasets, grants, render_images, tokens
 from .instance import state_dir
+from annzarro.utils import private_files
 
 STORE_FILE = "agent-renders.json"
 PAGES_FILE = "agent-render-pages.json"
@@ -200,7 +201,7 @@ def update(config, mutate):
     """``mutate(data)`` under the store's lock, after the clock-driven changes (expiry, lapsed leases, keeping) have been applied."""
     directory = state_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
     dropped = []
 
     def run(data):
@@ -388,7 +389,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             _end(data["requests"][rid], "declined", "The user has turned drawings off for this dataset.", now)
         return dict(data["requests"][rid])
     directory = root_dir(config) / rid
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)      # the document is on disk before the request can be seen or claimed
+    private_files.makedirs(directory)      # the document is on disk before the request can be seen or claimed
     os.chmod(root_dir(config), 0o700)
     _write(directory / "document.json", json.dumps(document, separators=(",", ":")).encode("utf-8"))
     try:

@@ -42,6 +42,7 @@ from annzarro.utils import process
 from annzarro.utils.loopback import is_loopback
 from .files import cached
 from .instance import state_dir
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -168,7 +169,7 @@ def prepare_run_dir(config):
         return problem
     directory = run_dir(config)
     try:
-        state_dir(config).mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(state_dir(config))
         directory.mkdir(mode=0o700, exist_ok=True)
         stuck = _tighten(directory) if hasattr(os, "getuid") else None
         if stuck:
