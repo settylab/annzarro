@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.4 (2026-12-14)
+
 ### Added
 - **Log-spaced bins can keep the cells at or below 0.** Under log-spaced bins, **Zero as its own bin** now takes every value at or below 0 (labeled ≤ 0), also on a column with negative values, and choosing log-spaced turns it on when such cells exist.
 - **A Cell Grouping from one binned input of a Cell Count Plot.** **Make a grouping of these bins…** in the bins editor makes a grouping with the bins the plot shows, to rename, recolor or reuse them; the plot stays as it is and **Use it for X** switches it.
