@@ -17,6 +17,7 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { normalizeGrouping, GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { BINS_MAX } from '../../utils/binning.js';
+import { withDefaultColours } from '../../utils/grouping-colours.js';
 import { RESERVED } from '../../utils/level-id.js';
 import { forControl } from './controls-model.js';
 
@@ -63,10 +64,10 @@ function groupsOf(grid, axes) {
  * @param {Object} config - the config that made the grid
  * @param {Object} grid - utils/count-plot-model.js readGrid
  * @param {{input: string}[]} inputs - the grid's axes in order (planGrid's `inputs`)
- * @param {{nameOf: (field: string) => string}} ctx - an input's name
+ * @param {{nameOf: (field: string) => string, structure?: Object}} ctx - an input's name; the dataset's structure, for the size of a column (default colours, below)
  * @returns {{available: boolean, recipe?: Object, groups?: number, clamped?: number, lines?: string[], problem?: (string|null)}}
  */
-export function savePlan(config, grid, inputs, { nameOf }) {
+export function savePlan(config, grid, inputs, { nameOf, structure }) {
     if (!saveOffered(config)) return { available: false };
     const fields = FACTOR_INPUTS.filter((f) => inputs.some((i) => i.input === f));
     // each input as the grid asked for it (the count plot's default bin count written out), with the grouping's clamp
@@ -79,7 +80,8 @@ export function savePlan(config, grid, inputs, { nameOf }) {
         delete binning.outside;
         return { ...shown, binning };
     });
-    const { recipe } = normalizeGrouping({ partitionings: asked });
+    // a grouping made with factors: each factor after the first gets its default colours in order, as one added to a grouping does (12c)
+    const recipe = asked.reduce((r, _, i) => (i ? withDefaultColours(r, i, structure) : r), normalizeGrouping({ partitionings: asked }).recipe);
     const groups = groupsOf(grid, inputs.map((i) => (fields.includes(i.input) ? 1 : -1)));
     const names = fields.map((f, i) => {
         const n = asked[i].binning ? binsOf(asked[i]) : null;

@@ -48,7 +48,8 @@ test('a bar by cell type and condition saves both as factors, through the groupi
     const grid = gridOf([['c:B', 'c:T', 'c:NK'], ['c:ctrl', 'c:stim']], [10, 5, 7, 0, 3, 3]);
     const out = plan(config, grid);
     assert.equal(out.available, true);
-    assert.deepEqual(out.recipe, normalizeGrouping({ partitionings: [obs('cell_type'), obs('condition')] }).recipe);
+    // the second factor is a factor added to a grouping: it gets its default colours (no structure here: the default block of 10, design 12c)
+    assert.deepEqual(out.recipe, normalizeGrouping({ partitionings: [obs('cell_type'), obs('condition', { colors: { start: 10 } })] }).recipe);
     assert.equal(out.groups, 5, 'the groups are the combinations that hold a cell');
     assert.deepEqual(out.lines, ['Factors: cell_type, condition. 5 groups.']);
     assert.equal(out.problem, null);
@@ -198,4 +199,16 @@ test('an input that leaves its unticked levels out has its stand-in: kept levels
     const got = from({ mode: 'bar', x: p }, 'x');
     assert.ok(got);
     assert.deepEqual([got.recipe.partitionings[0].levels, got.recipe.partitionings[0].rest], [['c:T cell', 'c:B cell'], 'exclude']);
+});
+
+test('Save as grouping gives each factor after the first its default colours, from the dataset\'s category counts', () => {
+    const structure = { obs: { columns_info: { cell_type: { n_categories: 6 }, condition: { n_categories: 4 }, age: { n_categories: 3 } } } };
+    const config = norm({ mode: 'heatmap', x: obs('cell_type'), y: obs('condition') });
+    const grid = gridOf([['c:B', 'c:T'], ['c:ctrl', 'c:stim']], [1, 1, 1, 1]);
+    const out = G.savePlan(config, grid, inputsOf(config), { nameOf: nameOf(config), structure });
+    const parts = out.recipe.partitionings;
+    assert.equal(parts[0].colors, undefined, 'the first factor stores nothing');
+    assert.deepEqual(parts.slice(1).map((p) => p.colors), [{ start: 6 }], 'the second starts after the first\'s 6 categories');
+    const one = plan(norm({ mode: 'bar', x: obs('cell_type') }), gridOf([['c:B', 'c:T']], [1, 1]));
+    assert.equal(one.recipe.partitionings[0].colors, undefined, 'one factor: nothing');
 });

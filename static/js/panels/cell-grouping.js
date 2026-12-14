@@ -67,7 +67,7 @@ import { describeStatus, smallLine, noGroupReasons } from './cell-grouping/statu
 import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
-import { factorColours } from '../utils/grouping-colours.js';
+import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
 import { mountBinningControl } from './partition-options/binning-control.js';
 import { usedByText } from '../utils/panel-users.js';
 import { createCellMethods } from './cell-grouping/methods.js';
@@ -367,7 +367,7 @@ function createFactors({ D, id, model, on }) {
         if (op === 'open-grouping') on.openGrouping(ps[i].source.key);
         else if (op === 'up') moveTo(i, i - 1, name);
         else if (op === 'down') moveTo(i, i + 1, name);
-        else if (op === 'duplicate') { closeEditors(); on.commit(duplicateFactor(ps, i), `duplicate factor ${name}`); }
+        else if (op === 'duplicate') { closeEditors(); on.commit(duplicateFactor(ps, i, model().structure), `duplicate factor ${name}`); }
         else if (op === 'remove') {
             closeEditors();
             on.commit(removeFactor(ps, i), `remove factor ${name}`, { said: `Removed ${W.factor} ${name}.` });
@@ -1220,7 +1220,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function addFactor(partitioning, label) {
             const p = normalizeGrouping({ partitionings: [partitioning] }).recipe.partitionings[0];
             if (!p) return false;
-            commit({ ..._recipe, partitionings: [..._recipe.partitionings, p] }, label || `add factor ${sourceName(p.source, sourceTitle)}`);
+            // the factor's default colours are chosen here, once, in the same commit (utils/grouping-colours.js withDefaultColours)
+            commit(withDefaultColours({ ..._recipe, partitionings: [..._recipe.partitionings, p] }, _recipe.partitionings.length, structureNow()), label || `add factor ${sourceName(p.source, sourceTitle)}`);
             return true;
         }
 

@@ -130,7 +130,7 @@ function normalizeGroupOverrides(raw, bad, offKeys = []) {
 }
 
 /**
- * A `colors` field in its stored form: `{palette?, overrides?}` of a factor, `{by?, palette?}` of a grouping. Invalid parts are
+ * A `colors` field in its stored form: `{palette?, overrides?, start?}` of a factor (`start`: the colour of the default palette its first level takes, 1 to 63, chosen when the factor was added), `{by?, palette?}` of a grouping. Invalid parts are
  * dropped and reported, a default (`by: 'own'`, an empty palette or map) is not stored, unknown fields are kept; null
  * when nothing is left.
  */
@@ -148,12 +148,15 @@ function normalizeColors(raw, bad, field, grouping) {
         if (typeof raw.palette === 'string') out.palette = raw.palette;
         else bad(`${field}.palette`, 'bad_colors');
     }
+    if (!grouping && raw.start !== undefined) {
+        if (Number.isInteger(raw.start) && raw.start >= 0 && raw.start < 64) { if (raw.start > 0) out.start = raw.start; } else bad(`${field}.start`, 'bad_colors');
+    }
     if (!grouping && raw.overrides !== undefined) {
         const overrides = colourMap(raw.overrides, bad, `${field}.overrides`);
         if (overrides) out.overrides = overrides;
     }
     // a group's own colour is a `groupOverrides` entry (decision 38), never stored here
-    unknownFields(raw, grouping ? ['by', 'palette'] : ['palette', 'overrides'], out);
+    unknownFields(raw, grouping ? ['by', 'palette'] : ['palette', 'overrides', 'start'], out);
     return Object.keys(out).length ? out : null;
 }
 

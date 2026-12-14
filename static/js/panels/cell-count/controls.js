@@ -23,11 +23,12 @@ import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
-import { isGroupingAxis, plotLine } from './levels.js';
+import { isGroupingAxis } from './levels.js';
+import { orderSections } from './controls-order.js';
+import { createRingMenu, paintRingColours } from './controls-rings.js';
 import { createLevelChooser } from './levels-ui.js';
 import { chooseLinkText, LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
 import { levelState } from '../../utils/plot-levels.js';
-import { orderSection, orderPush } from '../../ui/order-section.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { createPopover } from '../../ui/popover.js'; import { createValuesHint } from './values-hint.js';
@@ -427,7 +428,7 @@ export function createControls({ D, id, model, on }) {
             }
         } else {
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
-                ...orderSections(row.field, p, m, entry)));
+                ...orderSections({ el, on }, row.field, p, m, entry)));
         }
         if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
         const first = entry.focusFirst && body.querySelector('[data-focus=first]');
@@ -457,7 +458,7 @@ export function createControls({ D, id, model, on }) {
             if (!note) note = el('span', { class: 'ccnt-row__levels' });
             note.textContent = `${P.inTable(title)} \u00b7 ${P.notInTable(title)}`;
         }
-        const wanted = isTable ? [note, entry.btn] : [entry.btn];
+        const wanted = [...(isTable ? [note, entry.btn] : [entry.btn]), ...(row.field === 'x' ? [ringSelect.button] : [])];
         if (row.extra.children.length !== wanted.length || wanted.some((e, i) => row.extra.children[i] !== e)) row.extra.replaceChildren(...wanted);
         if (entry.pop.isOpen()) fillEditor(entry);
         flushReveal();
@@ -521,38 +522,6 @@ export function createControls({ D, id, model, on }) {
 
     /** The search text of each input's long list of levels, kept while the pop-over is open. */
     const levelSearch = new Map();
-
-    /**
-     * The Names and order section of an input's pop-over (UX 4.3): for a grouping, the two orders and Edit names and order…, which
-     * opens the grouping; for a cell table, why its two levels cannot be renamed here. A column has none yet (WP-E).
-     */
-    function orderSections(field, p, m, entry) {
-        const info = m.infos[field];
-        if (p.source.type === TABLE_SOURCE) {
-            return [el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
-                el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help ccnt-order-table', text: O.tableInput })))];
-        }
-        if (!isGroupingAxis(info)) {
-            // a column of categories (not a number, not binned): Edit names and order… makes a grouping of it and uses that (UX 4.1)
-            if (p.source.type !== 'obs' || p.binning || m.isNumeric(p.source)) return [];
-            const row = C.rows[field] || field;
-            const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit ccnt-make-grouping',
-                on: { click: () => { entry.pop.close('button'); on.makeGrouping(field); } } }, O.edit);
-            return [el('details', { class: 'az-pop-section az-pop-order', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
-                el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: O.columnHelp }), edit,
-                    el('p', { class: 'az-pop-help', text: O.makes(p.source.key, row) })))];
-        }
-        const title = m.titleOf(p.source) || p.source.key;
-        return [orderSection(document, {
-            title: O.sectionCount, grouping: title, plot: plotLine(m.config, field, title, O), status: info.orderStatus,
-            onEdit: () => { entry.pop.close('button'); on.openGrouping(p.source.key); },
-            // step 2: the order shown becomes the grouping's own (enabled only while the two differ)
-            push: m.pushOf ? (() => {
-                const pushed = m.pushOf(field);
-                return pushed ? orderPush({ title, status: info.orderStatus, differs: pushed.differs, run: () => { entry.pop.close('button'); on.pushOrder(field); } }) : null;
-            })() : null
-        })];
-    }
 
     const chooseLevels = createLevelChooser({
         el, id, search: levelSearch, long: LEVEL_ROWS_LONG, otherText: P.other,
@@ -804,7 +773,7 @@ export function createControls({ D, id, model, on }) {
     const logBox = el('input', { type: 'checkbox', class: 'ccnt-log',
         on: { change: () => { const next = { ...model().config }; if (logBox.checked) next.log = true; else delete next.log; commit(next, logBox.checked ? 'log count axis' : 'linear count axis'); } } });
     const ringBox = el('input', { type: 'checkbox', class: 'ccnt-ring',
-        on: { change: () => { const next = { ...model().config }; if (ringBox.checked) next.ring = true; else delete next.ring; commit(next, ringBox.checked ? 'ring' : 'pie'); } } });
+        on: { change: () => { const next = { ...model().config }; if (ringBox.checked) next.ring = true; else delete next.ring; commit(next, ringBox.checked ? 'hole' : 'no hole'); } } });
     // a pie's slice names (with Labels' numbers, or alone when Labels is None)
     const namesBox = el('input', { type: 'checkbox', class: 'ccnt-names',
         on: { change: () => {
@@ -1005,8 +974,9 @@ export function createControls({ D, id, model, on }) {
         v.continuous = radio('continuous', CL_SLICES.continuous);
         v.levels = radio('levels', CL_SLICES.levels);
         v.sliceNote = el('small', { class: 'ccnt-slices__note az-pop-help' });
+        v.sliceRadios = el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, v.continuous.label, v.levels.label);
         v.slices = section(CL_SLICES.colours, el('div', { class: 'ccnt-slices az-pop-field az-pop-field--check', role: 'radiogroup', aria: { label: CL_SLICES.colours } },
-            el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, v.continuous.label, v.levels.label), v.sliceNote));
+            v.sliceRadios, v.sliceNote));
         // the colour map and Reverse
         // what the plot draws (`resolvedScale`, with the fallback of its mode): the control shows that, at Automatic too
         const drawnScale = () => resolvedScale(drawOptions(model().config), scaleFallbackOf(model().config));
@@ -1157,6 +1127,7 @@ export function createControls({ D, id, model, on }) {
             v.paletteNote.textContent = said || '';
             v.paletteNote.hidden = !said;
         }
+        paintRingColours(v, m);
         v.reset.disabled = !m.config.color;
         colorState.ctl.update();
     }
@@ -1182,6 +1153,7 @@ export function createControls({ D, id, model, on }) {
 
     // ---------------------------------------------------------------- the bar
     const xRow = inputRow(INPUT_ROWS[0]);
+    const ringSelect = createRingMenu({ el, commit, model });
     const yRow = inputRow(INPUT_ROWS[1]);
     const splitRow = inputRow(INPUT_ROWS[2]);
     splitRow.extra.after(arrangement);
@@ -1216,6 +1188,7 @@ export function createControls({ D, id, model, on }) {
             }
         }
         wanted = null;       // a reveal not met by this paint is stale
+        ringSelect.paint(m, shownRows);
         paintArrangement(m, shownRows);
         if (m.structure) paintValue(m, shownRows); else valueRow.hidden = true;
         if (m.structure) paintHeight(m); else heightRow.hidden = true;
@@ -1263,6 +1236,7 @@ export function createControls({ D, id, model, on }) {
         destroy() {
             for (const field of [...editors.keys()]) destroyEditor(field);
             colorPop.destroy();
+            ringSelect.destroy();
         }
     };
 }

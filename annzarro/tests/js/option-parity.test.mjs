@@ -46,6 +46,11 @@ const ONLY = Object.freeze({
     pointSize: { has: CC, row: '14, Q3', why: 'Cell points of a 2D density; the Cell-Gene Plot has dots' },
     pointOpacity: { has: CC, row: '14, Q3', why: 'Cell points' },
     pointFade: { has: CC, row: '14, Q3', why: 'Cell points take the density as their opacity' },
+    // the Count Plot's pie of rings (the rings design 3 and 5): the Cell-Gene Plot has no pie
+    holeSize: { has: CC, row: 'pie rings 3', why: "a pie's hole; the Cell-Gene Plot draws no pie" },
+    ringRatio: { has: CC, row: 'pie rings 3', why: "the rings' widths of a pie" },
+    ringGap: { has: CC, row: 'pie rings 4a', why: "the gap before a pie's groups ring" },
+    ringLegend: { has: CC, row: 'pie rings 5', why: "a pie of rings lists its rings' levels; the Cell-Gene Plot's strip legend is its own switch" },
     // Box and Violin (cellgene-box-legend-083 A.6): only the Cell-Gene Plot has them
     boxWhiskers: { has: CG, row: 'A.6', why: 'Box and Violin: Tukey or min to max' },
     boxPoints: { has: CG, row: 'A.6', why: 'Box: outliers, all values or none' },

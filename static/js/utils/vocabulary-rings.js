@@ -1,0 +1,56 @@
+/**
+ * The words of the Cell Count Plot's pie of rings (a grouping's factors, one ring each): what a ring's hover and its collected
+ * node say. UI words, US spelling.
+ */
+export const RING_WORDS = Object.freeze({
+    oneFactor: (title) => `'${title}' has one factor: its groups are the only ring.`,
+    /** The strip's tags. */
+    orderTag: 'Order: by factor',
+    orderTitle: (title) => `Each ring follows its factor's order in '${title}'.`,
+    leftOutTag: 'Ring left out',
+    leftOutTitle: (n, title) => `${n} ${n === 1 ? "ring's factor is" : "rings' factors are"} no longer in '${title}'.`,
+    /** Plot Options: the Pie section and Ring legends. */
+    options: Object.freeze({
+        section: 'Pie',
+        holeSize: 'Hole size (%)', holeHelp: 'How much of the radius the hole takes.',
+        ratio: 'Ring widths', ratioHelp: 'Each ring is this many times as wide as the ring inside it. 1: equal widths.',
+        gap: 'Gap before the groups ring (%)', gapHelp: 'An empty band of this share of the radius between the factor rings and the groups ring. 0: none.',
+        legend: 'Ring legends', legendHelp: 'Off: only the outermost ring is listed, without a heading.'
+    }),
+    optionsWhy: Object.freeze({ hole: 'Turn on Hole.', oneRing: 'This pie has one ring.', noGroupsRing: 'This pie has no groups ring.' }),
+    /** Values, Slice colors, in rings. */
+    colorsFrom: (title) => `Colors come from '${title}'.`,
+    paletteWhy: "Rings take the grouping's colors.",
+    /** The collected node of a parent's smallest children. */
+    other: (levels) => `other (${levels} ${levels === 1 ? 'level' : 'levels'})`,
+    /** The hover line of a node's share of the node it splits: "Fraction of T cell". */
+    shareOf: (shareWord, parentLabel) => `${shareWord} of ${parentLabel}`
+});
+
+/** The ring list's words (its button, its pop-over). */
+export const RING_LIST_WORDS = Object.freeze({
+    button: 'Rings',
+    title: 'Rings',
+    help: 'The first is the core; each ring splits the one inside it.',
+    groups: 'Groups, outermost',
+    groupsWord: 'groups',
+    presets: Object.freeze({ groups: 'Groups only', factors: 'All factors', 'factors-groups': 'All factors, then groups' }),
+    state: (names) => names.join(' › '),
+    lastRing: 'A pie needs one ring.',
+    up: (title) => `Move ${title} inward`,
+    down: (title) => `Move ${title} outward`,
+    tick: (title) => `${title} is a ring`,
+    labels: Object.freeze({
+        tick: (title, on) => `ring ${title} ${on ? 'on' : 'off'}`,
+        move: (title, step) => `ring ${title} ${step < 0 ? 'inward' : 'outward'}`,
+        preset: (name) => `rings ${({ groups: 'groups only', factors: 'all factors', 'factors-groups': 'all factors, then groups' })[name]}`,
+        groups: (on) => `groups ring ${on ? 'on' : 'off'}`
+    })
+});
+
+/** The Cell Grouping panel's link to its ring pie. */
+export const RING_PIE_WORDS = Object.freeze({
+    button: 'Ring pie',
+    title: 'Open a Cell Count Plot beside this panel: a pie with one ring per factor, then the groups.',
+    allOff: 'Every group is turned off: there is nothing to draw.'
+});

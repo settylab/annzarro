@@ -983,3 +983,38 @@ test('a count plot over a grouping with groups off asks nothing more when one is
     await answer();
     assert.equal(grids().length, 1, 'a toggle is a display fact: the grid is not asked again');
 });
+
+// --- the factors of a grouping used as a factor (the pie's rings), read through `factorsOf` ---
+
+test('a grouping used as a factor carries that grouping\'s factors on its part, the same object until its colours or order change', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Cell types by condition', [obs('cell_type'), obs('condition')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    const h = w.watch('g2', { codes: true });
+    await settle();
+    const keys = [['c:B cell', 'c:ctl'], ['c:B cell', 'c:trt'], ['c:T cell', 'c:ctl']];
+    w.waiting[0].resolve({ header: { type: 'result', version: 1, shape: 'grouping', n_shown: 6, n_grouped: 6,
+        partitionings: [{ kind: 'categorical', levels: [{ id: 'c:B cell', n: 2 }, { id: 'c:T cell', n: 1 }] },
+            { kind: 'categorical', levels: [{ id: 'c:ctl', n: 2 }, { id: 'c:trt', n: 1 }] }],
+        groups: keys.map((key) => ({ key, n: 1 })), small: {} }, values: { codes: Uint8Array.from([0, 1, 2, 0, 1, 2]) } });
+    await settle();
+    const levelIds = keys.map((k) => groupLevelId(k));
+    await w.finish(1, { levels: levelIds, groups: levelIds.map((id) => [id]) });
+    const reply = h.read().values.reply;
+    const first = w.sources.replyOf('g2', reply).partitionings[0];
+    assert.ok(Array.isArray(first.factors), 'the part carries the upstream\'s factors');
+    assert.deepEqual(first.factors.map((f) => f.title), ['cell_type', 'condition']);
+    assert.deepEqual(first.factors[0].levels, ['c:B cell', 'c:T cell']);
+    assert.equal(first.factors[1].labelOf('c:trt'), 'trt');
+    assert.equal(w.sources.replyOf('g2', reply).partitionings[0].factors, first.factors, 'the same object until something changes');
+    // a colour of the upstream's factor is a display field: no request, new views
+    const computes = w.calls.compute.length;
+    g1.raw = { version: 1, partitionings: [obs('cell_type'), obs('condition', { order: { by: 'name' } })] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.equal(w.calls.compute.length, computes, 'an order is no request');
+    const next = w.sources.replyOf('g2', reply).partitionings[0];
+    assert.notEqual(next.factors, first.factors);
+    assert.equal(w.sources.replyOf('g2', reply).partitionings[0].factors, next.factors);
+});

@@ -44,6 +44,8 @@ import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
+import { ringTags, ringsOn } from './cell-count/rings-tags.js';
+import { coverageOf } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
@@ -71,7 +73,6 @@ import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surf
 import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
-import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
 import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
@@ -101,36 +102,6 @@ installSets(PARTS);
 
 /** Whether a mode can be drawn in this build. */
 const drawable = (mode) => DRAWN_MODES.includes(mode) || DENSITY_MODES.includes(mode) || !!PARTS.draw[mode];
-
-/**
- * What the plot shows of the cells shown (the panel surface states it): the cells counted, and the cells left out, each
- * reason apart: without a value on an input, outside an excluded range, in levels left out.
- * @param {Object} table - from countTable
- * @param {Object} names - the inputs' names
- */
-function coverageOf(table, names) {
-    const gaps = [];
-    let accounted = 0;
-    for (const [input, n] of Object.entries(table.noValue)) {
-        if (!(n > 0)) continue;
-        gaps.push({ reason: GAP.FILTERED, detail: `without a value for ${names[input] || input}`, source: names[input] || '', count: n });
-        accounted += n;
-    }
-    if (table.outside > 0) {
-        gaps.push({ reason: GAP.FILTERED, detail: 'outside the range', source: '', count: table.outside });
-        accounted += table.outside;
-    }
-    // the groups of a grouping input that are turned off: their cells are not counted, said as a gap of their own
-    if (table.off && table.off.cells > 0) {
-        const titles = [...new Set(table.off.by.map((b) => b.title).filter(Boolean))].join(', ');
-        gaps.push({ reason: GAP.FILTERED, detail: VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), source: '', count: table.off.cells });
-        accounted += table.off.cells;
-    }
-    const rest = table.shown - table.total - accounted;
-    if (rest > 0) gaps.push({ reason: GAP.FILTERED, detail: `in ${VOCABULARY.plural.level} left out`, source: '', count: rest });
-    return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
-}
-
 
 /**
  * The figure's colour bars made by the Cell Plot's builder (plot-utilities/colour-bar.js) from the Cell Plot's default
@@ -481,8 +452,8 @@ function vennFitTag(fit) {
                     cancelAnimationFrame(frame);
                     frame = requestAnimationFrame(() => {
                         if (_dom && _dom.plot._fullLayout && window.Plotly) window.Plotly.Plots.resize(_dom.plot);
-                        // an area-proportional Venn decides inside or beside the diagram by the plot's size: drawn again when it moved
-                        if (_dom && _config.mode === 'venn' && _config.vennArea === true && _vennSize
+                        // an area-proportional Venn decides inside or beside the diagram by the plot's size, a pie of rings fits its names to it: drawn again when it moved
+                        if (_dom && (_config.mode === 'venn' ? _config.vennArea === true : ringsOn(_config)) && _vennSize
                             && (Math.abs(_dom.plot.clientWidth - _vennSize[0]) >= 24 || Math.abs(_dom.plot.clientHeight - _vennSize[1]) >= 24)) {
                             clearTimeout(_vennTimer);
                             _vennTimer = setTimeout(() => { if (_dom) { _drawnFrom = null; draw(); } }, 150);
@@ -944,7 +915,7 @@ function vennFitTag(fit) {
             const opts = {
                 options: drawOptions(config), words: C, inputNames: names, labels, palette: groupColours(1, config.color && config.color.palette),
                 theme: styleTheme(look, PLOT_PALETTES[theme]),
-                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id
+                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id, size: [_dom.plot.clientWidth, _dom.plot.clientHeight], fontPx: look.fontSize
             };
             const wantsPoints = config.mode === 'density2d' && opts.options.layers && opts.options.layers.points;
             if (wantsPoints) {
@@ -957,7 +928,7 @@ function vennFitTag(fit) {
                 _points = { key: null, state: 'none' };
             }
             const part = PARTS.draw[config.mode];
-            _vennSize = config.mode === 'venn' ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
+            _vennSize = config.mode === 'venn' || ringsOn(config) ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
             // 3D (UX 6b): within the bar cap and for a mode with bars; else the plot is 2D, and over the cap the strip says why
             const gate3d = config.view === '3d' && !part ? view3dGate(config, table.rows) : null;
             const in3d = !!(gate3d && gate3d.ok);
@@ -984,7 +955,9 @@ function vennFitTag(fit) {
             if (_drawnKind !== null && kind !== _drawnKind && plot._fullLayout && window.Plotly) window.Plotly.purge(plot);
             _drawnKind = kind;
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
-            setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            const rings = ringTags(config, table, sourceTitleOf);
+            setStatusTag(plot, 'ccnt-order', rings.order || orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            setStatusTag(plot, 'ccnt-rings-left', rings.left);
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
@@ -1240,7 +1213,7 @@ function vennFitTag(fit) {
         function saveAsGrouping() {
             if (!_drawing || !_dom || !saveOffered(_drawing.config)) return;
             const { config, grid, inputs, names } = _drawing;
-            const plan = savePlan(config, grid, inputs, { nameOf: (field) => names[field] || C.rows[field] || field });
+            const plan = savePlan(config, grid, inputs, { nameOf: (field) => names[field] || C.rows[field] || field, structure: structureRead() });
             if (_dialog) _dialog.close();
             _dialog = openSaveDialog(D, _dom.plotArea, plan, {
                 save: (recipe) => { PanelManager.createPanelNextTo(GROUPING_TYPE, _id, recipe); },

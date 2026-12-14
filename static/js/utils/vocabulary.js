@@ -568,7 +568,7 @@ const countPlot = Object.freeze({
     }),
     /** A pie's slices: their names, and their colours (continuous for bins of a number, the level palette for categories). */
     slices: Object.freeze({
-        names: 'Names', namesTitle: 'Print each slice\'s name on it (a slice under 0.03 shows it in its hover only)',
+        names: 'Names', namesTitle: 'Print each slice\'s name on it (a slice too small for it shows it in its hover only)',
         colours: 'Slice colors', continuous: 'Continuous', levels: 'Level palette',
         refused: 'Slices that are categories have no order to color by; bins of a number do.',
         byCentre: 'Slices take the color of their bin\'s center. The bar shows the numbers.',
@@ -576,7 +576,7 @@ const countPlot = Object.freeze({
         barCentre: (name) => `${name} (bin center)`, barOrder: (name) => `${name} (bin order)`
     }),
     buttons: Object.freeze({
-        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot Options', ring: 'Ring', log: 'Log count axis',
+        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot Options', ring: 'Hole', log: 'Log count axis',
         fade: 'Fade by its fraction', csv: 'Download CSV', chooseLevels: `Choose ${plural.level}`, undo: 'Undo',
         adjust: 'Smoothing', bySize: 'Scale curves by level size'
     }),

@@ -27,6 +27,7 @@ import { limit } from './limits.js';
 import { STATISTIC_INFO } from './group-statistics.js';
 import { cellGroupType } from './cell-group-source.js';
 import { cleanLabels3d } from './scene-3d.js';
+import { ringsApply } from './factor-hierarchy.js';
 
 const VERSION = 1;
 
@@ -882,7 +883,7 @@ const isBinnedAxis = (levels) => levels.some((id) => id.startsWith('bin:') || id
  */
 // export-unused-ok: C3 draws the table and V1 reads the regions of a set grid
 export function countTable(config, grid, inputs) {
-    const pie = config.mode === 'pie';
+    const pie = config.mode === 'pie' && !ringsApply(config, grid.axes[0]);
     const wantTop = !!(config.value && config.value.kind === 'top_level');
     const pad = PAD_MODES.includes(config.mode);
     const key = `${pie}|${wantTop}|${pad}|${inputs.map((i) => `${i.input}${i.set === undefined ? '' : i.set}`).join(',')}`;
