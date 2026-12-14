@@ -1592,6 +1592,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             getRecipe,
             getComputeRecipe: () => _lim.computeFor(_recipe),
             getNeedsLevels,
+            /** The reasons cells are in no group, as the status says them (a plot that uses this grouping says them under its count). */
+            getNoGroupReasons() { const s = shown(); return s && s.reply ? noGroupReasons(s.made, s.reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : []; },
             /** Open the list of the factor that makes this grouping wait (the way out of a plot's notice). */
             chooseLevels() { const n = getNeedsLevels(); if (n) _factors.expand(n.index); },
             addFactor,

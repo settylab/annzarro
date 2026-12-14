@@ -3938,6 +3938,7 @@ button.dtsb-button.dtsb-clear:hover {
 .plot-status .ps-names-list li { overflow-wrap: anywhere; }
 .plot-status .ps-total td { border-bottom: 0; font-weight: 600; }
 .plot-status .ps-notes { margin: var(--ps-u) 0 0; padding-left: calc(4 * var(--ps-u)); }
+.plot-status .ps-row-notes { margin: var(--ps-u) 0 0; padding-left: calc(3 * var(--ps-u)); color: var(--az-muted); list-style: none; }
 .plot-status .ps-foot { margin-top: var(--ps-u); color: var(--az-muted); font-size: 11px; }
 .plot-status .ps-pop-do { margin-top: calc(2 * var(--ps-u)); }
 .plot-status .ps-action {
