@@ -16,6 +16,8 @@
  * (closed panels coming back, panels waiting for another) can report through the same calls.
  */
 
+import { hw } from './host-words.js';
+
 const TYPE_LABEL = {
     'cell-plot': 'Cell plot', 'gene-plot': 'Gene plot', 'cell-table': 'Cell table',
     'gene-table': 'Gene table', 'gene-set': 'Gene set analysis', 'gene-signature': 'Gene signature'
@@ -154,7 +156,7 @@ let nextToken = 0;
 
 /** Seconds' worth of waiting after which the line says it is still waiting (and offers Cancel, when the load can be). */
 export const SLOW_MS = 3000;
-export const STILL_WAITING = 'Still waiting for the server…';
+export const STILL_WAITING = `Still waiting for ${hw.actor}…`;
 
 function paint() {
     if (typeof document === 'undefined') return;

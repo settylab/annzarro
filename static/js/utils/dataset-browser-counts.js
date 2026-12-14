@@ -9,6 +9,7 @@
  * struggling is not asked again until the user asks.
  */
 import { countLabel } from './dataset-browser-model.js';
+import { hw } from './host-words.js';
 
 /** Paths asked for in one request. */
 const CHUNK = 8;
@@ -16,7 +17,7 @@ const CHUNK = 8;
 export const COUNTS_CAP_MS = 20000;
 
 // export-unused-ok: the Node test holds it
-export const NOT_COUNTED = 'Not counted: the server did not answer in time. Refresh to try again.';
+export const NOT_COUNTED = `Not counted: ${hw.actor} did not answer in time. Refresh to try again.`;
 
 /** Paths of the entries still waiting for their counts. */
 // export-unused-ok: the Node test holds it
@@ -47,8 +48,10 @@ export function countCellTitle(row) {
 export function forCache(entries) {
     return entries.map(e => {
         if (!e || !(e.pending || e.notCounted)) return e;
-        const { pending, notCounted, ...rest } = e;
-        return { ...rest, cells: null, genes: null };
+        const kept = { ...e, cells: null, genes: null };
+        delete kept.pending;
+        delete kept.notCounted;
+        return kept;
     });
 }
 
@@ -60,9 +63,10 @@ export function forCache(entries) {
 export function settle(entries, { by = null, paths = null }) {
     return entries.map(e => {
         if (!e.pending || !(by ? by.has(e.path) : paths.has(e.path))) return e;
-        const { pending, ...rest } = e;
         const found = by && by.get(e.path);
-        return found && !found.status ? { ...rest, ...found } : { ...rest, notCounted: true };
+        const settled = found && !found.status ? { ...e, ...found } : { ...e, notCounted: true };
+        delete settled.pending;
+        return settled;
     });
 }
 
