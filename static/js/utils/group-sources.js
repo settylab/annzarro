@@ -40,7 +40,7 @@ import { needsGate, waitsToLearn } from './factor-limit.js';
 import { genesRequest, memberRequest, momentsHash, thresholdOf, tableOfCells } from './group-stat-model.js';
 import { clipOf } from './group-statistics.js';
 import { labelledGroups } from './group-reference.js';
-import { groupLevelId } from './level-id.js';
+import { groupsAsLevels } from './grouping-factors.js';
 import { groupingColours, NO_COLOUR } from './grouping-colours.js';
 import { groupingOrder } from './grouping-order.js';
 import { TABLE_LIMITS } from './table-resolver.js';
@@ -204,7 +204,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const snap = hold ? hold.read() : null;
         const reply = snap && snap.state === 'ready' && snap.values ? snap.values.reply : null;
         const ord = reply ? orderOf(upId, reply) : null;
-        return ord ? { off: asLevels(ord).off, total: ord.all.length } : { off: [], total: 0 };
+        return ord ? { off: groupsAsLevels(ord).off, total: ord.all.length } : { off: [], total: 0 };
     }
 
     /** The groupings a request of `id` would carry, itself included, as resolve counts them: no bitset is read. */
@@ -462,30 +462,6 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         return h;
     }
 
-    /**
-     * @type {WeakMap<Object, {names: Object, generatedNames: Object, colors: Object, order: string[], off: string[]}>} an upstream grouping's
-     * order -> its groups as the levels of a factor: `g:<key>` to the name, the generated name and the colour, and the ids in
-     * the upstream's display order. The empty groups are in them (no cell shown has them), the collected one too.
-     */
-    const levelMaps = new WeakMap();
-    function asLevels(ord) {
-        let out = levelMaps.get(ord);
-        if (!out) {
-            out = { names: {}, generatedNames: {}, colors: {}, order: [], off: [] };
-            for (const g of ord.all) {
-                const id = groupLevelId(g.key);
-                if (g.off) out.off.push(id);
-                out.names[id] = g.name;
-                out.generatedNames[id] = g.generated;
-                out.colors[id] = g.colour || NO_COLOUR;
-                out.order.push(id);
-            }
-            levelMaps.set(ord, out);
-        }
-        return out;
-    }
-
-    
     /** The fields of a factor that name and colour a reply and never compute it: a change of one is no request. */
     const SHOWN = ['labels', 'colors', 'order'];
 
@@ -542,7 +518,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         // empty groups, which only a count plot draws
         const reading = { ...reply, [field]: (reply[field] || []).map((p, i) => {
             if (!upOrders[i]) return p;
-            const maps = asLevels(upOrders[i]);
+            const maps = groupsAsLevels(upOrders[i]);
             // `off`: the levels the upstream grouping turned off (a group that has one is off here, which only it can undo), `offIn` its title
             return { ...p, names: maps.names, generatedNames: maps.generatedNames, colors: maps.colors, order: maps.order, orderStatus: upOrders[i].status,
                 off: maps.off, offIn: host.titleOf(by.up[i].id) };
