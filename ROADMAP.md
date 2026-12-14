@@ -77,8 +77,8 @@ for your question) needs no access to your session at all.
 - **Programmatic tool calling**, a feature of some AI model APIs in which the model writes a script that calls an
   application's tools in a loop, and only the script's result comes back to the model. It saves time and context
   when an agent makes many calls. It is not a fit for AnnZarro: it only applies to an application that runs its own
-  AI agent, and AnnZarro has no built-in agent and none is planned; it is tied to one provider, and it does not work
-  with MCP tools. The same benefit is available today with any agent: one script that uses AnnZarro's command line or
+  AI agent, and AnnZarro has no built-in agent and none is planned. Each provider's version is also tied to that
+  provider's API, and not every version can call MCP tools. The same benefit is available today with any agent: one script that uses AnnZarro's command line or
   Python API can check many panel sets or survey many datasets and report only the summary, and it runs on your own
   computer, so your data stays there.
 
