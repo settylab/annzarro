@@ -42,7 +42,8 @@ import {
 } from './dataset-picker.js';
 import { recentEntries, userKey } from './dataset-recents.js';
 import { listingId } from './dataset-listing-cache.js';
-import { newController, readJson } from './load-scope.js';
+import { isAbort } from './load-scope.js';
+import { createRequestScope, getJson } from './dataset-browser-requests.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -135,13 +136,6 @@ function formatBytes(n) {
     return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
-async function getJson(url, signal) {
-    const response = await fetch(url, { signal });
-    // an unreadable body is an empty one; a read given up (the request aborted) is not an answer at all
-    const body = await readJson(response, { fallback: {}, signal });
-    return { ok: response.ok, status: response.status, body };
-}
-
 /** Whether typed text names a place on disk or a URL (offered as "Open <path>"), not a search for a name. */
 export function looksLikePath(text) {
     const t = String(text || '').trim();
@@ -172,12 +166,8 @@ export function createDatasetBrowser(services) {
     let hiddenPromise = null;      // while the dialog is closing: settles when it has closed
     let returnFocus = null;
     let detailsTimer = null;
-    let detailsAbort = null;
     let searchTimer = null;
-    let searchAbort = null;
-    let folderAbort = null;       // the folder read on its way: given up when another read starts or the dialog closes
     let textTimer = null;
-    let textAbort = null;
     let typeBuffer = '';
     let typeTimer = null;
     let statusTimer = null;
@@ -215,6 +205,7 @@ export function createDatasetBrowser(services) {
             focus: null,
             used: [],
             loadToken: 0,
+            scope: createRequestScope(),   // the dialog's requests: closing the dialog aborts them all
             refreshing: 0,                 // reads running in the background (the refresh button is busy)
             notice: '',                    // said in the status line until the user goes elsewhere
             refreshError: false,           // the last background read failed: what is shown may be old
@@ -282,8 +273,7 @@ export function createDatasetBrowser(services) {
     async function loadFolder({ reset = true, refresh = false } = {}) {
         const token = ++S.loadToken;
         // a read that was on its way is no longer wanted (its answer would be dropped below): the request is given up
-        if (folderAbort) folderAbort.abort();
-        const abort = folderAbort = newController();
+        const signal = S.scope.signal('folder');
         const stale = () => !S || S !== owner || token !== S.loadToken;
         const L = S.listing;
         const sort = effectiveSort();
@@ -302,7 +292,7 @@ export function createDatasetBrowser(services) {
         const release = () => {
             if (released) return;
             released = true;
-            abort.release();
+            owner.scope.end('folder', signal);
             if (background) owner.refreshing--;
         };
         if (background) S.refreshing++; else L.loading = true;
@@ -310,7 +300,7 @@ export function createDatasetBrowser(services) {
         const make = offset => {
             const params = new URLSearchParams({ folder: S.folder, offset: String(offset) });
             if (sort.server) { params.set('sort', sort.key); params.set('order', sort.dir); }
-            return getJson(`${services.urls.folder}?${params}`, abort.signal);
+            return getJson(`${services.urls.folder}?${params}`, signal);
         };
         try {
             const pages = [];
@@ -348,7 +338,7 @@ export function createDatasetBrowser(services) {
                 else if (!S.rootEntries.length) S.rootEntries = pages.slice();
             }
         } catch (e) {
-            if (stale()) return release();
+            if (stale() || isAbort(e)) return release();
             const refused = e && e.refused;
             if (background && !refused) S.refreshError = true;     // keep what is shown, say it is not fresh
             else {
@@ -366,12 +356,12 @@ export function createDatasetBrowser(services) {
     async function refreshRoot() {
         const id = listingId('', { key: 'name', dir: 'asc' });
         try {
-            const { ok, body } = await getJson(`${services.urls.folder}?${new URLSearchParams({ folder: '', offset: '0', sort: 'name', order: 'asc' })}`);
+            const { ok, body } = await getJson(`${services.urls.folder}?${new URLSearchParams({ folder: '', offset: '0', sort: 'name', order: 'asc' })}`, S.scope.signal('root'));
             if (!ok) throw new Error(body.error || 'The folder could not be listed');
             if (!S) return;
             if (services.listings) services.listings.put(cacheUser(), id, { entries: body.entries, total: body.total, parent: body.parent, rel: body.rel_path, folder: body.folder });
             syncPlaces(body.entries);
-        } catch { if (S) S.refreshError = true; }
+        } catch (e) { if (S && !isAbort(e)) S.refreshError = true; }
     }
 
     /** Read everything the browser shows again (the button): the folder, the places, Recent and Pinned. */
@@ -397,9 +387,11 @@ export function createDatasetBrowser(services) {
         const { recents, pins } = services.stored();
         const names = [...new Set([...recents.map(r => r.path), ...pins.map(p => p.path)])];
         let results = [];
-        try { results = await services.lookup(names); } catch {
-            if (keep) { if (S) S.refreshError = true; return; }     // a refresh keeps what the last read said
+        try { results = await services.lookup(names, { signal: S.scope.signal('quick') }); } catch (e) {
+            if (!S || isAbort(e)) return;
+            if (keep) { S.refreshError = true; return; }     // a refresh keeps what the last read said
         }
+        if (!S) return;
         const byPath = new Map(names.map((p, i) => [p, results[i]]));
         const mk = (items, key) => {
             const entries = recentEntries(items, items.map(i => byPath.get(i.path)));
@@ -455,7 +447,7 @@ export function createDatasetBrowser(services) {
     function scheduleSearch() {
         scheduleText();
         clearTimeout(searchTimer);
-        if (searchAbort) searchAbort.abort();
+        S.scope.abort('search');
         S.remote = null;
         S.searching = null;
         if (!S.query || looksLikePath(S.query)) return;
@@ -464,18 +456,17 @@ export function createDatasetBrowser(services) {
         S.searching = new Promise(resolve => { done = resolve; });
         searchTimer = setTimeout(async () => {
             if (!S) return done();
-            searchAbort = new AbortController();
+            const signal = S.scope.signal('search');
             const params = new URLSearchParams({ q: S.query, mode: S.regex ? 'regex' : 'substring' });
             // the search stays inside the folder shown (the root listing searches everywhere)
             if (inFolderPlace() && S.folder) params.set('folder', S.folder);
             try {
-                const { ok, body } = await getJson(`${services.urls.search}?${params}`, searchAbort.signal);
+                const { ok, body } = await getJson(`${services.urls.search}?${params}`, signal);
                 if (key !== searchKey()) return done();
                 if (!ok) throw new Error(body.error || 'The search failed');
                 S.remote = { key, entries: body.results || [], truncated: !!body.truncated };
             } catch (e) {
-                if (e && e.name === 'AbortError') return done();
-                if (key !== searchKey()) return done();
+                if (isAbort(e) || key !== searchKey()) return done();
                 S.remote = { key, error: (e && e.message) || 'The search failed' };
             }
             done();
@@ -494,7 +485,7 @@ export function createDatasetBrowser(services) {
     function scheduleText(immediate = false) {
         if (!S) return;
         clearTimeout(textTimer);
-        if (textAbort) textAbort.abort();
+        S.scope.abort('text');
         S.textSearching = null;
         if (!wantsText()) return;
         const key = textKey();
@@ -502,9 +493,9 @@ export function createDatasetBrowser(services) {
         S.textSearching = new Promise(resolve => { done = resolve; });
         textTimer = setTimeout(async () => {
             if (!S) return done();
-            textAbort = new AbortController();
+            const signal = S.scope.signal('text');
             try {
-                const { ok, status, body } = await getJson(`${services.urls.textSearch}?${textParams()}`, textAbort.signal);
+                const { ok, status, body } = await getJson(`${services.urls.textSearch}?${textParams()}`, signal);
                 if (!S || key !== textKey()) return done();
                 if (!ok) {
                     if (status === 404 || (status === 403 && body.reason === 'disabled_by_policy')) {
@@ -516,8 +507,7 @@ export function createDatasetBrowser(services) {
                     S.text.index = body.index || null;
                 }
             } catch (e) {
-                if (e && e.name === 'AbortError') return done();
-                if (!S || key !== textKey()) return done();
+                if (isAbort(e) || !S || key !== textKey()) return done();
                 S.text.hits = { key, error: (e && e.message) || 'The description search failed' };
             }
             done();
@@ -544,7 +534,7 @@ export function createDatasetBrowser(services) {
         hits.loadingMore = true;
         render();
         try {
-            const { ok, body } = await getJson(`${services.urls.textSearch}?${textParams(hits.results.length)}`);
+            const { ok, body } = await getJson(`${services.urls.textSearch}?${textParams(hits.results.length)}`, S.scope.signal('textMore'));
             if (!S || S.text.hits !== hits || key !== textKey()) return;
             if (!ok) throw new Error(body.error || 'The description search failed');
             hits.results = hits.results.concat(body.results || []);
@@ -1186,7 +1176,7 @@ export function createDatasetBrowser(services) {
         // ask before the dialog closes
         if ((S.listing.stale || check) && !isRemote(path)) {
             const mine = S;
-            const found = await services.lookup([path]).catch(() => []);
+            const found = await services.lookup([path], { signal: S.scope.signal('choose') }).catch(() => []);
             if (S !== mine) return null;
             if (found[0] && found[0].status === 'unavailable') {
                 S.listing.entries = S.listing.entries.filter(e => e.path !== path);
@@ -1230,7 +1220,7 @@ export function createDatasetBrowser(services) {
         if (!force && S.detailsFor === key && (row || dom.details.firstChild)) return;
         S.detailsFor = key;
         clearTimeout(detailsTimer);
-        if (detailsAbort) { detailsAbort.abort(); detailsAbort = null; }
+        S.scope.abort('details');
         const pane = dom.details;
         pane.textContent = '';
         if (!row) {
@@ -1341,13 +1331,13 @@ export function createDatasetBrowser(services) {
 
     async function loadDetails(row) {
         if (!S || S.selected !== row.path) return;
-        const abort = detailsAbort = new AbortController();
+        const signal = S.scope.signal('details');
         const url = (check) => `${services.urls.details}?path=${encodeURIComponent(row.path)}&check=${check}`;
         let meta = detailsCache.get(`${row.path}|0`);
         try {
             if (!meta) {
-                const { ok, body } = await getJson(url(0), abort.signal);
-                if (S.selected !== row.path || abort.signal.aborted) return;
+                const { ok, body } = await getJson(url(0), signal);
+                if (S.selected !== row.path || signal.aborted) return;
                 if (!ok) { showDetailsError(row, body.error || 'Not available'); return; }
                 meta = body;
                 detailsCache.set(`${row.path}|0`, meta);
@@ -1355,13 +1345,13 @@ export function createDatasetBrowser(services) {
             repaintDetails(row, meta);
             // a local store is checked on its own (within the server's budget); a remote one on request
             if (!meta.remote && meta.readable && !detailsCache.has(`${row.path}|1`)) {
-                const { ok, body } = await getJson(url(1), abort.signal);
-                if (!S || S.selected !== row.path || abort.signal.aborted) return;
+                const { ok, body } = await getJson(url(1), signal);
+                if (!S || S.selected !== row.path || signal.aborted) return;
                 if (ok) detailsCache.set(`${row.path}|1`, body);
             }
-            if (S && S.selected === row.path && !abort.signal.aborted) repaintDetails(row, meta);
+            if (S && S.selected === row.path && !signal.aborted) repaintDetails(row, meta);
         } catch (e) {
-            if (e && e.name === 'AbortError') return;
+            if (isAbort(e)) return;
             if (S && S.selected === row.path) showDetailsError(row, (e && e.message) || 'The details could not be read');
         }
     }
@@ -1647,10 +1637,7 @@ export function createDatasetBrowser(services) {
         clearTimeout(searchTimer);
         clearTimeout(textTimer);
         clearTimeout(detailsTimer);
-        if (textAbort) textAbort.abort();
-        if (searchAbort) searchAbort.abort();
-        if (folderAbort) folderAbort.abort();
-        if (detailsAbort) detailsAbort.abort();
+        if (S) S.scope.abortAll('Dataset browser closed');
         const target = returnFocus && document.contains(returnFocus) ? returnFocus : document.getElementById('dataset-button');
         const resolve = S && S.resolve;
         S = null;
@@ -1766,7 +1753,7 @@ export function createDatasetBrowser(services) {
         };
         const quick = Promise.all([
             loadQuick(),
-            services.candidates(saved).catch(() => []),
+            services.candidates(saved, { signal: S.scope.signal('candidates') }).catch(() => []),
             S.mode === 'change' ? services.usedKeys().catch(() => []) : Promise.resolve([])
         ]);
         let candidates; let used;

@@ -23,7 +23,8 @@
  *  5. After an `await`, a load writes only inside `commit(signal, fn)` (panel data or settings, the panel's DOM,
  *     Plotly, status tags, ledgers). `check(signal)` is an early exit that saves work, never a substitute.
  *  6. `endLoad` comes after the load's last commit, in a `finally`.
- *  7. Controllers come from `newController()`, so that `abortAllLoads` reaches them.
+ *  7. Controllers of a panel's or the dataset's work come from `newController()`, so that `abortAllLoads` reaches
+ *     them. Work a dialog owns takes `uiController()` and is aborted by the dialog.
  *
  * This module imports only the leaf utils/settle-bus.js (a load that ends tells a waiting headless export).
  */
@@ -290,6 +291,15 @@ export function newController() {
     controller.signal.addEventListener('abort', () => _live.delete(controller), { once: true });
     controller.release = () => { _live.delete(controller); };
     return controller;
+}
+
+/**
+ * An AbortController that `abortAllLoads` does NOT reach, and that `loadsInFlight` does not count: work that belongs
+ * to a dialog (the dataset browser's requests), not to the dataset. Its owner aborts it.
+ * @returns {AbortController}
+ */
+export function uiController() {
+    return new AbortController();
 }
 
 /**

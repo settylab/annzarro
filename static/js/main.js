@@ -1281,16 +1281,16 @@ const App = (function() {
      * @returns {Promise<Array>} orderCandidates output
      * @private
      */
-    async function _storeCandidates(saved, { withErrors = false } = {}) {
+    async function _storeCandidates(saved, { withErrors = false, signal = null } = {}) {
         DataManager.clearCache(Config.API.DATASETS);
-        const listing = (await DataManager.loadDatasets().catch(() => [])) || [];
+        const listing = (await DataManager.loadDatasets(signal).catch(() => [])) || [];
         // the picker also lists the stores this server cannot read, with the reason
         const entries = listing.filter(d => d && d.path && (withErrors || !d.error)).map(d => ({ ...d }));
         const fp = saved && saved.fp;
         if (fp && Number.isFinite(fp.n_obs)) {
             const same = entries.filter(e => e.cells === fp.n_obs && e.genes === fp.n_var).slice(0, 12);
             await Promise.all(same.map(async entry => {
-                const probe = await probeStore(entry.path, { wait: 2 }).catch(() => null);
+                const probe = await probeStore(entry.path, { wait: 2, signal }).catch(() => null);
                 if (probe && probe.ok) entry.cmp = compareStores(fp, probe.fingerprint);
             }));
             entries.forEach(e => {
@@ -2742,12 +2742,12 @@ const App = (function() {
                 } catch { return { recents: [], pins: [] }; }
             },
             get listings() { return _listingCache(); },      // made when the browser first opens: the site's storage setting is known by then
-            lookup: (paths) => lookupPaths(Config.API.DATASET_LOOKUP, paths),
+            lookup: (paths, options) => lookupPaths(Config.API.DATASET_LOOKUP, paths, options),
             togglePin: (item) => {
                 try { return togglePin(window.localStorage, origin(), user(), item).pinned; } catch { return false; }
             },
             probe: (path) => probeStore(path),
-            candidates: (saved) => _storeCandidates(saved, { withErrors: true }),
+            candidates: (saved, options) => _storeCandidates(saved, { withErrors: true, ...options }),
             currentPath: () => {
                 const state = DatasetState.get();
                 return state.status === 'open' || state.status === 'opening' ? state.path : null;

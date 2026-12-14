@@ -335,3 +335,15 @@ test('readText likewise', async () => {
     controller.abort();
     await assert.rejects(readText(broken, { signal: controller.signal }), (error) => isAbort(error));
 });
+
+test('abortAllLoads does not reach a uiController, and loadsInFlight does not count it', async () => {
+    const { uiController } = await import('../../../static/js/utils/load-scope.js');
+    const before = loadsInFlight();
+    const dialog = uiController();
+    const panel = newController();
+    assert.equal(loadsInFlight(), before + 1, 'only the controller of the dataset is a load');
+    abortAllLoads('Dataset changed');
+    assert.equal(panel.signal.aborted, true);
+    assert.equal(dialog.signal.aborted, false, 'the dataset changing is not the dialog closing');
+    dialog.abort();
+});

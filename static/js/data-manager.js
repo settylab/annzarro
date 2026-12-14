@@ -445,9 +445,9 @@ const DataManager = (function() {
      * Load list of available datasets
      * @returns {Promise<Array>} - List of datasets
      */
-    async function loadDatasets() {
+    async function loadDatasets(signal = null) {
         try {
-            const data = await _fetchWithCache(Config.API.DATASETS);
+            const data = await _fetchWithCache(Config.API.DATASETS, {}, signal);
             return data;
         } catch (error) {
             console.error('Error loading datasets:', error);
