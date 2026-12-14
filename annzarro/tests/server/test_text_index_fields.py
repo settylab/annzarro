@@ -402,13 +402,34 @@ def test_a_search_over_twenty_thousand_entries_ends_inside_its_time_limit(monkey
             return getattr(time, name)
 
         def monotonic(self):
-            return time.process_time()
+            # this thread's CPU seconds: the search runs in this thread, and the clock of the whole process costs more
+            # for every thread the process has (a CI worker has many) and counts what the others do
+            return time.thread_time()
     loaded = synthetic_index(20_000)
     monkeypatch.setattr(text_index, "time", CpuTime())
     hits, more, partial = text_index.search(loaded, ["donor", "counts"], lambda e: True)
     assert partial is False and hits == []
     hits, more, partial = text_index.search(loaded, ["highly_variable"], lambda e: True)
     assert partial is False and len(hits) == 50 and more == 20_000 - 50
+
+
+def test_a_search_looks_at_the_clock_a_few_times_not_once_per_entry(monkeypatch):
+    """The process CPU clock is a system call that walks every thread of the process; on a CI worker with hundreds of
+    threads twenty thousand calls cost seconds, and the test whose clock it is reported a search as cut short."""
+    calls = []
+
+    class Counting:
+        def __getattr__(self, name):
+            return getattr(time, name)
+
+        def monotonic(self):
+            calls.append(1)
+            return time.monotonic()
+    loaded = synthetic_index(20_000)
+    monkeypatch.setattr(text_index, "time", Counting())
+    hits, more, partial = text_index.search(loaded, ["highly_variable"], lambda e: True)
+    assert partial is False and len(hits) == 50
+    assert len(calls) <= 2 * 20_000 // text_index.CLOCK_EVERY + 4, len(calls)
 
 
 def test_a_search_grows_with_the_size_of_the_index_and_no_faster_than_fifteen_to_one_for_ten_times_the_entries():
