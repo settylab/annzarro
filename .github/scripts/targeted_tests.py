@@ -21,7 +21,7 @@ FILE = os.path.join(ROOT, ".github", "targeted-tests.txt")
 RUNNERS = ("ubuntu-24.04", "ubuntu-latest", "macos-latest", "macos-15", "macos-14", "macos-15-intel", "windows-latest",
            "windows-2025", "windows-2022")
 #: flag -> the runner prefix it needs (None: any)
-FLAGS = {"browser": None, "lint": None, "may-skip": None, "lo0-alias": "macos", "second-user": "ubuntu"}
+FLAGS = {"browser": None, "lint": None, "may-skip": None, "lo0-alias": "macos", "second-user": "ubuntu", "zarr2": None}
 HEADER = re.compile(r"^\[([^\[\]]+)\]$")
 #: a whole id line: a path, then ``::name`` parts, then one ``[params]`` of a strict set (no space, quote, bracket or shell
 #: character). A case whose params hold something else is run by naming its function
@@ -152,7 +152,8 @@ def is_browser(section, root=ROOT):
 
 def matrix(sections):
     return {"include": [{"index": n, "os": s["os"], "flags": " ".join(s["flags"]), "browser": is_browser(s),
-                         "lint": "lint" in s["flags"], "lo0": "lo0-alias" in s["flags"], "second_user": "second-user" in s["flags"]}
+                         "lint": "lint" in s["flags"], "lo0": "lo0-alias" in s["flags"], "second_user": "second-user" in s["flags"],
+                         "zarr2": "zarr2" in s["flags"]}
                         for n, s in enumerate(sections)]}
 
 

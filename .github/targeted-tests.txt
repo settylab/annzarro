@@ -11,6 +11,7 @@
 #          lint         install Node and ESLint, ANNZARRO_REQUIRE_LINT=1
 #          lo0-alias    (macOS) add 127.0.0.2 to lo0 first
 #          second-user  (Ubuntu) add a second user for sudo -n -u
+#          zarr2        Python 3.11 with zarr below 3, as tests.yml's l1-zarr2 job
 #          may-skip     a skipped test is allowed; without it a skip fails the job
 #
 # The default is a small demonstration; change it on the targeted branch, not on the integration branch.
