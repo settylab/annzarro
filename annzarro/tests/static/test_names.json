@@ -6624,6 +6624,7 @@
  "annzarro/tests/js/agents-3h-page.test.mjs": [
   "a --local grant says it came from this computer without a code; a loopback address reads 'this computer'",
   "a frame's caption and the agent filter carry the name through the helper too (F3)",
+  "a refused unlock never says wrong keys are counted, whatever status it carries",
   "an agent that bears the name of another is said to be another one (M13)",
   "an agent's text is framed in every one-line place: the button label, the activity line, the revoke question, the drawing line (C4)",
   "the Activity line: no agent frame on the user's own records, and a name in the server's sentence goes through the frame (F2)",
