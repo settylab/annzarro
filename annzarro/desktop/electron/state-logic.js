@@ -33,19 +33,17 @@ function serverArgs({ port, host, dataDir, stateDir }) {
         '--auth-disabled', '--no-browser'];
 }
 
+/** The variables the app sets for its server whatever the launch (shared with the smoke script and the tests). */
+const SERVER_ENV = require('./server-env.json');
+
 /**
  * The environment the app adds for its server. The signed desktop app is the one install that shows the
  * Fred Hutch logo in About (the brand team approved it for this build only); every other install credits
- * Fred Hutch in text. ANNZARRO_SITE_FRED_HUTCH_LOGO sets site.fred_hutch_logo.
+ * Fred Hutch in text. ANNZARRO_SITE_FRED_HUTCH_LOGO sets site.fred_hutch_logo. ANNZARRO_ELECTRON_MODE=1 switches on the server's desktop-only behaviour. The fixed
+ * variables are in server-env.json, the one place the app, scripts/smoke_server.py and the server tests read.
  */
 function serverEnv(instanceId) {
-    return {
-        ANNZARRO_ELECTRON_APP: 'true',
-        ANNZARRO_HEADLESS: '1',
-        ANNZARRO_AUTH_DISABLED: 'true',
-        ANNZARRO_SITE_FRED_HUTCH_LOGO: 'true',
-        ANNZARRO_INSTANCE_ID: instanceId,
-    };
+    return { ...SERVER_ENV, ANNZARRO_INSTANCE_ID: instanceId };
 }
 
 /** `annzarro <command...>` with the locations; `extra` goes after them. */
