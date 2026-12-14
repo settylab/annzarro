@@ -16,8 +16,10 @@
 #
 # The default is a small demonstration; change it on the targeted branch, not on the integration branch.
 
-[ubuntu-24.04]
-annzarro/tests/server/test_listeners.py
+[ubuntu-24.04 zarr2]
+annzarro/tests/agent/test_check.py::test_a_valid_small_set_is_clean_on_both_zarr_versions
+annzarro/tests/agent/test_handoff_start.py::test_a_hand_off_record_counts_only_while_its_link_still_points_at_this_dataset
+annzarro/tests/server/test_agent_poisoned.py
 
-[macos-latest lo0-alias]
-annzarro/tests/server/test_listeners.py
+[ubuntu-24.04]
+annzarro/tests/agent/test_check.py::test_a_valid_small_set_is_clean_on_both_zarr_versions
