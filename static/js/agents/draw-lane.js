@@ -19,6 +19,7 @@ import { createDrawer } from './draw-run.js';
 import { createPageGuard } from './draw-guard.js';
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
 import { takeTurn, releaseTurn, drawCheck } from '../utils/memory-guard-ui.js';
+import { Config } from '../config.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { appUrl } from '../utils/app-url.js';
 import { DatasetState } from '../utils/dataset-state.js';
