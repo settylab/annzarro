@@ -1,4 +1,5 @@
-"""No test leaves the suites unnoticed: ``test_names.json`` lists the tests of every test file, and a listed one that is gone fails here.
+"""No test leaves the suites unnoticed: ``test_names.json`` lists the tests of every test file. A listed one that is gone fails here, and
+so does one the list lacks, since an unlisted test could be taken out again without a trace.
 
 Removing or renaming a test is therefore an edit of the manifest, which a reviewer reads. After adding tests, or a merge:
 ``python annzarro/tests/static/test_test_ratchet.py --write``, which only ever adds (a deletion that came with the merge still
@@ -70,6 +71,11 @@ def missing(listed, now):
     return gone
 
 
+def unlisted(listed, now):
+    """``{file: names the file holds more often than they are listed}``."""
+    return missing(now, listed)
+
+
 def raised(listed, now):
     """``listed`` with what ``now`` has more of, new files included. Nothing is ever taken out."""
     return {f: sorted((collections.Counter(listed.get(f, [])) | collections.Counter(now.get(f, []))).elements())
@@ -92,8 +98,8 @@ def lowered(listed, now, files):
     return out, {f: gone[f] for f in files}
 
 
-def report(gone):
-    return "\n".join("  %s: %d fewer: %s" % (f, len(t), "; ".join(t)) for f, t in sorted(gone.items()))
+def report(names, how="fewer"):
+    return "\n".join("  %s: %d %s: %s" % (f, len(t), how, "; ".join(t)) for f, t in sorted(names.items()))
 
 
 def main(argv, manifest=MANIFEST, root=REPO):
@@ -122,6 +128,11 @@ def test_no_listed_test_is_gone():
     assert not gone, "tests gone (deliberate? then --lower <file>):\n%s" % report(gone)
 
 
+def test_every_test_is_listed():
+    new = unlisted(json.loads(MANIFEST.read_text(encoding="utf-8")), current())
+    assert not new, "tests the manifest lacks (run test_test_ratchet.py --write and commit test_names.json):\n%s" % report(new, "unlisted")
+
+
 def test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file():
     py = "def test_a():\n    pass\n\nclass TestK:\n    def test_b(self):\n        pass\n\nfrom other import test_c\n"
     assert python_tests(py) == ["test_a", "TestK::test_b", "test_c"]
@@ -130,7 +141,9 @@ def test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file():
     listed = {"a.py": ["test_a", "test_b"], "b.test.mjs": ["x", "x"], "gone.py": ["test_z"]}
     now = {"a.py": ["test_a", "test_new"], "b.test.mjs": ["x"]}
     assert missing(listed, now) == {"a.py": ["test_b"], "b.test.mjs": ["x"], "gone.py": ["test_z"]}
-    assert missing(now, now) == {}
+    assert unlisted(listed, now) == {"a.py": ["test_new"]}
+    assert unlisted({}, {"c.py": ["test_q"]}) == {"c.py": ["test_q"]}, "a whole new file"
+    assert missing(now, now) == unlisted(now, now) == {}
 
 
 def test_write_only_adds_and_lower_takes_out_the_named_file_alone(tmp_path, capsys):

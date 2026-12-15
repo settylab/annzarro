@@ -640,6 +640,41 @@
   "test_unlocking_removes_the_tokens_of_other_instances",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
+ "annzarro/tests/browser/test_agents_proposals.py": [
+  "test_a_dataset_switch_during_a_preview_is_a_discard",
+  "test_a_document_that_does_not_match_its_hash_and_a_page_without_sha256_apply_nothing",
+  "test_a_locked_page_shows_nothing_of_a_proposal_and_asks_for_none",
+  "test_a_preview_is_not_uploaded_as_the_users_view_and_keep_is",
+  "test_a_proposal_of_30_tiles_arrives_with_its_panels_closed_and_the_links_sentence",
+  "test_a_proposal_shows_a_card_and_one_notice_in_the_tab_of_its_dataset_and_takes_no_focus",
+  "test_a_proposal_that_says_nothing_of_cells_or_asks_for_all_of_them_leaves_the_intent_alone",
+  "test_a_reload_during_a_preview_lands_on_the_view_before_and_writes_no_intent",
+  "test_a_reload_right_after_preview_leaves_the_intent_byte_for_byte",
+  "test_a_switch_does_not_wait_for_a_keep_the_server_has_not_answered",
+  "test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up",
+  "test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time",
+  "test_accept_from_the_card_asks_the_server_first_and_a_409_touches_nothing",
+  "test_accept_proposal_refuses_a_proposal_for_another_dataset",
+  "test_after_keep_the_users_own_later_filter_and_undo_give_the_merged_intent_at_the_proposals_entry",
+  "test_an_accept_answered_after_a_dataset_switch_is_said_and_sent_as_not_opened",
+  "test_an_accept_the_server_refuses_says_so",
+  "test_an_accepted_proposal_that_could_not_open_is_said_to_the_user_and_the_agent",
+  "test_an_add_proposal_has_no_preview_and_its_panels_arrive_closed",
+  "test_back_while_keep_is_on_its_way_uploads_nothing_undecided",
+  "test_declining_the_previewed_proposal_discards_the_preview_first",
+  "test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leaves_the_card",
+  "test_forward_after_discard_or_back_never_shows_the_proposal_without_its_bar",
+  "test_forward_past_the_users_own_change_on_top_of_a_discarded_preview_stays_out",
+  "test_history_around_a_previews_entry_leaves_no_intent_of_the_agents",
+  "test_no_transition_uploads_the_proposals_view",
+  "test_preview_outlines_what_changes_keep_accepts_once_and_undo_returns_the_view_before",
+  "test_redo_after_undoing_a_kept_preview_is_enabled",
+  "test_redo_is_disabled_when_only_a_discarded_preview_is_ahead",
+  "test_the_card_predicts_what_accepting_the_proposal_does",
+  "test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_undo_puts_it_back",
+  "test_the_notice_covers_nothing_the_user_acts_on",
+  "test_what_will_change_on_the_card_is_what_the_link_card_says_of_the_same_document"
+ ],
  "annzarro/tests/browser/test_agents_real_routes.py": [
   "test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_view_after_open"
  ],
@@ -6624,6 +6659,7 @@
  "annzarro/tests/js/agents-3h-page.test.mjs": [
   "a --local grant says it came from this computer without a code; a loopback address reads 'this computer'",
   "a frame's caption and the agent filter carry the name through the helper too (F3)",
+  "a refused unlock never says wrong keys are counted, whatever status it carries",
   "an agent that bears the name of another is said to be another one (M13)",
   "an agent's text is framed in every one-line place: the button label, the activity line, the revoke question, the drawing line (C4)",
   "the Activity line: no agent frame on the user's own records, and a name in the server's sentence goes through the frame (F2)",
@@ -6772,6 +6808,30 @@
  ],
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
+ ],
+ "annzarro/tests/js/agents-proposal-wiring.test.mjs": [
+  "with the modules there is no error",
+  "without the proposal modules the console has an error and each proposal a card that says so"
+ ],
+ "annzarro/tests/js/agents-proposals.test.mjs": [
+  "a step down over the entry with the filter still its own gives the intent from before the proposal",
+  "a step down with another filter is main\\'s",
+  "a step up from the entry to one of the user\\'s own is main\\'s",
+  "framedBlock: a 2,000-character text is kept whole (never a silent cut)",
+  "framedBlock: agent text is text in the agent frame, its attribution outside it, line breaks kept, no bidi or tag characters",
+  "intentAfterProposal over the shared vectors",
+  "intentAfterProposal: the contract case keeps what the dataset lacks and nothing the agent\\'s pruned part held",
+  "landing on a proposal\\'s entry, from either side, gives what it had when main wrote, and nothing when main did not",
+  "several entries crossed in one step chain, highest first, and stop at the first that does not match",
+  "size is never compared and never written",
+  "the button counts proposals: its own word when only proposals wait, \"requests\" when the kinds are mixed, paused or not",
+  "the card compares nothing itself: changesOnScreen and framedBlock, no view-diff.js and no opened-form.js",
+  "the document is hashed before it is parsed: another hash is never parsed, a page without SHA-256 fetches nothing",
+  "the outlines are exactly the panels the comparison calls New or Changed",
+  "the page asks every 2 seconds while it previews a proposal",
+  "the remembered entries: the last 10, and a new push drops what it overwrote",
+  "the result body the page builds passes the server\\'s own validator (proposal_form.result_body)",
+  "the uploader reads only a settled view: in any transition nothing is read or sent"
  ],
  "annzarro/tests/js/agents-view-upload.test.mjs": [
   "a card that opens while the view is being read stops the send",
@@ -12815,6 +12875,7 @@
   "test_a_new_password_ends_the_agents",
   "test_a_password_set_where_the_agent_store_is_not_known_still_ends_the_agents",
   "test_a_refused_removal_ends_nothing",
+  "test_an_account_id_of_another_type_in_the_store_is_nobody_s",
   "test_an_account_removed_by_hand_is_refused_and_one_made_again_under_the_name_is_another",
   "test_removing_a_user_ends_their_agents_and_a_new_account_of_the_name_inherits_nothing",
   "test_removing_a_user_of_a_server_that_never_had_agents_writes_no_agent_file",
@@ -15830,6 +15891,7 @@
   "test_the_wrappers_set_no_geometry_on_a_strip"
  ],
  "annzarro/tests/static/test_test_ratchet.py": [
+  "test_every_test_is_listed",
   "test_no_listed_test_is_gone",
   "test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file",
   "test_write_only_adds_and_lower_takes_out_the_named_file_alone"
@@ -16244,6 +16306,7 @@
   "test_the_two_browser_tests_of_one_module_server_differ_and_share_start_up"
  ],
  "annzarro/tests/utils/test_loopback.py": [
+  "test_a_run_address_that_is_not_set_is_the_default_loopback_literal",
   "test_a_run_files_plain_http_address_must_be_a_loopback_literal",
   "test_only_a_browser_on_this_computer_is_told_its_memory",
   "test_only_the_shared_helper_asks_ipaddress_about_loopback",

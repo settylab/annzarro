@@ -6,8 +6,9 @@
  *   drawn(mount, {drawn, state, api})      fills the "Drawn for you" section's body
  *   drawing(mount, {renders, api})         fills the drawing status at the top of the panel
  *   stage({state, api, owner})             started once the interface is ready; returns a stop function
+ *   proposalArrived(proposal)              a pending proposal this page sees for the first time (the levels above Ask)
  */
-const hooks = { drawn: null, drawing: null, stage: null };
+const hooks = { drawn: null, drawing: null, stage: null, proposalArrived: null };
 
 // export-unused-ok: the drawing lane registers its hooks here
 export function setAgentHook(name, fn) {

@@ -160,6 +160,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
                 figure = tmp_path / f"{result['panel']}.png"
                 figure.write_bytes(reply.read())
             assert figure.stat().st_size > 5000, "a plot, not a blank"
+            assert result["recipe"] == "embedded", result            # a claim about the image, so read the recipe back from it
             recipe = read_recipe(str(figure))
             assert recipe["panel"] == result["panel"] and result["panel"] in recipe["panel_set"]["view"]["layout"]["panelConfigs"], recipe
 

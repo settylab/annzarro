@@ -14,8 +14,9 @@ const INSTANCE_HEADER = 'X-AnnZarro-Instance';
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 
 class AgentApiError extends Error {
-    constructor(status, code, message) {
+    constructor(status, code, message, data = null) {
         super(message || code || `HTTP ${status}`);
+        this.data = data;
         this.name = 'AgentApiError';
         this.status = status;
         this.code = code || null;
@@ -50,7 +51,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         const data = await readJson(response);
         if (!response.ok) {
             const code = data && typeof data.error === 'string' ? data.error : null;
-            throw new AgentApiError(response.status, code, data && typeof data.message === 'string' ? data.message : null);
+            throw new AgentApiError(response.status, code, data && typeof data.message === 'string' ? data.message : null, data);
         }
         return data;
     }
@@ -109,6 +110,16 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         consent: (render, { always }) => post(`renders/${id(render)}/consent`, { always: !!always }),
         cancelRender: (render) => post(`renders/${id(render)}/cancel`),
         decline: (render) => post(`renders/${id(render)}/decline`),
+        /** The page form of a proposal: the card form with `document` (text) and `findings`. */
+        proposal: (pid) => call('GET', `proposals/${id(pid)}`).then(json),
+        async proposalImage(pid) {
+            const response = await call('GET', `proposals/${id(pid)}/image`);
+            if (!response.ok) throw new AgentApiError(response.status, null);
+            return response.blob();
+        },
+        acceptProposal: (pid, body) => post(`proposals/${id(pid)}/accept`, body),
+        declineProposal: (pid) => post(`proposals/${id(pid)}/decline`),
+        proposalResult: (pid, body) => post(`proposals/${id(pid)}/result`, body),
         /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
         putView: async (body) => { await json(await call('PUT', 'view', body)); },
         /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */

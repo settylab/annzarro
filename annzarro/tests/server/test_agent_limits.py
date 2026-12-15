@@ -194,11 +194,13 @@ def test_twelve_racing_callers_at_a_limit_of_six_pass_exactly_six(tmp_path):
 
 
 def test_a_thousand_proves_of_one_address_write_nothing(tmp_path, monkeypatch):
+    """Only the writes of the thread that answers the request are counted. The server's metrics snapshots write from a thread of their own
+    and on their own clock, so a count of every thread failed by chance. A ``prove`` that handed a write to another thread would pass here."""
     app = make_world(tmp_path)
     client = app.test_client()
     writes = []
     real = atomic_store.write_json
-    mine = threading.current_thread()      # the test client answers in this thread; the metrics snapshots have their own
+    mine = threading.current_thread()      # the test client answers in this thread
 
     def counted(path, *a, **k):
         if threading.current_thread() is mine:

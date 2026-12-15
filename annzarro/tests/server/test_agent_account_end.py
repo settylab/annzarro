@@ -8,7 +8,7 @@ import pytest
 
 from annzarro import cli
 from annzarro.server.admin import audit, state_dir as admin_dir
-from annzarro.server.agent import activity, grants, proposals, renders, store
+from annzarro.server.agent import activity, grants, proposals, renders, store, tokens
 from annzarro.server.auth import AuthManager
 from annzarro.tests.server.admin_helpers import PASSWORD, USER, login, unsafe_headers
 from annzarro.tests.server.agent_helpers import Page, keep_view, make_world, upload, view_of
@@ -353,6 +353,26 @@ def test_a_malformed_account_in_the_store_is_nobody_s_and_no_page_route_fails(wo
     token, gid = _agent(app, page)
     store.update(app.config, lambda data: data["grants"][gid].update(account=account))
 
+    assert _works(app, token) is False
+    reply = page.get("state")
+    assert reply.status_code == 200
+    assert gid not in [g["id"] for g in reply.get_json()["grants"]], "not the same account: purged"
+    assert gid not in store.read(app.config)["grants"]
+
+
+@pytest.mark.parametrize("spell", [float, bool], ids=["float", "bool"])
+def test_an_account_id_of_another_type_in_the_store_is_nobody_s(world, monkeypatch, spell):
+    """``1.0 == 1`` and ``True == 1`` in Python: an id is the same account only where its type is the same too. AnnZarro makes text
+    ids; a number is what a users file written by hand may hold, stood in here through ``account_of``."""
+    app, page = world
+    token, gid = _agent(app, page)
+    stamp = store.read(app.config)["grants"][gid]["account"][1]
+    monkeypatch.setattr(tokens, "account_of", lambda config, user: [1, stamp])
+    store.update(app.config, lambda data: data["grants"][gid].update(account=[1, stamp]))
+    assert _works(app, token), "control: the account's own id"
+    store.update(app.config, lambda data: data["grants"][gid].update(account=[spell(1), stamp]))
+
+    assert tokens.same_account(app.config, "user:bob", [spell(1), stamp]) is False
     assert _works(app, token) is False
     reply = page.get("state")
     assert reply.status_code == 200
