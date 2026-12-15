@@ -55,8 +55,9 @@ class World:
                        tmp_path / "xdg" / "annzarro", self.named.parent):
             folder.mkdir(parents=True, exist_ok=True)
         self.named.write_text("server: {}\n")
+        # these tests are about links followed; the server's default refuses an .h5ad that holds links (test_h5ad_external_files.py)
         self.config = {"state_dir": str(self.state), "cache_dir": str(self.cache), "config_files": [str(self.named)],
-                       "host": "127.0.0.1", **config}
+                       "host": "127.0.0.1", "follow_h5ad_external_files": True, **config}
         self._start()
 
     def _start(self):
