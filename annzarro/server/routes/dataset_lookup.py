@@ -27,7 +27,7 @@ from collections import OrderedDict
 
 from flask import jsonify, request
 
-from .. import access, confinement
+from .. import access, confinement, listing_probes
 from ...core.remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -127,21 +127,40 @@ def _remote_entry(url, probes):
             "cells": counts[0], "genes": counts[1], "format": None, "modified": None, "remote": True}
 
 
+def _local_result(config, path):
+    """The entry of the local store at ``path``, or its ``unavailable`` answer."""
+    try:
+        found = _local_entry(config, path)
+    except (OSError, ValueError):
+        found = None
+    return found if found is not None else _unavailable(path)
+
+
 def lookup(config, paths):
-    """One result per path of ``paths``, in order (see the module docstring)."""
-    results, probes = [], [0]
-    for path in paths:
+    """One result per path of ``paths``, in order (see the module docstring).
+
+    Remote stores are answered here, in order (each is a network round trip with its own budget); the
+    local ones are read together by the prober's pool.
+    """
+    from ...core import cancel
+    results, probes, local = [None] * len(paths), [0], []
+    for index, path in enumerate(paths):
+        cancel.checkpoint("lookup")        # between the remote round trips
+        if not is_remote_path(path):
+            local.append(index)
+            continue
         try:
-            if is_remote_path(path):
-                found = _remote_entry(path, probes)
-            else:
-                found = _local_entry(config, path)
+            found = _remote_entry(path, probes)
         except (OSError, ValueError):
             found = None
         if found == "unchecked":
-            results.append({"path": path, "status": "unchecked"})
+            results[index] = {"path": path, "status": "unchecked"}
         else:
-            results.append(found if found is not None else _unavailable(path))
+            results[index] = found if found is not None else _unavailable(path)
+    answers = listing_probes.map_ordered(lambda i: _local_result(config, paths[i]), local,
+                                         h5ad=lambda i: paths[i].endswith(".h5ad"))
+    for index, answer in zip(local, answers):
+        results[index] = answer
     return results
 
 

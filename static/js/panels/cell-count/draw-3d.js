@@ -24,7 +24,8 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { axisOrder, baseOrder, heightChoiceValues, splitUsed } from '../../utils/count-plot-model.js';
 import { bars3d, checkBarCap, bars3dMax, BAR_FILL, VERTICES_PER_BAR } from '../../utils/bars-3d.js';
-import { countFigure, axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw.js';
+import { countFigure } from './draw.js';
+import { axisOf, valueSpec, hoverOf, labelMapsOf, labelFn, evenBins } from './draw-shared.js';
 import { scaleKeys, scaleFallback, finiteRange } from './colour.js';
 import { sceneFigure, labelOptions3d } from '../../utils/scene-3d.js';
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';

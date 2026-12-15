@@ -53,7 +53,8 @@ import { pendingText, barSections, reorder, matrixWaysOf } from './cell-gene/fig
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
-import { UndoStack, serverRecipe } from '../utils/gene-signature.js';
+import { UndoStack } from '../utils/gene-signature.js';
+import { createDrawFailure } from '../utils/draw-failure.js';
 import { createTransactions } from '../utils/config-transaction.js';
 import { createLastGroupsReply, sameGroups } from '../utils/last-groups-reply.js';
 import { AXIS_PREFIX, groupSources, panelOf, typeOf, isOpen, titleOfPanel, hasGene, loadStructure, structureRead, resetStructure, sourceTitleOf } from '../utils/group-host.js';
@@ -69,7 +70,9 @@ import { layerKeys } from '../utils/structure-keys.js';
 import {
     statisticGrade, negativeValuesSentence, defaultMeasures, clipOf
 } from '../utils/group-statistics.js';
-import { withoutLegacy, parseThresholdText } from '../utils/options-model.js';
+import { parseThresholdText } from '../utils/options-model.js';
+import { resolveSourceOf } from './cell-gene/source-resolve.js';
+import { showNotDrawn } from './cell-gene/draw-failure.js';
 import { geneReads, scalingGrade, oneRowReadsNoGenes, isDistributionMode, DEFAULT_BOXES } from '../utils/cell-gene-model.js';
 import { boxesShape } from '../utils/box-cells.js';
 import { groupBoxesRequest, groupCellsRequest } from '../utils/box-groups.js';
@@ -92,7 +95,7 @@ import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
 import {
     normalizeCellGene, cellGeneReferences, removeSection, setSectionRows,
-    setSectionTitle, sectionTitle, sectionGenes, tooManyGenesText,
+    setSectionTitle, sectionTitle,
     planFeatures, buildMatrix, heightOf, withGroupingThreshold, SAME_AS_COLOR, GROUP_AXIS
 } from './cell-gene/sections.js';
 import {
@@ -105,6 +108,8 @@ import {
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
+import { cellScoreModel, pickCellScore } from './cell-gene/cell-score.js';
+import { withoutKey } from './cell-gene/entries.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
@@ -287,6 +292,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         let _vsRest = null;
         /** A drawing Plotly threw on: {key} of the values it was of, until a drawing succeeds. */
         let _drawFailed = null;
+        const _fail = createDrawFailure({ what: 'The plot', id: _id, show: showNotDrawn({
+            plot: () => _dom && _dom.plot,
+            key: () => { const rec = record(); const snap = rec ? rec.handle.read() : null; return snap ? (snap.shownKey || snap.key) : null; },
+            mark: (key) => { _drawFailed = { key }; _state = 'failed'; if (_dom) _dom.root.dataset.state = 'failed'; }
+        }) });
         let _drawToken = 0;
         let _state = 'empty';
         let _resize = null;
@@ -521,54 +531,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             redraw();
         }
 
-        /**
-         * A section source as the plot reads it: its genes in the dataset, how many it has and lacks, why it has none, its
-         * score recipe per method and layer. Read once per change of the source.
-         */
-        function resolveSource(id) {
-            if (_resolved.has(id)) return _resolved.get(id);
-            const src = sourceAdapter.get(id);
-            let out;
-            if (!src) {
-                out = { key: 'gone', kind: null, title: titleOfPanel(id), genes: [], total: 0, missing: 0, recipe: null,
-                    empty: 'Its signature or gene table is gone.' };
-            } else {
-                const gate = src.gate(_id);
-                if (gate) {
-                    out = { key: `gate|${gate.state}`, kind: src.kind, title: src.title, genes: [], total: 0, missing: 0, recipe: null,
-                        empty: gate.message || `Waiting for ${src.title}.` };
-                } else {
-                    const recipe = src.recipe();
-                    const counted = sectionGenes(recipe, hasGene);
-                    // a box per group holds every gene of its section: genes_per_section bounds the boxes of a box per gene, not these (A7b)
-                    const over = boxPerGroup() ? null : tooManyGenesText(src.title, counted.total);
-                    out = { key: JSON.stringify([recipe.genes, recipe.down, recipe.input, recipe.method]), kind: src.kind, title: src.title, recipe,
-                        total: counted.total, missing: counted.missing, down: counted.down, genes: over ? [] : counted.genes, note: over,
-                        // over the cap, a section drawn gene by gene shows none; as one row it may read them all (oneRowFits)
-                        over: !!over, allGenes: counted.genes,
-                        empty: over || (counted.genes.length ? null : `No gene of ${src.title} is in this dataset.`) };
-                }
-            }
-            // a score parameter (clip, bins, …) changes what a score aggregation reads; the retired offer does not
-            out.optionsKey = out.recipe ? JSON.stringify(withoutLegacy(out.recipe)) : '';
-            const scored = new Map();
-            out.scoreRecipe = (column, layer, extra = null) => {
-                if (!out.recipe) return null;
-                const k = `${column}\u0001${layer}\u0001${extra ? JSON.stringify(extra) : ''}`;
-                if (!scored.has(k)) {
-                    const base = { ...out.recipe, method: column, input: layer };
-                    // "any gene" (aggregation-unify-080.md 10.1a): the up genes only (the down genes when it has no up ones), the channel's threshold
-                    if (extra && extra.anyGene) {
-                        const up = out.recipe.genes || [];
-                        Object.assign(base, { genes: up.length ? [...up] : [...(out.recipe.down || [])], down: [], detect_above: extra.detect_above });
-                    }
-                    scored.set(k, serverRecipe(base));
-                }
-                return scored.get(k);
-            };
-            _resolved.set(id, out);
-            return out;
-        }
+        /** A section source as the plot reads it (cell-gene/source-resolve.js), read once per change of the source. */
+        const resolveSource = (id) => resolveSourceOf(id, { panelId: _id, cache: _resolved, adapter: sourceAdapter, hasGene, perGroup: boxPerGroup });
 
         // ---------------------------------------------------------------- the request
 
@@ -625,8 +589,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** Whether a section over `genes_per_section` can be shown as one row: the channels read it as a score, not gene by gene. */
         function oneRowFits(r) {
-            const dots = _config.mode === 'dots';
-            return oneRowReadsNoGenes({ color: _config.color, size: dots && sizeDrawn() ? _config.size : null, height: heightOf(_config), down: r.down || 0 });
+            // over cells (!!cellsKind) a one-row section is one score feature, whatever the hidden statistic
+            return !!cellsKind(_config) || oneRowReadsNoGenes({ color: _config.color, size: _config.mode === 'dots' && sizeDrawn() ? _config.size : null, height: heightOf(_config), down: r.down || 0 });
         }
 
         /** Whether Size can be read on its layer (SHR-27): a size the layer cannot give is drawn as one size, said so. */
@@ -752,13 +716,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (_zoom.value) cfg.viewport2D = _zoom.value;
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
             return cfg;
-        }
-
-        /** `obj` without `key` (a copy). */
-        function withoutKey(obj, key) {
-            const out = { ...obj };
-            delete out[key];
-            return out;
         }
 
         /** `next` as a commit makes it, from the configuration `base`. */
@@ -909,6 +866,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 boxes: (boxes) => commit(splitBy({ ..._config, boxes }), VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
                 cells: (all) => commit(splitBy({ ..._config }, !all), all ? 'no groups' : 'split by groups'),
                 stat: setStat, layer: setLayer, above: setThreshold,
+                cellScore: (method) => pickCellScore(commit, _config, method),
                 scale: (value) => commit({ ..._config, scale: value }, 'scale'),
                 swap: (on) => commit({ ..._config, swap: on }, 'swap axes')
             } });
@@ -1205,7 +1163,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 height: heightModel(),
                 view3d: _config.view === '3d',
                 scale: _config.scale || 'none',
-                swap: !!_config.swap
+                swap: !!_config.swap,
+                cellScore: cellScoreModel({ config: _config, entries: () => currentPlan().entries })
             };
         }
 
@@ -1338,7 +1297,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             _dom.root.dataset.state = _state;
         }
 
-        function paint() {
+        function paint() { _fail.guard(paintNow); }
+
+        function paintNow() {
             if (!_dom) return;
             _controls.paint();
             _sections.paint();
@@ -1380,6 +1341,10 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** Draw what the store holds for the cell axis (the figure of panels/cell-gene/draw.js). Never asks for anything. */
         async function redraw() {
+            try { await redrawNow(); } catch (error) { _fail.fail(error); }
+        }
+
+        async function redrawNow() {
             if (!_dom) return;
             const token = ++_drawToken;
             const rec = record();

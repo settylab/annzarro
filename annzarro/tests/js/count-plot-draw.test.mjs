@@ -389,7 +389,7 @@ test('a ring is a pie with a hole, and its labels show the count or the share', 
 test('the collected rest of a pie is grey, last, with its count', () => {
     const levels = Array.from({ length: 15 }, (_, i) => `c:L${i}`);
     const counts = levels.map((_, i) => 100 - i * 5);
-    const config = norm({ mode: 'pie', x: obs('k') });
+    const config = norm({ mode: 'pie', x: obs('k'), slicesMax: 12 });      // Most slices 12: the old figure
     const table = tableOf(config, { axes: [{ levels }], counts, n_counted: counts.reduce((a, b) => a + b, 0) }, ['x']);
     const t = D.countFigure(config, table, opts()).data[0];
     assert.equal(t.values.length, 13);

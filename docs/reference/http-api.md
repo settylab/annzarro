@@ -511,7 +511,7 @@ code per cell.
 | `small` | grouping | `{"threshold": 10, "mode": "keep"}`: groups with fewer cells than `threshold` are kept (`keep`), collected into one group with the key `["@small"]` (`collect`), or put in no group (`hide`) |
 | `features` | grouping | rows of a Cell-Gene Plot: `{"id", "kind": "gene", "name", "layer": "X", "detect_above": 0}` (optionally `"transform": "zscore"` with `"clip": 10`, a number above 0 or `null`: the moments are those of the gene's z-score over all cells of the dataset, clipped, as a one-gene z-score mean signature would score it; the threshold is then on the z-score; a gene with no spread has the status `constant`; `clip` needs `transform`), or `{"id", "kind": "score", "recipe", "column", "layer", "above": 0}`, where `recipe` is the score route's ({ref}`http-gene-score`) and `column` (the method) and `layer` (its input) override it |
 | `measures` | both | one numeric per-cell source per measure: `{"id", "source", "above": 0}`, the source an `obs`, `obsm`, `layer`, `obsp` or `gene-score` source as below. A grouping takes up to 16, a grid 1 (`too_many_measures`) |
-| `want` | grouping | `{"codes": false, "histograms": []}`: whether to send one code per cell, and the indices of the binned partitionings whose distribution (a 100-bin count with its share of zeros) to send |
+| `want` | both | `{"codes": false, "histograms": []}`: whether to send one code per cell, and the indices of the binned partitionings whose distribution (a 100-bin count with its share of zeros) to send. A grid takes only `histograms` (it never sends codes, `unknown_field` otherwise), asks for the distribution of the axes it names over the cells its edges come from, and ignores a position that is not a binned axis; a position that is not a number from 0 to the last axis is `400` |
 | `groups_off` | grid | optional: one list of level ids for each partitioning, the ones the browser has turned off (a Cell Grouping's groups, `g:` and the group's key as JSON). They do not count for the axis's level limit, before or after the read, so hiding groups lifts a `too_many_levels` refusal; the grid still counts every cell, and a list that is not one list of strings per partitioning is `400`. An id the axis does not have is ignored |
 | `mode` | grid | `1d` (x, then an optional split), `2d` (x, y, an optional split), `categorical` (x, y, and an optional factor whose most frequent level is wanted) or `sets` (2 to 16 binary partitionings) |
 | `density` | grid | `true` for the two passes of a density (`1d` and `2d` only): the first takes each density axis's `n`, SD and its 0.1st and 99.9th percentiles, the second bins the range those give, padded by 3 bandwidths. The smoothing is the browser's |
@@ -525,13 +525,19 @@ A **partitioning** is `{source, binning?, levels?, unticked?, rest?, member?}`:
   input) and `cell-group` (`recipe`: `{partitionings, small?}`, another grouping written out inline, up to 4 deep,
   `nested_too_deep` beyond). The server never sees a panel, so a `key` on the last three is accepted and not used.
 - `levels` is the list of levels kept, in the order given. `unticked` is its complement: every level of the source not named is kept, in the source's order, so a level new to the source is kept. Sending both is `400 bad_levels`, as is an id that is not a category of the source.
-- `binning` makes a numeric source into bins: `{method, bins, thresholds, zero_bin, range, edges_from, outside}`.
+- `binning` makes a numeric source into bins: `{method, bins, thresholds, zero_bin, range, edges_from, edges_within, outside}`.
   `method` is `equal_count` (the default), `equal_width`, `log`, `manual` (with `thresholds`) or `categories` (one level
   per value). `bins` is 2 to 1,000 in a grouping; on a grid an axis takes up to its mode's level limit (below:
   2,000 for the x of a 1D grid, 512 per axis in 2D). Other counts are `400 bad_bins`. Bins are closed below and open above, the last one closed.
-  `zero_bin: true` gives exact zeros a level of their own. `range` is `[lo, hi]` with `null` for a side taken from the
-  data. `edges_from` is `shown` (the default: edges from the cells shown) or `all` (from every cell of the dataset,
-  the same for every subset). `outside` is `clamp` (values outside a stored range fall into the end bins) or
+  `zero_bin: true` gives exact zeros a level of their own; under `log` it gives every value at or below 0 that level (`@zero`), so a source
+  with negative values is accepted there (`422 zero_bin_negative` stays for the other methods). `range` is `[lo, hi]` with `null` for a side taken from the
+  data. `edges_from` is `all` (the default in a grouping: edges from every cell of the dataset, the same for every
+  subset) or `shown` (from the cells of the request's `subset`; the default on a grid's own axis and for `categories`).
+  `edges_within` is `population` (the default) or `kept`: with `kept` the edges come from the cells of that population that
+  the partitionings before this one leave in a group (a cell is left out only by a partitioning with `rest: "exclude"`
+  that is not a `member`; small groups never count). With `all` the edges are those the grouping has with no `subset`,
+  except that a `table` or the cell index before it counts the cells outside the `subset` as left out. Another value is
+  `400 bad_edges_within`; on a grid's axis `kept` is `400 edges_within_axis`. `outside` is `clamp` (values outside a stored range fall into the end bins) or
   `exclude` (they are left out and counted); a grouping takes `clamp` only, since every cell shown must be in a level.
 - `levels` keeps some categories, by their level ids, in that order, and `rest` says where the others go: `other`
   (one level `@other`, the default) or `exclude` (no group). On a table, `rest: "exclude"` drops the `@out` level.
@@ -584,10 +590,10 @@ the binary blocks it lists, little-endian, in the order listed:
     "categories": ["c:B cell", "c:T cell", ...], "n_no_value": 0},
    {"kind": "binned", "levels": [{"id": "@zero", "n": 732}, {"id": "bin:0", "n": 234, "lo": 0.0917, "hi": 2.6165},
                                  {"id": "bin:1", "n": 234, "lo": 2.6165, "hi": 15.6397}],
-    "edges": [0.0917, 2.6165, 15.6397], "edges_from": "shown", "edges_n": 1200, "bins_asked": 2, "bins_made": 2,
+    "edges": [0.0917, 2.6165, 15.6397], "edges_from": "all", "edges_n": 1200, "bins_asked": 2, "bins_made": 2,
     "degenerate": false, "outside": "clamp", "n_no_value": 0, "n_outside": [0, 0]}],
  "groups": [{"key": ["c:B cell", "@zero"], "n": 313}, {"key": ["c:B cell", "bin:0"], "n": 91}, ...],
- "small": {"threshold": 10, "mode": "keep", "n_small": 4},
+ "small": {"threshold": 10, "mode": "keep", "n_small": 4, "n_cells": 52},
  "features": [{"id": "f0", "status": "ok"}], "measures": [],
  "moments": ["n", "sum", "sumsq", "n_above", "sum_above"],
  "blocks": [{"name": "codes", "dtype": "uint8", "length": 1200},
@@ -602,20 +608,29 @@ the binary blocks it lists, little-endian, in the order listed:
   running_s` is a rate) and `queue`: `ahead`, the jobs before this one in its lane, and `sharing`, those it takes turns
   with. The server never says whose a job is.
 - `result` of a grouping: the cells shown and those in a group; per partitioning its levels in order with their cells,
-  and for a binned one the edges, the population they came from (`edges_from`, `edges_n`), the bins asked and made
+  and for a binned one the edges, the population they came from (`edges_from`, `edges_n`, and `edges_within: "kept"` when the edges were taken within the kept cells), the bins asked and made
   (equal edges merge, so fewer may be made), whether every value was equal (`degenerate`), the cells without a value
-  and those clamped below and above (`n_outside`), and, when asked, its `histogram`; `categories` lists every category
+  and those clamped below and above (`n_outside`), and, when asked, its `histogram`; and, for the methods that read the data
+  (`equal_count`, `equal_width`, `log`), what the zero bin is decided from, taken in the scan that made the edges and so at no
+  read of its own: `n_zero` (finite values exactly 0), `has_negative` and `zero_bin_default` (at least a quarter of the
+  values are 0 and none is negative), over the cells the edges came from; and `n_not_positive`, the cells that have a value
+  and no bin because they are at or below 0 under `log` with no zero bin (part of `n_no_value`). `categories` lists every category
   of a categorical column, and kept levels that hold no cell are listed with `n` 0 under `absent`. `groups` is in the
   order the groups are drawn, and a group's index there is its code. Each `features` and `measures` entry has a
   `status`: `ok`, `missing` (a gene the dataset lacks) or `no_score` with its `reason`.
+- `small` of a result says the groups under the threshold (`n_small`) and the cells in them (`n_cells`), whatever the mode does with them.
 - The blocks of a grouping: `codes` (`uint8` up to 255 groups, the value 255 meaning no group; else `uint16` and
   65535), one per cell shown, when `want.codes` asked; `feature_moments` and `measure_moments`, `float64` of shape
   `[features, groups, 5]`.
 - `result` of a grid: `axes`, each with its levels (ids only), the same binning fields and `n_outside` (each cell left
-  out counted once, on the first axis whose range it fails), and for a density `density: {n, sigma, bandwidth,
+  out counted once, on the first axis whose range it fails; `[0, 0]` under `clamp`, which leaves nothing out and says the
+  cells it put in the end bins in `n_clamped`, `[below, above]`), `n_no_level` (cells shown that the axis's source gives no level:
+  in no group of a grouping used as the axis, or without a value under `rest: exclude`) and `n_left_out` (cells in a level the
+  input leaves out), the `histogram` of an axis `want` named, and for a density `density: {n, sigma, bandwidth,
   quantiles, range}`; `n_counted`, the cells counted. Its blocks: `counts` (`uint32`, one per combination of levels,
   empty ones included, the first axis slowest) and `measure_moments` (`[1, combinations, 5]`). A grid never sends
-  codes. An axis lists every declared level (all categories, kept or not, all bins) and of `@other`, `@na` and `@zero`
+  codes. Every cell shown that is not counted has one cause, owned by the first axis that lost it:
+  `n_shown = n_counted + Σ (n_no_level + n_left_out + sum(n_outside))`. An axis lists every declared level (all categories, kept or not, all bins) and of `@other`, `@na` and `@zero`
   only those that hold a cell; `@in` and `@out` are always listed.
 - `error`: `{"reason", "message"}` when the work fails after the stream began. The status is already `200`, so a
   stream that ends without a `result` frame has failed.
@@ -869,7 +884,7 @@ check of every other POST applies.
 | Route | Returns |
 |---|---|
 | `GET /datasets` | list of `{name, path, rel_path, cells, genes, is_link}` for the stores at the top of the data directory and in its `datasets/` subdirectory (`rel_path` says which); a store the server's zarr cannot read is listed with `cells: null` and an `error` sentence |
-| `GET /datasets/folder?folder=&offset=&limit=&sort=&order=` | one folder of the data directory, a page at a time: `{folder, rel_path, parent, entries, total, offset, limit, more}`. An entry is `{name, path, rel_path, is_link, kind}` with `kind` `folder` (plus `modified`) or `store` (plus `cells`, `genes`, `format`, `modified`, or `cells: null` and an `error`). Folders come first. `sort` is `name` (default) or `modified` and `order` `asc` (default) or `desc`; the sort covers the whole folder before it is cut into pages, uses file times only (no store is opened to order it) and breaks ties by name, so pages never overlap. `limit` is capped at `server.dataset_folder_max_entries`. `404` `not_found` for a folder that is missing or that the user may not read, `400` `bad_sort` |
+| `GET /datasets/folder?folder=&offset=&limit=&sort=&order=&counts=` | one folder of the data directory, a page at a time: `{folder, rel_path, parent, entries, total, offset, limit, more}`. An entry is `{name, path, rel_path, is_link, kind}` with `kind` `folder` (plus `modified`) or `store` (plus `cells`, `genes`, `format`, `modified`, or `cells: null` and an `error`). Folders come first. `sort` is `name` (default) or `modified` and `order` `asc` (default) or `desc`; the sort covers the whole folder before it is cut into pages, uses file times only (no store is opened to order it) and breaks ties by name, so pages never overlap. `limit` is capped at `server.dataset_folder_max_entries`. `counts` is `full` (the default: every store of the page is read for its counts) or `cached`: a store whose counts the server already knows is filled, and any other comes back with `cells: null`, `genes: null` and `pending: true` without being opened, so the names of a folder arrive at once even when the file system is slow (the page's stat calls are given 1.5 s; a store they have not answered for also has `format` and `modified` null). Ask `POST /datasets/lookup` for the counts of the pending paths. `pending` is present only with `counts=cached` and only when true. `404` `not_found` for a folder that is missing or that the user may not read, `400` `bad_sort` or `bad_counts` |
 | `GET /datasets/search?q=&mode=&folder=&limit=` | stores below the data directory (or below `folder`) whose name or path matches `q` (a substring, or a regular expression with `mode=regex`): `{results, truncated, visited}`, each result shaped like a store entry above. `folder` limits the walk to that folder (a path, or one relative to the data directory); the path part of a match is read relative to it, depth counts from it, and the data directories an admin added are searched only when no `folder` is given. Same caps as an unscoped search. `404` `not_found` for a `folder` that is missing or not readable, `400` for a refused pattern |
 | `GET /datasets/text-search?q=&folder=&limit=&offset=&current=` | stores whose attribution (title, description, authors, contacts, DOI, citation, attribution, licence, funding, provenance, source URL) or README (first 64 KB) holds every term of `q`: `{results, more, partial, index}`. `q` is words and `"quoted phrases"` (at most 8 terms and 200 characters), matched case- and accent-insensitively; a regular expression is `400 regex_not_supported`, a longer query `400 query_too_long`, more terms `400 too_many_terms`. A result is `{name, path, rel_path, title, score, matched, snippet, cells, genes, format, modified}` (counts as in a folder entry), best first (the title weighs most, then name and path, authors and contacts, the descriptive fields, the README); `current` (the path of the dataset the user has open) puts that dataset first when it matches. `snippet` is `{field, text, highlights}`, about 160 characters of the best matching field with `highlights` as `[start, end]` offsets into `text`, counted in UTF-16 code units as JavaScript counts. The text is plain: the client marks it with `textContent`, never as HTML. `folder` limits the search to the stores below it (as in `GET /datasets/search`; `404 not_found` for a folder that is missing or unreadable). `limit` defaults to 50 and is capped at 200; `offset` (default 0) skips that many hits, and `more` is how many matches the requester may open come after the page, so a client asks again with `offset` set to what it has. `partial: true` says the 1 s limit stopped the search (`more` is then a lower bound). `index` says how far the description index is, for the line under the search: `{complete: true}` when every store has its text searched, else `{complete: false, capped}` and, for an unrestricted user, `searched` (stores whose text is searched) and `total` (stores found, `null` before the first crawl ends). `capped` is `true` when part of the datasets are left out for good: more stores than `server.text_index_max_stores` or more text than `server.text_index_max_mb`. A restricted user is never told a count. A search never starts a crawl: the server builds the index by itself after it starts and keeps it fresh, so until the first crawl ends the results are empty. Local stores only; remote stores are not indexed. `403 disabled_by_policy` when `datasets.text-search.enabled` is off for the requester |
 | `GET /datasets/details?path=&check=` | what one store holds, from its metadata only (no matrix is read): `name`, `path` (an absolute path; `null` for a restricted user), `rel_path`, `cells`, `genes`, `format` (`h5ad`, `zarr format 2`, `zarr format 3`, `zarr format 3, sharded`), `zarr_format`, `sharded`, `modified`, `is_link`, `link_target` (`null` unless a link and the user may see paths), `size_bytes` (an `.h5ad` file), `remote`, `readable`, `error`, `obs_columns` and `var_columns` (`[{name, kind}]`, `kind` is `categorical`, `integer`, `float`, `bool`, `string`, `datetime` or `other`; at most 500, the count in `obs_columns_total` and `var_columns_total`), `obsm_keys`, `layers_keys` (with `obsm_total`, `layers_total`), `uns_count` and `store_check`. A store that cannot be read as AnnData answers `200` with `readable: false` and the reason in `error`. `store_check` is `{ran, reason, complete, budget_reached, budget_s, worst, counts, findings, docs}` with the findings of `annzarro store check` (codes: {ref}`cli-store-check`; layout advice: {doc}`../data/chunking`), stopped after `server.dataset_details_check_budget_s` (1.5 s) with `complete: false` and `budget_reached: true`. When `ran` is `false`, `reason` is `not_requested` (`check=0`, or a remote store without `check=1`), `h5ad`, `disabled` (budget `0`), `unreadable` or `unavailable`. `check=1` runs the check on a remote store, `check=0` skips it on a local one. The answer is cached by the store's file times, so asking again costs a few `stat` calls. A missing store, and one the user may not read, answer alike: `404` `not_found`, as `/data/info` does; `403` for a path outside the server's data directories or a remote URL the server refuses |
@@ -1057,7 +1072,8 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
 | `POST /api/v1/agent/grants/{gid}/pause` | **Pause** |
 | `POST /api/v1/agent/grants/{gid}/resume` | **Resume** |
-| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive |
+| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive; with `{"dataset", "add": true}`, **Add this dataset** |
+| `POST /api/v1/agent/grants/{gid}/level` | the level the user gives an agent in this page (`ask`, `add`, `change`), and the page keeping it |
 | `POST /api/v1/agent/pause-all` | pauses every agent of this user |
 | `POST /api/v1/agent/revoke-all` | revokes every agent of this user |
 | `PUT /api/v1/agent/view` | the page's current view, kept for agents the user let see it |
@@ -1341,13 +1357,19 @@ HTTP 400
 | `server.dataset_scan_max_entries` | 200,000 | directory entries read by `GET /core/datasets` and the store count in `GET /status` | `200` with `truncated: true` |
 | `server.max_request_mb` | 64 | the request body (`POST /sessions/save`, `/sessions/import`, `/login`), from `Content-Length` and while reading; the two compute routes (`POST /data/gene_score`, `/data/cell_groups`) also keep their own bound of 16 MB | `413 request_too_large` |
 | `server.max_sessions_per_user`, `server.max_sessions`, `server.max_sessions_mb` | 500, 5,000, 256 MB | panel sets of the user, of the server, and their total size, when one is saved, duplicated or imported | `409 session_quota_user`, `409 session_quota_total` |
-| `server.dataset_folder_max_entries`, `dataset_search_max_depth`, `dataset_search_max_entries` | 500, 6, 20,000 (and 3 s) | the dataset browser's folder listing (`GET /datasets/folder`) and search (`GET /datasets/search`) | `200` with `more` / `truncated: true`; `400` `regex_too_long`, `regex_too_complex`, `invalid_regex`, `query_too_long` |
+| `server.dataset_folder_max_entries`, `dataset_search_max_depth`, `dataset_search_max_entries` | 500, 6, 20,000 (and 3 s) | the dataset browser's folder listing (`GET /datasets/folder`) and search (`GET /datasets/search`) | `200` with `more` / `truncated: true`; `400` `bad_counts`, `regex_too_long`, `regex_too_complex`, `invalid_regex`, `query_too_long` |
 | `server.dataset_details_check_budget_s` | 1.5 s | the store check inside `GET /datasets/details` | `200` with `store_check.budget_reached: true` |
 | `server.text_index_workers`, `text_index_store_timeout_s`, `text_index_max_stores`, `text_index_readme_kb`, `text_index_max_mb` | 2, 15 s, 20,000, 64 KB, 64 MB | the crawl behind `GET /datasets/text-search`: one at a time on the server, bounded in threads, time per store, stores, and index size | `index.complete: false` (and `capped: true`); a store that timed out is left out of the search until it is read again |
 | `server.text_index_ttl_s` | 1800 s | how often the server reads the datasets again for changes | the index is up to that old |
 | `POST /datasets/lookup` paths | 200 | the paths in the body | `400 cap_exceeded` |
 | `max_cells=` / `max_genes=` query parameters | none | number of requested cell / gene indices | `400 cap_exceeded` |
 | groups for subset balancing | 10,000 | a column's categories (metadata) | `400 too_many_categories` |
+
+A request whose browser has closed its connection is not answered (the server stops at its next checkpoint, with an
+empty `499` nobody reads) for `GET /data/...`, a dataset's `info` and `uns`, and the dataset browser's reads: `GET /datasets`,
+`/datasets/folder`, `/datasets/details`, `/datasets/search`, `GET /dataset/panel-sets`, `/load` and `/write-check`, and
+`POST /datasets/lookup`. A store already being read when the browser leaves is read to the end and kept for the next request.
+`server.abandon_on_disconnect: false` turns this off.
 
 One full row or one full column always passes the size guard, at any dataset size: that is the
 unit every view asks for. `max_cells=` and `max_genes=` are the client's own guard against

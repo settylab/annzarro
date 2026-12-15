@@ -37,7 +37,10 @@ NO_LEVEL = 0xFFFF
 
 METHODS = ("equal_width", "equal_count", "log", "manual", "categories")
 OUTSIDE = ("clamp", "exclude")
-EDGES_FROM = ("shown", "all")
+EDGES_FROM = ("all", "shown")
+#: Which of the cells the edges are computed over, of the population ``edges_from`` names: all of them, or only
+#: those that the factors above leave in a group. ``"parent"`` (edges within each parent group) is reserved.
+EDGES_WITHIN = ("population", "kept")
 BINS_MIN, BINS_MAX = 2, 1000
 #: Default bin count per method (SHR-14).
 DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
@@ -83,7 +86,8 @@ class Binning:
     zero_bin: bool = False
     range: Optional[Tuple[Optional[float], Optional[float]]] = None   # a side may be None: taken from the values
     outside: str = "clamp"
-    edges_from: str = "shown"
+    edges_from: str = "all"
+    edges_within: str = "population"
 
     def to_dict(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {"method": self.method}
@@ -99,10 +103,12 @@ class Binning:
             out["outside"] = self.outside
         if self.method != "manual":
             out["edges_from"] = self.edges_from
+        if self.edges_within != "population":
+            out["edges_within"] = self.edges_within
         return out
 
 
-_FIELDS = ("method", "bins", "thresholds", "zero_bin", "range", "outside", "edges_from")
+_FIELDS = ("method", "bins", "thresholds", "zero_bin", "range", "outside", "edges_from", "edges_within")
 
 
 def _is_number(v: Any) -> bool:
@@ -115,7 +121,7 @@ def _finite_number(v: Any, what: str) -> float:
     return float(v)
 
 
-def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BINS_MAX) -> Binning:
+def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BINS_MAX, edges_default: str = "all") -> Binning:
     """Validate a binning recipe.
 
     ``numeric`` is whether the source is a numeric column. ``max_bins`` is the most bins the consumer takes: a
@@ -123,6 +129,10 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
     categorical source has no binning but the implied ``categories``. Fields that do not belong to the method
     (``bins`` on manual, ``range`` on equal count ...) are dropped, so a recipe edited through several methods stays
     clean. Unknown fields are refused.
+
+    ``edges_default`` is the population of the edges when the recipe names none: ``all`` in a grouping, ``shown`` on a
+    grid's own axis (its bins describe the cells it draws). A number split by its values (``categories``) has no edges
+    and keeps ``shown``: its levels are those of the cells shown.
     """
     if raw is None:
         raw = {}
@@ -143,9 +153,16 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
     outside = raw.get("outside", "clamp")
     if outside not in OUTSIDE:
         raise BinningError("bad_outside", "outside must be 'clamp' or 'exclude'.")
-    edges_from = raw.get("edges_from", "shown")
+    edges_from = raw.get("edges_from", "shown" if method == "categories" else edges_default)
     if edges_from not in EDGES_FROM:
-        raise BinningError("bad_edges_from", "edges_from must be 'shown' or 'all'.")
+        raise BinningError("bad_edges_from", "edges_from must be 'all' or 'shown'.")
+    edges_within = raw.get("edges_within", "population")
+    if edges_within not in EDGES_WITHIN:
+        raise BinningError("bad_edges_within", "edges_within must be 'population' or 'kept'.")
+    if method in ("manual", "categories"):
+        edges_within = "population"
+    if method == "manual":
+        edges_from = "shown"    # its edges are its thresholds: no cell is needed, so none but the cells shown is read
     zero_bin = raw.get("zero_bin", False)
     if not isinstance(zero_bin, (bool, np.bool_)):
         raise BinningError("bad_zero_bin", "zero_bin must be true or false.")
@@ -188,7 +205,7 @@ def parse(raw: Optional[Mapping[str, Any]], *, numeric: bool, max_bins: int = BI
     if method == "categories":
         zero_bin = False
     return Binning(method=method, bins=bins, thresholds=thresholds, zero_bin=zero_bin, range=rng,
-                   outside=outside, edges_from=edges_from)
+                   outside=outside, edges_from=edges_from, edges_within=edges_within)
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -216,6 +233,7 @@ class Edges:
     edges_n: int = 0                  # finite values the edges were computed over, zeros included
     n_zero: int = 0
     n_no_value: int = 0               # not finite, in the population the edges came from
+    has_negative: bool = False        # a finite value below 0, in the population the edges came from
 
     @property
     def method(self) -> str:
@@ -240,11 +258,24 @@ class Edges:
             "degenerate": bool(self.degenerate),
             "outside": self.binning.outside,
         }
+        if self.binning.edges_within != "population":
+            out["edges_within"] = self.binning.edges_within
         if self.range_used is not None:
             out["range"] = [float(self.range_used[0]), float(self.range_used[1])]
         if self.degenerate:
             out["value"] = self.degenerate_value
+        if self.method in DEFAULT_BINS:
+            # what the zero bin needs to know, from the scan the edges were made with (no read of its own)
+            out["n_zero"] = int(self.n_zero)
+            out["has_negative"] = bool(self.has_negative)
+            out["zero_bin_default"] = zero_bin_default(self.edges_n, self.n_zero, self.has_negative)
         return out
+
+
+def zero_bin_default(n_finite: int, n_zero: int, has_negative: bool) -> bool:
+    """Whether the zero bin defaults to on (SHR-15): at least ``ZERO_BIN_SHARE`` of the finite values are exactly 0
+    and none is negative. The one rule of :func:`preview` and of the reply of a binned partitioning."""
+    return bool(n_finite and not has_negative and n_zero / n_finite >= ZERO_BIN_SHARE)
 
 
 def level_ids(e: Edges) -> List[str]:
@@ -388,10 +419,13 @@ def edges(slabs: Callable[[], Iterable[np.ndarray]], b: Binning) -> Edges:
 
     log = b.method == "log"
     s = _scan(slabs, b.zero_bin, positive=log)
-    if b.zero_bin and s.n_negative:
-        raise BinningError("zero_bin_negative", "The zero bin is offered only when the source has no negative value.",
-                           n_negative=s.n_negative)
-    common = dict(binning=b, bins_asked=b.bins, edges_n=s.n_total - s.n_no_value, n_zero=s.n_zero, n_no_value=s.n_no_value)
+    # log-spaced bins put every value at or below 0 in the zero bin, so a negative value loses nothing there; the other methods
+    # have a bin for it, and a bin of exactly 0 beside it would be a bin of one value inside a range
+    if b.zero_bin and s.n_negative and not log:
+        raise BinningError("zero_bin_negative", "The zero bin is offered only when the source has no negative value "
+                           "(log-spaced bins put every value at or below 0 in it).", n_negative=s.n_negative)
+    common = dict(binning=b, bins_asked=b.bins, edges_n=s.n_total - s.n_no_value, n_zero=s.n_zero, n_no_value=s.n_no_value,
+                  has_negative=bool(s.n_negative))
 
     def degenerate(value: Optional[float]) -> Edges:
         v = None if value is None else float(value)
@@ -623,6 +657,7 @@ class Counts:
     n_above: int = 0        # above the last edge
     n_unmatched: int = 0    # a value no category matches (categories only)
     n_zero: int = 0         # exactly 0 under the zero bin
+    n_not_positive: int = 0  # finite and <= 0 under log-spaced bins, with no zero bin to take them: part of ``n_no_value``
 
     @property
     def n_outside(self) -> List[int]:
@@ -707,6 +742,21 @@ def assign(values: Any, e: Edges, counts: Optional[Counts] = None) -> np.ndarray
     return out.reshape(a.shape)
 
 
+def has_level(values: Any, b: Binning) -> np.ndarray:
+    """Whether each value is in some level of ``b`` (:func:`assign` would not give it ``NO_LEVEL``), without any edges.
+
+    Under ``clamp`` a finite value always has a level; a value that is not finite does not, and under log-spaced bins
+    neither does a value at or below 0, unless the zero bin is on: under log-spaced bins it takes every value at or below 0. This is what a grouping's sweep needs
+    of a factor above (the cells it leaves out under ``rest: exclude``): a mask, not levels. Not for a count plot's
+    ``outside: exclude``, which leaves out values beyond edges.
+    """
+    x = np.asarray(values)
+    ok = np.isfinite(x)
+    if b.method == "log" and not b.zero_bin:
+        ok &= x > 0                                    # with the zero bin, every finite value is in it or above 0
+    return ok
+
+
 def _assign_chunk(x: np.ndarray, e: Edges, counts: Optional[Counts]) -> np.ndarray:
     b = e.binning
     if b.method == "equal_width":
@@ -720,7 +770,7 @@ def _assign_chunk(x: np.ndarray, e: Edges, counts: Optional[Counts]) -> np.ndarr
     base = 0
     if e.zero_bin:
         base = 1
-        z = ok & (x == 0)
+        z = ok & ((x <= 0) if b.method == "log" else (x == 0))      # log-spaced bins: the zero bin holds everything at or below 0
         code[z] = 0
         if counts is not None:
             counts.n_zero += int(np.count_nonzero(z))
@@ -728,7 +778,9 @@ def _assign_chunk(x: np.ndarray, e: Edges, counts: Optional[Counts]) -> np.ndarr
     if b.method == "log":
         pos = x > 0
         if counts is not None:
-            counts.n_no_value += int(np.count_nonzero(ok & ~pos))
+            not_positive = int(np.count_nonzero(ok & ~pos))
+            counts.n_no_value += not_positive
+            counts.n_not_positive += not_positive
         ok &= pos
     if not ok.any():
         return code
@@ -782,7 +834,7 @@ def preview(slabs: Callable[[], Iterable[np.ndarray]], bins: int = 100) -> Dict[
     share = (s.n_zero / n_finite) if n_finite else 0.0
     out: Dict[str, Any] = {
         "n": int(n_finite), "n_no_value": int(s.n_no_value), "n_zero": int(s.n_zero), "zero_share": share,
-        "has_negative": bool(s.n_negative), "zero_bin_default": bool(n_finite and share >= ZERO_BIN_SHARE and not s.n_negative),
+        "has_negative": bool(s.n_negative), "zero_bin_default": zero_bin_default(n_finite, s.n_zero, bool(s.n_negative)),
         "degenerate": False,
     }
     if n_finite == 0:

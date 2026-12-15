@@ -85,7 +85,7 @@ There are three kinds of tab.
   A short key to all of them is under {ref}`interface-symbols`.
 
   The tabs for layers, obsp, varp, Gene score and Cell groupings have no search field: they list only what the table holds.
-  An add row keeps your choices when the chooser is rebuilt, for example when a panel is renamed.
+  An add row keeps the item and the layer or matrix you picked when the chooser is rebuilt, for example when a panel is renamed. While you have picked no item, the add row stays on the focused one: when the focus moves, it offers the new cell or gene (the one you added a column for is now listed as `(in this table)`).
 
 ### Cell groupings in a gene table
 

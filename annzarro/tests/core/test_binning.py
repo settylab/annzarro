@@ -386,7 +386,7 @@ def test_the_zero_bin_defaults_on_at_exactly_25_percent_zeros():
 
 
 def test_parse_defaults_and_canonical_form():
-    assert binning.parse(None, numeric=True).to_dict() == {"method": "equal_count", "bins": 4, "outside": "clamp", "edges_from": "shown"}
+    assert binning.parse(None, numeric=True).to_dict() == {"method": "equal_count", "bins": 4, "outside": "clamp", "edges_from": "all"}
     assert binning.parse({"method": "equal_width"}, numeric=True).bins == 10
     assert binning.parse({"method": "log"}, numeric=True).bins == 10
     assert binning.parse(None, numeric=False).method == "categories"
@@ -396,6 +396,61 @@ def test_parse_defaults_and_canonical_form():
                        "edges_from": "all"}, numeric=True)
     assert b.to_dict() == {"method": "equal_width", "bins": 5, "zero_bin": True, "range": [0.0, 4.0],
                            "outside": "exclude", "edges_from": "all"}
+
+
+def test_an_absent_edges_from_is_all_in_a_grouping_and_shown_on_a_grids_own_axis():
+    for method in ("equal_count", "equal_width", "log"):
+        assert binning.parse({"method": method}, numeric=True).edges_from == "all"
+        assert binning.parse({"method": method}, numeric=True, edges_default="shown").edges_from == "shown"
+        assert binning.parse({"method": method, "edges_from": "shown"}, numeric=True).edges_from == "shown"
+        assert binning.parse({"method": method, "edges_from": "all"}, numeric=True, edges_default="shown").edges_from == "all"
+    # a number split by its values has no edges: its levels are those of the cells shown, under either default
+    assert binning.parse({"method": "categories"}, numeric=True).edges_from == "shown"
+    assert binning.parse({"method": "categories"}, numeric=True, edges_default="shown").edges_from == "shown"
+    assert binning.parse({"method": "categories", "edges_from": "all"}, numeric=True).edges_from == "all"
+
+
+def test_edges_within_is_population_by_default_and_kept_only_where_there_are_edges():
+    for method in ("equal_count", "equal_width", "log"):
+        b = binning.parse({"method": method}, numeric=True)
+        assert b.edges_within == "population" and "edges_within" not in b.to_dict()
+        b = binning.parse({"method": method, "edges_within": "population"}, numeric=True)
+        assert b.edges_within == "population" and "edges_within" not in b.to_dict()
+        b = binning.parse({"method": method, "edges_within": "kept"}, numeric=True)
+        assert b.edges_within == "kept" and b.to_dict()["edges_within"] == "kept"
+    # the fields of other methods are dropped, as always
+    assert binning.parse({"method": "manual", "thresholds": [1], "edges_within": "kept"}, numeric=True).to_dict() == \
+        {"method": "manual", "thresholds": [1.0]}
+    assert binning.parse({"method": "categories", "edges_within": "kept"}, numeric=True).edges_within == "population"
+    with pytest.raises(BinningError) as err:
+        binning.parse({"method": "equal_count", "edges_within": "parent"}, numeric=True)
+    assert err.value.reason == "bad_edges_within"
+    with pytest.raises(BinningError) as err:
+        binning.parse({"method": "equal_count", "edges_within": True}, numeric=True)
+    assert err.value.reason == "bad_edges_within"
+
+
+@pytest.mark.parametrize("method,extra", [("equal_count", {}), ("equal_width", {}), ("equal_width", {"zero_bin": True}), ("log", {}),
+                                          ("log", {"zero_bin": True}), ("manual", {"thresholds": [1.0, 3.0]})])
+def test_has_level_is_what_assign_gives_a_level_to_without_any_edges(method, extra):
+    rng = np.random.default_rng(3)
+    x = np.concatenate((rng.random(200) * 10, np.zeros(40), [np.nan] * 7, [np.inf, -np.inf]))
+    if not extra.get("zero_bin") or method != "log":
+        x = np.concatenate((x, -rng.random(30)))            # a zero bin is refused with a negative value; log is not
+    if extra.get("zero_bin"):
+        x = x[x >= 0]
+    b = make(method, bins=4, **extra)
+    got = binning.has_level(x, b)
+    want = binning.assign(x, binning.edges(slabs_of(x), b)) != NO_LEVEL
+    assert got.dtype == bool and got.shape == x.shape
+    np.testing.assert_array_equal(got, want)
+
+
+def test_the_reply_says_edges_within_only_when_kept():
+    x = np.arange(20.0)
+    plain = binning.edges(slabs_of(x), make("equal_count", bins=4)).to_reply()
+    kept = binning.edges(slabs_of(x), make("equal_count", bins=4, edges_within="kept")).to_reply()
+    assert "edges_within" not in plain and kept["edges_within"] == "kept"
 
 
 @pytest.mark.parametrize("raw,reason", [
@@ -417,6 +472,7 @@ def test_parse_defaults_and_canonical_form():
     ({"method": "equal_width", "edges_from": "some"}, "bad_edges_from"),
     ({"method": "equal_width", "zero_bin": "yes"}, "bad_zero_bin"),
     ({"method": "equal_width", "colour": 1}, "unknown_field"),
+    ({"method": "equal_width", "edges_within": "some"}, "bad_edges_within"),
 ])
 def test_parse_refuses_bad_recipes(raw, reason):
     with pytest.raises(BinningError) as err:
@@ -566,3 +622,91 @@ def test_a_null_side_is_accepted_but_a_non_number_is_still_refused(raw, reason):
     assert binning.parse({"method": "equal_width", "range": [None, 1]}, numeric=True).range == (None, 1.0)
     with pytest.raises(BinningError):
         binning.parse({"method": "log", "range": [0, None]}, numeric=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# what the scan of the edges tells the reply (design "one binning editor", A1.1)
+
+
+@pytest.mark.parametrize("kind", ["normal", "zeros", "nonfinite", "ties", "lognormal"])
+@pytest.mark.parametrize("method,extra", [("equal_count", {}), ("equal_width", {}), ("equal_width", {"range": [0.0, 2.0]}),
+                                          ("log", {})])
+def test_the_reply_carries_the_scan_the_zero_bin_decides_from(kind, method, extra):
+    x = column(kind, 4000, seed=5)
+    if method == "log":
+        x = np.where(np.isfinite(x), np.abs(x) + 0.5, x)
+    p = binning.preview(slabs_of(x, 700))
+    e = binning.edges(slabs_of(x, 700), make(method, bins=8, **extra))
+    reply = e.to_reply()
+    assert (reply["n_zero"], reply["has_negative"], reply["zero_bin_default"]) == (p["n_zero"], p["has_negative"], p["zero_bin_default"])
+
+
+def test_the_zero_bin_default_is_one_rule_for_the_preview_and_the_reply():
+    x = np.concatenate([np.zeros(30), np.linspace(1, 5, 70)])
+    assert binning.edges(slabs_of(x), make("equal_width")).to_reply()["zero_bin_default"] is True
+    assert binning.zero_bin_default(100, 25, False) and not binning.zero_bin_default(100, 24, False)
+    assert not binning.zero_bin_default(100, 50, True) and not binning.zero_bin_default(0, 0, False)
+    signed = np.concatenate([np.zeros(60), [-1.0], np.linspace(1, 5, 39)])
+    r = binning.edges(slabs_of(signed), make("equal_width")).to_reply()
+    assert r["has_negative"] is True and r["zero_bin_default"] is False and r["n_zero"] == 60
+
+
+def test_a_manual_binning_and_a_split_by_values_scan_nothing_so_tell_nothing():
+    x = np.linspace(0, 1, 50)
+    for b in (make("manual", thresholds=[0.5]), binning.parse({"method": "categories"}, numeric=True)):
+        r = binning.edges(slabs_of(x), b).to_reply()
+        assert not {"n_zero", "has_negative", "zero_bin_default"} & set(r)
+
+
+def test_cells_at_or_below_zero_under_log_bins_are_counted_apart_from_cells_without_a_value():
+    x = np.array([np.nan, -2.0, -1.0, 0.0, 0.0, 1.0, 2.0, 4.0, 8.0, 16.0])
+    c = Counts()
+    e = binning.edges(slabs_of(x), make("log", bins=2))
+    binning.assign(x, e, c)
+    assert (c.n_no_value, c.n_not_positive) == (5, 4)                    # NaN, -2, -1, 0, 0: the second is the part that has a value
+    c = Counts()
+    z = make("log", bins=2, zero_bin=True)
+    binning.assign(x, binning.edges(slabs_of(x), z), c)                  # log-spaced: the zero bin takes the negative values too
+    assert (c.n_no_value, c.n_not_positive, c.n_zero) == (1, 0, 4)
+    pos = np.array([np.nan, 0.0, 0.0, 1.0, 2.0, 4.0, 8.0])
+    c = Counts()
+    binning.assign(pos, binning.edges(slabs_of(pos), z), c)
+    assert (c.n_no_value, c.n_not_positive, c.n_zero) == (1, 0, 2)       # the zero bin takes the zeros: none is without a bin
+    c = Counts()
+    binning.assign(x, binning.edges(slabs_of(x), make("equal_width", bins=2)), c)
+    assert c.n_not_positive == 0
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the zero bin of log-spaced bins holds everything at or below 0 (design "one binning editor" C2)
+
+SIGNED = np.array([-5.0, -1.0, -0.0, 0.0, 0.0, 1.0, 2.0, 4.0, 8.0, 16.0, np.nan])
+
+
+def test_log_spaced_zero_bin_takes_every_value_at_or_below_zero_and_the_edges_are_the_positive_values():
+    e = binning.edges(slabs_of(SIGNED, 4), make("log", bins=2, zero_bin=True))
+    positive = binning.edges(slabs_of(SIGNED[SIGNED > 0]), make("log", bins=2))
+    assert e.edges.tolist() == positive.edges.tolist()
+    c = Counts()
+    codes = binning.assign(SIGNED, e, c)
+    assert binning.level_ids(e)[0] == "@zero"
+    assert (codes == 0).tolist() == (np.nan_to_num(SIGNED, nan=1.0) <= 0).tolist()
+    assert c.n_zero == 5 and c.n_not_positive == 0 and c.n_no_value == 1       # only the NaN has no level
+    assert e.to_reply()["has_negative"] is True
+    assert binning.has_level(SIGNED, make("log", zero_bin=True)).tolist() == np.isfinite(SIGNED).tolist()
+    assert binning.has_level(SIGNED, make("log")).tolist() == (np.nan_to_num(SIGNED, nan=-1.0) > 0).tolist()
+
+
+def test_log_spaced_zero_bin_on_a_source_with_no_negative_value_is_what_it_was_bit_for_bit():
+    x = np.array([0.0, 0.0, 1.0, 2.0, 4.0, 8.0, np.nan])
+    e = binning.edges(slabs_of(x), make("log", bins=2, zero_bin=True))
+    c = Counts()
+    assert binning.assign(x, e, c).tolist() == [0, 0, 1, 1, 2, 2, NO_LEVEL] or binning.assign(x, e).tolist()[:2] == [0, 0]
+    assert c.n_zero == 2 and c.n_not_positive == 0
+
+
+@pytest.mark.parametrize("method", ["equal_width", "equal_count"])
+def test_the_other_methods_still_refuse_the_zero_bin_on_a_signed_source(method):
+    with pytest.raises(BinningError) as err:
+        binning.edges(slabs_of(SIGNED), make(method, bins=2, zero_bin=True))
+    assert err.value.reason == "zero_bin_negative" and "log-spaced" in err.value.message

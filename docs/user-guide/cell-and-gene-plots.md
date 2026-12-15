@@ -140,8 +140,11 @@ comparison sheets of 10,000 to 95.6 million cells.
 | `obsp` | any obsp matrix | "Focused cell *name*" | the focused cell's row: its value to every cell |
 | `layer` | `X` or any layer | "Focused gene *name*" | the focused gene's column of `X` or the layer |
 
-A gene set is picked under **layer**, in the item list that follows the layer: **Genes** (the focused gene), **Gene signatures** and
-**Gene tables**. A signature or a gene table is read on the layer and shows an aggregation button. A **Cell Grouping** is the group each
+Under **layer** the item list starts with **Genes**: the focused gene, the gene the axis keeps (**Locked gene**) and the last five genes you
+picked on that axis; then come the **Gene signatures** and **Gene tables**. A **Search genes and sets** field joined to the list finds any gene
+of the dataset by part of its name (`.*` switches it to a regular expression) and lists the gene sets that match, tagged *set*; it asks the
+server only once you type. The gene you pick stays on the axis as a named gene: its lock button is greyed out, since only **Focused gene** can be locked, and you choose **Focused gene** to make the axis follow the
+focus again. In a narrow panel the field is a magnifier button at the end of the list, which opens it over the list. In a Gene Plot the field reads **Search cells and sets** and finds cells. A gene set is picked in the same list. A signature or a gene table is read on the layer and shows an aggregation button. A **Cell Grouping** is the group each
 cell is in, so a Cell Plot picks it at the top level, as **grouping**, last in the first select after obs, obsm, obsp and layer, with
 the groupings in the order they were made, each by its name, open or closed ("(closed)"); the row has no layer box and no button.
 **New signature…** ends the signatures' section and **New grouping…** ends the groupings' list: each opens the panel beside the plot, and a new

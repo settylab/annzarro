@@ -251,3 +251,71 @@ def test_auth_me_reports_whether_remote_stores_work_here(layout, monkeypatch):
     assert shared["remote_stores"] is False and shared["may_open_any_path"] is False
     assert me(host="0.0.0.0", remote_allowlist=["https://example.org/stores/"])["remote_stores"] is True
     assert me(remote_stores="deny")["remote_stores"] is False
+
+
+# --- counts=cached: names first, counts later (the slow file system) ---------------------------
+
+def _hold_every_open(monkeypatch):
+    """Every store open waits on the returned event (and fails after 5 s, so a test cannot hang)."""
+    import threading
+    from annzarro.core import zarr_reader
+    release, opens = threading.Event(), []
+    real = zarr_reader.get_basic_counts
+
+    def blocked(path):
+        opens.append(path)
+        if not release.wait(5):
+            raise OSError("the mount did not answer")
+        return real(path)
+
+    monkeypatch.setattr(zarr_reader, "get_basic_counts", blocked)
+    return release, opens
+
+
+def test_counts_cached_returns_names_first(layout, monkeypatch):
+    import time
+    release, opens = _hold_every_open(monkeypatch)
+    client = _app(layout).test_client()
+    started = time.monotonic()
+    body = _get(client, counts="cached").get_json()
+    assert time.monotonic() - started < 2
+    top = next(e for e in body["entries"] if e["name"] == "top.zarr")
+    assert top["pending"] is True and top["cells"] is None and top["genes"] is None
+    assert top["format"].startswith("zarr format ") and top["modified"] > 0      # stat-only answers are there
+    assert opens == []                                                           # and nothing was opened
+    release.set()
+    result = client.post("/api/v1/datasets/lookup", json={"paths": [top["path"]]}).get_json()["results"][0]
+    assert result["cells"] == 200 and "pending" not in result
+
+
+def test_counts_cached_fills_what_is_known(layout):
+    client = _app(layout).test_client()
+    _get(client)                                                     # a full listing probes and remembers
+    top = next(e for e in _get(client, counts="cached").get_json()["entries"] if e["name"] == "top.zarr")
+    assert top["cells"] == 200 and "pending" not in top
+
+
+def test_counts_cached_gives_up_on_a_stat_that_does_not_answer(layout, monkeypatch):
+    import threading
+    from annzarro.server import listing_probes
+    from annzarro.server.routes import dataset_folders
+    release = threading.Event()
+    real = listing_probes.signature
+    monkeypatch.setattr(dataset_folders, "CACHED_BUDGET_S", 0.3)
+    monkeypatch.setattr(listing_probes, "signature", lambda p: (release.wait(5), real(p))[1])
+    body = _get(_app(layout).test_client(), counts="cached").get_json()
+    release.set()
+    top = next(e for e in body["entries"] if e["name"] == "top.zarr")
+    assert top["pending"] is True and top["format"] is None and top["modified"] is None
+
+
+def test_counts_default_reply_unchanged(layout):
+    client = _app(layout).test_client()
+    plain = _get(client).get_json()
+    assert _get(client, counts="full").get_json() == plain
+    assert not any("pending" in e for e in plain["entries"])
+
+
+def test_bad_counts_is_400(layout):
+    response = _get(_app(layout).test_client(), counts="some")
+    assert response.status_code == 400 and response.get_json()["reason"] == "bad_counts"

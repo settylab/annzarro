@@ -158,6 +158,10 @@ varp/spearman_fold_change                     dense      (16285, 16285)   float3
 varp/spearman_smoothed                        dense      (16285, 16285)   float32  chunks (1024, 1024)
 ```
 
+The showcase store `bm_aging_annzarro.zarr` also has `obsp/diffusion_distance` and
+`obsp/umap_distance`, dense float32 with whole-row chunks (62, 8090). The tutorials colour by the
+distance, not by `diffusion_walk_t5`; {ref}`pairwise-distance-or-walk` says how the two differ.
+
 Then ask a running server for one slice of each array you care about. Every reply should be
 `200` with the shape you expect (see {doc}`../reference/http-api`):
 
@@ -431,7 +435,7 @@ download.
   - Read Kompot's output keys from `uns[...]["last_run_info"]` (a JSON string)
   - {doc}`kompot`
 * - 6
-  - Add a dense five-step diffusion walk to `obsp`
+  - Add a dense five-step diffusion walk to `obsp` (the tutorials use a diffusion distance, added the same way)
   - {doc}`pairwise-matrices`
 * - 7
   - Add two gene × gene Spearman matrices to `varp`

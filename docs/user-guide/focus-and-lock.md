@@ -9,13 +9,14 @@ so you can move the focus on and compare. The tutorial {doc}`../tutorials/tour` 
 model in a first analysis.
 
 This page uses two cell plots on `bm_aging_annzarro.zarr`: on the left, colour = the focused cell's row of
-`obsp/diffusion_walk_t5` (where a 5-step diffusion walk from that cell lands); on the right,
+`obsp/diffusion_distance` (how far every cell is from that cell in diffusion space, dark blue for
+near; {ref}`tut-diffusion-distance` says what that is); on the right,
 colour = the focused gene's column of `layers/kompot_de_Young_to_Old_fold_change`.
 The view is {download}`userguide-focus.json <../_tools/views/userguide-focus.json>`; the tour builds both panels step by step ({ref}`tut-tour-cell-row`, {ref}`tut-tour-four-arrows`).
 
 ```{figure} ../_static/screens/user-guide/focus-start.png
 :class: screenshot
-:alt: Two UMAPs. Left, a diffusion walk from an HSC lights up a small blue patch around the cell. Right, H2-Q7 fold change in red and blue over all cells. A red-ringed dot marks the focused cell in both.
+:alt: Two UMAPs. Left, diffusion distance from an HSC on a colour bar from 0 to 10, dark blue around the cell and light grey over the far cells. Right, H2-Q7 fold change in red and blue over all cells. A red-ringed dot marks the focused cell in both.
 
 Start: focused cell = the HSC `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`, focused gene = H2-Q7.
 ```
@@ -32,18 +33,19 @@ The focused cell is drawn as a larger red dot with a black ring in every cell pl
    ```{figure} ../_static/screens/user-guide/focus-hover.png
    :class: screenshot
    :width: 70%
-   :alt: The diffusion walk UMAP with a hover label over a cell showing its name, x 12.23, y 3.241, c 3.348e-8, highres_celltype GMP and Age Old.
+   :alt: The diffusion distance UMAP with a hover label over a cell showing its name, x 12.23, y 3.241, c 4.374, highres_celltype GMP and Age Old.
 
    Hover label in a cell plot.
    ```
 
 2. Click the point. That cell becomes the focused cell: the **Focused Cell** picker in the header
-   shows its name, and the left plot redraws with the walk from the new cell. The colour range
-   rescales to the new row (here 0 to 0.0046 instead of 0 to 0.012).
+   shows its name, and the left plot redraws with the distances from the new cell. Its colour
+   range is locked at 0 to 10, so a shade means the same distance for both cells
+   ({doc}`colour-scales`); a range that is not locked rescales to each new row.
 
    ```{figure} ../_static/screens/user-guide/focus-after-click.png
    :class: screenshot
-   :alt: After the click, the left UMAP's walk is centred on a GMP higher up in the embedding; the right UMAP is unchanged except that the red focus dot moved to the clicked cell.
+   :alt: After the click, the left UMAP is darkest around a GMP higher up in the embedding; the right UMAP is unchanged except that the red focus dot moved to the clicked cell.
 
    After clicking a GMP (`HSPC_Old_3#GGGTATTAGGCCGCTT-1`).
    ```
@@ -61,7 +63,7 @@ plot** focuses that gene in the same way, and clicking a gene or cell name in a 
 
 ```{admonition} What happens on the server
 :class: note
-The click sent exactly one data request: `GET /api/v1/data/obsp/diffusion_walk_t5?rows=2991`
+The click sent exactly one data request: `GET /api/v1/data/obsp/diffusion_distance?rows=2991`
 (row 2991 is the clicked cell), answered with 8,090 float32 values. The server read only the
 chunks that hold that row. The right plot sent nothing. A row or column that the browser has
 already fetched is served from its cache, so stepping back through the history is free.
@@ -78,7 +80,7 @@ Measurements of bytes and time per click are in {doc}`../reference/performance`.
 Previous cell (1) and the Focused Cell picker (2).
 ```
 
-1. Click **Previous cell** (1). The focus returns to the HSC and the walk panel shows its row again.
+1. Click **Previous cell** (1). The focus returns to the HSC and the distance panel shows its row again.
 2. **Next cell** moves forward again. The gene history arrows work the same way for genes.
 
 (paste-to-focus)=
@@ -120,17 +122,17 @@ crosshair.
 
    ```{figure} ../_static/screens/user-guide/focus-lock-button.png
    :class: screenshot
-   :alt: The Color row: obsp, diffusion_walk_t5, the focused-cell drop-down (1) and the closed blue lock button (2).
+   :alt: The Color row: obsp, diffusion_distance, the focused-cell drop-down (1) and the closed blue lock button (2).
 
    Locked: the row is pinned to the HSC.
    ```
 
 3. Click **Next cell** in the header (or click any other cell). The focused cell changes and the
-   focus marker moves to the GMP in both panels, but the locked panel keeps the HSC's walk.
+   focus marker moves to the GMP in both panels, but the locked panel keeps the HSC's distances.
 
    ```{figure} ../_static/screens/user-guide/focus-locked.png
    :class: screenshot
-   :alt: Left, the HSC's walk stays near the HSC while the focus marker sits on the GMP above it; right, the fold change UMAP with the focus marker on the GMP.
+   :alt: Left, the plot stays darkest around the HSC while the focus marker sits on the GMP above it; right, the fold change UMAP with the focus marker on the GMP.
 
    The left panel stays on the HSC while the focus is on the GMP.
    ```
@@ -148,6 +150,12 @@ crosshair.
    Clicking the crosshair makes the **locked** cell the focused cell again (here: back to the HSC);
    the panel stays locked. To make the panel follow the focus again, click the lock to open it;
    the panel then redraws for the current focused cell.
+
+The lock belongs to **Focused gene** only. A gene (or, in a Gene Plot, a cell) that you pick by name is simply that gene: type part of its name into
+the **Search genes and sets** field joined to the drop-down and pick it, and the axis keeps it, with the drop-down reading "Locked gene …". Its lock
+button is greyed out, with the reason "A named gene does not follow the focus", and cannot turn it into a follower; the first entry, "Focused gene …",
+still follows the focus, and choosing it is the way back. The same holds for a gene you locked once the focus has moved on: it is now just that gene,
+so choose **Focused gene** to follow again. A Count Plot input and a Venn or UpSet condition work the same way.
 
 The red focus marker always marks the focused cell, in locked and unlocked panels alike; the
 locked cell is named in the drop-down and in the colour bar title.
@@ -174,14 +182,14 @@ part 3, which does not hold it (the same focus on a cell outside the shown part 
 
 ```{figure} ../_static/screens/user-guide/focus-outside.png
 :class: screenshot
-:alt: Part 3 of 3. Left, the 5-step diffusion walk from the HSC coloured over part 3's cells, with a small hollow red ring where the HSC lies; right, the same cells by cell type with the ring among the HSCs. Both panels say "Focused cell HSPC_Old_1#GAAGCCCGTGGCTCTG-1 is not among the shown cells".
+:alt: Part 3 of 3. Left, the diffusion distance from the HSC coloured over part 3's cells, with a small hollow red ring where the HSC lies; right, the same cells by cell type with the ring among the HSCs. Both panels say "Focused cell HSPC_Old_1#GAAGCCCGTGGCTCTG-1 is not among the shown cells".
 
-The walk from the HSC over the cells of part 3, which does not contain the HSC.
+The distance from the HSC over the cells of part 3, which does not contain the HSC.
 ```
 
 - **Its slices are read as before.** The left panel is the HSC's row of
-  `obsp/diffusion_walk_t5`, restricted to part 3's cells: where a walk from the HSC lands among
-  them. A layer row in a gene plot, and table columns that follow the cell, work the same way.
+  `obsp/diffusion_distance`, restricted to part 3's cells: how far each of them is from the
+  HSC. A layer row in a gene plot, and table columns that follow the cell, work the same way.
 - **A hollow red ring** marks where the cell lies, instead of the filled dot of a shown cell. It
   is drawn when **Highlight Focused Cell** is on and every axis is the cell's own value (an obs
   column, an embedding or a gene); it is not drawn when an axis is an obsp row, nor in

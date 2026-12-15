@@ -63,6 +63,17 @@ test('the controls a box cannot act on say why: not drawn, one color, each box h
     assert.equal(why('groupLegend', { mode: 'box' }), 'The boxes have one color.');
     assert.equal(why('groupLegend', { mode: 'box', boxes: 'gene_cells' }), 'The boxes have one color.');
     assert.equal(why('groupLegend', { mode: 'box', boxes: 'group_genes' }), '');
+    // a Swarm of an aggregated entry: each point has its color; the one legend slot is the Group legend or, with gene colors, the Gene legend
+    assert.equal(why('boxColor', { mode: 'swarm' }), 'Each point has its own color.');
+    assert.equal(why('boxColor', { mode: 'swarm', box: { groupColors: false } }), '');
+    assert.equal(why('boxColor', { mode: 'swarm', boxes: 'group_genes' }), 'Each point has its own color.');
+    assert.equal(why('boxColor', { mode: 'swarm', boxes: 'gene_cells', cells: 'groups' }), "Each box has its group's color.", 'over cells: as before');
+    assert.equal(why('groupLegend', { mode: 'swarm' }), '');
+    assert.equal(why('groupLegend', { mode: 'swarm', box: { groupColors: false } }), 'The boxes have one color.');
+    assert.equal(why('groupLegend', { mode: 'violin' }), 'The boxes have one color.');
+    assert.equal(why('groupLegend', { mode: 'swarm', boxes: 'group_genes' }), 'The Gene legend is shown.');
+    assert.equal(why('groupLegend', { mode: 'swarm', boxes: 'group_genes', box: { geneColors: false } }), '');
+    assert.equal(why('groupLegend', { mode: 'violin', boxes: 'group_genes' }), '');
     assert.equal(why('boxPoints', { mode: 'violin' }), 'A violin draws no points.');
     assert.equal(why('boxPoints', { mode: 'box' }), '');
     // the legend column's layout acts only when the Group legend is drawn

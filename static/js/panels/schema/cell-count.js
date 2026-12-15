@@ -20,7 +20,8 @@ const DATA_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupTyp
 
 const input = (role, doc) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, ` +
     'levels?/ticked?/unticked?/fixed? (which levels are kept), rest? (\'other\' by default, or \'exclude\'), labels? ({levelId: text}), ' +
-    'binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside?}; a numeric column is binned), ' +
+    'locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), ' +
+    'binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), ' +
     'colors? ({palette?, overrides?})}. `source` is {type: \'obs\', key: <column>}, or {type: \'cell-group\', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.',
     { slots: DATA_SLOTS, role });
 
@@ -51,7 +52,11 @@ export const descriptor = {
                     value: number('The number `op` compares with.'),
                     group: list('Group ids of a Cell Grouping that are members.', string('A group id.'))
                 }, { open: true }),
-                color: string('Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.', { nullable: true })
+                color: string('Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.', { nullable: true }),
+                name: string('The set\'s own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads.'),
+                follows: boolean('A condition on a layer (a gene) tracks the Focused gene: its source `column` is replaced by the focused gene when the focus moves. ' +
+                    'A set with neither `follows` nor `locked` keeps the gene it holds.', { default: false }),
+                locked: boolean('A condition on a layer is pinned to the gene it holds (its `column`), whatever the focus; only a layer condition is lockable.', { default: false })
             }, { open: true }), { maxItems: 16, default: [] }),
         value: object('What a bar height or a color shows instead of the plain count (absent: the count; hist2d, heatmap and upset color by it).', {
             kind: enumOf('count: the cell count; share: a fraction of a base; measure: the statistic in `measure`; top_level: the most frequent level of `factor` (hist2d and heatmap).', VALUE_KINDS),
@@ -61,6 +66,7 @@ export const descriptor = {
         measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
             source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure' }),
             stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS),
+            locked: boolean('true: the gene or cell of `source` stays, not following the focus; absent follows the focus.'),
             above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.')
         }, { open: true, nullable: true }),
         height: string('3D only: what the bars\' height shows. "count", "share:<base>" (base one of all, x, split, row, column, total) or "stat:<statistic>" ' +
@@ -84,13 +90,29 @@ export const descriptor = {
             x: enumOf('Spacing of the x bins.', BIN_SPACINGS),
             y: enumOf('Spacing of the y bins.', BIN_SPACINGS)
         }),
-        labels: enumOf('What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). "measure" needs a `measure`.', LABEL_KINDS, { default: 'none' }),
+        labels: enumOf('What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). "measure" needs a `measure`. ' +
+            'UpSet: what its bars print, "count" (the default when absent), "percent" or "none" ("share" and "measure" read as count).', LABEL_KINDS, { default: 'none' }),
         reverse: boolean('Reverse the order of the categories (bar, pie) or of a heatmap\'s color scale.', { default: false }),
-        sort: enumOf('Order of the categories or intersections. Bar and pie: "height" orders by height, absent keeps the level order. UpSet: "size" (the default when absent) or "degree".',
+        sort: enumOf('Order of the categories or intersections. Bar and pie: "height" orders by height, absent keeps the level order. UpSet (Intersections): "size" (by cells, the default when absent), ' +
+            '"degree" or "sets" (the bars that hold the first set, then those that hold the second without it, and so on, in the order of the sets).',
             ['height', ...UPSET_SORTS]),
+        sortReverse: boolean('UpSet: turn the order of the intersections round (stored only as true).', { default: UPSET.reverse }),
+        setOrder: object('Venn and UpSet: a rule that orders the sets for display, over the order of `sets` (which stays the manual order); absent is Manual. It changes the list, the letters, the matrix rows and the Venn places, never what is counted.', {
+            by: enumOf('"size" orders by cells, "name" by the shown name.', ['size', 'name']),
+            reverse: boolean('Turn the rule round (stored only as true).', { default: false })
+        }),
         horizontal: boolean('Bar and histogram: draw the bars horizontally.', { default: false }),
-        log: boolean('Bar and histogram: logarithmic count axis.', { default: false }),
-        ring: boolean('Pie: draw a ring (donut).', { default: false }),
+        log: boolean('Bar, histogram and UpSet: logarithmic count axis.', { default: false }),
+        ring: boolean('Pie: draw a ring (donut); `hole` sets how large the hole is.', { default: false }),
+        rings: object('Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.', {
+            by: enumOf('factors: draw the grouping’s factors as rings.', ['factors']),
+            groups: boolean('Also draw the groups themselves, as a last ring outside the factors.', { default: false }),
+            factors: list('The factors that are rings, from the core outwards, each by its source. Absent: every factor, in the grouping’s order.',
+                object('The `source` of a factor of the grouping.', {
+                    type: string('The slot, as in the grouping.'), key: string('The key in that slot.'),
+                    column: string('The column or name, where the source has one.', { accepts: ['number'] }), layer: string('The layer, for a score.')
+                }, { open: true }))
+        }),
         names: boolean('Pie: print the slice names on the slices.', { default: false }),
         fade: boolean('Density: fade by density.', { default: false }),
         adjust: number('Density and 2D density: multiplier of the smoothing bandwidth.', { min: ADJUST.min, max: ADJUST.max, default: 1 }),

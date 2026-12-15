@@ -90,6 +90,11 @@ def test_the_grid_is_a_grid_with_a_row_per_group_and_says_its_true_size(page, se
     small = [n for n, k in expected.items() if k < 10]
     assert small and {r["cells"][0].replace(" small", "") for r in g["rows"] if r["small"]} == set(small)
     assert page.inner_text(f"{A} .cgg__title") == f"Groups {len(expected)}"
+    # the count is no label on the bar: it takes no room, and the search field is described by it
+    box = page.evaluate("(a) => { const r = document.querySelector(a + ' .cgg__title').getBoundingClientRect(); return [r.width, r.height]; }", A)
+    assert box[0] <= 1 and box[1] <= 1, box
+    describedby = page.get_attribute(f"{A} .cgg__search", "aria-describedby")
+    assert describedby and page.get_attribute(f"{A} .cgg__title", "id") == describedby
     pill = page.locator(f"{ROWS} .cgg-small").first
     assert pill.get_attribute("title") == "Under 10 cells: statistics are unreliable"
 

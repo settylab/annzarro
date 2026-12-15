@@ -11,7 +11,7 @@ import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import { createVirtualGrid, columnRange } from '../../utils/virtual-grid.js';
 import { groupSources, sourceTitleOf } from '../../utils/group-host.js';
-import { codesRefusal } from '../../utils/cell-group-source.js';
+import { codesRefusal, cellGroupType } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
@@ -21,11 +21,14 @@ import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
 import { cellExportEntry } from './cell-export.js';
+import { paintFoot as paintFootOf } from './group-foot.js';
+import { ringPieEntry } from './ring-pie-link.js';
+import { PanelManager } from '../../panel-manager.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { toHex, withGroupColor, withGroupLabel } from './colours.js';
 import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
-import { orderedRows, missingRows, footItems, rowDecor, eyeState, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
+import { orderedRows, missingRows, rowDecor, eyeState, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const ROW_HEIGHT = 28;
@@ -73,9 +76,9 @@ function mount(host, ctx) {
 
     // ---------------------------------------------------------------------------------- the bar and the frame
 
-    const title = el('span', { class: 'cgg__title', aria: { live: 'polite' } });
+    const title = el('span', { class: 'cgg__title', id: `cgg-count-${ctx.panelId}`, aria: { live: 'polite' } });
     const searchBox = el('input', { type: 'search', class: 'form-control form-control-sm cgg__search', placeholder: 'Search groups',
-        aria: { label: 'Search groups' }, autocomplete: 'off', spellcheck: 'false' });
+        aria: { label: 'Search groups', describedby: `cgg-count-${ctx.panelId}` }, autocomplete: 'off', spellcheck: 'false' });
     const viewButtons = {
         list: el('button', { type: 'button', class: 'btn btn-sm cgg__viewbtn', role: 'radio', data: { view: 'list' } }, 'List'),
         cross: el('button', { type: 'button', class: 'btn btn-sm cgg__viewbtn', role: 'radio', data: { view: 'cross' } }, 'Cross-table')
@@ -88,6 +91,9 @@ function mount(host, ctx) {
         deps: { cells: () => (DataManager.getCells() || []).length, names: () => DataManager.allCellNames(), sources: groupSources().sources,
             refusal: (id) => codesRefusal(id, ctx.panelId), panelId: ctx.panelId, host }
     });
+    const ringPie = ringPieEntry({ el, panelId: ctx.panelId, deps: {
+        panels: () => PanelManager.getActivePanels().map((p) => ({ id: p.getId(), type: p.getType(), config: p.getConfig() })),
+        reveal: (id) => PanelManager.revealPanel(id), open: (config) => PanelManager.createPanelNextTo('cell-count', ctx.panelId, config) } });
     const busyLabel = el('span', { class: 'cgg__busy', role: 'status', hidden: true, text: 'Updating…' });
     // the one indicator of the grouping's order (UX 2.1): its text is the state, its menu holds the sorts
     const orderButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__order', data: { state: 'default' } });
@@ -95,7 +101,7 @@ function mount(host, ctx) {
     const addButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary cgg__add', title: O.add.buttonTitle, hidden: true }, O.add.button);
     const allButton = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgg__all', title: O.bulk.buttonTitle, hidden: true }, `${O.bulk.button} ${O.caret}`);
     const confirmLine = el('div', { class: 'cgg__confirm', hidden: true });
-    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, confirmLine);
+    const bar = el('div', { class: 'cgg__bar' }, title, busyLabel, searchBox, orderButton, addButton, allButton, viewGroup, exportButton, cellsExport.button, cellsExport.note, ringPie.button, confirmLine);
     const gridHost = el('div', { class: 'cgg__gridhost' });
     const foot = el('div', { class: 'cgg__foot', hidden: true });
     const footnote = el('div', { class: 'cgg__footnote', hidden: true });
@@ -1154,19 +1160,7 @@ function mount(host, ctx) {
         paintFoot();
     }
 
-    /** The legend of the mark and the count of groups with 0 cells: "● 3 custom · 3 with 0 cells" (UX 2.4). */
-    function paintFoot() {
-        D.clear(foot);
-        if (gridView !== 'list') { foot.hidden = true; return; }
-        const items = footItems(model.rows);
-        items.forEach((it, k) => {
-            if (k) foot.append(' \u00B7 ');
-            if (it.mark === 'custom') foot.append(el('span', { class: 'cgg-origin', aria: { hidden: 'true' } }), ' ');
-            else if (it.mark === 'off') foot.append(el('span', { class: 'cgg-off', aria: { hidden: 'true' } }, el('i', { class: 'fas fa-eye-slash' })), ' ');
-            foot.append(it.text);
-        });
-        foot.hidden = !items.length;
-    }
+    const paintFoot = () => paintFootOf({ D, el, foot, rows: model.rows, list: gridView === 'list' });
 
     // ---------------------------------------------------------------------------------- the export
 
@@ -1185,6 +1179,7 @@ function mount(host, ctx) {
     function update() {
         if (!alive) return;
         cellsExport.refresh();
+        ringPie.paint({ factors: ((ctx.recipe() || {}).partitionings || []).length, title: sourceTitleOf({ type: cellGroupType(), key: ctx.panelId }) || '', shown: model ? model.total : 0, off: model ? model.rows.filter((r) => r.off).length : 0 });
         const snap = ctx.read();
         const reply = snap && snap.values && snap.values.reply;
         const recipe = ctx.recipe();

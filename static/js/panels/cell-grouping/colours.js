@@ -40,7 +40,7 @@ function factorPalettes(p, info, kind, current) {
     }
     const own = info && isObject(info.colors) && Object.keys(info.colors).length > 0;
     return paletteOptions({ first: own ? (kind === 'grouping' ? 'grouping' : 'dataset') : 'default', firstValue: '',
-        discrete: lists['Discrete Palettes'] || [], current });
+        discrete: lists['Discrete Palettes'] || [], current, start: own ? 0 : (p.colors && p.colors.start) || 0 });
 }
 
 /** The colors a factor's levels have of their own (the dataset's, or a grouping's), in level order: what its first menu entry draws. */
@@ -180,7 +180,8 @@ export function factorColorsSection({ D, p, info, kind, commit, name }) {
     palette.id = `cgrp-palette-${++paletteSerial}`;
     palette._paletteColours = ownColours(info);
     const paletteMenu = createPaletteMenu(palette, { mode: 'inline', name: palette.id, label: `Palette of ${name}` });
-    palette.addEventListener('change', () => commit(withColors(p, { palette: palette.value }), `palette ${palette.value || 'default colors'} for ${name}`));
+    // choosing a palette (or the explicit Default) takes the factor's stored start away; the first entry (Default colors, from color k) keeps it
+    palette.addEventListener('change', () => commit(withColors(p, palette.value === '' ? { palette: '' } : { palette: palette.value, start: undefined }), `palette ${palette.value || 'default colors'} for ${name}`));
     // colors the palette does not have: more than 64 levels, fewer colors than levels, the default past its checked colors
     const text = kind === 'binned' ? null : paletteNote((p.colors && p.colors.palette) || '', info && Array.isArray(info.levels) ? info.levels.length : 0, 'Levels');
     const note = el('small', { class: 'az-pop-help cgrp-palette-note', text: text || '' });

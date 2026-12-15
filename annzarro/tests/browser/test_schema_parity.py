@@ -42,7 +42,8 @@ from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
 #: Class K: the keys the normaliser leaves as they are (the page reads them elsewhere).
 KEPT = {
     "cell-count": {"adjust", "fade", "horizontal", "labels", "layers", "layers.fill", "layers.image", "layers.lines", "layers.points", "log",
-                   "minSize", "names", "reverse", "ring", "scale", "sort", "style", "title", "top", "vennArea", "vennLabels", "vennNames"},
+                   "measure.locked", "minSize", "names", "reverse", "ring", "rings", "rings.by", "rings.factors", "rings.groups", "scale", "setOrder", "setOrder.by",
+                   "setOrder.reverse", "sort", "sortReverse", "style", "title", "top", "vennArea", "vennLabels", "vennNames"},
     "cell-gene": {"center", "cluster", "cluster.distance", "cluster.genes", "cluster.groups", "cluster.linkage", "colorScale", "dotMax",
                   "dotMin", "dotSizes", "heightLimits", "limits", "printMedians", "printValues", "reverse", "sortGroups", "title", "valueRef",
                   "valueScale"},

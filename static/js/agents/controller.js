@@ -9,7 +9,11 @@ import { createPanel } from './panel.js';
 import { askAllow } from './allow-dialog.js';
 import { openUnlockDialog, EXPIRED_NOTE } from './unlock-dialog.js';
 import { dialogNote } from '../ui/card-dialog.js';
-import { agentHook } from './hooks.js';
+import { agentHook, setAgentHook } from './hooks.js';
+import { createLevelHolder } from './levels-hold.js';
+import { createAutoApply } from './proposal-auto.js';
+import { createIdleGate } from './draw-gate.js';
+import { loadsInFlight } from '../utils/load-scope.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader, newPageId } from './view-upload.js';
@@ -24,6 +28,7 @@ import { h } from './dom.js';
  */
 const NO_PROPOSALS = {
     proposalHost: () => null,
+    acceptProposal: async () => ({ status: 'unavailable' }),
     proposalCard: (proposal) => h('div', { class: 'agents-card', data: { proposal: proposal.id } }, h('p', { class: 'small text-danger mb-0', attrs: { role: 'alert' },
         text: 'An agent proposed a change, but this page cannot show it: a part of AnnZarro did not load. Reload the page.' })),
     createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
@@ -60,7 +65,7 @@ export function createController(env) {
     });
 
     if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
-    const { createProposals, proposalCard, createProposalNotices, proposalHost } = env.proposalPage || NO_PROPOSALS;
+    const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal } = env.proposalPage || NO_PROPOSALS;
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
     const proposals = createProposals({
         api, page: pageId, host: proposalHost, closePanel: () => panel.close(),
@@ -70,6 +75,18 @@ export function createController(env) {
             poller.kick();
         },
     });
+    const win = globalThis.window || new EventTarget();      // Node tests have no window
+    const holder = createLevelHolder({ api, page: pageId, target: win });
+    const auto = createAutoApply({
+        api, page: pageId, holder, gate: createIdleGate({ target: win, loads: loadsInFlight }), state: () => latest, host: proposalHost,
+        accept: acceptProposal, now,
+        visible: () => document.visibilityState === 'visible',
+        // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it
+        blocked: () => !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar')
+            || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
+        changed: () => { if (latest) button.show(buttonState(latest, now(), auto.acting())); poller.kick(); },
+    });
+    setAgentHook('proposalArrived', (proposal) => auto.arrived(proposal));
     const cards = new Map();
     const cardEnv = {
         api, proposals, openDataset, cache: cards, keptWhere: () => { const host = proposalHost(); return host ? host.keptWhere() : undefined; },
@@ -112,6 +129,10 @@ export function createController(env) {
         },
         draw: (render, always) => act(null, (a) => a.consent(render.id, { always }), null, render.id),
         decline: (render) => act(null, (a) => a.decline(render.id), null, render.id),
+        pageId,
+        openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
+        chooseLevel: (grant, level, card) => act(grant, () => holder.choose(grant.id, level), card),
+        addDataset: (grant, dataset, card) => act(grant, (a) => a.addDataset(grant.id, dataset), card),
         cancel: (render) => act(null, (a) => a.cancelRender(render.id), null, render.id),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),
         proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
@@ -131,7 +152,7 @@ export function createController(env) {
             mode = 'ready';
             startStage();
         }
-        button.show(buttonState(state, now()));
+        button.show(buttonState(state, now(), auto.acting()));
         if (env.reportLane) env.reportLane(state);
         uploader.onState(state);
         panel.refresh(state);
@@ -163,6 +184,7 @@ export function createController(env) {
         proposals.discard({ tell: false });
         notices.clear();
         cards.clear();
+        holder.clear();
         if (ownerStore) ownerStore.clear();
         mode = 'locked';
         latest = null;

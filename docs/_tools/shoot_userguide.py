@@ -47,7 +47,14 @@ ACCENT = (214, 51, 108)          # one callout colour for every page (#D6336C)
 HSC = "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"           # example HSC (examples.json)
 GMP_CLICK = "HSPC_Old_3#GGGTATTAGGCCGCTT-1"     # a GMP near the HSC (screenshots.py)
 FC = "kompot_de_Young_to_Old_fold_change"
-WALK = "diffusion_walk_t5"
+WALK = "diffusion_walk_t5"       # the colour-scale page's example of a probability row (log scale, zeros)
+DIST = "diffusion_distance"      # every other page's example of a cells x cells row
+# A distance row as the tutorials set it up (shoot_figs13.py DIST_STYLE): Blues runs dark to
+# light, so near cells are dark; one locked range for every focused cell; "Strong on top" off,
+# since the top of the bar is the far cells.
+DIST_STYLE = {"colorScale": "Blues", "colorMin": 0, "colorMax": 10, "lockColorRange": True,
+              "sortByColor": False}
+DIST_TITLE = "Diffusion distance from the focused cell"
 UMAP_X = {"type": "obsm", "key": "X_umap", "column": "0"}
 UMAP_Y = {"type": "obsm", "key": "X_umap", "column": "1"}
 VOLCANO_X = {"type": "var", "key": "kompot_de_Young_to_Old_mean_lfc", "column": ""}
@@ -114,9 +121,10 @@ def finish(path: Path):
         im.quantize(colors=256, method=Image.Quantize.MEDIANCUT).save(path, optimize=True)
 
 
-def annotate(path: Path, marks):
+def annotate(path: Path, marks, badge="tl"):
     """marks: list of (label, (x0, y0, x1, y1)) in image pixels. Draws a thin outline and a
-    numbered disc at the outline's top-left corner, in the single accent colour."""
+    numbered disc at the outline's top-left corner (badge="tr": just outside its top-right corner, off the text),
+    in the single accent colour."""
     im = Image.open(path).convert("RGB")
     d = ImageDraw.Draw(im)
     r = int(11 * DSF)
@@ -124,8 +132,12 @@ def annotate(path: Path, marks):
     for label, (x0, y0, x1, y1) in marks:
         pad = int(2 * DSF)
         d.rectangle([x0 - pad, y0 - pad, x1 + pad, y1 + pad], outline=ACCENT, width=int(2 * DSF))
-        cx = max(r, min(im.width - r, x0 - pad))
-        cy = max(r, min(im.height - r, y0 - pad))
+        if badge == "tr":
+            cx = max(r, min(im.width - r, x1 + pad + int(0.5 * r)))
+            cy = max(r, min(im.height - r, y0 - pad - int(0.3 * r)))
+        else:
+            cx = max(r, min(im.width - r, x0 - pad))
+            cy = max(r, min(im.height - r, y0 - pad))
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ACCENT)
         d.text((cx, cy), str(label), fill="white", font=font, anchor="mm")
     im.save(path)
@@ -174,7 +186,7 @@ def capture(sh, page, name, region=None, marks=(), hide_modebar=True, hover=Fals
     sh.log.append(f"wrote {name}.png")
 
 
-def capture_union(sh, page, name, selectors, marks=(), pad=8, hide_modebar=False):
+def capture_union(sh, page, name, selectors, marks=(), pad=8, hide_modebar=False, badge="tl"):
     """Screenshot the viewport and crop to the union of `selectors` (plus `pad` px), so a
     row wider than its tile (or partly scrolled) is still captured whole."""
     clean(page)
@@ -197,7 +209,7 @@ def capture_union(sh, page, name, selectors, marks=(), pad=8, hide_modebar=False
     im = Image.open(path)
     im.crop((int(x0 * DSF), int(y0 * DSF), int(min(x1 * DSF, im.width)), int(min(y1 * DSF, im.height)))).save(path)
     if out:
-        annotate(path, out)
+        annotate(path, out, badge)
     st.evaluate("e => e.remove()")
     finish(path)
     sh.log.append(f"wrote {name}.png")
@@ -257,7 +269,7 @@ def open_plain(sh, dataset):
     page.on("pageerror", lambda e: sh.log.append(f"pageerror: {e}"))
     page.goto(f"{sh.base}/?dataset_path={urllib.parse.quote(str(dataset))}")
     page.wait_for_selector(".tile-selector", timeout=60000)
-    page.wait_for_function("document.getElementById('cell-count').textContent.trim() !== '-'", timeout=60000)
+    page.wait_for_function("() => document.getElementById('cell-count').textContent.trim() !== '-'", timeout=60000)
     time.sleep(1.5)
     return page
 
@@ -279,12 +291,12 @@ def shoot_interface(sh, data_dir):
     # The dataset browser: open with the button, as a user does; Recent first, then a store selected for its details
     page.click("#dataset-button")
     page.wait_for_selector("#dataset-browser.show #dsb-table tbody tr", timeout=20000)
-    page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+    page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
     time.sleep(0.8)
     row = page.locator("#dsb-table tbody tr.dsb-row[data-kind='store']").first
     row.locator("td").first.click()
     page.wait_for_selector("#dsb-details .dsb-key", timeout=20000)
-    page.wait_for_function("document.querySelector('#dsb-check') && !/Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=20000)
+    page.wait_for_function("() => document.querySelector('#dsb-check') && !/Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=20000)
     time.sleep(0.6)
     # the paths of this machine are not for a public page: show the ones a user would have
     page.evaluate("""() => document.querySelectorAll('#dsb-details .dsb-details-path').forEach(e => {
@@ -364,8 +376,8 @@ def shoot_focus(sh, data_dir):
     D = ds("bm_aging_annzarro.zarr", data_dir)
     v = save_view("focus", view(
         split("horizontal", tile("cell-plot-W"), tile("cell-plot-F")),
-        {"cell-plot-W": cell_plot("cell-plot-W", "5-step diffusion walk from the focused cell",
-                                  obsp(WALK, HSC), colorScale="Blues", colorReversed=True,
+        {"cell-plot-W": cell_plot("cell-plot-W", DIST_TITLE,
+                                  obsp(DIST, HSC), **DIST_STYLE,
                                   hoverInfo=[{"type": "obs", "key": "_index"},
                                              {"type": "obs", "key": "highres_celltype"},
                                              {"type": "obs", "key": "Age"}]),
@@ -385,10 +397,10 @@ def shoot_focus(sh, data_dir):
     sh.ready(page)
     sh.log.append("focus click requests: " + " | ".join(r.split("?")[0] + "?" + r.split("&rows=")[-1][:20] if "rows=" in r else r.split("?")[0] for r in reqs))
     capture(sh, page, "focus-after-click", "#tile-container")
-    capture_union(sh, page, "focus-cell-history", ["#cell-history-back", "#focused-cell"],
+    capture_union(sh, page, "focus-cell-history", ["#cell-history-back", "#focused-cell", "label[for='focused-cell']"],
                   marks=[(1, "#cell-history-back"), (2, "#focused-cell")], pad=14)
 
-    # Back to the HSC with the history arrow, then lock the walk panel's colour
+    # Back to the HSC with the history arrow, then lock the distance panel's colour
     page.click("#cell-history-back")
     sh.ready(page)
     toggle_controls(sh, page, "cell-plot-W")
@@ -682,7 +694,7 @@ def shoot_panelsets(sh, data_dir):
     v = json.loads((VIEWS / "userguide-focus.json").read_text())
     page = sh.open(v, dataset=D)
     page.click("#btn-save-session"); time.sleep(1.2)
-    page.fill("#session-name", "HSC walk and H2-Q7 fold change")
+    page.fill("#session-name", "HSC distance and H2-Q7 fold change")
     time.sleep(0.4)
     capture(sh, page, "panelsets-save", "#session-modal .modal-content")
     page.click("#btn-confirm-session"); time.sleep(2.5)
@@ -692,20 +704,20 @@ def shoot_panelsets(sh, data_dir):
     # panel sets live in the server's state directory (ANNZARRO_HOME/panel-sets), no longer in <data>/sessions
     sessions = Path(os.environ.get("ANNZARRO_HOME") or Path.home() / ".annzarro") / "panel-sets"
     for _ in range(40):
-        saved = sorted(sessions.glob("HSC_walk*.json")) if sessions.exists() else []
+        saved = sorted(sessions.glob("HSC_distance*.json")) if sessions.exists() else []
         if saved:
             break
         time.sleep(0.25)
     lost = json.loads(saved[0].read_text())
-    lost.update(name="Cohort_walk_lost_dataset", dataset="/cohorts/lost_cohort.zarr",
+    lost.update(name="Cohort_distance_lost_dataset", dataset="/cohorts/lost_cohort.zarr",
                 datasetName="lost_cohort", timestamp="2026-01-01T09:00:00.000Z")
     lost.get("view", {}).pop("store", None)
-    (sessions / "Cohort_walk_lost_dataset.json").write_text(json.dumps(lost))
+    (sessions / "Cohort_distance_lost_dataset.json").write_text(json.dumps(lost))
 
     page = open_plain(sh, D)
     page.click("#btn-load-session"); time.sleep(1.5)
     page.locator("#session-grid .load-actions[data-status='ready']").first.wait_for(timeout=30000)
-    page.locator(".session-card[data-session-name='Cohort_walk_lost_dataset'] .load-actions[data-status='ready']") \
+    page.locator(".session-card[data-session-name='Cohort_distance_lost_dataset'] .load-actions[data-status='ready']") \
         .wait_for(timeout=30000)
     time.sleep(0.8)
     first = "#session-grid > .session-card:first-child"
@@ -713,10 +725,10 @@ def shoot_panelsets(sh, data_dir):
         (1, "#session-search"), (2, first),
         (3, f"{first} .session-dataset-badge"), (4, f"{first} .session-load"),
         (5, f"{first} .load-icons"), (6, "#session-help-btn"), (7, "#toggle-upload-btn")])
-    capture(sh, page, "panelsets-load-missing", ".session-card[data-session-name='Cohort_walk_lost_dataset']", marks=[
-        (1, ".session-card[data-session-name='Cohort_walk_lost_dataset'] .session-dataset-badge"),
-        (2, ".session-card[data-session-name='Cohort_walk_lost_dataset'] .session-load"),
-        (3, ".session-card[data-session-name='Cohort_walk_lost_dataset'] .session-load-choose")])
+    capture(sh, page, "panelsets-load-missing", ".session-card[data-session-name='Cohort_distance_lost_dataset']", marks=[
+        (1, ".session-card[data-session-name='Cohort_distance_lost_dataset'] .session-dataset-badge"),
+        (2, ".session-card[data-session-name='Cohort_distance_lost_dataset'] .session-load"),
+        (3, ".session-card[data-session-name='Cohort_distance_lost_dataset'] .session-load-choose")])
     page.locator("#session-help-btn").hover(); time.sleep(0.6)
     capture(sh, page, "panelsets-help", "#session-modal .modal-content")
     page.mouse.move(2, 2); time.sleep(0.3)
@@ -749,7 +761,7 @@ def shoot_share(sh, data_dir):
 def shoot_export(sh, data_dir):
     D = ds("bm_aging_annzarro.zarr", data_dir)
     v = json.loads((VIEWS / "userguide-focus.json").read_text())
-    page = sh.open(v, dataset=D)
+    page = sh.open(v, dataset=D, viewport={"width": 1600, "height": 1800})
     w = T("cell-plot-W")
     page.locator(f"{w} .js-plotly-plot").hover(); time.sleep(0.6)
     capture(sh, page, "export-modebar", w + " .tile-content", hide_modebar=False,
@@ -764,7 +776,11 @@ def shoot_export(sh, data_dir):
     capture(sh, page, "plot-options-menu", "[data-popover='plot-options']")
     page.locator("details[data-section=axes] > summary").click(); time.sleep(0.4)
     page.locator("[id^=show-scale-bar-]").check(); time.sleep(0.4)
+    page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'], [data-popover='plot-options'] *\").forEach(e => { e.scrollTop = 0; })")
+    time.sleep(0.3)
+    page.locator("details[data-section=export] > summary").click(); time.sleep(0.4)   # folded, so the pop-over ends under Axes
     capture(sh, page, "plot-options-axes", "[data-popover='plot-options']")
+    page.locator("details[data-section=export] > summary").click(); time.sleep(0.4)
     page.locator("details[data-section=axes] > summary").click(); time.sleep(0.4)
     page.locator("[id^=download-png-cell-plot-W]").scroll_into_view_if_needed(); time.sleep(0.4)
     page.context.close()
@@ -841,7 +857,7 @@ def shoot_remote(sh_unused, data_dir, port, remote_python, log):
             url = f"http://127.0.0.1:{http_port}/bm_aging_annzarro.zarr"
             page.click("#dataset-button")
             page.wait_for_selector("#dataset-browser.show #dsb-table tbody tr", timeout=20000)
-            page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+            page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
             page.fill("#dsb-search", url)
             time.sleep(0.8)
             capture(sh, page, "remote-typed", "#dataset-browser .modal-content")
@@ -903,7 +919,7 @@ def shoot_subsets(sh, data_dir):
     time.sleep(0.4)
     cond.locator("input").first.fill("1000")
     cond.locator("input").first.press("Tab")
-    page.wait_for_function("document.getElementById('subset-preview').textContent.trim().length > 0"
+    page.wait_for_function("() => document.getElementById('subset-preview').textContent.trim().length > 0"
                            " && !document.getElementById('subset-preview').textContent.includes('Checking')",
                            timeout=20000)
     time.sleep(0.5)
@@ -930,7 +946,7 @@ def shoot_subsets(sh, data_dir):
     capture_union(sh, page, "subsets-parts-view-1", parts_view, pad=4)
     rows1 = page.locator(f"{T('cell-table-ST')} tbody tr td").first.inner_text()
     page.click("#subset-part-next")
-    page.wait_for_function("document.getElementById('subset-part-input').value === '2'", timeout=60000)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '2'", timeout=60000)
     time.sleep(2)
     sh.ready(page)
     page.mouse.move(0, 0)
@@ -945,7 +961,7 @@ def shoot_subsets(sh, data_dir):
                   f"{part2_first!r}")
     sh.log.append("subsets: plot status strip part 2 = " + page.locator(f"{T('cell-plot-SA')} .plot-status").inner_text().replace("\n", " "))
     page.click("#subset-part-prev")
-    page.wait_for_function("document.getElementById('subset-part-input').value === '1'", timeout=60000)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '1'", timeout=60000)
     time.sleep(2)
     sh.ready(page)
     sh.log.append("subsets: table info = " + page.locator(f"{T('cell-table-ST')} .dataTables_info").inner_text())
@@ -960,21 +976,20 @@ def shoot_subsets(sh, data_dir):
 
 def shoot_focus_outside(sh, data_dir):
     """A focused cell outside the subset: the HSC is in part 2 of {"n": 3000, "seed": 0} on
-    bm_aging_annzarro.zarr; one click on › shows part 3, which does not hold it. The walk from the HSC
+    bm_aging_annzarro.zarr; one click on › shows part 3, which does not hold it. The distance from the HSC
     is coloured over part 3's cells, the ring marks where the HSC lies, the header says it is
     not shown. Then the picker lists a cell of another part, tagged."""
     D = ds("bm_aging_annzarro.zarr", data_dir)
     v = view(split("horizontal", tile("cell-plot-W"), tile("cell-plot-T")),
-             {"cell-plot-W": cell_plot("cell-plot-W", "5-step diffusion walk from the focused cell",
-                                       obsp(WALK, HSC), colorScale="Blues", colorReversed=True),
+             {"cell-plot-W": cell_plot("cell-plot-W", DIST_TITLE, obsp(DIST, HSC), **DIST_STYLE),
               "cell-plot-T": cell_plot("cell-plot-T", "Cell type",
                                        {"type": "obs", "key": "highres_celltype", "column": ""})})
     v["subset"] = {"n": 3000, "seed": 0, "part": 1}
     save_view("focus-outside", v)
     page = sh.open(v, dataset=D)
     page.click("#subset-part-next")
-    page.wait_for_function("document.getElementById('subset-part-input').value === '3'", timeout=60000)
-    page.wait_for_function("!document.getElementById('focused-cell-outside').hidden", timeout=60000)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '3'", timeout=60000)
+    page.wait_for_function("() => !document.getElementById('focused-cell-outside').hidden", timeout=60000)
     time.sleep(2)
     sh.ready(page)
     page.wait_for_function("""() => { const g = document.querySelector('.tile[data-tile-id="cell-plot-W"] .js-plotly-plot');
@@ -986,14 +1001,14 @@ def shoot_focus_outside(sh, data_dir):
                   + " | status = " + page.evaluate("""() => { const n = document.querySelector(
                       '.tile[data-tile-id="cell-plot-W"] .plot-status');
                       return n ? n.dataset.summary : null; }"""))
-    capture_union(sh, page, "focus-outside-header", ["#focused-cell", "#focused-cell-outside", "#subset-parts"],
+    capture_union(sh, page, "focus-outside-header", ["#focused-cell", "#focused-cell-outside", "#subset-parts", "label[for='focused-cell']"],
                   marks=[(1, "#focused-cell-outside")], pad=10)
     capture_union(sh, page, "focus-outside", [T("cell-plot-W"), T("cell-plot-T")], pad=2)
 
     # The picker: a cell of part 1, listed after part 3's matches and tagged
     page.click("#focused-cell")
     page.fill("#focused-cell", "HSPC_Young_1#AAAGG")
-    page.wait_for_function("document.querySelector('.name-picker-option.outside') !== null", timeout=60000)
+    page.wait_for_function("() => document.querySelector('.name-picker-option.outside') !== null", timeout=60000)
     time.sleep(0.5)
     capture_union(sh, page, "focus-outside-picker", ["#focused-cell", ".name-picker:has(#focused-cell) .name-picker-menu"],
                   pad=6, hide_modebar=True)

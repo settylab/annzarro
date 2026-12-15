@@ -34,7 +34,7 @@ on.
 
 ::::{dropdown} Worked example 1: walk a diffusion neighbourhood across the embedding
 The five-step diffusion walk and the kernel row of the focused cell. Tutorial:
-{doc}`../tutorials/cell-similarity`.
+{doc}`../tutorials/cell-similarity`, which follows the same path with diffusion distance and says how a walk differs from it ({ref}`tut-diffusion-distance`).
 
 ```{literalinclude} ../_static/panelsets/protocol/protocol-A-kernel-walk.url.txt
 :language: text

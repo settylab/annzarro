@@ -13,6 +13,9 @@ import { fillSections } from '../../utils/group-picker.js';
 import { aggregateProviders, setSections, isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, heldSet, aggregateOf, membersOf } from '../../utils/axis-aggregate.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { chooserEntries, heldItem, recentsOf, installChooser, removeChooser, onRepopulate, showLockUsable } from '../../ui/item-chooser.js';
+import { itemSearch } from './item-search.js';
+export { relabelLayerItem } from '../../ui/item-chooser.js';
 import { thresholdFields } from '../../utils/threshold-line.js';
 import { getSource, paletteLabelOf, CELL_BUILT_IN_TYPES, GENE_BUILT_IN_TYPES } from '../../utils/source-registry.js';
 import { setPaletteFirst } from '../../ui/palette-select.js';
@@ -275,6 +278,7 @@ export function populateColumnSelector(settings, columnSelect, axis, plotType, d
   // the item picker of a layer lists the focused gene or cell and then the sets, in sections, with the aggregation button
   // after it when a set is picked; any other source has neither
   const sets = !!(use && use.aggregate);
+  if (!(sets && (settings.type === 'layer' || isAggregate(settings))) || isGroupingSetting(settings)) removeChooser(columnSelect);   // the search field is a layer row's
   if (use && use.grouping && isGroupingSetting(settings)) {
     populateGroupingItems(settings, columnSelect, use);
     return;
@@ -435,34 +439,30 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   const asSet = isAggregate(settings);
   const entity = plotType === 'cells' ? 'genes' : 'cells';
   const focusedNow = () => (plotType === 'cells' ? DataManager.getFocusedGene() : DataManager.getFocusedCell());
-  let focused;
-  if (asSet) {
-    focused = focusedNow();
-  } else if (settings.column && settings.type === 'layer' && settings.locked) {
-    focused = settings.column;
-  } else if (settings.history?.layer?.columns?.[settings.key] && settings.history.layer.locked) {
-    settings.column = settings.history.layer.columns[settings.key];
-    focused = settings.column;
-  } else {
-    focused = focusedNow();
-    settings.column = focused;
-  }
-  const locked = !asSet && !!(settings.locked || settings.history?.layer?.locked);
+  // a set's condition follows the focus like an axis (panels/cell-count/set-follow.js); a row can still opt out with `follow: false`
+  const follow = !use || use.follow !== false;
+  const focused = focusedNow() || '';
+  const kept = heldItem(settings, { asSet, follow, focused });
+  const items = chooserEntries({ focused, kept, locked: !!kept, follow, recents: recentsOf(columnSelect),
+    label: (name, kind) => (kind === 'kept' && !follow ? `${entity === 'cells' ? 'Cell' : 'Gene'} ${name}` : focusedOptionLabel(entity, name, kind === 'kept')) });
   const sections = [];
-  if (focused) sections.push({ heading: plotType === 'cells' ? VOCABULARY.aggregation.sections.genes : VOCABULARY.aggregation.sections.cells,
-    entries: [{ value: focused, text: focusedOptionLabel(entity, focused, locked) }] });
+  if (items.entries.length) sections.push({ heading: plotType === 'cells' ? VOCABULARY.aggregation.sections.genes : VOCABULARY.aggregation.sections.cells, entries: items.entries });
   // a row with the `grouping` entry lists its groupings there, not under layer
   sections.push(...setSections(use.consumer, use.roles, !!use.numeric, !!use.grouping));
-  const loose = focused ? [] : [{ value: '', text: `Select a focused ${plotType === 'cells' ? 'gene' : 'cell'} first` }];
+  const loose = focused || kept ? [] : [{ value: '', text: `Select a focused ${plotType === 'cells' ? 'gene' : 'cell'} first` }];
   // a set that is gone stays where it was chosen, marked, so the plot keeps its setting and says why (the notice over it)
   const held = asSet ? heldSet(settings) : '';
   if (held && !sections.some(g => g.entries.some(e => e.value === held))) {
     loose.push({ value: held, text: `${settings.label || settings.key} (deleted)` });
   }
-  fillSections(columnSelect, { loose, sections, chosen: asSet ? heldSet(settings) : (focused || '') });
+  fillSections(columnSelect, { loose, sections, chosen: asSet ? heldSet(settings) : items.chosen, chosenKind: asSet ? '' : items.chosenKind });
   columnSelect.disabled = false;
+  // the search field joined to the item select, and a way to list the select again after the row's lock changed
+  installChooser(columnSelect, { entity: plotType === 'cells' ? 'genes' : 'cells', focusLabel: (name) => focusedOptionLabel(entity, name, false), ...itemSearch(plotType === 'cells' ? 'genes' : 'cells') });
+  onRepopulate(columnSelect, () => populateLayerItems(settings, columnSelect, plotType, use));
   ensureMemberSelect(columnSelect, asSet ? settings : null);
   ensureAggregationButton(columnSelect, asSet ? settings : null);
+  if (!asSet) showLockUsable(columnSelect.closest('.axis-selector')?.querySelector('.axis-lock-btn'), settings, focused, entity);
 }
 
 /**
@@ -588,7 +588,7 @@ function fillTypeSelect(select, choices) {
  * @param {{consumer: string, roles: string[], aggregate?: boolean, numeric?: boolean, aggLabel?: Function}} use - the panel type the
  *   selects belong to and the roles the source fills (['x'], ['color']): the type menu lists what that consumer accepts for them
  */
-export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false, tables = false }) {
+export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false, tables = false, follow = true }) {
     // A hidden z row (3D off) has no setting: nothing to fill. Turning 3D on makes the setting and fills the row then
     if (!settings) return;
     const $container = jQuery(container);
@@ -605,7 +605,7 @@ export function setupAxisSelector(container, axis, settings, plotType, datasetSt
     // `numeric`: a row that takes a number per cell lists no grouping; `aggLabel(setting)`: what the aggregation button of the row's set is called
     // `grouping`: the row has the `grouping` entry (UX 4.6, a Cell Plot's and a Count Plot's), for a row that takes groups, not a number;
     // `tables`: that entry also lists the cell tables (a Count Plot's)
-    const use = { consumer, roles, aggregate: sets, numeric, aggLabel, grouping: sets && grouping && !numeric, tables: !!tables };
+    const use = { consumer, roles, aggregate: sets, numeric, aggLabel, grouping: sets && grouping && !numeric, tables: !!tables, follow };
     $keySelect[0].__aggregate = sets;
     $columnSelect[0].__aggregate = sets;
     $columnSelect[0].__row = { settings, axis, plotType, use, structure: datasetStructure };
@@ -707,14 +707,10 @@ export function setupAxisSelector(container, axis, settings, plotType, datasetSt
           // Apply the right classes based on locked state
           $.updateButtonState($lockButton, settings.locked, 'btn-primary active', 'btn-outline-secondary');
           
-          // Update title and icon
-          if (settings.locked) {
-            $lockButton.attr('title', 'Unlock (follow focused element)');
-            $lockButton.html('<i class="fas fa-lock"></i>');
-          } else {
-            $lockButton.attr('title', 'Lock (keep current selection)');
-            $lockButton.html('<i class="fas fa-lock-open"></i>');
-          }
+          // icon; the title and whether it can be used are the item chooser's (only the focused item locks, a named one does not follow)
+          $lockButton.html(settings.locked ? '<i class="fas fa-lock"></i>' : '<i class="fas fa-lock-open"></i>');
+          const genes = settings.type === 'varp' || (settings.type === 'layer' && plotType === 'cells');
+          showLockUsable($lockButton[0], settings, (genes ? DataManager.getFocusedGene() : DataManager.getFocusedCell()) || '', genes ? 'genes' : 'cells');
         }
         
         // Show refocus button if locked and there's a different focus available

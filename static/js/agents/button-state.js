@@ -4,7 +4,7 @@
  * A pure function of what the server's state answer holds and the clock, so every row of the states table is a Node test. The button
  * and its accessible name carry the state; a change of state is announced politely (the caller compares `announce`).
  *
- * Order, strongest first: paused, waiting (an agent to allow, a drawing to consent to, a proposal to decide), drawing (the ring),
+ * Order, strongest first: acting (a change applied without asking, for 3 seconds), paused, waiting (an agent to allow, a drawing to consent to, a proposal to decide), drawing (the ring),
  * connected (a grant used in the last 5 minutes), allowed but none active, none connected.
  */
 import { quoted } from './dom.js';
@@ -25,9 +25,10 @@ export function isActive(grant, now) {
 /**
  * @param {{grants?: object[], renders?: object[], proposals?: object[], paused?: boolean}} state - the server's state answer
  * @param {number} now - ms since the epoch
+ * @param {string|null} [acted] - the agent whose change was just applied without asking
  * @returns {{state: string, label: string, badge: number|null, dot: 'none'|'grey'|'green'|'bar', ring: number|null, announce: string}}
  */
-export function buttonState(state, now) {
+export function buttonState(state, now, acted = null) {
     const grants = ((state && state.grants) || []).filter(live);
     const allowed = grants.filter((g) => g.status === 'allowed');
     const pending = grants.filter((g) => g.status === 'pending');
@@ -37,6 +38,7 @@ export function buttonState(state, now) {
     const proposals = ((state && state.proposals) || []).filter((p) => p.status === 'pending');
     const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}`, badge: null, dot: 'none', ring: null, announce: `Agents: ${label}`, ...extra });
 
+    if (acted) return result('acting', `${agentLabel(acted)} changed this view`, { dot: 'green' });
     // a pause keeps the pending cards (M3 contract 4.2): they still wait for the user
     if (!proposals.length) {
         if (state && state.paused && grants.length) return result('paused', 'paused', { dot: 'bar' });

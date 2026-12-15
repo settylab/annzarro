@@ -277,6 +277,13 @@
   "test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_structure",
   "test_write_keeps_the_subset_whole"
  ],
+ "annzarro/tests/agent/test_check_reference_chains.py": [
+  "test_a_group_statistic_column_is_no_edge_so_the_chain_through_a_gene_table_passes",
+  "test_a_plot_that_reads_one_table_by_two_ways_is_no_loop",
+  "test_a_table_that_only_shows_a_grouping_made_from_its_rows_is_refused_as_a_loop_of_panels",
+  "test_a_true_loop_through_a_group_statistic_filter_is_not_seen",
+  "test_the_same_table_filtered_on_that_column_is_refused_too_and_no_differently"
+ ],
  "annzarro/tests/agent/test_check_render_cli.py": [
   "test_a_clean_set_is_rendered_at_the_window_and_joins_the_result",
   "test_a_height_that_is_not_in_the_format_the_page_reads_is_an_error",
@@ -411,6 +418,18 @@
   "test_the_schema_file_ships_in_the_wheel",
   "test_the_schema_is_a_copy",
   "test_the_schema_lists_the_nine_panel_types"
+ ],
+ "annzarro/tests/agent/test_schema_stored_settings.py": [
+  "test_a_groupings_bins_take_their_edges_from_all_cells_by_default",
+  "test_a_lock_that_is_no_boolean_is_found",
+  "test_a_misspelt_key_of_rings_is_still_found",
+  "test_a_misspelt_set_order_key_and_an_unknown_bar_order_are_found",
+  "test_the_lock_of_a_count_input_and_of_the_measure_is_declared",
+  "test_the_set_order_and_the_upset_options_are_declared",
+  "test_the_stored_settings_are_not_unknown_keys",
+  "test_the_view_an_agent_reads_keeps_both_parts_of_rings",
+  "test_the_view_an_agent_reads_keeps_the_lock_of_every_count_input",
+  "test_the_view_an_agent_reads_keeps_the_new_set_settings"
  ],
  "annzarro/tests/agent/test_stories.py": [
   "test_a_story_has_a_description_and_two_to_four_panels",
@@ -570,6 +589,17 @@
  "annzarro/tests/browser/test_agents_cannot_start.py": [
   "test_the_button_says_agents_could_not_start_and_its_dialog_gives_the_command",
   "test_with_a_0755_state_directory_agents_start_and_the_directory_stays_0755"
+ ],
+ "annzarro/tests/browser/test_agents_levels.py": [
+  "test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns",
+  "test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card",
+  "test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends_the_level",
+  "test_add_this_dataset_asks_and_then_the_agent_may_work_with_it",
+  "test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks",
+  "test_the_add_level_brings_panels_closed_and_undo_removes_just_those",
+  "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so",
+  "test_the_menu_asks_first_and_a_cancel_leaves_ask",
+  "test_three_undos_set_the_agent_to_ask"
  ],
  "annzarro/tests/browser/test_agents_owner_lifetime.py": [
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so"
@@ -804,18 +834,34 @@
   "test_a_link_with_factory_binning_on_zero_heavy_data_is_never_changed_and_histograms_follow_expansion",
   "test_a_new_binned_factor_costs_at_most_two_computes_and_a_missing_factor_keeps_the_positions_right",
   "test_a_range_on_equal_width_bins_clamps_and_says_how_many",
+  "test_a_range_typed_while_the_distribution_arrives_is_entered_when_the_user_tabs_away",
   "test_a_renamed_bin_survives_a_reload_and_keeps_its_label_when_the_edges_move",
   "test_a_threshold_is_dragged_on_the_chart_and_one_drag_is_one_undo_step",
   "test_a_threshold_moves_by_the_keyboard_and_stops_at_its_neighbour",
   "test_an_invalid_bin_count_brings_the_last_value_back_with_the_sentence",
-  "test_edges_from_all_cells_are_the_same_for_every_subset_and_the_line_names_the_population",
+  "test_edges_come_from_all_cells_by_default_and_the_cell_subset_is_a_choice_that_names_its_cells",
   "test_fewer_bins_made_than_asked_is_said",
   "test_freeze_keeps_todays_edges_as_manual_thresholds_and_undo_gives_the_method_back",
   "test_invalid_thresholds_bring_the_last_ones_back_and_valid_ones_are_sorted",
   "test_methods_change_the_recipe_and_log_spaced_bins_say_which_cells_have_no_bin",
   "test_screenshots",
   "test_the_bins_are_listed_with_their_cells_and_one_can_be_renamed",
+  "test_the_check_says_so_when_no_factor_above_leaves_cells_out",
+  "test_the_edges_can_come_from_the_cells_the_factors_above_keep_and_the_check_follows_the_factor_through_a_move",
   "test_turning_the_default_off_and_reloading_keeps_it_off"
+ ],
+ "annzarro/tests/browser/test_binning_count.py": [
+  "test_a_link_with_the_same_input_and_no_binning_opens_with_no_zero_bin_and_a_signed_input_offers_none",
+  "test_a_manual_threshold_moves_by_the_keyboard_as_one_undo_step_and_the_plot_redraws",
+  "test_a_range_typed_keeps_the_cells_outside_it_and_left_out_takes_the_choice_away",
+  "test_a_range_typed_while_the_distribution_arrives_is_entered_when_the_user_tabs_away",
+  "test_a_stored_ranged_plot_with_no_choice_opens_with_left_out_selected",
+  "test_a_zero_heavy_input_the_user_chooses_gets_the_zero_bin_once_as_one_undoable_step",
+  "test_log_spaced_bins_of_a_signed_column_get_the_bin_at_or_below_0_in_one_step_and_the_gap_goes",
+  "test_make_a_grouping_of_these_bins_opens_a_grouping_beside_the_plot_and_use_it_switches_the_input",
+  "test_the_editor_draws_the_distribution_with_the_edges_and_lists_the_bins_with_their_cells",
+  "test_the_tick_labels_under_the_distribution_never_overlap",
+  "test_unticking_the_zero_bin_and_reloading_keeps_it_off"
  ],
  "annzarro/tests/browser/test_bottom_selector_restore.py": [
   "test_one_bottom_chooser_after_restore"
@@ -896,6 +942,13 @@
   "test_the_layers_of_a_2d_density_toggle_in_any_combination",
   "test_with_cell_points_on_every_density_layer_can_go_and_the_last_layer_stays"
  ],
+ "annzarro/tests/browser/test_cell_count_pie_bins.py": [
+  "test_a_column_of_thirty_levels_says_what_goes_into_other_in_choose_levels_and_most_slices_takes_it_away_in_one_step",
+  "test_a_number_on_slices_draws_ten_bins_and_no_other_and_typed_bins_are_all_drawn_with_smallest_slice_0",
+  "test_a_stored_link_with_forty_bins_draws_forty_slices_when_none_is_thin",
+  "test_most_slices_is_greyed_for_bins_and_says_why_and_smallest_slice_acts",
+  "test_thin_bins_are_drawn_together_in_place_and_the_list_says_so_with_swatches"
+ ],
  "annzarro/tests/browser/test_cell_count_pie_labels.py": [
   "test_every_number_is_at_one_radius_and_ring_moves_none"
  ],
@@ -905,6 +958,22 @@
   "test_names_numbers_both_and_none_are_one_undo_step_each",
   "test_the_exported_svg_carries_the_slice_names",
   "test_the_legend_holds_the_slices_colours_and_follows_plot_options"
+ ],
+ "annzarro/tests/browser/test_cell_count_pie_rings.py": [
+  "test_a_groups_ring_that_carries_a_collected_node_draws_and_its_hover_names_the_grouping",
+  "test_a_link_with_rings_reloads_as_rings_a_one_factor_grouping_refuses_them_and_a_column_has_no_select",
+  "test_alt_arrows_on_a_ring_row_do_what_the_inward_and_outward_buttons_do",
+  "test_each_preset_draws_its_figure_and_is_one_undo_step_and_an_edit_leaves_none_pressed",
+  "test_ring_widths_and_hole_size_move_the_radii_and_are_greyed_with_their_reason_where_they_do_not_apply",
+  "test_rings_by_factor_draw_two_rings_at_the_radii_the_figure_asks_for_and_undo_returns_the_pie",
+  "test_the_core_is_hovered_through_the_hole_of_the_ring_outside_it",
+  "test_the_exported_svg_holds_both_rings_and_the_names",
+  "test_the_groups_ring_is_the_third_ring_in_the_groups_colours_with_a_gap_of_three_percent_and_each_choice_is_one_undo_step",
+  "test_the_legend_has_a_heading_per_factor_ring_legends_off_keeps_the_outer_ring_and_an_entry_hides_no_slice",
+  "test_the_ring_list_unticks_and_reorders_the_factors_one_undo_step_each_and_keeps_one_ring",
+  "test_the_ring_pie_link_is_disabled_with_its_sentence_for_a_grouping_of_one_factor",
+  "test_the_ring_pie_link_opens_a_ring_pie_beside_the_grouping_then_shows_it_and_opens_a_new_one_after_a_mode_change",
+  "test_the_rings_trigger_sits_with_choose_levels_in_its_size_and_the_arrows_are_small_squares"
  ],
  "annzarro/tests/browser/test_cell_count_popovers.py": [
   "test_a_commit_and_a_redraw_leave_every_control_of_the_values_body_in_place_with_focus_where_it_was",
@@ -1011,6 +1080,7 @@
  "annzarro/tests/browser/test_cell_gene_box_cells.py": [
   "test_a_gene_nobody_expresses_is_a_flat_box_not_an_empty_one",
   "test_a_one_row_section_is_the_mean_score_and_the_link_reopens_it",
+  "test_a_one_row_section_says_what_each_cell_holds_and_its_box_names_the_method",
   "test_a_plot_over_the_ask_first_limit_asks_first_and_draws_once_answered",
   "test_a_plot_over_the_refuse_limit_is_refused_and_try_anyway_draws_it",
   "test_cluster_and_all_values_say_why_they_do_not_apply",
@@ -1039,6 +1109,11 @@
   "test_values_in_box_names_the_value_axis_and_not_a_color_range",
   "test_values_is_min_and_max_of_the_value_axis_only"
  ],
+ "annzarro/tests/browser/test_cell_gene_cell_score.py": [
+  "test_a_method_a_signature_with_down_genes_cannot_give_is_disabled_and_a_held_one_draws_a_note_without_a_failed_request",
+  "test_the_button_is_absent_with_every_section_as_genes_and_over_groups_and_back_with_a_one_row_section",
+  "test_the_score_button_sits_beside_the_layer_and_choosing_a_method_redraws_in_one_undo_step"
+ ],
  "annzarro/tests/browser/test_cell_gene_chip.py": [
   "test_a_chip_has_no_toggle_no_split_and_no_rename",
   "test_alt_up_moves_a_chip_past_a_section_and_the_status_line_says_so",
@@ -1066,7 +1141,8 @@
   "test_height_lists_same_as_color_first",
   "test_one_undo_step_per_pick",
   "test_the_aggregation_button_called_as_before_is_what_it_was",
-  "test_threshold_lives_in_the_popover_and_shows_on_the_button"
+  "test_threshold_lives_in_the_popover_and_shows_on_the_button",
+  "test_value_row_over_cells_is_layer_then_the_score_button_only_with_a_one_row_section"
  ],
  "annzarro/tests/browser/test_cell_gene_controls_idle.py": [
   "test_a_focused_select_is_not_rebuilt_by_a_repaint",
@@ -1092,7 +1168,8 @@
  ],
  "annzarro/tests/browser/test_cell_gene_genes_cap_way_out.py": [
   "test_a_section_over_the_cap_offers_one_row_when_its_color_is_a_score_and_it_draws",
-  "test_no_way_is_offered_when_the_channel_reads_the_genes_one_by_one"
+  "test_no_way_is_offered_when_the_channel_reads_the_genes_one_by_one",
+  "test_over_cells_a_section_over_the_cap_offers_one_row_whatever_the_hidden_statistic_is"
  ],
  "annzarro/tests/browser/test_cell_gene_group_band.py": [
   "test_an_older_links_group_band_off_opens_with_the_factor_strips",
@@ -1320,11 +1397,14 @@
   "test_two_one_row_sections_are_not_stretched_and_the_legend_follows_the_plot"
  ],
  "annzarro/tests/browser/test_cell_gene_swarm.py": [
+  "test_a_link_that_stored_the_gene_legend_off_keeps_a_group_over_genes_swarm_without_a_legend",
+  "test_a_palette_stored_with_genes_over_groups_does_not_colour_it_and_is_no_error",
   "test_a_stored_swarm_draws_again_and_swarm_to_dots_and_back_is_undoable",
   "test_a_swarm_of_single_cells_draws_the_sample_and_all_cells_is_the_old_plot",
   "test_boxes_of_single_cells_in_each_group_in_both_orientations_from_one_request",
-  "test_genes_over_groups_are_one_color_until_a_palette_is_chosen_and_then_have_a_legend",
-  "test_group_over_genes_draws_the_groups_legend_by_default_and_a_link_that_stored_it_off_keeps_it_off",
+  "test_genes_over_groups_dots_are_in_their_groups_colors_with_the_group_legend_and_group_colors_turns_it_off",
+  "test_group_over_genes_draws_the_gene_legend_in_a_swarm_and_the_group_legend_in_a_violin",
+  "test_group_over_genes_swarm_has_a_color_per_gene_and_the_gene_legend_and_group_color_restores_the_groups",
   "test_the_mode_select_lists_swarm_and_it_draws_a_point_per_value_and_a_median_per_swarm"
  ],
  "annzarro/tests/browser/test_cell_gene_swarm_log.py": [
@@ -1681,6 +1761,11 @@
   "test_the_layers_and_the_legend_follow_a_move_the_order_menu_and_reverse",
   "test_the_points_follow_the_order_each_level_in_its_own_colour"
  ],
+ "annzarro/tests/browser/test_count_density_wait.py": [
+  "test_a_held_reply_that_then_fails_shows_the_error_and_not_the_empty_prompt",
+  "test_a_y_chosen_while_the_server_is_slow_is_acknowledged_with_the_busy_state_and_draws_when_the_reply_comes",
+  "test_the_first_draw_after_choosing_y_still_asks_first_when_the_estimate_says_so"
+ ],
  "annzarro/tests/browser/test_count_factor_to_grouping.py": [
   "test_color_by_is_switched_with_its_message_and_one_undo_step",
   "test_one_undo_step_with_a_message_the_input_reads_the_grouping_and_the_new_lists_first_row_has_the_focus",
@@ -1690,7 +1775,8 @@
  ],
  "annzarro/tests/browser/test_count_grouping_excluded.py": [
   "test_a_grouping_with_rest_exclude_draws_the_bars_its_column_draws",
-  "test_a_grouping_with_the_small_groups_hidden_draws_the_bars_its_column_draws"
+  "test_a_grouping_with_the_small_groups_hidden_draws_the_bars_its_column_draws",
+  "test_the_strip_names_the_grouping_for_the_cells_in_no_group_and_lists_its_reasons_under_the_row"
  ],
  "annzarro/tests/browser/test_count_level_state.py": [
   "test_a_level_never_seen_is_drawn_by_default_and_left_out_in_a_fixed_list",
@@ -1799,7 +1885,9 @@
   "test_x_runs_left_to_right_in_list_order"
  ],
  "annzarro/tests/browser/test_count_set_conditions.py": [
+  "test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells",
   "test_a_signature_is_a_condition_under_layer_and_a_grouping_is_not_listed",
+  "test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step",
   "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings"
  ],
  "annzarro/tests/browser/test_count_sets.py": [
@@ -1816,6 +1904,13 @@
   "test_upset_draws_exclusive_intersections_with_show_top_and_minimum_size",
   "test_venn_and_upset_are_offered_and_three_sets_draw_every_region_as_counted"
  ],
+ "annzarro/tests/browser/test_count_sets_follow.py": [
+  "test_a_following_condition_takes_the_new_focused_gene_and_redraws_until_it_is_locked",
+  "test_a_new_condition_on_the_focused_gene_follows_and_editing_an_old_one_keeps_it_pinned",
+  "test_a_set_saved_before_following_keeps_its_gene",
+  "test_the_genes_differ_so_the_counts_can_tell_them_apart",
+  "test_unlocking_a_locked_focused_gene_follows_the_focus_again"
+ ],
  "annzarro/tests/browser/test_count_sets_neighbors.py": [
   "test_a_link_with_a_neighbors_set_opens_to_the_same_plot",
   "test_a_neighbors_set_in_a_venn_counts_the_cells_of_the_row",
@@ -1829,15 +1924,46 @@
  "annzarro/tests/browser/test_count_sets_numeric_levels.py": [
   "test_ticking_levels_of_a_numeric_column_names_each_level_and_counts_its_cells"
  ],
+ "annzarro/tests/browser/test_count_sets_order.py": [
+  "test_a_hand_move_under_a_rule_ends_in_manual_with_the_order_shown_kept_and_one_undo_returns_to_the_rule",
+  "test_a_set_gets_its_colour_when_it_is_added_and_keeps_it_when_another_goes",
+  "test_alt_arrows_move_a_set_one_undo_step_with_the_focus_on_the_moved_row",
+  "test_an_open_definition_follows_its_set_when_the_set_moves",
+  "test_by_cells_reorders_the_list_the_letters_and_the_plot_and_asks_the_server_nothing",
+  "test_by_sets_follows_the_set_order_and_a_link_keeps_both",
+  "test_colours_stay_with_their_sets_in_the_list_the_plot_and_a_link",
+  "test_intersections_is_ordered_by_cells_degree_or_sets_and_reverse_turns_it_round",
+  "test_manual_from_a_rule_keeps_the_rows_where_they_are_and_reverse_turns_a_manual_list_round",
+  "test_the_grip_drags_a_set_to_a_place_between_rows",
+  "test_the_more_menu_lists_the_moves_with_their_keys_and_moves_to_top_and_bottom",
+  "test_the_order_button_is_not_there_below_two_sets"
+ ],
+ "annzarro/tests/browser/test_count_sets_polish.py": [
+  "test_a_click_on_another_sets_letter_closes_an_untouched_draft_and_opens_that_set",
+  "test_a_long_list_scrolls_inside_its_own_box",
+  "test_an_upset_has_labels_and_a_log_count_axis_and_its_set_bars_carry_numbers",
+  "test_closing_the_definition_of_a_draft_with_nothing_chosen_discards_the_draft",
+  "test_duplicate_adds_a_copy_below_with_its_definition_open_in_one_step",
+  "test_reset_color_returns_the_default_and_the_edit_label_reads_as_a_noun_phrase",
+  "test_the_csv_of_an_upset_is_one_row_for_each_region_with_a_column_for_each_set",
+  "test_the_letters_of_the_list_and_the_plot_agree_when_a_group_set_is_off",
+  "test_the_rename_hint_says_empty_restores_the_generated_name",
+  "test_the_source_line_is_there_only_for_a_named_set_or_another_panels_source_and_opens_the_definition",
+  "test_the_upset_controls_are_one_compact_row_like_the_other_count_plot_rows",
+  "test_unticking_the_last_level_ticks_it_again_and_says_a_set_needs_one"
+ ],
  "annzarro/tests/browser/test_count_sets_rows.py": [
   "test_a_set_colour_reaches_the_list_the_circles_and_is_one_undo_step_with_no_request",
   "test_a_stored_link_keeps_its_names_and_stores_nothing_new",
-  "test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_no_more_button",
+  "test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_one_more_button",
   "test_removing_a_set_keeps_the_colours_of_the_ones_after_it_in_one_undo_step",
   "test_renaming_in_place_never_changes_a_height_and_saves_or_cancels_like_the_grouping",
   "test_tab_in_a_set_name_saves_and_opens_the_next_sets_editor_which_stays_open",
   "test_the_letter_opens_the_definition_in_a_pop_over_that_stays_open_while_levels_are_ticked",
   "test_upset_bars_are_one_colour_until_count_colours_them_by_count"
+ ],
+ "annzarro/tests/browser/test_count_value_categories.py": [
+  "test_a_number_read_by_its_values_draws_in_bar_and_pie"
  ],
  "annzarro/tests/browser/test_count_values_hint.py": [
   "test_values_has_no_hint_in_a_mode_without_cells",
@@ -1936,6 +2062,22 @@
   "test_the_key_opens_the_path_field_from_an_empty_search_box",
   "test_the_key_opens_the_path_field_prefilled_from_the_list",
   "test_the_key_stays_in_a_search_box_that_holds_text"
+ ],
+ "annzarro/tests/browser/test_dataset_browser_slow_fs.py": [
+  "test_a_check_that_never_answers_gives_up_after_two_seconds_and_opens_the_dataset",
+  "test_a_click_on_a_row_the_server_has_not_confirmed_shows_busy_in_the_same_task",
+  "test_a_dataset_opening_does_not_cancel_the_listing_the_dialog_shows",
+  "test_a_row_the_server_listed_opens_without_any_lookup",
+  "test_against_a_server_whose_file_system_is_slow_the_names_are_listed_at_once",
+  "test_closing_the_dialog_gives_up_what_a_refresh_and_a_details_read_were_doing",
+  "test_closing_the_dialog_gives_up_what_it_was_reading_to_open",
+  "test_counts_that_never_arrive_read_a_dash_and_say_so",
+  "test_names_come_first_and_the_counts_fill_in_when_they_are_read",
+  "test_repeated_opens_of_one_dataset_send_one_request_each",
+  "test_the_dialog_lists_a_folder_while_a_dataset_is_still_opening",
+  "test_the_open_says_it_started_before_the_server_has_answered_anything",
+  "test_what_the_page_asks_for_a_dataset_is_given_up_when_the_dataset_is_left",
+  "test_when_the_network_stalls_the_click_the_opening_and_the_cancel_are_all_shown"
  ],
  "annzarro/tests/browser/test_dataset_browser_text_search.py": [
   "test_a_dataset_that_is_gone_is_not_opened_from_a_hit",
@@ -2043,6 +2185,15 @@
   "test_a_changed_level_changes_the_automatic_opacity_after_a_reload",
   "test_the_four_keys_are_in_the_plot_display_group_of_the_settings",
   "test_the_point_size_and_opacity_defaults_come_from_the_policy_too"
+ ],
+ "annzarro/tests/browser/test_draw_failure.py": [
+  "test_a_plot_whose_drawing_throws_says_so_and_clears_when_a_draw_works"
+ ],
+ "annzarro/tests/browser/test_draw_failure_cell_gene.py": [
+  "test_a_cell_gene_plot_whose_paint_throws_says_not_drawn_with_the_reason_and_clears_when_it_draws"
+ ],
+ "annzarro/tests/browser/test_draw_failure_grouping.py": [
+  "test_a_grouping_whose_paint_throws_says_so_and_clears_when_it_paints"
  ],
  "annzarro/tests/browser/test_draw_sets_export.py": [
   "test_figure_draws_and_exports",
@@ -2840,9 +2991,12 @@
  "annzarro/tests/browser/test_grouping_palettes.py": [
   "test_a_factor_palette_reaches_the_strips_the_count_bars_and_densities_and_the_cell_plot",
   "test_a_group_color_is_set_from_the_keyboard_and_the_grid_keeps_one_tab_stop",
+  "test_a_grouping_from_a_link_without_a_stored_choice_draws_as_before",
+  "test_a_later_factor_continues_the_default_colours_stays_when_reordered_and_one_undo_removes_it_and_its_choice",
   "test_a_level_swatch_sets_one_override_and_reset_colors_clears_it",
   "test_a_link_keeps_the_palettes_and_the_overrides",
   "test_color_groups_by_a_factor_a_group_override_and_its_reset",
+  "test_one_undo_removes_a_factor_and_its_default_colour_choice_together",
   "test_the_dataset_colours_are_the_default_and_an_old_link_with_no_colors_loads_and_draws",
   "test_the_factor_and_grouping_palette_menus_name_what_is_drawn_and_offer_classic",
   "test_the_grid_swatch_of_each_group_is_the_colour_the_cell_plot_draws_it_in_for_two_factors"
@@ -2861,6 +3015,9 @@
  "annzarro/tests/browser/test_growth_guard_switch.py": [
   "test_a_pre_flight_that_fails_says_so_and_switches_with_the_size_only",
   "test_a_switch_that_grows_the_cells_asks_first_and_each_choice_does_what_it_says"
+ ],
+ "annzarro/tests/browser/test_hand_written_set.py": [
+  "test_a_panel_whose_config_has_no_id_of_its_own_is_drawn"
  ],
  "annzarro/tests/browser/test_hclust_worker.py": [
   "test_a_large_block_is_clustered_off_the_main_thread",
@@ -2927,6 +3084,15 @@
   "test_a_link_that_says_off_or_nothing_opens_with_them_off",
   "test_a_link_that_says_spikes_on_opens_with_them_on",
   "test_ticking_hover_spikes_draws_them_and_unticking_hides_them"
+ ],
+ "annzarro/tests/browser/test_item_chooser.py": [
+  "test_a_cell_plot_axis_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
+  "test_a_cell_plot_axis_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
+  "test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
+  "test_a_count_plot_input_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
+  "test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line",
+  "test_a_set_condition_keeps_a_named_gene_and_follows_when_focused_gene_is_chosen",
+  "test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock"
  ],
  "annzarro/tests/browser/test_keep_3d_camera.py": [
   "test_turn_then_wheel_zoom_survives_focus_and_recolour",
@@ -3142,6 +3308,7 @@
   "test_the_title_is_above_the_entries_and_aligned_as_set"
  ],
  "annzarro/tests/browser/test_link_confirm.py": [
+  "test_a_cancelled_link_asks_again_on_reload_instead_of_opening",
   "test_a_heavy_link_asks_with_the_tick_set_and_open_n_cells_opens_the_subsample_without_a_second_question",
   "test_a_link_in_the_address_bar_asks_first_and_open_and_cancel_do_what_they_say",
   "test_a_reload_back_and_a_link_without_a_view_never_ask",
@@ -4193,7 +4360,8 @@
   "test_layers_add_row_keeps_its_choice_when_the_chooser_is_rebuilt",
   "test_layers_tab_has_no_search_field",
   "test_no_cross_product",
-  "test_old_link_columns_are_ticked"
+  "test_old_link_columns_are_ticked",
+  "test_the_focused_entry_of_the_add_row_follows_the_focus_after_a_column_was_added_from_it"
  ],
  "annzarro/tests/browser/test_table_line_select.py": [
   "test_a_derived_column_stays_while_any_condition_uses_it",
@@ -4524,19 +4692,23 @@
   "test_the_sets_genes_are_read_once"
  ],
  "annzarro/tests/core/test_binning.py": [
+  "test_a_manual_binning_and_a_split_by_values_scan_nothing_so_tell_nothing",
   "test_a_null_side_is_accepted_but_a_non_number_is_still_refused",
   "test_a_one_shot_generator_is_refused_with_a_clear_error",
   "test_a_stored_side_that_meets_the_values_is_degenerate_and_one_that_crosses_is_refused",
+  "test_an_absent_edges_from_is_all_in_a_grouping_and_shown_on_a_grids_own_axis",
   "test_assign_matches_numpy_digitize_over_a_sweep",
   "test_assign_works_across_chunk_and_slab_boundaries",
   "test_bins_are_closed_below_open_above_and_the_last_is_closed",
   "test_both_null_equals_no_range",
   "test_categories_method_splits_an_integer_column_by_value",
   "test_categories_refuses_more_levels_than_a_uint16_code_holds",
+  "test_cells_at_or_below_zero_under_log_bins_are_counted_apart_from_cells_without_a_value",
   "test_clamp_and_exclude_outside_a_stored_range_with_counts",
   "test_degenerate_data_is_one_level",
   "test_degenerate_with_zero_bin_and_with_nothing_to_bin",
   "test_edges_time_grows_no_faster_than_the_data",
+  "test_edges_within_is_population_by_default_and_kept_only_where_there_are_edges",
   "test_equal_count_edges_are_numpy_quantile_bit_for_bit",
   "test_equal_count_makes_three_passes_and_the_other_methods_one",
   "test_equal_count_slab_layout_does_not_matter",
@@ -4544,7 +4716,10 @@
   "test_equal_width_matches_histogram_bin_edges",
   "test_equal_width_with_a_stored_range",
   "test_every_finite_value_gets_a_level_when_clamping",
+  "test_has_level_is_what_assign_gives_a_level_to_without_any_edges",
   "test_log_spaced_edges",
+  "test_log_spaced_zero_bin_on_a_source_with_no_negative_value_is_what_it_was_bit_for_bit",
+  "test_log_spaced_zero_bin_takes_every_value_at_or_below_zero_and_the_edges_are_the_positive_values",
   "test_manual_thresholds_are_sorted_deduplicated_and_open_ended",
   "test_null_hi_takes_the_high_side_from_the_values",
   "test_null_lo_takes_the_low_side_from_the_values",
@@ -4557,7 +4732,11 @@
   "test_select_with_a_huge_run_of_one_value",
   "test_slabs_that_change_between_passes_are_refused",
   "test_the_automatic_side_follows_the_zero_bin_and_log_rules",
+  "test_the_other_methods_still_refuse_the_zero_bin_on_a_signed_source",
+  "test_the_reply_carries_the_scan_the_zero_bin_decides_from",
   "test_the_reply_reports_the_range_used_only_for_range_methods",
+  "test_the_reply_says_edges_within_only_when_kept",
+  "test_the_zero_bin_default_is_one_rule_for_the_preview_and_the_reply",
   "test_the_zero_bin_defaults_on_at_exactly_25_percent_zeros",
   "test_thresholds_limit_keeps_bins_within_1000",
   "test_to_reply_and_level_bounds",
@@ -4599,12 +4778,20 @@
   "test_without_a_probe_nobody_is_gone"
  ],
  "annzarro/tests/core/test_cell_grid.py": [
+  "test_a_bad_want_is_a_bad_request",
   "test_a_bin_count_over_its_axis_limit_is_refused_by_the_binning_before_any_read",
   "test_a_categorical_measure_is_refused_before_reading",
+  "test_a_cell_lost_on_two_axes_is_counted_on_the_first_only",
+  "test_a_clamped_axis_counts_every_finite_cell_and_says_how_many_it_clamped",
   "test_a_count_input_may_exclude_while_a_grouping_clamps",
   "test_a_density_needs_numeric_binned_axes",
+  "test_a_distribution_not_asked_for_is_not_made",
+  "test_a_grid_axis_gives_its_distribution_when_asked_over_the_cells_shown",
+  "test_a_grid_axis_of_log_bins_with_the_zero_bin_on_a_signed_column_keeps_every_cell_and_the_identity",
+  "test_a_grid_axis_takes_its_distribution_from_all_cells_when_its_edges_do",
   "test_a_grouping_axis_leaves_out_the_cells_its_grouping_leaves_out_as_a_column_does",
   "test_a_level_count_known_only_after_reading_is_refused_in_the_result",
+  "test_a_manual_axis_and_a_categorical_axis_tell_nothing_of_the_zero_bin",
   "test_a_measure_over_a_grid_past_the_cap_once_read_is_refused_in_the_result",
   "test_a_one_dimensional_count_takes_up_to_2000_bins",
   "test_a_pause_is_waited_on_between_slabs",
@@ -4612,23 +4799,29 @@
   "test_a_stored_side_of_the_range_stands_under_density",
   "test_a_two_dimensional_density_uses_d_2_in_scotts_rule",
   "test_an_axis_without_a_range_reports_no_cell_outside",
+  "test_an_axis_without_edges_from_takes_its_edges_from_the_cells_shown_where_a_grouping_takes_all",
   "test_bad_measures_are_refused",
   "test_bad_requests_are_refused_with_a_reason",
   "test_cell_names_are_refused_past_the_axis_limit",
+  "test_cells_in_no_group_of_a_grouping_are_counted_apart_from_levels_the_input_leaves_out",
   "test_clamp_keeps_the_cells_in_the_end_bins_and_leaves_none_out",
   "test_degenerate_data_has_one_level_and_its_value",
   "test_dense_counts_equal_histogramdd",
+  "test_edges_within_kept_is_refused_on_an_axis",
   "test_every_axis_limit_is_refused_before_any_read",
+  "test_every_binned_axis_tells_what_the_zero_bin_needs_from_the_scan_it_was_made_with",
+  "test_every_cell_not_counted_has_exactly_one_cause_the_first_axis_that_lost_it_owns",
   "test_every_named_grid_recipe_has_a_mode",
   "test_excluded_cells_are_counted_once_on_the_first_axis_they_fail",
   "test_first_axis_slowest_and_the_block_types",
   "test_levels_turned_off_in_the_browser_do_not_count_for_the_axis_limit",
+  "test_log_bins_count_the_cells_at_or_below_zero_apart_from_those_without_a_value",
   "test_measure_moments_per_grid_cell",
   "test_named_recipes_match_the_expected_file",
   "test_no_value_is_its_own_level_on_a_binned_axis",
   "test_only_binary_sets_are_taken_in_sets_mode",
   "test_progress_counts_axes_and_measures",
-  "test_rest_exclude_is_not_outside_and_the_outside_cell_still_counts_on_its_axis",
+  "test_rest_exclude_is_not_outside_and_a_cell_an_earlier_axis_left_out_is_not_outside_a_later_range",
   "test_sets_are_two_to_sixteen_before_any_read",
   "test_should_stop_cancels",
   "test_sixteen_sets_count_like_a_bit_code",
@@ -4638,6 +4831,7 @@
   "test_the_density_quantiles_are_exact",
   "test_the_estimate_and_the_lane",
   "test_the_grid_time_grows_no_faster_than_the_cells",
+  "test_the_identity_holds_with_log_bins_at_or_below_zero_and_clamped_cells_in_play",
   "test_the_limits_are_the_plans",
   "test_the_measure_grid_is_numbered_over_the_listed_levels",
   "test_the_measure_moments_sum_to_the_counted_cells",
@@ -4665,6 +4859,7 @@
   "test_a_zero_bin_on_a_signed_source_is_refused",
   "test_an_empty_unticked_is_none_and_a_level_new_to_the_source_is_kept",
   "test_an_obsm_column_is_charged_its_whole_matrix",
+  "test_an_obsp_row_on_a_dataset_over_its_limit_is_refused_the_same_whatever_the_edges_come_from",
   "test_bad_requests_are_refused_with_a_reason",
   "test_canonical_label_agrees_with_the_independent_reference_over_a_sweep",
   "test_canonical_label_of_numpy_and_edge_values",
@@ -4685,12 +4880,14 @@
   "test_should_stop_cancels",
   "test_slab_size_and_code_widths_do_not_change_the_groups",
   "test_small_groups_keep_collect_hide",
+  "test_small_groups_say_how_many_cells_they_hold",
   "test_text_and_boolean_columns",
   "test_the_bitset_vectors_shared_with_the_browser",
   "test_the_cache_key_follows_what_changes_the_codes",
   "test_the_code_cache_answers_without_reading",
   "test_the_estimate_of_columns_is_per_million_cells_and_partitioning",
   "test_the_group_limit_is_one_constant",
+  "test_the_plan_charges_the_sweep_of_edges_within_kept_when_the_recipe_would_need_it",
   "test_the_reply_of_a_binned_partitioning",
   "test_too_many_groups_is_refused_with_the_count",
   "test_two_categories_with_one_text_are_refused_as_ambiguous",
@@ -4928,6 +5125,23 @@
   "test_unknown_keys_are_listed_and_never_an_error",
   "test_versions_are_read_as_text_or_number",
   "test_wrong_types_are_ignored_by_name"
+ ],
+ "annzarro/tests/core/test_edges_within.py": [
+  "test_a_cell_in_no_group_so_far_has_no_level_in_the_kept_factor_and_its_counts_are_the_kept_cells",
+  "test_a_swept_factor_above_is_read_once_more_over_every_cell_and_a_factor_that_cannot_drop_is_not_read_again",
+  "test_a_table_above_gives_the_cells_of_the_table_in_the_subset_and_the_exception_is_pinned",
+  "test_edges_from_all_cells_within_the_kept_cells_are_those_of_the_dataset_whatever_the_subset",
+  "test_manual_thresholds_need_no_values_to_find_edges_so_a_subset_reads_only_the_cells_shown",
+  "test_the_cache_key_follows_edges_within",
+  "test_the_cell_index_above_gives_the_listed_cells_of_the_subset",
+  "test_the_edges_come_from_the_cells_the_first_factor_keeps_and_nothing_else_changes",
+  "test_the_invariant_all_and_kept_give_the_edges_the_grouping_has_with_no_subset",
+  "test_the_kept_cells_are_cut_into_bins_that_are_equal_to_within_one",
+  "test_the_mask_is_current_between_folds_on_every_path_of_the_intersection",
+  "test_the_order_is_the_feature_a_factor_above_the_one_that_leaves_cells_out_has_the_whole_population",
+  "test_the_pseudotime_with_ties_and_missing_values_is_cut_over_the_kept_cells",
+  "test_values_without_a_level_leave_a_log_binned_factor_above_and_the_zeros_with_a_zero_bin_do_not",
+  "test_with_no_factor_above_leaving_cells_out_kept_reads_and_gives_exactly_what_population_does"
  ],
  "annzarro/tests/core/test_engine_review_fixes.py": [
   "test_a_column_of_dates_is_refused_not_factorised_by_hand",
@@ -6809,6 +7023,22 @@
   "an activity sentence names the dataset, also where the server cut a long path",
   "which page unlocked is left out of the sentence, and said under Show all"
  ],
+ "annzarro/tests/js/agents-levels.test.mjs": [
+  "a held level is renewed every 30 seconds with renew, and the choice itself is not a renewal",
+  "a page that goes gives its levels back with keepalive; choosing ask stops the renewals",
+  "a page with input waits until idle, and applies nothing if the tab was hidden or the proposal ended while it waited",
+  "a proposal under a level of this page is accepted with auto, announced with Undo and Review, and the button says so for 3 s",
+  "a refused accept leaves the card and says nothing",
+  "a renewal the server answers with another page or ask ends the holding here",
+  "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
+  "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
+  "one at a time: the second waits for the first",
+  "the button says which agent changed the view, over waiting and paused, and nothing when none did",
+  "the notice’s Undo of a change steps back to before it, and not further once the user has gone there",
+  "the notice’s Undo of added panels removes exactly the ids that arrived",
+  "the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant",
+  "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
+ ],
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
  ],
@@ -7021,22 +7251,40 @@
   "a card for a panel with no preview yet draws a model with no histogram and no edges without throwing",
   "a count plot passes its own limit and the sentence names it",
   "a method change keeps the zero bin and the population, and takes the new method\\'s own bin count",
+  "a number read by its values (the categories method) is labelled as the categories the engine answers with, not as bins (a plot of it never drew)",
   "a range is two numbers or \"auto\" on a side, the first below the second",
   "a threshold moves between its neighbours and never across them",
   "bins, zero bin, population, thresholds and range each change one field and keep the rest",
+  "edges_within is written by its own control and kept by the others",
   "every control keeps the unknown fields of the binning",
   "freeze keeps today\\'s inner edges as manual thresholds and the zero bin, and is null where there is nothing to freeze",
   "manual thresholds from a method take today\\'s inner edges, else the middle of the preview, else 0",
+  "the Edges from row: all cells first and the default, then the cell subset, each with its own tooltip and undo title",
   "the bars scale to the tallest bin without spreading the counts into a call",
+  "the check under Edges from: shown from the second factor on, off in a count plot, and it says when it changes nothing yet",
   "the frozen line and the moved-edges line",
   "the help under Range depends on who asks",
   "the line under the chips names the population the edges came from",
+  "the line under the chips says the kept cells: of the dataset under all cells, of the cell subset under the subset",
+  "the moved notice and the frozen phrase for the kept cells",
   "the notes say fewer bins made, cells with no bin, degenerate data and clamped cells, each once",
+  "the notice fires when the edges move under the cell subset or under kept, and not under all cells alone",
+  "the population as a phrase, for the frozen line",
   "the preview maps a value to a place on the line and back, and keys step by 1% and 10%",
   "the zero bin is on by default at 25% zeros, only for a factory binning, and never when a value is negative",
   "thresholds are numbers separated by commas, sorted and de-duplicated for you",
   "typed thresholds that read as a stored one keep its full value",
   "with the zero bin on, the zeros are not in the bars, so the spike does not flatten the rest"
+ ],
+ "annzarro/tests/js/binning-count-stored.test.mjs": [
+  "every stored count plot input and setter gives the stored form and the request of f38b7b865"
+ ],
+ "annzarro/tests/js/binning-log-zero.test.mjs": [
+  "choosing log-spaced bins turns the bin on when the source has cells at or below 0, leaving takes it off on a signed source",
+  "its words and label say at or below 0 for log-spaced bins of a signed source, else zero",
+  "the compact line says \"≤ 0 bin\" in that case, else \"zero bin\"",
+  "the note under log-spaced bins follows the check\\'s words",
+  "the zero bin is offered under log-spaced bins whatever the source, and elsewhere unless it has a negative value"
  ],
  "annzarro/tests/js/binning-model.test.mjs": [
   "a bad value is repaired to what the engine would use and reported",
@@ -7047,6 +7295,7 @@
   "data-derived edges are not computed here: no stored range, no edges",
   "defaults are not written, and what differs from a default is",
   "degenerate data is one level named for its value (SHR-46)",
+  "edges_within is stored only as kept, and only where the method has edges",
   "equal count: open ends, edges to three significant digits",
   "every recipe the engine accepts is the same recipe here, in the engine\\'s own defaults-filled form",
   "every recipe the engine refuses is a problem here, for the engine\\'s reason",
@@ -7056,6 +7305,7 @@
   "manual thresholds are sorted and de-duplicated on entry",
   "manual thresholds: below the first, between, and from the last",
   "merged edges give fewer labels than bins asked",
+  "the default population of the edges is all cells in a grouping, the cells shown on a count plot, and always shown for categories",
   "the field names, methods and limits are the engine\\'s",
   "the field order is fixed, so equal recipes are equal text",
   "the level ids of a real reply are the engine\\'s: @zero first, then bin:0, bin:1 ..., one bin:0 for degenerate data",
@@ -7064,6 +7314,29 @@
   "under a stored range with clamping the end bins are open, so the label does not lie about the cells in it",
   "unknown fields are kept and ignored, so an older build loses nothing from a newer link",
   "when outside values are excluded the end bins are the true ranges, the last one closed"
+ ],
+ "annzarro/tests/js/binning-outside.test.mjs": [
+  "a plot saved with the choice keeps it through the config",
+  "a range typed where there was none keeps the cells outside it, and removing the last range removes the choice",
+  "the choice: left out removes the key, in the end bins stores clamp",
+  "the count plot\\'s note under Range is the row\\'s sentence, not the grouping\\'s help or note",
+  "the labels read the choice: closed ends when left out, open ends when kept",
+  "the request sends the effective choice: left out unless the binning keeps the cells",
+  "the sentences say how many cells, in the words of each choice",
+  "the stored form in the count profile: clamp is stored, left out is the absence of the key, an explicit exclude is kept",
+  "what a value outside does: the stored choice, else the host\\'s own (left out in a plot, in the end bins in a grouping)"
+ ],
+ "annzarro/tests/js/binning-profile.test.mjs": [
+  "Save as grouping takes the count plot\\'s binning to the grouping\\'s form: the bin count written, the population said, no outside",
+  "a bin count equal to the profile\\'s default is left out of the stored form, and put back in the effective one",
+  "the compact line spells the method as the menu does, for both hosts",
+  "the count plot\\'s profile follows the mode and the input",
+  "the grouping\\'s profile is the grouping\\'s defaults"
+ ],
+ "annzarro/tests/js/binning-ticks.test.mjs": [
+  "12 and 50 bins of total_counts: no two drawn labels overlap, and the first and last stay",
+  "labels with room are all kept, and an empty or single list is safe",
+  "the strip of the docs figure (12 bins, 300 px) drops labels, where every label at full width met the next"
  ],
  "annzarro/tests/js/bool-colors.test.mjs": [
   "a longer uns list and a subset: each category keeps the colour of its place in the full category list (decision 33)",
@@ -7170,7 +7443,7 @@
   "job 1: shares within each cluster write the share base, and the arrangement is its own field",
   "job 5: a statistic starts from the focused gene on X, keeps its source, and the count keeps it stored",
   "the Mode select groups the modes as UX 4.1 does, with their names",
-  "the binning control is given the count plot\\'s bins, and what it gives back is stored without the mode\\'s default",
+  "the binning editor knows the count plot\\'s bins, and what it gives back is stored without the mode\\'s default",
   "the compact binning line says the method, the bins and the range",
   "the drawing\\'s options are the style fields the mode has",
   "the golden count configs read unchanged, and an UpSet\\'s style fields are not a bar\\'s",
@@ -7195,16 +7468,20 @@
   "ticking never writes a group that is off into the kept list, and a stored list that holds one keeps it"
  ],
  "annzarro/tests/js/cell-count-save-grouping.test.mjs": [
+  "Save as grouping gives each factor after the first its default colours, from the dataset\\'s category counts",
   "a bar by cell type and condition saves both as factors, through the grouping model",
   "a binned input keeps the bins the plot drew; outside cells go into the end bins, and the dialog says so",
+  "a binned input makes the same factor Save as grouping makes of it, as a grouping of its own, and the plot stays as it is",
   "a column input becomes a one-factor grouping with its kept levels and renames, absent ids included",
   "a factor with more bins than a grouping takes is refused by name, never saved with its bins dropped",
   "a heatmap saves X and Y; a 2D histogram\\'s most frequent level colors the plot and is not a factor",
+  "a number read by its values, a density-less input with no source and a column of categories keep their own rules",
   "a stored range and a manual binning are kept as the plot has them",
   "an input that leaves its unticked levels out has its stand-in: kept levels and rest exclude are copied (the grouping axis leaves those cells out as the column does)",
   "an input with no such stand-in gives none: a number, a binned column, a table, a grouping, a missing input",
   "colours: the plot palette moves to the factor and out of the plot when its input is the one coloured by level (5.1)",
   "densities and sets are not offered: their bins are the smoothing grid, and a set is not a factor",
+  "over a grouping factor\\'s 1,000 bins the action says why not, and only then",
   "over the grouping\\'s 2,000 groups Save is refused with the reason and by how much",
   "the CSV holds the plotted rows, headers first, from one column specification",
   "the dialog\\'s buttons and title are the vocabulary\\'s"
@@ -7371,6 +7648,14 @@
   "the controls a box cannot act on say why: not drawn, one color, each box has its color, the legend is off",
   "under Gene, over cells All values is greyed in the Points select with its reason, and nothing else is"
  ],
+ "annzarro/tests/js/cell-gene-cell-score.test.mjs": [
+  "a section the method cannot score is a row with no key and the reason as its label; the others are unchanged",
+  "cellScoreOf: absent is Mean, each method is itself, an alias is its method, junk and non-strings are Mean",
+  "planBoxFeatures scores a one-row section by the method given, once per method, genes unchanged",
+  "the button shows over cells with a One-row section, in any half of a Split, and nowhere else",
+  "the combined grade: one source with down genes among two disables Sum, Fraction of genes and % of total, with the title",
+  "the key is written only when it is not Mean, never touches the statistic, and is cleaned on reading"
+ ],
  "annzarro/tests/js/cell-gene-clicks.test.mjs": [
   "a dot of a gene row is that gene, the gaps between sections skipped",
   "a gene's label is that gene, on x or, swapped, on y",
@@ -7388,6 +7673,15 @@
   "the focused gene's positions: each row of it, in every section",
   "the index of a drawing is made once, not per click",
   "with an obs column as the groups, a group's label offers nothing"
+ ],
+ "annzarro/tests/js/cell-gene-dot-colours.test.mjs": [
+  "Gene, over groups: every dot is its group\\'s color in the order drawn, GAP_COLOUR for a group without one, the same in every gene",
+  "Group colors is stored only off its default, and the default is one constant",
+  "Group, over genes: every dot is its gene\\'s color by name, across two sections, and a one-row section has one dot",
+  "dotColours: groups in a Swarm of Gene, over groups, genes in a Swarm of Group, over genes, never over cells or outside a Swarm",
+  "over cells, genesColoured, ownColours and legendOn give what the functions before gave, in every mode and control state",
+  "the aggregated entries: Box color and the legend follow the dots",
+  "with the control off, or over cells, no dot gets a color of its own"
  ],
  "annzarro/tests/js/cell-gene-draw.test.mjs": [
   "Even in value is today\\'s rule; Even in area takes equal steps of the squared diameter, both ends kept",
@@ -7500,6 +7794,14 @@
   "z-score across groups uses the population SD of the groups with a value",
   "z-score against all grouped cells pools the groups\\' moments, and only the groups that count (OD 12)",
   "z_pooled without a reference is refused, not guessed"
+ ],
+ "annzarro/tests/js/cell-gene-one-row-line.test.mjs": [
+  "a one-row section over cells is Mean and its row names the method and layer",
+  "cellReading takes the method as a value",
+  "over cells the line says what each cell holds, whatever the hidden statistic is",
+  "over cells with down genes the line adds the weighting sentence",
+  "over groups Box, Violin and Swarm call the statistic Value; Dots keeps Color and Size",
+  "the hover and the CSV of a one-row box over cells name the method"
  ],
  "annzarro/tests/js/cell-gene-options.test.mjs": [
   "5.3 add_totals: Cells per group draws the totals bar; Sort groups by size is the order\\'s",
@@ -7759,6 +8061,7 @@
   "M1: the statistics offered, the layers and the detection threshold change no hash: no number of the groups depends on them",
   "a bitset packs the cells shown least significant bit first, standard base64 with padding (the vector E3 asserts too)",
   "a boolean factor reads its name and \"not\" its name",
+  "a change of colors.start changes no request key: it is a display field",
   "a default written out is the same hash as the default left out",
   "a gene is named by the gene, a score by the title of its panel",
   "a group is named by its level labels joined by the separator, in factor order",
@@ -7776,6 +8079,7 @@
   "a source made by another panel is hashed by what that panel computes, not by its id",
   "a table factor is a ref to a packed set; the request is the same whichever labels the recipe holds",
   "bins are named by the source and the range, the zero bin \"= 0\" (the fixture\\'s own reply)",
+  "colors.start survives the normaliser, a bad one is dropped with bad_colors, 0 is not written, an old recipe is untouched",
   "defaults are not written",
   "groupings nest up to 4 below the top one, and a fifth is refused",
   "hashing a variant never walks the partitionings again: the work is per applied recipe, not per call",
@@ -7800,6 +8104,7 @@
   "a card: its title, its kind and levels, and a preview of the first levels with counts",
   "a categorical card: tick, tick all and none, sort by cells, rename, the rest (SHR-2, SHR-10, GRP-8)",
   "a factor naming a table, a score or a grouping is a partitioning reference, and nothing else is",
+  "a factor with edges within the kept cells counts only its own cells with no value, not those an earlier factor left out",
   "a grouping depends on its tables, scores and groupings, and is a user of each (GRP-13)",
   "a reference menu shows the options that would close a loop as unavailable, with the reason (OD 15)",
   "a remap round trip moves every reference of a grouping, ids that swap places included (CAT-9)",
@@ -8085,6 +8390,54 @@
   "the pie trace is named, so the legend invariant keeps its slices\\' entries (a trace with no name is hidden from the legend)",
   "the slices\\' colours follow their bin, not their place after Sort by height"
  ],
+ "annzarro/tests/js/count-pie-rings.test.mjs": [
+  "Font size 16 fits fewer labels than 12, and none of either crosses its slice or another label",
+  "Hole and Hole size and Ring widths act on every ring",
+  "Hole size acts on the single pie too: its hole, and its numbers at the middle of the ring",
+  "Names and Numbers sit at the middle of each ring\\'s band, thinned by arc length; a ring\\'s whole-depth sector prints once, outside",
+  "Ring legends off leaves the outermost ring\\'s entries, without a heading",
+  "a grouping of one factor, and a column on Slices, draw the pie they always drew",
+  "a label that cannot fit is dropped, the number before the name only when the name fits alone",
+  "a large core wedge keeps its name and number at 750 by 730 (the ring takes the label radius that fits the most)",
+  "a long name on a narrow slice is cut with an ellipsis or dropped, and no label crosses the plot area",
+  "a merged run of thin bins on the last factor ring: its groups are all thin, so the groups ring draws them as one other and prints the 60 once",
+  "a merged run whose groups-ring node has no room for its number keeps the number on the run",
+  "a node that is an arc too short for its ring is left to its hover, an inner ring needing a larger share than the outer",
+  "a number the groups ring cannot fit stays on the factor ring inside it, and no number prints twice",
+  "a pie with no legend of its own is not the legend\\'s pie: the single pie still is",
+  "a short name that fits is printed whole",
+  "a thin band prints one line: the name when names are on, else the number; a wide band, both",
+  "at a small size and a large one, every label box lies inside its slice and no two label boxes meet",
+  "every ring takes its factor\\'s colours; reserved levels, collected nodes and whole-depth sectors are grey",
+  "hovering the groups ring does not throw when a collected node is carried into it: the ring has no factor, the input names it",
+  "one pie per ring, nested by their domains and holes as ringRadii has them, every ring the same total",
+  "rings are not drawn unless the config asks for them: the single pie is the same figure",
+  "the count plot\\'s legend keeps the headings: plain, capped and in columns",
+  "the groups ring carries the numbers when it repeats the ring inside; a collected node prints once, there",
+  "the groups ring: outside the factor rings, in the groups\\' colours and names, its hole after the gap",
+  "the hover has the statistic when one is stored, summed from the nodes\\' moments",
+  "the hover: each ring\\'s level in the strips\\' \"Title: level\" form, the cells, the fraction, and the share of the parent from ring 2 on",
+  "the labels are unique although a level repeats under several parents (Plotly sums slices that share a label)",
+  "the legend: one section per ring, a bold heading then the levels some node has, in the factor\\'s order; pies list none",
+  "the plot\\'s size sets how much a name may take: the same figure in a small plot cuts more",
+  "the rows of the plotted table in rings: one per node of the outer ring, a column per ring, then the cells and the fraction",
+  "the table is not collapsed in rings, and is in groups mode (Most slices 12 draws the 12 largest and one other)",
+  "without the groups ring nothing changes: the last factor ring prints its numbers"
+ ],
+ "annzarro/tests/js/count-pie-slices.test.mjs": [
+  "50 bins with thin tails: the figure draws each tail as one slice in place, named by its range, not grey; the table keeps 50 rows",
+  "a pie of 14 even categories draws all 14; slivers go into other, one sliver stays; Smallest slice 0 and Most slices act as set",
+  "bins are never collected: the table keeps every one, the zero bin among them, whatever Smallest slice and Most slices say",
+  "collectedLevels: the thin ones, then the smallest past the cap, and never exactly one",
+  "levelColours equals the drawn slice colour for each level of a pie of categories, and the figure serialises as it did",
+  "pieMarks says what the lists and notes say: the runs of thin bins, or the levels in other",
+  "the binning editor knows a pie\\'s rule through its profile",
+  "the defaults are named constants: a smallest share, no cap; stored settings replace them within their limits",
+  "the notes say what is drawn together, with the share: bins with their thin neighbors, values in other; nothing for other modes",
+  "the pie\\'s own default is 10 bins, equal width: it is not written, and a stored 50 is",
+  "the strip says how many levels a pie draws together, or that rings do it per slice, and nothing for bins",
+  "thinRuns: two or more adjacent thin bins make a run; a lone thin bin and a level that is no bin end one"
+ ],
  "annzarro/tests/js/count-plot-colour.test.mjs": [
   "a 2D density without a split draws the config\\'s colour scale, as an image or as contours",
   "a 2D histogram without a Color by draws the config\\'s colour scale, not a literal Viridis",
@@ -8176,6 +8529,7 @@
   "a bin count is kept as typed, including 10 and up to 2,000",
   "a binned axis must carry edges, bins_made and degenerate, and a degenerate one its value",
   "a categorical axis keeps its levels, even @other",
+  "a cell without a value on two numeric axes is counted without a value once, on the first",
   "a density asks for the two passes at the fixed grid: 512 bins, and 256 by 256 in 2D",
   "a golden count config is read unchanged: nothing added, nothing dropped",
   "a grid whose blocks do not fit its axes is refused",
@@ -8187,7 +8541,7 @@
   "a newer version is returned as it is and reported",
   "a numeric axis drops its cells without a value and counts them apart",
   "a numeric mode with a categorical X is unusable, and nothing is sent",
-  "a pie keeps its 12 largest levels and collects the rest into other",
+  "a pie with Most slices 12 keeps its 12 largest levels and collects the rest into other",
   "a reply without n_shown or an axis\\'s n_outside is a contract error, not a guess",
   "a set grid is a table of regions, whatever the mode",
   "a stored binning is sent as stored, with outside excluded and an edited range",
@@ -8275,6 +8629,15 @@
   "the table carries the factor\\'s axis of the reply as top.info",
   "two scores whose recipes hash equal give the same key, whatever their recipe objects"
  ],
+ "annzarro/tests/js/count-rings-controls.test.mjs": [
+  "Apply to other plots carries the look (hole, widths, gap, ring legends) and not the rings themselves",
+  "each says why it is greyed: Hole size without Hole, the widths and legends outside rings, the gap without a groups ring",
+  "rings are drawn for a pie whose grouping has two factors or more, and only then",
+  "the Pie fields are shown for a pie only",
+  "the Pie section has Hole size, Ring widths and the gap before the groups ring, each at the key it is stored at, and Most slices; Ring legends is in Legend",
+  "the Ring check is called Hole, and the Names title no longer says 0.03",
+  "the strip says each ring follows its factor\\'s order, and when a stored ring\\'s factor is gone"
+ ],
  "annzarro/tests/js/count-sets-rows.test.mjs": [
   "UpSet Count colours each bar by its count on a scale with a colour bar",
   "a set takes the Okabe and Ito colours in order, then the default palette, and a stored colour wins",
@@ -8293,6 +8656,16 @@
   "a column used for Color by keeps the engine\\'s order",
   "a density with a Color by draws its curves in the grouping\\'s order, each curve its own group\\'s",
   "a heatmap\\'s Most frequent level of a grouping lists its legend in the grouping\\'s order"
+ ],
+ "annzarro/tests/js/count-strip-gaps.test.mjs": [
+  "a grouping input\\'s cells in no group are named by the grouping, a column\\'s cells with no level are cells without a value, and a level left out is its own cause",
+  "a range that leaves cells out names the input, one gap for each, with its kind",
+  "a row\\'s label is its input and its cause, and its chip the cause",
+  "cells at or below 0 under log-spaced bins are their own gap and are not cells without a value",
+  "cells outside with no axis to name them are still accounted for",
+  "on the browser side the same identity closes: shown = counted + cells without a value + every cause the engine names",
+  "the editor says the cells with no value that a plot leaves out, and the cells at or below 0 from the reply\\'s own count",
+  "the gaps add up to the cells not counted, and what is left is no reason given, never \"levels left out\""
  ],
  "annzarro/tests/js/count-venn-controls.test.mjs": [
   "a Venn\\'s Labels select offers count and share, count, share and none",
@@ -8322,6 +8695,14 @@
   "inputSizes: a binned number by its bins, a category by the count the page knows (null when it does not)",
   "no way out where no edit of the config lifts the cap",
   "the caps are the served ones: at grid_2d_split 64 the 46 levels draw and there is nothing to offer"
+ ],
+ "annzarro/tests/js/count-zero-default.test.mjs": [
+  "a marked input with a zero-heavy scan gets the zero bin, and the mark goes",
+  "a reply that carries no scan (not binned, manual, a reply for another source) decides nothing and keeps the mark",
+  "only an input at the factory binning, binned by its mode, is switched on",
+  "only choosing a source marks: the panel sets the mark through inputFromSource\\'s new input",
+  "the control reads the scan of the partitioning in both hosts, the preview\\'s only as a fallback",
+  "the mark goes whatever the answer, and an input that was not marked is never decided"
  ],
  "annzarro/tests/js/coverage.test.mjs": [
   "#37: a declining restrictor with NO gaps still produces a reason",
@@ -8425,6 +8806,29 @@
   "the long name stays whole in the offer: the button shows no text, so it cannot overflow",
   "there is nothing to go back to without a previous dataset, or when it is the same one"
  ],
+ "annzarro/tests/js/dataset-browser-choose.test.mjs": [
+  "a click on another row aborts the first check and starts that row\\'s",
+  "a lookup that never answers is given up at the cap and the dataset opens anyway",
+  "a network error opens the dataset anyway",
+  "a path the server confirmed asks nothing and opens at once",
+  "a second click on the same row sends nothing",
+  "the click is shown as received before the lookup is called",
+  "the dialog closing aborts the check and nothing opens",
+  "the dialog\\'s scope aborting without a cancel opens nothing either",
+  "unavailable: the row is reported gone and nothing opens",
+  "without a cap of its own the check waits 2 seconds"
+ ],
+ "annzarro/tests/js/dataset-browser-counts.test.mjs": [
+  "a newer request of the same kind, or closing the dialog, stops the fill without a word",
+  "a pending cell is an ellipsis, a given-up one a dash, each with its reason; a count is a count",
+  "a request that does not answer within the cap is given up: every row not counted, nothing left spinning",
+  "a request that fails ends the fill: this chunk and the rest read not counted, and nothing is asked again",
+  "pending paths are those of the entries waiting for counts; chunks are 8",
+  "settle puts the reply on the pending entry and leaves the others; an unavailable one is not counted",
+  "the cap is 20 seconds",
+  "the counts are asked 8 at a time, one request at a time, and each answer fills its rows",
+  "the listing cache keeps no placeholder: counts not known are none, and no flag"
+ ],
  "annzarro/tests/js/dataset-browser-fields.test.mjs": [
   "\"more\" counts after five names and a cut store says its list was shortened",
   "Show field names the first field and the term that found it",
@@ -8461,6 +8865,14 @@
   "the match badge names the match against the view",
   "the summary under the table",
   "type-ahead finds the first name that starts with the typed text and cycles one letter"
+ ],
+ "annzarro/tests/js/dataset-browser-requests.test.mjs": [
+  "a dataset change (abortAllLoads) never reaches the scope",
+  "abort gives up one kind",
+  "abortAll aborts every kind and a signal asked for later is born aborted",
+  "asking for a kind again aborts the older request of that kind only",
+  "capped aborts at the cap, and timedOut is true only then",
+  "end forgets a finished request without aborting it, and leaves a newer one alone"
  ],
  "annzarro/tests/js/dataset-browser-text.test.mjs": [
   "a hit without a path is keyed by its relative path",
@@ -8576,7 +8988,11 @@
   "where locking cannot be detected the step says so and the button is \"Save anyway\""
  ],
  "annzarro/tests/js/dataset-state.test.mjs": [
+  "a different path is opened (it supersedes), and a refresh re-reads on purpose",
+  "a second open of the path being opened is that open: the opener is called once",
+  "an open that failed can be asked again at once",
   "an unknown status is refused",
+  "another source is not joined: the open of a default panel set runs inside the open that asked for it",
   "error and failed are cleared by the next change unless it names them",
   "it starts with no dataset",
   "onSwitch stops when its remover is called, and a failing listener does not stop the open",
@@ -8647,6 +9063,8 @@
   "with a Color by the points are one trace per level and opacity step, in the level color, none for a cell with no density"
  ],
  "annzarro/tests/js/derived-sources.test.mjs": [
+  "a consumer of any kind with no onError hears a failed snapshot when its onChange throws, so it shows its own failed notice instead of \"computing\" for ever",
+  "a consumer whose onChange throws is told through onError, and the other consumers still hear (a drawing that threw must not hang silently)",
   "a gate\\'s own fields reach the snapshot unchanged: a mixed cycle keeps its ring and its kinds",
   "an edit only one variant reads asks for that variant alone; one no consumer reads asks for nothing",
   "cancel: stops the work for every sharer; Retry asks again",
@@ -8826,6 +9244,10 @@
   "the range sentence counts the cells outside, singular and plural, with thousands separated",
   "with a Color by the points can still take the density as their opacity, up to the point opacity"
  ],
+ "annzarro/tests/js/draw-failure.test.mjs": [
+  "a draw that throws is a failure with a short notice, the details in the console, and the notice goes with a draw that ran",
+  "a notice that cannot be drawn either does not throw out of the failure"
+ ],
  "annzarro/tests/js/draw-mode.test.mjs": [
   "drawPathFor: the five cases of the one decision",
   "normalMax: 5M by default, never below the threshold, 0 gives the threshold",
@@ -8954,6 +9376,23 @@
   "nothing drawn, or no graph, has no size",
   "the settled size is the whole figure the panel drew, rounded to whole CSS pixels",
   "the style at a size changes Width and Height only: Scale and Transparent background stay"
+ ],
+ "annzarro/tests/js/factor-hierarchy.test.mjs": [
+  "Most slices caps the children of each parent past the share; a ring whose factor is binned merges its thin neighbors where they are and collects none",
+  "Sort by height sorts the siblings inside each parent, Reverse reverses them, in every ring",
+  "a group with no cell has no slice",
+  "a subset of the factors and a reordered path merge the groups",
+  "children thinner than the smallest share of the whole pie collect per parent into one grey node that is not split further, whole-depth outwards",
+  "every ring sums to the total, and a child\\'s arc lies inside its parent\\'s",
+  "moments are the sums of the groups\\'",
+  "pathOf matches the stored factors by source, drops one the grouping lacks and counts it",
+  "ringRadii: the examples of the design, and one ring",
+  "ringsOf cleans the stored fields to their defaults",
+  "siblings follow their factor\\'s order, a level the order lacks next, other and no value last",
+  "the groups ring, a subset of the factors: each parent splits into its groups in the grouping\\'s order, whole-depth sectors pass through",
+  "the groups ring, every factor a ring: it repeats the last ring\\'s arcs one to one, in the groups\\' ids",
+  "the share is of the whole pie in every ring: a child that is 30% of a 2% parent is collected, a 4% child of a large parent is not",
+  "the small group, the plot\\'s other and no value are whole-depth sectors, last, the same arc in every ring"
  ],
  "annzarro/tests/js/factor-levels.test.mjs": [
   "F6, a returning level: its name, color and place are there again; a level never stored is new",
@@ -9459,6 +9898,7 @@
   "a cycle computes nothing and names the panels on it",
   "a grouping of a grouping: the upstream first, its recipe inline, its names from the browser",
   "a grouping that is gone is deleted, and off when the panel type is switched off",
+  "a grouping used as a factor carries that grouping\\'s factors on its part, the same object until its colours or order change",
   "a grouping used as a factor follows the inner grouping\\'s order, and its parts carry the order, the names and the colours of the empty groups",
   "a grouping with no factor asks nothing: a gate of its own for every consumer, lifted by the first factor",
   "a histogram position past the recipe makes no separate key and no separate request",
@@ -9681,14 +10121,21 @@
   "a reordered grouping keeps every group\\'s colour: a group\\'s place is its place in the reply, which is factor order",
   "a reserved level between two levels consumes no step when the column carries no category list",
   "a sampled palette is sampled over the column\\'s whole category count: unticking a level moves no colour",
+  "a start is used only by the default palette: a named palette, the dataset\\'s colours and an override ignore it or win",
   "a table factor\\'s in and out are ordinary levels: two distinct palette colours, in first",
   "a table\\'s in is colour 0 and out colour 1, whichever of them is shown",
   "an old recipe without colors gives today\\'s colours: the column\\'s own, else the app palette in group order",
   "an override on in or out sticks; other, small, missing and zero stay colourless beside them",
   "colors is kept when set, dropped when invalid or at its defaults, so a default recipe stores nothing",
+  "colors.start moves the default palette: colours start..start+n, wrapping at 64",
+  "fixedness: reordering, removing the first factor, adding a third and narrowing the levels leave every factor\\'s colours as they were",
   "reserved levels (other, small, missing, zero) have no colour and take no palette slot",
   "the collected small group has no colour, past 64 groups the colours repeat by colour group",
   "the colour of a level is the same in the grouping\\'s factor as in a count plot axis of the same column",
+  "the groups\\' default colours do not continue, and colors.by on a factor with a start gives the groups that factor\\'s colours",
+  "withDefaultColours: a factor with a named palette consumes nothing, a grouping factor gets nothing, a stored choice is kept",
+  "withDefaultColours: binned factors take viridis (nothing), then magma, cividis, plasma, then the least used",
+  "withDefaultColours: the first categorical and the first binned factor store nothing; the second categorical starts after the first\\'s size",
   "without dataset colours, or when they are not all valid, the default palette in level order"
  ],
  "annzarro/tests/js/grouping-entry.test.mjs": [
@@ -9701,6 +10148,15 @@
   "7. a Cell Plot lists no grouping under layer; a Gene Plot still does",
   "8. New grouping…: the grouping is made beside the plot, remembered with its first state, and closes on a plot Undo only while untouched",
   "9. the Gene Plot section ends with New grouping…, which a Cell Plot row does not list under layer"
+ ],
+ "annzarro/tests/js/grouping-factors.test.mjs": [
+  "factorViews: `ordered` is the factor\\'s own order, the engine\\'s without one; colours and title come from the caller",
+  "factorViews: one view per factor with its title, levels, a rename, and the colour of its levels",
+  "groupsAsLevels is made once per order",
+  "isPath: a full key is a path; the small group, other and no value are not; a factor\\'s own @na inside a key is",
+  "keyOf reads a key from a group\\'s id or a key, and nothing from a reserved id",
+  "levelsPresent and legendOf list only the levels some key has, in the engine or the factor\\'s order",
+  "stripsOf: a strip per factor; the small group and a group with no key take the grey and no name"
  ],
  "annzarro/tests/js/grouping-fixtures.test.mjs": [
   "a category called other keeps its own id beside @other",
@@ -9985,6 +10441,23 @@
   "placement: beside on the right, on the left when the right has no room, under the row on a narrow sheet",
   "the native title is set aside while the flyout shows and put back after"
  ],
+ "annzarro/tests/js/item-chooser.test.mjs": [
+  "a gene locked while it is also the focus is listed twice, so \"Focused\" is still a way back to following",
+  "a locked row lists the focus, then the locked gene, then the recent picks; the locked one is chosen",
+  "a recent pick is not listed again as the focus, and at most five are listed",
+  "a row that follows the focus takes it as its column; a locked row, and a set condition, keep the column they hold",
+  "a row with no focus and nothing kept lists nothing to choose",
+  "a set condition never follows: it keeps its gene, and a gene that is the focus is the focused entry",
+  "an answer to an older query never replaces the answer to the newer one",
+  "an unlocked row lists the focused gene first and follows it",
+  "the chooser is installed in the one place every layer row passes, and the stopgap is gone",
+  "the drop-down lists the set hits first and keeps the server\\'s flags",
+  "the last picks are newest first, without a repeat, at most five",
+  "the lock belongs to the focused item: a named or no-longer-focused item has no usable lock",
+  "typing narrows the sets by name or by another name, and an empty query lists them all",
+  "what a choice does to the lock: Focused follows, any other gene keeps, a set is no item",
+  "what a pick stores: the Count Plot input keeps the lock with the source, and nothing else is added"
+ ],
  "annzarro/tests/js/kde.test.mjs": [
   "${name}: against the raw-value oracle, within 2% of its peak or its measured binning cap",
   "${name}: the smoothed counts match the binned diagonal-bandwidth oracle within 2% of its peak",
@@ -10268,13 +10741,18 @@
   "a newer load supersedes an older one; the older end does nothing",
   "a plot is named by its embedding and colour",
   "axes that are not one embedding are named x vs y",
+  "during() ends the line when the work fails, and passes the failure on",
+  "during() shows the line while the work runs and ends its own token, not a newer load\\'s",
+  "opening a dataset is a line of its own",
   "the overall line counts panels and the ready ones"
  ],
  "annzarro/tests/js/load-scope.test.mjs": [
+  "a controller released or aborted tells a waiting headless export, which would otherwise hold its last \"load in flight\"",
   "a full load aborts the partial ones; a partial one only its own kind",
   "a load that ended is not aborted by abortAllLoads",
   "a newer full load aborts the older one, with an AbortError",
   "abortAllLoads aborts loads of several hosts and counts them; loadsInFlight counts across hosts",
+  "abortAllLoads does not reach a uiController, and loadsInFlight does not count it",
   "abortAllLoads ends the running loads of every panel, and none started afterwards",
   "abortError and isAbort",
   "abortOf returns the signal\\'s own reason; check throws it",
@@ -10520,6 +10998,11 @@
   "every DEAD line names a case and a field the case shows",
   "the figures are deterministic: two builds of the default figure are the same"
  ],
+ "annzarro/tests/js/no-group-reasons.test.mjs": [
+  "a gap\\'s notes reach its row, and a gap with none has none",
+  "the grouping panel and the plot read one function",
+  "the hidden small groups say their cells when the reply does"
+ ],
  "annzarro/tests/js/notch-stepper.test.mjs": [
   "ArrowUp and ArrowDown step one notch and keep the browser from its own +-1",
   "Shift and the Page keys take ten notches; Ctrl, Alt and Meta take one",
@@ -10663,6 +11146,7 @@
   "U3: Chroma.js palettes are listed in the folded group while LIST_CHROMA_PALETTES is on; a stored one is the current choice and is drawn when it is not listed",
   "U3: the default list of a Cell Plot palette menu is short: the folded group counts once as its heading",
   "a binned factor offers sequential maps, its first option Default colors (Viridis)",
+  "a factor with a start: the first entry says which colour it starts at, and the explicit Default is listed to take it back",
   "a palette no list has is still added as the current choice; isDefaultPalette says which stored values mean the default",
   "a sampled entry has the stops it is sampled into, or no strip at all when it cannot be sampled",
   "a stock discrete palette shows its own colors; a map with no length has no blocks; an unknown id has no strip",
@@ -10674,6 +11158,7 @@
   "the explicit default is listed only beside Dataset colors or Grouping colors",
   "the first option names what is drawn: Dataset colors, Grouping colors, or Default colors",
   "the notes: past the palette, past the checked colors, past 64",
+  "the strip of the default entry starts at the stored colour",
   "the words of a strip: the count column and the accessible name",
   "there is no separate Okabe-Ito entry: for up to 7 levels it would equal the default",
   "where the first entry is Dataset or Grouping colors the explicit Default entry is the one \"default\" selects, and none is added"
@@ -10787,7 +11272,7 @@
   "settingsOf returns a fresh object each time (nothing shared with the descriptor)",
   "the Cell Plot, Gene Plot and the two tables start from their descriptors: the same settings as before",
   "the committed panel-schema.json is what the generator writes now (run: node scripts/gen-panel-schema.mjs)",
-  "the corpus: 68 panel sets (5 of them the agents page stories) and 112 views of the docs hold no key the schema does not declare",
+  "the corpus: 73 panel sets (5 of them the agents page stories) and 118 views of the docs hold no key the schema does not declare",
   "the corpus: the view-level keys are declared too",
   "the descriptors use the nine kinds and every spec carries a sentence",
   "the generator is deterministic",
@@ -11234,6 +11719,12 @@
   "the window\\'s pixel sizes of the panes are not in the recipe, their structure is",
   "with no export values the automatic fields are left unresolved"
  ],
+ "annzarro/tests/js/reference-chains.test.mjs": [
+  "D1 with the table filtered on that column is a loop",
+  "D1: a table that only shows a grouping made from its rows is no loop (the table passes through the chain twice)",
+  "D2: a gene table that only shows the statistic of a grouping made from its score is no loop; filtered on it, it is one",
+  "the listing of a saved set still names the shown column as a use of the grouping, though it is no edge"
+ ],
  "annzarro/tests/js/render-queue.test.mjs": [
   "a burst while idle runs once, with the newest arguments",
   "a failing draw is reported and does not wedge the queue",
@@ -11271,6 +11762,25 @@
   "each side scales by its own ratio",
   "only a drawn large 2D plot is stretched",
   "stretches reads the points, the large flag and the measured cost of the graph"
+ ],
+ "annzarro/tests/js/ring-list.test.mjs": [
+  "a ring moves inward or outward among the rings, and refuses at the ends",
+  "each preset writes exactly what the select\\'s entry wrote, and keeps the ratio, the gap and the legend",
+  "from Groups only, ticking a factor gives that ring and keeps Groups ticked",
+  "presetOf names the list the three presets make, and none for an edited list",
+  "the Groups row: ticking it adds the groups ring, unticking it takes it off, and Groups only cannot untick it",
+  "the last ring cannot be unticked",
+  "the rows are the rings in order, numbered from the core, then the factors that are not rings",
+  "the rows of Groups only: no factor is a ring and Groups is ticked",
+  "unticking a factor stores the ones left, in their order; the default stores nothing",
+  "unticking the last factor gives Groups only when Groups is ticked, and is refused when it is not",
+  "what the ring list stores draws: the hierarchy follows the stored factors"
+ ],
+ "annzarro/tests/js/ring-pie-link.test.mjs": [
+  "a Count Plot is this grouping\\'s ring pie while it is a pie of it with rings; looks do not matter, a mode or source change does",
+  "a click reveals the open ring pie of the grouping, or opens a new one beside the panel",
+  "the button is offered with two factors or more and says why it is not otherwise",
+  "the config is a ring pie of the grouping, the groups ring included, and nothing else"
  ],
  "annzarro/tests/js/safe-markdown.test.mjs": [
   "a long table and a long code block say how much was cut",
@@ -11513,6 +12023,11 @@
   "the tab keeps it in session storage, and drops it with the default",
   "what the plot shows is never part of it"
  ],
+ "annzarro/tests/js/set-csv.test.mjs": [
+  "an UpSet: a column for each set by name, the regions drawn in the order shown, then the ones left out",
+  "the text is CSV: the blocks are told apart by an empty line and a statistic column appears when the bars are coloured",
+  "two sets with one name are told apart by their letters; a Venn lists every region, empty ones too, all drawn"
+ ],
  "annzarro/tests/js/set-description.test.mjs": [
   "a link's view keeps a description as cleaned text, and none when there is none",
   "a notice shows one line, cut with an ellipsis",
@@ -11521,6 +12036,28 @@
   "text is kept, trimmed; line breaks and tabs stay; other control characters go",
   "the limit is the server's 2,000",
   "what is not text, or is empty, gives nothing"
+ ],
+ "annzarro/tests/js/set-order.test.mjs": [
+  "By cells without sizes: the array order; a set whose size is not known yet waits after the others",
+  "By cells: the sets, the letters and the regions follow the sizes; the counts are the same regions",
+  "By sets follows the set order: with the sets moved, the first set shown leads",
+  "By sets: the bars that hold the first set, then the second without it, and so on (3 and 4 sets, hand-written)",
+  "Reverse of By cells: fewest first, ties as before; of By degree: highest degree first",
+  "Reverse: under a rule it toggles the flag; under Manual it reverses the array",
+  "a 0.9.4 config draws exactly as before: the SetPlot and the figure of stored plots are unchanged",
+  "a hand move writes the order shown into the sets, removes the rule and keeps every colour with its set",
+  "a link with a sort 0.9.4 does not know reads as By cells there: sort sets falls back, the stored keys pass through the normaliser",
+  "a move asks the server nothing: the grid request and its key are the same for every order of the sets",
+  "a plot of axes in another order than the sets (a canonical request) is the same plot",
+  "a set gets its colour when it is added: the first default colour no set shows",
+  "a set that is off has no letter and sorts last; the others are lettered in display order",
+  "choosing a rule: the sets stay, colours are stored; Manual writes the order shown",
+  "display order: Manual is the array; By cells most first; By name natural; Reverse; ties keep the array; off sets last",
+  "letters: A is the first set shown; a set that is off has none",
+  "pinning stores every shown colour once and changes none of them; a picked colour is kept",
+  "the list and the plot give one answer: displayOrder with the plot\\'s sizes is the plot\\'s order",
+  "the matrix rows and the Venn places follow the display order",
+  "the stored rule: absent or not understood is Manual, never an error"
  ],
  "annzarro/tests/js/set-places.test.mjs": [
   "annzarro start is never assumed single-user: it says \"anyone who can open this site\"",
@@ -11845,6 +12382,7 @@
   "carryNotice: nothing to say without a report, or with no filter to lose",
   "carryNotice: partly kept names what was kept and each loss",
   "cells the memory guard refuses fall back to the server's default, as the size-only path does",
+  "dormantOf: a condition on the cell names (_index) is never dormant: every dataset has them",
   "dormantOf: the values a column lacks, a whole condition on a column the dataset lacks, nothing else",
   "dropSubsetSizes forgets every kept size and nothing else (the start of a fresh visit, the older keys)",
   "every cell chosen: a new intent only above the server's threshold",
@@ -12114,6 +12652,13 @@
   "not an array is not a palette",
   "the colour notations Plotly draws are accepted",
   "the note says what was stored and what was needed"
+ ],
+ "annzarro/tests/js/upset-options.test.mjs": [
+  "Labels: Count is the default and what a link without the field drew; Percent and None are stored; a bar field is not an UpSet\\'s",
+  "Log count axis: both count axes are logarithmic, the set-size axis keeps room for its numbers",
+  "a log count axis labels powers of ten over three decades or more and 1, 2, 5 below, never every digit (bars and UpSet alike)",
+  "the bars print their count, their share as a percent, or nothing",
+  "the set-size bars carry their cells at the end, and their hover adds the share and the cells without a value"
  ],
  "annzarro/tests/js/url-history.test.mjs": [
   "a control bar shown or hidden is toggled, not rebuilt",
@@ -13085,6 +13630,44 @@
   "test_two_workers_starting_together_agree_on_the_instance_id",
   "test_with_several_forwarded_hosts_only_the_one_the_declared_proxy_appended_is_compared"
  ],
+ "annzarro/tests/server/test_agent_levels.py": [
+  "test_a_body_that_is_not_a_level_is_refused",
+  "test_a_change_of_level_is_a_new_state",
+  "test_a_grant_says_its_level_the_holding_page_and_the_cap_everywhere",
+  "test_a_lease_151_seconds_old_is_ask",
+  "test_a_level_above_the_cap_is_refused",
+  "test_a_level_ended_by_pause_says_so",
+  "test_a_paused_agent_with_no_level_is_refused_as_paused",
+  "test_a_proposal_that_names_the_cells_shown_always_asks",
+  "test_a_renewal_creates_no_level",
+  "test_a_renewal_keeps_a_live_lease_alive",
+  "test_a_restart_is_not_undone_by_the_holders_renewal",
+  "test_a_restart_leaves_no_level",
+  "test_a_resume_does_not_bring_back_a_level_whose_pause_nothing_has_swept",
+  "test_a_row_that_does_not_say_how_it_was_counted_asks",
+  "test_a_set_whose_panels_are_not_all_counted_from_the_layout_asks",
+  "test_an_add_with_a_subset_is_not_held_up_by_it",
+  "test_another_tabs_level_is_not_taken_back_by_the_old_holders_renewal",
+  "test_every_change_of_level_is_one_activity_and_one_audit_record",
+  "test_lock_leaves_no_level",
+  "test_login_on_without_the_setting_offers_nothing_above_ask",
+  "test_max_level_is_declared_with_ask_under_sign_in_and_change_without",
+  "test_more_than_24_panels_asks",
+  "test_only_an_allowed_unpaused_grant_of_this_user_takes_a_level",
+  "test_only_the_holding_page_applies",
+  "test_pause_of_the_agent_or_of_all_ends_the_level",
+  "test_pause_then_resume_is_not_undone_by_the_holders_renewal",
+  "test_revoke_and_revoke_all_end_the_level",
+  "test_stop_from_another_tab_is_not_undone_by_the_holders_renewal",
+  "test_the_accept_route_asks_may_apply_before_it_applies_unasked",
+  "test_the_add_level_applies_additions_and_no_replacement",
+  "test_the_cap_is_read_when_the_accept_is_made_not_when_the_level_was_set",
+  "test_the_level_file_is_private_and_the_grant_store_only_ever_says_ask",
+  "test_the_pause_of_a_third_drawing_cancel_ends_the_level_at_once",
+  "test_the_tiles_that_are_never_unasked_are_the_links_own_limit",
+  "test_two_workers_agree_on_the_lease",
+  "test_without_a_level_nothing_is_applied_unasked"
+ ],
  "annzarro/tests/server/test_agent_limits.py": [
   "test_a_count_that_cannot_be_written_refuses_the_request",
   "test_a_mark_31_seconds_old_gives_its_room_back_and_a_wait_that_ends_removes_its_mark",
@@ -13548,6 +14131,20 @@
   "test_waiting_for_a_browser_or_for_the_user_ends_after_ten_minutes",
   "test_without_a_page_that_asked_for_the_state_the_request_waits_for_a_browser"
  ],
+ "annzarro/tests/server/test_agent_scope_add.py": [
+  "test_a_restricted_users_ungranted_dataset_is_not_found",
+  "test_add_gives_the_dataset_with_images_ask_and_values_off",
+  "test_add_is_for_an_allowed_grant_of_this_user",
+  "test_add_of_a_dataset_it_has_changes_nothing",
+  "test_add_refuses_what_the_user_cannot_open",
+  "test_add_under_the_images_cap_off_starts_off",
+  "test_add_writes_one_activity_and_one_audit_record",
+  "test_an_add_sets_nothing_else",
+  "test_an_add_that_names_no_dataset_is_refused",
+  "test_no_other_way_adds_a_dataset",
+  "test_only_add_true_adds_a_dataset_and_no_other_value_is_read_as_anything",
+  "test_without_add_an_unknown_dataset_is_still_refused"
+ ],
  "annzarro/tests/server/test_agent_state_dir.py": [
   "test_a_foreign_file_in_a_closed_run_directory_is_removed_too",
   "test_a_link_to_another_users_directory_is_removed_not_taken_over",
@@ -13818,6 +14415,7 @@
   "test_a_heavy_request_waits_for_the_slot_and_tells_its_place",
   "test_a_layer_partitioning_on_a_csr_store_takes_the_heavy_slot",
   "test_a_light_request_never_waits_on_the_heavy_slot",
+  "test_a_manual_binning_reserves_the_column_of_the_cells_shown_only",
   "test_a_measure_and_a_missing_gene_are_reported",
   "test_a_mixed_layer_request_has_the_moments_of_two_single_layer_requests",
   "test_a_path_outside_the_data_directory_is_refused",
@@ -13830,6 +14428,7 @@
   "test_a_resolve_is_charged_its_codes_its_column_and_the_slab_temporaries",
   "test_a_resolve_that_does_not_fit_waits_for_the_ledger",
   "test_a_restricted_user_cannot_group_a_store_they_may_not_read",
+  "test_a_score_binned_from_all_cells_is_scored_for_every_cell_and_reserves_for_every_cell",
   "test_a_score_partitioning_adds_its_own_reservation",
   "test_a_seconds_refusal_happens_only_above_the_refuse_limit",
   "test_a_smaller_budget_makes_a_request_wait_for_the_other",
@@ -13845,6 +14444,7 @@
   "test_an_obsp_row_is_refused_above_the_large_plot_limit",
   "test_closing_the_response_stops_the_work_and_frees_the_lane_and_the_ledger",
   "test_codes_are_sent_only_when_asked",
+  "test_edges_within_kept_adds_its_mask_and_the_sweep_to_the_reservation",
   "test_estimate_only_counts_both_layers",
   "test_estimate_only_reads_nothing",
   "test_features_add_their_read_ahead_and_their_segments",
@@ -13856,6 +14456,9 @@
   "test_the_nesting_bound_counts_the_leaves_of_a_grid_too"
  ],
  "annzarro/tests/server/test_client_gone.py": [
+  "test_a_gone_client_releases_the_dataset_lock",
+  "test_a_listing_stops_waiting_when_its_client_goes_and_the_probe_still_fills_the_cache",
+  "test_a_queued_listing_of_a_gone_client_is_not_started",
   "test_a_socket_that_cannot_peek_is_never_taken_for_gone",
   "test_an_abandoned_read_leaves_nothing_behind_and_the_next_read_is_whole",
   "test_info_and_uns_a_live_client_is_answered_and_the_kill_switch_changes_nothing_for_it",
@@ -13873,7 +14476,8 @@
   "test_waitress_a_read_whose_client_closed_stops_at_the_next_checkpoint",
   "test_waitress_is_served_with_a_lookahead_only_while_the_switch_is_on",
   "test_waitress_keep_alive_with_a_pipelined_next_request_is_not_a_departure",
-  "test_waitress_the_kill_switch_restores_the_old_behaviour"
+  "test_waitress_the_kill_switch_restores_the_old_behaviour",
+  "test_writes_are_never_probed"
  ],
  "annzarro/tests/server/test_compress_env.py": [
   "test_env_turns_compression_off_on_a_hosted_server"
@@ -14064,7 +14668,12 @@
   "test_a_match_that_never_ends_is_interrupted_inside_on_the_picker_search_too",
   "test_a_normal_regex_finds_a_store_in_a_subfolder",
   "test_auth_me_reports_whether_remote_stores_work_here",
+  "test_bad_counts_is_400",
   "test_cap_pages_and_only_the_page_is_probed",
+  "test_counts_cached_fills_what_is_known",
+  "test_counts_cached_gives_up_on_a_stat_that_does_not_answer",
+  "test_counts_cached_returns_names_first",
+  "test_counts_default_reply_unchanged",
   "test_hosted_non_admin_with_login_cannot_leave_the_data_dir",
   "test_hosted_refuses_outside_dotdot_and_symlink_escape",
   "test_missing_folder_is_404",
@@ -14227,6 +14836,14 @@
  "annzarro/tests/server/test_desktop_app_env.py": [
   "test_app_variables_include_the_mode_switch",
   "test_server_with_the_apps_variables_is_the_desktop_server"
+ ],
+ "annzarro/tests/server/test_details_error_text.py": [
+  "test_a_message_the_store_check_wrote_is_still_said",
+  "test_a_remote_refusal_of_ours_is_still_said",
+  "test_a_remote_store_check_does_not_pass_library_text_on",
+  "test_a_store_check_that_cannot_open_says_so_in_our_words",
+  "test_a_store_that_fails_to_open_is_described_in_our_words",
+  "test_the_details_route_answers_without_the_library_text"
  ],
  "annzarro/tests/server/test_display_policy.py": [
   "test_a_value_out_of_range_is_refused",
@@ -14459,6 +15076,13 @@
   "test_zero_never_stops",
   "test_zero_starts_no_watcher_and_no_hook"
  ],
+ "annzarro/tests/server/test_info_error_text.py": [
+  "test_a_store_that_fails_to_open_says_so_in_our_words",
+  "test_a_store_that_fails_to_read_says_so_in_our_words",
+  "test_a_store_that_is_not_there_still_says_so",
+  "test_our_own_sentence_survives_read_info",
+  "test_the_info_route_answers_without_the_library_text"
+ ],
  "annzarro/tests/server/test_json_logs.py": [
   "test_a_line_logged_while_serving_carries_the_request_context",
   "test_a_login_and_a_password_change_put_no_secret_on_a_json_line",
@@ -14542,6 +15166,19 @@
   "test_a_symlink_retarget_is_picked_up",
   "test_an_always_failing_store_stays_absent_is_logged_once_and_costs_one_open",
   "test_the_datasets_route_lists_a_store_whose_open_failed_on_the_previous_call"
+ ],
+ "annzarro/tests/server/test_listing_probes.py": [
+  "test_a_store_in_an_unreadable_format_is_shared_too",
+  "test_failure_is_not_persisted",
+  "test_files_are_private",
+  "test_h5ad_probes_do_not_take_the_pool",
+  "test_lookup_keeps_the_order_of_the_paths",
+  "test_one_thread_reads_one_after_another",
+  "test_probes_run_in_parallel",
+  "test_rewritten_store_is_probed_again",
+  "test_second_worker_reads_the_file",
+  "test_single_flight",
+  "test_unwritable_cache_dir_still_lists"
  ],
  "annzarro/tests/server/test_login_lockout.py": [
   "test_attacker_locks_only_themselves_out",
@@ -15250,6 +15887,10 @@
   "test_placeholder_keys_are_never_used",
   "test_shipped_configs_carry_no_placeholder",
   "test_unwritable_directory_falls_back_to_a_random_key"
+ ],
+ "annzarro/tests/server/test_servable_host.py": [
+  "test_a_host_that_can_be_served_whole_or_not_at_all_is_left_alone",
+  "test_a_start_on_localhost_serves_where_there_is_no_ipv6_loopback"
  ],
  "annzarro/tests/server/test_serve_command.py": [
   "test_cli_dispatches_serve",

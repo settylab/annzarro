@@ -48,7 +48,8 @@ test('a bar by cell type and condition saves both as factors, through the groupi
     const grid = gridOf([['c:B', 'c:T', 'c:NK'], ['c:ctrl', 'c:stim']], [10, 5, 7, 0, 3, 3]);
     const out = plan(config, grid);
     assert.equal(out.available, true);
-    assert.deepEqual(out.recipe, normalizeGrouping({ partitionings: [obs('cell_type'), obs('condition')] }).recipe);
+    // the second factor is a factor added to a grouping: it gets its default colours (no structure here: the default block of 10, design 12c)
+    assert.deepEqual(out.recipe, normalizeGrouping({ partitionings: [obs('cell_type'), obs('condition', { colors: { start: 10 } })] }).recipe);
     assert.equal(out.groups, 5, 'the groups are the combinations that hold a cell');
     assert.deepEqual(out.lines, ['Factors: cell_type, condition. 5 groups.']);
     assert.equal(out.problem, null);
@@ -61,7 +62,7 @@ test('a binned input keeps the bins the plot drew; outside cells go into the end
     const grid = gridOf([bins(50), ['c:young', 'c:mid', 'c:old']], counts, 41);
     const out = plan(config, grid);
     const p = out.recipe.partitionings[0];
-    assert.deepEqual(p.binning, { method: 'equal_width', bins: 50 }, 'the count plot\'s default 50 is written; outside is the grouping\'s clamp');
+    assert.deepEqual(p.binning, { method: 'equal_width', bins: 50, edges_from: 'shown' }, 'the count plot\'s default 50 is written, and its edges stay those of the cells shown; outside is the grouping\'s clamp');
     assert.equal(p.binning.outside, undefined);
     assert.deepEqual(normalizeGrouping(out.recipe).problems, [], 'the recipe is a valid grouping as it is');
     assert.equal(out.groups, 75);
@@ -77,7 +78,7 @@ test('a binned input keeps the bins the plot drew; outside cells go into the end
 test('a stored range and a manual binning are kept as the plot has them', () => {
     const config = norm({ mode: 'histogram', x: obs('depth', { binning: { method: 'equal_width', bins: 20, range: [1, null] } }) });
     const out = plan(config, gridOf([bins(20)], Array(20).fill(1)));
-    assert.deepEqual(out.recipe.partitionings[0].binning, { method: 'equal_width', bins: 20, range: [1, null] });
+    assert.deepEqual(out.recipe.partitionings[0].binning, { method: 'equal_width', bins: 20, range: [1, null], edges_from: 'shown' });
     const manual = norm({ mode: 'histogram', x: obs('depth', { binning: { method: 'manual', thresholds: [1, 2] } }) });
     const m = plan(manual, gridOf([bins(3)], [1, 1, 1]));
     assert.deepEqual(m.recipe.partitionings[0].binning, { method: 'manual', thresholds: [1, 2] });
@@ -198,4 +199,46 @@ test('an input that leaves its unticked levels out has its stand-in: kept levels
     const got = from({ mode: 'bar', x: p }, 'x');
     assert.ok(got);
     assert.deepEqual([got.recipe.partitionings[0].levels, got.recipe.partitionings[0].rest], [['c:T cell', 'c:B cell'], 'exclude']);
+});
+
+test('Save as grouping gives each factor after the first its default colours, from the dataset\'s category counts', () => {
+    const structure = { obs: { columns_info: { cell_type: { n_categories: 6 }, condition: { n_categories: 4 }, age: { n_categories: 3 } } } };
+    const config = norm({ mode: 'heatmap', x: obs('cell_type'), y: obs('condition') });
+    const grid = gridOf([['c:B', 'c:T'], ['c:ctrl', 'c:stim']], [1, 1, 1, 1]);
+    const out = G.savePlan(config, grid, inputsOf(config), { nameOf: nameOf(config), structure });
+    const parts = out.recipe.partitionings;
+    assert.equal(parts[0].colors, undefined, 'the first factor stores nothing');
+    assert.deepEqual(parts.slice(1).map((p) => p.colors), [{ start: 6 }], 'the second starts after the first\'s 6 categories');
+    const one = plan(norm({ mode: 'bar', x: obs('cell_type') }), gridOf([['c:B', 'c:T']], [1, 1]));
+    assert.equal(one.recipe.partitionings[0].colors, undefined, 'one factor: nothing');
+});
+
+// --- a grouping of one binned input (design "one binning editor" C1) -------------------------------------------------------
+
+test('a binned input makes the same factor Save as grouping makes of it, as a grouping of its own, and the plot stays as it is', () => {
+    const config = norm({ mode: 'histogram', x: obs('total_counts', { binning: { method: 'equal_width', range: [0, 5], zero_bin: true, outside: 'exclude' } }), split: obs('age') });
+    const isNumber = (s) => s.key === 'total_counts' || s.key === 'age';
+    const made = G.groupingFromInput(config, 'x', { title: 'total_counts bins', isCategorical: categorical, isBinned: isNumber, groupType: 'cell-group' });
+    const saved = plan(config, gridOf([bins(50), ['c:young', 'c:mid', 'c:old']], Array(150).fill(1))).recipe.partitionings[0];
+    assert.deepEqual(made.recipe.partitionings[0], saved, 'one factor, the one Save as grouping makes of this input');
+    assert.deepEqual(made.recipe.partitionings[0].binning, { method: 'equal_width', bins: 50, range: [0, 5], zero_bin: true, edges_from: 'shown' }, 'the bin count written, no outside');
+    assert.equal(made.recipe.title, 'total_counts bins');
+    assert.deepEqual(normalizeGrouping(made.recipe).problems, []);
+    assert.deepEqual(made.next('g').x, { source: { type: 'cell-group', key: 'g' } }, 'Use it for X switches only on that step');
+    assert.deepEqual(config.x.binning.outside, 'exclude', 'the plot\'s own config is not touched');
+});
+
+test('a number read by its values, a density-less input with no source and a column of categories keep their own rules', () => {
+    const isNumber = (s) => s.key === 'depth';
+    const ctx = { title: 't', isCategorical: categorical, isBinned: isNumber, groupType: 'cell-group' };
+    assert.equal(G.groupingFromInput(norm({ mode: 'bar', x: obs('depth', { binning: { method: 'categories' } }) }), 'x', ctx), null);
+    assert.ok(G.groupingFromInput(norm({ mode: 'bar', x: obs('depth') }), 'x', ctx), 'a number at the plot\'s default binning is binned too');
+    assert.ok(G.groupingFromInput(norm({ mode: 'bar', x: obs('cell_type') }), 'x', ctx));
+});
+
+test('over a grouping factor\'s 1,000 bins the action says why not, and only then', () => {
+    assert.equal(G.binGroupingProblem(obs('depth', { binning: { method: 'equal_width', bins: 1500 } }), 'depth'),
+        'depth has 1,500 bins; a factor of a grouping holds up to 1,000. Use fewer bins first.');
+    assert.equal(G.binGroupingProblem(obs('depth', { binning: { method: 'equal_width', bins: 40 } }), 'depth'), null);
+    assert.equal(G.binGroupingProblem(obs('depth'), 'depth'), null);
 });

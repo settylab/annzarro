@@ -1,7 +1,15 @@
 """Screenshots, views and panel sets for the paper-figure guides overview (focus model),
-interface and cell by cell (docs/paper/{overview,interface,cell-by-cell}.md). File and
-screenshot names with fig1/fig2/fig3 keep an earlier figure numbering; panel sets and views are
-named after the guide.
+interface and cell by cell (docs/paper/{overview,interface,cell-by-cell}.md), and for the
+tutorials that rebuild them (docs/tutorials/{tour,cell-similarity}.md). File and
+screenshot names with fig1/fig2/fig3 keep an earlier figure numbering (fig1-controls-walk.png
+keeps its name too, though it now shows the distance panel's controls); panel sets and views
+are named after the guide.
+
+The paper's panels colour cells by the five-step diffusion walk (obsp/diffusion_walk_t5), and
+the paper-figure guides link to those views unchanged. The tutorials teach diffusion distance
+instead (obsp/diffusion_distance): their views are the same layouts with that one panel
+recoloured (`as_distance`), and the screenshots, which only the tutorials show, are taken of
+the tutorial views.
 
 Every capture follows real user input where the guide describes a click: points are clicked
 in the Plotly graph, the header pickers are typed into, lock buttons are pressed. Cell IDs
@@ -14,16 +22,23 @@ Writes
   docs/_static/panelsets/paper/<same names>.json   panel sets for Load Panel Set > Upload file
   docs/_static/panelsets/paper/<same names>.url.txt  share links (start_links.py write)
   docs/_static/panelsets/paper/links-figs13.json     compressed `#view=z1.` fragments per view
+  docs/_tools/views/tut-{tour,cell}-*.json, docs/_static/panelsets/tutorials/tut-{tour,cell}-*.{json,url.txt}
+                                                   the tutorials' diffusion-distance views
 
 Run: .venv-docs/bin/python docs/_tools/shoot_figs13.py [--port 8814] [--only fig1 fig2 fig3 check]
-(--only fig2-sets: only fig2's share link, Load Panel Set and panel-set-file shots)
+(--only fig2-sets: only fig2's share link, Load Panel Set and panel-set-file shots;
+ --only artefacts: write the views, panel sets and links and take no screenshot;
+ --only tutorial-artefacts: the same for the tutorials' views alone, leaving the paper's files;
+ --out DIR: write the screenshots there instead of docs/_static/screens/paper, to try a retake)
 Fig 3 needs data/bm_aging_annzarro.zarr (obsp umap_distance, diffusion_distance;
 obs plasma_groups).
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -36,6 +51,7 @@ DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "paper"
 VIEWS = HERE / "views"
 PANELSETS = DOCS / "_static" / "panelsets" / "paper"
+TUT_PANELSETS = DOCS / "_static" / "panelsets" / "tutorials"
 
 HSC = "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"          # example HSC (examples.json)
 MONO = "Mature_Young_2#TCAATTCAGTGAGGCT-1"     # example monocyte (examples.json)
@@ -49,6 +65,7 @@ CLICKS = [("GMP", "HSPC_Old_3#GGGTATTAGGCCGCTT-1"),
 
 FC = "kompot_de_Young_to_Old_fold_change"
 WALK = "diffusion_walk_t5"
+DIST = "diffusion_distance"
 UMAP_X = {"type": "obsm", "key": "X_umap", "column": "0"}
 UMAP_Y = {"type": "obsm", "key": "X_umap", "column": "1"}
 VOLCANO_X = {"type": "var", "key": "kompot_de_Young_to_Old_mean_lfc", "column": ""}
@@ -78,6 +95,33 @@ def walk_color(cell=HSC):
 
 # Reversed Blues, as in the paper: a zero-probability cell is light grey, not white.
 WALK_STYLE = {"colorScale": "Blues", "colorReversed": True}
+
+
+# The tutorials' distance panel. Blues as Plotly defines it runs dark to light, so the cells
+# near the focused cell are dark and the far ones light grey. A distance has the same unit in
+# every row: one locked range (0 to 10) serves every focused cell, where a walk's row is scaled
+# to its own maximum. A row's largest distances (about 48, to the T and NK cells) would
+# otherwise squeeze the neighbourhood into the first tenth of the colour bar. "Strong on top"
+# is off because it draws the top of the bar, here the far cells, over the near ones.
+DIST_STYLE = {"colorScale": "Blues", "colorMin": 0, "colorMax": 10, "lockColorRange": True,
+              "sortByColor": False}
+DIST_TITLE = "Diffusion distance from the focused cell"
+
+
+def as_distance(v: dict) -> dict:
+    """The tutorial variant of a paper view: every panel coloured by the walk is coloured by
+    the same cell's row of obsp/diffusion_distance instead. Nothing else changes."""
+    v = copy.deepcopy(v)
+    for cfg in v["layout"]["panelConfigs"].values():
+        color = cfg.get("color") or {}
+        if color.get("type") == "obsp" and color.get("key") == WALK:
+            color["key"] = DIST
+            cfg.pop("colorReversed", None)
+            cfg.update(DIST_STYLE)
+            cfg["title"] = (cfg["title"].replace(WALK, DIST)
+                            .replace("5-step diffusion walk from the focused cell", DIST_TITLE))
+            assert "walk" not in cfg["title"], cfg["title"]
+    return v
 
 
 def view(cfgs: dict, hierarchy: dict, cell=HSC, gene="H2-Q7") -> dict:
@@ -225,6 +269,32 @@ ALL_VIEWS = {
 }
 
 
+def tut_distance_view() -> dict:
+    """Tour, section 2: the one panel the reader has built so far."""
+    cfg = as_distance(fig2_focus_view())["layout"]["panelConfigs"]["cell-plot-F1"]
+    return view({"cell-plot-F1": cfg}, tile("cell-plot-F1"))
+
+
+# The tutorials' views: the paper's layouts with the walk panel coloured by diffusion distance.
+TUTORIAL_VIEWS = {
+    "tut-tour-distance": (tut_distance_view, SHOWCASE),
+    "tut-tour-distance-cell-types": (lambda: as_distance(fig2_focus_view()), SHOWCASE),
+    "tut-tour-four-slices": (lambda: as_distance(fig1_view()), SHOWCASE),
+    "tut-tour-linked-panels": (lambda: as_distance(fig2_overview_view()), SHOWCASE),
+    "tut-cell-distance-path": (lambda: as_distance(fig3a_view()), SHOWCASE),
+}
+
+
+def write_tutorial_artefacts() -> None:
+    VIEWS.mkdir(exist_ok=True)
+    TUT_PANELSETS.mkdir(parents=True, exist_ok=True)
+    for name, (fn, ds) in TUTORIAL_VIEWS.items():
+        v = fn()
+        (VIEWS / f"{name}.json").write_text(json.dumps(v, indent=1) + "\n")
+        (TUT_PANELSETS / f"{name}.json").write_text(json.dumps(panelset(name, v, ds), indent=2) + "\n")
+        (TUT_PANELSETS / f"{name}.url.txt").write_text(start_link(ds, v) + "\n")
+
+
 def write_artefacts() -> None:
     VIEWS.mkdir(exist_ok=True)
     PANELSETS.mkdir(parents=True, exist_ok=True)
@@ -236,6 +306,7 @@ def write_artefacts() -> None:
         links[name] = {"dataset": ds, "fragment": "#view=" + z1(v)}
         (PANELSETS / f"{name}.url.txt").write_text(start_link(ds, v) + "\n")
     (PANELSETS / "links-figs13.json").write_text(json.dumps(links, indent=1) + "\n")
+    write_tutorial_artefacts()
 
 
 # --------------------------------------------------------------------------- input
@@ -290,16 +361,18 @@ def press_lock(page, tid: str, axis: str = "color") -> str:
     return btn.get_attribute("title")
 
 
-def crop(page, selector: str, path: Path) -> None:
+def crop(page, selector: str, path: Path, *also: str) -> None:
     # Clip from a page screenshot: an element screenshot scrolls the element into view
     # first, and a short row near the top can end up under the sticky header.
+    # More selectors (`also`) widen the clip to the union of all the boxes (a field that hangs out of its header).
     from PIL import Image
     page.mouse.move(2, 2)
     page.screenshot(path=str(path))
-    b = page.locator(selector).first.bounding_box()
+    boxes = [page.locator(sel).first.bounding_box() for sel in (selector, *also)]
     k = page.evaluate("window.devicePixelRatio")
-    Image.open(path).crop((int(b["x"] * k), int(b["y"] * k), int((b["x"] + b["width"]) * k),
-                           int((b["y"] + b["height"]) * k))).save(path)
+    x0, y0 = min(b["x"] for b in boxes), min(b["y"] for b in boxes)
+    x1, y1 = max(b["x"] + b["width"] for b in boxes), max(b["y"] + b["height"] for b in boxes)
+    Image.open(path).crop((int(x0 * k), int(y0 * k), int(x1 * k), int(y1 * k))).save(path)
 
 
 def shrink(paths) -> None:
@@ -313,11 +386,11 @@ def shrink(paths) -> None:
 
 # --------------------------------------------------------------------------- shoots
 def shoot_fig1(s) -> None:
-    v = fig1_view()
+    v = as_distance(fig1_view())
     page = s.open(v)
     s.shot(page, "fig1-1-start")
 
-    # Click a monocyte in the walk panel: the two panels driven by the focused cell follow.
+    # Click a monocyte in the distance panel: the two panels driven by the focused cell follow.
     for cell in [MONO, CLICKS[2][1]]:
         click_point(page, "cell-plot-F1a", cell)
         s.ready(page)
@@ -332,7 +405,7 @@ def shoot_fig1(s) -> None:
     s.log.append(f"fig1 gene click -> {focused(page, 'gene')}")
     s.shot(page, "fig1-3-gene-click")
 
-    # Lock the walk panel's colour on the monocyte, then focus the HSC from the header.
+    # Lock the distance panel's colour on the monocyte, then focus the HSC from the header.
     toggle_controls(page, "cell-plot-F1a")
     s.log.append(f"fig1 lock: {press_lock(page, 'cell-plot-F1a')}")
     s.ready(page)        # locking redraws the panel; crop once it has settled
@@ -357,7 +430,7 @@ def shoot_fig1(s) -> None:
     s.shot(page, "fig1-4-locked")
     page.context.close()
 
-    # The Color selector of the walk panel, for the step that sets it up.
+    # The Color selector and colour range of the distance panel, for the step that sets it up.
     one = view({"cell-plot-F1a": v["layout"]["panelConfigs"]["cell-plot-F1a"]}, tile("cell-plot-F1a"))
     page = s.open(one, viewport={"width": 1100, "height": 900})
     toggle_controls(page, "cell-plot-F1a")
@@ -373,11 +446,11 @@ def shoot_fig1(s) -> None:
 
 
 def shoot_fig2(s) -> None:
-    page = s.open(fig2_overview_view())
+    page = s.open(as_distance(fig2_overview_view()))
     s.shot(page, "fig2-a-overview")
     page.context.close()
 
-    page = s.open(fig2_focus_view())
+    page = s.open(as_distance(fig2_focus_view()))
     page.add_style_tag(content=".modebar-container { display: none !important; }")
     crop(page, '.tile[data-tile-id="cell-plot-F1"] .tile-content', OUT / "fig2-b-1-HSC.png")
     for k, (ct, cell) in enumerate(CLICKS, 2):
@@ -410,7 +483,7 @@ def shoot_fig2(s) -> None:
     # The table's own controls (column chooser) above its Advanced Search.
     cfg = fig2_filter_view()["layout"]["panelConfigs"]["cell-table-E1"]
     page = s.open(view({"cell-table-E1": cfg}, tile("cell-table-E1"), gene="S100a9"),
-                  viewport={"width": 1100, "height": 1000})
+                  viewport={"width": 1100, "height": 1500})
     toggle_controls(page, "cell-table-E1")
     s.ready(page)
     page.mouse.move(2, 2)
@@ -422,6 +495,16 @@ def shoot_fig2(s) -> None:
 
 def shoot_fig2_sets(s) -> None:
     """Share link field, Load Panel Set dialog, a panel set file loaded (its layout opens)."""
+    # The sets the Load Panel Set dialog lists on the server used for these screenshots: the paper's five protocol views,
+    # written to this server's panel-set folder, which must be a scratch ANNZARRO_HOME, never the operator's own.
+    home = os.environ.get("ANNZARRO_HOME")
+    if home:
+        folder = Path(home) / "panel-sets"
+        folder.mkdir(parents=True, exist_ok=True)
+        for f in sorted((DOCS / "_static" / "panelsets" / "protocol").glob("protocol-*.json")):
+            (folder / f.name).write_text(f.read_text())
+    else:
+        s.log.append("fig2 load dialog: ANNZARRO_HOME not set, no panel sets seeded (the dialog will be empty)")
     page = s.open(fig2_filter_view(), clipboard_denied=True)
     page.click("#btn-share-link")
     page.wait_for_selector("#share-link-fallback:not([hidden])", timeout=10000)
@@ -430,23 +513,38 @@ def shoot_fig2_sets(s) -> None:
     page.evaluate("document.getElementById('share-link-field').scrollLeft = 0")
     page.mouse.move(2, 2)
     time.sleep(0.3)
-    crop(page, "#app-header", OUT / "fig2-share-link.png")
+    crop(page, "#app-header", OUT / "fig2-share-link.png", "#share-link-fallback")
 
     page.click("#share-link-close")
     page.click("#btn-load-session")
     page.wait_for_selector("#session-modal", state="visible")
     time.sleep(1.0)
+    # five cards need more than the list's 500 px: show them all, none cut at the bottom
+    vp = page.viewport_size
+    page.set_viewport_size({"width": vp["width"], "height": 1400})
+    tall = page.add_style_tag(content="#session-list-container { max-height: none !important; }")
+    time.sleep(0.6)
     crop(page, "#session-modal .modal-content", OUT / "fig2-load-panel-set.png")
-    # Upload the Fig 1 panel set file and load it. The file names its dataset by the bare
+    tall.evaluate("e => e.remove()")
+    page.set_viewport_size(vp)
+    time.sleep(0.6)
+    # Upload the panel set file of the tour's four slices and load it. The file names its dataset by the bare
     # name bm_aging_annzarro.zarr (resolved in the server's data directory). That is the open store
     # under another path, so it loads without asking (PR #58); older builds asked first, which
     # the fallback below still accepts. A loaded set lists its panels closed and offers
     # "Open saved layout": shoot that, then the layout it opens. The uploaded set is deleted
     # again so the shared list stays clean.
     page.click("#toggle-upload-btn")
-    page.set_input_files("#session-file-upload", str(PANELSETS / "overview-focus-model.json"))
+    page.set_input_files("#session-file-upload", str(TUT_PANELSETS / "tut-tour-four-slices.json"))
     time.sleep(0.5)
+    vp = page.viewport_size   # the five seeded sets push the file card below the list's 500 px: show the whole dialog
+    page.set_viewport_size({"width": vp["width"], "height": 1800})
+    tall = page.add_style_tag(content="#session-list-container { max-height: none !important; }")
+    time.sleep(0.6)
     crop(page, "#session-modal .modal-content", OUT / "fig2-upload-panel-set.png")
+    tall.evaluate("e => e.remove()")
+    page.set_viewport_size(vp)
+    time.sleep(0.6)
     # the chosen file gets a card with the Load buttons; plain Load opens its panels at once
     page.locator("#upload-card .session-load").click(timeout=30000)
     try:
@@ -462,7 +560,7 @@ def shoot_fig2_sets(s) -> None:
             "[...new Set([...document.querySelectorAll('.tile-container .tile')].map(t => t.dataset.tileId))]")))
     finally:
         s.log.append("fig2 delete uploaded set: " + str(page.evaluate(
-            "fetch('/api/v1/sessions/delete?name=overview-focus-model', {method: 'DELETE'}).then(r => r.status)")))
+            "fetch('/api/v1/sessions/delete?name=tut-tour-four-slices', {method: 'DELETE'}).then(r => r.status)")))
     page.context.close()
 
 
@@ -506,7 +604,7 @@ def shoot_fig3(s, showcase: bool) -> None:
     if not showcase:
         s.log.append("fig3 skipped: showcase store not ready")
         return
-    page = s.open(fig3a_view(), dataset=SHOWCASE)
+    page = s.open(as_distance(fig3a_view()), dataset=SHOWCASE)
     page.locator('.tile[data-tile-id="cell-table-W2"] th', has_text="trajectory_path_step").first.click()
     s.ready(page)
     s.log.append("fig3a table: " + page.evaluate("""() => [...document.querySelectorAll(
@@ -542,8 +640,18 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8814)
     ap.add_argument("--only", nargs="*", default=["fig1", "fig2", "fig3"])
+    ap.add_argument("--out", type=Path, help="write the screenshots here instead of docs/_static/screens/paper")
     a = ap.parse_args()
-    write_artefacts()
+    if a.only == ["tutorial-artefacts"]:
+        write_tutorial_artefacts()
+        sys.exit(0)
+    if a.out:   # a trial retake: the committed views and panel sets are left as they are
+        OUT = a.out
+        OUT.mkdir(parents=True, exist_ok=True)
+    else:
+        write_artefacts()
+    if a.only == ["artefacts"]:
+        sys.exit(0)
     showcase = (DATA_DIR / "bm_aging_annzarro.zarr").exists()
     with Session(a.port, OUT) as s:
         if "fig1" in a.only:

@@ -17,8 +17,9 @@
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { normalizeGrouping, GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { BINS_MAX } from '../../utils/binning.js';
+import { withDefaultColours } from '../../utils/grouping-colours.js';
 import { RESERVED } from '../../utils/level-id.js';
-import { forControl } from './controls-model.js';
+import { countProfile, binningForGrouping } from '../../utils/binning-profile.js';
 
 
 const W = VOCABULARY.countPlot.saveGrouping;
@@ -63,10 +64,10 @@ function groupsOf(grid, axes) {
  * @param {Object} config - the config that made the grid
  * @param {Object} grid - utils/count-plot-model.js readGrid
  * @param {{input: string}[]} inputs - the grid's axes in order (planGrid's `inputs`)
- * @param {{nameOf: (field: string) => string}} ctx - an input's name
+ * @param {{nameOf: (field: string) => string, structure?: Object}} ctx - an input's name; the dataset's structure, for the size of a column (default colours, below)
  * @returns {{available: boolean, recipe?: Object, groups?: number, clamped?: number, lines?: string[], problem?: (string|null)}}
  */
-export function savePlan(config, grid, inputs, { nameOf }) {
+export function savePlan(config, grid, inputs, { nameOf, structure }) {
     if (!saveOffered(config)) return { available: false };
     const fields = FACTOR_INPUTS.filter((f) => inputs.some((i) => i.input === f));
     // each input as the grid asked for it (the count plot's default bin count written out), with the grouping's clamp
@@ -74,12 +75,11 @@ export function savePlan(config, grid, inputs, { nameOf }) {
         const p = config[f];
         const levels = grid.axes[inputs.findIndex((i) => i.input === f)].levels;
         if (!levels.some((id) => id.startsWith('bin:') || id === RESERVED.zero)) return p;
-        const shown = forControl(p, config.mode);
-        const binning = { ...shown.binning };
-        delete binning.outside;
-        return { ...shown, binning };
+        // the plot's bins describe the cells it draws; the grouping's default is all cells, so say which this one has
+        return { ...p, binning: binningForGrouping(p.binning, countProfile(config.mode)) };
     });
-    const { recipe } = normalizeGrouping({ partitionings: asked });
+    // a grouping made with factors: each factor after the first gets its default colours in order, as one added to a grouping does (12c)
+    const recipe = asked.reduce((r, _, i) => (i ? withDefaultColours(r, i, structure) : r), normalizeGrouping({ partitionings: asked }).recipe);
     const groups = groupsOf(grid, inputs.map((i) => (fields.includes(i.input) ? 1 : -1)));
     const names = fields.map((f, i) => {
         const n = asked[i].binning ? binsOf(asked[i]) : null;
@@ -127,8 +127,8 @@ export function openSaveDialog(D, host, plan, on) {
 /**
  * A Cell Grouping of one input, as the stand-in the user can edit names and order in (category-order 5, UX 4.1): the input's
  * source, kept levels (the ones this dataset lacks included), `rest`, renames and colours, as the plot has them, and the plot's
- * config with that input turned into the grouping. A binned input has none (Save as grouping serves it); nor a number, a table
- * or a grouping.
+ * config with that input turned into the grouping. A binned input (`isBinned`) is one factor with the bins the plot shows, as Save as
+ * grouping makes it of every input (`binningForGrouping`); a table or a grouping has none.
  *
  * Colours (model 5.1): the grouping's factor takes the plot's level palette when the plot has one, else the input's own `colors`;
  * the dataset's and the app's colours are the factor's defaults and need nothing written. The plot's palette is removed
@@ -136,21 +136,23 @@ export function openSaveDialog(D, host, plan, on) {
  * a plot with no split keeps it as its one colour.
  * @param {Object} config - the plot's config
  * @param {string} field - 'x', 'y' or 'split'
- * @param {{title: string, isCategorical: (source: Object) => boolean, groupType: string}} ctx - `groupType`: the source type of a grouping's groups
+ * @param {{title: string, isCategorical: (source: Object) => boolean, isBinned?: (source: Object) => boolean, groupType: string}} ctx - `groupType`: the source type of a grouping's groups
  * @returns {?{recipe: Object, title: string, next: (id: string) => Object}} null when the input has no such stand-in
  */
-export function groupingFromInput(config, field, { title, isCategorical, groupType }) {
+export function groupingFromInput(config, field, { title, isCategorical, isBinned = () => false, groupType }) {
     const p = config && config[field];
-    if (!p || !p.source || p.binning || !isCategorical(p.source)) return null;
+    const binned = !!p && !!p.source && !(p.binning && p.binning.method === 'categories') && isBinned(p.source);
+    if (!p || !p.source || (!binned && (p.binning || !isCategorical(p.source)))) return null;
     const palette = config.color && typeof config.color.palette === 'string' && config.color.palette ? config.color.palette : '';
     const part = { source: p.source };
     for (const f of ['levels', 'unticked', 'ticked', 'fixed', 'rest', 'labels']) if (p[f] !== undefined) part[f] = p[f];
-    if (palette) part.colors = { palette };
+    if (binned) part.binning = binningForGrouping(p.binning, countProfile(config.mode, field));
+    if (palette && !binned) part.colors = { palette };
     else if (p.colors) part.colors = p.colors;
     const { recipe } = normalizeGrouping({ partitionings: [part] });
     // The palette colours the levels of Color by, and the slices of a pie (X). On a bar, a histogram or a density with no split it is the
     // plot's one colour (its first), which the plot keeps: removing it would redraw those bars in the default's first colour.
-    const coloursByLevel = field === 'split' || (field === 'x' && !config.split && config.mode === 'pie');
+    const coloursByLevel = !binned && field === 'split' || (field === 'x' && !config.split && config.mode === 'pie');
     return {
         recipe: { ...recipe, title },
         title,
@@ -165,4 +167,10 @@ export function groupingFromInput(config, field, { title, isCategorical, groupTy
             return out;
         }
     };
+}
+
+/** Why a binned input cannot be made a grouping (more bins than a grouping's factor holds), or null. */
+export function binGroupingProblem(p, name) {
+    const n = p && p.binning ? binsOf(p) : null;
+    return n > BINS_MAX ? W.overBins(name, n, BINS_MAX) : null;
 }

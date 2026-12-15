@@ -75,7 +75,8 @@ export function createPanel(ctx) {
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));
         section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.proposals, ctx.proposalsKey(), state.dataset_names], () => waitingSection(state, context));
-        section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names], () => agentsSection(state, context));
+        const openPath = ctx.openPath ? ctx.openPath() : null;
+        section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath }));
         section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
         if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }

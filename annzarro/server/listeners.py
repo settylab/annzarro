@@ -73,7 +73,7 @@ def servable(host):
     served whole, or not at all, is returned as it is."""
     try:
         found = _resolve(host, 0)
-    except OSError:
+    except (OSError, UnicodeError):     # a name that is no host name ("a..b"): the start fails and says so
         return host
     works, lacking = [], False
     for family, sockaddr in found:

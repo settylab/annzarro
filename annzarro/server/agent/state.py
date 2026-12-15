@@ -11,7 +11,7 @@ import json
 from flask import request
 
 from annzarro.server.policy import agents as settings
-from . import activity, grants, owner, pairing, reach, store, views
+from . import activity, grants, levels, owner, pairing, reach, store, views
 from .instance import instance_id
 
 PROVIDERS = {"renders": lambda config, user: [], "drawn": lambda config, user: [], "proposals": lambda config, user: []}
@@ -33,7 +33,7 @@ def etag(config, user, instance, token=None) -> str:
     data = store.read(config)
     parts = [store.stamp(config), activity.stamp(config), instance, user, pairing.current(data, user, now) is not None,
              sum(1 for g in grants.user_grants(data, user, now) if grants.live(g, now)), data["paused"].get(user, False),
-             views.held(config, user), _unlock(config, token)]
+             views.held(config, user), levels.stamp(config), _unlock(config, token)]
     parts += [stamp(config) for stamp in STAMPS]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 

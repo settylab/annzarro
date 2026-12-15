@@ -8,10 +8,12 @@ genes × genes matrix (varp). Each plot is coloured, or placed, by whichever sli
 name. Clicking a point moves the focus, and every panel that depends on it fetches its one new
 slice.
 
-This tour builds that model in the app, then uses it: it walks a diffusion kernel along
+This tour builds that model in the app, then uses it: it follows diffusion distance along
 haematopoiesis, filters cells with a two-condition table, and saves and shares the result.
 Along the way you rebuild the focus model of the paper's overview figure as a live layout, and
-the screenshots of its interface figure ({doc}`../paper/overview`, {doc}`../paper/interface`).
+the layouts of its interface figure ({doc}`../paper/overview`, {doc}`../paper/interface`), with
+one change: where the paper colours cells by a five-step diffusion walk, the tour uses diffusion
+distance ({ref}`why <tut-tour-distance-not-walk>`).
 
 ```{note}
 The screenshots that show the paper's figures show the interface of the version the paper cites; names and positions of
@@ -22,14 +24,15 @@ some controls have changed since, and the steps in the text use today's names.
 
 - AnnZarro 0.9.1 or later (the steps use its control names, and the Save and Load Panel Set dialogs of section 8 are those of 0.9.1).
 - AnnZarro with `bm_aging_annzarro.zarr` in its data directory ({doc}`../getting-started/quickstart`,
-  {doc}`../data/demo-data`). The base store `bm_aging.zarr` works too; it contains the same fields.
+  {doc}`../data/demo-data`). The base store `bm_aging.zarr` has every field below except
+  `obsp/diffusion_distance`; {ref}`three lines <tut-cell-own-data>` add it.
 - These fields:
 
 | Slot | Key | What it is | Selected by |
 |---|---|---|---|
 | `obsm` | `X_umap` | cell axes | |
 | `obs` | `highres_celltype`, `Age`, `kompot_da_Young_to_Old_lfc_zscore` | cell type (31 levels), age group, Kompot differential abundance z-score (Young to Old) | |
-| `obsp` | `diffusion_walk_t5` | five-step diffusion walk, dense 8,090 × 8,090 | the focused cell's row |
+| `obsp` | `diffusion_distance` | distance in Palantir's multiscale diffusion space, dense 8,090 × 8,090 | the focused cell's row |
 | `layers` | `kompot_de_Young_to_Old_fold_change` | Kompot fold change, Old minus Young smoothed log expression | the focused gene's column, or the focused cell's row |
 | `varp` | `spearman_fold_change` | Spearman ρ of two genes' fold changes across cells | the focused gene's row |
 | `var` | `kompot_de_Young_to_Old_mean_lfc`, `kompot_de_Young_to_Old_mahalanobis` | volcano axes | |
@@ -51,58 +54,88 @@ focus.
 (tut-tour-cell-row)=
 ## 2. One cell, one row
 
-::::{dropdown} Start here: this section's walk, beside the focused cell's kernel row (protocol view A)
-```{literalinclude} ../_static/panelsets/protocol/protocol-A-kernel-walk.url.txt
+::::{dropdown} Start here: this section's distance panel
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-distance.url.txt
 :language: text
 ```
-Panel set file: {download}`protocol-A-kernel-walk.json <../_static/panelsets/protocol/protocol-A-kernel-walk.json>`. The link is
+Panel set file: {download}`tut-tour-distance.json <../_static/panelsets/tutorials/tut-tour-distance.json>`. The link is
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
 3. In the Welcome tile, under "Create New Panel", click **Cell Plot** (the tile lists nine panel types; this
    tour uses the first three). A new panel opens with its controls showing, and **Equal aspect** on. Set:
    - **X** `obsm` · `X_umap` · `0`; **Y** `obsm` · `X_umap` · `1`.
-   - **Color** `obsp` · `diffusion_walk_t5`. The third dropdown now reads "Focused cell
+   - **Color** `obsp` · `diffusion_distance`. The third dropdown now reads "Focused cell
      HSPC_Old_1#…": the colour is that cell's row.
-   - **Map** `Blues`, then click **Reverse**, so that a cell the walk does not
-     reach is light grey and the outline of the UMAP stays visible
+   - **Map** `Blues`, and leave **Reverse** off. Blues runs from dark to light, so the cells
+     near the focused cell are dark blue, and the far ones are light grey and keep the
+     outline of the UMAP visible
      ({doc}`../user-guide/colour-scales` explains the palettes and maps, and the diverging maps' **Center**).
+   - Type `0` in **Min** and `10` in **Max**, then click **Lock Range**. The row's largest
+     distance is 48.4; on a colour bar that long the neighbourhood would be one shade. Cells
+     beyond 10 take the map's last colour, and the range stays when the focus moves.
+   - Click **Strong on top** to turn it off. It draws the top of the colour bar last, here
+     the far cells, which would cover near ones.
 
    ```{figure} ../_static/screens/paper/fig1-controls-walk.png
    :class: screenshot
-   :alt: Cell plot controls. X obsm X_umap 0, Y obsm X_umap 1, Color obsp diffusion_walk_t5 "Focused cell HSPC_Old_1#", Map Blues with Reverse active.
+   :alt: Cell plot controls. X obsm X_umap 0, Y obsm X_umap 1, Color obsp diffusion_distance "Focused cell HSPC_Old_1#", Map Blues with Reverse and Strong on top off, Min 0, Max 10 and Lock Range active.
    :width: 70%
 
    The open padlock beside the third Color dropdown means the panel follows the focused cell.
    ```
 
-4. Click the title in the tile header and rename the panel "5-step diffusion walk from the
+4. Click the title in the tile header and rename the panel "Diffusion distance from the
    focused cell". Close the controls with the chevron ("Toggle Controls") in the header.
 
-Each cell's colour is the probability that a five-step random walk on the diffusion kernel,
-started at the focused HSC, ends in that cell. The walk stays among the HSCs: the row's
-largest value is 0.0126, and 90.7% of its mass is on HSCs (`figures/NOTES.md` of the paper).
+Each cell's colour is its diffusion distance from the focused HSC: 0 at the HSC itself, and
+larger the farther the cell is. Of the 285 cells within a distance of 1, 275 are HSCs. The
+progenitors beside them follow (the LMPPs at a median of 3.2, the GMPs at 4.1), the monocytes
+are at about 7, and the neutrophils and the B, T and NK cells, at 18 to 48, are beyond the range
+and light grey.
+Hover over a cell: the label's `c` is its distance.
+
+(tut-tour-distance-not-walk)=
+:::{admonition} Diffusion distance, not a diffusion walk
+:class: note
+The two are easily confused, and they work differently.
+
+**Diffusion distance** is the distance between two cells in diffusion map space, here Palantir's
+multiscale space {cite:p}`setty2019`. Two cells are close when many short paths through the
+cell-cell neighbour graph connect them. It is 0 at the focused cell, grows the farther a cell
+is, has no step count, and is the same from A to B as from B to A. Palantir computes pseudotime
+and fate probabilities from distances in this space, and Mellon infers cell-state density from
+distances in diffusion map space {cite:p}`otto2024mellon`.
+
+**A diffusion walk** is a transition probability: where a random walker that starts at the
+focused cell is after *t* steps on that graph. It is highest near the start, depends on *t*,
+is exactly 0 beyond the walker's reach (for 5,675 of the 8,090 cells after five steps from this
+HSC), and is neither symmetric nor a distance. The paper's figures colour this panel by the
+five-step walk `obsp/diffusion_walk_t5`, which both stores also hold.
+
+{ref}`tut-diffusion-distance` in the next tutorial compares the two side by side.
+:::
 
 (tut-tour-clicks)=
 ## 3. Click to move the focus
 
-::::{dropdown} Start here: the walk and the cell types as this section sets them up
-```{literalinclude} ../_static/panelsets/paper/interface-focus-sequence.url.txt
+::::{dropdown} Start here: the distance panel and the cell types as this section sets them up
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-distance-cell-types.url.txt
 :language: text
 ```
-Panel set file: {download}`interface-focus-sequence.json <../_static/panelsets/paper/interface-focus-sequence.json>`. The link is
+Panel set file: {download}`tut-tour-distance-cell-types.json <../_static/panelsets/tutorials/tut-tour-distance-cell-types.json>`. The link is
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-To see where each click lands, put a cell-type map beside the walk.
+To see where each click lands, put a cell-type map beside the distance panel.
 
 5. Click **Split side by side** (the first of the two split icons in the tile header). In the
    new "Add New Panel" tile choose **Cell Plot**: UMAP axes as before, **Color** `obs` ·
    `highres_celltype`, **Palette** "Dataset colors" (or "Default colors" when the dataset stores none). Close its
    controls.
-6. Hover over cells in the walk panel: the label shows the cell ID and `highres_celltype`.
+6. Hover over cells in the distance panel: the label shows the cell ID and `highres_celltype`.
    Click a GMP in the middle of the central cluster, near UMAP (12, 3). The paper clicked
-   `HSPC_Old_3#GGGTATTAGGCCGCTT-1`. The header's **Focused Cell** changes, and the walk panel
+   `HSPC_Old_3#GGGTATTAGGCCGCTT-1`. The header's **Focused Cell** changes, and the distance panel
    fetches that cell's row (8,090 numbers) and recolours.
 7. Click a cMoP near (12.5, 8), for example `Mature_Young_1#CAAGGGATCCCGTAAA-1`.
 8. Click a monocyte near (10, 7.5), for example `Mature_Young_1#CAACCAAGTATACCCA-1`.
@@ -113,7 +146,7 @@ To see where each click lands, put a cell-type map beside the walk.
 :::{grid-item}
 ```{figure} ../_static/screens/paper/fig2-b-1-HSC.png
 :class: screenshot
-:alt: Walk from the HSC, confined to the HSC cluster at the lower right of the UMAP.
+:alt: Distance from the HSC, darkest in the HSC cluster at the lower right of the UMAP and lighter up the central cluster.
 
 1 · HSC
 ```
@@ -121,7 +154,7 @@ To see where each click lands, put a cell-type map beside the walk.
 :::{grid-item}
 ```{figure} ../_static/screens/paper/fig2-b-2-GMP.png
 :class: screenshot
-:alt: Walk from a GMP, spread widely over the central progenitor cluster.
+:alt: Distance from a GMP, dark over most of the central progenitor cluster, lighter in the erythroid lobe at the bottom.
 
 2 · GMP
 ```
@@ -129,7 +162,7 @@ To see where each click lands, put a cell-type map beside the walk.
 :::{grid-item}
 ```{figure} ../_static/screens/paper/fig2-b-3-cMoP.png
 :class: screenshot
-:alt: Walk from a cMoP, concentrated at the top of the central cluster.
+:alt: Distance from a cMoP, darkest at the top of the central cluster and lighter below it.
 
 3 · cMoP
 ```
@@ -137,46 +170,49 @@ To see where each click lands, put a cell-type map beside the walk.
 :::{grid-item}
 ```{figure} ../_static/screens/paper/fig2-b-4-Monocyte.png
 :class: screenshot
-:alt: Walk from a monocyte, concentrated in the monocyte cluster at the top of the central cluster.
+:alt: Distance from a monocyte, darkest in the monocyte cluster at the top of the central cluster, mid blue over the progenitors below, light grey over the lymphoid cells.
 
 4 · monocyte
 ```
 :::
 ::::
 
-Each colour bar is scaled to its own row: the HSC's walk peaks at 0.0126, the GMP's at 0.0047,
-because a progenitor's walk spreads over more cells. The colour-bar title ends with the ID of
-the cell whose row is shown. The arrows beside **Focused Cell** replay the sequence.
+The four frames share the locked range, so a shade means the same distance in each. 724 cells
+lie within a distance of 3 of the HSC and 1,676 of the GMP, because a progenitor is close to
+more cell states; for the cMoP it is 777 and for the monocyte 748. The colour-bar title ends
+with the ID of the cell whose row is shown. The arrows beside **Focused Cell** replay the
+sequence.
 
 :::{note}
-**Paper, interface, panel b.** These four frames are panel b of the paper figure.
+**Paper, interface, panel b.** The paper's panel b shows these four clicks with the panel
+coloured by the five-step walk ({doc}`../paper/interface` has that view).
 :::
 
-{doc}`cell-similarity` uses this panel to ask what a kernel row says that the UMAP does not.
+{doc}`cell-similarity` uses this panel to ask what a distance row says that the UMAP does not.
 
 (tut-tour-four-arrows)=
 ## 4. The four slices of the focus model
 
 ::::{dropdown} Start here: the four slices this section builds
-```{literalinclude} ../_static/panelsets/paper/overview-focus-model.url.txt
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-four-slices.url.txt
 :language: text
 ```
-Panel set file: {download}`overview-focus-model.json <../_static/panelsets/paper/overview-focus-model.json>`. The link is
+Panel set file: {download}`tut-tour-four-slices.json <../_static/panelsets/tutorials/tut-tour-four-slices.json>`. The link is
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-The walk panel uses one of four kinds of slice. This section puts all four on screen: a 2 × 2
+The distance panel uses one of four kinds of slice. This section puts all four on screen: a 2 × 2
 grid whose left column holds cell scatters and right column gene scatters, with the top row
 driven by the focused cell and the bottom row by the focused gene.
 
 9. Close the cell-type panel (× in its header), then focus the HSC again (step 2).
-10. **Top right: the focused cell's row of a layer.** Click **Split side by side** on the walk
+10. **Top right: the focused cell's row of a layer.** Click **Split side by side** on the distance
     tile and choose **Gene Plot**. Set **X** `var` · `kompot_de_Young_to_Old_mean_lfc`
     and **Y** `var` · `kompot_de_Young_to_Old_mahalanobis` (a volcano), **Color**
     `layer` · `kompot_de_Young_to_Old_fold_change`. The third dropdown reads "Focused cell …".
     Choose **Map** `RdBu` and click **Center at 0**.
 11. **Bottom left: the focused gene's column of the same layer.** Click **Split top and bottom**
-    (the second split icon) on the walk tile, choose **Cell Plot**, UMAP axes, **Color**
+    (the second split icon) on the distance tile, choose **Cell Plot**, UMAP axes, **Color**
     `layer` · `kompot_de_Young_to_Old_fold_change` (third dropdown "Focused gene H2-Q7"),
     **Map** `RdBu`, **Center at 0**.
 12. **Bottom right: the focused gene's row of varp.** Click **Split top and bottom** on the gene
@@ -197,24 +233,25 @@ driven by the focused cell and the bottom row by the focused gene.
 
 ```{figure} ../_static/screens/paper/fig1-1-start.png
 :class: screenshot
-:alt: Four panels. Top left, UMAP with a small blue patch around the focused HSC. Top right, volcano coloured red and blue by the HSC's fold change per gene. Bottom left, UMAP coloured by H2-Q7's fold change, red in most cells. Bottom right, volcano coloured by Spearman rho with H2-Q7.
+:alt: Four panels. Top left, UMAP coloured by diffusion distance from the focused HSC, dark blue around it and light grey over the lymphoid cells. Top right, volcano coloured red and blue by the HSC's fold change per gene. Bottom left, UMAP coloured by H2-Q7's fold change, red in most cells. Bottom right, volcano coloured by Spearman rho with H2-Q7.
 :width: 100%
 
-Focused cell HSC, focused gene H2-Q7. Top left: the HSC's row of the walk. Top right: the
+Focused cell HSC, focused gene H2-Q7. Top left: the HSC's row of the distance matrix. Top right: the
 HSC's fold change for each gene. Bottom left: H2-Q7's fold change in each cell. Bottom right:
 each gene's ρ with H2-Q7; H2-Q7 itself is the large dot at the top right (mean log fold
 change 0.37, Mahalanobis distance 15.2).
 ```
 
 14. Click a monocyte in the top-left panel, near (10, 7.5). The screenshot below clicked
-    `Mature_Young_1#AGAGAATCACTTCATT-1`.
+    `Mature_Young_2#TCAATTCAGTGAGGCT-1`.
 
 ```{figure} ../_static/screens/paper/fig1-2-cell-click.png
 :class: screenshot
-:alt: After clicking a monocyte. Top left shows a blue patch around the monocyte cluster; top right shows a weaker fold-change pattern. The bottom row is unchanged.
+:alt: After clicking a monocyte. Top left is darkest in the monocyte cluster and lighter towards the HSCs; top right shows a weaker fold-change pattern. The bottom row is unchanged.
 :width: 100%
 
-One click on a cell recolours the top row only: the walk now spreads over the monocytes, and
+One click on a cell recolours the top row only: the distances are now the monocyte's, smallest
+in the monocyte cluster, and
 the gene scatter shows this monocyte's fold changes. The bottom row depends only on the
 focused gene and did not change.
 ```
@@ -241,10 +278,10 @@ in a scatter.
 ## 5. Lock a panel and move the focus past it
 
 ::::{dropdown} Start here: the four slices of section 4
-```{literalinclude} ../_static/panelsets/paper/overview-focus-model.url.txt
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-four-slices.url.txt
 :language: text
 ```
-Panel set file: {download}`overview-focus-model.json <../_static/panelsets/paper/overview-focus-model.json>`. The link is
+Panel set file: {download}`tut-tour-four-slices.json <../_static/panelsets/tutorials/tut-tour-four-slices.json>`. The link is
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
@@ -257,7 +294,7 @@ following the focus. This is how you compare two cells or two genes side by side
 
     ```{figure} ../_static/screens/paper/fig1-4-lock-button.png
     :class: screenshot
-    :alt: The Color selector of the walk panel with the padlock closed and blue.
+    :alt: The Color selector of the distance panel with the padlock closed and blue.
     :width: 70%
     ```
 
@@ -265,10 +302,10 @@ following the focus. This is how you compare two cells or two genes side by side
 
 ```{figure} ../_static/screens/paper/fig1-4-locked.png
 :class: screenshot
-:alt: Focus is the HSC again. Top left still shows the monocyte's walk; top right shows the HSC's fold-change row; bottom left marks the HSC in the bottom right of the UMAP.
+:alt: Focus is the HSC again. Top left still shows the distances from the monocyte, darkest in the monocyte cluster; top right shows the HSC's fold-change row; bottom left marks the HSC in the bottom right of the UMAP.
 :width: 100%
 
-The header names the HSC and the top-right panel shows its fold changes again. The locked walk
+The header names the HSC and the top-right panel shows its fold changes again. The locked distance
 panel still shows the monocyte's row; its colour-bar title names the cell it is locked to.
 ```
 
@@ -282,17 +319,17 @@ make the panel follow the focus.
 ## 6. Four linked panels with a table
 
 ::::{dropdown} Start here: the four linked panels this section builds
-```{literalinclude} ../_static/panelsets/paper/interface-overview.url.txt
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-linked-panels.url.txt
 :language: text
 ```
-Panel set file: {download}`interface-overview.json <../_static/panelsets/paper/interface-overview.json>`. The link is
+Panel set file: {download}`tut-tour-linked-panels.json <../_static/panelsets/tutorials/tut-tour-linked-panels.json>`. The link is
 ready for a local server; {ref}`what to change for yours <tut-start-links>`.
 ::::
 
-The paper's overview screenshot combines a walk, a volcano, a fold-change map and a cell
-table. From the grid of section 4:
+The paper's overview screenshot combines a cells × cells row (there the walk, here the
+distance), a volcano, a fold-change map and a cell table. From the grid of section 4:
 
-18. Unlock the walk panel, and focus `H2-Q7` and the HSC again.
+18. Unlock the distance panel, and focus `H2-Q7` and the HSC again.
 19. In the top-right gene plot (the cell's row of the layer), change **Color** to `varp` ·
     `spearman_fold_change` with **Map** `RdBu`, **Min** `-1`, **Max** `1` and **Lock
     Range**, as in step 12. Close the bottom-right volcano with × in its header; the top-right
@@ -314,7 +351,8 @@ HSCs. Click a cell ID in the table and it becomes the focused cell.
 ```
 
 :::{note}
-**Paper, interface, panel a.** This layout is panel a of the paper figure.
+**Paper, interface, panel a.** This layout is panel a of the paper figure, whose top-left
+panel shows the five-step walk.
 :::
 
 (tut-tour-filter)=
@@ -445,7 +483,7 @@ The tutorials and paper-figure pages offer their views as panel set files. To lo
 
    ```{figure} ../_static/screens/paper/fig2-upload-panel-set.png
    :class: screenshot
-   :alt: Load Panel Set dialog with the card of overview-focus-model.json under From a file or a link.
+   :alt: Load Panel Set dialog with the card of tut-tour-four-slices.json under From a file or a link.
    :width: 60%
    ```
 
@@ -530,19 +568,25 @@ file name too, and does not depend on the server address.
 The views of this tour:
 
 ::::{dropdown} Sections 4 and 5: the four slices of the focus model
-```{literalinclude} ../_static/panelsets/paper/overview-focus-model.url.txt
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-four-slices.url.txt
 :language: text
 ```
 ::::
 
-::::{dropdown} Section 3: walk and cell types (four clicks)
-```{literalinclude} ../_static/panelsets/paper/interface-focus-sequence.url.txt
+::::{dropdown} Section 2: the distance panel
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-distance.url.txt
+:language: text
+```
+::::
+
+::::{dropdown} Section 3: diffusion distance and cell types (four clicks)
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-distance-cell-types.url.txt
 :language: text
 ```
 ::::
 
 ::::{dropdown} Section 6: four linked panels
-```{literalinclude} ../_static/panelsets/paper/interface-overview.url.txt
+```{literalinclude} ../_static/panelsets/tutorials/tut-tour-linked-panels.url.txt
 :language: text
 ```
 ::::
@@ -554,10 +598,13 @@ The views of this tour:
 ::::
 
 The same panels as panel set files ({ref}`tut-tour-load-file`):
-{download}`overview-focus-model.json <../_static/panelsets/paper/overview-focus-model.json>`,
-{download}`interface-focus-sequence.json <../_static/panelsets/paper/interface-focus-sequence.json>`,
-{download}`interface-overview.json <../_static/panelsets/paper/interface-overview.json>`,
+{download}`tut-tour-four-slices.json <../_static/panelsets/tutorials/tut-tour-four-slices.json>`,
+{download}`tut-tour-distance.json <../_static/panelsets/tutorials/tut-tour-distance.json>`,
+{download}`tut-tour-distance-cell-types.json <../_static/panelsets/tutorials/tut-tour-distance-cell-types.json>`,
+{download}`tut-tour-linked-panels.json <../_static/panelsets/tutorials/tut-tour-linked-panels.json>`,
 {download}`interface-table-filter.json <../_static/panelsets/paper/interface-table-filter.json>`.
+The paper's own views, with the five-step walk in place of the distance, are on
+{doc}`../paper/overview` and {doc}`../paper/interface`.
 
 ## What you learned
 
@@ -569,7 +616,7 @@ The same panels as panel set files ({ref}`tut-tour-load-file`):
 - A share link opens the dataset, focus, layout and panels; a panel set, stored on the server
   under a name, opens the dataset, focus and panels in their layout with **Load**.
 
-Next: {doc}`cell-similarity` asks how similar cells really are, reading a kernel or distance row
+Next: {doc}`cell-similarity` asks how similar cells really are, reading a distance row
 instead of trusting the UMAP.
 
 Screenshots and views are made by `docs/_tools/shoot_figs13.py`, which follows the paper's

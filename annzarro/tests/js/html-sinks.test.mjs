@@ -75,7 +75,7 @@ const ALLOW = {
   "subset-dialog.js :: fmt(upTo)": "a formatted number",
   "subset-conditions.js :: o.op": "an operator from SUBSET_OPS, constants (moved here from subset-dialog.js with the rows)",
   "subset-conditions.js :: valueHtml(cond, kind, i)": "built above; every value and column name goes through escapeHtml, i is a row index (moved from subset-dialog.js)",
-  "utils/dataset-browser.js :: labels[kind]": "constant labels",
+  "utils/dataset-browser-native.js :: labels[kind]": "constant labels",
   "utils/panel-surface.js :: severity": "a severity word from the coverage model",
   "utils/panel-surface.js :: body": "built above; every line goes through escapeHtml",
   "utils/panel-surface.js :: todo": "actionButtons escapes its labels and actions",

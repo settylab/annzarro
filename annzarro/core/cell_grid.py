@@ -11,6 +11,8 @@ two differences that a count needs:
 * **Values outside a range are excluded** when the binning says ``outside: 'exclude'`` (SHR-45), and counted:
   ``axes[i].n_outside`` is ``[below, above]``, each excluded cell attributed to the first axis, in request order,
   whose range it fails, so the sum over the axes counts each excluded cell once. A grouping refuses ``exclude``.
+  Under ``clamp`` nothing is left out and ``axes[i].n_clamped`` is ``[below, above]``, the cells in the end bins.
+* **``want: {histograms: [i, ...]}``** adds the distribution (``histogram``, as a grouping's) to the binned axes it names.
 * **A one-dimensional axis takes up to 2,000 bins**; a grouping's binning stops at 1,000.
 
 An axis lists its declared levels (every category, kept level or bin) and, of the reserved levels ``@other``,
@@ -75,7 +77,7 @@ DENSITY_PAD = 3.0
 #: A count plot has one measure (CNT-16).
 MAX_MEASURES = 1
 
-_BODY_FIELDS = ("shape", "mode", "partitionings", "sets", "subset", "measures", "density", "groups_off", "estimate_only", "confirm")
+_BODY_FIELDS = ("shape", "mode", "partitionings", "sets", "subset", "measures", "density", "groups_off", "estimate_only", "confirm", "want")
 #: Methods with a bin count and a range: the ones a density can bin.
 _RANGED = tuple(bn.DEFAULT_BINS)
 
@@ -159,9 +161,23 @@ def parse_request(body: Any) -> Request:
     measures = gf.parse_measures(raw_measures)
     groups_off = _parse_groups_off(body.get("groups_off"), n)
     levels = cg.Request(shape="grid", grouping=cg.Grouping(parts), sets=sets, set_hashes={},
-                        subset=body.get("subset"))
+                        subset=body.get("subset"), histograms=_parse_want(body.get("want"), n))
     return Request(mode=mode, partitionings=parts, levels=levels, density=cg._flag(body, "density"),
                    measures=measures, groups_off=groups_off, estimate_only=cg._flag(body, "estimate_only"), confirm=cg._flag(body, "confirm"))
+
+
+def _parse_want(raw: Any, n_axes: int) -> Tuple[int, ...]:
+    """``want.histograms``: the positions of the axes whose distribution is wanted (the grouping's own field); absent: none.
+    A position that is not a binned axis of data-derived edges is ignored. A grid never carries codes, so there is no other want."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise _bad("want must be an object.")
+    cg._unknown(raw, ("histograms",), "want")
+    hist = raw.get("histograms", [])
+    if not isinstance(hist, list) or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < n_axes for i in hist):
+        raise _bad("want.histograms lists partitioning positions.")
+    return tuple(sorted(set(hist)))
 
 
 def _parse_groups_off(raw: Any, n_axes: int) -> Tuple[frozenset, ...]:
@@ -316,7 +332,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
         n_cells = cs.n_cells(root)
     remote = is_remote_path(dataset_path)
     axes = [cg._plan_part(reader, dataset_path, p, request.levels, n_cells, remote, allow_exclude=True,
-                          max_bins=_axis_limit(request.mode, i) or gf.grid_cells())
+                          max_bins=_axis_limit(request.mode, i) or gf.grid_cells(), edges_default="shown")
             for i, p in enumerate(request.partitionings)]
     _check_kinds(request, axes)
     declared = [_declared(reader, dataset_path, a, _axis_limit(request.mode, i)) for i, a in enumerate(axes)]
@@ -413,15 +429,17 @@ class _Axis(cg._Levels):
 
 
 def _fold(codes: np.ndarray, axis: _Axis, outside_before: bool,
-          space: Optional[int] = None) -> Tuple[int, int, Optional[np.ndarray]]:
-    """Fold one axis into the grid codes (first axis slowest); returns the cells it excludes ``[below, above]``,
-    counting only those no earlier axis excluded. ``outside_before``: an earlier axis may have excluded a cell.
+          space: Optional[int] = None) -> Tuple[Dict[str, int], Optional[np.ndarray]]:
+    """Fold one axis into the grid codes (first axis slowest); returns the cells it leaves out by cause, counting only
+    those no earlier axis lost (the first axis that loses a cell owns it, so the causes add up): ``below`` and ``above`` its
+    range, ``none`` its source gives no level, ``left`` a level the input leaves out. ``outside_before``: an earlier axis
+    may have excluded a cell.
 
     ``space`` is given for the last axis: no later axis needs to know why a cell was left out, so every such cell
     becomes ``space``, past the grid, and the cells per grid code are counted in the same pass (returned third).
     """
     width = np.uint32(len(axis.slots))
-    below_n = above_n = 0
+    n = {"below": 0, "above": 0, "none": 0, "left": 0}
     flat = None if space is None else np.zeros(space + 1, dtype=np.int64)
     for start, lv in axis:
         r = codes[start:start + lv.size]
@@ -432,14 +450,17 @@ def _fold(codes: np.ndarray, axis: _Axis, outside_before: bool,
             below, above = lv == cg.OUT_BELOW, lv == cg.OUT_ABOVE
             out = below | above
             if out.any():
-                if earlier is not None:
-                    below &= ~earlier
-                    above &= ~earlier
-                below_n += int(np.count_nonzero(below))
-                above_n += int(np.count_nonzero(above))
+                below &= ~bad
+                above &= ~bad
+                n["below"] += int(np.count_nonzero(below))
+                n["above"] += int(np.count_nonzero(above))
             else:
                 out = None
-        bad |= lv >= cg.OUT_ABOVE                          # OUT_ABOVE, OUT_BELOW and NONE16
+        for cause, mark in (("none", cg.OUT_NONE), ("left", cg.NONE16)):
+            gone = lv == mark
+            if gone.any():
+                n[cause] += int(np.count_nonzero(gone & ~bad))
+        bad |= lv >= cg.OUT_NONE                           # OUT_NONE, OUT_ABOVE, OUT_BELOW and NONE16
         r *= width
         r += lv
         if earlier is not None and out is not None:
@@ -455,7 +476,7 @@ def _fold(codes: np.ndarray, axis: _Axis, outside_before: bool,
         np.copyto(r, cg.NONE32, where=bad)
         if out is not None:
             np.copyto(r, _OUT32, where=out)
-    return below_n, above_n, None if flat is None else flat[:space]
+    return n, None if flat is None else flat[:space]
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -518,7 +539,7 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
     req = plan_.request
     rows = None if shown_rows is None else np.asarray(shown_rows, dtype=np.int64)
     n_shown = plan_.n_cells if rows is None else int(rows.size)
-    ctx = cg._Ctx(plan_.reader, plan_.dataset_path, req.levels, rows, n_shown, should_stop, pause)
+    ctx = cg._Ctx(plan_.reader, plan_.dataset_path, req.levels, rows, n_shown, should_stop, pause, n_cells=plan_.n_cells)
     total = len(plan_.axes)
     yield "progress", {"stage": "grid", "done": 0, "total": total}
     result = GridResult(mode=req.mode, n_shown=n_shown)
@@ -526,7 +547,7 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
     sizes = list(plan_.declared)
     made: List[_Axis] = []
     widths: List[int] = []
-    outside: List[List[int]] = []
+    outside: List[Dict[str, int]] = []
     density_d = DENSITY_AXES.get(req.mode, 0) if req.density else 0
     try:
         for i, part in enumerate(plan_.axes):
@@ -538,8 +559,8 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
             _check_axis(req.mode, i, axis, sizes)
             last = i == len(plan_.axes) - 1
             space = int(np.prod(widths + [len(axis.slots)], dtype=np.int64)) if last else None
-            below, above, flat = _fold(codes, axis, any(a.ranged for a in made), space)
-            outside.append([below, above])
+            n, flat = _fold(codes, axis, any(a.ranged for a in made), space)
+            outside.append(n)
             widths.append(len(axis.slots))
             made.append(axis)
             yield "progress", {"stage": "grid", "done": i + 1, "total": total}
@@ -556,7 +577,12 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None, *, should_stop
     result.axes, keeps = [], []
     for axis, out in zip(made, outside):
         info = axis.reply()
-        info["n_outside"] = out
+        # under clamp the binning's own count is of the cells in the end bins, which nothing is left out of; said apart so
+        # that ``n_outside`` stays the cells left out (the strip's arithmetic) whatever the binning does with them
+        if axis.bin_counts is not None and axis.part.binning.outside == "clamp" and "n_outside" in info:
+            info["n_clamped"] = [int(v) for v in info["n_outside"]]
+        info["n_outside"] = [out["below"], out["above"]]
+        info["n_no_level"], info["n_left_out"] = out["none"], out["left"]
         listed = set(info["levels"])
         keeps.append(np.asarray([k for k, sid in enumerate(axis.slots) if sid in listed], dtype=np.int64))
         result.axes.append(info)

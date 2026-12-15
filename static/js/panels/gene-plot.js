@@ -1,5 +1,5 @@
 import { openedForm } from './schema/opened-form.js';
-import { focusedOptionLabel } from './plot-utilities/panel-ui-update.js';
+import { focusedOptionLabel, relabelLayerItem } from './plot-utilities/panel-ui-update.js';
 import { attachPlotUndo } from './plot-utilities/plot-undo.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
@@ -288,7 +288,7 @@ const GenePlotPanel = (function() {
             const locked = !!(_settings[axis] && _settings[axis].locked && _settings[axis].column);
             if (locked) focusedEntity = _settings[axis].column;
             if (_settings[axis] && _settings[axis].type === 'layer' && endityType === 'cells') {
-                columnSelect.options[0].text = focusedOptionLabel('cells', focusedEntity, locked);
+                relabelLayerItem(columnSelect, focusedOptionLabel('cells', focusedEntity, locked));
             } else if (_settings[axis] && _settings[axis].type === 'varp' && endityType === 'genes') {
                 columnSelect.options[0].text = focusedOptionLabel('genes', focusedEntity, locked);
             }

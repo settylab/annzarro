@@ -12,7 +12,7 @@ import { DatasetState } from '../utils/dataset-state.js';
 import { createAgentApi } from './api.js';
 import { mountAgentsButton } from './button.js';
 import { createController } from './controller.js';
-import { createProposals } from './proposal-apply.js';
+import { createProposals, acceptProposal } from './proposal-apply.js';
 import { proposalCard } from './proposal-card.js';
 import { createProposalNotices } from './proposal-notice.js';
 import { proposalHost } from '../app/proposal-host.js';
@@ -56,7 +56,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     const controller = createController({
         api, button, ownerStore: store, instance: hello.instance, location: loc,
         desktop, reportLane: createLaneReporter(globalThis.api),
-        proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost },
+        proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },
         readView: () => SessionManager.captureView(),
         ready: () => SessionManager.isReady(),
         cardShowing: () => !!doc.querySelector('#open-link-modal.show'),     // the card that asks "open this?" (a link, a set): its view is not the user's yet

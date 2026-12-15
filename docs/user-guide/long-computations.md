@@ -148,7 +148,9 @@ Most waits and refusals come from one of two things.
    on CSR and dense layers the server keeps them in a file after one pass over the layer
    ({ref}`long-computations-reference`). How to store a layer by gene: {doc}`../data/preparing-a-store`.
 2. **The number of cells.** Counts, scores and group statistics read the cells shown. A **subset** ({doc}`subsets`) reads
-   fewer, so it is cheaper.
+   fewer, so it is cheaper. One exception: a binned factor of a Cell Grouping whose **Edges from** is **All cells**, the default, reads
+   every cell of the dataset to find its edges, and a gene signature is scored for every cell; choose **Cell subset** to read
+   only the cells shown ({ref}`grouping-subset-changes`).
 
 A computation that has already been done is not done again: a signature's score, a grouping's groups and a group's
 statistics are held for the page while they are used, so changing the statistic, the scaling, the colour, the order or the

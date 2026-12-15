@@ -32,3 +32,26 @@ test('a newer load supersedes an older one; the older end does nothing', () => {
     end(b);
     assert.equal(currentLoad(), null);
 });
+
+test('opening a dataset is a line of its own', () => {
+    assert.equal(describeLoad({ kind: 'open', name: 'a.zarr' }), 'Opening a.zarr…');
+});
+
+test('during() shows the line while the work runs and ends its own token, not a newer load\'s', async () => {
+    const { during } = await import('../../../static/js/utils/load-progress.js');
+    let release;
+    const work = during({ kind: 'open', name: 'a.zarr' }, () => new Promise(resolve => { release = resolve; }));
+    assert.deepEqual(currentLoad(), { kind: 'open', name: 'a.zarr', total: 0, ready: 0 }, 'the line is up before the work has finished');
+    const newer = begin({ kind: 'switch', name: 'b.zarr' });
+    release('done');
+    assert.equal(await work, 'done');
+    assert.ok(isCurrent(newer), 'the open ending leaves the newer load\'s line alone');
+    end(newer);
+    assert.equal(currentLoad(), null);
+});
+
+test('during() ends the line when the work fails, and passes the failure on', async () => {
+    const { during } = await import('../../../static/js/utils/load-progress.js');
+    await assert.rejects(during({ kind: 'open', name: 'a.zarr' }, async () => { throw new Error('refused'); }), /refused/);
+    assert.equal(currentLoad(), null);
+});

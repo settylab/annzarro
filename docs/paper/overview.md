@@ -21,7 +21,7 @@ arrow that ends in a scatter, and moves the focus through it.
 
 | Part of the diagram | In AnnZarro | Tutorial section |
 |---|---|---|
-| focused cell → cells × cells (obsp) → cell scatter | live: `obsp/diffusion_walk_t5` row as colour | {ref}`tut-tour-cell-row` |
+| focused cell → cells × cells (obsp) → cell scatter | live: `obsp/diffusion_walk_t5` row as colour | {ref}`tut-tour-cell-row` (there with `obsp/diffusion_distance`; {ref}`distance or walk <tut-tour-distance-not-walk>`) |
 | focused cell → cells × genes → gene scatter | live: the cell's row of `layers/kompot_de_Young_to_Old_fold_change` | {ref}`tut-tour-four-arrows` |
 | focused gene → cells × genes → cell scatter | live: the gene's column of the same layer | {ref}`tut-tour-four-arrows` |
 | focused gene → genes × genes (varp) → gene scatter | live: `varp/spearman_fold_change` row as colour | {ref}`tut-tour-four-arrows` |
@@ -56,7 +56,7 @@ server address or a store elsewhere, see {ref}`tut-start-links`.
 Panel set: {download}`overview-focus-model.json <../_static/panelsets/paper/overview-focus-model.json>`;
 view JSON: {download}`overview-focus-model.view.json <../_tools/views/overview-focus-model.json>`.
 Loading it restores the dataset, the focus and the split layout, like the link
-({ref}`tut-tour-load-file`). The tour builds this layout step by step, one panel per section ({ref}`tut-tour-cell-row` to {ref}`tut-tour-overview`).
+({ref}`tut-tour-load-file`). The tour builds this layout step by step, one panel per section ({ref}`tut-tour-cell-row` to {ref}`tut-tour-overview`), with diffusion distance as the colour of the obsp panel where this view has the five-step walk ({ref}`tut-diffusion-distance`).
 
 (overview-slot-map)=
 ## b · The slot map

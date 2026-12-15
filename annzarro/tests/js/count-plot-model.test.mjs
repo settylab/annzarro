@@ -411,17 +411,19 @@ test('a tie goes to the first level and an empty rectangle has none', () => {
     assert.ok(Number.isNaN(t2.top.share[0]));
 });
 
-test('a pie keeps its 12 largest levels and collects the rest into other', () => {
+test('a pie with Most slices 12 keeps its 12 largest levels and collects the rest into other', () => {
     const levels = Array.from({ length: 15 }, (_, i) => `c:L${i}`);
     const counts = levels.map((_, i) => 100 - i * 5);
     const grid = M.readGrid(withContract({ axes: [{ levels }], counts, n_counted: counts.reduce((s, v) => s + v, 0) }));
-    const table = M.countTable({ version: 1, mode: 'pie', x: obs('k') }, grid, [{ input: 'x' }]);
+    const table = M.countTable({ version: 1, mode: 'pie', x: obs('k'), slicesMax: 12 }, grid, [{ input: 'x' }]);
     assert.equal(table.rows, 13);
     assert.equal(M.levelsAt(table, 12)[0], '@other');
     assert.equal(table.count[12], counts.slice(12).reduce((s, v) => s + v, 0));
     assert.equal(table.total, grid.counted);
     const small = M.readGrid(withContract({ axes: [{ levels: levels.slice(0, 12) }], counts: counts.slice(0, 12), n_counted: 1 }));
-    assert.equal(M.countTable({ version: 1, mode: 'pie', x: obs('k') }, small, [{ input: 'x' }]).rows, 12);
+    assert.equal(M.countTable({ version: 1, mode: 'pie', x: obs('k'), slicesMax: 12 }, small, [{ input: 'x' }]).rows, 12);
+    const fresh = M.readGrid(withContract({ axes: [{ levels }], counts, n_counted: counts.reduce((s, v) => s + v, 0) }));
+    assert.equal(M.countTable({ version: 1, mode: 'pie', x: obs('k') }, fresh, [{ input: 'x' }]).rows, 15, 'no level of 15 is under 0.5% of the pie: all are slices');
 });
 
 test('a set grid is a table of regions, whatever the mode', () => {
@@ -528,7 +530,7 @@ test('the binning options widen the limit and keep a default bin count; without 
     const { normalizeBinning } = await import('../../../static/js/utils/binning.js');
     const raw = { method: 'equal_width', bins: 10 };
     assert.deepEqual(normalizeBinning(raw).binning, { method: 'equal_width' });
-    assert.deepEqual(normalizeBinning(raw, { keepDefault: true }).binning, raw);
+    assert.deepEqual(normalizeBinning(raw, { bins: null }).binning, raw);
     assert.equal(normalizeBinning({ method: 'equal_width', bins: 1500 }).problems[0].reason, 'bad_bins');
     assert.equal(normalizeBinning({ method: 'equal_width', bins: 1500 }, { max: 2000 }).binning.bins, 1500);
 });
@@ -540,9 +542,9 @@ test('the levels are labelled from the reply: closed ranges for the bins, plain 
     const [x, y] = M.levelLabelsOf(config, table);
     assert.deepEqual([x.get('bin:0'), x.get('bin:2'), x.get('bin:4')], ['pseudotime 0 to 1', 'pseudotime 2 to 3', 'pseudotime 4 to 5']);
     assert.equal(y.get('c:T cell'), 'T cell');
-    const pie = M.countTable({ version: 1, mode: 'pie', x: obs('k') }, M.readGrid(withContract({ axes: [{ levels: Array.from({ length: 14 }, (_, i) => `c:L${i}`) }],
+    const pie = M.countTable({ version: 1, mode: 'pie', x: obs('k'), slicesMax: 12 }, M.readGrid(withContract({ axes: [{ levels: Array.from({ length: 14 }, (_, i) => `c:L${i}`) }],
         counts: Array.from({ length: 14 }, (_, i) => 20 - i), n_counted: 1 })), [{ input: 'x' }]);
-    assert.equal(M.levelLabelsOf({ version: 1, mode: 'pie', x: obs('k') }, pie)[0].get('@other'), 'k other');
+    assert.equal(M.levelLabelsOf({ version: 1, mode: 'pie', x: obs('k'), slicesMax: 12 }, pie)[0].get('@other'), 'k other');
 });
 
 // --- the grid as the group store gives it (G7b, H4) -----------------------------------------------------------------
@@ -700,4 +702,12 @@ test('the plan of a config follows the structure of the dataset: the same config
     assert.notEqual(shape.hash(resolved, ctx), before, 'the refusal is not the ready plan\'s key');
     structure = { levels: 12 };                  // another dataset's structure
     assert.ok(shape.need(resolved, {}, ctx, before).recipe, 'ready again');
+});
+
+test('a cell without a value on two numeric axes is counted without a value once, on the first', () => {
+    const grid = M.readGrid(withContract({ axes: [{ levels: ['bin:0', '@na'] }, { levels: ['bin:0', '@na'] }], counts: [5, 3, 2, 7], n_counted: 17 }));
+    const config = { version: 1, mode: 'heatmap', x: obs('a', { binning: { method: 'equal_width', bins: 1 } }), y: obs('b', { binning: { method: 'equal_width', bins: 1 } }) };
+    const table = M.countTable(config, grid, [{ input: 'x' }, { input: 'y' }]);
+    assert.deepEqual(table.noValue, { x: 9, y: 3 }, 'x: the 2 and the 7; y: the 3 that has a value on x');
+    assert.equal(table.total + table.noValue.x + table.noValue.y, 17);
 });

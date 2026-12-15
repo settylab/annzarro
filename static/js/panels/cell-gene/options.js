@@ -34,15 +34,15 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { view3dFields } from '../plot-utilities/option-groups.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
-import { defaultLabelMaps, sourceName } from '../../utils/cell-grouping.js';
-import { RESERVED } from '../../utils/level-id.js';
+import { sourceName } from '../../utils/cell-grouping.js';
 import { GAP_COLOUR } from '../../utils/plot-theme.js';
 import { limit } from '../../utils/limits.js';
 import { longCsv, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { paletteColours } from '../../utils/palettes.js';
 import { boxCsv } from './draw-box.js';
-import { SWARM_FIELDS, SWARM_WORDS, GENE_PALETTES, genesColoured, ticksOf, ownColours, legendOn } from './options-swarm.js';
-import { groupingColours, drawnIndexes, levelsDrawn } from '../../utils/grouping-colours.js';
+import { SWARM_FIELDS, SWARM_WORDS, GENE_PALETTES, ticksOf, groupLegendDefault, colourReason, geneColorsBox, groupColorsBox, syncColourControls } from './options-swarm.js';
+import { drawnIndexes } from '../../utils/grouping-colours.js';
+import { factorViews, stripsOf } from '../../utils/grouping-factors.js';
 import { createPopover } from '../../ui/popover.js';
 import { createMapSays, reverseText } from '../../ui/map-preview.js';
 import { createMapPicker } from '../../ui/map-picker.js';
@@ -259,7 +259,7 @@ const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'boxMean', section: 'panel:box', type: 'check', path: 'box.mean', label: WB.mean, dflt: false, when: boxMode },
     { id: 'boxInner', section: 'panel:box', type: 'check', path: 'box.inner', label: WB.inner, dflt: true, when: violinMode },
     { id: 'valueTitle', section: 'axes', type: 'text', path: 'titles.value', label: WB.valueTitle, dflt: '', copy: false, when: boxMode },
-    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': (c) => c.boxes === 'group_cells' || c.boxes === 'group_genes' }, when: boxMode },
+    { id: 'groupLegend', section: 'legend', type: 'check', path: 'legend.groups', label: WB.groupLegend, dflt: { 'cell-gene': groupLegendDefault }, when: boxMode },
     { id: 'gap', section: 'panel:sections', type: 'number', path: 'gap', label: `${WO.gap} (${WO.gapUnit})`, dflt: DEFAULT_GAP, min: 0, max: GAP_MAX, step: GAP_STEP, help: WO.gapHelp },
     { id: 'sectionTitles', section: 'panel:sections', type: 'check', path: 'sectionTitles', label: WO.sectionTitles, dflt: true },
     { id: 'geneLabels', section: 'axes', type: 'check', path: 'labels.genes', label: WO.geneLabels, dflt: true },
@@ -310,7 +310,6 @@ const STRIP_LEGEND = new Set(['legendColumns', 'legendMax']);
 
 /** What Box and Violin do not draw: the color bar, strips, totals and their titles (first version). */
 const NOT_IN_BOX = new Set(['colorBar', 'colorTitle', 'strips', 'colorStrips', 'totals']);
-const BOX_LEGEND_LAYOUT = new Set(['legendSpace', 'legendColumns', 'legendMax']);
 
 registerDisabled('cell-gene', (field, c, env) => {
     if (boxMode(c)) {
@@ -319,10 +318,9 @@ registerDisabled('cell-gene', (field, c, env) => {
         if (NOT_IN_BOX.has(field.id)) return why.notDrawn;
         if (field.id === 'geneLabels' && ticksOf(c) === 'groups') return why.axis.genes;
         if (field.id === 'groupLabels' && ticksOf(c) === 'genes') return arrangement === 'gene_cells' ? why.axis.cells : why.axis.groups;
-        if (field.id === 'boxColor' && ownColours(c)) return why.eachColor;
+        const colour = colourReason(field.id, c, why);
+        if (colour !== undefined) return colour;
         if (field.id === 'boxPoints' && c.mode === 'violin') return why.violinPoints;
-        if (field.id === 'groupLegend' && arrangement !== 'group_genes' && arrangement !== 'group_cells') return why.oneColor;
-        if (BOX_LEGEND_LAYOUT.has(field.id) && !legendOn(c)) return why.groupLegendOff;
     }
     if (drawnIn3d(c, env) && NOT_IN_3D.has(field.id)) return VOCABULARY.plotOptionsWhy.notIn3d;
     // in dots the footprint's area is Size
@@ -370,27 +368,8 @@ function groupStrips(reply, recipe, groupOrder, titleOf, colors, groups = null, 
         return [{ title: WO.groupBand, colours: Array.from(groupOrder, colourOf), levels: Array.from(groupOrder, nameOf),
             legend: drawnIndexes(reply.groups.length, groupOrder).map((g) => ({ label: nameOf(g), colour: colourOf(g) })) }];
     }
-    const maps = defaultLabelMaps(recipe, reply, titleOf);
-    const factors = colors || groupingColours(recipe, reply).factors;
-    return parts.map((p, i) => {
-        const info = reply.partitionings[i] || {};
-        const levels = Array.isArray(info.levels) ? info.levels : [];
-        const label = (id) => (p.labels && p.labels[id]) || maps[i].get(id) || id;
-        const colour = (id) => (factors[i] && factors[i].get(id)) || GAP_COLOUR;
-        const colours = [];
-        const names = [];
-        for (const g of groupOrder) {
-            const key = reply.groups[g] ? reply.groups[g].key : null;
-            if (!key || (key.length === 1 && key[0] === RESERVED.small) || key[i] === undefined) {
-                colours.push(GAP_COLOUR);
-                names.push('');
-            } else {
-                colours.push(colour(key[i]));
-                names.push(label(key[i]));
-            }
-        }
-        return { title: sourceName(p.source, titleOf), colours, levels: names, legend: levelsDrawn(reply, groupOrder, i, levels).map((id) => ({ label: label(id), colour: colour(id) })) };
-    });
+    const keys = Array.from(groupOrder, (g) => (reply.groups[g] ? reply.groups[g].key : null));
+    return stripsOf(factorViews(recipe, reply, { colours: colors, titleOf }), keys, GAP_COLOUR);
 }
 
 /** The dendrograms of the clustered blocks, each when its Dendrograms switch is on (CXG-24, WP-2). */
@@ -741,8 +720,9 @@ function mount(slot, ctx) {
     controls.valueRef = ref.box;
     const refNote = el('small', { class: 'az-pop-help cgene-ref-note', text: SWARM_WORDS.refHelp });
     const medianCheck = check('printMedians', WV.printMedians, (on) => ctx.set({ printMedians: on ? true : undefined }, WV.undoMedians(on)));
-    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: { ...(config().box || {}), palette: id === (config().boxes === 'gene_cells' ? 'default' : 'one') ? undefined : id } }, SWARM_WORDS.undoGeneColors(id)));
-    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck, geneColors);
+    const geneColors = select('geneColors', SWARM_WORDS.geneColors, GENE_PALETTES, (id) => ctx.set({ box: geneColorsBox(config().box, id) }, SWARM_WORDS.undoGeneColors(id)));
+    const groupColors = check('groupColors', SWARM_WORDS.groupColors, (on) => ctx.set({ box: groupColorsBox(config().box, on) }, SWARM_WORDS.undoGroupColors(on)));
+    const distributionOnly = el('div', { class: 'cgene-value-extras' }, ref.element, refNote, medianCheck, geneColors, groupColors);
     const colorRangeSection = section(WO.heading.colorRange, colorSlider.element, colorRange.element, logCheck, logWhy, distributionOnly, scalingNote);
     // the Map menu is the picker (ui/map-picker.js), inline, in the select's place; the select stays as its value holder
     const mapButtonId = `cgene-colour-map-button-${ctx.panelId}`;
@@ -944,7 +924,8 @@ function mount(slot, ctx) {
         colorRange.reset.setAttribute('aria-label', VOCABULARY.range.resetHelp(resetWhat));
         resetColor.textContent = distributionNow ? WV.reset : WO.resetColor;
         resetColor.title = distributionNow ? WV.resetHelp : WO.resetColorHelp;
-        logCheck.hidden = !distributionNow; geneColors.hidden = !genesColoured(c); controls.geneColors.value = (c.box && c.box.palette) || (c.boxes === 'gene_cells' ? 'default' : 'one'); for (const o of controls.geneColors.options) o.hidden = o.value === 'one' && c.boxes === 'gene_cells';
+        logCheck.hidden = !distributionNow;
+        syncColourControls({ geneColors, groupColors, controls }, c);
         distributionOnly.hidden = !distributionNow;
         controls.printMedians.checked = c.printMedians === true;
         logWhy.hidden = true;

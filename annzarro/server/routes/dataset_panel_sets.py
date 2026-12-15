@@ -26,7 +26,7 @@ from functools import wraps
 from flask import current_app, jsonify, request
 
 from ...core import dataset_panel_sets as ps
-from ...core import h5ad_gate, remote, store_confine
+from ...core import cancel, h5ad_gate, remote, store_confine
 from ...core.user_error import UserFacingError
 from .. import access, atomic_store, confinement, permissions
 from .. import dataset_sets_policy as policy_keys
@@ -156,6 +156,7 @@ def register_dataset_panel_sets_routes(app_, api_version):
         elif not os.path.exists(path):
             raise FileNotFoundError(path)
         with ps.read_lock(path, _state_dir()):
+            cancel.checkpoint("panel-sets")        # the lock may have been a long wait; the ``with`` releases it
             listing = ps.read_listing(path)
             out = {**listing, "format": _format_of(path)}
             refusal = _policy_refusal()
@@ -165,6 +166,7 @@ def register_dataset_panel_sets_routes(app_, api_version):
             out["can_write"] = refusal is None
             out["refusal"] = {"reason": refusal[0], "message": refusal[1]} if refusal else None
             if request.args.get("with_default") in ("1", "true", "yes") and listing.get("default"):
+                cancel.checkpoint("panel-sets")    # between the listing and the default set
                 try:
                     out["default_set"] = ps.read_set(path, listing["default"])
                 except ps.PanelSetError:
@@ -196,6 +198,7 @@ def register_dataset_panel_sets_routes(app_, api_version):
             elif not os.path.exists(path):
                 raise FileNotFoundError(path)
             with ps.read_lock(path, _state_dir()):
+                cancel.checkpoint("panel-sets")
                 got = ps.read_set(path, request.args.get("key"))
         except Exception as exc:
             return _read_failure(exc, path)

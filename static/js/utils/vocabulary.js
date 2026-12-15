@@ -66,7 +66,7 @@ const phrase = Object.freeze({
     smallGroups: (threshold) => `Small groups (under ${threshold} cells)`,
     other: (name) => `${name} other`,
     noValue: (name) => `${name} ${word.noValue}`,
-    zero: (name) => `${name} = 0`,
+    zero: (name, belowToo = false) => `${name} ${belowToo ? '≤' : '='} 0`,
     equals: (name, value) => `${name} = ${value}`,
     inTable: (title) => `in ${title}`,
     notInTable: (title) => `not in ${title}`,
@@ -367,7 +367,7 @@ const cellGene = Object.freeze({
         groupBand: 'Group',
         colorStrips: 'Color strips',
         colorStripsChoice: Object.freeze({ factors: 'Factors', group: 'Group', none: 'None' }),
-        sortGroups: 'Sort groups by size',
+        sortGroups: 'Order groups by cells',
         scalingNote: 'Groups with no value are skipped; a constant gene gives 0.',
         pooledNote: 'A one-row section has no pooled cells of its own, so it is z-scored across its own groups.',
         csv: 'Download CSV',
@@ -568,7 +568,7 @@ const countPlot = Object.freeze({
     }),
     /** A pie's slices: their names, and their colours (continuous for bins of a number, the level palette for categories). */
     slices: Object.freeze({
-        names: 'Names', namesTitle: 'Print each slice\'s name on it (a slice under 0.03 shows it in its hover only)',
+        names: 'Names', namesTitle: 'Print each slice\'s name on it (a slice too small for it shows it in its hover only)',
         colours: 'Slice colors', continuous: 'Continuous', levels: 'Level palette',
         refused: 'Slices that are categories have no order to color by; bins of a number do.',
         byCentre: 'Slices take the color of their bin\'s center. The bar shows the numbers.',
@@ -576,7 +576,7 @@ const countPlot = Object.freeze({
         barCentre: (name) => `${name} (bin center)`, barOrder: (name) => `${name} (bin order)`
     }),
     buttons: Object.freeze({
-        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot Options', ring: 'Ring', log: 'Log count axis',
+        sort: 'Sort by height', reverse: 'Reverse', horizontal: 'Horizontal', options: 'Plot Options', ring: 'Hole', log: 'Log count axis',
         fade: 'Fade by its fraction', csv: 'Download CSV', chooseLevels: `Choose ${plural.level}`, undo: 'Undo',
         adjust: 'Smoothing', bySize: 'Scale curves by level size'
     }),
@@ -772,11 +772,11 @@ const countSets = Object.freeze({
     }),
     setTitle: (letter) => `${capital(word.set)} ${letter}`,
     shareTitle: `Fraction of the ${word.cellsShown}`,
-    renameHint: 'Double-click to rename. Enter saves, Escape cancels, Tab saves and moves to the next set.',
+    renameHint: 'Double-click to rename. Enter saves, Escape cancels, Tab saves and moves to the next set. Empty restores the generated name.',
     renameLabel: `Name of the ${word.set}`,
-    /** An UpSet's own options (UX 4.2): Sort, Show top, Minimum size. */
-    sort: 'Sort',
-    sortBy: Object.freeze({ size: 'By size', degree: 'By degree' }),
+    /** An UpSet's own options (UX 4.2): Intersections (the order of the bars), Show top, Minimum size. */
+    sort: 'Intersections',
+    sortBy: Object.freeze({ size: 'By cells', degree: 'By degree', sets: 'By sets' }),
     top: 'Show top',
     minSize: 'Minimum size',
     topProblem: (max) => `Enter a whole number from 1 to ${max.toLocaleString('en-US')}.`,
@@ -1194,12 +1194,12 @@ const definitions = Object.freeze({
         equal_count: Object.freeze({
             short: () => 'Bins that each hold about the same number of cells.',
             formula: 'edges at the quantiles k / bins of the values',
-            notes: () => 'By default the edges follow the cells shown, so they move with the subset (Edges from can use all cells). Equal neighboring edges merge, so heavy ties give fewer bins than asked.'
+            notes: () => 'Edges from chooses the cells the edges come from: all cells, or the cell subset, which moves them when the subset changes. Equal neighboring edges merge, so heavy ties give fewer bins than asked.'
         }),
         equal_width: Object.freeze({
             short: () => 'Bins that each span the same range of values.',
             formula: 'edges at min + k × (max − min) / bins',
-            notes: () => 'Sparse where few cells have a value. By default the edges follow the cells shown; a stored range replaces the minimum or maximum.'
+            notes: () => 'Sparse where few cells have a value. Edges from chooses whose minimum and maximum are used; a stored range replaces either.'
         }),
         log: Object.freeze({
             short: () => 'Bins that each span the same ratio, for values over several orders of magnitude.',
@@ -1541,7 +1541,7 @@ const orderInPlots = Object.freeze({
     thisPlot: 'This plot',
     follows: (title) => `follows ${title}`,
     plotValue: Object.freeze({ height: 'sorted by height', heightReversed: 'sorted by height, reversed', reversed: 'reversed',
-        clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by size' }),
+        clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by cells' }),
     groupingValue: Object.freeze({ default: 'default order', reversed: 'reversed', size: 'by cells', sizeFewest: 'by cells, fewest first',
         name: 'by name', nameReversed: 'by name, Z to A', manual: (moved) => `manual order \u00B7 ${Number(moved).toLocaleString('en-US')} moved` }),
     plotWins: "This plot's sort wins here. Other panels show the grouping's order.",
@@ -1559,7 +1559,7 @@ const orderInPlots = Object.freeze({
     searchLevels: 'Search levels',
     showing: (shown, total) => `Showing ${Number(shown).toLocaleString('en-US')} of ${Number(total).toLocaleString('en-US')}. Search to find a level.`,
     /** The Cell-Gene Plot's tag (UX 4.3): what orders the groups there. */
-    tagGene: Object.freeze({ clustered: 'Order: clustered', clusteredWithin: (factor) => `Order: clustered within ${factor}`, size: 'Order: by size',
+    tagGene: Object.freeze({ clustered: 'Order: clustered', clusteredWithin: (factor) => `Order: clustered within ${factor}`, size: 'Order: by cells',
         grouping: (title) => `Order: ${title}` }),
     /** "Use this order in the grouping" (step 2, UX 4.3, 6.3): the button, its two helps, and the three messages. */
     push: Object.freeze({

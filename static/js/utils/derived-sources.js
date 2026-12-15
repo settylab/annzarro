@@ -27,6 +27,7 @@
  * once: a handle is read on every paint, progress frame and hover, and a hash may walk every gene. An applied recipe
  * is a private copy that is never edited (`copyOf`), so what follows from it never changes; an edit replaces it.
  */
+import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, emptyUsage } from './consumer-kinds.js';
 import { limit } from './limits.js';
 
@@ -125,6 +126,9 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     /** Whether the live recipe is a different value from the applied one for any option a consumer of `id` reads. */
     const changesValue = (id, live, was, hash) => optionsUsed(id).some(o => hashOfVariant(variantOf(live, o), () => hash) !== variantFor(was, o).hash);
 
+    /** Whether an applied recipe asks for nothing in every option the consumers of `id` read (a plan that is not ready). */
+    const showsNothing = (id, was) => optionsUsed(id).every((o) => variantFor(was, o).none);
+
     /** The gate of a source for a consumer: the state its input is in, or null when it can be read. */
     function gateOf(src, panelId) {
         return typeof src.gate === 'function' ? src.gate(panelId || null) : null;
@@ -165,7 +169,14 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
     function notifyHandle(handle) {
         if (handle.released) return;
-        try { handle.onChange(handle.read()); } catch (error) { console.error('Source consumer:', error); }
+        const snap = handle.read();
+        try { handle.onChange(snap); } catch (error) {
+            console.error('Source consumer:', error);
+            // the consumer's drawing threw: it must not sit on "computing" with the error in the console only. A consumer that gave an
+            // `onError` says so in its own words (utils/draw-failure.js); every other hears a failed snapshot, which each already shows
+            const tell = handle.onError || ((e) => handle.onChange({ ...snap, state: 'failed', reason: 'draw_failed', message: drawFailureText('This view', e) }));
+            try { tell(error); } catch (again) { console.error('Source consumer error handler:', again); }
+        }
     }
 
     function notifyListeners(id) {
@@ -380,6 +391,13 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             notifySource(id);
             return;
         }
+        // nothing is shown for the recipe applied (no input yet, an input a mode cannot use): there is no drawing to keep while an edit
+        // is checked, so it is applied at once and the consumers show its progress, never the empty prompt of the old plan
+        if (showsNothing(id, was)) {
+            if (p && p.timer) clearTimer(p.timer);
+            apply(id);
+            return;
+        }
         // told again of a recipe it already knows (the page rechecks after panels change): not another edit
         const liveHash = editHashOf(live, hash);
         if (p && p.lastHash === liveHash) { notifySource(id); return; }
@@ -401,17 +419,17 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
          * A consumer needs the values of source `id`, read in `option`.
          * @param {string} id
          * @param {{consumer: {kind: string, role?: string, panelId?: ?string, host?: *}, option?: Object,
-         *   visible?: () => boolean, onChange: (snapshot: Object) => void}} spec
+         *   visible?: () => boolean, onChange: (snapshot: Object) => void, onError?: (error: Error) => void}} spec - `onError`: what `onChange` threw
          *   `consumer.kind`: one of utils/consumer-kinds.js; an unknown or missing kind throws. `role`: the slot in the
          *   consumer ('color', 'x', 'column'), not counted. `panelId`: the consumer's panel, which a gate is asked
          *   about. `host`: who shares a request, for "Cancel for 3 plots"; the panel when not given.
          */
-        watch(id, { consumer, option = {}, visible = () => true, onChange }) {
+        watch(id, { consumer, option = {}, visible = () => true, onChange, onError }) {
             const { kind, role = '', panelId = null, host = panelId } = consumer || {};
             countsAs(kind);   // throws for an unknown kind, before anything is registered
             const handle = {
                 id, option, optionKey: optionKeyOf(option), known: isOption(option), kind, role, panelId, host,
-                visible, onChange, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false,
+                visible, onChange, onError, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false,
                 read() { return read(handle); },
                 release() {
                     if (handle.released) return;

@@ -3664,12 +3664,21 @@
                   },
                   "edges_from": {
                     "kind": "enum",
-                    "doc": "Compute the edges from the cells shown or from all cells. Not for manual.",
+                    "doc": "Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.",
                     "values": [
                       "shown",
                       "all"
                     ],
-                    "default": "shown"
+                    "default": "all"
+                  },
+                  "edges_within": {
+                    "kind": "enum",
+                    "doc": "kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.",
+                    "values": [
+                      "population",
+                      "kept"
+                    ],
+                    "default": "population"
                   }
                 }
               },
@@ -3686,6 +3695,14 @@
                     "doc": "Level id to CSS colour, for single levels.",
                     "open": true,
                     "keys": {}
+                  },
+                  "start": {
+                    "kind": "number",
+                    "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                    "integer": true,
+                    "min": 0,
+                    "max": 63,
+                    "default": 0
                   }
                 }
               },
@@ -5057,7 +5074,7 @@
         },
         "x": {
           "kind": "factor",
-          "doc": "The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
           "slots": [
             "obs",
             "obsm",
@@ -5071,7 +5088,7 @@
         },
         "y": {
           "kind": "factor",
-          "doc": "The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
           "slots": [
             "obs",
             "obsm",
@@ -5085,7 +5102,7 @@
         },
         "split": {
           "kind": "factor",
-          "doc": "The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
           "slots": [
             "obs",
             "obsm",
@@ -5173,6 +5190,20 @@
                 "kind": "string",
                 "doc": "Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.",
                 "nullable": true
+              },
+              "name": {
+                "kind": "string",
+                "doc": "The set's own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads."
+              },
+              "follows": {
+                "kind": "boolean",
+                "doc": "A condition on a layer (a gene) tracks the Focused gene: its source `column` is replaced by the focused gene when the focus moves. A set with neither `follows` nor `locked` keeps the gene it holds.",
+                "default": false
+              },
+              "locked": {
+                "kind": "boolean",
+                "doc": "A condition on a layer is pinned to the gene it holds (its `column`), whatever the focus; only a layer condition is lockable.",
+                "default": false
               }
             }
           }
@@ -5215,7 +5246,7 @@
             },
             "factor": {
               "kind": "factor",
-              "doc": "For kind top_level: the column whose most frequent level colors each rectangle. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+              "doc": "For kind top_level: the column whose most frequent level colors each rectangle. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
               "slots": [
                 "obs",
                 "obsm",
@@ -5261,6 +5292,10 @@
                 "fraction_of_total",
                 "zscore"
               ]
+            },
+            "locked": {
+              "kind": "boolean",
+              "doc": "true: the gene or cell of `source` stays, not following the focus; absent follows the focus."
             },
             "above": {
               "kind": "number",
@@ -5406,7 +5441,7 @@
         },
         "labels": {
           "kind": "enum",
-          "doc": "What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). \"measure\" needs a `measure`.",
+          "doc": "What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). \"measure\" needs a `measure`. UpSet: what its bars print, \"count\" (the default when absent), \"percent\" or \"none\" (\"share\" and \"measure\" read as count).",
           "values": [
             "none",
             "count",
@@ -5423,12 +5458,37 @@
         },
         "sort": {
           "kind": "enum",
-          "doc": "Order of the categories or intersections. Bar and pie: \"height\" orders by height, absent keeps the level order. UpSet: \"size\" (the default when absent) or \"degree\".",
+          "doc": "Order of the categories or intersections. Bar and pie: \"height\" orders by height, absent keeps the level order. UpSet (Intersections): \"size\" (by cells, the default when absent), \"degree\" or \"sets\" (the bars that hold the first set, then those that hold the second without it, and so on, in the order of the sets).",
           "values": [
             "height",
             "size",
-            "degree"
+            "degree",
+            "sets"
           ]
+        },
+        "sortReverse": {
+          "kind": "boolean",
+          "doc": "UpSet: turn the order of the intersections round (stored only as true).",
+          "default": false
+        },
+        "setOrder": {
+          "kind": "object",
+          "doc": "Venn and UpSet: a rule that orders the sets for display, over the order of `sets` (which stays the manual order); absent is Manual. It changes the list, the letters, the matrix rows and the Venn places, never what is counted.",
+          "keys": {
+            "by": {
+              "kind": "enum",
+              "doc": "\"size\" orders by cells, \"name\" by the shown name.",
+              "values": [
+                "size",
+                "name"
+              ]
+            },
+            "reverse": {
+              "kind": "boolean",
+              "doc": "Turn the rule round (stored only as true).",
+              "default": false
+            }
+          }
         },
         "horizontal": {
           "kind": "boolean",
@@ -5437,13 +5497,61 @@
         },
         "log": {
           "kind": "boolean",
-          "doc": "Bar and histogram: logarithmic count axis.",
+          "doc": "Bar, histogram and UpSet: logarithmic count axis.",
           "default": false
         },
         "ring": {
           "kind": "boolean",
-          "doc": "Pie: draw a ring (donut).",
+          "doc": "Pie: draw a ring (donut); `hole` sets how large the hole is.",
           "default": false
+        },
+        "rings": {
+          "kind": "object",
+          "doc": "Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.",
+          "keys": {
+            "by": {
+              "kind": "enum",
+              "doc": "factors: draw the grouping’s factors as rings.",
+              "values": [
+                "factors"
+              ]
+            },
+            "groups": {
+              "kind": "boolean",
+              "doc": "Also draw the groups themselves, as a last ring outside the factors.",
+              "default": false
+            },
+            "factors": {
+              "kind": "list",
+              "doc": "The factors that are rings, from the core outwards, each by its source. Absent: every factor, in the grouping’s order.",
+              "items": {
+                "kind": "object",
+                "doc": "The `source` of a factor of the grouping.",
+                "open": true,
+                "keys": {
+                  "type": {
+                    "kind": "string",
+                    "doc": "The slot, as in the grouping."
+                  },
+                  "key": {
+                    "kind": "string",
+                    "doc": "The key in that slot."
+                  },
+                  "column": {
+                    "kind": "string",
+                    "doc": "The column or name, where the source has one.",
+                    "accepts": [
+                      "number"
+                    ]
+                  },
+                  "layer": {
+                    "kind": "string",
+                    "doc": "The layer, for a score."
+                  }
+                }
+              }
+            }
+          }
         },
         "names": {
           "kind": "boolean",
@@ -5871,6 +5979,64 @@
             "label": "Density as opacity",
             "kind": "boolean",
             "default": false
+          },
+          {
+            "key": "hole",
+            "section": "panel:pie",
+            "label": "Hole size (%)",
+            "doc": "How much of the radius the hole takes.",
+            "kind": "number",
+            "min": 10,
+            "max": 90,
+            "default": 50
+          },
+          {
+            "key": "rings.ratio",
+            "section": "panel:pie",
+            "label": "Ring widths",
+            "doc": "Each ring is this many times as wide as the ring inside it. 1: equal widths.",
+            "kind": "number",
+            "min": 0.25,
+            "max": 4,
+            "default": 1
+          },
+          {
+            "key": "rings.gap",
+            "section": "panel:pie",
+            "label": "Gap before the groups ring (%)",
+            "doc": "An empty band of this share of the radius between the factor rings and the groups ring. 0: none.",
+            "kind": "number",
+            "min": 0,
+            "max": 10,
+            "default": 3
+          },
+          {
+            "key": "sliceMin",
+            "section": "panel:pie",
+            "label": "Smallest slice (%)",
+            "doc": "Slices under this share of the pie are drawn together. 0: every slice is drawn.",
+            "kind": "number",
+            "min": 0,
+            "max": 5,
+            "default": 0.5
+          },
+          {
+            "key": "slicesMax",
+            "section": "panel:pie",
+            "label": "Most slices",
+            "doc": "At most this many slices; past it the smallest are drawn together too. Empty: no limit. Bins of a number are never collected by count: their thin neighbors are drawn together where they are.",
+            "kind": "number",
+            "min": 2,
+            "max": 200,
+            "default": null
+          },
+          {
+            "key": "rings.legend",
+            "section": "legend",
+            "label": "Ring legends",
+            "doc": "Off: only the outermost ring is listed, without a heading.",
+            "kind": "boolean",
+            "default": true
           },
           {
             "key": "labels3d.side",

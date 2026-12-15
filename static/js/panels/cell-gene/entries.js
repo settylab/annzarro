@@ -151,3 +151,10 @@ export function chipsToSection(config, source) {
     config.sections.forEach((e, i) => { if (i === first) list.push({ source, rows: 'genes' }); else if (!isGeneEntry(e)) list.push(e); });
     return withSections(config, list);
 }
+
+/** `obj` without `key` (a copy). */
+export function withoutKey(obj, key) {
+    const out = { ...obj };
+    delete out[key];
+    return out;
+}

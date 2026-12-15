@@ -17,17 +17,22 @@
 import { announceMade } from '../../utils/new-grouping.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
-import { arrangementShown, binsRange, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
+import { arrangementShown, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { BINNING_SLOT, TABLE_SOURCE } from '../cell-grouping/factors.js';
-import { isGroupingAxis, plotLine } from './levels.js';
+import { TABLE_SOURCE } from '../cell-grouping/factors.js';
+import { mountBinningControl } from '../partition-options/binning-control.js';
+import { bindingCtx } from './binning-host.js';
+import { createZeroDefault } from './zero-default.js';
+import { withSlicesNotice, focusPlotOption } from './slices-notice.js';
+import { isGroupingAxis } from './levels.js';
+import { orderSections, binsGroupingSection } from './controls-order.js';
+import { createRingMenu, paintRingColours } from './controls-rings.js';
 import { createLevelChooser } from './levels-ui.js';
 import { chooseLinkText, LEVEL_LIMIT_WORDS as L } from '../../utils/level-limit-words.js';
 import { levelState } from '../../utils/plot-levels.js';
-import { orderSection, orderPush } from '../../ui/order-section.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { createPopover } from '../../ui/popover.js'; import { createValuesHint } from './values-hint.js';
@@ -47,9 +52,9 @@ import { colorTrackScales } from '../../utils/slider-scales.js';
 import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import {
-    popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, forControl, fromControl, valueChoices, valueChoiceOf, applyValueChoice,
+    popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, valueChoices, valueChoiceOf, applyValueChoice,
     setMode, shownConfig, inputFromSource, sourceFromSetting, settingOf, drawOptions, labelChoices, VENN_LABEL_KINDS, parseAdjust,
-    SAME_HEIGHT, heightChoices, heightChoiceOf, applyHeightChoice, measureStatChoices, applyMeasureStat, usesThreshold
+    SAME_HEIGHT, heightChoices, heightChoiceOf, applyHeightChoice, measureStatChoices, applyMeasureStat, usesThreshold, lockUsable
 } from './controls-model.js';
 
 const C = VOCABULARY.countPlot;
@@ -89,6 +94,7 @@ export function createControls({ D, id, model, on }) {
     const { el } = D;
     const histories = new Map();          // a row's remembered sources by type, as a cell plot keeps them
     const rows = new Map();               // field -> row
+    const zero = createZeroDefault();   // a new numeric input with 25% zeros gets its zero bin (A1)
     const editors = new Map();            // `${field}` -> {row, kind, btn, pop, body, ctl, mounts}: the levels or binning pop-over of an input
 
     const option = (value, text, extra = {}) => {
@@ -133,7 +139,9 @@ export function createControls({ D, id, model, on }) {
     const switchText = el('span', { class: 'ccnt-switch-note__text' });
     let switchUndoFn = null;
     const switchUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__undo', on: { click: () => { switchNote.hidden = true; (switchUndoFn || on.undo)(); } } }, C.buttons.undo);
-    const switchNote = el('div', { class: 'ccnt-help ccnt-switch-note', role: 'status', hidden: true }, switchText, switchUndo);
+    let switchUseFn = null;
+    const switchUse = el('button', { type: 'button', class: 'btn btn-sm btn-link ccnt-switch-note__use', hidden: true, on: { click: () => { switchNote.hidden = true; if (switchUseFn) switchUseFn(); } } });
+    const switchNote = el('div', { class: 'ccnt-help ccnt-switch-note', role: 'status', hidden: true }, switchText, switchUndo, switchUse);
     modeRow.appendChild(switchNote);
     let switchTimer = 0;
 
@@ -154,7 +162,7 @@ export function createControls({ D, id, model, on }) {
         const row = selectsRow(spec.field, spec.axis, C.rows[spec.field]);
         row.roles = spec.roles;
         row.wrap = el('div', { class: 'ccnt-input', data: { input: spec.field } }, row.element);
-        wireSelects(row, () => inputOf(row.field), (source) => commitInput(row.field, source));
+        wireSelects(row, () => inputOf(row.field), (source, lock) => commitInput(row.field, source, lock));
         rows.set(spec.field, row);
         return row;
     }
@@ -167,15 +175,16 @@ export function createControls({ D, id, model, on }) {
         return c[field] || null;
     }
 
-    function commitInput(field, source) {
+    function commitInput(field, source, lock) {
         const c = model().config;
         const next = { ...c };
         const was = inputOf(field);
-        const p = inputFromSource(was, source);
+        const p = inputFromSource(was, source, lock);
+        if (p && p !== was) zero.mark(field, p.source);
         if (field === 'measure') {
             if (!p) return;
             next.measure = { ...(c.measure || {}), source: p.source };
-            if (p.locked) next.measure.locked = true;
+            if (p.locked) next.measure.locked = true; else delete next.measure.locked;
             commit(next, `${C.rows.source.toLowerCase()} ${measureSourceName(p.source, model().titleOf)}`);
             return;
         }
@@ -271,14 +280,14 @@ export function createControls({ D, id, model, on }) {
                         }
                         if (!value) { setup(); return; }
                         startSet(s, value, layer);
-                    } else startItem(s, layer, picked);
+                    } else startItem(s, layer, picked, s.locked);
                     setup();
-                    apply(sourceFromSetting(s));
+                    apply(sourceFromSetting(s), s.locked);
                     return;
                 }
             }
             s.column = row.column.value;
-            apply(sourceFromSetting(s));
+            apply(sourceFromSetting(s), s.locked);
         });
         // the cell plot's lock and refocus buttons, appended by setupAxisSelector for layer and obsp
         row.selector.addEventListener('click', (e) => {
@@ -288,7 +297,7 @@ export function createControls({ D, id, model, on }) {
             if (btn.classList.contains('axis-lock-btn')) {
                 const holder = stored();
                 if (!holder) return;
-                lockInput(row.field, !holder.locked);
+                if (lockUsable(row.setting, row.setting.type === 'obsp' ? model().focusedCell : model().focusedGene)) lockInput(row.field, !holder.locked);
             } else if (btn.classList.contains('axis-refocus-btn')) {
                 const m = model();
                 const want = s.type === 'obsp' ? m.focusedCell : m.focusedGene;
@@ -405,29 +414,11 @@ export function createControls({ D, id, model, on }) {
         D.clear(body);
         if (entry.kind === 'binning') {
             const host = el('div', { class: 'ccnt-binning' });
-            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host)));
-            if (BINNING_SLOT.mount) {
-                const max = binsRange(m.config.mode, row.field).max;
-                entry.mounts.push(BINNING_SLOT.mount(host, {
-                    partitioning: forControl(p, m.config.mode), info: m.infos[row.field] || null, kind: 'count', max, titleOf: m.titleOf,
-                    commit: (next, label) => {
-                        const c = model().config;
-                        commit({ ...c, [row.field]: fromControl(next, c.mode) }, label);
-                    },
-                    // how the bins are drawn: a 2D histogram and a histogram only; a density is smoothed on a linear grid
-                    ...(['hist2d', 'histogram'].includes(m.config.mode) && ['x', 'y'].includes(row.field) ? { spacing: {
-                        value: binSpacingOf(m.config, row.field),
-                        set: (value) => {
-                            const c = model().config;
-                            commit({ ...c, binSpacing: { ...c.binSpacing, [row.field]: value } }, `${value === 'even' ? 'even' : 'value-placed'} bins of ${C.rows[row.field] || row.field}`);
-                        }
-                    } } : {}),
-                    close: () => entry.pop.close('button')
-                }));
-            }
+            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host), ...(m.config.mode === 'density' || m.config.mode === 'density2d' ? [] : [binsGroupingSection({ el, on }, row.field, p, m, entry, (((m.infos[row.field] || {}).n_outside || [0, 0]).reduce((a, b) => a + b, 0)))])));
+            entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, histogram: m.histogramOf ? m.histogramOf(row.field) : null, labels: m.labelsOf(row.field), slices: m.drawnLevels || null, model, commit, close: () => entry.pop.close('button') })));
         } else {
             body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
-                ...orderSections(row.field, p, m, entry)));
+                ...orderSections({ el, on }, row.field, p, m, entry)));
         }
         if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
         const first = entry.focusFirst && body.querySelector('[data-focus=first]');
@@ -446,7 +437,7 @@ export function createControls({ D, id, model, on }) {
         }
         const entry = editorOf(row, kind, sourceName(p.source, m.titleOf));
         const check = kind === 'levels' && m.overOf ? m.overOf(row.field).check : null;
-        entry.btn.textContent = kind === 'binning' ? `${binningLine(p, m.config.mode)} ▾` : chooseLinkText(levelState(p), check);
+        entry.btn.textContent = kind === 'binning' ? `${binningLine(p, m.config.mode, m.infos[row.field])} ▾` : chooseLinkText(levelState(p), check);
         entry.btn.classList.toggle('ccnt-choose--warn', !!(check && check.inactive));
         entry.btn.title = check && check.inactive ? L.linkWarnTitle : '';
         // a cell table is two levels: the row names them in muted text, then Choose levels (UX 4.6)
@@ -457,7 +448,7 @@ export function createControls({ D, id, model, on }) {
             if (!note) note = el('span', { class: 'ccnt-row__levels' });
             note.textContent = `${P.inTable(title)} \u00b7 ${P.notInTable(title)}`;
         }
-        const wanted = isTable ? [note, entry.btn] : [entry.btn];
+        const wanted = [...(isTable ? [note, entry.btn] : [entry.btn]), ...(row.field === 'x' ? [ringSelect.button] : [])];
         if (row.extra.children.length !== wanted.length || wanted.some((e, i) => row.extra.children[i] !== e)) row.extra.replaceChildren(...wanted);
         if (entry.pop.isOpen()) fillEditor(entry);
         flushReveal();
@@ -522,38 +513,6 @@ export function createControls({ D, id, model, on }) {
     /** The search text of each input's long list of levels, kept while the pop-over is open. */
     const levelSearch = new Map();
 
-    /**
-     * The Names and order section of an input's pop-over (UX 4.3): for a grouping, the two orders and Edit names and order…, which
-     * opens the grouping; for a cell table, why its two levels cannot be renamed here. A column has none yet (WP-E).
-     */
-    function orderSections(field, p, m, entry) {
-        const info = m.infos[field];
-        if (p.source.type === TABLE_SOURCE) {
-            return [el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
-                el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help ccnt-order-table', text: O.tableInput })))];
-        }
-        if (!isGroupingAxis(info)) {
-            // a column of categories (not a number, not binned): Edit names and order… makes a grouping of it and uses that (UX 4.1)
-            if (p.source.type !== 'obs' || p.binning || m.isNumeric(p.source)) return [];
-            const row = C.rows[field] || field;
-            const edit = el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-pop-order__edit ccnt-make-grouping',
-                on: { click: () => { entry.pop.close('button'); on.makeGrouping(field); } } }, O.edit);
-            return [el('details', { class: 'az-pop-section az-pop-order', open: true }, el('summary', { class: 'az-pop-section__title', text: O.sectionCount }),
-                el('div', { class: 'az-pop-section__body' }, el('p', { class: 'az-pop-help', text: O.columnHelp }), edit,
-                    el('p', { class: 'az-pop-help', text: O.makes(p.source.key, row) })))];
-        }
-        const title = m.titleOf(p.source) || p.source.key;
-        return [orderSection(document, {
-            title: O.sectionCount, grouping: title, plot: plotLine(m.config, field, title, O), status: info.orderStatus,
-            onEdit: () => { entry.pop.close('button'); on.openGrouping(p.source.key); },
-            // step 2: the order shown becomes the grouping's own (enabled only while the two differ)
-            push: m.pushOf ? (() => {
-                const pushed = m.pushOf(field);
-                return pushed ? orderPush({ title, status: info.orderStatus, differs: pushed.differs, run: () => { entry.pop.close('button'); on.pushOrder(field); } }) : null;
-            })() : null
-        })];
-    }
-
     const chooseLevels = createLevelChooser({
         el, id, search: levelSearch, long: LEVEL_ROWS_LONG, otherText: P.other,
         set: (field, next, label) => commit({ ...model().config, [field]: next }, label),
@@ -582,7 +541,7 @@ export function createControls({ D, id, model, on }) {
                     on: { click: () => on.wayOut(action) } }, label)))];
         }
         if (!info) return [el('small', { class: 'ccnt-levels__wait az-pop-help', text: `${VOCABULARY.plural.level[0].toUpperCase()}${VOCABULARY.plural.level.slice(1)} follow once the cells are counted.` })];
-        return chooseLevels.list(field, p, info, m.labelsOf(field));
+        return withSlicesNotice(el, chooseLevels.list(field, p, info, m.labelsOf(field)), { config: m.config, field, info, drawn: m.drawnLevels || null }, () => { if (!document.querySelector("[data-popover='plot-options']")) optionsBtn.click(); focusPlotOption('sliceMin'); });
     }
 
     // ---------------------------------------------------------------- Color by's arrangement
@@ -785,7 +744,7 @@ export function createControls({ D, id, model, on }) {
                 commit(next, `labels ${C.venn.labels[labelsSelect.value].toLowerCase()}`);
                 return;
             }
-            if (labelsSelect.value === 'none') delete next.labels; else next.labels = labelsSelect.value;
+            if (labelsSelect.value === (next.mode === 'upset' ? 'count' : 'none')) delete next.labels; else next.labels = labelsSelect.value;
             commit(next, `labels ${C.labels[labelsSelect.value].toLowerCase()}`);
         } } });
     const pressed = (cls, text, field, value) => {
@@ -804,7 +763,7 @@ export function createControls({ D, id, model, on }) {
     const logBox = el('input', { type: 'checkbox', class: 'ccnt-log',
         on: { change: () => { const next = { ...model().config }; if (logBox.checked) next.log = true; else delete next.log; commit(next, logBox.checked ? 'log count axis' : 'linear count axis'); } } });
     const ringBox = el('input', { type: 'checkbox', class: 'ccnt-ring',
-        on: { change: () => { const next = { ...model().config }; if (ringBox.checked) next.ring = true; else delete next.ring; commit(next, ringBox.checked ? 'ring' : 'pie'); } } });
+        on: { change: () => { const next = { ...model().config }; if (ringBox.checked) next.ring = true; else delete next.ring; commit(next, ringBox.checked ? 'hole' : 'no hole'); } } });
     // a pie's slice names (with Labels' numbers, or alone when Labels is None)
     const namesBox = el('input', { type: 'checkbox', class: 'ccnt-names',
         on: { change: () => {
@@ -1005,8 +964,9 @@ export function createControls({ D, id, model, on }) {
         v.continuous = radio('continuous', CL_SLICES.continuous);
         v.levels = radio('levels', CL_SLICES.levels);
         v.sliceNote = el('small', { class: 'ccnt-slices__note az-pop-help' });
+        v.sliceRadios = el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, v.continuous.label, v.levels.label);
         v.slices = section(CL_SLICES.colours, el('div', { class: 'ccnt-slices az-pop-field az-pop-field--check', role: 'radiogroup', aria: { label: CL_SLICES.colours } },
-            el('span', { class: 'az-pop-field__control az-pop-field__control--stack' }, v.continuous.label, v.levels.label), v.sliceNote));
+            v.sliceRadios, v.sliceNote));
         // the colour map and Reverse
         // what the plot draws (`resolvedScale`, with the fallback of its mode): the control shows that, at Automatic too
         const drawnScale = () => resolvedScale(drawOptions(model().config), scaleFallbackOf(model().config));
@@ -1157,6 +1117,7 @@ export function createControls({ D, id, model, on }) {
             v.paletteNote.textContent = said || '';
             v.paletteNote.hidden = !said;
         }
+        paintRingColours(v, m);
         v.reset.disabled = !m.config.color;
         colorState.ctl.update();
     }
@@ -1182,6 +1143,7 @@ export function createControls({ D, id, model, on }) {
 
     // ---------------------------------------------------------------- the bar
     const xRow = inputRow(INPUT_ROWS[0]);
+    const ringSelect = createRingMenu({ el, commit, model });
     const yRow = inputRow(INPUT_ROWS[1]);
     const splitRow = inputRow(INPUT_ROWS[2]);
     splitRow.extra.after(arrangement);
@@ -1190,8 +1152,8 @@ export function createControls({ D, id, model, on }) {
     const element = el('div', { class: 'ccnt-controls', 'data-panel-controls': '' },
         modeRow, xRow.wrap, yRow.wrap, splitRow.wrap, setsSlot, valueRow, measureRow.element, factorRow.element, heightRow, labelsRow, densityRow, kept, toolbar);
 
-    function commit(next, label) {
-        on.commit(next, label);
+    function commit(next, label, how) {
+        on.commit(next, label, how);
     }
 
     let modesFilled = false;
@@ -1216,6 +1178,7 @@ export function createControls({ D, id, model, on }) {
             }
         }
         wanted = null;       // a reveal not met by this paint is stale
+        ringSelect.paint(m, shownRows);
         paintArrangement(m, shownRows);
         if (m.structure) paintValue(m, shownRows); else valueRow.hidden = true;
         if (m.structure) paintHeight(m); else heightRow.hidden = true;
@@ -1226,18 +1189,22 @@ export function createControls({ D, id, model, on }) {
         undoBtn.disabled = !m.undo;
         undoBtn.title = m.undo ? `Undo: ${m.undo}` : 'Nothing to undo';
         undoBtn.setAttribute('aria-label', m.undo ? `Undo: ${m.undo}` : C.buttons.undo);
+        zero.settle(m, (next, label) => commit(next, label, { keepNote: true }), () => model().config);
     }
 
     return {
         element,
         /** Say what the last step did, with its Undo, for 6 seconds; `{undo: false}` for a sentence about nothing that was done (a refusal). */
-        say(text, undoFn = null, { undo = true } = {}) {
+        say(text, undoFn = null, { undo = true, use = null } = {}) {
             switchUndoFn = undoFn;
+            switchUseFn = use ? use.run : null;
+            switchUse.hidden = !use;
+            if (use) switchUse.textContent = use.label;
             switchUndo.hidden = !undo;
             switchText.textContent = text;
             switchNote.hidden = false;
             clearTimeout(switchTimer);
-            switchTimer = setTimeout(() => { switchNote.hidden = true; }, 6000);
+            switchTimer = setTimeout(() => { switchNote.hidden = true; }, use ? 15000 : 6000);
         },
         /** Where the sets of Venn and UpSet are drawn (V1). */
         setsElement: setsSlot,
@@ -1263,6 +1230,7 @@ export function createControls({ D, id, model, on }) {
         destroy() {
             for (const field of [...editors.keys()]) destroyEditor(field);
             colorPop.destroy();
+            ringSelect.destroy();
         }
     };
 }

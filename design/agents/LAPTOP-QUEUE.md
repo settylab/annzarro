@@ -58,7 +58,7 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   in 4 ms ticks. `main` already scans a recently changed h5ad file again.
 - **CI:** job `macos-queued` runs the three tests five times.
 
-## LQ4 (decided) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
+## LQ4 (done: shipped in 0.9.4 (v0.9.4, 834817ee2)) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
 - Commit: fix 2b45fe2b (+ 526bb175, 4e5c9135) on `nexus/v0100-render-fix`, merged into `dominik/v0100-agents`.
 - What: in 0.9.1, a panel set or share link whose panel configurations lack their own `id` (every hand-written set;
   the app always writes one) opens Cell Count and Cell-Gene Plots with "The count/grouping was deleted." and draws
@@ -69,6 +69,8 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
 
 - **Decided 2026-12-12 by the operator** (laptop request 20261212T085101Z, item 2): no 0.9.x backport. The fix ships
   in 0.10.0 from this branch (2b45fe2b, 526bb175, 4e5c9135, with test_render_hand_written.py).
+- **Shipped in 0.9.4** (2e55ab010, aae4d9f1a, with `annzarro/tests/browser/test_hand_written_set.py`), which supersedes
+  the decision above. Merged into this branch 2026-12-14.
 
 ## LQ5 (open) Publish the five story figures (QUESTIONS Q2)
 - Commit: the M1 head.
@@ -87,12 +89,13 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   stub requestAnimationFrame instead.
 - Depends on it: nothing in M2's gate; a failure becomes a drawing-lane work item.
 
-## LQ7 (decided) 0.9.x: a declined link opens on reload or Back
+## LQ7 (done: shipped in 0.9.4 (v0.9.4, 834817ee2)) 0.9.x: a declined link opens on reload or Back
 - Found by the 0.10 page review (it predates the agent work): after **Cancel** on the Open link card, a reload or Back
   opens the declined view with no question. 0.10.0 fixes it in the page lane.
 - Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
 - Depends on it: whether a 0.9.x backport is wanted (operator's call).
 - **Decided 2026-12-13 by the operator:** no 0.9.x backport. The fix ships in 0.10.0 from the page lane.
+- **Shipped in 0.9.4** (2e55ab010, f8dcb04bc), which supersedes the decision above. Merged into this branch 2026-12-14.
 
 ## LQ8 (open) The desktop app with `ANNZARRO_ELECTRON_MODE=1` (M3-CONTRACT 10.0, Q20)
 - Commit: the desktop lane's first commit (`serverEnv` sets the variable), on the integration branch.
@@ -195,3 +198,33 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   `test_agent_owner.py`: 200 passed, 1 skipped (`test_two_real_identities`, LQ11), 0 failed.
 - **CI, replaces the laptop step:** job `macos-listeners` runs the three files without the alias, then with
   `127.0.0.2` on `lo0`. The alias part has not run yet: the first full run with this job answers it.
+
+## LQ13 (plan half done: shipped in 0.9.4 (v0.9.4, 834817ee2); cdp half open) `main`: the cdp deadline test fix to carry over
+
+- `annzarro/tests/utils/test_layers_plan.py::test_the_commands_plan_and_map_info` (failed on every commit from 2026-12-15 00:00 UTC:
+  its fixture map was dated 2026-12-01 and `gate.cmd_plan` reads the real clock): fixed on `main` (`46ab197e0`, the test builds
+  the map now; in the tag v0.9.4). This branch has main's version; the clock pin of `74606b95` is dropped.
+- `annzarro/tests/headless/test_cdp.py::test_a_deadline_kills_the_browsers_whole_process_tree` fails on slow nodes. Its
+  0.5 s deadline can end before two interpreter starts finish. Fix: the deadline starts once the grandchild exists (`491cc3ce`).
+  Test-only and applies to `main` unchanged (cherry-pick): this half remains for `main`: the tag v0.9.4 (`834817ee2`) still has the old test. Until then, a red L1/L3 naming that test
+  comes from the start-up race, not from the change under test.
+
+## LQ14 (open) The operator reviews the plot specification design and answers Q25 to Q31
+
+- **Commit:** `21480dabe` (the characterization tests) and the design commits after it on `local/v0100-plotspec-design`.
+- **What to read:** `design/agents/design-0100-plot-spec.md`: section 1 (the decisions in ten lines), section 5 (what the two
+  loop checks do today, the element graph and the table example) and section 10 (the questions). QUESTIONS.md Q25 to Q31
+  holds each question with what changes if answered otherwise.
+- **The recommended defaults:**
+  - Q25: the names `plot_spec`, `annzarro panel-sets spec`, `annzarro.agent.plot_spec`, format `annzarro.plot-spec`.
+  - Q26: yes, `check` takes its loop finding from the element graph in 0.10.0 (meanwhile `check` is unchanged).
+  - Q27: no data-decided numbers in the answer in 0.10.0; rules only.
+  - Q28: the exported script does not import `annzarro`.
+  - Q29: "the same numbers" is identical integers and orders, float32 where the page holds float32, 1e-9 elsewhere,
+    1e-6 for density.
+  - Q30: pseudocode for Gene Set Analysis and for what depends on pixels.
+  - Q31: Python is the one generated language.
+- **Expected:** each answered, or the recommendation confirmed.
+- **Why not on the nexus:** these are operator decisions (a public tool name, a change to what `check` refuses, the scope
+  of a milestone).
+- **Depends on it:** the M3b implementation waits on this review. M3's close-out and M4 do not.

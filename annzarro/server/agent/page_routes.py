@@ -9,7 +9,7 @@ import re
 
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, owner, pairing, proposals, state as state_module, store, tokens, views
+from . import activity, datasets, grants, guard, levels, owner, pairing, proposals, state as state_module, store, tokens, views
 from annzarro.server.policy import agents as settings
 
 BASE = "/api/v1/agent"
@@ -139,21 +139,68 @@ def revoke(gid):
         proposals.end_for_grant(_config(), gid)
     views.drop(_config(), _user())
     _stop_drawings()
+    levels.sweep(_config())
     return reply
 
 
 def pause(gid):
     reply = _decide("pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".')
     _stop_drawings()
+    levels.sweep(_config())
     return reply
 
 
 def resume(gid):
+    levels.sweep(_config())      # a pause ends a level; one not yet swept must not survive the end of the pause
     return _decide("resume", lambda data: grants.set_paused(data, _user(), gid, False), 'You resumed "{name}".')
+
+
+def level(gid):
+    """The user's choice of a level for this page, or the page keeping it (``renew``); contract section 8.1."""
+    body = guard.body()
+    chosen, page, renew = body.get("level"), body.get("page"), body.get("renew", False)
+    if (set(body) - {"level", "page", "renew"} or chosen not in levels.LEVELS or not isinstance(renew, bool)
+            or not (isinstance(page, str) and _PAGE_ID.match(page))):
+        return guard.refuse("bad_level", 400)
+    try:
+        grant = levels.choose(_config(), _user(), gid, chosen, page, renew, request.remote_addr)
+    except grants.GrantError as error:
+        return _error(error)
+    data = store.read(_config())
+    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data, _config()))
+
+
+def _add_dataset(gid, body):
+    """"Add this dataset" (contract section 9): the one way an allowed grant gains a dataset, resolved under the user's own access."""
+    dataset = body.get("dataset")
+    if set(body) != {"dataset", "add"} or not isinstance(dataset, str):
+        return guard.refuse("bad_scope", 400)
+    real = datasets.resolve(_config(), g.agent_user, dataset)
+    if real is None:
+        return guard.refuse("not_found", 404)
+    cap = settings.setting(_config(), "agent.images")
+
+    def run(data):
+        grant = grants.owned(data, _user(), gid)
+        have = datasets.in_grant(_config(), g.agent_user, grant, dataset) is not None
+        if grant["status"] == "allowed" and have:
+            return dict(grant), False
+        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS)), True
+    try:
+        grant, added = store.update(_config(), run)
+    except grants.GrantError as error:
+        return _error(error)
+    if added:
+        _event(grant, activity.phrase('You let "{name}" work with {dataset}.', name=grant["name"], dataset=dataset),
+               "agent.scope_add", dataset=dataset[:100])
+    data = store.read(_config())
+    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data, _config()))
 
 
 def scope(gid):
     body = guard.body()
+    if "add" in body:
+        return _add_dataset(gid, body) if body["add"] is True else guard.refuse("bad_scope", 400)
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
         if set(body) != {"see_view"}:
             return guard.refuse("bad_scope", 400)
@@ -181,10 +228,13 @@ def pause_all():
     paused = guard.body().get("paused", True)
     if not isinstance(paused, bool):
         return guard.refuse("bad_paused", 400)
+    if not paused:
+        levels.sweep(_config())      # as in ``resume``
     store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
     if paused:
         views.drop(_config(), _user())       # a paused agent has no view to look at, and none is kept for later
         _stop_drawings()
+        levels.sweep(_config())
     activity.record(_config(), user=_user(), text="You paused all agents." if paused else "You resumed all agents.",
                     action="agent.pause_all" if paused else "agent.resume_all", address=request.remote_addr)
     return jsonify({"paused": paused})
@@ -204,6 +254,7 @@ def revoke_all():
         proposals.end_for_grant(_config(), gid)
     views.drop(_config(), _user())
     _stop_drawings()
+    levels.sweep(_config())
     activity.record(_config(), user=_user(), text=f"You revoked all agents ({len(ended)}).", action="agent.revoke_all",
                     address=request.remote_addr, detail={"grants": ended})
     return jsonify({"revoked": len(ended)})
@@ -265,7 +316,7 @@ def add_to(bp):
     bp.add_url_rule(f"{BASE}/state", "state", page(get_state), methods=["GET"])
     bp.add_url_rule(f"{BASE}/pairing", "pairing_make", page(make_pairing), methods=["POST"])
     bp.add_url_rule(f"{BASE}/pairing", "pairing_void", page(void_pairing), methods=["DELETE"])
-    for name, view in (("allow", allow), ("deny", deny), ("revoke", revoke), ("pause", pause), ("resume", resume), ("scope", scope)):
+    for name, view in (("allow", allow), ("deny", deny), ("revoke", revoke), ("pause", pause), ("resume", resume), ("scope", scope), ("level", level)):
         bp.add_url_rule(f"{BASE}/grants/<gid>/{name}", f"grant_{name}", page(view), methods=["POST"])
     bp.add_url_rule(f"{BASE}/pause-all", "pause_all", page(pause_all), methods=["POST"])
     bp.add_url_rule(f"{BASE}/revoke-all", "revoke_all", page(revoke_all), methods=["POST"])

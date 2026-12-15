@@ -211,7 +211,7 @@ test('a rename, a separator, a level label change no hash; a change of what is c
 test('a default written out is the same hash as the default left out', () => {
     const a = { version: 1, partitionings: [obs('x', { binning: { method: 'equal_count' } })] };
     const b = { version: 1, separator: ' | ', small: { threshold: 10, mode: 'keep' },
-        partitionings: [obs('x', { rest: 'other', binning: { method: 'equal_count', bins: 4, outside: 'clamp', edges_from: 'shown', zero_bin: false } })] };
+        partitionings: [obs('x', { rest: 'other', binning: { method: 'equal_count', bins: 4, outside: 'clamp', edges_from: 'all', zero_bin: false } })] };
     assert.equal(G.groupingHasher(a)(a), G.groupingHasher(b)(b));
 });
 
@@ -340,7 +340,7 @@ test('the request carries what the server computes from, and not a label, a sepa
     assert.deepEqual(body.want, { codes: true, histograms: [] });
     assert.deepEqual(body.small, { threshold: 10, mode: 'collect' });
     assert.deepEqual(body.partitionings[0], { source: { type: 'obs', key: 'cell_type' }, levels: ['c:B cell'], rest: 'exclude' });
-    assert.deepEqual(body.partitionings[1].binning, { method: 'equal_width', bins: 3, range: [0, 6], outside: 'clamp', edges_from: 'shown' });
+    assert.deepEqual(body.partitionings[1].binning, { method: 'equal_width', bins: 3, range: [0, 6], outside: 'clamp', edges_from: 'all' });
     assert.deepEqual(body.subset, { kind: 'all' });
     assert.equal(JSON.stringify(body).includes('labels'), false);
 });
@@ -402,4 +402,27 @@ test('a grouping always clamps: outside exclude is reported and dropped, a count
     assert.equal(recipe.partitionings[0].binning.outside, undefined);
     assert.ok(problems.some((p) => p.reason === 'exclude_in_grouping'));
     assert.equal(G.normalizePartitioning(raw).partitioning.binning.outside, 'exclude');
+});
+
+// --- a factor's colors.start (the default palette's starting colour, chosen when the factor is added; design 12c) ----------------------
+
+test('colors.start survives the normaliser, a bad one is dropped with bad_colors, 0 is not written, an old recipe is untouched', async () => {
+    const M = await import('../../../static/js/utils/cell-grouping.js');
+    const part = (colors) => ({ source: { type: 'obs', key: 'a' }, ...(colors ? { colors } : {}) });
+    assert.deepEqual(M.normalizeGrouping({ partitionings: [part({ start: 7 })] }).recipe.partitionings[0].colors, { start: 7 });
+    for (const bad of [64, -1, 2.5, '7', null]) {
+        const out = M.normalizeGrouping({ partitionings: [part({ start: bad, palette: 'Set1' })] });
+        assert.deepEqual(out.recipe.partitionings[0].colors, { palette: 'Set1' }, String(bad));
+        assert.ok(out.problems.some((p) => p.reason === 'bad_colors'), String(bad));
+    }
+    assert.equal(M.normalizeGrouping({ partitionings: [part({ start: 0 })] }).recipe.partitionings[0].colors, undefined, '0 is not written');
+    const old = M.normalizeGrouping({ partitionings: [part(), part({ palette: 'Set1' })] }).recipe;
+    assert.deepEqual(M.normalizeGrouping(old).recipe, old, 'a recipe without it normalises to itself');
+});
+
+test('a change of colors.start changes no request key: it is a display field', async () => {
+    const M = await import('../../../static/js/utils/cell-grouping.js');
+    const make = (start) => M.normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: 'a' } }, { source: { type: 'obs', key: 'b' }, ...(start ? { colors: { start } } : {}) }] }).recipe;
+    const [a, b] = [make(0), make(7)];
+    assert.equal(M.groupingHasher(a)(a), M.groupingHasher(a)(b));
 });

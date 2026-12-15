@@ -48,7 +48,7 @@ function refusedWords(error) {
 let active = null;
 
 /** Accept `proposal` (the card form of `state.proposals`). `auto`: applied by a level above Ask. */
-export function acceptProposal(proposal, { auto = false } = {}) { // export-unused-ok: the levels lane's proposal-auto.js imports it (contract 13)
+export function acceptProposal(proposal, { auto = false } = {}) {
     if (!active) return Promise.resolve({ status: 'unavailable' });
     return active.accept(proposal, { auto });
 }

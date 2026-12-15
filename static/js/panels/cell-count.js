@@ -45,10 +45,16 @@ import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
 import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
+import { createDrawFailure } from '../utils/draw-failure.js';
+import { makeGroupingOf } from './cell-count/make-grouping.js';
+import { orderPushOf as orderPushFor, pushOrder as pushOrderOf, openGrouping as openGroupingOf } from './cell-count/grouping-actions.js';
+import { createBinsHistogram } from './cell-count/binning-histogram.js';
+import { ringTags, ringsOn, slicesTag } from './cell-count/rings-tags.js';
+import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
     countReferences, shownConfig, drawOptions, inputNames, shownLabels, followFocus, measureSourceName, levelTotals,
-    isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback
+    isNumericSource, levelCountOf, valueDefaults, rowsOf, viewForX, histogramFallback, pieSlicesAreBins
 } from './cell-count/controls-model.js';
 import {
     AXIS_PREFIX, groupSources, panelOf, isOpen, cycleIds, loadStructure, structureRead, resetStructure, sourceTitleOf
@@ -72,20 +78,14 @@ import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surf
 import { createPlaneZoom } from '../utils/plane-zoom.js';
 import { mountSceneHost } from './plot-utilities/scene-host.js';
 import { colourBar } from './plot-utilities/colour-bar.js';
-import { Coverage, GAP } from '../utils/coverage.js';
 import { installSets } from './cell-count/sets.js';
 import { orderTag } from './cell-count/levels.js';
 import { overOf, createCountOver, learnFromRefusal, isCategoryColumn } from './cell-count/over.js';
-import { parseLevelId } from '../utils/level-id.js';
-import { isSmallKey } from '../utils/grouping-order.js';
-import { groupingFromInput } from './cell-count/save-grouping.js';
-import './partition-options/binning-control.js';
 
 const TYPE = 'cell-count';
 /** Keys of a configuration that are the panel's own, not the plot's. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
 const C = VOCABULARY.countPlot;
-const V_ORDER = VOCABULARY.order;
 const V3 = C.view3d;
 /** The consumer whose providers the selects list (CNT-2): the cell plot's. */
 const MENU_CONSUMER = 'cell-plot';
@@ -102,35 +102,6 @@ installSets(PARTS);
 
 /** Whether a mode can be drawn in this build. */
 const drawable = (mode) => DRAWN_MODES.includes(mode) || DENSITY_MODES.includes(mode) || !!PARTS.draw[mode];
-
-/**
- * What the plot shows of the cells shown (the panel surface states it): the cells counted, and the cells left out, each
- * reason apart: without a value on an input, outside an excluded range, in levels left out.
- * @param {Object} table - from countTable
- * @param {Object} names - the inputs' names
- */
-function coverageOf(table, names) {
-    const gaps = [];
-    let accounted = 0;
-    for (const [input, n] of Object.entries(table.noValue)) {
-        if (!(n > 0)) continue;
-        gaps.push({ reason: GAP.FILTERED, detail: `without a value for ${names[input] || input}`, source: names[input] || '', count: n });
-        accounted += n;
-    }
-    if (table.outside > 0) {
-        gaps.push({ reason: GAP.FILTERED, detail: 'outside the range', source: '', count: table.outside });
-        accounted += table.outside;
-    }
-    // the groups of a grouping input that are turned off: their cells are not counted, said as a gap of their own
-    if (table.off && table.off.cells > 0) {
-        const titles = [...new Set(table.off.by.map((b) => b.title).filter(Boolean))].join(', ');
-        gaps.push({ reason: GAP.FILTERED, detail: VOCABULARY.countPlot.strip.offGap(table.off.groups, titles), source: '', count: table.off.cells });
-        accounted += table.off.cells;
-    }
-    const rest = table.shown - table.total - accounted;
-    if (rest > 0) gaps.push({ reason: GAP.FILTERED, detail: `in ${VOCABULARY.plural.level} left out`, source: '', count: rest });
-    return new Coverage({ shown: table.total, total: table.shown, unit: 'cells', gaps });
-}
 
 /**
  * The figure's colour bars made by the Cell Plot's builder (plot-utilities/colour-bar.js) from the Cell Plot's default
@@ -170,7 +141,8 @@ const binding = createHostBinding({
         const handle = groupSources().sources.watch(setting.id, {
             consumer, option: {},
             visible: () => isVisible(host),
-            onChange: (snap) => { onChange(snap); const p = panelOfHost(host); if (p) p.snapshotChanged(snap); }
+            onChange: (snap) => { onChange(snap); const p = panelOfHost(host); if (p) p.snapshotChanged(snap); },
+            onError: (error) => { const p = panelOfHost(host); if (p && p.drawFailed) p.drawFailed(error); }
         });
         return { id: setting.id, handle, host, consumer: { panelId: setting.id } };
     },
@@ -221,6 +193,7 @@ actions.register({
         'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.id); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; },
             run: (id, host) => { openPanel(id, host.__azPanelId); } },
+        'count-open-grouping': { target: (host) => { const p = panelOfHost(host); return p && p.getConfig ? groupingInputOf(p.getConfig()) : null; }, run: (id, host) => { openPanel(id, host.__azPanelId); } },
         'score-choose': { target: (host) => host.__azChooser || null, run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
         'count-way-picker': { target: (host) => wayTarget(host, 'picker'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
         'count-way-mode': { target: (host) => wayTarget(host, 'mode'), run: (way, host) => { panelOfHost(host).takeWayOut(wayAction(way)); } },
@@ -327,6 +300,10 @@ function vennFitTag(fit) {
         let _levelSource = null;
         let _levelHandle = null;
         let _levelInfo = null;
+        const _bins = createBinsHistogram({ panelId: _id, id: `${AXIS_PREFIX}${_id}#bins`, groupSources, visible: () => _visible && !!_dom, title: () => _title,
+            repaint: () => { _controlsFrom = null; paint(); } });
+        const _reasons = createGroupingReasons({ panelId: _id, titleOf: sourceTitleOf, visible: () => _visible && !!_dom, repaint: () => { _drawnFrom = null; paint(); } });
+        const _fail = createDrawFailure({ what: 'The plot', id: _id, show: () => paintState() });
         /** Save as grouping's dialog, while open */
         let _dialog = null;
         const _listeners = [];
@@ -375,11 +352,9 @@ function vennFitTag(fit) {
             return { title: _title, kind: 'count', recipe: () => shown(), shape: _shape };
         }
 
-        /**
-         * The levels of one input that no reply shows (a plan refused for its levels, UX 4.3), as a grouping of that
-         * input alone: what Choose levels lists, at 'axis:<id>' of the page's group sources. Null when none is wanted.
-         */
-        function axisSource() {
+        /** The sources of one input alone, at 'axis:<id>' of the page's group sources: its levels when no reply shows them (UX 4.3), or its histogram for the bins editor (tag 'bins'). */
+        function axisSource(tag) {
+            if (tag === 'bins') return _bins.source();
             return _levelSource ? { title: _title, kind: 'count', recipe: () => _levelSource, shape: GROUPING } : null;
         }
 
@@ -481,8 +456,8 @@ function vennFitTag(fit) {
                     cancelAnimationFrame(frame);
                     frame = requestAnimationFrame(() => {
                         if (_dom && _dom.plot._fullLayout && window.Plotly) window.Plotly.Plots.resize(_dom.plot);
-                        // an area-proportional Venn decides inside or beside the diagram by the plot's size: drawn again when it moved
-                        if (_dom && _config.mode === 'venn' && _config.vennArea === true && _vennSize
+                        // an area-proportional Venn decides inside or beside the diagram by the plot's size, a pie of rings fits its names to it: drawn again when it moved
+                        if (_dom && (_config.mode === 'venn' ? _config.vennArea === true : ringsOn(_config)) && _vennSize
                             && (Math.abs(_dom.plot.clientWidth - _vennSize[0]) >= 24 || Math.abs(_dom.plot.clientHeight - _vennSize[1]) >= 24)) {
                             clearTimeout(_vennTimer);
                             _vennTimer = setTimeout(() => { if (_dom) { _drawnFrom = null; draw(); } }, 150);
@@ -526,6 +501,8 @@ function vennFitTag(fit) {
             if (_resize) _resize.disconnect();
             _observer = _resize = null;
             releaseLevels();
+            _bins.release();
+            _reasons.release();
             releasePointsGroup();
             if (_pointsAbort) _pointsAbort.abort();
             if (_dialog) _dialog.close();
@@ -635,54 +612,12 @@ function vennFitTag(fit) {
          * input is switched to it, in one undo step; the new panel's first group takes the focus.
          */
         function makeGrouping(field) {
-            const p = _config[field];
-            const title = p && p.source ? p.source.key : '';
-            const plan = groupingFromInput(_config, field, { title, groupType: cellGroupType(), isCategorical: (s) => s.type === 'obs' && !page.isNumeric(s) });
-            if (!plan) return;
-            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, plan.recipe);
-            if (!panel) return;
-            const row = C.rows[field] || field;
-            commit(plan.next(panel.getId()), V_ORDER.switchStep(title, row));
-            if (_controls) _controls.say(V_ORDER.switched(row, title));
-            if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
+            makeGroupingOf(field, { config: _config, id: _id, page, panels: PanelManager, groupingType: GROUPING_TYPE, groupType: cellGroupType(), titleOf: sourceTitleOf, commit, controls: _controls });
         }
 
-        /**
-         * What "Use this order in the grouping" would write for an input that is a grouping: the keys of the groups as the plot
-         * draws them (its sort and Reverse on top of the grouping's order), and whether that differs from the grouping's own order
-         * of those groups. Null when the input is not a grouping, or the plot shows no order of it (3D, a pie).
-         */
-        function orderPushOf(field) {
-            const info = _infos[field];
-            const shown = _drawing && _drawing.shownOrder ? _drawing.shownOrder[field] : null;
-            if (!info || !Array.isArray(info.order) || !shown) return null;
-            const listed = new Set(info.order);
-            const ids = shown.filter((id) => listed.has(id));
-            const keys = ids.map((id) => parseLevelId(id)).filter((l) => l && l.kind === 'group' && !isSmallKey(l.key)).map((l) => l.key);
-            const own = info.order.filter((id) => ids.includes(id));
-            return { keys, differs: ids.length > 0 && ids.join('\u0001') !== own.join('\u0001') };
-        }
-
-        /** "Use this order in the grouping": the grouping keeps the order the plot shows, as one step of its own; the message undoes that step. */
-        function pushOrder(field) {
-            const p = _config[field];
-            const push = orderPushOf(field);
-            const panel = p && p.source ? PanelManager.getPanel(p.source.key) : null;
-            if (!push || !push.differs || !panel || typeof panel.setOrderFromPlot !== 'function') return;
-            const pushed = panel.setOrderFromPlot(push.keys, _title);
-            if (typeof pushed === 'string') { if (_controls) _controls.say(pushed, null, { undo: false }); return; }
-            if (!pushed) return;
-            if (_controls) _controls.say(V_ORDER.push.strip(sourceTitleOf(p.source) || p.source.key), () => panel.undoLast());
-        }
-
-        /** Go to a grouping's list (Edit names and order…): its panel opened beside this one, or shown, the first group focused. */
-        function openGrouping(key) {
-            const found = globalThis.PanelManager.getPanel(key);
-            if (!found) return;
-            const open = globalThis.PanelManager.getActivePanels().includes(found);
-            const panel = open ? found : globalThis.PanelManager.reopenClosedPanel(key, { nextTo: _id });
-            if (panel && typeof panel.focusGroupList === 'function') panel.focusGroupList();
-        }
+        const orderPushOf = (field) => orderPushFor(_infos, _drawing, field);
+        const pushOrder = (field) => pushOrderOf({ field, config: _config, infos: _infos, drawing: _drawing, title: _title, titleOf: sourceTitleOf, controls: _controls, panels: PanelManager });
+        const openGrouping = (key) => openGroupingOf(globalThis.PanelManager, key, _id);
 
         function getConfig() {
             const cfg = { title: _title, ..._config };
@@ -692,17 +627,17 @@ function vennFitTag(fit) {
         }
 
         /** The config `next` makes, from `before`: the view follows the X axis type (a number as X makes a Bar a Histogram, categories make a Histogram a Bar). */
-        function settle(next, before) {
+        function settle(next, before, keepNote) {
             const view = structureRead() ? viewForX(before, normalizeCountPlot(next).config, page.isNumeric) : { config: next, note: '' };
-            _viewNote = view.note;
+            _viewNote = keepNote && !view.note ? _viewNote : view.note;
             return normalizeCountPlot(view.config).config;
         }
 
-        /** One undoable step: the config becomes `next`. */
-        function commit(next, label) {
+        /** One undoable step: the config becomes `next`. `keepNote`: a step the page makes after the user's (the zero bin), which leaves the view note the user's step said. */
+        function commit(next, label, { keepNote = false } = {}) {
             _tx.cancel();
             const before = _config;
-            const now = settle(next, before);
+            const now = settle(next, before, keepNote);
             if (JSON.stringify(now) === JSON.stringify(before)) { paint(); return; }
             _undo.push(label, [JSON.stringify(before)]);
             _config = now;
@@ -839,7 +774,7 @@ function vennFitTag(fit) {
                 copyImage: (settings, how) => (_dom && _drawing ? copyPlotToClipboard(_dom.plot, settings, how) : false),
                 plotSize: () => (_dom ? { width: _dom.plot.clientWidth, height: _dom.plot.clientHeight } : {}),
                 csv: downloadCsv, canExport: () => !!_drawing, plot: () => plot,
-                sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
+                sections: COUNT_SECTIONS, facts: () => (_drawing ? { drawn3d: !!_drawing.is3d, slicesAreBins: pieSlicesAreBins(_config, _infos) } : {}), exportOff: (format) => (_scene ? _scene.exportOff(format) : ''),
                 classes: { csv: 'ccnt-csv' }
             });
             if (PARTS.sets && PARTS.sets.mount) {
@@ -870,7 +805,7 @@ function vennFitTag(fit) {
                 config: _config, structure: structureRead(), structureVersion: _structureVersion, titleOf: sourceTitleOf,
                 focusedGene: DataManager.getFocusedGene() || null, focusedCell: focusedCellName(),
                 infos: _infos, pushOf: orderPushOf, labelsOf: (field) => _labelMaps[field] || (_levelInfo && _levelInfo.labels && _levelSource && _levelSource.field === field ? _levelInfo.labels : new Map()),
-                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, densityNote: densityNote(), levelsOf, levelsSaid,
+                isNumeric: page.isNumeric, overOf: (field, load) => overOf(shown(), field, _over, load), groupingThreshold: page.groupingThreshold, levelCountOf: (source) => levelCountOf({ source }, structureRead()), levelCap: levelCapOf, drawable, viewNote: _viewNote, undo: step ? step.label : null, canExport: !!_drawing, canSave: saveOffered(_config), notes: _notes, colourData: _colourData, levelColours: _levelColours, drawnLimits: _drawnLimits, drawn: _drawing ? _drawing.config : null, drawnLevels: _drawing && _drawing.levelColours ? { colours: _drawing.levelColours, names: _drawing.levelNames || {} } : null, histogramOf: (field) => (_config[field] ? _bins.of(_config[field]) : null), densityNote: densityNote(), levelsOf, levelsSaid,
                 valueDefaults: () => valueDefaults(_config, structureRead(), DataManager.getFocusedGene() || null),
                 view3d: view3dState()
             };
@@ -896,7 +831,7 @@ function vennFitTag(fit) {
 
         function paint() {
             if (!_dom) return;
-            draw();
+            _fail.guard(draw, () => _drawnFrom);
             paintState();
             const from = [_config, structureRead(), _structureVersion, _undo.peek(), _infos, !!_drawing, _notes, _levelInfo, _points, _colourData, _levelColours, _viewNote, _drawing ? _drawing.table.rows : -1];
             if (!_controlsFrom || from.some((x, i) => x !== _controlsFrom[i])) {
@@ -944,7 +879,7 @@ function vennFitTag(fit) {
             const opts = {
                 options: drawOptions(config), words: C, inputNames: names, labels, palette: groupColours(1, config.color && config.color.palette),
                 theme: styleTheme(look, PLOT_PALETTES[theme]),
-                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id
+                measureSource: config.measure ? measureSourceName(config.measure.source, sourceTitleOf) : undefined, titleOf: sourceTitleOf, panelId: _id, size: [_dom.plot.clientWidth, _dom.plot.clientHeight], fontPx: look.fontSize
             };
             const wantsPoints = config.mode === 'density2d' && opts.options.layers && opts.options.layers.points;
             if (wantsPoints) {
@@ -957,7 +892,7 @@ function vennFitTag(fit) {
                 _points = { key: null, state: 'none' };
             }
             const part = PARTS.draw[config.mode];
-            _vennSize = config.mode === 'venn' ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
+            _vennSize = config.mode === 'venn' || ringsOn(config) ? [_dom.plot.clientWidth, _dom.plot.clientHeight] : null;
             // 3D (UX 6b): within the bar cap and for a mode with bars; else the plot is 2D, and over the cap the strip says why
             const gate3d = config.view === '3d' && !part ? view3dGate(config, table.rows) : null;
             const in3d = !!(gate3d && gate3d.ok);
@@ -984,7 +919,10 @@ function vennFitTag(fit) {
             if (_drawnKind !== null && kind !== _drawnKind && plot._fullLayout && window.Plotly) window.Plotly.purge(plot);
             _drawnKind = kind;
             // which order the bars are in, when the ordered input is a grouping (UX 4.3)
-            setStatusTag(plot, 'ccnt-order', orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            const rings = ringTags(config, table, sourceTitleOf);
+            setStatusTag(plot, 'ccnt-order', rings.order || orderTag(config, table, sourceTitleOf, VOCABULARY.order));
+            setStatusTag(plot, 'ccnt-rings-left', rings.left);
+            setStatusTag(plot, 'ccnt-slices', slicesTag(config, table, fig));
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
@@ -992,7 +930,7 @@ function vennFitTag(fit) {
             if (in3d) _scene.modebar(plotConfig);
             // the zoom the user made on this plane stays through every redraw (utils/plane-zoom.js)
             const layout = _zoom.forLayout({ ...fig.layout, autosize: true });
-            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names), 'cells').then(() => {
+            _drawDone = drawPlot(plot, fig.data, layout, plotConfig, coverageOf(table, names, config, _reasons), 'cells').then(() => {
                 // the panel was closed while the draw was settling: cleanup() released the scene and purged the plot
                 if (!_scene) return;
                 _zoom.attach(plot);
@@ -1008,7 +946,7 @@ function vennFitTag(fit) {
                 // what a test or a style reads: the mode drawn, once the drawing is of the config now
                 if (serial === _drawSerial && config === live) root.dataset.drawn = config.mode;
             }, (error) => console.error(`Cell count plot ${_id}:`, error));
-            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, shownOrder: in3d ? null : fig.shownOrder || null };
+            _drawing = { config, table, labels, names, grid, inputs, is3d: in3d, levelColours: fig.levelColours || null, levelNames: fig.levelNames || null, shownOrder: in3d ? null : fig.shownOrder || null };
             // what Choose levels and the binning control read: each input's axis of the reply, with its cells per level
             const defaults = levelLabelsOf(config, table, sourceTitleOf);
             _infos = {};
@@ -1016,7 +954,7 @@ function vennFitTag(fit) {
             inputs.forEach((input, a) => {
                 if (input.input === 'sets' || input.input === 'factor') return;
                 const totals = levelTotals(grid, a);
-                _infos[input.input] = { ...grid.axes[a], counts: grid.axes[a].levels.map((_, i) => totals[i]) };
+                _infos[input.input] = { ...grid.axes[a], counts: grid.axes[a].levels.map((_, i) => totals[i]), drawnSource: config[input.input].source };
                 const t = table.axes.findIndex((x) => x.input === input.input);
                 if (t >= 0) _labelMaps[input.input] = defaults[t];
             });
@@ -1123,8 +1061,8 @@ function vennFitTag(fit) {
             const buttons = _dom.stateBox.querySelector('.ccnt-state__actions');
             let say = null;
             if (DataManager.isDatasetLoaded()) {
-                say = !drawable(_config.mode) ? { state: 'unavailable', text: C.notDrawn(C.modes[_config.mode]), actions: [] }
-                    : describePlan(snap, { config: shown(), nameOf: nameOfInput, isNumeric: page.isNumeric, plan: page });
+                say = _fail.say() || (!drawable(_config.mode) ? { state: 'unavailable', text: C.notDrawn(C.modes[_config.mode]), actions: [] }
+                    : describePlan(snap, { config: shown(), nameOf: nameOfInput, isNumeric: page.isNumeric, plan: page }));
             }
             box.hidden = _dom.stateBox.hidden = !say;
             box.dataset.state = say ? say.state : (snap ? snap.state : 'none');
@@ -1240,7 +1178,7 @@ function vennFitTag(fit) {
         function saveAsGrouping() {
             if (!_drawing || !_dom || !saveOffered(_drawing.config)) return;
             const { config, grid, inputs, names } = _drawing;
-            const plan = savePlan(config, grid, inputs, { nameOf: (field) => names[field] || C.rows[field] || field });
+            const plan = savePlan(config, grid, inputs, { nameOf: (field) => names[field] || C.rows[field] || field, structure: structureRead() });
             if (_dialog) _dialog.close();
             _dialog = openSaveDialog(D, _dom.plotArea, plan, {
                 save: (recipe) => { PanelManager.createPanelNextTo(GROUPING_TYPE, _id, recipe); },
@@ -1252,7 +1190,7 @@ function vennFitTag(fit) {
         function downloadCsv() {
             if (!_drawing) return;
             const { config, table, labels, names } = _drawing;
-            const text = countCsv(config, table, { labels, inputNames: names, headers: C.csv, titleOf: sourceTitleOf });
+            const text = (PARTS.sets && PARTS.sets.csv(_id, config)) || countCsv(config, table, { labels, inputNames: names, headers: C.csv, titleOf: sourceTitleOf });
             const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
             const a = document.createElement('a');
             a.href = url;
@@ -1319,6 +1257,7 @@ function vennFitTag(fit) {
             groupSource,
             axisSource,
             snapshotChanged,
+            drawFailed: (error) => _fail.fail(error),
             /** What a notice of a size refusal needs of the plan: the mode, the inputs in the order of the request's axes, their names. */
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,

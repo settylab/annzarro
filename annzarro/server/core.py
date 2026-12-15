@@ -69,6 +69,7 @@ DEFAULT_CONFIG = {
     "name_index_max_mb": None,      # MB all cell/gene-name search indices may hold; None = 15% of RAM (512 MB..16 GB)
     "name_search_scan_names": 100000000,  # names a search without an index (store over the budget) reads
     "dataset_folder_max_entries": 500,  # entries one dataset-picker folder request returns (the rest is "show more")
+    "listing_probe_threads": 8,         # datasets a folder listing opens at a time (1 = one after another)
     "dataset_search_max_depth": 6,      # folders deep the picker's search of the data directory goes
     "dataset_search_max_entries": 20000, # entries that search looks at before it stops (and says so)
     "dataset_details_check_budget_s": 1.5,  # seconds the details request spends on a store check before it answers with the findings so far; 0 = no check

@@ -27,7 +27,7 @@ const STEP_WAIT_MS = 5000;
 
 /**
  * @param {{open: Function, history: {subscribe: Function}, keptIntent: Function, saveIntent: Function, addPanelSet: Function,
- *   applyView: Function, notify: Function, ask: Function}} page - `open` is the opener's `openProposal`
+ *   applyView: Function, notify: Function, ask: Function, panels: Object}} page - `open` is the opener's `openProposal`
  */
 export function createProposalHost(page) {
     const entries = createIntentEntries();
@@ -100,6 +100,12 @@ export function createProposalHost(page) {
                 function finish() { clearTimeout(timer); stop(); resolve(); }
                 window.history.go(by);
             });
+        },
+
+        /** Every panel's id, closed ones included: what an `add` brought is told by the difference. */
+        panelIds: () => page.panels.getAllPanels().map((p) => p.getId()),
+        removePanels(ids) {
+            for (const id of ids) page.panels.deletePanel(id);
         },
 
         /** An `add` proposal: the set's panels arrive closed in Current panels, as "Add panels closed" does. */

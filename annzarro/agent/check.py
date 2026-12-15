@@ -286,7 +286,11 @@ class _Walker:
         keys, common = self.entry["keys"], self.schema["commonKeys"]
         known = set(keys) | set(common) | self.look_tops
         for key, value in cfg.items():
-            if key in keys:
+            if key in keys and key in self.look_tops and isinstance(value, dict):       # `rings`: the panel's keys and Plot Options
+                own = keys[key].get("keys") or {}
+                self.value(keys[key], {k: v for k, v in value.items() if k in own}, (key,))
+                self.look_value(key, {k: v for k, v in value.items() if k not in own}, (key,))
+            elif key in keys:
                 self.value(keys[key], value, (key,))
             elif key in common:
                 self.value({**common[key], "doc": ""}, value, (key,))

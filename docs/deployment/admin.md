@@ -599,6 +599,7 @@ The settings below are read at start, like the switch.
 |---|---|
 | [`agent.images`]{#policy-agent-images} | `on`, `ask` or `off` (default `on`): the most a user may give an agent in the way of drawings of a dataset; every dataset starts at `ask` (each drawing shows a card). `ask` removes "always"; `off` sends none. |
 | [`agent.values`]{#policy-agent-values} | `false` (default) or `true`: whether a user may let an agent receive SVG drawings (exact coordinates). |
+| [`agent.max_level`]{#policy-agent-max-level} | `ask`, `add` or `change`: the most a user may let an agent do without asking ({ref}`agents-levels`). Default `ask` with sign-in, `change` without. A change of the setting needs a restart, which also ends every level. |
 | [`agent.owner_max_age_h`]{#policy-agent-owner-max-age-h} | Without sign-in: hours after an unlock at which a page is locked again, used or not. A whole number from 1 to 2160; default 168 (7 days). A value outside stops the start. |
 | [`agent.owner_idle_h`]{#policy-agent-owner-idle-h} | Without sign-in: hours without a request from the page after which it is locked again. A whole number from 1 to 720, not above `agent.owner_max_age_h`; default 24. A value outside, or above the other, stops the start, so lowering `owner_max_age_h` under 24 means lowering this too. |
 | [`agent.http_max_age_h`]{#policy-agent-http-max-age-h} | With sign-in: hours after its first use over plain HTTP at which an agent has to pair again. A whole number from 1 to 720; default 24. A value outside stops the start. |
