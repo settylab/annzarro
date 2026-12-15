@@ -8,11 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-### Changed
-- **A Cell Table's add row follows the focus.** In a table's layers, obsp or varp tab, the add row's first entry (the focused gene or cell) now names the current focus after the focus moves, also once a column was added from the earlier one; before, it stayed on the old gene or cell. An item you pick yourself still stays.
-- The tutorials explain diffusion distance, the measure Palantir and Mellon build on, instead of a diffusion walk, and say how the two differ.
-
-## 0.9.4 (2026-12-14)
+## 0.9.4 (2026-12-15)
 
 ### Added
 - **The sets of a Venn or UpSet can be ordered.** Each set row has a grip (drag it; a line shows where it lands), answers to **Alt+Up**, **Alt+Down**, **Alt+Home** and **Alt+End**, and has a **⋯** menu with **Rename**, **Edit definition…**, the four moves and **Remove**. **Order ▾** in the Sets row offers **Manual**, **By cells**, **By name** and **Reverse**. The order decides the list, the letters, the rows of the UpSet matrix and the places of a Venn, together; a move under By cells or By name makes the order manual, keeping the order shown, in the same undo step. A move or a rule asks the server for nothing.
@@ -32,6 +28,8 @@ with the release after it. Older releases are listed on
 - **A setting to keep reads inside the data folders, and a notice about links on the admin page.** `server.follow_symlinks_outside` stays on by default, as before: links in a dataset are followed wherever they point. Set it to false and the server refuses any read for a dataset that resolves outside `data_dir`, `allowed_dirs` or the folders an admin added, including a dataset that is itself a link out of them. The admin Data sources page now says, while it is on, that anyone who can write into a data folder can make the server read any file its account can read.
 
 ### Changed
+- **A Cell Table's add row follows the focus.** In a table's layers, obsp or varp tab, the add row's first entry (the focused gene or cell) now names the current focus after the focus moves, also once a column was added from the earlier one; before, it stayed on the old gene or cell. An item you pick yourself still stays.
+- The tutorials explain diffusion distance, the measure Palantir and Mellon build on, instead of a diffusion walk, and say how the two differ.
 - **The sets list is shorter and tidier.** A set whose name already says what it reads from has no second line; a named set, or one made from another panel, keeps it. A long list scrolls inside its own box. An UpSet's **Intersections**, **Show top** and **Minimum size** are one compact row like the other Count Plot rows instead of three full-width fields. Editing a set is "edit set X" in the undo label, and the rename hint says an empty name restores the generated one.
 - **A set keeps its colour.** A set takes the first default colour no other set shows when you add it, and keeps it when sets are moved or removed. Links made before draw as they did until the first move, rule or removal, which stores the colours shown.
 - **The Cell-Gene Plot's check is called Order groups by cells** (it was **Sort groups by size**), and its tag says "Order: by cells". Links are unchanged.
