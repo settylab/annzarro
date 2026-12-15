@@ -137,6 +137,7 @@ def test_a_dataset_with_external_storage_is_judged_when_a_reader_gets_it(tmp_pat
         fh.create_dataset("d", shape=(size,), dtype="u1", external=[(os.fsencode(str(own)), 0, size)])
         fh.create_dataset("plain", data=np.arange(3))
     store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)                              # as a reader does before it opens the file
     with h5py.File(top, "r") as fh:
         assert list(fh["plain"][()]) == [0, 1, 2]                 # an ordinary dataset is read as ever
         with pytest.raises(store_confine.StoreEscapeError):
@@ -153,6 +154,7 @@ def test_a_dataset_reached_by_a_reference_is_judged_when_a_reader_gets_it(tmp_pa
         ref = _hidden(fh, "storage", own, own.stat().st_size)
         fh.attrs["r"] = ref
     store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)
     with h5py.File(top, "r") as fh:
         with pytest.raises(store_confine.StoreEscapeError):
             fh[fh.attrs["r"]]
@@ -163,7 +165,7 @@ def test_the_readers_get_h5py_datasets_only_through_the_guarded_lookup(monkeypat
     store_confine only."""
     import re
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(store_confine.__file__))))
-    low = re.compile(r"h5py\.h5o\.open|h5py\.h5d\.open|h5d\.DatasetID\(|h5py\.Dataset\(|\.id\.get_obj|h5r\.dereference")
+    low = re.compile(r"\bh5o\.open|\bh5d\.open|\bh5r\.dereference|DatasetID\(|\bDataset\(|\.id\.get_obj|\.dims\b")
     offenders = []
     for folder in ("annzarro/core", "annzarro/server", "annzarro/agent", "annzarro/utils"):
         for here, _, names in os.walk(os.path.join(root, folder)):
@@ -175,7 +177,7 @@ def test_the_readers_get_h5py_datasets_only_through_the_guarded_lookup(monkeypat
     assert offenders == [], offenders
     import h5py
     store_confine.configure(True, lambda: ["/nowhere"], lambda: (["/nowhere-own"], [], []))
-    assert getattr(h5py.Group.__getitem__, "_annzarro_guard", False), "the guarded lookup is installed by configure"
+    assert getattr(h5py.Dataset.__init__, "_annzarro_guard", False), "the guard on every dataset object is installed by configure"
 
 
 def test_a_server_started_with_an_hdf5_environment_says_so_in_its_start_log(tmp_path, monkeypatch):
@@ -221,3 +223,107 @@ def test_the_walk_follows_an_object_reference_to_a_dataset_no_link_reaches(tmp_p
     with h5py.File(top, "r") as fh:
         refs = list(store_confine._h5_refs(fh, True))
     assert [kind for kind, _ in refs] == ["storage"] and refs[0][1] == str(own), refs
+
+
+# -- every way h5py makes a dataset object, the scope of the guard, the narrowing of the references ---------------------------------
+
+def _file_with_own_storage(tmp_path):
+    import h5py
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    own = _secret_json(state)
+    size = own.stat().st_size
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        fh.create_dataset("d", shape=(size,), dtype="u1", external=[(os.fsencode(str(own)), 0, size)])
+    with h5py.File(top, "r") as fh:
+        assert MARKER.encode() in bytes(fh["d"][()]), "precondition: HDF5 reads the own bytes"
+    return data, state, top
+
+
+@pytest.mark.parametrize("how", ["getitem", "get", "values", "items", "visititems"])
+def test_every_high_level_way_to_get_a_dataset_is_judged(tmp_path, how):
+    import h5py
+    data, state, top = _file_with_own_storage(tmp_path)
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)
+    with h5py.File(top, "r") as fh:
+        got = []
+        with pytest.raises(store_confine.StoreEscapeError):
+            if how == "getitem":
+                got.append(fh["d"])
+            elif how == "get":
+                got.append(fh.get("d"))
+            elif how == "values":
+                got.extend(fh.values())
+            elif how == "items":
+                got.extend(v for _, v in fh.items())
+            else:
+                fh.visititems(lambda n, o: got.append(o))
+            raise AssertionError("not refused: read %r" % bytes(got[0][()])[:60])
+
+
+def test_a_dimension_scale_is_judged_when_it_is_got(tmp_path):
+    import h5py
+    data, state, top = _file_with_own_storage(tmp_path)
+    with h5py.File(top, "a") as fh:
+        x = fh.create_dataset("x", data=np.zeros(3))
+        fh["d"].make_scale("s")
+        x.dims[0].attach_scale(fh["d"])
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)
+    with h5py.File(top, "r") as fh:
+        with pytest.raises(store_confine.StoreEscapeError):
+            x = fh["x"]
+            scale = x.dims[0][0]
+            raise AssertionError("not refused: read %r" % bytes(scale[()])[:60])
+
+
+def test_a_read_that_is_not_the_readers_is_untouched_by_the_guard(tmp_path):
+    """A virtual dataset in a file no reader opened (a notebook, a library in the same process) reads as ever."""
+    import h5py
+    data, mine = tmp_path / "data", tmp_path / "mine"
+    data.mkdir()
+    mine.mkdir()
+    src = mine / "src.h5"
+    with h5py.File(src, "w") as fh:
+        fh["s"] = np.arange(4)
+    top = mine / "v.h5"
+    with h5py.File(top, "w") as fh:
+        layout = h5py.VirtualLayout(shape=(4,), dtype="i8")
+        layout[:] = h5py.VirtualSource(str(src), "s", shape=(4,))
+        fh.create_virtual_dataset("v", layout)
+    store_confine.configure(False, lambda: [str(data)], _own_of(tmp_path / "state"))
+    with h5py.File(top, "r") as fh:
+        assert list(fh["v"][()]) == [0, 1, 2, 3]
+
+
+def test_a_reference_in_another_attribute_is_met_by_the_guard_not_the_walk(tmp_path):
+    """The walk follows the references of ``categories`` only (the one attribute the readers dereference); a reader that
+    followed another is stopped when it gets the dataset."""
+    import h5py
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    own = _secret_json(state)
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        codes = fh.create_group("obs").create_dataset("evil", data=np.zeros(3, dtype="i1"))
+        codes.attrs["other"] = _hidden(fh, "storage", own, own.stat().st_size)
+    with h5py.File(top, "r") as fh:
+        assert list(store_confine._h5_refs(fh, True)) == []
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)
+    with h5py.File(top, "r") as fh:
+        with pytest.raises(store_confine.StoreEscapeError):
+            fh[fh["obs/evil"].attrs["other"]]
+
+
+def test_the_guard_is_installed_once_and_comes_back_when_it_is_removed(tmp_path):
+    import h5py
+    store_confine.configure(True, lambda: [str(tmp_path)], _own_of(tmp_path / "state"))
+    first = h5py.Dataset.__init__
+    store_confine.install_h5_guard()
+    assert h5py.Dataset.__init__ is first and not hasattr(first.__wrapped__, "_annzarro_guard")
+    h5py.Dataset.__init__ = first.__wrapped__                     # what a test's undo would do
+    store_confine.configure(True, lambda: [str(tmp_path)], _own_of(tmp_path / "state"))
+    assert getattr(h5py.Dataset.__init__, "_annzarro_guard", False)

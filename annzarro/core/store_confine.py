@@ -80,6 +80,7 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         _H5_SCANNED.clear()
         _H5_LISTS.clear()
         _h5_lists_total = 0
+        _H5_SCOPE.clear()
     if own_fn is not None or not follow_symlinks_outside:
         install_h5_guard()
 
@@ -486,22 +487,24 @@ def _dataset_refs(dataset):
 
 
 def _referenced_objects(obj):
-    """The objects an HDF5 object's attributes refer to by object reference or region reference (a legacy categorical keeps the
-    categories of a column this way). A reference that cannot be followed raises ``_Unjudgeable``. Attributes of other types, and
-    references inside compound or variable-length types, are not looked at."""
+    """The objects the ``categories`` attribute of an HDF5 object refers to by object reference or region reference (a legacy
+    categorical keeps the categories of a column this way: the one attribute server code dereferences). A reference that cannot be
+    followed raises ``_Unjudgeable``. Other attributes are not looked at: a reader that followed another reference is met by the
+    guard on the dataset it gets (``install_h5_guard``)."""
     import h5py
     import numpy as np
     try:
-        for i in range(h5py.h5a.get_num_attrs(obj)):
-            attr = h5py.h5a.open(obj, index=i)
-            kind = h5py.check_ref_dtype(attr.dtype)
-            if kind is None:
-                continue
-            values = np.empty(attr.shape, dtype=h5py.ref_dtype if kind is h5py.Reference else h5py.regionref_dtype)
-            attr.read(values)
-            for ref in values.reshape(-1):
-                if ref:
-                    yield h5py.h5r.dereference(ref, obj)
+        if not h5py.h5a.exists(obj, b"categories"):
+            return
+        attr = h5py.h5a.open(obj, b"categories")
+        kind = h5py.check_ref_dtype(attr.dtype)
+        if kind is None:
+            return
+        values = np.empty(attr.shape, dtype=h5py.ref_dtype if kind is h5py.Reference else h5py.regionref_dtype)
+        attr.read(values)
+        for ref in values.reshape(-1):
+            if ref:
+                yield h5py.h5r.dereference(ref, obj)
     except Exception as exc:
         raise _Unjudgeable() from exc
 
@@ -699,6 +702,7 @@ def _expand(kind: str, name, holder: str, seen: set, queue: list) -> bool:
         if key in seen:
             continue
         seen.add(key)
+        _h5_scope_add(found)                      # a file the readers may reach by a link: their reads of it are judged too
         queue.append((found, named, None, None))
     return False
 
@@ -759,33 +763,64 @@ def check_h5_dataset(dataset) -> None:
         raise StoreEscapeError()
 
 
-_H5_GUARD = False
-
-
 def install_h5_guard() -> None:
-    """Make every ``group[name]`` or ``file[reference]`` that returns an h5py dataset judge it first (``check_h5_dataset``), once
-    for the process. It costs one property-list read for each dataset a reader gets; with no checks configured it does nothing."""
-    global _H5_GUARD
-    if _H5_GUARD:
-        return
+    """Make every h5py dataset object that is made judge the dataset first (``check_h5_dataset``), once for the process: the one
+    place all of them pass (``Group[name]``, ``get``, ``values``, ``items``, ``visititems``, a dimension scale, a reference). It
+    judges only a dataset whose file the readers opened or reached (``check_h5_path``, the walk of the links), so h5py used for
+    anything else in the same interpreter is untouched, and only when the checks are on. It judges a dataset's OWN names
+    (external storage, virtual sources), not the file that holds it: a dataset in an own HDF5 file is stopped by the walk of the
+    links, which meets every external link. Idempotent, and put back if something removed it."""
     import h5py
-    original = h5py.Group.__getitem__
+    with _lock:
+        if getattr(h5py.Dataset.__init__, "_annzarro_guard", False):
+            return
+        original = h5py.Dataset.__init__
 
-    def guarded(self, name):
-        found = original(self, name)
-        if isinstance(found, h5py.Dataset):
-            check_h5_dataset(found)
-        return found
-    guarded._annzarro_guard = True
-    guarded.__wrapped__ = original
-    h5py.Group.__getitem__ = guarded
-    _H5_GUARD = True
+        def guarded(self, *args, **kwargs):
+            original(self, *args, **kwargs)
+            if _checking() and _h5_in_scope(self):
+                check_h5_dataset(self)
+        guarded._annzarro_guard = True
+        guarded.__wrapped__ = original
+        h5py.Dataset.__init__ = guarded
+
+
+#: the files the readers open, and the files their links lead to, by (device, inode): the guard on datasets (``install_h5_guard``)
+#: judges a dataset only when its file is one of them, so h5py used for anything else in the same process is untouched. Oldest
+#: forgotten first at ``_H5_SCOPE_MAX`` files.
+_H5_SCOPE: dict = {}
+_H5_SCOPE_MAX = 65536
+
+
+def _h5_scope_add(real: str) -> None:
+    try:
+        st = os.stat(real)
+    except OSError:
+        return
+    key = (st.st_dev, st.st_ino)
+    with _lock:
+        if key in _H5_SCOPE:
+            return
+        if len(_H5_SCOPE) >= _H5_SCOPE_MAX:
+            _H5_SCOPE.pop(next(iter(_H5_SCOPE)))
+        _H5_SCOPE[key] = True
+
+
+def _h5_in_scope(dataset) -> bool:
+    """Whether the file holding ``dataset`` is one the readers opened or reached (a file that cannot be told is judged)."""
+    import h5py
+    try:
+        st = os.stat(os.fsdecode(h5py.h5f.get_name(dataset.id)))
+    except Exception:
+        return True
+    return (st.st_dev, st.st_ino) in _H5_SCOPE
 
 
 def check_h5_path(path) -> None:
-    """Before an h5ad file is opened: it must be a file a dataset read may reach."""
+    """Before an h5ad file is opened: it must be a file a dataset read may reach. The file is then one the readers opened: the guard
+    on the datasets they get from it (``install_h5_guard``) applies to it."""
     if _checking():
-        check_real(path)
+        _h5_scope_add(check_real(path))
 
 
 def _stat(path):

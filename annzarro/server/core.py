@@ -352,7 +352,12 @@ def require_dataset_segment():
 def create_app(config: Dict[str, Any] = None) -> Flask:
     """
     Create and configure the Flask application.
-    
+
+    Besides the app this configures, once for the process, the checks of ``core/store_confine.py``: the server's own files are
+    never dataset content, and for the files the server's readers open or reach (an ``.h5ad`` and the files its links lead to) every
+    h5py dataset made is judged by where its external-storage and virtual-source names lead. h5py used for anything else in the
+    same interpreter is untouched.
+
     Args:
         config: Optional configuration dictionary to override defaults
         
