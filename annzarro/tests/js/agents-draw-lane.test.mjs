@@ -5,6 +5,7 @@ import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { composeLayout } from '../../../static/js/agents/check-layout.js';
 import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN, plotTileMin } from '../../../static/js/agents/draw-plan.js';
+import { isHeavyDraw, panelCost, readLimits } from '../../../static/js/utils/memory-guard.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/panel-kinds.js';
@@ -106,6 +107,25 @@ test('tile sizes come from the layout tree, nothing is drawn to read them', () =
     assert.deepEqual(rects.c, { x: 360, y: 450, width: 1080, height: 450 });
     assert.deepEqual(layoutRects([{ type: 'tile', id: 'only' }], 1440, 900).rects.only, { x: 0, y: 0, width: 1440, height: 900 });
     assert.deepEqual(layoutRects(undefined, 1440, 900).rects, {});
+});
+
+test('the page guard costs a plot as its own kind, and is large above the page\'s own line (1,000,000)', async () => {
+    const seen = [];
+    const guard = createPageGuard({ takeTurn: async (p) => { seen.push(p); return 'T'; }, releaseTurn() {}, drawCheck: () => ({ verdict: 'ok' }) });
+    await guard.admit('gene-plot-a', 500000);
+    await guard.admit('cell-plot-b', 1000001);
+    assert.deepEqual(seen.map((p) => [p.kind, p.large]), [['gene-plot', false], ['cell-plot', true]], 'the kind is the tile\'s type; 500,000 cells is not large mode');
+    const own = createPageGuard({ takeTurn: async (p) => { seen.push(p); return 'T'; }, releaseTurn() {}, drawCheck: () => ({ verdict: 'ok' }), largeAbove: () => 10 });
+    await own.admit('cell-plot-c', 11);
+    assert.equal(seen.at(-1).large, true, 'a threshold passed in is used');
+});
+
+test('only a Cell Plot is large, as on the page; Cell-Gene and Cell Count are costed by their own kind and never as large', async () => {
+    const seen = [];
+    const guard = createPageGuard({ takeTurn: async (p) => { seen.push(p); return null; }, releaseTurn() {}, drawCheck: () => ({ verdict: 'ok' }) });
+    for (const id of ['gene-plot-a', 'cell-gene-a', 'cell-count-a', 'cell-plot-a']) await guard.admit(id, 2000000);
+    assert.deepEqual(seen.map((p) => [p.kind, p.large]), [['gene-plot', false], ['cell-gene', false], ['cell-count', false], ['cell-plot', true]]);
+    for (const kind of ['cell-gene', 'cell-count']) assert.equal(isHeavyDraw(panelCost({ kind, n: 5e7 }).peak, readLimits({}), false), false, `${kind} takes no turn, whatever the cells: the page's memory model has none for it`);
 });
 
 test('the page guard refuses a plot the page cannot hold, takes a turn first and gives it back', async () => {
@@ -326,9 +346,9 @@ test('a plot tile has a floor: a vertical split pane under it takes the floor an
     const plots = new Set(['a', 'b', 'c', 'd', 'e']);
     const nest = split('horizontal', [30, 70], [tile('a'), split('vertical', [35, 65], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])]);
     const { rects } = rowRects([nest], CHECK_ROOM, plots);
-    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene-plot': 300 });
+    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene': 306 });
     assert.equal(plotTileMin('cell-count-x'), 300);
-    assert.equal(plotTileMin('cell-gene-plot-x'), 300);
+    assert.equal(plotTileMin('cell-gene-x'), 306, 'a Cell-Gene tile (type cell-gene) has its measured floor');
     assert.equal(plotTileMin('mystery-x'), 337, 'a kind not measured has the Cell Plot\'s');
     assert.deepEqual([rects.c.height, rects.d.height, rects.e.height], [337, 453, 453], 'c is 35 percent of 790 = 277: under the floor, so it takes 337 and d/e the rest');
     assert.equal(rects.a.height, 790, 'the row stays at the room when the floors fit');

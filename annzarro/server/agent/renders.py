@@ -297,10 +297,12 @@ def sweep(config, data, now, dropped=None):
 def plots_of(document) -> list:
     """The plots a document opens, in layout order: ``[{id, type, title}]`` (titles cleaned and cut, they are data)."""
     from annzarro.agent.check import panel_type_of
+    from annzarro.server.policy.panels import panel_types
     view = document.get("view") if isinstance(document, dict) else None
     layout = view.get("layout") if isinstance(view, dict) else None
     configs = layout.get("panelConfigs") if isinstance(layout, dict) and isinstance(layout.get("panelConfigs"), dict) else {}
     out = []
+    plot_types = {entry["type"] for entry in panel_types() if entry.get("plot") is True}   # the registry says which types are plots
 
     def walk(nodes):
         for node in nodes if isinstance(nodes, list) else []:
@@ -308,7 +310,7 @@ def plots_of(document) -> list:
                 continue
             if node.get("type") == "tile" and isinstance(node.get("id"), str):
                 kind = panel_type_of(node["id"])
-                if kind.endswith("-plot") or kind in ("cell-count", "cell-gene-plot", "cell-count-plot"):
+                if kind in plot_types:
                     config = configs.get(node["id"]) if isinstance(configs.get(node["id"]), dict) else {}
                     out.append({"id": node["id"], "type": kind, "title": label(config.get("title") or "", 100)})
             walk(node.get("children"))

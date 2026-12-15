@@ -1,0 +1,21 @@
+# Check 11 (no-type-literals), annzarro/tests/static/test_no_type_literals.py: a panel type or a provider source type
+# written as a literal in annzarro/agent/, annzarro/server/agent/ or static/js/agents/ needs a line here.
+# Format: path | literal | reason   (one line allows that literal anywhere in that file; a line that matches nothing fails)
+# Seeded 2026-12-15 with what the tree holds; each line names the lane that removes it. Add none without a reason.
+annzarro/agent/check.py | cell-group | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | gene-score | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | cell-grouping | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | cell-table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | gene-signature | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | gene-table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | cell-count | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | cell-gene | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | cell-plot | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | gene-count | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/agent/check.py | group-stat | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
+annzarro/server/agent/view_form.py | cell-grouping | the view form's own list of the types it sorts (A.1): lane C (sot-check) reads it from the schema; delete the line then
+static/js/agents/draw-plan.js | cell-plot | a MEASURED tile floor in px, keyed on the type, kept by the browser test test_check_layout_sizes.py; lane D (sot-descriptors) moves it to the descriptor's tileMinHeight; delete the line then
+static/js/agents/draw-plan.js | cell-count | a MEASURED tile floor in px, keyed on the type, kept by the browser test test_check_layout_sizes.py; lane D (sot-descriptors) moves it to the descriptor's tileMinHeight; delete the line then
+static/js/agents/draw-plan.js | cell-gene | a MEASURED tile floor in px, keyed on the type, kept by the browser test test_check_layout_sizes.py; lane D (sot-descriptors) moves it to the descriptor's tileMinHeight; delete the line then
+static/js/agents/draw-guard.js | cell-plot | the memory guard's own kind name: only a Cell Plot is costed as large (memory-guard.js panelCost, plot-make.js:1527); lane D reads it from a descriptor attribute

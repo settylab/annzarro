@@ -18,11 +18,11 @@ import { savedLayout, defaultRowHeight, MIN_ROW } from '../utils/layout-tree.js'
 export const CHECK_ROOM = [1440, 790];
 /**
  * The least height of a plot tile, px, by the kind of plot (the tile id without its last dash segment), MEASURED (M2-CONTRACT 3g item 2; held by the browser test):
- * a Cell Plot's is 337 (tile header 51, the plot's 260, status line 24, borders 2), Cell Count's and Cell-Gene's 300 (no status line of that height). It comes from
+ * a Cell Plot's is 337 (tile header 51, the plot's 260, status line 24, borders 2), Cell Count's 300, Cell-Gene's (type `cell-gene`) 306, laid out in the browser test (no status line of that height). It comes from
  * the stylesheet and laid-out chrome, so the page's code cannot give it. A kind not listed has the Cell Plot's; a table tile has no floor (its minimum is its content's).
  */
 // export-unused-ok: the Node tests read it
-export const PLOT_TILE_MIN = { 'cell-plot': 337, 'cell-count': 300, 'cell-gene-plot': 300 };
+export const PLOT_TILE_MIN = { 'cell-plot': 337, 'cell-count': 300, 'cell-gene': 306 };
 const DEFAULT_TILE_MIN = 337;
 /** The floor of a plot tile by its id. */
 // export-unused-ok: the browser test holds each measured value
