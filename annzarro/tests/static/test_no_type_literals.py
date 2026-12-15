@@ -3,13 +3,16 @@
 A panel type (``cell-gene``) or a provider source type (``gene-score``) written as a string literal in ``annzarro/agent/``,
 ``annzarro/server/agent/`` or ``static/js/agents/`` is a second list that drifts from the registry: ``render`` once named
 ``cell-gene-plot`` while the type is ``cell-gene``, so a Cell-Gene tile was not counted as a plot. Ask the schema instead
-(``panel-types.json``, ``plot: true``), or put the line in ``type_literals_allowlist.txt`` with the reason it must name the type.
+(``panel-types.json``, ``plot: true``; the source registry for a provider type), or put the line in ``type_literals_allowlist.txt`` with the reason it must name the type.
 
 Allow-list lines: ``path | literal | reason`` (``#`` starts a comment). One line allows that literal anywhere in that file.
 """
 import ast
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -34,40 +37,19 @@ def provider_types():
     return found
 
 
+def js_literals_of(files):
+    """``{name: [(line, value)]}``: each string literal and each template literal's static text, tokenised by espree (js_string_literals.mjs)."""
+    node = shutil.which("node") or os.environ.get("PLAYWRIGHT_NODEJS_PATH")
+    assert node, "node is needed to tokenise the JS files (the same node as the Node suites)"
+    done = subprocess.run([node, str(Path(__file__).with_name("js_string_literals.mjs"))], input=json.dumps(files), capture_output=True,
+                          text=True, timeout=120, cwd=str(ROOT))
+    assert done.returncode == 0, done.stderr[-2000:]
+    return {name: [(line, value) for line, value in found] for name, found in json.loads(done.stdout).items()}
+
+
 def js_literals(text):
-    """``(line, value)`` of each plain string literal of a JS file; comments and template literals are skipped."""
-    out, i, line, n = [], 0, 1, len(text)
-    while i < n:
-        c = text[i]
-        if c == "\n":
-            line += 1
-        elif text.startswith("//", i):
-            while i < n and text[i] != "\n":
-                i += 1
-            continue
-        elif text.startswith("/*", i):
-            end = text.find("*/", i + 2)
-            end = n if end < 0 else end + 2
-            line += text.count("\n", i, end)
-            i = end
-            continue
-        elif c in "'\"":
-            j = i + 1
-            while j < n and text[j] != c and text[j] != "\n":
-                j += 2 if text[j] == "\\" else 1
-            out.append((line, text[i + 1:j]))
-            i = j + 1
-            continue
-        elif c == "`":
-            j = i + 1
-            while j < n and text[j] != "`":
-                if text[j] == "\n":
-                    line += 1
-                j += 2 if text[j] == "\\" else 1
-            i = j + 1
-            continue
-        i += 1
-    return out
+    """``(line, value)`` of each string literal of one JS text."""
+    return js_literals_of({"x": text})["x"]
 
 
 def py_literals(text):
@@ -90,25 +72,26 @@ def allowed():
             continue
         parts = [p.strip() for p in line.split("|", 2)]
         assert len(parts) == 3 and all(parts), f"{ALLOW.name}:{number}: write `path | literal | reason`, each filled in"
-        out[(parts[0], parts[1])] = number
+        key = (parts[0], parts[1])
+        assert key not in out, f"{ALLOW.name}:{number}: `{parts[0]} | {parts[1]}` is written twice (first at line {out[key]}): one line per literal and file"
+        out[key] = number
     return out
 
 
 def names_a_type(value, names):
-    """A type itself, or a type with a word added (``cell-gene-plot``: the misspelling that hid the Cell-Gene defect)."""
-    return value in names or any(value.startswith(t + "-") and re.fullmatch(r"[a-z]+(-[a-z]+)*", value[len(t) + 1:]) for t in names)
+    """A type itself, a type with a word added (``cell-gene-plot``: the misspelling that hid the Cell-Gene defect), or a type and a dash (``cell-gene-``: a tile id built from it)."""
+    return value in names or any(value.startswith(t + "-") and re.fullmatch(r"([a-z]+(-[a-z]+)*)?", value[len(t) + 1:]) for t in names)
 
 
 def hits():
     names = panel_types() | provider_types()
     found = []
     for folder, pattern in SCANNED:
-        for path in sorted((ROOT / folder).rglob(pattern)):
-            rel = path.relative_to(ROOT).as_posix()
-            text = path.read_text(encoding="utf-8")
-            for line, value in (py_literals if pattern == "*.py" else js_literals)(text):
-                if names_a_type(value, names):
-                    found.append((rel, line, value))
+        paths = sorted((ROOT / folder).rglob(pattern))
+        texts = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in paths}
+        literals = js_literals_of(texts) if pattern == "*.js" else {rel: py_literals(text) for rel, text in texts.items()}
+        for rel, found_here in literals.items():
+            found.extend((rel, line, value) for line, value in found_here if names_a_type(value, names))
     return found
 
 
@@ -170,7 +153,7 @@ def test_the_plot_types_of_the_registry_are_the_stage_plan_s():
 
 
 def test_the_scanner_sees_a_literal_in_each_language():
-    assert js_literals("const a = 'x'; // 'no'\n/* 'no' */ f(\"cell-gene\", `no`)") == [(1, "x"), (2, "cell-gene")]
+    assert js_literals("const a = 'x'; // 'no'\n/* 'no' */ f(\"cell-gene\", `no`)") == [(1, "x"), (2, "cell-gene"), (2, "no")]
     assert py_literals('"""doc"""\nx = "cell-gene"\n') == [(2, "cell-gene")]
 
 
@@ -182,7 +165,7 @@ def test_no_panel_or_provider_type_literal_outside_the_allow_list():
         if (rel, value) in allow:
             used.add((rel, value))
         else:
-            bad.append(f"{rel}:{line} names '{value}': ask the schema (`plot: true`), or add the line to the allow-list with a reason "
+            bad.append(f"{rel}:{line} names '{value}': ask the registry (panel-types.json, the source registry), or add the line to the allow-list with a reason "
                        f"({ALLOW.name}: `{rel} | {value} | why`)")
     assert not bad, "\n".join(bad)
     stale = sorted(set(allow) - used)
