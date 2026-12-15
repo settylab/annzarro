@@ -16,7 +16,7 @@ from annzarro.tests.server.test_own_files_h5ad import _unchecked, _read_in_a_fre
 @pytest.fixture(autouse=True)
 def _reset():
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 def _long(data, absolute):
@@ -42,7 +42,7 @@ def test_a_long_external_storage_name_is_read_cut_short(tmp_path, monkeypatch, a
         seen = fh["d"].id.get_create_plist().get_external(0)[0]
     assert MARKER.encode() in got, ("precondition: HDF5 reaches the own bytes", got[:60])
     assert len(seen) <= 256 and seen != name.encode(), "precondition: h5py gives the walk a name cut short"
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with pytest.raises(store_confine.StoreEscapeError):
         _verify(top)
 
@@ -101,7 +101,7 @@ def test_a_prefix_variable_read_literally_by_hdf5(tmp_path, monkeypatch, case):
     assert _read_in_a_fresh_process(top, "l", other, {var: prefix}), "precondition: HDF5 reaches the own bytes"
     monkeypatch.setenv(var, prefix)
     monkeypatch.chdir(other)
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with pytest.raises(store_confine.StoreEscapeError):
         _verify(top)
 
@@ -114,7 +114,7 @@ def test_a_link_free_h5ad_opens_when_the_working_directory_is_gone(tmp_path, mon
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
         fh["x"] = np.zeros(3)
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     monkeypatch.chdir(gone)
     os.rmdir(gone)                                               # the server was started in a folder since removed
     with pytest.raises(FileNotFoundError):
@@ -137,7 +137,7 @@ def test_a_broken_link_that_a_printf_source_matches_does_not_fail_the_open(tmp_p
         fh["x"] = np.zeros(2)
         from annzarro.tests.server.test_own_files_h5ad import _printf_vds
         _printf_vds(fh, "v", str(data / "gone%b.h5"), 4)
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     _verify(top)                                                 # nothing it leads to is an own file: opens
 
 
@@ -157,7 +157,7 @@ def test_a_pipe_named_by_a_link_is_not_opened(tmp_path):
         fh["l"] = h5py.ExternalLink(str(pipe), "/s")
     code = ("import sys, h5py\nfrom annzarro.core import store_confine\n"
             "data, state, top = sys.argv[1:4]\n"
-            "store_confine.configure(True, lambda: [data], lambda: ([state], [], []))\n"
+            "store_confine.configure(True, lambda: [data], lambda: ([state], [], []), follow_h5ad_external_files=True)\n"
             "with h5py.File(top, 'r') as fh:\n    store_confine.verify_h5(fh, top)\nprint('opened')\n")
     try:
         run = subprocess.run([sys.executable, "-c", code, str(data), str(state), str(top)], capture_output=True, text=True,
@@ -176,7 +176,7 @@ def test_a_file_that_cannot_be_judged_is_refused_with_its_own_words(tmp_path, mo
     with h5py.File(top, "w") as fh:
         fh["x"] = np.zeros(2)
         _vds(fh, "v", os.fsdecode(b"hop\xff.h5"), 4)
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with pytest.raises(store_confine.StoreEscapeError) as caught:
         _verify(top)
     assert str(caught.value) == getattr(store_confine, "UNJUDGEABLE_REFUSAL", None)

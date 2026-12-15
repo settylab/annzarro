@@ -37,7 +37,7 @@ def _reset():
     limits.reset()
     yield
     limits.reset()
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 # -- what the server owns, and a dataset that leads there ----------------------------------------------------------------
@@ -55,8 +55,9 @@ class World:
                        tmp_path / "xdg" / "annzarro", self.named.parent):
             folder.mkdir(parents=True, exist_ok=True)
         self.named.write_text("server: {}\n")
+        # these tests are about links followed; the server's default refuses an .h5ad that holds links (test_h5ad_external_files.py)
         self.config = {"state_dir": str(self.state), "cache_dir": str(self.cache), "config_files": [str(self.named)],
-                       "host": "127.0.0.1", **config}
+                       "host": "127.0.0.1", "follow_h5ad_external_files": True, **config}
         self._start()
 
     def _start(self):
@@ -841,7 +842,7 @@ def test_a_root_link_whose_target_folder_is_swapped_is_seen_at_once(tmp_path):
     (state / "ds" / "k").write_bytes(MARKER.encode())
     data.mkdir()
     os.symlink(outside / "a" / "ds", data / "ds.zarr")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     confine = store_confine.Confinement(str(data / "ds.zarr"))
     confine.check("k")
     os.rename(outside / "a", outside / "a.was")
@@ -954,7 +955,7 @@ def test_a_key_read_costs_a_bounded_number_of_lstat_calls(tmp_path):
     deep.mkdir(parents=True)
     state.mkdir()
     (deep / "0").write_bytes(b"x")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     confine = store_confine.Confinement(str(data / "ds.zarr"))
     confine.check("a/b/c/0")
     calls = []
@@ -1003,7 +1004,7 @@ def test_get_partial_values_checks_each_key_once(tmp_path):
     (data / "ds.zarr").mkdir(parents=True)
     state.mkdir()
     (data / "ds.zarr" / "shard").write_bytes(b"x" * 100)
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     store = store_confine.local_store(data / "ds.zarr")
     seen = []
     real = store._confine.check
@@ -1024,7 +1025,7 @@ def test_a_store_lists_checks_existence_and_size_through_the_same_rule(tmp_path)
     state.mkdir()
     (state / "f").write_bytes(MARKER.encode())
     os.symlink(state, data / "ds.zarr" / "own")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     store = store_confine.local_store(data / "ds.zarr")
     refused = store_confine.StoreEscapeError
     if int(zarr.__version__.split(".")[0]) >= 3:
@@ -1098,7 +1099,7 @@ def test_a_hop_through_a_linked_file_reaches_an_own_file_however_many_files_are_
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
         _link_many(fh, out, count, hop)
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with h5py.File(top, "r") as fh:
         with pytest.raises(store_confine.StoreEscapeError):
             store_confine.verify_h5(fh, str(top))
@@ -1137,7 +1138,7 @@ def test_the_link_lists_of_unchanged_files_are_not_read_again(tmp_path, monkeypa
         for i in range(20):
             _own_h5(out / f"b{i}.h5")
             fh[f"a{i}"] = h5py.ExternalLink(str(out / f"b{i}.h5"), "/s")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     reads = []
     real = store_confine._h5_refs
     monkeypatch.setattr(store_confine, "_h5_refs", lambda handle, tolerant: (reads.append(1), real(handle, tolerant))[1])
@@ -1157,7 +1158,7 @@ def test_a_cached_list_is_resolved_again_at_every_open(tmp_path, monkeypatch):
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
         fh["beside"] = h5py.ExternalLink("beside.h5", "/s")        # not there yet: HDF5 looks beside this file
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     _verified(top)
     os.symlink(secret, data / "beside.h5")                         # the file's own bytes and identity are the same
     with pytest.raises(store_confine.StoreEscapeError):
@@ -1178,7 +1179,7 @@ def test_a_linked_file_rewritten_to_lead_to_an_own_file_is_read_again(tmp_path, 
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
         fh["l"] = h5py.ExternalLink(str(hop), "/x")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     _verified(top)
     with h5py.File(hop, "w") as fh:
         fh["x"] = h5py.ExternalLink(str(secret), "/s")

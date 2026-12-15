@@ -36,12 +36,14 @@ from typing import Any, Callable, Optional, Sequence, Tuple
 
 REFUSAL = "refusing to read outside the data folders"
 OWN_REFUSAL = "refusing to read AnnZarro's own files"
+EXTERNAL_REFUSAL = "this file links to other files; reading them is off (server.follow_h5ad_external_files)"
 UNJUDGEABLE_REFUSAL = "refusing to read a file whose links cannot be judged: cannot tell where this file's links lead"
 
 logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _active = False
+_follow_h5 = True                   # server.follow_h5ad_external_files: an .h5ad that links to other files may be read (the server sets it)
 _roots_fn: Optional[Callable[[], Sequence[str]]] = None
 _roots_cache = (0.0, ())
 ROOTS_TTL_S = 2.0
@@ -63,13 +65,19 @@ class StoreEscapeError(PermissionError):
 
 
 def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Sequence[str]]],
-              own_fn: Optional[Callable[[], Tuple[Sequence[str], Sequence[str]]]] = None) -> None:
+              own_fn: Optional[Callable[[], Tuple[Sequence[str], Sequence[str]]]] = None,
+              *, follow_h5ad_external_files: bool) -> None:
     """Switch the confinement on (``follow_symlinks_outside`` false) and say where the data folders are: ``roots_fn()`` is
     their real paths, asked at most every ``ROOTS_TTL_S`` seconds (an admin may add folders while the server runs).
-    ``own_fn()`` is ``(folders, files)`` of the server's own, which no dataset read may reach, confinement on or off."""
-    global _active, _roots_fn, _roots_cache, _own_fn, _own_cache, _epoch, _h5_lists_total
+    ``own_fn()`` is ``(folders, files)`` of the server's own, which no dataset read may reach, confinement on or off.
+    ``follow_h5ad_external_files`` (keyword, no default: a caller that forgets it is a TypeError) false: an .h5ad whose walk finds
+    an external link, a virtual dataset (any source, the file itself too) or external storage is refused before any data is
+    read, and no file it names is opened (only whether one is an own file is asked, by its real path); true judges and
+    follows them as always. The server's default is false; a program that never calls this follows them (the command-line tools)."""
+    global _active, _follow_h5, _roots_fn, _roots_cache, _own_fn, _own_cache, _epoch, _h5_lists_total
     with _lock:
         _active = not follow_symlinks_outside
+        _follow_h5 = bool(follow_h5ad_external_files)
         _roots_fn = roots_fn
         _roots_cache = (0.0, ())
         _own_fn = own_fn
@@ -80,7 +88,7 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         _H5_SCANNED.clear()
         _H5_LISTS.clear()
         _h5_lists_total = 0
-    if own_fn is not None or not follow_symlinks_outside:
+    if own_fn is not None or not follow_symlinks_outside or not follow_h5ad_external_files:
         install_h5_guard()
 
 
@@ -90,11 +98,11 @@ def active() -> bool:
 
 def state() -> tuple:
     """What ``configure`` was last given, for ``restore`` (a test puts the module back as it found it)."""
-    return (not _active, _roots_fn, _own_fn)
+    return (not _active, _roots_fn, _own_fn, _follow_h5)
 
 
 def restore(saved: tuple) -> None:
-    configure(*saved)
+    configure(*saved[:3], follow_h5ad_external_files=saved[3])
 
 
 def _roots() -> Sequence[str]:
@@ -121,7 +129,7 @@ def inside_data_folders(real: str) -> bool:
 
 def _checking() -> bool:
     """Whether local reads are judged at all: the confinement is on, or there are own folders to keep out."""
-    return _active or _own_fn is not None
+    return _active or _own_fn is not None or not _follow_h5
 
 
 def _fold(path: str) -> str:
@@ -273,6 +281,19 @@ def _refuse_unjudgeable(path: str) -> StoreEscapeError:
         _said[key] = now
         logger.warning("Refused to read %s: it cannot be judged where the file's links lead", path)
     return StoreEscapeError(UNJUDGEABLE_REFUSAL)
+
+
+def _refuse_external(path: str) -> StoreEscapeError:
+    """The refusal for an .h5ad that links to other files while ``server.follow_h5ad_external_files`` is off; the log names the
+    file the request named, once in a while, never what it links to."""
+    now = time.monotonic()
+    key = ("external", path)
+    if now - _said.get(key, -60.0) >= 60.0:
+        if len(_said) >= 256:
+            _said.clear()
+        _said[key] = now
+        logger.warning("Refused to read %s: it links to other files and server.follow_h5ad_external_files is off", path)
+    return StoreEscapeError(EXTERNAL_REFUSAL)
 
 
 def refusal_in(exc: BaseException) -> Optional[StoreEscapeError]:
@@ -477,8 +498,7 @@ def _dataset_refs(dataset):
         if plist.get_layout() == h5py.h5d.VIRTUAL:
             for i in range(plist.get_virtual_count()):
                 source = plist.get_virtual_filename(i)
-                if source != ".":
-                    yield "virtual", source
+                yield ("self" if source == "." else "virtual"), source
     except _Unjudgeable:
         raise
     except Exception as exc:
@@ -690,6 +710,8 @@ def _link_list(real: str, handle=None, ident=None):
 def _expand(kind: str, name, holder: str, seen: set, queue: list) -> bool:
     """Look where HDF5 may find the file ``name`` (of ``kind``), named in ``holder``: True when one is an own file; a file to be
     walked in turn (not external storage, which is raw bytes) is put on ``queue`` unless seen under that directory."""
+    if kind == "self":
+        return False                              # a virtual source in the file itself leads nowhere else
     for target in _h5_targets(kind, name, holder):
         found = os.path.realpath(target)
         if is_own(found):
@@ -716,6 +738,18 @@ def _walk_files(queue: list, seen: set) -> bool:
     return False
 
 
+def _leads_to_own_directly(refs, holder: str) -> bool:
+    """With the links not followed: whether a name the file holds leads to one of the server's own files, asked of the real
+    path of each place HDF5 may find it (a stat, nothing is opened or read). A file the first one leads to is not looked at:
+    the file is refused whatever it holds, so only the direct links are asked."""
+    for kind, name in refs:
+        if kind != "self":
+            for target in _h5_targets(kind, name, holder):
+                if is_own(os.path.realpath(target)):
+                    return True
+    return False
+
+
 def _h5_leads(handle, path: str, ident=None):
     """``(whether the file links to another file, whether anything it leads to is one of the server's own files)``. Every file it
     leads to is walked in turn (a link may hop), none left unjudged, each as HDF5 would open it: the names in a linked file are
@@ -726,11 +760,13 @@ def _h5_leads(handle, path: str, ident=None):
     start = _h5_holder(path)
     seen = {(top, os.path.dirname(start))}
     refs = _link_list(top, handle, ident)
+    if not _follow_h5:
+        return bool(refs), _leads_to_own_directly(refs, start)
     queue = []
     for kind, name in refs:
         if _expand(kind, name, start, seen, queue):
             return True, True
-    return bool(refs), _walk_files(queue, seen)
+    return any(kind != "self" or not _follow_h5 for kind, _ in refs), _walk_files(queue, seen)
 
 
 def check_h5_dataset(dataset) -> None:
@@ -745,14 +781,19 @@ def check_h5_dataset(dataset) -> None:
     holder = None
     try:
         refs = tuple(dict.fromkeys(_dataset_refs(dataset.id)))
+        if _follow_h5:
+            refs = tuple(r for r in refs if r[0] != "self")      # a source in the file itself leads nowhere else
         if not refs:
             return
         holder = os.fsdecode(h5py.h5f.get_name(dataset.id))
-        seen, queue = set(), []
-        for kind, name in refs:
-            if _expand(kind, name, holder, seen, queue):
+        if _follow_h5:
+            seen, queue = set(), []
+            for kind, name in refs:
+                if _expand(kind, name, holder, seen, queue):
+                    raise _refuse_own(holder)
+            if _walk_files(queue, seen):
                 raise _refuse_own(holder)
-        if _walk_files(queue, seen):
+        elif _leads_to_own_directly(refs, holder):
             raise _refuse_own(holder)
     except StoreEscapeError:
         raise
@@ -760,6 +801,8 @@ def check_h5_dataset(dataset) -> None:
         raise (StoreEscapeError() if _active else _refuse_unjudgeable(holder or "an .h5ad file")) from None
     if _active:
         raise StoreEscapeError()
+    if not _follow_h5:
+        raise _refuse_external(holder)
 
 
 def install_h5_guard() -> None:
@@ -866,6 +909,8 @@ def verify_h5(handle, path) -> None:
     if linked:
         if _active:
             raise StoreEscapeError()
+        if not _follow_h5:
+            raise _refuse_external(os.fspath(path))
         return                           # what a link leads to can change without this file changing: judged at every open
     if ident is None or abs(time.time_ns() - ident[3]) < RACY_NS:      # no descriptor, or racy: scanned again on the next open
         return

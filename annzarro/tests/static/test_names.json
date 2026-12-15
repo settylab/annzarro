@@ -15032,6 +15032,24 @@
   "test_threads_come_from_the_configuration",
   "test_workers_are_recycled_and_requests_are_bounded"
  ],
+ "annzarro/tests/server/test_h5ad_external_files.py": [
+  "test_a_plain_h5ad_and_a_reference_inside_the_file_open_by_default",
+  "test_a_virtual_dataset_in_the_file_itself_is_read_with_the_setting_on_and_links_confined",
+  "test_an_h5ad_that_links_to_other_files_is_refused_by_default",
+  "test_every_agent_tool_that_reads_a_dataset_refuses_the_h5ad",
+  "test_every_read_route_refuses_the_h5ad",
+  "test_the_answer_is_the_one_of_the_other_own_files_refusals",
+  "test_the_guard_on_datasets_refuses_a_dataset_with_other_files_when_the_setting_is_off",
+  "test_the_own_files_refusal_wins_whatever_the_setting_is",
+  "test_the_server_refuses_when_the_setting_is_not_given",
+  "test_the_setting_has_no_default_in_configure",
+  "test_the_setting_is_independent_of_the_confinement_of_links",
+  "test_the_setting_on_follows_the_links",
+  "test_the_state_of_the_module_is_put_back_with_the_setting",
+  "test_the_write_flag_check_after_a_clear_judges_the_links_of_the_file",
+  "test_with_the_setting_off_a_target_that_does_not_open_is_not_told_apart",
+  "test_with_the_setting_off_no_file_an_h5ad_names_is_opened"
+ ],
  "annzarro/tests/server/test_h5ad_pairwise_guard.py": [
   "test_rows_are_required_on_h5ad_too",
   "test_the_obsp_route_refuses_over_budget_h5ad_requests",

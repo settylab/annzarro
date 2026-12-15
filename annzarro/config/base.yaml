@@ -74,6 +74,13 @@ server:
   # data folder, else it is refused; a dataset that is itself a link to a place
   # outside them is refused too. Restart to change.
   follow_symlinks_outside: true
+
+  # An .h5ad file can hold links to other files: external links, virtual datasets
+  # (built from other files, or from itself) and external storage. false (the
+  # default) = such a file is refused before any data is read. true = the links are
+  # followed and judged (the server's own files stay refused). A plain .h5ad is
+  # not affected. Independent of follow_symlinks_outside. Restart to change.
+  follow_h5ad_external_files: false
   
   # Logging configuration
   # null = ~/.annzarro/logs/annzarro_server.log (under server.state_dir).
