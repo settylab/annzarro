@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -360,16 +361,18 @@ def press_lock(page, tid: str, axis: str = "color") -> str:
     return btn.get_attribute("title")
 
 
-def crop(page, selector: str, path: Path) -> None:
+def crop(page, selector: str, path: Path, *also: str) -> None:
     # Clip from a page screenshot: an element screenshot scrolls the element into view
     # first, and a short row near the top can end up under the sticky header.
+    # More selectors (`also`) widen the clip to the union of all the boxes (a field that hangs out of its header).
     from PIL import Image
     page.mouse.move(2, 2)
     page.screenshot(path=str(path))
-    b = page.locator(selector).first.bounding_box()
+    boxes = [page.locator(sel).first.bounding_box() for sel in (selector, *also)]
     k = page.evaluate("window.devicePixelRatio")
-    Image.open(path).crop((int(b["x"] * k), int(b["y"] * k), int((b["x"] + b["width"]) * k),
-                           int((b["y"] + b["height"]) * k))).save(path)
+    x0, y0 = min(b["x"] for b in boxes), min(b["y"] for b in boxes)
+    x1, y1 = max(b["x"] + b["width"] for b in boxes), max(b["y"] + b["height"] for b in boxes)
+    Image.open(path).crop((int(x0 * k), int(y0 * k), int(x1 * k), int(y1 * k))).save(path)
 
 
 def shrink(paths) -> None:
@@ -480,7 +483,7 @@ def shoot_fig2(s) -> None:
     # The table's own controls (column chooser) above its Advanced Search.
     cfg = fig2_filter_view()["layout"]["panelConfigs"]["cell-table-E1"]
     page = s.open(view({"cell-table-E1": cfg}, tile("cell-table-E1"), gene="S100a9"),
-                  viewport={"width": 1100, "height": 1000})
+                  viewport={"width": 1100, "height": 1500})
     toggle_controls(page, "cell-table-E1")
     s.ready(page)
     page.mouse.move(2, 2)
@@ -492,6 +495,16 @@ def shoot_fig2(s) -> None:
 
 def shoot_fig2_sets(s) -> None:
     """Share link field, Load Panel Set dialog, a panel set file loaded (its layout opens)."""
+    # The sets the Load Panel Set dialog lists on the server used for these screenshots: the paper's five protocol views,
+    # written to this server's panel-set folder, which must be a scratch ANNZARRO_HOME, never the operator's own.
+    home = os.environ.get("ANNZARRO_HOME")
+    if home:
+        folder = Path(home) / "panel-sets"
+        folder.mkdir(parents=True, exist_ok=True)
+        for f in sorted((DOCS / "_static" / "panelsets" / "protocol").glob("protocol-*.json")):
+            (folder / f.name).write_text(f.read_text())
+    else:
+        s.log.append("fig2 load dialog: ANNZARRO_HOME not set, no panel sets seeded (the dialog will be empty)")
     page = s.open(fig2_filter_view(), clipboard_denied=True)
     page.click("#btn-share-link")
     page.wait_for_selector("#share-link-fallback:not([hidden])", timeout=10000)
@@ -500,13 +513,21 @@ def shoot_fig2_sets(s) -> None:
     page.evaluate("document.getElementById('share-link-field').scrollLeft = 0")
     page.mouse.move(2, 2)
     time.sleep(0.3)
-    crop(page, "#app-header", OUT / "fig2-share-link.png")
+    crop(page, "#app-header", OUT / "fig2-share-link.png", "#share-link-fallback")
 
     page.click("#share-link-close")
     page.click("#btn-load-session")
     page.wait_for_selector("#session-modal", state="visible")
     time.sleep(1.0)
+    # five cards need more than the list's 500 px: show them all, none cut at the bottom
+    vp = page.viewport_size
+    page.set_viewport_size({"width": vp["width"], "height": 1400})
+    tall = page.add_style_tag(content="#session-list-container { max-height: none !important; }")
+    time.sleep(0.6)
     crop(page, "#session-modal .modal-content", OUT / "fig2-load-panel-set.png")
+    tall.evaluate("e => e.remove()")
+    page.set_viewport_size(vp)
+    time.sleep(0.6)
     # Upload the panel set file of the tour's four slices and load it. The file names its dataset by the bare
     # name bm_aging_annzarro.zarr (resolved in the server's data directory). That is the open store
     # under another path, so it loads without asking (PR #58); older builds asked first, which
@@ -516,7 +537,14 @@ def shoot_fig2_sets(s) -> None:
     page.click("#toggle-upload-btn")
     page.set_input_files("#session-file-upload", str(TUT_PANELSETS / "tut-tour-four-slices.json"))
     time.sleep(0.5)
+    vp = page.viewport_size   # the five seeded sets push the file card below the list's 500 px: show the whole dialog
+    page.set_viewport_size({"width": vp["width"], "height": 1800})
+    tall = page.add_style_tag(content="#session-list-container { max-height: none !important; }")
+    time.sleep(0.6)
     crop(page, "#session-modal .modal-content", OUT / "fig2-upload-panel-set.png")
+    tall.evaluate("e => e.remove()")
+    page.set_viewport_size(vp)
+    time.sleep(0.6)
     # the chosen file gets a card with the Load buttons; plain Load opens its panels at once
     page.locator("#upload-card .session-load").click(timeout=30000)
     try:

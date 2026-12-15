@@ -20,7 +20,6 @@ up a shared server:
 The desktop app is for one person with data on their own computer; a server shares datasets,
 panel sets and access.
 
-<!-- retake: diffusion_distance -->
 ```{figure} _static/screens/index/overview.png
 :class: screenshot
 :alt: Four linked AnnZarro panels on the demonstration data
