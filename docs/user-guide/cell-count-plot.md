@@ -375,6 +375,8 @@ In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** is a button with
 | **Group of a grouping…** | It is in that group of a {doc}`cell-grouping` |
 | **Neighbors of a cell…** | Its value in a cell's row of an obsp matrix is above zero: it is one of that cell's neighbors |
 
+**Condition on a number…** reads a source: obs, obsm, obsp or layer. Under **layer**, the list beside the layer holds the focused gene first, then your gene signatures and gene tables; a gene that is not focused is found with the **Search all genes…** box next to it, the same search as the **Focused gene** box in the header (it matches part of a name, and `.*` switches it to a regular expression). The gene you pick stays fixed for that set: it does not follow the focus.
+
 **Neighbors of a cell…** takes what a Cell Grouping's factor of the same name takes: an obsp matrix and a cell name, with **Use focused cell**
 to fill the box. The set is the cells that have a value in that cell's row, which for a neighbor graph's connectivities or distances is the
 cell's neighbors; it is named "Neighbors of CELL0005 (connectivities)" until you rename it. It is refused on a dataset over
