@@ -309,8 +309,22 @@ def test_a_browser_that_exits_at_once_is_a_start_error_with_its_stderr(tmp_path)
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")
-def test_a_deadline_kills_the_browsers_whole_process_tree(tmp_path):
+def test_a_deadline_kills_the_browsers_whole_process_tree(tmp_path, monkeypatch):
     marker = tmp_path / "child.pid"
+
+    class StartsOnceTheTreeExists(cdp.Watchdog):
+        """The 0.5 s starts when the grandchild is recorded, not at launch: two interpreter starts on a loaded node
+        can outlast a fixed 0.5 s, which killed the tree before there was a grandchild to check."""
+
+        def start(self):
+            def gate():
+                limit = time.time() + 30
+                while not marker.exists() and time.time() < limit:
+                    time.sleep(0.01)
+                super(StartsOnceTheTreeExists, self).start()
+            threading.Thread(target=gate, daemon=True).start()
+            return self
+    monkeypatch.setattr(cdp, "Watchdog", StartsOnceTheTreeExists)
     program = tmp_path / "forks"
     program.write_text(
         f"#!{sys.executable}\nimport os, subprocess, sys, time\n"
