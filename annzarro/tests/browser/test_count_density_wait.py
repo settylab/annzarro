@@ -9,6 +9,8 @@ Each test holds the server's reply with a route the test releases (no clock): th
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import json
+
 from annzarro.tests.browser import test_cell_count_panel as cc
 from annzarro.tests.core import grouping_store as gstore
 
@@ -81,3 +83,33 @@ def test_a_held_reply_that_then_fails_shows_the_error_and_not_the_empty_prompt(p
     said = _said(page)
     assert said["prompt"] != CHOOSE_Y, said
     assert page.is_visible(f"{S} .ccnt-plot > .score-notice[data-state='failed']"), "the failure is stated with its way out"
+
+
+def test_the_first_draw_after_choosing_y_still_asks_first_when_the_estimate_says_so(page, served):
+    # applying the edit at once skips the waiting, never the asking: the store's estimate gate decides whether the grid is sent
+    _open_without_y(page, served)
+    estimates, sent, answered = [], [], []
+
+    def handler(route):
+        body = json.loads(route.request.post_data or "{}")
+        if body.get("estimate_only") and not answered:
+            estimates.append(route)
+            return None
+        sent.append(body)
+        return route.continue_()
+    page.route("**/data/cell_groups*", handler)
+    _choose_y(page)
+    page.wait_for_function("(s) => document.querySelector(s + ' .ccnt-panel').dataset.state === 'estimating'", arg=S)
+    assert estimates and not sent, "the estimate is out and held, and nothing else has been asked"
+    answered.append(True)
+    for route in estimates:
+        reply = route.fetch().json()
+        reply["estimate"] = {**reply.get("estimate", {}), "seconds": 600, "tier": "confirm", "live_max_s": 5}
+        route.fulfill(status=200, body=json.dumps(reply), headers={"Content-Type": "application/json"})
+    page.wait_for_function("(s) => document.querySelector(s + ' .ccnt-panel').dataset.state === 'awaiting'", arg=S)
+    prompt = page.locator(f"{S} .ccnt-plot > .score-notice")
+    assert "Compute" in prompt.inner_text(), prompt.inner_text()
+    assert not sent, "no grid request before the user confirms"
+    prompt.locator("button", has_text="Compute").click()
+    cc._drawn(page, "density2d")
+    assert sent, "the grid is sent once confirmed"
