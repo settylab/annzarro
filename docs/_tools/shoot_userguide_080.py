@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tempfile
 import time
@@ -293,6 +294,9 @@ def shoot_count(sh, data_dir):
     page.locator(f"{T(CC)} .ccnt-bins").first.click()
     page.wait_for_selector(pop(page, "binning"))
     time.sleep(1.0)
+    # fold "Names and order" so the pop-over ends on Freeze thresholds, not on a cut-off line
+    page.locator(pop(page, "binning")).get_by_text(re.compile(r"^\s*names and order\s*$", re.I)).first.click()
+    time.sleep(0.5)
     capture_union(sh, page, "count-bins", [f"{T(CC)} .ccnt-controls", pop(page, "binning")], pad=10,
                   marks=[(1, f"{T(CC)} .ccnt-bins"), (2, pop(page, "binning"))], badge="tr")
     page.keyboard.press("Escape")
