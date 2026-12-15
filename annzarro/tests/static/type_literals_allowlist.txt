@@ -17,3 +17,4 @@ annzarro/agent/check.py | group-stat | check.py's own lists of types (A.1, A.3 o
 annzarro/server/agent/view_form.py | cell-grouping | the view form's own list of the types it sorts (A.1): lane C (sot-check) reads it from the schema; delete the line then
 static/js/agents/draw-plan.js | cell-plot | a MEASURED tile floor in px, keyed on the type, kept by the browser test test_check_layout_sizes.py; lane D (sot-descriptors) moves it to the descriptor's tileMinHeight; delete the line then
 static/js/agents/draw-plan.js | cell-count | a MEASURED tile floor in px, keyed on the type, kept by the browser test test_check_layout_sizes.py; lane D (sot-descriptors) moves it to the descriptor's tileMinHeight; delete the line then
+static/js/agents/draw-plan.js | cell-gene | a MEASURED tile floor in px, keyed on the type, kept by the browser test test_check_layout_sizes.py; lane D (sot-descriptors) moves it to the descriptor's tileMinHeight; delete the line then
