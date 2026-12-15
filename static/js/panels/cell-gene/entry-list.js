@@ -7,9 +7,10 @@ import { inlineRename } from '../../ui/inline-rename.js';
 import { planEntries, isGeneEntry, resolveGeneEntry, addGene, canAddGene, singleGenesOf, chipsToSection } from './entries.js';
 import { ENTRY_WORDS } from './entry-words.js';
 import { cellsKind } from './box-config.js';
+import { cellReading } from './cell-reading.js';
 import { cellScoreOf } from '../../utils/box-cells.js';
 import { channelLabelOf } from '../../utils/cell-gene-model.js';
-import { sectionTitle, sectionLine, rowReading, cellReading, withGroupingThreshold, addSection, removeSection, moveSection, setSectionRows } from './sections.js';
+import { sectionTitle, sectionLine, rowReading, withGroupingThreshold, addSection, removeSection, moveSection, setSectionRows } from './sections.js';
 
 const SECTION_OPS = Object.freeze([
     { op: 'open', label: 'Open source' },

@@ -7,7 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { cellReading, rowReading } = await import('../../../static/js/panels/cell-gene/sections.js');
+const { rowReading } = await import('../../../static/js/panels/cell-gene/sections.js');
+const { cellReading } = await import('../../../static/js/panels/cell-gene/cell-reading.js');
 const { sectionsModelOf } = await import('../../../static/js/panels/cell-gene/entry-list.js');
 const { planBoxFeatures, cellScoreOf } = await import('../../../static/js/utils/box-cells.js');
 const { boxHover, boxCsv } = await import('../../../static/js/panels/cell-gene/draw-box.js');

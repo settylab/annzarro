@@ -110,8 +110,6 @@ const cellGene = Object.freeze({
             return n === count ? `${fmt(count)} ${word(count)}` : `${fmt(n)} of ${fmt(count)} ${unit[1]}`;
         },
         noValue: 'No value',
-        /** A one-row box over cells: the method and layer of its score, under the title. */
-        oneRow: (method, layer) => `${method} \u00b7 ${layer}`,
         max: 'Max', upperWhisker: 'Upper whisker', q3: 'Q3', median: 'Median', q1: 'Q1', lowerWhisker: 'Lower whisker', min: 'Min', mean: 'Mean',
         outliers: (n, drawn) => (drawn === n ? `${fmt(n)} ${n === 1 ? 'outlier' : 'outliers'}` : `${fmt(n)} outliers, ${fmt(drawn)} drawn`),
         zeros: (percent) => `0 in ${percent}% of cells`,
@@ -171,8 +169,6 @@ const cellGene = Object.freeze({
             })
         }),
         csv: Object.freeze({
-            /** The `box` cell of a one-row section over cells: the title, then the method of its score. */
-            oneRow: (title, method) => `${title} \u00b7 ${method}`,
             header: ['section', 'box', 'values', 'no value', 'min', 'lower whisker', 'q1', 'median', 'q3', 'upper whisker', 'max', 'mean', 'sd', 'outliers']
         }),
         undo: Object.freeze({
@@ -245,8 +241,6 @@ const cellGene = Object.freeze({
         name: Object.freeze({ rows_mean: 'Mean of the gene rows', rows_sum: 'Sum of the gene rows' }),
         /** A score where the step is named on its own (the CSV, the hover): "z-score mean score". */
         score: (method) => `${method} score`,
-        /** Over cells (Box, Violin, Swarm) a one-row section is one score per cell by the section's method: the line of the card. */
-        cellReading: (method, count, layer) => `Each cell: ${method} of ${count} ${count === 1 ? 'gene' : 'genes'} \u00b7 ${layer}.`,
         /** Under fraction of cells the set is the share of cells expressing at least one gene (aggregation-unify-080.md 10.1a). */
         anyGeneHow: 'any gene',
         anyGene: (title, up, down, t, layer) => `Fraction of cells expressing at least one of ${title}'s ${up} ${down > 0 && up > 0 ? 'up ' : ''}genes (> ${t}) \u00b7 ${layer}`,
