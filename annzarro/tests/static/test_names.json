@@ -277,6 +277,13 @@
   "test_with_values_on_a_missing_cell_is_still_a_warning_and_gene_names_stay_structure",
   "test_write_keeps_the_subset_whole"
  ],
+ "annzarro/tests/agent/test_check_reference_chains.py": [
+  "test_a_group_statistic_column_is_no_edge_so_the_chain_through_a_gene_table_passes",
+  "test_a_plot_that_reads_one_table_by_two_ways_is_no_loop",
+  "test_a_table_that_only_shows_a_grouping_made_from_its_rows_is_refused_as_a_loop_of_panels",
+  "test_a_true_loop_through_a_group_statistic_filter_is_not_seen",
+  "test_the_same_table_filtered_on_that_column_is_refused_too_and_no_differently"
+ ],
  "annzarro/tests/agent/test_check_render_cli.py": [
   "test_a_clean_set_is_rendered_at_the_window_and_joins_the_result",
   "test_a_height_that_is_not_in_the_format_the_page_reads_is_an_error",
@@ -11636,6 +11643,12 @@
   "the same view from two windows is the same recipe",
   "the window\\'s pixel sizes of the panes are not in the recipe, their structure is",
   "with no export values the automatic fields are left unresolved"
+ ],
+ "annzarro/tests/js/reference-chains.test.mjs": [
+  "D1 with the table filtered on that column is a loop",
+  "D1: a table that only shows a grouping made from its rows is no loop (the table passes through the chain twice)",
+  "D2: a gene table that only shows the statistic of a grouping made from its score is no loop; filtered on it, it is one",
+  "the listing of a saved set still names the shown column as a use of the grouping, though it is no edge"
  ],
  "annzarro/tests/js/render-queue.test.mjs": [
   "a burst while idle runs once, with the newest arguments",
