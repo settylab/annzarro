@@ -39,12 +39,17 @@ def _heights(page):
                  row: l.querySelector('.ccnt-set').getBoundingClientRect().height }; }""", S)
 
 
+def _lines(page):
+    """The height of each set's line: naming a set adds its source line under it (the list grows), never changes the line."""
+    return page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-set__line')].map(r => r.getBoundingClientRect().height)", S)
+
+
 def _open_venn(page, served, sets=None, **extra):
     _open(page, served, {CC: _count(mode="venn", sets=sets or [LEVELS_SET, COND_SET, BOOL_SET], **extra)})
     _drawn(page, "venn")
 
 
-def test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_no_more_button(page, served):
+def test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_one_more_button(page, served):
     long = {**COND_SET, "name": "a really quite long name for a set that must be cut short with an ellipsis, not widen the row"}
     _open_venn(page, served, [LEVELS_SET, long, BOOL_SET])
     fit = page.evaluate("""(s) => { const l = document.querySelector(s + ' .ccnt-sets__list');
@@ -58,7 +63,7 @@ def test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_no_more_bu
                  overflow: rows.map(r => r.scrollWidth > r.clientWidth + 1),
                  titles: rows.map(r => r.querySelector('.ccnt-set__name').title) }; }""", S)
     assert fit["scroll"] <= fit["client"], "no sideways scroll"
-    assert fit["n"] == 3 and fit["more"] == 0
+    assert fit["n"] == 3 and fit["more"] == 3, "each row has its ⋯ menu (set order 3.2)"
     assert fit["removes"] == [1, 1, 1] and fit["swatches"] == [1, 1, 1]
     assert fit["letters"] == ["BUTTON"] * 3, "the letter opens the definition"
     assert all(s.endswith("%") for s in fit["shares"]), fit["shares"]
@@ -77,6 +82,7 @@ def _start_rename(page, i=0):
 def test_renaming_in_place_never_changes_a_height_and_saves_or_cancels_like_the_grouping(page, served):
     _open_venn(page, served)
     before = _heights(page)
+    lines = _lines(page)
     requests = _grid_requests(page)
     steps = _undo_steps(page)
 
@@ -86,7 +92,7 @@ def test_renaming_in_place_never_changes_a_height_and_saves_or_cancels_like_the_
     page.fill(f"{ROW.format(0)} input.ccnt-set__name", "Alpha")
     page.press(f"{ROW.format(0)} input.ccnt-set__name", "Enter")
     until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[0].name === 'Alpha'")
-    assert _heights(page) == before
+    assert _lines(page) == lines, "a rename changes no line (the named set now shows its source under it)"
     assert _undo_steps(page) == steps + 1
     assert _rows(page)[0]["name"] == "Alpha"
 
@@ -115,7 +121,7 @@ def test_renaming_in_place_never_changes_a_height_and_saves_or_cancels_like_the_
     page.click(f"{S} .ccnt-sets__universe")
     until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[2].name === 'Gamma'")
     assert _undo_steps(page) == steps + 3
-    assert _heights(page) == before
+    assert _lines(page) == lines
     assert _grid_requests(page) == requests, "a rename asks the server for nothing"
 
 

@@ -1190,7 +1190,7 @@ function vennFitTag(fit) {
         function downloadCsv() {
             if (!_drawing) return;
             const { config, table, labels, names } = _drawing;
-            const text = countCsv(config, table, { labels, inputNames: names, headers: C.csv, titleOf: sourceTitleOf });
+            const text = (PARTS.sets && PARTS.sets.csv(_id, config)) || countCsv(config, table, { labels, inputNames: names, headers: C.csv, titleOf: sourceTitleOf });
             const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
             const a = document.createElement('a');
             a.href = url;

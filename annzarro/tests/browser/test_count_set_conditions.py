@@ -25,8 +25,8 @@ SIGNATURE = {"id": SIG, "title": "B score", "genes": [gstore.gene(i) for i in ra
 GROUPING = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [cc.CONDITION]}
 
 
-def _condition(page, served):
-    cc._open(page, served, {CC: cc._count(mode="venn"), GA: GROUPING, SIG: SIGNATURE}, open_ids=(CC, GA))
+def _condition(page, served, sets=()):
+    cc._open(page, served, {CC: cc._count(mode="venn", **({"sets": list(sets)} if sets else {})), GA: GROUPING, SIG: SIGNATURE}, open_ids=(CC, GA))
     until(page, "(s) => document.querySelector(s + ' .ccnt-sets') && !document.querySelector(s + ' .ccnt-sets').hidden", S)
     page.click(f"{S} .ccnt-sets__add")
     page.click(f".cgrp-add-menu [data-entry='condition']")
@@ -57,3 +57,74 @@ def test_a_signature_is_a_condition_under_layer_and_a_grouping_is_not_listed(pag
     until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 1")
     source = cc._config(page)["sets"][0]["source"]
     assert source["type"] == "gene-score" and source["key"] == SIG and source["column"] == "zscore_mean", source
+
+
+LEVELS = {"source": {"type": "obs", "key": "cell_type"}, "member": {"levels": ["c:T cell", "c:NK cell"]}}
+
+
+def _count_of(page, index=0):
+    title = page.evaluate("(a) => document.querySelector(a[0] + ' .ccnt-set[data-set-index=\"' + a[1] + '\"] .ccnt-set__count').title", [S, index])
+    return int(title.split()[0].replace(",", ""))
+
+
+def test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells(page, served):
+    """Operator, 0.9.5: a set conditioned on a layer could only use the focused gene. Its condition now has the header's gene search
+    (the focused gene stays the first entry of the list); a gene that is not focused is found by name and the set counts its cells."""
+    focused, other = gstore.gene(3), gstore.gene(17)
+    _condition(page, served, [LEVELS])
+    page.evaluate("async (g) => { const { DataManager } = await import('/static/js/data-manager.js'); DataManager.setFocusedGene(g); }", focused)
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    until(page, "(d) => document.querySelector(d + ' .axis-column-select').options.length > 1", DRAFT)
+    first = page.evaluate("(d) => document.querySelector(d + ' .axis-column-select option').textContent", DRAFT)
+    assert focused in first, first                                      # the focused gene stays first
+    page.wait_for_selector(f"{DRAFT} input[data-field='item-search']", state="visible")
+    page.fill(f"{DRAFT} input[data-field='item-search']", "GENE01")
+    # typing narrows the list: GENE010 to GENE019 (the first list, shown on focus, holds every gene)
+    until(page, "(d) => [...document.querySelectorAll(d + ' .name-picker-option')].length === 10", DRAFT)
+    names = page.eval_on_selector_all(f"{DRAFT} .name-picker-option", "els => els.map(e => e.textContent)")
+    assert names == [gstore.gene(i) for i in range(10, 20)], names
+    # the list is shown in full inside the pop-over, not cut by it (its rows are inside the pop-over's body)
+    box = page.evaluate("""(d) => { const b = document.querySelector(d + ' .name-picker-list').getBoundingClientRect();
+        const body = document.querySelector(d + ' .az-popover-body').getBoundingClientRect();
+        return { listHeight: b.height, scrollable: document.querySelector(d + ' .name-picker-list').scrollHeight, inside: b.bottom <= body.bottom + 1 && b.top >= body.top - 1 }; }""", DRAFT)
+    assert box["inside"] and box["listHeight"] >= min(box["scrollable"], 150), box
+    page.fill(f"{DRAFT} input[data-field='item-search']", other)
+    until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1", DRAFT)
+    page.click(f"{DRAFT} .name-picker-option:has-text('{other}')")
+    until(page, "([d, g]) => document.querySelector(d + ' .axis-column-select').value === g", [DRAFT, other])
+    page.select_option(f"{DRAFT} select[data-field='op']", ">")
+    page.fill(f"{DRAFT} input[data-field='value']", "0")
+    page.press(f"{DRAFT} input[data-field='value']", "Enter")
+    until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 2")
+    source = cc._config(page)["sets"][1]["source"]
+    assert source["type"] == "layer" and source["column"] == other, source
+    want = int((cc.DATA.layer("X")[:, cc.DATA.var_names.index(other)].astype("float64") > 0).sum())
+    assert 0 < want < cc.N, want
+    until(page, "([s]) => !!document.querySelector(s + ' .ccnt-set[data-set-index=\"1\"] .ccnt-set__count').title", [S])
+    assert _count_of(page, 1) == want
+    other_focused = int((cc.DATA.layer("X")[:, cc.DATA.var_names.index(focused)].astype("float64") > 0).sum())
+    assert other_focused != want, "the fixture tells the two genes apart"
+
+
+def test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step(page, served):
+    """Sets review, polish 3: the number was the only thing that committed; a new column (or a gene from the search) was lost until
+    the number was touched. The pick is stored and the set redrawn at once, as one step."""
+    cond = {"source": {"type": "obs", "key": "pseudotime"}, "member": {"op": ">", "value": 0.5}}
+    _condition(page, served, [LEVELS, cond])
+    page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
+    page.wait_for_selector(f"{DRAFT} .axis-key-select")
+    steps = page.evaluate(f"() => window.PanelManager.getPanel('{CC}')._debugState().undo")
+    page.select_option(f"{DRAFT} .axis-key-select", "score")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.key === 'score'")
+    assert cc._config(page)["sets"][1]["member"] == {"op": ">", "value": 0.5}
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{CC}')._debugState().undo") == steps + 1
+    # a gene found by the search, read on a layer: also stored at once
+    if not page.query_selector(f"{DRAFT} .axis-type-select"):      # the pop-over stays open on the set it edits
+        page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
+    page.wait_for_selector(f"{DRAFT} .axis-type-select")
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    until(page, "(d) => document.querySelector(d + ' .axis-column-select').options.length > 1", DRAFT)
+    page.fill(f"{DRAFT} input[data-field='item-search']", gstore.gene(17))
+    until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1", DRAFT)
+    page.click(f"{DRAFT} .name-picker-option")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.column === '{gstore.gene(17)}'")

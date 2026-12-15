@@ -5190,6 +5190,20 @@
                 "kind": "string",
                 "doc": "Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.",
                 "nullable": true
+              },
+              "name": {
+                "kind": "string",
+                "doc": "The set's own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads."
+              },
+              "follows": {
+                "kind": "boolean",
+                "doc": "A condition on a layer (a gene) tracks the Focused gene: its source `column` is replaced by the focused gene when the focus moves. A set with neither `follows` nor `locked` keeps the gene it holds.",
+                "default": false
+              },
+              "locked": {
+                "kind": "boolean",
+                "doc": "A condition on a layer is pinned to the gene it holds (its `column`), whatever the focus; only a layer condition is lockable.",
+                "default": false
               }
             }
           }
@@ -5423,7 +5437,7 @@
         },
         "labels": {
           "kind": "enum",
-          "doc": "What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). \"measure\" needs a `measure`.",
+          "doc": "What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). \"measure\" needs a `measure`. UpSet: what its bars print, \"count\" (the default when absent), \"percent\" or \"none\" (\"share\" and \"measure\" read as count).",
           "values": [
             "none",
             "count",
@@ -5440,12 +5454,37 @@
         },
         "sort": {
           "kind": "enum",
-          "doc": "Order of the categories or intersections. Bar and pie: \"height\" orders by height, absent keeps the level order. UpSet: \"size\" (the default when absent) or \"degree\".",
+          "doc": "Order of the categories or intersections. Bar and pie: \"height\" orders by height, absent keeps the level order. UpSet (Intersections): \"size\" (by cells, the default when absent), \"degree\" or \"sets\" (the bars that hold the first set, then those that hold the second without it, and so on, in the order of the sets).",
           "values": [
             "height",
             "size",
-            "degree"
+            "degree",
+            "sets"
           ]
+        },
+        "sortReverse": {
+          "kind": "boolean",
+          "doc": "UpSet: turn the order of the intersections round (stored only as true).",
+          "default": false
+        },
+        "setOrder": {
+          "kind": "object",
+          "doc": "Venn and UpSet: a rule that orders the sets for display, over the order of `sets` (which stays the manual order); absent is Manual. It changes the list, the letters, the matrix rows and the Venn places, never what is counted.",
+          "keys": {
+            "by": {
+              "kind": "enum",
+              "doc": "\"size\" orders by cells, \"name\" by the shown name.",
+              "values": [
+                "size",
+                "name"
+              ]
+            },
+            "reverse": {
+              "kind": "boolean",
+              "doc": "Turn the rule round (stored only as true).",
+              "default": false
+            }
+          }
         },
         "horizontal": {
           "kind": "boolean",
@@ -5454,7 +5493,7 @@
         },
         "log": {
           "kind": "boolean",
-          "doc": "Bar and histogram: logarithmic count axis.",
+          "doc": "Bar, histogram and UpSet: logarithmic count axis.",
           "default": false
         },
         "ring": {

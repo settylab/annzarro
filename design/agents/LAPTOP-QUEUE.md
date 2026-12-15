@@ -58,7 +58,7 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   in 4 ms ticks. `main` already scans a recently changed h5ad file again.
 - **CI:** job `macos-queued` runs the three tests five times.
 
-## LQ4 (done: shipped in 0.9.4, 2e55ab010) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
+## LQ4 (done: shipped in 0.9.4 (v0.9.4, 834817ee2)) Backport candidate for 0.9.x: hand-written sets lose counts and Cell-Gene Plots
 - Commit: fix 2b45fe2b (+ 526bb175, 4e5c9135) on `nexus/v0100-render-fix`, merged into `dominik/v0100-agents`.
 - What: in 0.9.1, a panel set or share link whose panel configurations lack their own `id` (every hand-written set;
   the app always writes one) opens Cell Count and Cell-Gene Plots with "The count/grouping was deleted." and draws
@@ -89,7 +89,7 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   stub requestAnimationFrame instead.
 - Depends on it: nothing in M2's gate; a failure becomes a drawing-lane work item.
 
-## LQ7 (done: shipped in 0.9.4, 2e55ab010) 0.9.x: a declined link opens on reload or Back
+## LQ7 (done: shipped in 0.9.4 (v0.9.4, 834817ee2)) 0.9.x: a declined link opens on reload or Back
 - Found by the 0.10 page review (it predates the agent work): after **Cancel** on the Open link card, a reload or Back
   opens the declined view with no question. 0.10.0 fixes it in the page lane.
 - Check on the laptop with 0.9.3: open a link with a view, press Cancel, reload. Expected after a fix: the card asks again.
@@ -199,14 +199,14 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
 - **CI, replaces the laptop step:** job `macos-listeners` runs the three files without the alias, then with
   `127.0.0.2` on `lo0`. The alias part has not run yet: the first full run with this job answers it.
 
-## LQ13 (open) `main`: the cdp deadline test fix to carry over
+## LQ13 (plan half done: shipped in 0.9.4 (v0.9.4, 834817ee2); cdp half open) `main`: the cdp deadline test fix to carry over
 
 - `annzarro/tests/utils/test_layers_plan.py::test_the_commands_plan_and_map_info` (failed on every commit from 2026-12-15 00:00 UTC:
   its fixture map was dated 2026-12-01 and `gate.cmd_plan` reads the real clock): fixed on `main` (`46ab197e0`, the test builds
-  the map now). This branch has main's version; the clock pin of `74606b95` is dropped.
+  the map now; in the tag v0.9.4). This branch has main's version; the clock pin of `74606b95` is dropped.
 - `annzarro/tests/headless/test_cdp.py::test_a_deadline_kills_the_browsers_whole_process_tree` fails on slow nodes. Its
   0.5 s deadline can end before two interpreter starts finish. Fix: the deadline starts once the grandchild exists (`491cc3ce`).
-  Test-only and applies to `main` unchanged (cherry-pick): this half remains for `main`. Until then, a red L1/L3 naming that test
+  Test-only and applies to `main` unchanged (cherry-pick): this half remains for `main`: the tag v0.9.4 (`834817ee2`) still has the old test. Until then, a red L1/L3 naming that test
   comes from the start-up race, not from the change under test.
 
 ## LQ14 (open) The operator reviews the plot specification design and answers Q25 to Q31

@@ -39,3 +39,32 @@ def test_the_view_an_agent_reads_keeps_both_parts_of_rings():
 def test_a_groupings_bins_take_their_edges_from_all_cells_by_default():
     factor = panel_schema("cell-grouping")["panelTypes"]["cell-grouping"]["keys"]["partitionings"]["items"]["keys"]
     assert factor["binning"]["keys"]["edges_from"]["default"] == "all"
+
+
+# -- 0.9.4: the order of the sets and of an UpSet's bars, UpSet Labels and log axis, a set condition that follows the focus
+LAYER_SET = {"source": {"type": "layer", "key": "X", "column": "GENE1"}, "member": {"op": ">", "value": 1}, "follows": True, "name": "high"}
+PINNED_SET = {"source": {"type": "layer", "key": "X", "column": "GENE2"}, "member": {"op": ">", "value": 1}, "locked": True}
+UPSET = {"mode": "upset", "sets": [LAYER_SET, PINNED_SET], "sort": "sets", "sortReverse": True, "setOrder": {"by": "name", "reverse": True},
+         "labels": "percent", "log": True}
+
+
+def findings(count):
+    document = {"view": {"layout": {"panelConfigs": {"cell-count-1": count}}}}
+    return [(f["code"], f["path"]) for f in check.check_document(document).as_dict()["findings"]]
+
+
+def test_the_set_order_and_the_upset_options_are_declared():
+    assert [f for f in findings(copy.deepcopy(UPSET)) if f[0] in ("unknown_key", "value_not_allowed")] == []
+
+
+def test_a_misspelt_set_order_key_and_an_unknown_bar_order_are_found():
+    codes = findings({**UPSET, "setOrder": {"by": "name", "revers": True}, "sort": "sideways"})
+    assert ("unknown_key", "/view/layout/panelConfigs/cell-count-1/setOrder/revers") in codes
+    assert ("value_not_allowed", "/view/layout/panelConfigs/cell-count-1/sort") in codes
+
+
+def test_the_view_an_agent_reads_keeps_the_new_set_settings():
+    seen = view_form._Form().config("cell-count", copy.deepcopy(UPSET))
+    for key in ("sort", "sortReverse", "setOrder", "labels", "log"):
+        assert seen[key] == UPSET[key], key
+    assert seen["sets"][0]["follows"] is True and seen["sets"][1]["locked"] is True and seen["sets"][0]["name"] == "high"

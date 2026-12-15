@@ -29,3 +29,30 @@ export function defaultSetColour(index) {
 export function setColours(sets) {
     return sets.map((set, i) => (set && typeof set.color === 'string' && isColourString(set.color) ? set.color.trim() : defaultSetColour(i)));
 }
+
+/**
+ * The colour a set gets when it is added (set order 3.1): the first default colour no set shows now. It is stored as the set's
+ * `color`, so it travels with the set when sets are moved or removed. Sets that carry no colour show the default of their place.
+ * @param {{color?: string}[]} sets - the sets before the new one
+ * @returns {string}
+ */
+export function nextSetColour(sets) {
+    const shown = new Set(setColours(sets).map((c) => c.toLowerCase()));
+    for (let i = 0; i < 64; i++) {
+        const colour = defaultSetColour(i);
+        if (!shown.has(colour.toLowerCase())) return colour;
+    }
+    return defaultSetColour(sets.length);
+}
+
+/**
+ * The sets with every shown colour stored: a set that has none takes the default of its place now. Done in the step that
+ * moves, reorders or removes sets, so no set changes colour with its place.
+ * @template {{color?: string}} T
+ * @param {T[]} sets
+ * @returns {T[]}
+ */
+export function pinSetColours(sets) {
+    const shown = setColours(sets);
+    return sets.map((set, i) => (set && typeof set.color === 'string' && isColourString(set.color) ? set : { ...set, color: shown[i] }));
+}

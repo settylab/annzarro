@@ -344,3 +344,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   `newController` change and its node test were dropped as duplicates (`test_names.json` lowered for that one test and for the two swarm
   tests main replaced). `test_the_commands_plan_and_map_info` is main's version (`46ab197e0`), int's clock pin dropped; the cdp deadline fix
   (`491cc3ce`) stays. The deep-links data-reference table stays the pointer to the generated panel schema reference.
+- 2026-12-15 operator, third main merge (the tag v0.9.4, `834817ee2`, onto int `292988d82`): the released 0.9.4 CHANGELOG section is main's, byte for
+  byte; the diffusion-distance line moved into it, so Unreleased no longer holds it. The cell-count schema declares the new saved keys
+  (`sortReverse`, `setOrder`, a set's `follows`, `locked` and `name`, `sort: "sets"`, UpSet `labels` and `log`); the Cell Plot, Gene Plot and
+  tables store nothing new. `test_layers_plan.py` is main's; the cdp deadline fix (`491cc3ce`) stays because the tag still has the old test.

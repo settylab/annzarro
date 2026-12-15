@@ -19,6 +19,7 @@ import {
     esc, frac, FRACTION_TICKS, axisOf, valueOf, valueSpec, zeroIsValue, zeroLine, labelSpec, textOf, hoverOf, labelMapsOf,
     labelFn, colorOf, drawnBins, axisStyle, baseLayout
 } from './draw-shared.js';
+import { logTicks } from '../../utils/log-ticks.js';
 import { pieFigure } from './draw-pie.js';
 import { ringsFigure, ringsRows } from './draw-rings.js';
 
@@ -103,7 +104,7 @@ function barFigure(config, table, opts) {
     const xTitle = opts.inputNames.x;
     const value = {
         title: { text: esc(mode.barnorm ? opts.words.fill : spec.title) },
-        ...(log && spec.kind === 'count' ? { type: 'log' } : { rangemode: spec.kind === 'measure' ? 'normal' : 'tozero' }),
+        ...(log && spec.kind === 'count' ? { type: 'log', ...logTicks(spec.values) } : { rangemode: spec.kind === 'measure' ? 'normal' : 'tozero' }),
         ...(spec.fraction || mode.barnorm ? { tickformat: FRACTION_TICKS } : {})
     };
     const level = even ? { title: { text: esc(xTitle) }, tickmode: 'array', tickvals: even.tickvals, ticktext: even.ticktext, zeroline: false, ...(reverse ? { autorange: 'reversed' } : {}) }

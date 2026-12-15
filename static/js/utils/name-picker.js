@@ -356,6 +356,12 @@ export function mountNamePicker({ input, noun, search, onPick, indexState = null
                 tag.textContent = 'not shown';
                 li.appendChild(tag);
                 li.title = `${item.name} (not among the shown cells)`;
+            } else if (item.tag) {
+                // a hit of another kind than a name of the dataset (a gene set, in the item chooser)
+                const tag = doc.createElement('span');
+                tag.className = 'name-picker-tag';
+                tag.textContent = item.tag;
+                li.appendChild(tag);
             }
             li.dataset.index = String(i);
             list.appendChild(li);

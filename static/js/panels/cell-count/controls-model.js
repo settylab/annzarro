@@ -18,10 +18,15 @@ import {
 } from '../../utils/count-plot-model.js';
 import { PANEL_SOURCES, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { getSource } from '../../utils/source-registry.js';
+import { sameSource } from './input-source.js';
+
+export { inputFromSource } from './input-source.js';
 import { startSet, encodeSet } from '../../utils/axis-aggregate.js';
 import { SCORE_TYPE, sourceInput } from '../../utils/score-source.js';
 import { DEFAULT_INPUT } from '../../utils/signature-options.js';
-import { setText } from '../../utils/set-plot-model.js';
+import { setText, upsetLabel, UPSET_LABELS } from '../../utils/set-plot-model.js';
+import { followSets } from './set-follow.js';
+export { lockUsable } from '../../ui/item-chooser-model.js';
 import { STATISTIC_INFO, statisticChoices } from '../../utils/group-statistics.js';
 import { menuOptions } from '../../utils/definitions.js';
 
@@ -42,7 +47,7 @@ const MODE_ROWS = Object.freeze({
     density: { binned: ['split'], density: 1 },
     density2d: { binned: ['split'], density: 2 },
     venn: { venn: true, binned: [] },
-    upset: { value: 'color', binned: [] }
+    upset: { value: 'color', labels: true, log: true, binned: [] }
 });
 
 /**
@@ -355,24 +360,6 @@ export function setMode(config, mode) {
 }
 
 /**
- * An input after its source was chosen: the same input when the source is the same; otherwise one of the new source,
- * which keeps only the lock (the levels, renames and binning were of the old source).
- * @param {?Object} p - the input now
- * @param {?Object} source - the new source, or null for none
- * @returns {?Object}
- */
-export function inputFromSource(p, source) {
-    if (!source) return null;
-    if (p && sameSource(p.source, source)) return p;
-    const out = { source };
-    if (p && p.locked) out.locked = true;
-    return out;
-}
-
-const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
-const sameSource = (a, b) => isObject(a) && isObject(b) && SOURCE_FIELDS.every((f) => (a[f] || '') === (b[f] || ''));
-
-/**
  * The stored source of an axis select's setting (the cell plot's `{type, key, column, layer?}`): an empty field left
  * out, a layer only for a provider that has them. Null for no source.
  */
@@ -428,6 +415,8 @@ export function followFocus(config, { gene = null, cell = null } = {}) {
     for (const field of FOLLOWING) if (config[field]) out[field] = follow(config[field]);
     if (config.value && config.value.factor) out.value = { ...config.value, factor: follow(config.value.factor) };
     if (config.measure) out.measure = follow(config.measure);
+    const sets = followSets(config.sets, gene);
+    if (sets) { out.sets = sets; changed = true; }
     return changed ? out : null;
 }
 
@@ -558,7 +547,7 @@ export function parseColourLimit(text) {
  */
 export function drawOptions(config) {
     const rows = rowsOf(config.mode);
-    const labels = rows.labels && LABEL_KINDS.includes(config.labels) ? config.labels : 'none';
+    const labels = config.mode === 'upset' ? upsetLabel(config) : rows.labels && LABEL_KINDS.includes(config.labels) ? config.labels : 'none';
     return {
         labels: labels === 'measure' && !config.measure ? 'none' : labels,
         sort: rows.sort && config.sort === 'height' ? 'height' : undefined,
@@ -597,7 +586,7 @@ function colourOf(color) {
 
 /** The label kinds the Labels select offers: a statistic only when one is stored. */
 export function labelChoices(config) {
-    return LABEL_KINDS.filter((k) => k !== 'measure' || !!config.measure).map((k) => ({ value: k, label: C.labels[k] }));
+    return (config.mode === 'upset' ? UPSET_LABELS : LABEL_KINDS).filter((k) => k !== 'measure' || !!config.measure).map((k) => ({ value: k, label: C.labels[k] }));
 }
 
 /** The title of each input of the drawing (draw.js `inputNames`): the source's short name. */

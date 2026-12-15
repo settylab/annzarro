@@ -422,8 +422,11 @@
  "annzarro/tests/agent/test_schema_stored_settings.py": [
   "test_a_groupings_bins_take_their_edges_from_all_cells_by_default",
   "test_a_misspelt_key_of_rings_is_still_found",
+  "test_a_misspelt_set_order_key_and_an_unknown_bar_order_are_found",
+  "test_the_set_order_and_the_upset_options_are_declared",
   "test_the_stored_settings_are_not_unknown_keys",
-  "test_the_view_an_agent_reads_keeps_both_parts_of_rings"
+  "test_the_view_an_agent_reads_keeps_both_parts_of_rings",
+  "test_the_view_an_agent_reads_keeps_the_new_set_settings"
  ],
  "annzarro/tests/agent/test_stories.py": [
   "test_a_story_has_a_description_and_two_to_four_panels",
@@ -956,6 +959,7 @@
  "annzarro/tests/browser/test_cell_count_pie_rings.py": [
   "test_a_groups_ring_that_carries_a_collected_node_draws_and_its_hover_names_the_grouping",
   "test_a_link_with_rings_reloads_as_rings_a_one_factor_grouping_refuses_them_and_a_column_has_no_select",
+  "test_alt_arrows_on_a_ring_row_do_what_the_inward_and_outward_buttons_do",
   "test_each_preset_draws_its_figure_and_is_one_undo_step_and_an_edit_leaves_none_pressed",
   "test_ring_widths_and_hole_size_move_the_radii_and_are_greyed_with_their_reason_where_they_do_not_apply",
   "test_rings_by_factor_draw_two_rings_at_the_radii_the_figure_asks_for_and_undo_returns_the_pie",
@@ -1134,7 +1138,8 @@
   "test_height_lists_same_as_color_first",
   "test_one_undo_step_per_pick",
   "test_the_aggregation_button_called_as_before_is_what_it_was",
-  "test_threshold_lives_in_the_popover_and_shows_on_the_button"
+  "test_threshold_lives_in_the_popover_and_shows_on_the_button",
+  "test_value_row_over_cells_is_layer_then_the_score_button_only_with_a_one_row_section"
  ],
  "annzarro/tests/browser/test_cell_gene_controls_idle.py": [
   "test_a_focused_select_is_not_rebuilt_by_a_repaint",
@@ -1877,7 +1882,9 @@
   "test_x_runs_left_to_right_in_list_order"
  ],
  "annzarro/tests/browser/test_count_set_conditions.py": [
+  "test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells",
   "test_a_signature_is_a_condition_under_layer_and_a_grouping_is_not_listed",
+  "test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step",
   "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings"
  ],
  "annzarro/tests/browser/test_count_sets.py": [
@@ -1894,6 +1901,13 @@
   "test_upset_draws_exclusive_intersections_with_show_top_and_minimum_size",
   "test_venn_and_upset_are_offered_and_three_sets_draw_every_region_as_counted"
  ],
+ "annzarro/tests/browser/test_count_sets_follow.py": [
+  "test_a_following_condition_takes_the_new_focused_gene_and_redraws_until_it_is_locked",
+  "test_a_new_condition_on_the_focused_gene_follows_and_editing_an_old_one_keeps_it_pinned",
+  "test_a_set_saved_before_following_keeps_its_gene",
+  "test_the_genes_differ_so_the_counts_can_tell_them_apart",
+  "test_unlocking_a_locked_focused_gene_follows_the_focus_again"
+ ],
  "annzarro/tests/browser/test_count_sets_neighbors.py": [
   "test_a_link_with_a_neighbors_set_opens_to_the_same_plot",
   "test_a_neighbors_set_in_a_venn_counts_the_cells_of_the_row",
@@ -1907,10 +1921,38 @@
  "annzarro/tests/browser/test_count_sets_numeric_levels.py": [
   "test_ticking_levels_of_a_numeric_column_names_each_level_and_counts_its_cells"
  ],
+ "annzarro/tests/browser/test_count_sets_order.py": [
+  "test_a_hand_move_under_a_rule_ends_in_manual_with_the_order_shown_kept_and_one_undo_returns_to_the_rule",
+  "test_a_set_gets_its_colour_when_it_is_added_and_keeps_it_when_another_goes",
+  "test_alt_arrows_move_a_set_one_undo_step_with_the_focus_on_the_moved_row",
+  "test_an_open_definition_follows_its_set_when_the_set_moves",
+  "test_by_cells_reorders_the_list_the_letters_and_the_plot_and_asks_the_server_nothing",
+  "test_by_sets_follows_the_set_order_and_a_link_keeps_both",
+  "test_colours_stay_with_their_sets_in_the_list_the_plot_and_a_link",
+  "test_intersections_is_ordered_by_cells_degree_or_sets_and_reverse_turns_it_round",
+  "test_manual_from_a_rule_keeps_the_rows_where_they_are_and_reverse_turns_a_manual_list_round",
+  "test_the_grip_drags_a_set_to_a_place_between_rows",
+  "test_the_more_menu_lists_the_moves_with_their_keys_and_moves_to_top_and_bottom",
+  "test_the_order_button_is_not_there_below_two_sets"
+ ],
+ "annzarro/tests/browser/test_count_sets_polish.py": [
+  "test_a_click_on_another_sets_letter_closes_an_untouched_draft_and_opens_that_set",
+  "test_a_long_list_scrolls_inside_its_own_box",
+  "test_an_upset_has_labels_and_a_log_count_axis_and_its_set_bars_carry_numbers",
+  "test_closing_the_definition_of_a_draft_with_nothing_chosen_discards_the_draft",
+  "test_duplicate_adds_a_copy_below_with_its_definition_open_in_one_step",
+  "test_reset_color_returns_the_default_and_the_edit_label_reads_as_a_noun_phrase",
+  "test_the_csv_of_an_upset_is_one_row_for_each_region_with_a_column_for_each_set",
+  "test_the_letters_of_the_list_and_the_plot_agree_when_a_group_set_is_off",
+  "test_the_rename_hint_says_empty_restores_the_generated_name",
+  "test_the_source_line_is_there_only_for_a_named_set_or_another_panels_source_and_opens_the_definition",
+  "test_the_upset_controls_are_one_compact_row_like_the_other_count_plot_rows",
+  "test_unticking_the_last_level_ticks_it_again_and_says_a_set_needs_one"
+ ],
  "annzarro/tests/browser/test_count_sets_rows.py": [
   "test_a_set_colour_reaches_the_list_the_circles_and_is_one_undo_step_with_no_request",
   "test_a_stored_link_keeps_its_names_and_stores_nothing_new",
-  "test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_no_more_button",
+  "test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_one_more_button",
   "test_removing_a_set_keeps_the_colours_of_the_ones_after_it_in_one_undo_step",
   "test_renaming_in_place_never_changes_a_height_and_saves_or_cancels_like_the_grouping",
   "test_tab_in_a_set_name_saves_and_opens_the_next_sets_editor_which_stays_open",
@@ -3039,6 +3081,15 @@
   "test_a_link_that_says_off_or_nothing_opens_with_them_off",
   "test_a_link_that_says_spikes_on_opens_with_them_on",
   "test_ticking_hover_spikes_draws_them_and_unticking_hides_them"
+ ],
+ "annzarro/tests/browser/test_item_chooser.py": [
+  "test_a_cell_plot_axis_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
+  "test_a_cell_plot_axis_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
+  "test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
+  "test_a_count_plot_input_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
+  "test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line",
+  "test_a_set_condition_keeps_a_named_gene_and_follows_when_focused_gene_is_chosen",
+  "test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock"
  ],
  "annzarro/tests/browser/test_keep_3d_camera.py": [
   "test_turn_then_wheel_zoom_survives_focus_and_recolour",
@@ -4306,7 +4357,8 @@
   "test_layers_add_row_keeps_its_choice_when_the_chooser_is_rebuilt",
   "test_layers_tab_has_no_search_field",
   "test_no_cross_product",
-  "test_old_link_columns_are_ticked"
+  "test_old_link_columns_are_ticked",
+  "test_the_focused_entry_of_the_add_row_follows_the_focus_after_a_column_was_added_from_it"
  ],
  "annzarro/tests/browser/test_table_line_select.py": [
   "test_a_derived_column_stays_while_any_condition_uses_it",
@@ -10383,6 +10435,23 @@
   "placement: beside on the right, on the left when the right has no room, under the row on a narrow sheet",
   "the native title is set aside while the flyout shows and put back after"
  ],
+ "annzarro/tests/js/item-chooser.test.mjs": [
+  "a gene locked while it is also the focus is listed twice, so \"Focused\" is still a way back to following",
+  "a locked row lists the focus, then the locked gene, then the recent picks; the locked one is chosen",
+  "a recent pick is not listed again as the focus, and at most five are listed",
+  "a row that follows the focus takes it as its column; a locked row, and a set condition, keep the column they hold",
+  "a row with no focus and nothing kept lists nothing to choose",
+  "a set condition never follows: it keeps its gene, and a gene that is the focus is the focused entry",
+  "an answer to an older query never replaces the answer to the newer one",
+  "an unlocked row lists the focused gene first and follows it",
+  "the chooser is installed in the one place every layer row passes, and the stopgap is gone",
+  "the drop-down lists the set hits first and keeps the server\\'s flags",
+  "the last picks are newest first, without a repeat, at most five",
+  "the lock belongs to the focused item: a named or no-longer-focused item has no usable lock",
+  "typing narrows the sets by name or by another name, and an empty query lists them all",
+  "what a choice does to the lock: Focused follows, any other gene keeps, a set is no item",
+  "what a pick stores: the Count Plot input keeps the lock with the source, and nothing else is added"
+ ],
  "annzarro/tests/js/kde.test.mjs": [
   "${name}: against the raw-value oracle, within 2% of its peak or its measured binning cap",
   "${name}: the smoothed counts match the binned diagonal-bandwidth oracle within 2% of its peak",
@@ -11948,6 +12017,11 @@
   "the tab keeps it in session storage, and drops it with the default",
   "what the plot shows is never part of it"
  ],
+ "annzarro/tests/js/set-csv.test.mjs": [
+  "an UpSet: a column for each set by name, the regions drawn in the order shown, then the ones left out",
+  "the text is CSV: the blocks are told apart by an empty line and a statistic column appears when the bars are coloured",
+  "two sets with one name are told apart by their letters; a Venn lists every region, empty ones too, all drawn"
+ ],
  "annzarro/tests/js/set-description.test.mjs": [
   "a link's view keeps a description as cleaned text, and none when there is none",
   "a notice shows one line, cut with an ellipsis",
@@ -11956,6 +12030,28 @@
   "text is kept, trimmed; line breaks and tabs stay; other control characters go",
   "the limit is the server's 2,000",
   "what is not text, or is empty, gives nothing"
+ ],
+ "annzarro/tests/js/set-order.test.mjs": [
+  "By cells without sizes: the array order; a set whose size is not known yet waits after the others",
+  "By cells: the sets, the letters and the regions follow the sizes; the counts are the same regions",
+  "By sets follows the set order: with the sets moved, the first set shown leads",
+  "By sets: the bars that hold the first set, then the second without it, and so on (3 and 4 sets, hand-written)",
+  "Reverse of By cells: fewest first, ties as before; of By degree: highest degree first",
+  "Reverse: under a rule it toggles the flag; under Manual it reverses the array",
+  "a 0.9.4 config draws exactly as before: the SetPlot and the figure of stored plots are unchanged",
+  "a hand move writes the order shown into the sets, removes the rule and keeps every colour with its set",
+  "a link with a sort 0.9.4 does not know reads as By cells there: sort sets falls back, the stored keys pass through the normaliser",
+  "a move asks the server nothing: the grid request and its key are the same for every order of the sets",
+  "a plot of axes in another order than the sets (a canonical request) is the same plot",
+  "a set gets its colour when it is added: the first default colour no set shows",
+  "a set that is off has no letter and sorts last; the others are lettered in display order",
+  "choosing a rule: the sets stay, colours are stored; Manual writes the order shown",
+  "display order: Manual is the array; By cells most first; By name natural; Reverse; ties keep the array; off sets last",
+  "letters: A is the first set shown; a set that is off has none",
+  "pinning stores every shown colour once and changes none of them; a picked colour is kept",
+  "the list and the plot give one answer: displayOrder with the plot\\'s sizes is the plot\\'s order",
+  "the matrix rows and the Venn places follow the display order",
+  "the stored rule: absent or not understood is Manual, never an error"
  ],
  "annzarro/tests/js/set-places.test.mjs": [
   "annzarro start is never assumed single-user: it says \"anyone who can open this site\"",
@@ -12550,6 +12646,13 @@
   "not an array is not a palette",
   "the colour notations Plotly draws are accepted",
   "the note says what was stored and what was needed"
+ ],
+ "annzarro/tests/js/upset-options.test.mjs": [
+  "Labels: Count is the default and what a link without the field drew; Percent and None are stored; a bar field is not an UpSet\\'s",
+  "Log count axis: both count axes are logarithmic, the set-size axis keeps room for its numbers",
+  "a log count axis labels powers of ten over three decades or more and 1, 2, 5 below, never every digit (bars and UpSet alike)",
+  "the bars print their count, their share as a percent, or nothing",
+  "the set-size bars carry their cells at the end, and their hover adds the share and the cells without a value"
  ],
  "annzarro/tests/js/url-history.test.mjs": [
   "a control bar shown or hidden is toggled, not rebuilt",

@@ -51,7 +51,11 @@ export const descriptor = {
                     value: number('The number `op` compares with.'),
                     group: list('Group ids of a Cell Grouping that are members.', string('A group id.'))
                 }, { open: true }),
-                color: string('Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.', { nullable: true })
+                color: string('Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.', { nullable: true }),
+                name: string('The set\'s own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads.'),
+                follows: boolean('A condition on a layer (a gene) tracks the Focused gene: its source `column` is replaced by the focused gene when the focus moves. ' +
+                    'A set with neither `follows` nor `locked` keeps the gene it holds.', { default: false }),
+                locked: boolean('A condition on a layer is pinned to the gene it holds (its `column`), whatever the focus; only a layer condition is lockable.', { default: false })
             }, { open: true }), { maxItems: 16, default: [] }),
         value: object('What a bar height or a color shows instead of the plain count (absent: the count; hist2d, heatmap and upset color by it).', {
             kind: enumOf('count: the cell count; share: a fraction of a base; measure: the statistic in `measure`; top_level: the most frequent level of `factor` (hist2d and heatmap).', VALUE_KINDS),
@@ -84,12 +88,19 @@ export const descriptor = {
             x: enumOf('Spacing of the x bins.', BIN_SPACINGS),
             y: enumOf('Spacing of the y bins.', BIN_SPACINGS)
         }),
-        labels: enumOf('What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). "measure" needs a `measure`.', LABEL_KINDS, { default: 'none' }),
+        labels: enumOf('What a bar, bin, pie slice or heatmap cell prints on it (bar, histogram, pie, hist2d, heatmap). "measure" needs a `measure`. ' +
+            'UpSet: what its bars print, "count" (the default when absent), "percent" or "none" ("share" and "measure" read as count).', LABEL_KINDS, { default: 'none' }),
         reverse: boolean('Reverse the order of the categories (bar, pie) or of a heatmap\'s color scale.', { default: false }),
-        sort: enumOf('Order of the categories or intersections. Bar and pie: "height" orders by height, absent keeps the level order. UpSet: "size" (the default when absent) or "degree".',
+        sort: enumOf('Order of the categories or intersections. Bar and pie: "height" orders by height, absent keeps the level order. UpSet (Intersections): "size" (by cells, the default when absent), ' +
+            '"degree" or "sets" (the bars that hold the first set, then those that hold the second without it, and so on, in the order of the sets).',
             ['height', ...UPSET_SORTS]),
+        sortReverse: boolean('UpSet: turn the order of the intersections round (stored only as true).', { default: UPSET.reverse }),
+        setOrder: object('Venn and UpSet: a rule that orders the sets for display, over the order of `sets` (which stays the manual order); absent is Manual. It changes the list, the letters, the matrix rows and the Venn places, never what is counted.', {
+            by: enumOf('"size" orders by cells, "name" by the shown name.', ['size', 'name']),
+            reverse: boolean('Turn the rule round (stored only as true).', { default: false })
+        }),
         horizontal: boolean('Bar and histogram: draw the bars horizontally.', { default: false }),
-        log: boolean('Bar and histogram: logarithmic count axis.', { default: false }),
+        log: boolean('Bar, histogram and UpSet: logarithmic count axis.', { default: false }),
         ring: boolean('Pie: draw a ring (donut); `hole` sets how large the hole is.', { default: false }),
         rings: object('Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.', {
             by: enumOf('factors: draw the grouping’s factors as rings.', ['factors']),

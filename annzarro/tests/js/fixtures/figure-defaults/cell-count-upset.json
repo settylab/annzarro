@@ -187,10 +187,20 @@
     1,
     2
    ],
+   "text": [
+    "1,600",
+    "1,800",
+    "2,200"
+   ],
+   "textposition": "outside",
+   "cliponaxis": false,
+   "textfont": {
+    "color": "#000000"
+   },
    "hovertext": [
-    "in Table 1<br>1,600 cells",
-    "cell_type is T cell, NK<br>1,800 cells",
-    "Cd3e > 0.5 (logged_counts)<br>2,200 cells"
+    "in Table 1<br>1,600 cells (25.8%)",
+    "cell_type is T cell, NK<br>1,800 cells (29%)",
+    "Cd3e > 0.5 (logged_counts)<br>2,200 cells (35.5%)<br>312 without a value, counted as out"
    ],
    "hoverinfo": "text",
    "marker": {
@@ -292,7 +302,11 @@
     0.3
    ],
    "anchor": "y2",
-   "autorange": "reversed",
+   "autorange": false,
+   "range": [
+    2860,
+    0
+   ],
    "gridwidth": 1,
    "showline": false
   },

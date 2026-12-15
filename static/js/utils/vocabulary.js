@@ -367,7 +367,7 @@ const cellGene = Object.freeze({
         groupBand: 'Group',
         colorStrips: 'Color strips',
         colorStripsChoice: Object.freeze({ factors: 'Factors', group: 'Group', none: 'None' }),
-        sortGroups: 'Sort groups by size',
+        sortGroups: 'Order groups by cells',
         scalingNote: 'Groups with no value are skipped; a constant gene gives 0.',
         pooledNote: 'A one-row section has no pooled cells of its own, so it is z-scored across its own groups.',
         csv: 'Download CSV',
@@ -772,11 +772,11 @@ const countSets = Object.freeze({
     }),
     setTitle: (letter) => `${capital(word.set)} ${letter}`,
     shareTitle: `Fraction of the ${word.cellsShown}`,
-    renameHint: 'Double-click to rename. Enter saves, Escape cancels, Tab saves and moves to the next set.',
+    renameHint: 'Double-click to rename. Enter saves, Escape cancels, Tab saves and moves to the next set. Empty restores the generated name.',
     renameLabel: `Name of the ${word.set}`,
-    /** An UpSet's own options (UX 4.2): Sort, Show top, Minimum size. */
-    sort: 'Sort',
-    sortBy: Object.freeze({ size: 'By size', degree: 'By degree' }),
+    /** An UpSet's own options (UX 4.2): Intersections (the order of the bars), Show top, Minimum size. */
+    sort: 'Intersections',
+    sortBy: Object.freeze({ size: 'By cells', degree: 'By degree', sets: 'By sets' }),
     top: 'Show top',
     minSize: 'Minimum size',
     topProblem: (max) => `Enter a whole number from 1 to ${max.toLocaleString('en-US')}.`,
@@ -1541,7 +1541,7 @@ const orderInPlots = Object.freeze({
     thisPlot: 'This plot',
     follows: (title) => `follows ${title}`,
     plotValue: Object.freeze({ height: 'sorted by height', heightReversed: 'sorted by height, reversed', reversed: 'reversed',
-        clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by size' }),
+        clustered: 'clustered', clusteredWithin: (factor) => `clustered within ${factor}`, size: 'sorted by cells' }),
     groupingValue: Object.freeze({ default: 'default order', reversed: 'reversed', size: 'by cells', sizeFewest: 'by cells, fewest first',
         name: 'by name', nameReversed: 'by name, Z to A', manual: (moved) => `manual order \u00B7 ${Number(moved).toLocaleString('en-US')} moved` }),
     plotWins: "This plot's sort wins here. Other panels show the grouping's order.",
@@ -1559,7 +1559,7 @@ const orderInPlots = Object.freeze({
     searchLevels: 'Search levels',
     showing: (shown, total) => `Showing ${Number(shown).toLocaleString('en-US')} of ${Number(total).toLocaleString('en-US')}. Search to find a level.`,
     /** The Cell-Gene Plot's tag (UX 4.3): what orders the groups there. */
-    tagGene: Object.freeze({ clustered: 'Order: clustered', clusteredWithin: (factor) => `Order: clustered within ${factor}`, size: 'Order: by size',
+    tagGene: Object.freeze({ clustered: 'Order: clustered', clusteredWithin: (factor) => `Order: clustered within ${factor}`, size: 'Order: by cells',
         grouping: (title) => `Order: ${title}` }),
     /** "Use this order in the grouping" (step 2, UX 4.3, 6.3): the button, its two helps, and the three messages. */
     push: Object.freeze({
