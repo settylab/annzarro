@@ -28,7 +28,7 @@ import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, rou
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { signedColourPatch } from '../../utils/signed-colour.js';
-import { lockForPick, repopulate } from '../../ui/item-chooser.js';
+import { lockForPick, repopulate, lockUsable } from '../../ui/item-chooser.js';
 import { Config } from '../../config.js'; import { stretches, stretch, unstretch, SETTLE_MS } from './resize-stretch.js';
 
 export function setupPlotEventListeners({
@@ -1433,7 +1433,7 @@ function setupSpecialButtonListeners(controlsContainer, settings, plotType, onFo
     }
     
     
-    if (buttonType === 'lock' && settings[axis]) {
+    if (buttonType === 'lock' && settings[axis] && lockUsable(settings[axis], currentFocus || '')) {
       // Handle lock button click
       settings[axis].locked = !settings[axis].locked;
       // Relabel the column menu now: it kept saying 'Focused cell ...' after

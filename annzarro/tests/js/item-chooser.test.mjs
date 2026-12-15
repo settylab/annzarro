@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { chooserEntries, heldItem, lockOfKind, localHits, mergeHits, pushRecent } from '../../../static/js/ui/item-chooser-model.js';
+import { chooserEntries, heldItem, lockOfKind, localHits, mergeHits, pushRecent, lockUsable, markNamed } from '../../../static/js/ui/item-chooser-model.js';
 import { NameSearchModel } from '../../../static/js/utils/name-picker.js';
 
 const label = (name, kind) => `${kind === 'kept' ? 'Locked' : 'Focused'} gene ${name}`;
@@ -113,7 +113,7 @@ test('the chooser is installed in the one place every layer row passes, and the 
   assert.match(update, /installChooser\(columnSelect/);
   const sets = readFileSync(new URL('../../../static/js/panels/cell-count/sets.js', import.meta.url), 'utf8');
   assert.doesNotMatch(sets, /set-gene-search|createSetGeneSearch/);
-  assert.match(sets, /follow: false/, 'a set condition keeps its gene');
+  assert.doesNotMatch(sets, /follow: false/, 'a set condition follows the focus like an axis (0.9.4)');
   for (const gone of ['panels/cell-count/set-gene-search.js', 'utils/vocabulary-set-gene.js']) {
     assert.equal(existsSync(new URL(`../../../static/js/${gone}`, import.meta.url)), false, gone);
   }
@@ -140,4 +140,17 @@ test('what a pick stores: the Count Plot input keeps the lock with the source, a
   const held = { source, locked: true, binning: { method: 'equal' } };
   assert.equal(inputFromSource(held, source), held, 'no pick: the same input');
   assert.deepEqual(inputFromSource({ ...held, locked: undefined }, source, true).binning, { method: 'equal' }, 'a lock change keeps the levels and binning of the same source');
+});
+
+test('the lock belongs to the focused item: a named or no-longer-focused item has no usable lock', () => {
+  assert.equal(lockUsable({ locked: false, column: 'A' }, 'A'), true, 'an unlocked row can lock');
+  assert.equal(lockUsable({ locked: false, column: 'A' }, ''), true);
+  assert.equal(lockUsable({ locked: true, column: 'A' }, 'A'), true, 'locked while still the focus: it can unlock');
+  assert.equal(lockUsable({ locked: true, column: 'A' }, 'B'), false, 'the focus moved on: it is just that gene now');
+  assert.equal(lockUsable({ locked: true, column: 'A' }, ''), false);
+  const history = {};
+  markNamed(history, 'A');
+  assert.equal(lockUsable({ locked: true, column: 'A', history }, 'A'), false, 'picked by name, even when it is the focus');
+  markNamed(history, '');
+  assert.equal(lockUsable({ locked: true, column: 'A', history }, 'A'), true);
 });

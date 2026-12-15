@@ -3,6 +3,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceTitleOf } from '../../utils/group-host.js';
+import { layerSourceLine } from './set-follow.js';
 import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE } from '../cell-grouping/factors.js';
 
 const W = VOCABULARY.countSets;
@@ -16,6 +17,6 @@ export function sourceLineOf(set) {
     if (s.type === SCORE_SOURCE) return W.sourceLine(T.score, sourceTitleOf(s) || s.key);
     if (s.type === 'obs') return W.sourceLine(T.obs, s.key);
     if (s.type === 'obsp') return W.sourceLine(T.obsp, s.column ? `${s.key} (${s.column})` : s.key);
-    if (s.type === 'layer') return W.sourceLine(T.layer, s.column ? `${s.key} (${s.column})` : s.key);
+    if (s.type === 'layer') return layerSourceLine(set);
     return W.sourceLine(s.type || '', s.key || '');
 }

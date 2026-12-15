@@ -1,7 +1,8 @@
 """The item chooser (ui/item-chooser.js, UX 7 of design-sets-order-ux.md) in a real browser, once for each kind of consumer:
 a Cell Plot axis, a Count Plot input and a set's condition. Each one picks a gene that is not focused by searching for it,
 checks that typing narrows the list, that the gene stays when the focus moves (locked), and that "Focused gene" follows again
-(a set's condition, which never follows, takes the focused gene as a fixed one).
+(a set's condition follows the focused gene like an axis, 0.9.4). A gene picked by name has no usable lock: the lock belongs to
+"Focused gene" only.
 
 The wait is for the answer to the typed query (GENE010 to GENE019), never for the list the focus itself asks for: focusing the
 field lists the sets only, and the server is not asked before the first keystroke.
@@ -133,7 +134,7 @@ def test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focu
     assert "locked" not in cc._config(page)["x"]
 
 
-def test_a_set_condition_keeps_its_gene_and_takes_the_focused_gene_as_a_fixed_one(page, served):
+def test_a_set_condition_keeps_a_named_gene_and_follows_when_focused_gene_is_chosen(page, served):
     cond._condition(page, served, [cond.LEVELS])
     _focus(page, FOCUS)
     page.select_option(f"{DRAFT} .axis-type-select", "layer")
@@ -146,13 +147,13 @@ def test_a_set_condition_keeps_its_gene_and_takes_the_focused_gene_as_a_fixed_on
     assert _names(page, DRAFT) == [gstore.gene(i) for i in range(10, 20)]
     _pick_by_search(page, DRAFT, FAR)
     until(page, "(s) => document.querySelector(s).value === '%s'" % FAR, select)
-    assert _chosen(page, select) == ["picked", FAR]
+    assert _chosen(page, select) == ["kept", f"Locked gene {FAR}"]
 
-    # the focus moves: the condition's gene does not (a set is a definition)
+    # the focus moves: a named gene does not follow
     _focus(page, NEAR)
-    waits.expect_stays(lambda: page.input_value(select) == FAR, "a set's gene never follows the focus: there is no event to wait for", page=page)
+    waits.expect_stays(lambda: page.input_value(select) == FAR, "a named gene never follows the focus: there is no event to wait for", page=page)
 
-    # "Focused gene" takes the focused gene as a fixed one, and the set stores it without a lock
+    # "Focused gene" makes the condition follow: it stores the focused gene with `follows`, without a lock
     page.select_option(select, index=0)
     page.select_option(f"{DRAFT} select[data-field='op']", ">")
     page.fill(f"{DRAFT} input[data-field='value']", "0")
@@ -160,7 +161,7 @@ def test_a_set_condition_keeps_its_gene_and_takes_the_focused_gene_as_a_fixed_on
     until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 2")
     source = cc._config(page)["sets"][1]["source"]
     assert source["type"] == "layer" and source["column"] == NEAR, source
-    assert "locked" not in cc._config(page)["sets"][1]
+    assert "locked" not in cc._config(page)["sets"][1] and cc._config(page)["sets"][1].get("follows") is True
 
 
 def test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line(page, served):
@@ -180,3 +181,94 @@ def test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_kee
     page.click(f"{row} .name-picker-option:has-text('CELL0012')")
     until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().y; return c.column === 'CELL0012' && c.locked === true; }", gp.G)
     assert not page.is_visible(f"{row} input[data-field='item-search']"), "the field closes after a pick"
+
+
+# ------------------------------------------------------------------ the lock belongs to "Focused gene" only
+
+NAMED = "A named gene does not follow the focus."
+
+
+def _unusable(page, button):
+    until(page, "(s) => { const b = document.querySelector(s); return !!b && b.disabled && b.title.startsWith('%s'); }" % NAMED, button)
+
+
+def _usable(page, button):
+    until(page, "(s) => { const b = document.querySelector(s); return !!b && !b.disabled; }", button)
+
+
+def test_a_cell_plot_axis_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock(page, served):
+    color = f'{base.C} select.axis-column-select[data-axis="color"]'
+    root = f'{base.C} .axis-selector:has(select.axis-column-select[data-axis="color"])'
+    button = f'{base.C} button.axis-lock-btn[data-axis="color"]'
+    base._open(page, served, {base.P: base._plot(color={"type": "layer", "key": "X", "column": ""})})
+    _focus(page, FOCUS)
+    until(page, "(s) => { const e = document.querySelector(s); return !!e && e.options.length > 0 && e.options[0].textContent.includes('%s'); }" % FOCUS, color)
+    _usable(page, button)
+    _pick_by_search(page, root, FAR)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && c.locked === true; }" % FAR, base.P)
+    _unusable(page, button)
+
+    # Focused gene again follows, and now it can be locked and unlocked
+    page.select_option(color, index=0)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && !c.locked; }" % FOCUS, base.P)
+    _usable(page, button)
+    page.click(button)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && c.locked === true; }" % FOCUS, base.P)
+    _usable(page, button)
+    # the focus moves on: what is locked is now just that gene, so the lock is off until Focused gene is chosen
+    _focus(page, NEAR)
+    _unusable(page, button)
+    page.select_option(color, index=0)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && !c.locked; }" % NEAR, base.P)
+    _usable(page, button)
+
+
+def test_a_count_plot_input_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock(page, served):
+    x = {"source": {"type": "layer", "key": "X", "column": FOCUS}}
+    cc._open(page, served, {CC: cc._count(mode="histogram", x=x)})
+    _focus(page, FOCUS)
+    cc._drawn(page, "histogram")
+    row = f"{S} [data-row='x']"
+    select = f"{row} select.axis-column-select"
+    button = f"{row} button.axis-lock-btn"
+    until(page, "(s) => !!document.querySelector(s) && document.querySelector(s).options.length > 0", select)
+    _usable(page, button)
+    _pick_by_search(page, row, FAR)
+    until(page, f"() => {{ const x = window.PanelManager.getPanel('{CC}').getConfig().x; return x.source.column === '{FAR}' && x.locked === true; }}")
+    _unusable(page, button)
+
+    page.select_option(select, index=0)
+    until(page, f"() => {{ const x = window.PanelManager.getPanel('{CC}').getConfig().x; return x.source.column === '{FOCUS}' && !x.locked; }}")
+    _usable(page, button)
+    page.click(button)
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().x.locked === true")
+    _usable(page, button)
+    _focus(page, NEAR)
+    _unusable(page, button)
+    page.select_option(select, index=0)
+    until(page, f"() => {{ const x = window.PanelManager.getPanel('{CC}').getConfig().x; return x.source.column === '{NEAR}' && !x.locked; }}")
+    _usable(page, button)
+
+
+def test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock(page, served):
+    cond._condition(page, served, [cond.LEVELS])
+    _focus(page, FOCUS)
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    select = f"{DRAFT} .axis-column-select"
+    button = f"{DRAFT} button.axis-lock-btn"
+    until(page, "(s) => document.querySelector(s).options.length > 1", select)
+    _usable(page, button)
+    _pick_by_search(page, DRAFT, FAR)
+    until(page, "(s) => document.querySelector(s).value === '%s'" % FAR, select)
+    _unusable(page, button)
+    # a click on a disabled button changes nothing
+    page.click(button, force=True)
+    waits.expect_stays(lambda: page.input_value(select) == FAR and page.is_disabled(button), "a disabled lock does nothing: there is no event to wait for", page=page)
+
+    page.select_option(select, index=0)
+    until(page, "(s) => document.querySelector(s).value === '%s'" % FOCUS, select)
+    _usable(page, button)
+    page.click(button)
+    until(page, "(s) => !!document.querySelector(s) && document.querySelector(s).classList.contains('active')", button)
+    _focus(page, NEAR)
+    _unusable(page, button)

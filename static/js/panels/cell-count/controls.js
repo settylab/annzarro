@@ -54,7 +54,7 @@ import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import {
     popoverUse, sliceColourUse, parseColourLimit, rowsOf, modeRefusal, arrangementChoices, inputText, measureSourceName, keptLine, binningLine, valueChoices, valueChoiceOf, applyValueChoice,
     setMode, shownConfig, inputFromSource, sourceFromSetting, settingOf, drawOptions, labelChoices, VENN_LABEL_KINDS, parseAdjust,
-    SAME_HEIGHT, heightChoices, heightChoiceOf, applyHeightChoice, measureStatChoices, applyMeasureStat, usesThreshold
+    SAME_HEIGHT, heightChoices, heightChoiceOf, applyHeightChoice, measureStatChoices, applyMeasureStat, usesThreshold, lockUsable
 } from './controls-model.js';
 
 const C = VOCABULARY.countPlot;
@@ -297,7 +297,7 @@ export function createControls({ D, id, model, on }) {
             if (btn.classList.contains('axis-lock-btn')) {
                 const holder = stored();
                 if (!holder) return;
-                lockInput(row.field, !holder.locked);
+                if (lockUsable(row.setting, row.setting.type === 'obsp' ? model().focusedCell : model().focusedGene)) lockInput(row.field, !holder.locked);
             } else if (btn.classList.contains('axis-refocus-btn')) {
                 const m = model();
                 const want = s.type === 'obsp' ? m.focusedCell : m.focusedGene;
