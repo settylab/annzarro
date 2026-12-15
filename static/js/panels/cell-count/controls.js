@@ -1152,8 +1152,8 @@ export function createControls({ D, id, model, on }) {
     const element = el('div', { class: 'ccnt-controls', 'data-panel-controls': '' },
         modeRow, xRow.wrap, yRow.wrap, splitRow.wrap, setsSlot, valueRow, measureRow.element, factorRow.element, heightRow, labelsRow, densityRow, kept, toolbar);
 
-    function commit(next, label) {
-        on.commit(next, label);
+    function commit(next, label, how) {
+        on.commit(next, label, how);
     }
 
     let modesFilled = false;
