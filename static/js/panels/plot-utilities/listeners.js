@@ -3,7 +3,7 @@ import { getSource } from '../../utils/source-registry.js';
 import { settleQuietly, undoPlot } from './plot-undo.js';
 import { announceMade } from '../../utils/new-grouping.js';
 import { isAggregate, isGroupingSetting, groupingEntry, GROUPING_ENTRY, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
-import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType, focusedOptionLabel,
+import { updateColorSliderUI, setupAxisSelector, sayPair, takeSubKey, showDropdownLoading, defaultAxisType,
     colorSliderValue, sliderScale, showColorBound, showPointStyle, showScalePreview, colorBoundText, showCenterButton } from './panel-ui-update.js';
 import { applyAutoPointStyle } from '../../utils/point-style.js';
 import { autoPointCount, followManualSize, plotArea } from '../../utils/view-point-style.js';
@@ -28,6 +28,7 @@ import { SLIDER_STEPS, opacityScale, pointSizeScale, snapPointSize, valueAt, rou
 import { coalesce } from '../../utils/render-queue.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { signedColourPatch } from '../../utils/signed-colour.js';
+import { lockForPick, repopulate } from '../../ui/item-chooser.js';
 import { Config } from '../../config.js'; import { stretches, stretch, unstretch, SETTLE_MS } from './resize-stretch.js';
 
 export function setupPlotEventListeners({
@@ -1317,7 +1318,7 @@ function setupAxisSelectorListeners(
           if (value) startSet(s, value, layer);
           madeHere = !!value && !!maker && d.entry === maker.value;
         }
-        else startItem(s, layer, picked);
+        else startItem(s, layer, picked, s.locked);
         refillRow(axis).then(() => {
           sayPair(this, said);
           // a signed statistic (z-score mean, mean difference vs. rest) colours red-blue around 0 unless a map was picked; one rule for
@@ -1344,7 +1345,9 @@ function setupAxisSelectorListeners(
     // link or a panel set reopens on was the one chosen before the last switch away (render drift, decision 39)
     const h = s.history && s.history[s.type];
     if (h && h.columns && s.key in h.columns) h.columns[s.key] = s.column;
-    handleAxisUpdate(axis);
+    if (lockForPick(this) === undefined) { handleAxisUpdate(axis); return; }
+    announceFixed(axis, s);       // an item of the chooser: the lock was written with it; tables list it, the lock button and the entries follow
+    refillRow(axis).then(() => handleAxisUpdate(axis));
   });
   
   // Set up lock and refocus button handlers using event delegation
@@ -1384,22 +1387,14 @@ function setupAxisSelectorListeners(
   }
 }
 
-/**
- * The column-menu label right after the padlock is clicked: 'Locked cell X'
- * for the cell the axis is now locked to, 'Focused cell Y' for the current
- * focus once unlocked. It used to keep the old wording until the panel was
- * rebuilt from a link.
- * @param {string} dataType - 'obsp' | 'varp' | 'layer'
- * @param {string} plotType - 'cells' | 'genes'
- * @param {Object} axisSettings - {column, locked}
- * @param {string|null} currentFocus
- * @returns {string|null}
- */
-export function lockOptionLabel(dataType, plotType, axisSettings, currentFocus) {
-  const entity = ((dataType === 'layer' && plotType === 'cells') || dataType === 'varp') ? 'genes' : 'cells';
-  const shown = axisSettings.locked ? axisSettings.column : currentFocus;
-  return shown ? focusedOptionLabel(entity, shown, !!axisSettings.locked) : null;
+/** Tables list every locked cell and gene as a column (panel-tracker.js): said when an axis locks, unlocks or takes another item. */
+function announceFixed(axis, s) {
+  document.dispatchEvent(new CustomEvent('fixedEntitiesChanged', { detail: { axis, locked: s.locked, entity: s.column } }));
 }
+
+import { lockOptionLabel } from './lock-label.js';
+
+export { lockOptionLabel };
 
 /**
  * Sets up event listeners for the special buttons (lock and refocus)
@@ -1445,11 +1440,9 @@ function setupSpecialButtonListeners(controlsContainer, settings, plotType, onFo
       // the padlock was clicked until the panel was rebuilt from a link
       const columnSelect = controlsContainer.querySelector(`.axis-column-select[data-axis="${axis}"]`);
       const label = lockOptionLabel(dataType, plotType, settings[axis], currentFocus);
-      if (columnSelect && columnSelect.options[0] && label) columnSelect.options[0].text = label;
+      if (!repopulate(columnSelect) && columnSelect && columnSelect.options[0] && label) columnSelect.options[0].text = label;
       // Tables offer every locked cell and gene as a column (panel-tracker.js)
-      document.dispatchEvent(new CustomEvent('fixedEntitiesChanged', {
-        detail: { axis, locked: settings[axis].locked, entity: settings[axis].column }
-      }));
+      announceFixed(axis, settings[axis]);
       
       if (settings[axis].locked) {
         // Locking - update button style to locked state

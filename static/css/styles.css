@@ -3472,6 +3472,24 @@ button.dtsb-button.dtsb-clear:hover {
 .axis-selector:has(> .axis-layer-select) > .axis-column-select,
 .axis-selector > .axis-layer-select { flex: 1 1 calc(50% - var(--ctl-u)); }
 .axis-selector > .group-filter { flex: 0 1 5rem; min-width: 0; }
+/* The item chooser (ui/item-chooser.js): the search field joined to the item select as one input group, the field first. In a plot's
+   narrow controls it is a small field that opens over its neighbours while it has the focus, so the row keeps its one line and its
+   columns; the Count Plot's rows and the set editor give it room (cell-count.css). */
+.axis-selector > .item-chooser { position: relative; flex: 0 1 3.25rem; min-width: 2rem; height: var(--ctl-h, 1.9rem); margin-right: calc(-1 * var(--ctl-u, 4px)); }
+.axis-selector > .item-chooser > .item-chooser__input { position: absolute; left: 0; top: 0; width: 100%; max-width: none; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.axis-selector > .item-chooser > .item-chooser__input:focus { width: 11rem; z-index: 6; border-radius: 0.25rem; }
+.item-chooser + .axis-column-select { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.item-chooser__open { display: none; }
+/* A narrow row (a grouping's has 12 px to spare at 350 px) cannot hold the field: it takes no room, a magnifier button sits over the end
+   of the item select, and the button opens the field over the select. */
+.axis-selector > .item-chooser--compact { flex: 0 0 0; width: 0; min-width: 0; }
+.item-chooser--compact > .item-chooser__input { display: none; }
+.item-chooser--compact.item-chooser--open > .item-chooser__input { display: block; position: absolute; left: 0; top: 0; width: var(--chooser-w, 10rem); z-index: 6; border-radius: 0.25rem; }
+.item-chooser--compact > .item-chooser__open { display: inline-flex; align-items: center; justify-content: center; position: absolute; top: 0; left: var(--chooser-x, 0);
+    width: 1.5rem; height: 100%; padding: 0; border: 0; background: transparent; color: var(--az-muted); z-index: 5; }
+.item-chooser--compact > .item-chooser__open:hover, .item-chooser--compact > .item-chooser__open:focus-visible { color: var(--az-text); }
+.item-chooser--compact.item-chooser--open > .item-chooser__open { display: none; }
+
 /* A score's layer select moved the method select to a usable value (or the other way round): said once */
 .axis-pair-note { margin: 0 0 0.25rem; font-size: 0.75rem; }
 

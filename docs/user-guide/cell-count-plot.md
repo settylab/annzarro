@@ -15,9 +15,11 @@ works at 100 thousand and at 100 million cells, with no large-plot mode of its o
    histogram**, **Heatmap**), *Smoothed* (**Density**, **2D density**) and *Sets* (**Venn**, **UpSet**).
 3. **X** (and **Y** in the two-input modes): any per-cell source a Cell Plot takes, with the same selects. The first
    select lists **obs**, **obsm**, **obsp** and **layer**. Under **layer** the item list has the focused gene (following
-   the focus, with the lock), then **Gene signatures**, **Gene tables** and **Cell groupings**, each ending with its
+   the focus, with the lock), the gene the input keeps and the last five you picked, then **Gene signatures**, **Gene tables** and **Cell groupings**, each ending with its
    **New …** entry. A signature or gene table shows one aggregation button after it, its score method (the z-score
-   mean unless you change it); a gene and a grouping have none, and the layer select of a grouping is disabled.
+   mean unless you change it); a gene and a grouping have none, and the layer select of a grouping is disabled. The **Search genes
+   and sets** field beside the list finds any gene by part of its name; the gene you pick is kept (the lock shows it) until you choose
+   **Focused gene** again.
 4. Optionally **Color by**, a further input that divides each bar, curve or slice.
 
 | Control | What it does |
@@ -375,7 +377,7 @@ In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** is a button with
 | **Group of a grouping…** | It is in that group of a {doc}`cell-grouping` |
 | **Neighbors of a cell…** | Its value in a cell's row of an obsp matrix is above zero: it is one of that cell's neighbors |
 
-**Condition on a number…** reads a source: obs, obsm, obsp or layer. Under **layer**, the list beside the layer holds the focused gene first, then your gene signatures and gene tables; a gene that is not focused is found with the **Search all genes…** box next to it, the same search as the **Focused gene** box in the header (it matches part of a name, and `.*` switches it to a regular expression). The gene you pick stays fixed for that set: it does not follow the focus.
+**Condition on a number…** reads a source: obs, obsm, obsp or layer. Under **layer**, the list beside the layer holds the focused gene first, then your gene signatures and gene tables; a gene that is not focused is found with the **Search genes and sets** field under the selects, the same search as the **Focused gene** box in the header (it matches part of a name, and `.*` switches it to a regular expression). A set never follows the focus: the gene you pick, or the focused gene you choose, is fixed for that set.
 
 **Neighbors of a cell…** takes what a Cell Grouping's factor of the same name takes: an obsp matrix and a cell name, with **Use focused cell**
 to fill the box. The set is the cells that have a value in that cell's row, which for a neighbor graph's connectivities or distances is the

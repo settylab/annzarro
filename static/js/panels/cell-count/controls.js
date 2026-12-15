@@ -162,7 +162,7 @@ export function createControls({ D, id, model, on }) {
         const row = selectsRow(spec.field, spec.axis, C.rows[spec.field]);
         row.roles = spec.roles;
         row.wrap = el('div', { class: 'ccnt-input', data: { input: spec.field } }, row.element);
-        wireSelects(row, () => inputOf(row.field), (source) => commitInput(row.field, source));
+        wireSelects(row, () => inputOf(row.field), (source, lock) => commitInput(row.field, source, lock));
         rows.set(spec.field, row);
         return row;
     }
@@ -175,16 +175,16 @@ export function createControls({ D, id, model, on }) {
         return c[field] || null;
     }
 
-    function commitInput(field, source) {
+    function commitInput(field, source, lock) {
         const c = model().config;
         const next = { ...c };
         const was = inputOf(field);
-        const p = inputFromSource(was, source);
+        const p = inputFromSource(was, source, lock);
         if (p && p !== was) zero.mark(field, p.source);
         if (field === 'measure') {
             if (!p) return;
             next.measure = { ...(c.measure || {}), source: p.source };
-            if (p.locked) next.measure.locked = true;
+            if (p.locked) next.measure.locked = true; else delete next.measure.locked;
             commit(next, `${C.rows.source.toLowerCase()} ${measureSourceName(p.source, model().titleOf)}`);
             return;
         }
@@ -280,14 +280,14 @@ export function createControls({ D, id, model, on }) {
                         }
                         if (!value) { setup(); return; }
                         startSet(s, value, layer);
-                    } else startItem(s, layer, picked);
+                    } else startItem(s, layer, picked, s.locked);
                     setup();
-                    apply(sourceFromSetting(s));
+                    apply(sourceFromSetting(s), s.locked);
                     return;
                 }
             }
             s.column = row.column.value;
-            apply(sourceFromSetting(s));
+            apply(sourceFromSetting(s), s.locked);
         });
         // the cell plot's lock and refocus buttons, appended by setupAxisSelector for layer and obsp
         row.selector.addEventListener('click', (e) => {

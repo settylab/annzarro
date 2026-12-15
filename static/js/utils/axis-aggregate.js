@@ -132,9 +132,10 @@ export function clearSetting(setting) {
 }
 
 /** The setting is now a plain item of a layer (a gene or a cell). */
-export function startItem(setting, layer, column) {
+export function startItem(setting, layer, column, locked) {
     clearSetting(setting);
     Object.assign(setting, { type: 'layer', key: layer, column });
+    if (locked !== undefined) setting.locked = locked;       // the item chooser's pick: kept (true) or following the focus (false)
     return setting;
 }
 

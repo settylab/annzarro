@@ -136,10 +136,16 @@
 .ccnt-set__note p { margin: 0 0 2px; }
 .ccnt-set__problem[hidden] { display: none; }
 .ccnt-set__pop .ccnt-set__editor { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
-.ccnt-set__gene-box { position: relative; }
-/* the gene search's list is part of the pop-over, which grows to hold it (an absolute menu is cut by the pop-over's body) */
-.ccnt-set__pop .name-picker-menu { position: static; width: 100%; box-shadow: none; }
-.ccnt-set__pop .name-picker-list { max-height: 13rem; }
+/* the item chooser in the set editor: its own line under the selects, and its list is part of the pop-over, which grows to hold
+   it (an absolute menu is cut by the pop-over's body) */
+.ccnt-set__pop .axis-selector { flex-wrap: wrap; }
+.ccnt-set__pop .axis-selector > .item-chooser { order: 9; flex: 1 1 100%; max-width: none; margin-right: 0; height: auto; }
+.ccnt-set__pop .axis-selector > .item-chooser > .item-chooser__input, .ccnt-row .axis-selector > .item-chooser > .item-chooser__input { position: static; border-radius: 0.25rem; }
+.ccnt-row .axis-selector > .item-chooser { flex: 0 1 10rem; height: auto; margin-right: -4px; }
+.ccnt-set__pop .axis-selector > .item-chooser > .item-chooser__input:focus, .ccnt-row .axis-selector > .item-chooser > .item-chooser__input:focus { width: 100%; }
+.ccnt-set__pop .item-chooser .name-picker-menu { position: static; width: 100%; box-shadow: none; }
+.ccnt-set__pop .item-chooser .name-picker-list { max-height: 13rem; }
+.ccnt-set__pop .axis-selector > .axis-column-select, .ccnt-set__pop .axis-selector > .axis-agg-btn { order: 1; }
 .ccnt-set__pop .ccnt-set__levels { max-height: 14rem; overflow-y: auto; }
 
 /* the plot, and what it says when there is nothing to draw (never resizes the plot) */

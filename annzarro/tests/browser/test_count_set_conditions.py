@@ -77,8 +77,8 @@ def test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells(pag
     until(page, "(d) => document.querySelector(d + ' .axis-column-select').options.length > 1", DRAFT)
     first = page.evaluate("(d) => document.querySelector(d + ' .axis-column-select option').textContent", DRAFT)
     assert focused in first, first                                      # the focused gene stays first
-    page.wait_for_selector(f"{DRAFT} input[data-field='gene-search']", state="visible")
-    page.fill(f"{DRAFT} input[data-field='gene-search']", "GENE01")
+    page.wait_for_selector(f"{DRAFT} input[data-field='item-search']", state="visible")
+    page.fill(f"{DRAFT} input[data-field='item-search']", "GENE01")
     # typing narrows the list: GENE010 to GENE019 (the first list, shown on focus, holds every gene)
     until(page, "(d) => [...document.querySelectorAll(d + ' .name-picker-option')].length === 10", DRAFT)
     names = page.eval_on_selector_all(f"{DRAFT} .name-picker-option", "els => els.map(e => e.textContent)")
@@ -88,7 +88,7 @@ def test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells(pag
         const body = document.querySelector(d + ' .az-popover-body').getBoundingClientRect();
         return { listHeight: b.height, scrollable: document.querySelector(d + ' .name-picker-list').scrollHeight, inside: b.bottom <= body.bottom + 1 && b.top >= body.top - 1 }; }""", DRAFT)
     assert box["inside"] and box["listHeight"] >= min(box["scrollable"], 150), box
-    page.fill(f"{DRAFT} input[data-field='gene-search']", other)
+    page.fill(f"{DRAFT} input[data-field='item-search']", other)
     until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1", DRAFT)
     page.click(f"{DRAFT} .name-picker-option:has-text('{other}')")
     until(page, "([d, g]) => document.querySelector(d + ' .axis-column-select').value === g", [DRAFT, other])
@@ -124,7 +124,7 @@ def test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step
     page.wait_for_selector(f"{DRAFT} .axis-type-select")
     page.select_option(f"{DRAFT} .axis-type-select", "layer")
     until(page, "(d) => document.querySelector(d + ' .axis-column-select').options.length > 1", DRAFT)
-    page.fill(f"{DRAFT} input[data-field='gene-search']", gstore.gene(17))
+    page.fill(f"{DRAFT} input[data-field='item-search']", gstore.gene(17))
     until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1", DRAFT)
     page.click(f"{DRAFT} .name-picker-option")
     until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.column === '{gstore.gene(17)}'")
