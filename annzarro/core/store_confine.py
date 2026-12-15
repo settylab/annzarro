@@ -66,13 +66,14 @@ class StoreEscapeError(PermissionError):
 
 def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Sequence[str]]],
               own_fn: Optional[Callable[[], Tuple[Sequence[str], Sequence[str]]]] = None,
-              follow_h5ad_external_files: bool = True) -> None:
+              *, follow_h5ad_external_files: bool) -> None:
     """Switch the confinement on (``follow_symlinks_outside`` false) and say where the data folders are: ``roots_fn()`` is
     their real paths, asked at most every ``ROOTS_TTL_S`` seconds (an admin may add folders while the server runs).
     ``own_fn()`` is ``(folders, files)`` of the server's own, which no dataset read may reach, confinement on or off.
-    ``follow_h5ad_external_files`` false: an .h5ad whose walk finds an external link, a virtual dataset (any source, the file
-    itself too) or external storage is refused before any data is read; true (this function's default; the server's default
-    is false) judges and follows them as always."""
+    ``follow_h5ad_external_files`` (keyword, no default: a caller that forgets it is a TypeError) false: an .h5ad whose walk finds
+    an external link, a virtual dataset (any source, the file itself too) or external storage is refused before any data is
+    read, and no file it names is opened (only whether one is an own file is asked, by its real path); true judges and
+    follows them as always. The server's default is false; a program that never calls this follows them (the command-line tools)."""
     global _active, _follow_h5, _roots_fn, _roots_cache, _own_fn, _own_cache, _epoch, _h5_lists_total
     with _lock:
         _active = not follow_symlinks_outside
@@ -101,7 +102,7 @@ def state() -> tuple:
 
 
 def restore(saved: tuple) -> None:
-    configure(*saved)
+    configure(*saved[:3], follow_h5ad_external_files=saved[3])
 
 
 def _roots() -> Sequence[str]:
@@ -737,6 +738,18 @@ def _walk_files(queue: list, seen: set) -> bool:
     return False
 
 
+def _leads_to_own_directly(refs, holder: str) -> bool:
+    """With the links not followed: whether a name the file holds leads to one of the server's own files, asked of the real
+    path of each place HDF5 may find it (a stat, nothing is opened or read). A file the first one leads to is not looked at:
+    the file is refused whatever it holds, so only the direct links are asked."""
+    for kind, name in refs:
+        if kind != "self":
+            for target in _h5_targets(kind, name, holder):
+                if is_own(os.path.realpath(target)):
+                    return True
+    return False
+
+
 def _h5_leads(handle, path: str, ident=None):
     """``(whether the file links to another file, whether anything it leads to is one of the server's own files)``. Every file it
     leads to is walked in turn (a link may hop), none left unjudged, each as HDF5 would open it: the names in a linked file are
@@ -747,6 +760,8 @@ def _h5_leads(handle, path: str, ident=None):
     start = _h5_holder(path)
     seen = {(top, os.path.dirname(start))}
     refs = _link_list(top, handle, ident)
+    if not _follow_h5:
+        return bool(refs), _leads_to_own_directly(refs, start)
     queue = []
     for kind, name in refs:
         if _expand(kind, name, start, seen, queue):
@@ -766,14 +781,19 @@ def check_h5_dataset(dataset) -> None:
     holder = None
     try:
         refs = tuple(dict.fromkeys(_dataset_refs(dataset.id)))
+        if _follow_h5:
+            refs = tuple(r for r in refs if r[0] != "self")      # a source in the file itself leads nowhere else
         if not refs:
             return
         holder = os.fsdecode(h5py.h5f.get_name(dataset.id))
-        seen, queue = set(), []
-        for kind, name in refs:
-            if _expand(kind, name, holder, seen, queue):
+        if _follow_h5:
+            seen, queue = set(), []
+            for kind, name in refs:
+                if _expand(kind, name, holder, seen, queue):
+                    raise _refuse_own(holder)
+            if _walk_files(queue, seen):
                 raise _refuse_own(holder)
-        if _walk_files(queue, seen):
+        elif _leads_to_own_directly(refs, holder):
             raise _refuse_own(holder)
     except StoreEscapeError:
         raise

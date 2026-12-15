@@ -1533,6 +1533,19 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   asked first). With links confined the confinement's refusal still comes first. `store_confine.configure`'s new
   argument defaults to true (follow), so a caller that does not pass it behaves as before; the server passes its
   setting. Tests: `tests/server/test_h5ad_external_files.py`.
+- *(operator 2026-12-15, round 2: review changes)* (1) With the setting on, a virtual source in the file itself is dropped
+  from a dataset's names before the guard asks anything, so a same-file virtual dataset reads with links confined as it
+  did before. (2) With the setting off, **no file the `.h5ad` names is opened or parsed**: `verify_h5` and the guard on
+  datasets ask only whether a place HDF5 may find a direct link's name is one of the server's own files (a stat of its
+  real path), then refuse with the module's sentence. So **only direct links are asked of the own files**: a hop through
+  another file to an own file is refused with the setting's sentence, not the own-files one (still refused, still no target
+  named); a linked HDF5 file that cannot be opened gets the setting's sentence too, not "cannot tell where this file's links
+  lead". With the setting on the walk is as before. (3) `configure` takes the setting as a keyword with no default, so a
+  new caller that forgets it is a TypeError. (4) The setting is the server's: `create_app` calls `configure`; the
+  command-line tools (`annzarro export`, `annzarro store repair`) never do and read a file you name as before, as they have
+  no server's own files to keep either. (5) The check after clearing a write flag (`h5ad_write_flag._reads_after`) now
+  judges the file's links like the other readers and answers with the module's own sentence or a fixed one, never a
+  library's text.
 - *Names in an `.h5ad`* (measured with h5py 3.16.0 on HDF5 2.0.0, one fresh process for each case). A file may name another
   file by an external link, a virtual-dataset source or external storage, and HDF5 follows the name wherever it leads, hops
   included. The walk resolves every name in every place below (a superset, so each place HDF5 reads is covered) and judges the

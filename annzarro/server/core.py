@@ -454,7 +454,7 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     store_confine.configure(confinement.follows_symlinks_outside(app.config),
                             lambda: confinement.allowed_roots(app.config),
                             lambda: confinement.own_places(app.config),
-                            confinement.follows_h5ad_external_files(app.config))
+                            follow_h5ad_external_files=confinement.follows_h5ad_external_files(app.config))
     confinement.note_data_in_own_folders(app.config)
     confinement.note_hdf5_environment()
     # /datasets/<path> segments resolve against data_dir (#45); a relative
