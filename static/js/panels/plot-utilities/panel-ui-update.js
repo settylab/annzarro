@@ -632,7 +632,7 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   const asSet = isAggregate(settings);
   const entity = plotType === 'cells' ? 'genes' : 'cells';
   const focusedNow = () => (plotType === 'cells' ? DataManager.getFocusedGene() : DataManager.getFocusedCell());
-  // a set's condition never follows the focus (a set is a definition): it keeps the item it holds
+  // a set's condition follows the focus like an axis (panels/cell-count/set-follow.js); a row can still opt out with `follow: false`
   const follow = !use || use.follow !== false;
   const focused = focusedNow() || '';
   const kept = heldItem(settings, { asSet, follow, focused });

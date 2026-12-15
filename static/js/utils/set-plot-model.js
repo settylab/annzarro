@@ -130,7 +130,7 @@ const figure = (x) => String(Number(Number(x).toPrecision(6)));
  * A set's text in its row and in the drawing (UX 4.6): its own name, else "in Table 1", "is_doublet", "cell_type is
  * T cell, NK", "Cd3e > 0.5 (logged_counts)", "Grouping 1: Cd3e 0.5 to 1.75" (the group's labels when last seen).
  * @param {Object} set
- * @param {{titleOf?: (source: Object) => (string|undefined), structure?: Object, separatorOf?: (id: string) => string}} [ctx]
+ * @param {{titleOf?: (source: Object) => (string|undefined), structure?: Object, separatorOf?: (id: string) => string, focusLabel?: (gene: string) => string}} [ctx]
  */
 export function setText(set, ctx = {}) {
     if (typeof set.name === 'string' && set.name) return set.name;
@@ -143,7 +143,9 @@ export function setText(set, ctx = {}) {
         case 'levels': return W.levels(sourceName(source, ctx.titleOf), set.member.levels.map(levelText));
         case 'condition': {
             const op = W.ops[set.member.op];
-            if (source.type === 'layer') return W.condition(source.column || '', op, figure(set.member.value), source.key);
+            // a row says "Focused gene (G)" while the condition follows the focus (ctx.focusLabel); the plot, CSV and hover name the gene used
+            const gene = ctx.focusLabel && set.follows === true && set.locked !== true ? ctx.focusLabel(source.column || '') : source.column || '';
+            if (source.type === 'layer') return W.condition(gene, op, figure(set.member.value), source.key);
             return W.condition(sourceName(source, ctx.titleOf), op, figure(set.member.value));
         }
         case 'neighbors': return W.neighbors.text(source.column || '', source.key);

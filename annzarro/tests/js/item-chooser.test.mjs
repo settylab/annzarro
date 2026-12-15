@@ -113,7 +113,7 @@ test('the chooser is installed in the one place every layer row passes, and the 
   assert.match(update, /installChooser\(columnSelect/);
   const sets = readFileSync(new URL('../../../static/js/panels/cell-count/sets.js', import.meta.url), 'utf8');
   assert.doesNotMatch(sets, /set-gene-search|createSetGeneSearch/);
-  assert.match(sets, /follow: false/, 'a set condition keeps its gene');
+  assert.doesNotMatch(sets, /follow: false/, 'a set condition follows the focus like an axis (0.9.4)');
   for (const gone of ['panels/cell-count/set-gene-search.js', 'utils/vocabulary-set-gene.js']) {
     assert.equal(existsSync(new URL(`../../../static/js/${gone}`, import.meta.url)), false, gone);
   }

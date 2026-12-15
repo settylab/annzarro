@@ -14,7 +14,7 @@ export function pushRecent(list, name) {
 }
 
 /**
- * The item a layer row keeps (a locked row; a set's condition always), '' when it follows the focus. A row that follows is given
+ * The item a layer row keeps (a locked row), '' when it follows the focus. A row that follows is given
  * the focused item as its column.
  * @param {Object} settings - the axis setting (read and, for the column, written)
  * @param {{asSet: boolean, follow: boolean, focused: string}} o
@@ -34,7 +34,7 @@ export function heldItem(settings, { asSet, follow, focused }) {
  * @param {string} o.focused - the focused item now, or ''
  * @param {string} o.kept - the item the setting holds ('' when none)
  * @param {boolean} o.locked - the row keeps `kept` instead of following the focus
- * @param {boolean} o.follow - the row can follow the focus at all (false for a set's condition: a fixed gene)
+ * @param {boolean} o.follow - the row can follow the focus at all (false for a row that only keeps a fixed gene)
  * @param {string[]} o.recents - this row's last picks, newest first
  * @param {(name: string, kind: 'focus'|'kept') => string} o.label - the entry's text
  * @returns {{entries: Array<{value: string, text: string, kind: string}>, chosenKind: string, chosen: string}}

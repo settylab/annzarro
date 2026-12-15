@@ -6,5 +6,7 @@ export const ITEM_CHOOSER_WORDS = Object.freeze({
     placeholderCells: 'Search cells and sets',
     labelGenes: 'Search genes and sets',
     labelCells: 'Search cells and sets',
-    setTag: 'set'
+    setTag: 'set',
+    /** What a Venn or UpSet condition calls the gene it follows, in its row and source line. */
+    followedGene: (gene) => `Focused gene (${gene})`
 });

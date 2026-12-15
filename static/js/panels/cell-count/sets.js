@@ -54,6 +54,8 @@ import { createPopover } from '../../ui/popover.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createAddMenu } from '../../ui/add-menu.js';
 import { categoriesOf, obsColumns, settleCondition } from './set-categories.js';
+import { ITEM_CHOOSER_WORDS } from '../../utils/vocabulary-item-chooser.js';
+import { lockedOfSet, lockKeys, followsFocus } from './set-follow.js';
 
 const W = VOCABULARY.countSets;
 const C = VOCABULARY.countPlot;
@@ -179,7 +181,7 @@ function mount(host, ctx) {
         const sig = JSON.stringify(set);
         const was = holders.get(i);
         if (was && was.sig === sig) return was.holder;
-        const holder = { source: set.source, member: set.member, history: {} };
+        const holder = { source: set.source, member: set.member, history: {}, locked: lockedOfSet(set) };
         holders.set(i, { sig, holder });
         return holder;
     }
@@ -408,7 +410,7 @@ function mount(host, ctx) {
     }
 
     function conditionEditor(at, holder, structure) {
-        if (!holder.setting) holder.setting = settingOf(holder.source ? { source: holder.source } : null, holder.history || (holder.history = {}));
+        if (!holder.setting) holder.setting = settingOf(holder.source ? { source: holder.source, locked: holder.locked } : null, holder.history || (holder.history = {}));
         const s = holder.setting;
         const axis = `set-${at}`;
         const type = el('select', { class: 'form-select form-select-sm axis-type-select', data: { axis }, aria: { label: W.kinds.condition } });
@@ -419,7 +421,7 @@ function mount(host, ctx) {
             ...OPS.map((o) => option(o, W.ops[o], { selected: (holder.member ? holder.member.op : '>') === o })));
         const value = el('input', { type: 'text', inputmode: 'decimal', class: 'form-control form-control-sm ccnt-sets__number', data: { field: 'value' },
             value: holder.member && Number.isFinite(holder.member.value) ? String(holder.member.value) : '' });
-        const setup = () => { if (structure) setupAxisSelector(selector, axis, s, 'cells', structure, { consumer: MENU_CONSUMER, roles: ['x'], aggregate: true, numeric: true, follow: false }); };
+        const setup = () => { if (structure) setupAxisSelector(selector, axis, s, 'cells', structure, { consumer: MENU_CONSUMER, roles: ['x'], aggregate: true, numeric: true }); };
         const settle = () => settleCondition(s, value, structure, take);   // a new source is stored at once, with the number the set has
         const take = () => {
             const source = sourceFromSetting(s);
@@ -428,7 +430,7 @@ function mount(host, ctx) {
             if (!source || !isNumericSource(source, structure)) { say(W.needsNumber); return; }
             if (String(value.value).trim() === '' || !Number.isFinite(v)) { say(W.needsValue); return; }
             holder.problem = '';
-            apply(at, { source, member: { op: op.value, value: v } });
+            apply(at, { source, member: { op: op.value, value: v }, ...lockKeys(source, !!s.locked) });
         };
         // a condition is a number: a signature or gene table is picked under layer (a grouping is no number: its own set kind says "in a group")
         type.addEventListener('change', () => {
@@ -462,6 +464,17 @@ function mount(host, ctx) {
         op.addEventListener('change', () => { if (value.value.trim() !== '') take(); });
         value.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
         value.addEventListener('change', take);
+        // the lock and refocus buttons the selector carries: a following condition is pinned or set free, and refocus takes the focused gene
+        selector.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (!btn || !(btn.classList.contains('axis-lock-btn') || btn.classList.contains('axis-refocus-btn'))) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const gene = DataManager.getFocusedGene();
+            if (btn.classList.contains('axis-lock-btn')) s.locked = !s.locked;
+            if (gene && (btn.classList.contains('axis-refocus-btn') || !s.locked)) s.column = gene;
+            setup(); settle();
+        });
         queueMicrotask(setup);
         return [selector, op, value];
     }
@@ -620,7 +633,8 @@ function mount(host, ctx) {
         const drawnSet = drawnSetOf(set);
         const counts = drawnSet ? setCounts(drawnSet) : { cells: '', noValue: '' };
         const following = kind === 'group' && set.member.follow === true && row.state === 'ok';
-        const shown = texts[i];
+        const follows = followsFocus(set);
+        const shown = follows && !set.name ? setText(set, { ...textContext(), focusLabel: ITEM_CHOOSER_WORDS.followedGene }) : texts[i];
         const name = shown + (following ? ` ${W.follows}` : '');
         const tag = row.state === 'deleted' ? W.deleted : (row.note ? row.note.tag : '');
         const share = drawnSet && drawn.plot ? shareText(drawnSet.size / (drawn.plot.universe || 1)) : '';
@@ -649,7 +663,7 @@ function mount(host, ctx) {
         // what the set comes from: the source's type and name, under the set's own name (which may say something else)
         const from = sourceLineOf(set);
         // the source is under the name only when the name does not say it: a name of its own, or another panel's table, grouping or score
-        if (set.name || [TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE].includes(set.source && set.source.type)) li.append(el('div', { class: 'ccnt-set__source', title: W.sourceTitle }, el('button', { type: 'button', class: 'ccnt-set__source-link', on: { click: () => chooseAnother(i) } }, from)));
+        if (set.name || follows || [TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE].includes(set.source && set.source.type)) li.append(el('div', { class: 'ccnt-set__source', title: W.sourceTitle }, el('button', { type: 'button', class: 'ccnt-set__source-link', on: { click: () => chooseAnother(i) } }, from)));
         if (row.state === 'deleted' || row.state === 'off') sub.append(actionButton({ id: 'chooseAnother', label: W.buttons.chooseAnother }, i));
         li.append(sub);
         const show = !!row.note && !!row.note.text && (showNotes || row.state === 'gone' || row.state === 'off');

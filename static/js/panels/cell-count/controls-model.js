@@ -25,6 +25,7 @@ import { startSet, encodeSet } from '../../utils/axis-aggregate.js';
 import { SCORE_TYPE, sourceInput } from '../../utils/score-source.js';
 import { DEFAULT_INPUT } from '../../utils/signature-options.js';
 import { setText, upsetLabel, UPSET_LABELS } from '../../utils/set-plot-model.js';
+import { followSets } from './set-follow.js';
 import { STATISTIC_INFO, statisticChoices } from '../../utils/group-statistics.js';
 import { menuOptions } from '../../utils/definitions.js';
 
@@ -413,6 +414,8 @@ export function followFocus(config, { gene = null, cell = null } = {}) {
     for (const field of FOLLOWING) if (config[field]) out[field] = follow(config[field]);
     if (config.value && config.value.factor) out.value = { ...config.value, factor: follow(config.value.factor) };
     if (config.measure) out.measure = follow(config.measure);
+    const sets = followSets(config.sets, gene);
+    if (sets) { out.sets = sets; changed = true; }
     return changed ? out : null;
 }
 
