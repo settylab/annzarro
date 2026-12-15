@@ -334,6 +334,7 @@ class H5Backend:
             clone = try_clone(self.path)
             if clone:
                 self.work, self.cloned = clone, True
+                store_confine.check_h5_path(self.work)   # the clone is a new file, and one the readers' checks apply to
         locking = True if self.lock == "free" else "best-effort"
         try:
             try:

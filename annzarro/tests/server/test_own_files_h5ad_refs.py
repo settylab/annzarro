@@ -327,3 +327,130 @@ def test_the_guard_is_installed_once_and_comes_back_when_it_is_removed(tmp_path)
     h5py.Dataset.__init__ = first.__wrapped__                     # what a test's undo would do
     store_confine.configure(True, lambda: [str(tmp_path)], _own_of(tmp_path / "state"))
     assert getattr(h5py.Dataset.__init__, "_annzarro_guard", False)
+
+
+# -- the scope is the file that was opened, kept while it is open, and extends to files reached by a link ------------------------
+
+def _plain(path):
+    import h5py
+    with h5py.File(path, "w") as fh:
+        fh["x"] = np.arange(3)
+
+
+def test_the_scope_of_a_dataset_is_the_file_the_reader_opened_not_a_name_given_to_it_later(tmp_path):
+    """The reader opened t.h5ad (in scope); the name is then given to another file. The open handle is still the judged
+    file, but the guard asks the NAME, not the opened file."""
+    import h5py
+    data, state, top = _file_with_own_storage(tmp_path)
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)
+    with h5py.File(top, "r") as fh:
+        os.rename(top, data / "moved.h5ad")
+        _plain(top)                                   # another file now has the name
+        try:
+            got = fh["d"]
+        except store_confine.StoreEscapeError:
+            return
+        raise AssertionError("not refused: read %r" % bytes(got[()])[:60])
+
+
+def test_the_scope_follows_the_file_the_reader_opened_not_the_one_it_checked(tmp_path, monkeypatch):
+    """h5ad_reader._open: check_h5_path(path) puts the file it resolves in scope; the name is swapped before h5py opens it;
+    verify_h5 re-resolves the name and agrees with the handle, and walks the new file (the walk passes: the reference is not in
+    ``categories``). The opened file was never put in scope, so the guard judges none of its datasets."""
+    import h5py
+    from annzarro.core import h5ad_reader
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    own = _secret_json(state)
+    top, evil = data / "t.h5ad", data / "evil.h5"
+    _plain(top)
+    with h5py.File(evil, "w") as fh:
+        fh.create_group("obs").create_dataset("c", data=np.zeros(3, dtype="i1")).attrs["other"] = \
+            _hidden(fh, "storage", own, own.stat().st_size)
+    with h5py.File(evil, "r") as fh:
+        assert MARKER.encode() in bytes(fh[fh["obs/c"].attrs["other"]][()][0]), "precondition: HDF5 reads the own bytes"
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    original = store_confine.check_h5_path
+
+    def check_then_swap(path):
+        original(path)
+        if os.fspath(path) == str(top) and evil.exists():
+            os.replace(evil, top)                     # a writer of the data folder, between the check and the open
+    monkeypatch.setattr(store_confine, "check_h5_path", check_then_swap)
+    with h5ad_reader._open(str(top)) as fh:
+        try:
+            got = fh[fh["obs/c"].attrs["other"]]
+        except store_confine.StoreEscapeError:
+            return
+        raise AssertionError("not refused: read %r" % bytes(got[()][0])[:60])
+
+
+def test_a_second_configure_keeps_the_scope_of_an_open_handle(tmp_path):
+    """create_app is public API; a second app in the process (or a test) calls configure again while a reader holds a handle."""
+    import h5py
+    data, state, top = _file_with_own_storage(tmp_path)
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)
+    with h5py.File(top, "r") as fh:
+        store_confine.configure(True, lambda: [str(data)], _own_of(state))
+        try:
+            got = fh["d"]
+        except store_confine.StoreEscapeError:
+            return
+        raise AssertionError("not refused: read %r" % bytes(got[()])[:60])
+
+
+def test_a_dataset_in_a_file_reached_by_a_link_is_judged_after_the_walk_passes(tmp_path):
+    """t.h5ad links (external link) to b.h5 in the data folder; b.h5 holds a dataset whose own-storage is reached only by a
+    reference in a non-categories attribute (the walk passes). The guard must judge it: b.h5 is in scope only through
+    ``_h5_scope_add`` in ``_expand``. Pins that line (a mutant that drops it must fail here)."""
+    import h5py
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    own = _secret_json(state)
+    b = data / "b.h5"
+    with h5py.File(b, "w") as fh:
+        fh.create_group("obs").create_dataset("c", data=np.zeros(3, dtype="i1")).attrs["other"] = \
+            _hidden(fh, "storage", own, own.stat().st_size)
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        fh["lnk"] = h5py.ExternalLink("b.h5", "/obs/c")
+    with h5py.File(top, "r") as fh:
+        obj = fh["lnk"]
+        assert MARKER.encode() in bytes(obj.file[obj.attrs["other"]][()][0]), "precondition: HDF5 reads the own bytes"
+        del obj                                       # b.h5 stays open in this process while a handle to it lives
+    import gc
+    gc.collect()
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.check_h5_path(top)
+    with h5py.File(top, "r", driver="sec2") as fh:
+        store_confine.verify_h5(fh, str(top))         # the walk passes (the reference is not in categories)
+        obj = fh["lnk"]
+        try:
+            got = obj.file[obj.attrs["other"]]
+        except store_confine.StoreEscapeError:
+            return
+        raise AssertionError("not refused: read %r" % bytes(got[()][0])[:60])
+
+
+def test_a_clone_the_panel_set_writer_makes_is_in_scope(tmp_path, monkeypatch):
+    """The writer works on a clone (a new file): the readers' scope reaches it."""
+    import shutil
+    from annzarro.core import h5ad_panel_sets
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    state.mkdir()
+    top = data / "t.h5ad"
+    _plain(top)
+    clone = data / "t.clone.h5ad"
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    monkeypatch.setattr(h5ad_panel_sets, "try_clone", lambda path: (shutil.copy(path, clone), str(clone))[1])
+    backend = h5ad_panel_sets.H5Backend(str(top), "free", str(state))
+    try:
+        backend._file()
+    finally:
+        if backend.file is not None:
+            backend.file.close()
+    st = os.stat(clone)
+    assert (st.st_dev, st.st_ino) in store_confine._H5_SCOPE, "the clone the writer made is a file the readers reached"

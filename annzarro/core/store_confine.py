@@ -80,7 +80,6 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         _H5_SCANNED.clear()
         _H5_LISTS.clear()
         _h5_lists_total = 0
-        _H5_SCOPE.clear()
     if own_fn is not None or not follow_symlinks_outside:
         install_h5_guard()
 
@@ -766,8 +765,9 @@ def check_h5_dataset(dataset) -> None:
 def install_h5_guard() -> None:
     """Make every h5py dataset object that is made judge the dataset first (``check_h5_dataset``), once for the process: the one
     place all of them pass (``Group[name]``, ``get``, ``values``, ``items``, ``visititems``, a dimension scale, a reference). It
-    judges only a dataset whose file the readers opened or reached (``check_h5_path``, the walk of the links), so h5py used for
-    anything else in the same interpreter is untouched, and only when the checks are on. It judges a dataset's OWN names
+    judges only a dataset whose file the readers opened or reached (``check_h5_path``, ``verify_h5``, the walk of the links; the file
+    is told by its descriptor, a file that cannot be told is judged), so h5py used for anything else in the same interpreter,
+    on files named on disk, is untouched, and only when the checks are on. It judges a dataset's OWN names
     (external storage, virtual sources), not the file that holds it: a dataset in an own HDF5 file is stopped by the walk of the
     links, which meets every external link. Idempotent, and put back if something removed it."""
     import h5py
@@ -797,7 +797,10 @@ def _h5_scope_add(real: str) -> None:
         st = os.stat(real)
     except OSError:
         return
-    key = (st.st_dev, st.st_ino)
+    _h5_scope_key((st.st_dev, st.st_ino))
+
+
+def _h5_scope_key(key: tuple) -> None:
     with _lock:
         if key in _H5_SCOPE:
             return
@@ -807,10 +810,11 @@ def _h5_scope_add(real: str) -> None:
 
 
 def _h5_in_scope(dataset) -> bool:
-    """Whether the file holding ``dataset`` is one the readers opened or reached (a file that cannot be told is judged)."""
+    """Whether the file holding ``dataset`` is one the readers opened or reached: the file that was OPENED (its descriptor), not
+    a name given to a file since. A file that cannot be told (a driver without a descriptor, an in-memory file) is judged."""
     import h5py
     try:
-        st = os.stat(os.fsdecode(h5py.h5f.get_name(dataset.id)))
+        st = os.fstat(h5py.h5i.get_file_id(dataset.id).get_vfd_handle())
     except Exception:
         return True
     return (st.st_dev, st.st_ino) in _H5_SCOPE
@@ -848,6 +852,8 @@ def verify_h5(handle, path) -> None:
     if got is not None and (got.st_dev, got.st_ino) != (st.st_dev, st.st_ino):
         raise StoreEscapeError() if _active else _refuse_unjudgeable(os.fspath(path))
     ident = None if got is None else (got.st_dev, got.st_ino, got.st_mtime_ns, got.st_ctime_ns, got.st_size)
+    if got is not None:
+        _h5_scope_key((got.st_dev, got.st_ino))          # the file that was opened is one the readers opened
     if ident is not None and ident in _H5_SCANNED:
         return
     try:

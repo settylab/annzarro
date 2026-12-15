@@ -14811,6 +14811,8 @@
   "test_the_readers_open_an_h5ad_with_the_plain_file_driver"
  ],
  "annzarro/tests/server/test_own_files_h5ad_refs.py": [
+  "test_a_clone_the_panel_set_writer_makes_is_in_scope",
+  "test_a_dataset_in_a_file_reached_by_a_link_is_judged_after_the_walk_passes",
   "test_a_dataset_reached_by_a_reference_is_judged_when_a_reader_gets_it",
   "test_a_dataset_reached_only_by_an_object_reference_is_judged",
   "test_a_dataset_with_external_storage_is_judged_when_a_reader_gets_it",
@@ -14818,12 +14820,15 @@
   "test_a_file_swapped_between_the_check_and_the_open_is_not_called_an_own_file",
   "test_a_read_that_is_not_the_readers_is_untouched_by_the_guard",
   "test_a_reference_in_another_attribute_is_met_by_the_guard_not_the_walk",
+  "test_a_second_configure_keeps_the_scope_of_an_open_handle",
   "test_a_server_started_with_an_hdf5_environment_says_so_in_its_start_log",
   "test_every_high_level_way_to_get_a_dataset_is_judged",
   "test_origin_twice_in_the_prefix_is_substituted_once_by_hdf5",
   "test_route_a_legacy_categorical_whose_categories_are_an_own_file",
   "test_the_guard_is_installed_once_and_comes_back_when_it_is_removed",
   "test_the_readers_get_h5py_datasets_only_through_the_guarded_lookup",
+  "test_the_scope_follows_the_file_the_reader_opened_not_the_one_it_checked",
+  "test_the_scope_of_a_dataset_is_the_file_the_reader_opened_not_a_name_given_to_it_later",
   "test_the_walk_follows_an_object_reference_to_a_dataset_no_link_reaches"
  ],
  "annzarro/tests/server/test_page_headers.py": [

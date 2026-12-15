@@ -267,6 +267,7 @@ def _restore_store_confinement():
     before this one) keeps its checks for each of that module's tests."""
     from annzarro.core import store_confine
     saved = store_confine.state()
+    store_confine._H5_SCOPE.clear()            # inode numbers are reused between tests: no file stays in scope from an earlier one
     yield
     store_confine.restore(saved)
 
