@@ -715,6 +715,10 @@ class ConfigManager:
         if not isinstance(follow, bool):
             errors.append(f"Invalid server.follow_symlinks_outside: {follow!r} (expected true or false)")
 
+        follow_h5 = server_section.get("follow_h5ad_external_files", False)
+        if not isinstance(follow_h5, bool):
+            errors.append(f"Invalid server.follow_h5ad_external_files: {follow_h5!r} (expected true or false)")
+
         from ..server.limits import deprecated_settings, validate_limits
         errors.extend(validate_limits(server_section))
         from ..server.limits import validate_cost_limits

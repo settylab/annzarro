@@ -98,6 +98,7 @@ DEFAULT_CONFIG = {
     "max_sessions_mb": 256,               # MB all panel sets may take together; 0 = no limit
     "lock_timeout_s": 10,                 # seconds a request waits for the users file / admin state lock before a 503 busy
     "follow_symlinks_outside": True,      # false: reads for a dataset must resolve inside the data folders (core/store_confine.py)
+    "follow_h5ad_external_files": False,  # true: an .h5ad with external links, virtual datasets or external storage is read, its links followed (core/store_confine.py)
     "admin_data_roots": [],               # directories under which admins may add data directories in the browser (empty = adding is off)
     "admin_reauth_minutes": 30,           # minutes an admin's password entry lets them change things; 0 = never asked
     "admin_rate_per_minute": 30,          # admin changes per minute per admin and worker (reads get 8x)
@@ -452,7 +453,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     from annzarro.core import store_confine
     store_confine.configure(confinement.follows_symlinks_outside(app.config),
                             lambda: confinement.allowed_roots(app.config),
-                            lambda: confinement.own_places(app.config))
+                            lambda: confinement.own_places(app.config),
+                            confinement.follows_h5ad_external_files(app.config))
     confinement.note_data_in_own_folders(app.config)
     confinement.note_hdf5_environment()
     # /datasets/<path> segments resolve against data_dir (#45); a relative

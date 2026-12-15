@@ -1518,6 +1518,21 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   with links confined; a data folder inside the state directory serves its datasets. The fail-before case is the
   first test. Mutants: the own-folder question asked only when confinement is on; asked of the path as written
   and not of its real path; the `.h5ad` path left out.
+
+- *(operator 2026-12-15) An `.h5ad` with links to other files is refused by default.* The operator's decision: "an .h5ad
+  that holds external links, virtual datasets or external storage is refused by default, with a setting to follow them".
+  The setting is `server.follow_h5ad_external_files` (bool, **default false**; restart to change), read by
+  `confinement.follows_h5ad_external_files` and handed to `store_confine.configure`; it is independent of
+  `server.follow_symlinks_outside`. Off, an `.h5ad` whose walk finds any external link, any virtual dataset (a source
+  in the file itself included) or any external storage is refused in `verify_h5` (and by the guard on datasets, for a
+  dataset reached some other way) before any data is read, with the module's own sentence "this file links to other
+  files; reading them is off (server.follow_h5ad_external_files)": the status and error word of the other refusals,
+  never a library's text, and neither the answer nor the log names a target (the log names the dataset, once a minute).
+  A reference by object inside the file (a legacy categorical) is not a link to another file. On, exactly the rule
+  above: the files are followed and judged, and an own file refuses the file whatever the setting is (that question is
+  asked first). With links confined the confinement's refusal still comes first. `store_confine.configure`'s new
+  argument defaults to true (follow), so a caller that does not pass it behaves as before; the server passes its
+  setting. Tests: `tests/server/test_h5ad_external_files.py`.
 - *Names in an `.h5ad`* (measured with h5py 3.16.0 on HDF5 2.0.0, one fresh process for each case). A file may name another
   file by an external link, a virtual-dataset source or external storage, and HDF5 follows the name wherever it leads, hops
   included. The walk resolves every name in every place below (a superset, so each place HDF5 reads is covered) and judges the
