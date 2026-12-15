@@ -74,6 +74,20 @@ def test_color_is_layer_then_agg_button(page, served):
     assert page.get_attribute(f"{TP} button.cgene-color", "aria-label") == "Color: aggregation: Mean"
 
 
+def test_value_row_over_cells_is_layer_then_the_score_button_only_with_a_one_row_section(page, served):
+    """Over cells the statistic is not drawn and the score method takes its slot, once a section is One row; before that the row has neither."""
+    rendered = """(s) => [...document.querySelectorAll(s + ' .cgene-field--color .cgene-measure__parts > *')].filter((e) => !e.hidden)
+        .map((e) => e.tagName.toLowerCase() + '.' + (e.classList.contains('cgene-cell-score') ? 'cgene-cell-score' : [...e.classList].find((c) => c.startsWith('cgene-color'))))"""
+    configs = {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], mode="swarm", boxes="group_cells"),
+               S1: _sig(S1, "Markers", GENES[0:3])}
+    _open(page, served, configs, open_ids=(P,))
+    _drawn(page)
+    assert page.evaluate(rendered, TP) == ["select.cgene-color-layer"], "no One-row section: the layer alone, the statistic is not drawn over cells"
+    page.evaluate("(p) => window.PanelManager.getPanel(p).updateConfig({ sections: [{ source: '%s', rows: 'set' }] })" % S1, P)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-cell-score')", TP)
+    assert page.evaluate(rendered, TP) == ["select.cgene-color-layer", "button.cgene-cell-score"]
+
+
 def test_channel_menu_equals_statistic_info(page, served):
     """Order and names of the menu: every statistic of STATISTIC_INFO, then Cell count; each with its symbol."""
     _example(page, served)
