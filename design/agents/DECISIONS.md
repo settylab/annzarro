@@ -339,3 +339,8 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   - `test_names.json`: four tests that `main` renamed with their behaviour are lowered (`test_binning_control.py`,
     `test_cell_grid.py`, `cell-count-controls.test.mjs`, `count-plot-model.test.mjs`).
   - CHANGELOG: 0.9.4 as released; the 0.10.0 entries it already shipped are removed from Unreleased.
+
+- 2026-12-15 operator, second main merge (`a358b3f47`, then int `38dc72ad`): the settle release is main's (`f1802f692`); this branch's own
+  `newController` change and its node test were dropped as duplicates (`test_names.json` lowered for that one test and for the two swarm
+  tests main replaced). `test_the_commands_plan_and_map_info` is main's version (`46ab197e0`), int's clock pin dropped; the cdp deadline fix
+  (`491cc3ce`) stays. The deep-links data-reference table stays the pointer to the generated panel schema reference.
