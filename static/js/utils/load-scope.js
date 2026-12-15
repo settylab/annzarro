@@ -288,8 +288,10 @@ export function cancelLoads(host, byUser = false) {
 export function newController() {
     const controller = new AbortController();
     _live.add(controller);
-    controller.signal.addEventListener('abort', () => _live.delete(controller), { once: true });
-    controller.release = () => { _live.delete(controller); };
+    // a headless export waits on the live count, so every way out of it says so (a release or an abort that went unheard left it
+    // holding "1 load in flight" to its deadline)
+    controller.signal.addEventListener('abort', () => { _live.delete(controller); notifySettle(); }, { once: true });
+    controller.release = () => { if (_live.delete(controller)) notifySettle(); };
     return controller;
 }
 
