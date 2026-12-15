@@ -43,7 +43,7 @@ def _keys(page):
 def _shown(page):
     """The rows of the list top to bottom: letter and the column the set reads."""
     return page.evaluate("""(s) => [...document.querySelectorAll(s + ' .ccnt-set:not(.ccnt-set--draft)')].map(r => [
-        r.querySelector('.ccnt-set__letter').textContent, r.querySelector('.ccnt-set__source').textContent.replace(/^obs /, ''), r.dataset.setIndex])""", S)
+        r.querySelector('.ccnt-set__letter').textContent, r.dataset.source.replace(/^obs /, ''), r.dataset.setIndex])""", S)
 
 
 def _swatches(page):
@@ -135,9 +135,9 @@ def test_the_more_menu_lists_the_moves_with_their_keys_and_moves_to_top_and_bott
     steps = _undo_steps(page)
     page.click(f"{LIST} .ccnt-set:nth-child(1) .ccnt-set__more")
     items = page.eval_on_selector_all("[data-popover='set-row'] [role=menuitem]", "els => els.map(e => [e.dataset.op, e.textContent, e.getAttribute('aria-disabled')])")
-    assert [i[0] for i in items] == ["rename", "edit", "up", "down", "top", "bottom", "remove"]
-    assert items[2] == ["up", "Move upAlt+\u2191", "true"] and items[4][2] == "true", "the first set cannot go up or to the top"
-    assert items[3][1].endswith("Alt+\u2193") and items[5][1] == "Move to bottomAlt+End"
+    assert [i[0] for i in items] == ["rename", "edit", "duplicate", "reset-color", "up", "down", "top", "bottom", "remove"]
+    assert items[4] == ["up", "Move upAlt+\u2191", "true"] and items[6][2] == "true", "the first set cannot go up or to the top"
+    assert items[5][1].endswith("Alt+\u2193") and items[7][1] == "Move to bottomAlt+End"
     page.click("[data-popover='set-row'] [data-op='bottom']")
     _wait_keys(page, ["cell_type", "is_doublet", "depth", "pseudotime"][:0] or ["pseudotime", "is_doublet", "depth", "cell_type"])
     assert _undo_steps(page) == steps + 1

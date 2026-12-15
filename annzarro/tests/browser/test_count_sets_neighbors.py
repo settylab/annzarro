@@ -92,7 +92,7 @@ def test_a_neighbors_set_in_an_upset_counts_the_cells_of_the_row_and_undo_takes_
         return Array.from(t.y).filter(v => Number.isFinite(v)).sort((a, b) => b - a); }""", S)
     assert bars == sorted((n for c, n in brute.items() if c), reverse=True)
     # a neighbors set that is the only one with a value in its row says what it is in the row's source line
-    assert page.inner_text(f"{S} .ccnt-set[data-set-index='2'] .ccnt-set__source") == f"obsp connectivities ({CELL})"
+    assert page.get_attribute(f"{S} .ccnt-set[data-set-index='2']", "data-source") == f"obsp connectivities ({CELL})"
     page.click(f"{S} .ccnt-undo")
     until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 2")
 

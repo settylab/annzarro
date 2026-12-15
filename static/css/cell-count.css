@@ -204,7 +204,12 @@
 .ccnt-swatch.is-empty { background: none; }
 .cgrp-level.is-merged { opacity: 0.8; }
 .ccnt-bin-list__run { list-style: none; color: var(--az-muted); font-size: 0.85em; border-top: 1px solid var(--az-border-strong); padding-top: 1px; }
-/* the UpSet's Intersections: the order of the bars and its Reverse check, side by side */
-.ccnt-sets__intersections { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
-.ccnt-sets__intersections > select { flex: 1 1 8rem; min-width: 0; }
-.ccnt-sets__reverse { margin: 0; white-space: nowrap; }
+/* An UpSet's own options are one row like the other Count Plot rows: Intersections with its Reverse check, then Show top and Minimum size. */
+.ccnt-sets__upset > .ctl-label { flex: 0 0 auto; min-width: 4.75rem; }
+.ccnt-sets__inline-label { margin: 0 0 0 0.5rem; font-weight: 600; color: var(--az-text); }
+.ccnt-row .ccnt-sets__number { width: 4.5rem; }
+.ccnt-sets__reverse { margin: 0 0 0 0.25rem; white-space: nowrap; }
+/* a long list scrolls inside its own box, so 16 sets do not push the plot off the tile */
+.ccnt-sets__list { max-height: min(24rem, 45vh); overflow-y: auto; }
+.ccnt-set__source-link { max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.ccnt-set__source-link:hover, .ccnt-set__source-link:focus-visible { color: var(--az-link); text-decoration: underline; }

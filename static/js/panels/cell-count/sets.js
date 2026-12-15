@@ -33,6 +33,9 @@ import { setOrderOf, displayOrder, lettersOf } from '../../utils/set-order.js';
 import { nextSetColour, pinSetColours } from '../../utils/set-colours.js';
 import { createOrderMenu, createOrderActions, setRowMoves } from './set-order-ui.js';
 import { createUpsetLine } from './upset-line.js';
+import { createGroupWatch } from './set-group-watch.js';
+import { SET_EDIT } from '../../utils/vocabulary-set-order.js';
+import { setsCsv } from '../../utils/set-csv.js';
 import { sourceLineOf } from './set-source-line.js';
 import { keepGroup, referToGroup } from '../../utils/group-reference.js';
 import { attachFilter } from '../../utils/group-picker.js';
@@ -43,8 +46,8 @@ import { settingOf, sourceFromSetting, isNumericSource } from './controls-model.
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { setupAxisSelector } from '../plot-utilities/panel-ui-update.js';
-import { groupSources, panelOf, typeOf, structureRead, sourceTitleOf, titleOfPanel } from '../../utils/group-host.js';
-import { TABLE_SOURCE, GROUP_SOURCE, obspKeys } from '../cell-grouping/factors.js';
+import { panelOf, typeOf, structureRead, sourceTitleOf } from '../../utils/group-host.js';
+import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE, obspKeys } from '../cell-grouping/factors.js';
 import { shareText } from '../cell-grouping/group-rows.js';
 import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
@@ -87,7 +90,7 @@ function figure(config, table, opts) {
     const venn = (opts.options && opts.options.venn) || {};
     const fig = buildFigure(plot, opts.theme, {
         width: inst ? inst.width() : undefined, height: inst ? inst.height() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
-        ...(config.mode === 'venn' ? { labels: venn.labels, names: venn.names, proportional: venn.proportional } : {})
+        ...(config.mode === 'venn' ? { labels: venn.labels, names: venn.names, proportional: venn.proportional } : { labels: opts.options && opts.options.labels, logCounts: opts.options && opts.options.log })
     });
     return { data: fig.data, layout: fig.layout, ...(fig.fit ? { fit: fig.fit } : {}) };
 }
@@ -97,7 +100,7 @@ function figure(config, table, opts) {
  * @param {{sets: ?Object, draw: Object}} parts - panels/cell-count.js `PARTS`
  */
 export function installSets(parts) {
-    parts.sets = { mount, memberFor: memberOnWire };
+    parts.sets = { mount, memberFor: memberOnWire, csv: (panelId, config) => { const inst = instances.get(panelId); return inst && inst.plot() && SET_MODES.includes(config.mode) ? setsCsv(inst.plot()) : null; } };
     const part = Object.freeze({ figure });
     for (const mode of SET_MODES) parts.draw[mode] = part;
 }
@@ -115,12 +118,6 @@ function mount(host, ctx) {
     const D = makeDom(document);
     const { el } = D;
     const id = ctx.panelId;
-    /** grouping id -> its handle, while a group set or an open menu reads it */
-    const watches = new Map();
-    /** grouping id -> the session's memory of the changes said (group-reference.js `seen`) */
-    const seen = new Map();
-    /** grouping id -> the state and reply last heard, so a progress frame redraws nothing */
-    const heard = new Map();
     let drawn = { sets: null, plot: null };
     let drawnStates = '';
     /** the set whose definition pop-over is open (an index, or 'draft'), else -1; kept across the redraws a commit makes */
@@ -165,72 +162,10 @@ function mount(host, ctx) {
 
     // ---------------------------------------------------------------- the groupings read
 
-    function labelledOf(gid) {
-        const h = watches.get(gid);
-        const snap = h ? h.read() : null;
-        return snap && snap.state === 'ready' && snap.values && snap.values.reply ? groupSources().sources.labelsOf(gid, snap.values.reply) : null;
-    }
-
-    /** The groups of a grouping as its menu lists them: key and name, or null while they are computed. */
-    function groupsOf(gid) {
-        const h = watches.get(gid);
-        const snap = h ? h.read() : null;
-        if (!snap || snap.state !== 'ready' || !snap.values || !snap.values.reply) return null;
-        const reply = snap.values.reply;
-        const names = groupSources().sources.namesOf(gid, reply);
-        const generated = groupSources().sources.coloursOf(gid, reply).generated;
-        // a group that is turned off is no group to choose (its cells are left out of every plot that uses the grouping)
-        const off = offOf(gid);
-        return reply.groups.map((g, i) => ({ key: g.key, name: names[i], alt: generated[i] })).filter((g) => !off.has(canonKey(g.key)));
-    }
-
-    /** The keys of the groups of grouping `gid` that are turned off, as `canonKey` text. */
-    function offOf(gid) {
-        const h = watches.get(gid);
-        const snap = h ? h.read() : null;
-        const reply = snap && snap.state === 'ready' && snap.values && snap.values.reply ? snap.values.reply : null;
-        const ord = reply ? groupSources().sources.orderOf(gid, reply) : null;
-        return new Set(ord ? ord.all.filter((g) => g.off).map((g) => canonKey(g.key)) : []);
-    }
-
-    function seenOf(gid) {
-        if (!seen.has(gid)) seen.set(gid, new Map());
-        return seen.get(gid);
-    }
-
-    const statesCtx = {
-        exists: (pid) => !!panelOf(pid),
-        labelledOf,
-        offOf,
-        seenOf,
-        titleOf: (gid) => titleOfPanel(gid)
-    };
-
-    /** Watch every grouping a group set or the open menu names; release the others. */
-    function syncWatches(config) {
-        const want = new Set();
-        if (SET_MODES.includes(config.mode)) {
-            for (const set of config.sets || []) { const g = groupingOfSet(set); if (g && panelOf(g)) want.add(g); }
-            for (const h of [draft, ...[...holders.values()].map((x) => x.holder)]) if (h && h.grouping && panelOf(h.grouping)) want.add(h.grouping);
-        }
-        for (const [gid, h] of watches) if (!want.has(gid)) { h.release(); watches.delete(gid); heard.delete(gid); }
-        for (const gid of want) {
-            if (watches.has(gid)) continue;
-            watches.set(gid, groupSources().sources.watch(gid, {
-                consumer: { kind: 'plot', role: 'set', panelId: id }, option: {}, visible: ctx.visible,
-                onChange: (snap) => {
-                    // a progress frame changes nothing the list shows: only a new state or a new reply does
-                    const now = `${snap && snap.state}`;
-                    const reply = snap && snap.values ? snap.values.reply : null;
-                    const was = heard.get(gid);
-                    if (was && was.state === now && was.reply === reply) return;
-                    heard.set(gid, { state: now, reply });
-                    groupsVersion++;
-                    if (alive) groupsChanged();
-                }
-            }));
-        }
-    }
+    const groups = createGroupWatch({ panelId: id, visible: ctx.visible, modes: SET_MODES,
+        extra: () => [draft, ...[...holders.values()].map((x) => x.holder)].filter((h) => h && h.grouping && panelOf(h.grouping)).map((h) => h.grouping),
+        onHeard: () => { groupsVersion++; if (alive) groupsChanged(); } });
+    const { labelledOf, groupsOf, statesCtx } = groups;
 
     /** A grouping's groups arrived or moved: the list says it, and the drawing when a set's state changed. */
     function groupsChanged() {
@@ -295,7 +230,7 @@ function mount(host, ctx) {
             return;
         }
         const was = ctx.config().sets[at];
-        replaceSet(at, was.name ? { ...set, name: was.name } : set, `${VOCABULARY.word.set} ${name}`);
+        replaceSet(at, was.name ? { ...set, name: was.name } : set, SET_EDIT.undo.edit(name));
     }
 
     function remove(i) {
@@ -329,6 +264,32 @@ function mount(host, ctx) {
         holders.clear();
         for (const [at, h] of kept) holders.set(at, h);
         pendingFocus = focus;
+    }
+
+    /** A copy of set `i` below it, its definition open: "Cd3e > 0.5" and "Cd3e > 1" are then one edit apart. */
+    function duplicate(i) {
+        const sets = pinSetColours(ctx.config().sets || []);
+        const copy = { ...sets[i] };
+        delete copy.name;
+        popAt = i + 1;
+        holders.clear();
+        renaming = -1;
+        sets.splice(i + 1, 0, { ...copy, color: nextSetColour(sets) });
+        commitSets(sets, SET_EDIT.undo.duplicate(setText(sets[i], textContext())));
+    }
+
+    /** The colour a reset gives set `i`: the first default colour no other set shows; null when it shows that one already. */
+    function resetColourOf(i) {
+        const sets = pinSetColours(ctx.config().sets || []);
+        const target = nextSetColour(sets.filter((_, k) => k !== i));
+        return sets[i].color.toLowerCase() === target.toLowerCase() ? null : target;
+    }
+
+    function resetColour(i, name) {
+        const color = resetColourOf(i);
+        const sets = pinSetColours(ctx.config().sets || []);
+        sets[i] = { ...sets[i], color };
+        commitSets(sets, SET_EDIT.undo.resetColor(name));
     }
 
     function keep(i) {
@@ -435,7 +396,8 @@ function mount(host, ctx) {
                     const input = el('input', { type: 'checkbox', class: 'form-check-input', value: lid, checked: chosen.includes(lid),
                         on: { change: () => {
                             const next = input.checked ? [...chosen, lid] : chosen.filter((x) => x !== lid);
-                            if (!next.length) return;
+                            // the last level stays: the box is ticked again by the redraw, with the sentence
+                            if (!next.length) { holder.problem = SET_EDIT.needsLevel; paint(true); return; }
                             apply(at, { source: { type: 'obs', key: column }, member: { levels: next } });
                         } } });
                     box.append(el('label', { class: 'form-check form-check-inline az-pop-check' }, input, ` ${cats.labels[i]}`));
@@ -575,7 +537,7 @@ function mount(host, ctx) {
             render: (body) => {
                 const wrap = el('div', { class: 'ccnt-set__pop az-pop-options', data: { kind } });
                 const section = el('div', { class: 'az-pop-section__body' });
-                wrap.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: 'Definition' }), section));
+                wrap.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: SET_EDIT.definition }), section));
                 const current = at === 'draft' ? draft : ctx.config().sets[at];
                 if (!current) return;
                 section.append(...editor(at, kind, at === 'draft' ? draft : holderOf(at, current)));
@@ -585,7 +547,14 @@ function mount(host, ctx) {
                 }
                 body.append(wrap);
             },
-            onClose: (reason) => { if (reason !== 'api' && popAt === at) popAt = -1; }
+            onClose: (reason) => {
+                if (reason !== 'api' && popAt === at) popAt = -1;
+                // a draft closed with nothing chosen leaves no row behind
+                if (at === 'draft' && reason !== 'api' && draft && !(draft.source || draft.grouping || (draft.setting && (draft.setting.key || draft.setting.column)))) {
+                    draft = null;
+                    queueMicrotask(() => { if (alive) paint(true); });
+                }
+            }
         });
         chip.addEventListener('click', () => { popAt = pop.isOpen() ? at : -1; });
         pops.set(at, pop);
@@ -656,19 +625,20 @@ function mount(host, ctx) {
         const tag = row.state === 'deleted' ? W.deleted : (row.note ? row.note.tag : '');
         const share = drawnSet && drawn.plot ? shareText(drawnSet.size / (drawn.plot.universe || 1)) : '';
         const extra = [tag, counts.noValue].filter(Boolean).join('; ');
-        const li = el('li', { class: `ccnt-set${renaming === i ? ' ccnt-set--editing' : ''}`, data: { setIndex: i, place, state: row.state, kind } });
+        const li = el('li', { class: `ccnt-set${renaming === i ? ' ccnt-set--editing' : ''}`, data: { setIndex: i, place, state: row.state, kind, source: sourceLineOf(set) } });
         const cell = el('div', { class: 'ccnt-set__namecell' });
         if (renaming === i) renameCell(set, i, li, cell, name, shown);
         else {
             cell.append(
-                el('span', { class: 'ccnt-set__name', title: `${name}${extra ? ` (${extra})` : ''}\n${W.renameHint}`, on: { dblclick: () => startRename(i) } }, name),
+                el('span', { class: 'ccnt-set__name', title: `${name}${extra ? ` (${extra})` : ''}\n${sourceLineOf(set)}\n${W.renameHint}`, on: { dblclick: () => startRename(i) } }, name),
                 el('button', { type: 'button', class: 'ccnt-set__btn ccnt-set__rename', data: { ctl: 'rename' }, title: W.buttons.rename, aria: { label: `${W.buttons.rename}: ${name}` },
                     on: { click: () => startRename(i) } }, '✎'));
         }
         const remove_ = el('button', { type: 'button', class: 'ccnt-set__btn ccnt-set__remove', title: W.buttons.remove, data: { setAction: 'remove', ctl: 'remove' },
             aria: { label: `${W.buttons.remove}: ${name}` }, on: { click: () => remove(i) } }, '×');
         const moves = setRowMoves({ D, li, dragType: `az-set-${id}`, place, count, name: shown, onMove: order.moveRow,
-            onRename: () => startRename(i), onEdit: () => chooseAnother(i), onRemove: () => remove(i) });
+            onRename: () => startRename(i), onEdit: () => chooseAnother(i), onRemove: () => remove(i), onDuplicate: () => duplicate(i),
+            onResetColor: resetColourOf(i) ? () => resetColour(i, shown) : null });
         rowMoves.push(moves);
         li.append(el('div', { class: 'ccnt-set__line' }, moves.grip, swatchOf(set, i, colours[i], name), letterButton(i, letter || '\u2013', kind, row), cell,
             el('span', { class: 'ccnt-set__count', title: counts.cells, text: drawnSet ? drawnSet.size.toLocaleString('en-US') : '' }),
@@ -678,7 +648,8 @@ function mount(host, ctx) {
             el('span', { class: 'ccnt-set__tag', text: tag }), el('span', { class: 'ccnt-set__novalue', text: counts.noValue }));
         // what the set comes from: the source's type and name, under the set's own name (which may say something else)
         const from = sourceLineOf(set);
-        li.append(el('div', { class: 'ccnt-set__source', title: W.sourceTitle, text: from }));
+        // the source is under the name only when the name does not say it: a name of its own, or another panel's table, grouping or score
+        if (set.name || [TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE].includes(set.source && set.source.type)) li.append(el('div', { class: 'ccnt-set__source', title: W.sourceTitle }, el('button', { type: 'button', class: 'ccnt-set__source-link', on: { click: () => chooseAnother(i) } }, from)));
         if (row.state === 'deleted' || row.state === 'off') sub.append(actionButton({ id: 'chooseAnother', label: W.buttons.chooseAnother }, i));
         li.append(sub);
         const show = !!row.note && !!row.note.text && (showNotes || row.state === 'gone' || row.state === 'off');
@@ -714,7 +685,7 @@ function mount(host, ctx) {
     function paint(force = false) {
         if (!alive) return;
         const config = ctx.config();
-        syncWatches(config);
+        groups.sync(config);
         if (!SET_MODES.includes(config.mode)) return;
         const sets = config.sets || [];
         const states = setStates(sets, statesCtx);
@@ -779,6 +750,7 @@ function mount(host, ctx) {
     function api() {
         return {
             textContext,
+            plot: () => drawn.plot,
             statesOf: (sets) => setStates(sets, statesCtx),
             /** The drawing of these sets was made: their sizes go in the rows. */
             drew(sets, plot, rowStates) {
@@ -804,8 +776,7 @@ function mount(host, ctx) {
         addMenu.destroy();
         orderMenu.destroy();
         for (const m of rowMoves) m.destroy();
-        for (const h of watches.values()) h.release();
-        watches.clear();
+        groups.release();
         instances.delete(id);
         D.clear(host);
     }
