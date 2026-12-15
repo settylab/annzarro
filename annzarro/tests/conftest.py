@@ -252,10 +252,10 @@ def _store_confinement_starts_off_in_each_module():
     put the process-wide remote store policy back when the module ends: an app built once for a module (a module-scoped
     fixture) sets it, and the per-test restore below only undoes what a single test did."""
     from annzarro.core import remote, store_confine
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
     saved = remote.get_remote_policy()
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
     remote._policy = saved
 
 
