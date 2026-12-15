@@ -1493,9 +1493,10 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   folders, beside the data folders. The module then has two questions for the real path of a file about to be
   opened: *is it in one of the server's own folders* (asked always), and *is it inside the data folders* (asked
   only with `follow_symlinks_outside` false, as today). One `realpath` of the opened file answers both; the walk
-  with one `lstat` for each component and its cache of directories are the ones the module has. With links
-  followed the walk is no longer skipped, which is this rule's cost; the lane measures it on small uncompressed
-  chunks and reports the number.
+  with one `lstat` for each component is the one the module has; its cache of directories is not used where there are
+  own folders to keep (the operator's rule is that a swapped directory is seen at once, DECISIONS 2026-12-14 (g)). With
+  links followed the walk is no longer skipped, which is this rule's cost: about five `lstat` for each file read, measured
+  by the lane on small uncompressed chunks (+4 to 12 % of a whole read) and reported.
 - *A data folder inside one of those folders* (a `data_dir` under the state directory): that subtree is data and
   stays readable; a file in it that leads back into the rest of the folder is refused like any other. The start
   log names the arrangement once.
