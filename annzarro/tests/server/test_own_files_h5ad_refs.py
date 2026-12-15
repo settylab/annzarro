@@ -404,7 +404,7 @@ def test_a_second_configure_keeps_the_scope_of_an_open_handle(tmp_path):
 def test_a_dataset_in_a_file_reached_by_a_link_is_judged_after_the_walk_passes(tmp_path):
     """t.h5ad links (external link) to b.h5 in the data folder; b.h5 holds a dataset whose own-storage is reached only by a
     reference in a non-categories attribute (the walk passes). The guard must judge it: b.h5 is in scope only through
-    ``_h5_scope_add`` in ``_expand``. Pins that line (a mutant that drops it must fail here)."""
+    ``_h5_scope_add`` in ``_expand``. Pins that call."""
     import h5py
     data, state = tmp_path / "data", tmp_path / "state"
     data.mkdir()

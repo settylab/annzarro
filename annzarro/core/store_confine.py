@@ -767,7 +767,7 @@ def install_h5_guard() -> None:
     place all of them pass (``Group[name]``, ``get``, ``values``, ``items``, ``visititems``, a dimension scale, a reference). It
     judges only a dataset whose file the readers opened or reached (``check_h5_path``, ``verify_h5``, the walk of the links; the file
     is told by its descriptor, a file that cannot be told is judged), so h5py used for anything else in the same interpreter,
-    on files named on disk, is untouched, and only when the checks are on. It judges a dataset's OWN names
+    on files opened with a driver that shows a descriptor (h5py's default), is untouched, and only when the checks are on. It judges a dataset's OWN names
     (external storage, virtual sources), not the file that holds it: a dataset in an own HDF5 file is stopped by the walk of the
     links, which meets every external link. Idempotent, and put back if something removed it."""
     import h5py
@@ -786,8 +786,9 @@ def install_h5_guard() -> None:
 
 
 #: the files the readers open, and the files their links lead to, by (device, inode): the guard on datasets (``install_h5_guard``)
-#: judges a dataset only when its file is one of them, so h5py used for anything else in the same process is untouched. Oldest
-#: forgotten first at ``_H5_SCOPE_MAX`` files.
+#: judges a dataset only when its file is one of them, so h5py used for anything else in the same process is untouched (for files
+#: opened with a driver that shows a descriptor; a file that cannot be told is judged). Oldest forgotten first at
+#: ``_H5_SCOPE_MAX`` files; an inode number reused by an unrelated file is judged too, which fails closed.
 _H5_SCOPE: dict = {}
 _H5_SCOPE_MAX = 65536
 
