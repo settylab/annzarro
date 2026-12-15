@@ -88,7 +88,7 @@ all through `atomic_store`.
 |---|---|---|
 | `GET hello` | none (cookies ignored) | `{"annzarro": true, "instance", "mcp": "<root>/mcp", "pairing": "open"|"insecure"|"unknown_host", "protocol": 1}` (A2; exists only when on, A4; `unknown_host`: 3c item 1) |
 | `POST local/hello` | none, proof in body | A4 handshake step 1 to 2: in `{"nonce"}`; out `{"instance", "nonce", "proof"}` |
-| `POST owner` | proof in body | A4: in `{"key"}` (unlock key); out `{"token", "instance"}`; 5 wrong keys a minute per address → 429 |
+| `POST owner` | proof in body | A4: in `{"key"}` (unlock key); out `{"token", "instance"}`; a wrong key is `403 invalid_key`, and wrong keys are not counted (3h item 7) |
 | `DELETE owner` | page (login off only) | Lock: ends the owner token the request carries; out `{"locked": true}` (3b) |
 | `POST local/unlock`, `POST local/connect` | client HMAC proof (A4 step 3) | make an unlock key / start a pending grant without a code (`--local`) |
 | `GET state` | page | `{"policy", "login", "owner_warning", "grants": [...], "pairing": {...}|null, "renders": [...], "drawn": [...], "activity_tail": [...], "paused"}` with `ETag`; `304` from the store stamps |

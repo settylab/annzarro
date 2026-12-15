@@ -17,13 +17,18 @@ def account_of(config, user):
     return None if found is None else [found.id, found.password_changed_at]
 
 
+def _same_id(account, held) -> bool:
+    """Whether the record's ``account`` names the id of ``held``: the same value of the same type (``True`` and ``1.0`` are not ``1``)."""
+    return isinstance(account, list) and bool(account) and type(account[0]) is type(held[0]) and account[0] == held[0]
+
+
 def same_account(config, user, account) -> bool:
     """Whether a record kept under ``user`` with ``account`` is of the account of that name that exists now (a new password does
     not make it another's)."""
     if user == grants.OWNER:
         return True
     held = account_of(config, user)
-    return held is not None and isinstance(account, list) and account[:1] == held[:1]      # anything else is nobody's
+    return held is not None and _same_id(account, held)      # anything else is nobody's
 
 
 def account_current(config, user, account) -> bool:
@@ -32,7 +37,10 @@ def account_current(config, user, account) -> bool:
     hand, or a change that could not reach the agent store, ends it too."""
     if not grants.fits_mode(config, user):
         return False
-    return user == grants.OWNER or (account is not None and account == account_of(config, user))
+    if user == grants.OWNER:
+        return True
+    held = account_of(config, user)
+    return held is not None and _same_id(account, held) and account == held
 
 
 def authenticate(config, bearer, address, *, plain_http=False):

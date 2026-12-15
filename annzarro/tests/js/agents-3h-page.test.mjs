@@ -99,6 +99,22 @@ test("the lock dialog carries the tunnel sentence (item 3 e)", async () => {
     assert.match(text(el), /Through an SSH tunnel: the tunnel must end at 127\.0\.0\.1 on the port that command prints; after a restart of AnnZarro, make the tunnel again first\./);
 });
 
+test("a refused unlock never says wrong keys are counted, whatever status it carries", async () => {
+    const { openUnlockDialog } = await import("../../../static/js/agents/unlock-dialog.js");
+    for (const status of [403, 429]) {
+        let el = null;
+        const append = doc.body.appendChild.bind(doc.body);
+        doc.body.appendChild = (n) => { el = n; return append(n); };
+        openUnlockDialog(async () => { throw Object.assign(new Error("refused"), { status }); });
+        doc.body.appendChild = append;
+        find(el, (n) => n.tagName === "INPUT").value = "k".repeat(32);
+        find(el, (n) => n.tagName === "BUTTON" && text(n) === "Unlock").click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        assert.match(text(el), status === 403 ? /That key did not work\./ : /Could not unlock\./);
+        assert.doesNotMatch(text(el), /Too many/);
+    }
+});
+
 test("the unlock key: the first well-formed value counts and the address is cleaned of every owner parameter (L26)", async () => {
     const O = await import("../../../static/js/agents/owner.js");
     const key = "k".repeat(32);
