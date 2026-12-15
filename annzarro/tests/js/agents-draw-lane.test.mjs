@@ -108,6 +108,17 @@ test('tile sizes come from the layout tree, nothing is drawn to read them', () =
     assert.deepEqual(layoutRects(undefined, 1440, 900).rects, {});
 });
 
+test('the page guard costs a plot as its own kind, and is large above the page\'s own line (1,000,000)', async () => {
+    const seen = [];
+    const guard = createPageGuard({ takeTurn: async (p) => { seen.push(p); return 'T'; }, releaseTurn() {}, drawCheck: () => ({ verdict: 'ok' }) });
+    await guard.admit('gene-plot-a', 500000);
+    await guard.admit('cell-plot-b', 1000001);
+    assert.deepEqual(seen.map((p) => [p.kind, p.large]), [['gene-plot', false], ['cell-plot', true]], 'the kind is the tile\'s type; 500,000 cells is not large mode');
+    const own = createPageGuard({ takeTurn: async (p) => { seen.push(p); return 'T'; }, releaseTurn() {}, drawCheck: () => ({ verdict: 'ok' }), largeAbove: () => 10 });
+    await own.admit('cell-plot-c', 11);
+    assert.equal(seen.at(-1).large, true, 'a threshold passed in is used');
+});
+
 test('the page guard refuses a plot the page cannot hold, takes a turn first and gives it back', async () => {
     const log = [];
     const make = (verdict) => createPageGuard({ takeTurn: async (p) => { log.push(['take', p.id]); return 'T'; }, releaseTurn: (t) => log.push(['release', t]),
@@ -326,9 +337,9 @@ test('a plot tile has a floor: a vertical split pane under it takes the floor an
     const plots = new Set(['a', 'b', 'c', 'd', 'e']);
     const nest = split('horizontal', [30, 70], [tile('a'), split('vertical', [35, 65], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])]);
     const { rects } = rowRects([nest], CHECK_ROOM, plots);
-    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene-plot': 300 });
+    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene': 300 });
     assert.equal(plotTileMin('cell-count-x'), 300);
-    assert.equal(plotTileMin('cell-gene-plot-x'), 300);
+    assert.equal(plotTileMin('cell-gene-x'), 300, 'a Cell-Gene tile (type cell-gene) has its measured floor');
     assert.equal(plotTileMin('mystery-x'), 337, 'a kind not measured has the Cell Plot\'s');
     assert.deepEqual([rects.c.height, rects.d.height, rects.e.height], [337, 453, 453], 'c is 35 percent of 790 = 277: under the floor, so it takes 337 and d/e the rest');
     assert.equal(rects.a.height, 790, 'the row stays at the room when the floors fit');

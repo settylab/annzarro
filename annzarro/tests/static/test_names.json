@@ -7011,6 +7011,7 @@
   "the lane asks the page guard before each plot; a refused plot is uploaded as not drawn with the guard\\'s sentence and the rest go on",
   "the lane draws each plot of a set with no layout at 720 by 450 and uploads how many stand in the fallback",
   "the lane holds its request while it works, and a press opens the gate for it and nothing else",
+  "the page guard costs a plot as its own kind, and is large above the page\\'s own line (1,000,000)",
   "the page guard refuses a plot the page cannot hold, takes a turn first and gives it back",
   "the planned sizes follow the page\\'s own arithmetic for a row without a height",
   "the upload carries the plot facts, and images only for a plot that was drawn",
@@ -14103,6 +14104,7 @@
   "test_draw_without_always_leaves_the_scope_alone_and_decline_ends_it",
   "test_drawn_for_you_lists_the_results_with_urls_and_the_state_etag_follows",
   "test_every_fact_the_page_reports_is_cleaned_cut_and_limited",
+  "test_every_plot_type_of_the_panel_registry_is_a_plot_of_a_document",
   "test_files_are_private_to_the_user",
   "test_keep_time_follows_the_setting",
   "test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_drawing",
@@ -16575,6 +16577,12 @@
   "test_raw_alert_predicate_flags_the_old_idiom",
   "test_raw_alert_predicate_ignores_advisory_hints_and_comparisons",
   "test_the_chokepoint_exists_and_defaults_loudly"
+ ],
+ "annzarro/tests/static/test_no_type_literals.py": [
+  "test_a_type_with_a_word_added_is_named_too",
+  "test_no_panel_or_provider_type_literal_outside_the_allow_list",
+  "test_the_scanner_sees_a_literal_in_each_language",
+  "test_the_type_sets_are_read_whole"
  ],
  "annzarro/tests/static/test_no_unsafe_array_spread.py": [
   "test_no_unsafe_math_minmax_spread"

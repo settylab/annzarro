@@ -915,3 +915,14 @@ def test_no_shape_of_panel_settings_keeps_the_users_own_keys_in_a_drawing(env):
         kept = renders.document_of(env.app.config, made["id"])
     text = json.dumps(kept)
     assert "gene_set" in text and "consent" not in text and "autoUpdate" not in text
+
+
+def test_every_plot_type_of_the_panel_registry_is_a_plot_of_a_document():
+    """A Cell-Gene tile (type ``cell-gene``) is a plot to ``render`` like the other three; a table or a closed type is not."""
+    from annzarro.server.policy.panels import panel_types
+    tiles = [{"type": "tile", "id": "cell-plot-a"}, {"type": "tile", "id": "gene-plot-a"}, {"type": "tile", "id": "cell-gene-a"},
+             {"type": "tile", "id": "cell-count-a"}, {"type": "tile", "id": "cell-table-a"}, {"type": "tile", "id": "gene-table-a"}]
+    document = {"view": {"layout": {"hierarchy": tiles, "panelConfigs": {}}}}
+    kept = [p["type"] for p in renders.plots_of(document)]
+    assert kept == ["cell-plot", "gene-plot", "cell-gene", "cell-count"]
+    assert sorted(kept) == sorted(e["type"] for e in panel_types() if e.get("plot") is True)
