@@ -51,7 +51,7 @@ test('cellReading takes the method as a value', () => {
 });
 
 test('a one-row section over cells is Mean and its row names the method and layer', () => {
-    assert.equal(cellScoreOf({ rows: 'set' }), 'mean');
+    assert.equal(cellScoreOf({}), 'mean');
     const entry = { section: { rows: 'set' }, genes: GENES, title: 'Sig', scoreRecipe: (m, l) => ({ genes: GENES, method: m, input: l }) };
     const plan = planBoxFeatures({ sections: [entry], layer: 'logged_counts' });
     assert.equal(plan.rows[0].method, 'mean');

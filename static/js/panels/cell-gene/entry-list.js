@@ -9,6 +9,7 @@ import { ENTRY_WORDS } from './entry-words.js';
 import { cellsKind } from './box-config.js';
 import { cellReading } from './cell-reading.js';
 import { cellScoreOf } from '../../utils/box-cells.js';
+import { oneRowNote } from './cell-score.js';
 import { channelLabelOf } from '../../utils/cell-gene-model.js';
 import { sectionTitle, sectionLine, rowReading, withGroupingThreshold, addSection, removeSection, moveSection, setSectionRows } from './sections.js';
 
@@ -195,7 +196,7 @@ const KIND_WORD = Object.freeze({ signature: 'signature', table: 'gene table' })
  * says nothing), else the rule of each channel, Box, Violin and Swarm calling Color "Value".
  */
 function ruleOf(config, section, r, { baseThreshold, sizeDrawn }) {
-    if (cellsKind(config)) return cellReading({ method: cellScoreOf(section), layer: (config.color && config.color.layer) || 'X', recipe: r.recipe, total: r.total });
+    if (cellsKind(config)) return cellReading({ method: cellScoreOf(config), layer: (config.color && config.color.layer) || 'X', recipe: r.recipe, total: r.total });
     const grouped = withGroupingThreshold(config, baseThreshold());
     return rowReading({ color: grouped.color, size: config.mode === 'dots' && sizeDrawn() ? grouped.size : null }, r.down || 0, channelLabelOf(config.mode, 'color', 'Color'));
 }
@@ -215,7 +216,7 @@ export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThresho
                 // `signature · 8 genes`, or `signature Source · 8 genes` when the title is the user's own; the first genes after it
                 summary: r.kind ? `${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''} · ${sectionLine(r)}` : r.empty,
                 preview: r.genes && r.genes.length ? `${r.genes.slice(0, 6).join(', ')}${r.genes.length > 6 ? ', \u2026' : ''}` : '',
-                note: r.kind && r.empty ? r.empty : null,
+                note: r.kind && r.empty ? r.empty : oneRowNote(config, section, r, title),
                 // a section over the genes a section draws, whose channels need no gene one by one: one row is a way out
                 way: r.over && section.rows !== 'set' && oneRowFits(r) ? { rows: 'set', label: 'Show as one row' } : null,
                 rule: section.rows === 'genes' ? null : ruleOf(config, section, r, { baseThreshold, sizeDrawn })
