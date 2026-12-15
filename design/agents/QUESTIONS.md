@@ -290,6 +290,7 @@ server itself reads for a request. M2-CONTRACT 3l has the design.
 
 **Meanwhile:** nothing is built; M2-CONTRACT 3h item 1 names the rule as pending. **If answered (a):** one lane
 on `core/store_confine.py`, with 3l's tests.
+**Answered 2026-12-14 (operator): (a).** In the operator's words: "The server never reads its own state, cache and config files (run directory and run file included, owner tokens, the users table, panel-set state, logs) as dataset content, whatever links point there and whatever server.follow_symlinks_outside says. Links stay followed by default otherwise." DECISIONS.md records it.
 
 ## Q24 (2026-12-13, integrator; the desktop lane's M2 gap) What is "private to this user" on Windows?
 

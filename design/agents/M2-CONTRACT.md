@@ -59,7 +59,7 @@ memory: grants and the digests of codes in `agents.json`; unlock keys, owner-tok
 uploaded views, and a grant's budgets and wait marks (3i, 3d item 1) in the run directory. (A caller that has
 proved nothing is counted, where it is counted at all, in a worker: 3h item 7, 3j item 2.) The run directory is 0700 with files 0600, emptied at start and at a clean stop, and exists whenever agents are on; all through
 `atomic_store`. Which files a dataset read may reach is `main`'s setting `server.follow_symlinks_outside`
-(DECISIONS 2026-12-13); the one rule this contract proposes beside it is 3l.
+(DECISIONS 2026-12-13); the one rule beside it is 3l.
 
 ## 2. Guards
 
@@ -861,7 +861,7 @@ every step that acts on them, and an event that ends a right ends what is queued
 - **What the store may hold in the clear, by name:** the run file's `secret` and each grant's `proof_key`,
   because the server computes with them. Both are residual risks of amendments 4 and 5. The file modes of section 1
   keep other accounts from opening them. Modes do not govern what the server itself reads for a request; that
-  is 3l's rule, which is pending the operator (Q23).
+  is 3l's rule, decided by the operator 2026-12-14 (a) (Q23).
 - **A code is shown once.** `POST pairing` returns `{"code", "expires"}`. `GET state` never carries it:
   `state.pairing` is `{"live": true, "expires"}` or null. The panel keeps the code in the page's memory while it
   is open; after a reload it says "A pairing code is live until 14:12. It was shown once. Make a new one if you
@@ -1473,10 +1473,10 @@ Read at `cdc122ee` and against the bridge lane's two questions. Two items. No ro
 
 **For Q3.** No route. The option `--code-file`, the removed option `--code`, the folder `<agent home>/pairing/`.
 
-### 3l. The server's own files are never dataset content (design agent, 2026-12-13, eleventh pass; **pending the operator, QUESTIONS Q23**)
+### 3l. The server's own files are never dataset content (design agent, 2026-12-13, eleventh pass; **decided by the operator 2026-12-14 (a)**, QUESTIONS Q23)
 
-Recommended by the integrator to the laptop; nothing is built until the operator answers, because the rule sits
-beside the operator's decision that links in datasets stay followed (DECISIONS 2026-12-13). No route, no setting.
+Recommended by the integrator to the laptop and decided by the operator 2026-12-14 (a): the rule sits beside the
+operator's decision that links in datasets stay followed (DECISIONS 2026-12-13). No route, no setting.
 
 - *The reason.* File modes decide which accounts may open the server's files. They do not decide what the server
   itself reads when a request names a dataset: a dataset is a folder of files, and with links followed a file of a
@@ -1517,15 +1517,15 @@ beside the operator's decision that links in datasets stay followed (DECISIONS 2
   with links confined; a data folder inside the state directory serves its datasets. The fail-before case is the
   first test. Mutants: the own-folder question asked only when confinement is on; asked of the path as written
   and not of its real path; the `.h5ad` path left out.
-- *Alternatives, for the operator.* **(b)** Confine reads to the data folders whenever agents are on and login is
+- *Alternatives, not taken (the operator chose (a)).* **(b)** Confine reads to the data folders whenever agents are on and login is
   off (the setting forced false in that state): closes the same case and more, but changes which datasets open on
   the very servers where the operator decided links stay followed, and leaves the server's files readable as data
   whenever agents are off. **(c)** Accept and document: the hosting docs say that whoever can write into a data
   folder can make the server read any file its account can read, its own included, and amendment 4's sentence
   that the agent channel is closed to other local users gains that condition. (a) is recommended: it is the one
   that no existing dataset can notice.
-- *What waits on the answer.* 3h item 1's sentence on what the store holds in the clear, and amendment 4's
-  sentence on other local users, are true as written only under (a) or (b).
+- *What rested on the answer.* 3h item 1's sentence on what the store holds in the clear, and amendment 4's
+  sentence on other local users, are true as written under (a).
 
 ## 4. Pairing, tokens, owner proof (numbers from the design)
 
