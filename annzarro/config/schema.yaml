@@ -120,6 +120,11 @@ server:
       description: "Follow links (symlinks) in the data folders wherever they point. On (the default), anyone who can write into a data folder can make the server read any file its account can read, apart from AnnZarro's own files (state, cache and configuration), which are never read as dataset content. Off, every local read or stat for a dataset (store root, metadata, chunks, .h5ad file; an .h5ad that links to another file is refused) must resolve inside data_dir, allowed_dirs or an admin-added data folder, otherwise it is refused; this also refuses a dataset that is itself a link to a place outside them. Restart to change"
       default: true
       security: internal
+    follow_h5ad_external_files:
+      type: boolean
+      description: "Read an .h5ad file that holds external links, virtual datasets or external storage (links to other files, or to itself), following those links. Off (the default), such a file is refused before any data is read; a plain .h5ad is not affected. On, the links are followed and what they lead to is judged as always (AnnZarro's own files stay refused). Independent of follow_symlinks_outside. Restart to change"
+      default: false
+      security: internal
     static_dir:
       type: [string, "null"]
       description: Static files directory

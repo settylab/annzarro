@@ -17,7 +17,7 @@ from annzarro.tests.server.test_own_files import MARKER, World, _h5ad, _own_h5, 
 @pytest.fixture(autouse=True)
 def _reset():
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 def _secret_json(state):
@@ -42,7 +42,7 @@ def _vds(fh, name, source_name, size, dset="s"):
 def _unchecked():
     """The own-files checks off for a block: a precondition read of an own file by HDF5 itself, in this process."""
     saved = store_confine.state()
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
     try:
         yield
     finally:
@@ -88,7 +88,7 @@ def test_hop_through_a_symlinked_file_resolves_beside_the_link(tmp_path, monkeyp
     with h5py.File(top, "r") as fh:
         got = bytes(fh["l"][()])
     assert MARKER.encode() in got, ("precondition: HDF5 reaches the own bytes", got[:60])
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with pytest.raises(store_confine.StoreEscapeError):
         _verify(top)
 
@@ -111,7 +111,7 @@ def test_a_virtual_source_named_in_non_utf8_hides_its_hop(tmp_path, follow):
     with h5py.File(top, "r") as fh:
         got = bytes(fh["v"][()])
     assert MARKER.encode() in got, ("precondition: HDF5 reaches the own bytes", got[:60])
-    store_confine.configure(follow, lambda: [str(data)], _own_of(state))
+    store_confine.configure(follow, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with pytest.raises(Exception) as caught:                     # any refusal; a pass would read the own file
         _verify(top)
     assert not isinstance(caught.value, AssertionError)
@@ -155,7 +155,7 @@ def test_a_swap_between_stat_and_open_poisons_the_cache_for_good(tmp_path, monke
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
         fh["l"] = h5py.ExternalLink(str(out / "d" / "x.h5"), "/d")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
 
     real_file = h5py.File
     swapped = []
@@ -206,7 +206,7 @@ def test_percent_percent_in_the_folder_hides_a_printf_source(tmp_path):
     with h5py.File(top, "r") as fh:
         got = bytes(fh["v"][0])
     assert MARKER.encode() in got, ("precondition: HDF5 reaches the own bytes", got[:60])
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with pytest.raises(store_confine.StoreEscapeError):
         _verify(top)
 
@@ -235,7 +235,7 @@ def test_a_linked_file_that_another_reader_has_open_is_still_walked(tmp_path):
     top = data / "t.h5ad"
     with h5py.File(top, "w") as fh:
         fh["l"] = h5py.ExternalLink(str(hop), "/d")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with h5py.File(top, "r") as reader:
         with _unchecked():
             held = reader["l"]                                  # the linked file is open here, with the default locking
@@ -258,7 +258,7 @@ def test_a_link_to_a_file_that_is_gone_or_broken_does_not_fail_the_open(tmp_path
         fh["l"] = h5py.ExternalLink(str(data / "broken.h5"), "/s")
         for i in range(2):
             _printf_vds(fh, f"v{i}", "gone%b.h5", 4)
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     _verify(top)                                              # nothing it leads to is an own file: opens
 
 
@@ -273,7 +273,7 @@ def test_a_list_of_repeated_links_is_kept_once_and_a_huge_list_is_not_kept(tmp_p
     with h5py.File(top, "w") as fh:
         for i in range(60):
             _vds(fh, f"v{i}", "same.h5", 4)                    # sixty mappings of one source
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     _verify(top)
     assert list(store_confine._H5_LISTS.values()) == [(("virtual", "same.h5"),)]
     many = data / "many.h5ad"
@@ -387,6 +387,6 @@ def test_every_place_hdf5_resolves_a_name_is_looked_at(tmp_path, monkeypatch, ki
                                    {prefix: env["kind"]} if env else {})
     if not got:
         pytest.skip(f"HDF5 does not look for a {kind} name in this place ({place}, {depth})")
-    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store_confine.configure(True, lambda: [str(data)], _own_of(state), follow_h5ad_external_files=True)
     with pytest.raises(store_confine.StoreEscapeError):
         _verify(top)

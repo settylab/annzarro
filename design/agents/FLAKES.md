@@ -56,6 +56,8 @@ a series twice (probes 14032202, 14032204, 14032206), which is what the commit a
 and no run that logged Back caught the failure, so no link is shown.
 
 | `annzarro/tests/browser/test_gene_score_plots.py::test_signatures_turned_off_by_the_administrator_says_so_over_the_plot` | int 9145e853 | q23 lane repeats | 2 of 10 fail on int alone | flake suspect, not caused by the own-files work; watch |
+| `annzarro/tests/browser/test_count_set_conditions.py::test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step` | 6dfc9e11a (q23ext) | full array 14093796 task 6 (`wait_for_function` timeout for `.name-picker-option` count 1) | repeat 5 on 6dfc9e11a: 0/5 (14095256); repeat 3 on base 1931a4a43: 1/3 (14095410) | pre-existing, fails on the base as well (not this change); name-picker wait; candidate for the laptop |
+| `annzarro/tests/e2e/test_dataset_list_cache.py::test_the_list_survives_a_reload_and_is_shown_before_the_server_answers` | 6dfc9e11a (q23ext) | z2-pytest full 14093799 (list order differs at index 3, `broken.zarr`) | alone on zarr 2: pass on 6dfc9e11a (14095469) and on base 1931a4a43 (14095470) | order-dependent in the full zarr-2 run; passes alone; watch |
 **Ruled out for these tests:** agent polling and agent scripts (agent connections are off on their servers, and the page then
 loads none). The five test files are those of main. A Back swallowed because an address write was only pending: a probe passes
 on both trees (14032087, 14032088), since the `popstate` handler clears that timer first.

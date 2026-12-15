@@ -951,7 +951,7 @@ def test_a_store_with_nothing_to_index_costs_only_its_signature_and_so_does_a_re
     # the crawl's own cost: the checks of core/store_confine (a lstat for each component of each file read) are taken off for
     # this count; tests/server/test_own_files.py holds what they do and bounds their cost
     from annzarro.core import store_confine
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
     stores = {name: f"{world.data}/{name}" for name in ("plain.zarr", "liver.zarr")}
     calls = FsCalls(monkeypatch, stores.values())
     crawl(world)

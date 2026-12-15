@@ -80,6 +80,15 @@ def follows_symlinks_outside(config):
     return bool(value)
 
 
+def follows_h5ad_external_files(config):
+    """``server.follow_h5ad_external_files`` (false when unset): whether an .h5ad that holds external links, virtual datasets or
+    external storage is read, its links followed; off, such a file is refused before any data is read."""
+    value = config.get("follow_h5ad_external_files", False)
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "yes", "on", "1")
+    return bool(value)
+
+
 def own_places(config):
     """``(folders, files, shared)`` of the server's own, which no dataset read may reach (core/store_confine.py): the state, cache,
     panel-sets, admin-state and configuration folders; the users file, the key beside it, the log, the certificate and its key
