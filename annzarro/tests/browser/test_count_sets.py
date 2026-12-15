@@ -376,8 +376,9 @@ def test_each_set_row_says_what_it_reads_from_by_source_type_and_name(page, serv
     sets = [LEVELS_SET, COND_SET, BOOL_SET]
     _open(page, served, {CC: _count(mode="venn", sets=sets)})
     _drawn(page, "venn")
-    got = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-set:not(.ccnt-set--draft) .ccnt-set__source')].map(e => e.textContent)", S)
-    assert got == ["obs cell_type", "obs pseudotime", "obs is_doublet"], got
+    # a set whose name says it has no second line (the source is in its tooltip and data-source); a set with a name of its own has one
+    got = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-set:not(.ccnt-set--draft)')].map(e => [e.dataset.source, !!e.querySelector('.ccnt-set__source')])", S)
+    assert got == [["obs cell_type", False], ["obs pseudotime", False], ["obs is_doublet", False]], got
 
 
 COUNT_LISTENERS = """() => { if (!window.__pd) { window.__pd = 0; const add = document.addEventListener.bind(document), rm = document.removeEventListener.bind(document);

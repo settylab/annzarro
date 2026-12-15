@@ -772,7 +772,7 @@ const countSets = Object.freeze({
     }),
     setTitle: (letter) => `${capital(word.set)} ${letter}`,
     shareTitle: `Fraction of the ${word.cellsShown}`,
-    renameHint: 'Double-click to rename. Enter saves, Escape cancels, Tab saves and moves to the next set.',
+    renameHint: 'Double-click to rename. Enter saves, Escape cancels, Tab saves and moves to the next set. Empty restores the generated name.',
     renameLabel: `Name of the ${word.set}`,
     /** An UpSet's own options (UX 4.2): Intersections (the order of the bars), Show top, Minimum size. */
     sort: 'Intersections',

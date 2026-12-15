@@ -4,7 +4,7 @@
  * (`onMove`, `onRule`, `onReverse`); the mechanics are ui/row-moves.js, as for the entity cards.
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { SET_ORDER, ROW_MOVES } from '../../utils/vocabulary-set-order.js';
+import { SET_ORDER, ROW_MOVES, SET_EDIT } from '../../utils/vocabulary-set-order.js';
 import { createPopover } from '../../ui/popover.js';
 import { setOrderOf, moveSet, chooseSetRule, reverseSets } from '../../utils/set-order.js';
 import { moveFromKey, moveItems, moveTarget, attachDrag } from '../../ui/row-moves.js';
@@ -87,9 +87,11 @@ export function createOrderMenu({ D, onRule, onReverse }) {
  * @param {() => void} o.onRename
  * @param {() => void} o.onEdit
  * @param {() => void} o.onRemove
+ * @param {() => void} o.onDuplicate
+ * @param {?(() => void)} o.onResetColor - null when the set already shows the default colour
  * @returns {{grip: HTMLElement, more: HTMLButtonElement, destroy: () => void}}
  */
-export function setRowMoves({ D, li, dragType, place, count, name, onMove, onRename, onEdit, onRemove }) {
+export function setRowMoves({ D, li, dragType, place, count, name, onMove, onRename, onEdit, onRemove, onDuplicate, onResetColor }) {
     const { el } = D;
     const grip = el('span', { class: 'ccnt-set__grip', title: ROW_MOVES.grip, data: { ctl: 'grip' }, aria: { hidden: 'true' } });
     attachDrag({ row: li, handle: grip, index: place, dragType, line: true, onMove: (from, to) => onMove(from, to, 'more') });
@@ -109,6 +111,8 @@ export function setRowMoves({ D, li, dragType, place, count, name, onMove, onRen
             body.append(
                 item('rename', VOCABULARY.countSets.buttons.rename, { act: onRename }),
                 item('edit', O.editDefinition, { act: onEdit }),
+                item('duplicate', SET_EDIT.duplicate, { act: onDuplicate }),
+                item('reset-color', SET_EDIT.resetColor, { disabled: !onResetColor, act: onResetColor }),
                 el('div', { class: 'az-menu-sep', role: 'presentation' }),
                 ...moveItems(place, count, { ends: true }).map(({ op, label, key, disabled }) =>
                     item(op, label, { key, disabled, act: () => onMove(place, moveTarget(op, place, count), 'more') })),

@@ -384,15 +384,14 @@ cell's neighbors; it is named "Neighbors of CELL0005 (connectivities)" until you
 
 Each set is one compact line, laid out like a level of a Cell Grouping: a **color swatch**, its **letter**, its name,
 its cells, its share of the cells shown (the splitting ratio, written as in the group list: "7.6%") and one **Remove**
-button, with a grip, a **⋯** menu and a letter that follow the order of the sets ({ref}`below <count-set-order>`). A muted line under it says what the set reads from, by source type and name ("obs cell_type", "table Cell Table 1",
-"grouping Grouping 1"). Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
+button, with a grip, a **⋯** menu and a letter that follow the order of the sets ({ref}`below <count-set-order>`). A set whose name does not say what it reads from has a muted line under it that does, by source type and name ("obs cell_type", "table Cell Table 1", "grouping Grouping 1"): a set you gave a name, and a set made from another panel. For the others the name is the description, and the source is in its tooltip. Click the muted line to open the set's definition. A list of many sets scrolls inside its own box, so 16 sets do not push the plot off the panel. Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
 pick is one undo step that asks nothing of the server. A set gets its colour when you add it: the first colour of the default palette
 (Okabe and Ito first, which tell apart under the common colour-vision differences, then the same colours as every other
 plot) that no other set shows. It keeps that colour when sets are moved or removed, in the list, the Venn and the UpSet. A plot made before this takes the colours by place until you
 first move a set, choose an order or remove one, which stores the colours shown. Click
 the **letter** to open the set's definition (the column, the levels, the number or the group it is made from) in a
 pop-over; it stays open while you tick levels, and **Escape** closes it. **Double-click the name**, or click **✎**, to
-rename the set in place: **Enter** or **✓** saves, **Escape** or **✕** cancels, and a click elsewhere saves; the row
+rename the set in place: **Enter** or **✓** saves, **Escape** or **✕** cancels, and a click elsewhere saves; an empty name restores the generated one; the row
 never changes its height. A long name is cut with an ellipsis and in full in its tooltip. A set is strictly in or out: a
 cell without a value (a NaN under a condition, a missing category) is out, and the row says how many in a muted second
 line ("312 without a value, counted as out"), which also carries a set's state ("Group changed", "deleted"). Under the
@@ -407,7 +406,7 @@ A set moves in three ways, each one undo step that undoes exactly:
 
 - **Drag the grip** (≡) at the left of the row. A line shows where it will land, and releasing outside the list does nothing.
 - Press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on the row, anywhere but in its name field. The focus stays on the same control of the moved row, and the move is announced ("Cd3e moved to position 2 of 5.").
-- Open the row's **⋯** menu (**More for** the set): **Rename**, **Edit definition…**, **Move up**, **Move down**, **Move to top**, **Move to bottom** and **Remove**, with the keys written beside the moves.
+- Open the row's **⋯** menu (**More for** the set): **Rename**, **Edit definition…**, **Duplicate**, **Reset color**, **Move up**, **Move down**, **Move to top**, **Move to bottom** and **Remove**, with the keys written beside the moves. **Duplicate** adds a copy of the set below it with its definition open, so "Cd3e > 0.5" and "Cd3e > 1" are one edit apart; **Reset color** gives the set the first default colour no other set shows, and is greyed out when it already has it.
 
 **Order ▾**, beside **Add set ▾** and there from two sets on, says the order in its own label ("Order", "Order: by cells", "Order: by cells, fewest first", "Order: by name", "Order: by name, Z to A"). Its menu, **Order of the sets**, offers **Manual** (as listed), **By cells** (most cells first among the cells shown), **By name** (A to Z, `T2` before `T10`) and **Reverse**. By cells follows the cells shown, so the letters can change when the subset changes; names and colours do not. Under **Manual**, **Reverse** turns the list round; under a rule it turns the rule round (fewest first, Z to A). A move by hand while a rule is on writes the order shown into the list and makes it **Manual**, in the same undo step, and says "Order is now manual." Choosing **Manual** from a rule keeps the rows where they are. Choosing a rule, **Reverse** or a move asks the server for nothing: the counts are asked for in a fixed order of the sets, so the order is a matter of display, as a colour or a name is.
 

@@ -17,7 +17,7 @@ const W = VOCABULARY.countSets;
 export function createUpsetLine({ D, ctx, repaint }) {
     const { el } = D;
     let problem = '';
-    const line = el('div', { class: 'ctl-row ccnt-sets__upset', hidden: true });
+    const line = el('div', { class: 'ccnt-row ccnt-sets__upset', hidden: true });
     const problemBox = el('div', { class: 'ccnt-sets__problem', role: 'alert', hidden: true });
     const sort = el('select', { class: 'form-select form-select-sm', data: { upset: 'sort' }, aria: { label: W.sort },
         on: { change: () => { problem = ''; ctx.commit(withUpsetOption(ctx.config(), 'sort', sort.value), U.undo[sort.value]); } } },
@@ -37,9 +37,9 @@ export function createUpsetLine({ D, ctx, repaint }) {
         };
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
         input.addEventListener('change', take);
-        return [el('label', { class: 'ctl-label', text: label }), input];
+        return [el('label', { class: 'ccnt-sets__inline-label', text: label }), input];
     };
-    line.append(el('label', { class: 'ctl-label', text: W.sort }), el('div', { class: 'ccnt-sets__intersections' }, sort, reverseLabel), ...number('top', W.top), ...number('minSize', W.minSize));
+    line.append(el('label', { class: 'ctl-label', text: W.sort }), sort, reverseLabel, ...number('top', W.top), ...number('minSize', W.minSize));
     return {
         elements: [line, problemBox],
         problem: () => problem,

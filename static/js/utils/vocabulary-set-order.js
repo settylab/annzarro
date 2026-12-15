@@ -24,6 +24,13 @@ export const SET_ORDER = Object.freeze({
     rowMenu: (name) => `More for ${name}`, editDefinition: 'Edit definition…'
 });
 
+/** What a set's row menu and its definition say beyond the order (design-sets-order-ux.md 4: Duplicate, Reset color, the level a set needs). */
+export const SET_EDIT = Object.freeze({
+    definition: 'Definition', needsLevel: 'A set needs at least one level.',
+    duplicate: 'Duplicate', resetColor: 'Reset color',
+    undo: Object.freeze({ edit: (name) => `edit set ${name}`, duplicate: (name) => `duplicate set ${name}`, resetColor: (name) => `reset color ${name}` })
+});
+
 /** An UpSet's Intersections Reverse check (design-sets-order-ux.md 3.3) and the undo labels of its order. */
 export const UPSET_ORDER = Object.freeze({
     reverse: 'Reverse',
