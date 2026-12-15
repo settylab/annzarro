@@ -11190,7 +11190,7 @@
   "settingsOf returns a fresh object each time (nothing shared with the descriptor)",
   "the Cell Plot, Gene Plot and the two tables start from their descriptors: the same settings as before",
   "the committed panel-schema.json is what the generator writes now (run: node scripts/gen-panel-schema.mjs)",
-  "the corpus: 68 panel sets (5 of them the agents page stories) and 112 views of the docs hold no key the schema does not declare",
+  "the corpus: 73 panel sets (5 of them the agents page stories) and 118 views of the docs hold no key the schema does not declare",
   "the corpus: the view-level keys are declared too",
   "the descriptors use the nine kinds and every spec carries a sentence",
   "the generator is deterministic",
