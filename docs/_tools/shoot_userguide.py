@@ -397,7 +397,7 @@ def shoot_focus(sh, data_dir):
     sh.ready(page)
     sh.log.append("focus click requests: " + " | ".join(r.split("?")[0] + "?" + r.split("&rows=")[-1][:20] if "rows=" in r else r.split("?")[0] for r in reqs))
     capture(sh, page, "focus-after-click", "#tile-container")
-    capture_union(sh, page, "focus-cell-history", ["#cell-history-back", "#focused-cell"],
+    capture_union(sh, page, "focus-cell-history", ["#cell-history-back", "#focused-cell", "label[for='focused-cell']"],
                   marks=[(1, "#cell-history-back"), (2, "#focused-cell")], pad=14)
 
     # Back to the HSC with the history arrow, then lock the distance panel's colour
@@ -761,7 +761,7 @@ def shoot_share(sh, data_dir):
 def shoot_export(sh, data_dir):
     D = ds("bm_aging_annzarro.zarr", data_dir)
     v = json.loads((VIEWS / "userguide-focus.json").read_text())
-    page = sh.open(v, dataset=D)
+    page = sh.open(v, dataset=D, viewport={"width": 1600, "height": 1800})
     w = T("cell-plot-W")
     page.locator(f"{w} .js-plotly-plot").hover(); time.sleep(0.6)
     capture(sh, page, "export-modebar", w + " .tile-content", hide_modebar=False,
@@ -776,7 +776,11 @@ def shoot_export(sh, data_dir):
     capture(sh, page, "plot-options-menu", "[data-popover='plot-options']")
     page.locator("details[data-section=axes] > summary").click(); time.sleep(0.4)
     page.locator("[id^=show-scale-bar-]").check(); time.sleep(0.4)
+    page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'], [data-popover='plot-options'] *\").forEach(e => { e.scrollTop = 0; })")
+    time.sleep(0.3)
+    page.locator("details[data-section=export] > summary").click(); time.sleep(0.4)   # folded, so the pop-over ends under Axes
     capture(sh, page, "plot-options-axes", "[data-popover='plot-options']")
+    page.locator("details[data-section=export] > summary").click(); time.sleep(0.4)
     page.locator("details[data-section=axes] > summary").click(); time.sleep(0.4)
     page.locator("[id^=download-png-cell-plot-W]").scroll_into_view_if_needed(); time.sleep(0.4)
     page.context.close()
@@ -997,7 +1001,7 @@ def shoot_focus_outside(sh, data_dir):
                   + " | status = " + page.evaluate("""() => { const n = document.querySelector(
                       '.tile[data-tile-id="cell-plot-W"] .plot-status');
                       return n ? n.dataset.summary : null; }"""))
-    capture_union(sh, page, "focus-outside-header", ["#focused-cell", "#focused-cell-outside", "#subset-parts"],
+    capture_union(sh, page, "focus-outside-header", ["#focused-cell", "#focused-cell-outside", "#subset-parts", "label[for='focused-cell']"],
                   marks=[(1, "#focused-cell-outside")], pad=10)
     capture_union(sh, page, "focus-outside", [T("cell-plot-W"), T("cell-plot-T")], pad=2)
 

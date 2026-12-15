@@ -495,15 +495,14 @@ def shoot_fig2(s) -> None:
 
 def shoot_fig2_sets(s) -> None:
     """Share link field, Load Panel Set dialog, a panel set file loaded (its layout opens)."""
-    # The sets the reader has saved by now in the tour (the Load Panel Set dialog lists them): written to this server's
-    # panel-set folder, which must be a scratch ANNZARRO_HOME, never the operator's own.
+    # The sets the Load Panel Set dialog lists on the server used for these screenshots: the paper's five protocol views,
+    # written to this server's panel-set folder, which must be a scratch ANNZARRO_HOME, never the operator's own.
     home = os.environ.get("ANNZARRO_HOME")
     if home:
         folder = Path(home) / "panel-sets"
         folder.mkdir(parents=True, exist_ok=True)
-        for name in ("interface-overview", "interface-focus-sequence", "interface-table-filter"):
-            fn, ds = ALL_VIEWS[name]
-            (folder / f"{name}.json").write_text(json.dumps(panelset(name, fn(), ds)))
+        for f in sorted((DOCS / "_static" / "panelsets" / "protocol").glob("protocol-*.json")):
+            (folder / f.name).write_text(f.read_text())
     else:
         s.log.append("fig2 load dialog: ANNZARRO_HOME not set, no panel sets seeded (the dialog will be empty)")
     page = s.open(fig2_filter_view(), clipboard_denied=True)
@@ -520,7 +519,15 @@ def shoot_fig2_sets(s) -> None:
     page.click("#btn-load-session")
     page.wait_for_selector("#session-modal", state="visible")
     time.sleep(1.0)
+    # five cards need more than the list's 500 px: show them all, none cut at the bottom
+    vp = page.viewport_size
+    page.set_viewport_size({"width": vp["width"], "height": 1400})
+    tall = page.add_style_tag(content="#session-list-container { max-height: none !important; }")
+    time.sleep(0.6)
     crop(page, "#session-modal .modal-content", OUT / "fig2-load-panel-set.png")
+    tall.evaluate("e => e.remove()")
+    page.set_viewport_size(vp)
+    time.sleep(0.6)
     # Upload the panel set file of the tour's four slices and load it. The file names its dataset by the bare
     # name bm_aging_annzarro.zarr (resolved in the server's data directory). That is the open store
     # under another path, so it loads without asking (PR #58); older builds asked first, which
@@ -530,7 +537,14 @@ def shoot_fig2_sets(s) -> None:
     page.click("#toggle-upload-btn")
     page.set_input_files("#session-file-upload", str(TUT_PANELSETS / "tut-tour-four-slices.json"))
     time.sleep(0.5)
+    vp = page.viewport_size   # the five seeded sets push the file card below the list's 500 px: show the whole dialog
+    page.set_viewport_size({"width": vp["width"], "height": 1800})
+    tall = page.add_style_tag(content="#session-list-container { max-height: none !important; }")
+    time.sleep(0.6)
     crop(page, "#session-modal .modal-content", OUT / "fig2-upload-panel-set.png")
+    tall.evaluate("e => e.remove()")
+    page.set_viewport_size(vp)
+    time.sleep(0.6)
     # the chosen file gets a card with the Load buttons; plain Load opens its panels at once
     page.locator("#upload-card .session-load").click(timeout=30000)
     try:

@@ -19,7 +19,7 @@ that puts that group's options back to the built-in look and leaves the others.
 ```{figure} ../_static/screens/user-guide/plot-options-menu.png
 :class: screenshot
 :width: 35%
-:alt: The Plot Options menu with ten groups, nine in view: Presets, Text, Background, Axes, Points, Focused cell, Legend, Margins, Export (open, with the format buttons, the copy buttons and the size boxes), and below it, out of the picture, Apply.
+:alt: The Plot Options menu with ten groups: Presets, Text, Background, Axes, Points, Focused cell, Legend, Margins, Export (open, with the format buttons and size), Apply.
 
 Plot Options with its ten groups. Every group starts folded except Export.
 ```
@@ -144,7 +144,7 @@ Both follow the app theme until you set them ({ref}`how plots follow the app the
 ```{figure} ../_static/screens/user-guide/plot-options-axes.png
 :class: screenshot
 :width: 35%
-:alt: The lower part of the Axes group open: Tick labels, Tick marks, Ticks per axis, Flip y, Flip x and the Scale bar switch, with its Scale bar size slider at 100 %, the Scale bar unit box and the Scale bar corner.
+:alt: The Axes group open, from Grid lines down to the Scale bar switch, its Scale bar size slider at 100 % and the Scale bar unit box.
 
 Axes, with the scale bar on.
 ```

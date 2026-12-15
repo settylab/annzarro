@@ -124,7 +124,7 @@ def path(sh, data):
     sh.ready(page)
     after2 = focused(page)
     sh.log.append(f"WE1 step 16: back = {after1}, back again = {after2}")
-    crop(page, "we1-history", ["#cell-history-back", "#cell-history-forward", "#focused-cell"])
+    crop(page, "we1-history", ["#cell-history-back", "#cell-history-forward", "#focused-cell", "label[for='focused-cell']"])
     page.click("#cell-history-forward")
     sh.ready(page)
     sh.log.append(f"WE1 step 16: forward = {focused(page)}")
