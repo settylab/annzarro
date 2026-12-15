@@ -364,3 +364,11 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   byte; the diffusion-distance line moved into it, so Unreleased no longer holds it. The cell-count schema declares the new saved keys
   (`sortReverse`, `setOrder`, a set's `follows`, `locked` and `name`, `sort: "sets"`, UpSet `labels` and `log`); the Cell Plot, Gene Plot and
   tables store nothing new. `test_layers_plan.py` is main's; the cdp deadline fix (`491cc3ce`) stays because the tag still has the old test.
+- 2026-12-15 operator (via the laptop, request 20261215T180411Z; verbatim in the nexus ruling file RULING_annz_0100_maintainability_operator_via_laptop_r1):
+  (1) an `.h5ad` holding external links, virtual datasets or external storage is refused by default, with a setting to follow them;
+  (2) Q25 to Q31 as recommended except Q27: the numbers the data decides are in the specification, after a design pass of its own;
+  (3) new 0.10.0 requirement, one source of truth: the agent interface (tool schemas, panel and option descriptions, the plot
+  specification and its rules) comes from the definitions of the structures themselves, descriptions are written where the structure is
+  defined, and CI fails on drift. Applies to M2 to M4 as built and planned. M3b implementation is held until (3) and Q27 are designed and
+  settled; an M3 lane in review may finish but records what it hand-codes.
+
