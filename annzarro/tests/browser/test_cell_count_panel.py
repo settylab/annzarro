@@ -247,6 +247,11 @@ def test_job2_a_histogram_per_sample_with_the_inline_binning(page, served):
     page.fill(f"[data-popover='binning'] .ccnt-binning .pbc-range-lo", "1")
     page.press(f"[data-popover='binning'] .ccnt-binning .pbc-range-lo", "Enter")
     _drawn(page, "histogram", "c.x.binning && Array.isArray(c.x.binning.range) && c.x.binning.range[0] === 1")
+    # a range typed now keeps the cells below it in the first bin (design-shared-binning-editor A2.2); Left out is the choice
+    assert sum(sum(t["y"]) for t in _plot(page)["data"]) == N
+    assert _config(page)["x"] == {"source": {"type": "obs", "key": "depth"}, "binning": {"method": "equal_width", "bins": 20, "range": [1, None], "outside": "clamp"}}
+    page.click("[data-popover='binning'] .ccnt-binning .pbc-outside-exclude")
+    _drawn(page, "histogram", "c.x.binning && !('outside' in c.x.binning) && Array.isArray(c.x.binning.range)")
     assert sum(sum(t["y"]) for t in _plot(page)["data"]) == int((DATA.obs["depth"] >= 1).sum())
     assert _config(page)["x"] == {"source": {"type": "obs", "key": "depth"}, "binning": {"method": "equal_width", "bins": 20, "range": [1, None]}}
 
