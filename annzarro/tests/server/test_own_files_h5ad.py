@@ -250,7 +250,7 @@ def test_a_link_to_a_file_that_is_gone_or_broken_does_not_fail_the_open(tmp_path
 def test_a_list_of_repeated_links_is_kept_once_and_a_huge_list_is_not_kept(tmp_path, monkeypatch):
     import h5py
     monkeypatch.setattr(store_confine, "RACY_NS", 0)
-    monkeypatch.setattr(store_confine, "_H5_LIST_MAX", 20)
+    monkeypatch.setattr(store_confine, "_H5_LIST_MAX", 20, raising=False)
     data, state = tmp_path / "data", tmp_path / "state"
     data.mkdir()
     state.mkdir()

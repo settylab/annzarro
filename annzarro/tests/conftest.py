@@ -248,11 +248,15 @@ def _restore_remote_policy():
 
 @pytest.fixture(autouse=True, scope="module")
 def _store_confinement_starts_off_in_each_module():
-    """Start each test module with core/store_confine as it is without a server (the module before may have built an app)."""
-    from annzarro.core import store_confine
+    """Start each test module with core/store_confine as it is without a server (the module before may have built an app), and
+    put the process-wide remote store policy back when the module ends: an app built once for a module (a module-scoped
+    fixture) sets it, and the per-test restore below only undoes what a single test did."""
+    from annzarro.core import remote, store_confine
     store_confine.configure(True, None)
+    saved = remote.get_remote_policy()
     yield
     store_confine.configure(True, None)
+    remote._policy = saved
 
 
 @pytest.fixture(autouse=True)
