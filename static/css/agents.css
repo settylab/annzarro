@@ -40,3 +40,18 @@
 .agents-dataset { font-weight: 600; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) { .agents-ring-arc { transition: none; } }
+
+/* Proposals (M3): the longer framed text scrolls above 12 lines; the preview bar; the tiles a preview changes. */
+.agents-frame-block .agents-frame-text { max-height: 18em; overflow-y: auto; line-height: 1.5; }
+.agents-preview-bar { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1080; display: flex; gap: 0.75rem; align-items: center; max-width: min(46rem, calc(100vw - 2rem)); padding: 0.6rem 0.9rem; border: 2px solid var(--az-purple-accent); border-radius: 0.35rem; background: var(--az-card-bg); box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.25); }
+.tile.agents-proposed { outline: 3px solid var(--az-purple-accent); outline-offset: -3px; }
+.agents-proposal-strip { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; list-style: none; margin: 0.25rem 0; padding: 0; font-size: 0.8rem; }
+.agents-proposal-mark { margin-left: 0.25rem; }
+.agents-proposal-findings { margin: 0.25rem 0; padding-left: 1.1rem; }
+.agents-proposal-image { max-width: 100%; border: 1px solid var(--az-border); }
+
+/* The notices of proposals: bottom left, so that they cover neither the toolbar nor the panel (top and right). They step aside while the
+   preview bar (bottom centre) shows, and, where the panel takes the whole width, while it is open. */
+#agents-notices { position: fixed; left: 0.6rem; bottom: 0.6rem; z-index: 1060; width: min(22rem, calc(100vw - 1.2rem)); max-height: 45vh; overflow-y: auto; }
+body:has(#agents-preview-bar) #agents-notices { display: none; }
+@media (max-width: 48rem) { body:has(#agents-panel:not([hidden])) #agents-notices { display: none; } }

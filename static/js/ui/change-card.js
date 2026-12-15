@@ -18,6 +18,8 @@ const text = (tag, className, content) => {
     return el;
 };
 
+export { STATUS_WORDS };      // the proposal card marks its panel strip with the same words
+
 /** The longest part of a description a notice shows; the cards show all of it. */
 // export-unused-ok: the Node test holds the limit
 export const NOTICE_CHARS = 300;
@@ -105,6 +107,24 @@ function changesBlock(diff) {
     return box;
 }
 
+/** The two late answers (`dormant`, `fill`), each null or undefined when there is none or it failed. */
+function answers(later, filling) {
+    const settle = (get) => (get ? Promise.resolve().then(get).catch(() => null) : Promise.resolve(null));
+    return Promise.all([settle(later), settle(filling)])
+        .then(([list, fill]) => ({ kept: Array.isArray(list) && list.length ? list : undefined, fill }));
+}
+
+/**
+ * The diff the block of `changesFor` is finally drawn from (the answers awaited), for a caller that marks what it draws (a proposal's
+ * panel strip and the outlines of its preview). null when nothing is open.
+ * @returns {Promise<?Object>}
+ */
+export async function settledDiff(before, after) {
+    if (!before) return null;
+    const { kept, fill } = await answers(typeof before.dormant === 'function' ? before.dormant : null, typeof before.fill === 'function' ? before.fill : null);
+    return diffViews({ ...before, dormant: Array.isArray(before.dormant) ? before.dormant : kept, fill: typeof fill === 'function' ? fill : null }, after);
+}
+
 /**
  * "What will change" for opening `after` where `before` is open. Nothing is drawn when nothing is open (`before` null). `before.dormant` is
  * what the user's kept filter holds for other datasets, as a list or as a function that gives it (a promise or a list); `before.fill` is a function
@@ -126,9 +146,7 @@ export function changesFor(before, after) {
     out.appendChild(block);
     if (later || filling) {
         // both answers are awaited together: the card is replaced once; one that fails leaves the other (the first drawing stays true)
-        const settle = (get) => (get ? Promise.resolve().then(get).catch(() => null) : Promise.resolve(null));
-        Promise.all([settle(later), settle(filling)]).then(([list, fill]) => {
-            const kept = Array.isArray(list) && list.length ? list : undefined;
+        answers(later, filling).then(({ kept, fill }) => {
             if ((kept || typeof fill === 'function') && block.parentNode) block.replaceWith(draw(kept, typeof fill === 'function' ? fill : null));
         });
     }
