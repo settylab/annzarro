@@ -135,9 +135,12 @@ test('a thin band prints one line: the name when names are on, else the number; 
     const inBand = (f, k) => notes(f).filter((a) => radiusOf(a) > radii[k][0] && radiusOf(a) < radii[k][1]);
     const both = make({ rings, extra: { labels: 'count', names: true } }).figure();
     assert.ok(inBand(both, 2).every((a) => !a.text.includes('<br>')), 'a thin band: no label, or one line');
-    assert.ok(inBand(both, 1).some((a) => a.text.includes('<br>')), 'a wide band: name and number');
-    const numbers = make({ rings, extra: { labels: 'count' } }).figure();
-    assert.ok(inBand(numbers, 1).length > 0);
+    assert.ok(inBand(both, 0).some((a) => a.text.includes('<br>')), 'a wide band: name and number');
+    // a ring too thin for a number's text leaves it to the hover; at the default widths the groups ring carries it
+    const plain = { by: 'factors', groups: true };
+    const radiiPlain = H.ringRadii(3, { gap: 0.03 });
+    const numbers = notes(make({ rings: plain, extra: { labels: 'count' } }).figure());
+    assert.ok(numbers.some((a) => radiusOf(a) > radiiPlain[2][0] && radiusOf(a) < radiiPlain[2][1]), 'the number is on the groups ring');
 });
 
 test('the hover: each ring\'s level in the strips\' "Title: level" form, the cells, the fraction, and the share of the parent from ring 2 on', () => {
@@ -218,10 +221,13 @@ test('the groups ring: outside the factor rings, in the groups\' colours and nam
     assert.deepEqual(rings[2].values, COUNTS);
     assert.equal(rings[2].hovertext[1].split('<br>')[0], 'Cell types by condition: A, trt');
     assert.ok(rings[2].hovertext[1].includes('Condition: trt'));
-    // names only where the arcs repeat the ring inside: the number is printed once, on the factor ring
-    const outerNotes = notes(f).filter((a) => Math.hypot(a.x, a.y) > 0.8);
+    // the arcs repeat the ring inside: the number is printed once, on the groups ring; the factor ring inside names only
+    const outerNotes = notes(f).filter((a) => Math.hypot(a.x, a.y) > radii[2][0]);
     assert.ok(outerNotes.length > 0);
-    assert.ok(outerNotes.every((a) => !/\d/.test(a.text.replace(/[A-Za-z, ]/g, '')) || !a.text.includes('<br>')), JSON.stringify(outerNotes.map((a) => a.text)));
+    assert.ok(outerNotes.every((a) => /<br>\d+$/.test(a.text)), JSON.stringify(outerNotes.map((a) => a.text)));
+    const innerNotes = notes(f).filter((a) => Math.hypot(a.x, a.y) > radii[0][1] && Math.hypot(a.x, a.y) < radii[1][1]);
+    assert.ok(innerNotes.length > 0);
+    assert.ok(innerNotes.every((a) => !/\d/.test(a.text)), JSON.stringify(innerNotes.map((a) => a.text)));
     // the legend's last section is the groups, headed by the grouping's title
     assert.deepEqual(legendNames(f).slice(-6), ['<b>Cell types by condition</b>', 'A, ctl', 'A, trt', 'B, ctl', 'B, trt', 'C, ctl']);
     // no gap: the ring starts where the one inside ends
@@ -305,7 +311,7 @@ test('a long name on a narrow slice is cut with an ellipsis or dropped, and no l
     for (const a of all) {
         assert.ok(Math.abs(a.x) + textWidth(a.text) / 2 <= 1 + 1e-9, `inside the plot: ${a.text} at ${a.x}`);
     }
-    const names = all.map((a) => a.text.split('<br>')[0]).filter((t) => /Monocyte/.test(t));
+    const names = all.map((a) => a.text.split('<br>')[0]).filter((t) => t.startsWith('Mono'));
     assert.ok(names.every((t) => t.length < long.length), 'cut');
     assert.ok(names.some((t) => t.endsWith('…')), 'with an ellipsis');
     // the narrow slices (55 and 60 cells of 885) cannot hold a name: it is left to the hover
@@ -449,4 +455,73 @@ test('hovering the groups ring does not throw when a collected node is carried i
     const other = groupsRing.hovertext.find((t) => t.includes('other ('));
     assert.ok(other, groupsRing.hovertext.join(' | '));
     assert.ok(other.includes('Cell types by condition: other ('), other);
+});
+
+test('the groups ring carries the numbers when it repeats the ring inside; a collected node prints once, there', () => {
+    // all factors, then the groups: A,ctl and A,trt share the node A of ring 1 only, so ring 2's nodes are one group each
+    const m = make({ rings: { by: 'factors', groups: true }, extra: { labels: 'count', names: false } });
+    const radii = H.ringRadii(3, { gap: 0.03 });
+    const at = (f, k) => notes(f).filter((a) => Math.hypot(a.x, a.y) > radii[k][0] && Math.hypot(a.x, a.y) < radii[k][1]).map((a) => a.text);
+    const f = m.figure();
+    assert.deepEqual(at(f, 2), ['10', '20', '30', '5', '7'], 'every group prints its count');
+    assert.deepEqual(at(f, 1), [], 'the last factor ring prints none');
+    assert.deepEqual(at(f, 0), ['30', '35', '7'], 'rings further in are unchanged');
+    // a collected node (Most slices 12 of 15) is one slice carried out to the groups ring: its number prints once, there
+    const keys = Array.from({ length: 15 }, (_, i) => ['c:A', `c:s${i}`]);
+    const counts = keys.map((_, i) => 100 - i);
+    const base = F.factorViews(RECIPE, READING, { titleOf: TITLES });
+    const views = [base[0], { ...base[1], levels: keys.map((k) => k[1]), ordered: keys.map((k) => k[1]) }];
+    const many = make({ keys, counts, factors: views, rings: { by: 'factors', groups: true }, extra: { labels: 'count', slicesMax: 12 } }).figure();
+    const numbersAt = (k) => at(many, k).filter((t) => /^\d+$/.test(t));
+    assert.equal(numbersAt(1).length, 0, 'the factor ring prints none');
+    assert.ok(numbersAt(2).length > 0, 'the groups ring prints its numbers');
+});
+
+test('without the groups ring nothing changes: the last factor ring prints its numbers', () => {
+    const f = make({ extra: { labels: 'count' } }).figure();
+    const radii = H.ringRadii(2, {});
+    const outer = notes(f).filter((a) => Math.hypot(a.x, a.y) > radii[1][0]).map((a) => a.text);
+    assert.deepEqual(outer, ['10', '20', '30', '5', '7']);
+});
+
+test('a number the groups ring cannot fit stays on the factor ring inside it, and no number prints twice', () => {
+    const rings = { by: 'factors', groups: true, ratio: 0.25 };
+    const radii = H.ringRadii(3, { ratio: 0.25, gap: 0.03 });
+    const at = (f, k) => notes(f).filter((a) => Math.hypot(a.x, a.y) > radii[k][0] && Math.hypot(a.x, a.y) < radii[k][1]).map((a) => a.text);
+    const f = make({ rings, extra: { labels: 'count' } }).figure();
+    assert.deepEqual(at(f, 2), [], 'the groups ring is too thin for a number');
+    assert.deepEqual(at(f, 1), ['10', '20', '30', '5', '7'], 'the factor ring prints them');
+    assert.deepEqual(at(f, 1).filter((t) => at(f, 2).includes(t)), [], 'no number on both rings');
+    // names on: the thin groups ring prints its name alone, so the factor ring keeps name and number
+    const named = make({ rings, extra: { labels: 'count', names: true } }).figure();
+    assert.ok(at(named, 2).every((t) => !/\d/.test(t)), JSON.stringify(at(named, 2)));
+    assert.ok(at(named, 1).some((t) => /<br>\d+$/.test(t)), JSON.stringify(at(named, 1)));
+});
+
+/** A grouping of one cell type and a binned condition: two big bins around twenty of 3 cells (under 0.5% each), which the last ring draws as one node. */
+function binnedLast(extra = {}) {
+    const bins = Array.from({ length: 22 }, (_, i) => `b:${i}`);
+    const base = F.factorViews(RECIPE, READING, { titleOf: TITLES });
+    const views = [base[0], { ...base[1], levels: bins, ordered: bins, binned: true, labelOf: (id) => `bin ${id.slice(2)}`, colourOf: () => '#999999' }];
+    const sizes = bins.map((_, i) => (i === 0 || i === 21 ? 300 : 3));
+    return make({ keys: bins.map((b) => ['c:A', b]), counts: sizes, factors: views, rings: { by: 'factors', groups: true }, extra: { labels: 'count', ...extra } });
+}
+const radii3 = H.ringRadii(3, { gap: 0.03 });
+const onRing = (f, k) => notes(f).filter((a) => Math.hypot(a.x, a.y) > radii3[k][0] && Math.hypot(a.x, a.y) < radii3[k][1]).map((a) => a.text);
+
+test('a merged run of thin bins on the last factor ring: its groups are all thin, so the groups ring draws them as one other and prints the 60 once', () => {
+    const f = binnedLast().figure();
+    assert.deepEqual(pies(f)[1].values, [300, 60, 300], 'twenty thin bins are one node');
+    assert.deepEqual(pies(f)[2].values, [300, 60, 300], 'and the groups ring collects its twenty groups into one other of the same cells');
+    assert.deepEqual(onRing(f, 1), [], 'the factor ring prints no number');
+    assert.deepEqual(onRing(f, 2), ['300', '60', '300']);
+});
+
+test('a merged run whose groups-ring node has no room for its number keeps the number on the run', () => {
+    // ratio 0.25: a groups ring too thin for any text, so the run's 60 is printed on the factor ring inside it
+    const thin = (() => { const m = binnedLast({}); m.config.rings.ratio = 0.25; return D.countFigure(m.config, m.table, { ...m.opts, options: K.drawOptions(m.config) }); })();
+    const r = H.ringRadii(3, { ratio: 0.25, gap: 0.03 });
+    const text = (k) => notes(thin).filter((a) => Math.hypot(a.x, a.y) > r[k][0] && Math.hypot(a.x, a.y) < r[k][1]).map((a) => a.text);
+    assert.deepEqual(text(2), []);
+    assert.ok(text(1).includes('60'), JSON.stringify(text(1)));
 });
