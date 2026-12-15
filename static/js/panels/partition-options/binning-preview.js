@@ -6,6 +6,7 @@
  */
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { EDITOR_WORDS as W } from '../../utils/vocabulary-binning.js';
+import { keepTicksFit } from './binning-ticks.js';
 import { fractionOf, valueAt, keyStep, barHeights, lineValues, moveThreshold } from './binning-model.js';
 
 const P = VOCABULARY.phrase;
@@ -111,5 +112,6 @@ export function drawPreview({ h, binning, info, hist, profile, name, apply }) {
     }
     const ticks = h('div', { class: `pbc-ticks${preview.classList.contains('has-zero') ? ' has-zero' : ''}`, aria: { hidden: 'true' } });
     if (hist && values.length <= 12) for (const v of values) ticks.append(h('span', { class: 'pbc-tick', text: figure(v), style: `left:${(fractionOf(v, hist) * 100).toFixed(3)}%` }));
+    keepTicksFit(ticks);
     return { preview, ticks, lines };
 }
