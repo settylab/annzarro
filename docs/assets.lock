@@ -2,4 +2,4 @@
 # `python scripts/docs_assets.py` fetches it into docs/_static/screens and docs/_static/figures (Read the Docs runs it before every build).
 # To update a screenshot: commit it in the assets repository, push, then put the new full SHA here.
 repo https://github.com/settylab/annzarro-docs-assets.git
-sha d59c632afc07c56d243ef97b0100925c2a11c1d2
+sha 5b3b2c790fbceb8569b84ec7ea14ee3dbb172b46

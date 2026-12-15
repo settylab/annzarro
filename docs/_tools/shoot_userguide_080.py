@@ -286,7 +286,7 @@ def shoot_count(sh, data_dir):
 
     ui = {"controls": True}
     # the bins line of a numeric input and its pop-over
-    page = sh.open(count_view({"mode": "histogram", "x": {"source": OBS("total_counts")}}, controls=True, name="count-bins"),
+    page = sh.open(count_view({"mode": "histogram", "x": {"source": OBS("total_counts"), "binning": {"method": "equal_width", "bins": 12}}}, controls=True, name="count-bins"),
                    dataset=ds(D, data_dir), viewport={"width": 1200, "height": 1000})
     page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)
     time.sleep(2.0)
@@ -294,7 +294,7 @@ def shoot_count(sh, data_dir):
     page.wait_for_selector(pop(page, "binning"))
     time.sleep(1.0)
     capture_union(sh, page, "count-bins", [f"{T(CC)} .ccnt-controls", pop(page, "binning")], pad=10,
-                  marks=[(1, f"{T(CC)} .ccnt-bins"), (2, pop(page, "binning"))])
+                  marks=[(1, f"{T(CC)} .ccnt-bins"), (2, pop(page, "binning"))], badge="tr")
     page.keyboard.press("Escape")
     page.context.close()
     # Values ▾ of a 2D histogram: the colour map, its range and Reset

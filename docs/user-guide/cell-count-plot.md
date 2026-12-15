@@ -164,9 +164,9 @@ from 2 to 2,000."), and the edges come from the cells of the cell subset (a grou
 ```{figure} ../_static/screens/user-guide/count-bins.png
 :class: screenshot
 :width: 80%
-:alt: The bins line of a histogram, "Bins: equal width · 50 · auto range" (1), and the binning pop-over it opens (2): the method, the number of bins, Zero as its own bin, Edges from, the Range, Bins drawn Evenly or At their values, and Freeze thresholds.
+:alt: The bins line of a histogram, "Bins: equal width · 12 · auto range" (1), and the binning pop-over it opens (2): the method, the number of bins, Zero as its own bin, Edges from, the Range, Bins drawn Evenly or At their values, and Freeze thresholds.
 
-The bins line (1) and the pop-over it opens (2): the binning control, as a grouping's factor has it, with the cell count's own **Bins drawn** switch.
+The bins line (1), set here to 12 bins, and the pop-over it opens (2): the binning control, as a grouping's factor has it, with the cell count's own **Bins drawn** switch.
 ```
 
 **Zero as its own bin.** When you choose a column or a gene for an input of a histogram, 2D histogram, pie or heat map

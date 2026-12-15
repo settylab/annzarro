@@ -121,9 +121,10 @@ def finish(path: Path):
         im.quantize(colors=256, method=Image.Quantize.MEDIANCUT).save(path, optimize=True)
 
 
-def annotate(path: Path, marks):
+def annotate(path: Path, marks, badge="tl"):
     """marks: list of (label, (x0, y0, x1, y1)) in image pixels. Draws a thin outline and a
-    numbered disc at the outline's top-left corner, in the single accent colour."""
+    numbered disc at the outline's top-left corner (badge="tr": just outside its top-right corner, off the text),
+    in the single accent colour."""
     im = Image.open(path).convert("RGB")
     d = ImageDraw.Draw(im)
     r = int(11 * DSF)
@@ -131,8 +132,12 @@ def annotate(path: Path, marks):
     for label, (x0, y0, x1, y1) in marks:
         pad = int(2 * DSF)
         d.rectangle([x0 - pad, y0 - pad, x1 + pad, y1 + pad], outline=ACCENT, width=int(2 * DSF))
-        cx = max(r, min(im.width - r, x0 - pad))
-        cy = max(r, min(im.height - r, y0 - pad))
+        if badge == "tr":
+            cx = max(r, min(im.width - r, x1 + pad + int(0.5 * r)))
+            cy = max(r, min(im.height - r, y0 - pad - int(0.3 * r)))
+        else:
+            cx = max(r, min(im.width - r, x0 - pad))
+            cy = max(r, min(im.height - r, y0 - pad))
         d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ACCENT)
         d.text((cx, cy), str(label), fill="white", font=font, anchor="mm")
     im.save(path)
@@ -181,7 +186,7 @@ def capture(sh, page, name, region=None, marks=(), hide_modebar=True, hover=Fals
     sh.log.append(f"wrote {name}.png")
 
 
-def capture_union(sh, page, name, selectors, marks=(), pad=8, hide_modebar=False):
+def capture_union(sh, page, name, selectors, marks=(), pad=8, hide_modebar=False, badge="tl"):
     """Screenshot the viewport and crop to the union of `selectors` (plus `pad` px), so a
     row wider than its tile (or partly scrolled) is still captured whole."""
     clean(page)
@@ -204,7 +209,7 @@ def capture_union(sh, page, name, selectors, marks=(), pad=8, hide_modebar=False
     im = Image.open(path)
     im.crop((int(x0 * DSF), int(y0 * DSF), int(min(x1 * DSF, im.width)), int(min(y1 * DSF, im.height)))).save(path)
     if out:
-        annotate(path, out)
+        annotate(path, out, badge)
     st.evaluate("e => e.remove()")
     finish(path)
     sh.log.append(f"wrote {name}.png")
