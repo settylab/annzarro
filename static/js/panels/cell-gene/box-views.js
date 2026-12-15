@@ -8,8 +8,9 @@ import { PLOT_PALETTES, GAP_COLOUR } from '../../utils/plot-theme.js';
 import { currentTheme } from '../../utils/theme.js';
 import { boxesOf } from '../../utils/box-summary.js';
 import { plotOrd } from '../../utils/plot-levels.js';
-import { planBoxFeatures, boxesRecipe, readBoxes, readPoints, scaleBox } from '../../utils/box-cells.js';
+import { planBoxFeatures, cellScoreOf, boxesRecipe, readBoxes, readPoints, scaleBox } from '../../utils/box-cells.js';
 import { cellBoxItems } from './cell-boxes.js';
+import { cannotScore } from './cell-score.js';
 import { setDotColours } from './dot-colours.js';
 import { dotColours } from './options-swarm.js';
 import { refLineOf } from './box-config.js';
@@ -48,7 +49,7 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
     function boxPlan() {
         const plan = currentPlan();
         if (!_boxPlan || _boxPlan.of !== plan) {
-            const made = planBoxFeatures({ sections: plan.entries, layer: (config().color && config().color.layer) || 'X' });
+            const made = planBoxFeatures({ sections: plan.entries, layer: (config().color && config().color.layer) || 'X', method: cellScoreOf(config()), cannot: cannotScore });
             // the same recipe object while the request is the same: the sources memoize by it, and an edit that asks nothing new is none
             const recipe = _boxPlan && _boxPlan.plan.key === made.key ? _boxPlan.recipe : boxesRecipe(made);
             _boxPlan = { of: plan, plan: made, recipe };

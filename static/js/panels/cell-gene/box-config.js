@@ -4,6 +4,7 @@
  */
 import { isColourString } from '../../utils/uns-palette.js';
 import { BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode } from '../../utils/cell-gene-model.js';
+import { cellScoreOf } from '../../utils/box-cells.js';
 
 /** Whether the dots of Gene, over groups are in their groups' colors when the link says nothing (Values ▾ ▸ Group colors); one place, as it may be reversed. */
 // export-unused-ok: options-swarm.js and the Node test read it
@@ -70,6 +71,11 @@ export function cleanArrangement(src, config, problems) {
     if (src.cells !== 'groups') {
         if ('cells' in src && src.cells !== undefined && src.cells !== 'all') problems.push(`cells ${JSON.stringify(src.cells)} is not groups, all cells used`);
         delete config.cells;
+    }
+    // the score method of the one-row sections over cells: written only when it is not Mean, read through its alias, junk dropped
+    if ('cellScore' in src) {
+        const method = cellScoreOf(src);
+        if (method === 'mean') delete config.cellScore; else config.cellScore = method;
     }
 }
 

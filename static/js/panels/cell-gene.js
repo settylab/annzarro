@@ -107,6 +107,8 @@ import {
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
+import { cellScoreModel, pickCellScore } from './cell-gene/cell-score.js';
+import { withoutKey } from './cell-gene/entries.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
@@ -717,13 +719,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return cfg;
         }
 
-        /** `obj` without `key` (a copy). */
-        function withoutKey(obj, key) {
-            const out = { ...obj };
-            delete out[key];
-            return out;
-        }
-
         /** `next` as a commit makes it, from the configuration `base`. */
         function prepare(next, base) {
             // Side Fixed (Plot Options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
@@ -872,6 +867,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 boxes: (boxes) => commit(splitBy({ ..._config, boxes }), VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
                 cells: (all) => commit(splitBy({ ..._config }, !all), all ? 'no groups' : 'split by groups'),
                 stat: setStat, layer: setLayer, above: setThreshold,
+                cellScore: (method) => pickCellScore(commit, _config, method),
                 scale: (value) => commit({ ..._config, scale: value }, 'scale'),
                 swap: (on) => commit({ ..._config, swap: on }, 'swap axes')
             } });
@@ -1168,7 +1164,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 height: heightModel(),
                 view3d: _config.view === '3d',
                 scale: _config.scale || 'none',
-                swap: !!_config.swap
+                swap: !!_config.swap,
+                cellScore: cellScoreModel({ config: _config, entries: () => currentPlan().entries })
             };
         }
 

@@ -24,6 +24,7 @@ import { cellsKind } from './box-config.js';
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
 import { loopReason } from '../../utils/panel-references.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { createCellScoreButton } from './cell-score.js';
 import { menuOptions, SAME_AS_COLOR_TEXT } from '../../utils/definitions.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { createPopover } from '../../ui/popover.js';
@@ -234,7 +235,7 @@ export function measureModel({ spec, datasetLayers, kinds, threshold, grouping =
  * @param {Object} opts.D - the DOM builder (gene-set-utilities/dom.js)
  * @param {() => Object} opts.model - {axis, choices: {obs, groupings}, mode, color, size, height (measureModel each;
  *   height's statistics start with Same as Color), view3d, scale, swap}
- * @param {Object} opts.on - axis(axis), newGrouping(), mode(mode), stat(which, value), layer(which, value),
+ * @param {Object} opts.on - axis(axis), newGrouping(), mode(mode), stat(which, value), layer(which, value), cellScore(method),
  *   above(which, text), scale(value), swap(on)
  * @param {HTMLElement} opts.sections - the section list's element, in the What group
  * @param {HTMLElement} opts.addGenes - Add genes, in the What group
@@ -262,6 +263,9 @@ export function createControls({ D, model, on, sections, addGenes, levels }) {
     arrangementField.hidden = true;
     for (const a of BOX_ARRANGEMENTS) arrangement.appendChild(el('option', { value: a.value, text: CG.box.arrangement.entries[a.value] }));
     const color = measureRow(D, 'color', 'Color', on);
+    // over cells the statistic is hidden and this takes its slot: the score method of the One-row sections (cell-score.js)
+    const cellScore = createCellScoreButton({ on: (method) => on.cellScore(method) });
+    color.element.querySelector('.cgene-measure__parts').appendChild(cellScore.button);
     // Scale is the method menu of the scale family (ui/method-menu.js); this supplies the grading: the two z-scores are disabled
     // under a z-score mean Color, with the reason
     let scaleFor = 'mean';         // the Color statistic the entries are graded for
@@ -368,6 +372,7 @@ export function createControls({ D, model, on, sections, addGenes, levels }) {
         // Gene, over cells: the groups and the group statistic are not used (kept, and back with another entry), said where they are
         axisKey.disabled = kind === 'all' && !typeShown;
         if (levels) levels.paint(!!m.axis && kind !== 'all');        // Choose levels: with groups chosen, and not under All cells (no groups)
+        cellScore.paint(m.cellScore || { shown: false });
         color.button.hidden = over;        // single cells have no statistic: the control is not drawn at all (its reason is in One box per's tooltip)
         groupsField.title = kind === 'all' ? CG.box.cells.groups : '';
         color.element.title = !over && m.serverBoxes ? CG.box.cells.serverValue : '';      // the two z-scores are disabled under a z-score mean Color, with the reason

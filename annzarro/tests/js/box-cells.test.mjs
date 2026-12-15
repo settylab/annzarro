@@ -13,7 +13,7 @@ const B = await import('../../../static/js/utils/box-summary.js');
 const entry = (genes, rows, title = 'S', down = 0) => ({ section: { rows }, genes, down, title, scoreRecipe: (column, layer) => ({ genes, method: column, input: layer }) });
 
 test('a gene row is one gene feature on the Value layer, with no threshold and no transform; a one-row section is its mean score', () => {
-    const plan = C.planBoxFeatures({ sections: [entry(['CD3E', 'CD4'], 'genes'), entry(['A', 'B'], 'set', 'Sig')], layer: 'logged' });
+    const plan = C.planBoxFeatures({ sections: [entry(['CD3E', 'CD4'], 'genes'), entry(['A', 'B'], 'set', 'Sig')], layer: 'logged', method: 'mean' });
     assert.deepEqual(plan.features.map((f) => f.wire), [
         { kind: 'gene', name: 'CD3E', layer: 'logged' }, { kind: 'gene', name: 'CD4', layer: 'logged' },
         { kind: 'score', recipe: { genes: ['A', 'B'], method: 'mean', input: 'logged' }, column: 'mean', layer: 'logged' }]);
