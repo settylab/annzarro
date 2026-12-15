@@ -5074,7 +5074,7 @@
         },
         "x": {
           "kind": "factor",
-          "doc": "The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
           "slots": [
             "obs",
             "obsm",
@@ -5088,7 +5088,7 @@
         },
         "y": {
           "kind": "factor",
-          "doc": "The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
           "slots": [
             "obs",
             "obsm",
@@ -5102,7 +5102,7 @@
         },
         "split": {
           "kind": "factor",
-          "doc": "The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
           "slots": [
             "obs",
             "obsm",
@@ -5246,7 +5246,7 @@
             },
             "factor": {
               "kind": "factor",
-              "doc": "For kind top_level: the column whose most frequent level colors each rectangle. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+              "doc": "For kind top_level: the column whose most frequent level colors each rectangle. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
               "slots": [
                 "obs",
                 "obsm",
@@ -5292,6 +5292,10 @@
                 "fraction_of_total",
                 "zscore"
               ]
+            },
+            "locked": {
+              "kind": "boolean",
+              "doc": "true: the gene or cell of `source` stays, not following the focus; absent follows the focus."
             },
             "above": {
               "kind": "number",

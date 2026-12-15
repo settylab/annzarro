@@ -20,6 +20,7 @@ const DATA_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupTyp
 
 const input = (role, doc) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, ` +
     'levels?/ticked?/unticked?/fixed? (which levels are kept), rest? (\'other\' by default, or \'exclude\'), labels? ({levelId: text}), ' +
+    'locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), ' +
     'binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), ' +
     'colors? ({palette?, overrides?})}. `source` is {type: \'obs\', key: <column>}, or {type: \'cell-group\', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.',
     { slots: DATA_SLOTS, role });
@@ -65,6 +66,7 @@ export const descriptor = {
         measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
             source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure' }),
             stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS),
+            locked: boolean('true: the gene or cell of `source` stays, not following the focus; absent follows the focus.'),
             above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.')
         }, { open: true, nullable: true }),
         height: string('3D only: what the bars\' height shows. "count", "share:<base>" (base one of all, x, split, row, column, total) or "stat:<statistic>" ' +

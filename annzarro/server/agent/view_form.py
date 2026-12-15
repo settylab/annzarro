@@ -95,7 +95,7 @@ class _Form:
             return self.keys(keys, value, depth)
         if kind == "factor":
             if isinstance(value, dict) and isinstance(value.get("source"), dict):
-                keys = dict(self.factor, source={"kind": "dataRef"})
+                keys = dict(self.factor, source={"kind": "dataRef"}, locked={"kind": "boolean"})   # a Count input's lock
                 return self.keys(keys, value, depth)
             return self.value({"kind": "dataRef"}, value, depth)
         return _DROP
