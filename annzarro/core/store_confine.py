@@ -11,8 +11,10 @@ one of the data folders (``data_dir``, ``allowed_dirs`` and the folders an admin
 is the one source of truth, handed in by ``configure``). That includes a dataset whose root is a link leading elsewhere.
 
 ``Confinement(root).check(key)`` walks a key's path below the store root with one ``lstat`` per component and resolves only
-a component that is a link (a directory seen to be no link is not looked at again for ``DIR_TTL_S``; the walk runs with
-links followed too, for the own folders); ``check_path`` does the same for a path. ``local_store(path)`` is the one place the server builds a
+a component that is a link; the walk runs with links followed too, for the own folders, and then looks at every component
+every time (a directory swapped for a link is seen at once). Only where there are no own folders to keep (a program that
+never configured them) is a directory seen to be no link not looked at again for ``DIR_TTL_S``. ``check_path`` does the same
+for a path. ``local_store(path)`` is the one place the server builds a
 store over a local directory (zarr 3 ``LocalStore``, zarr 2 ``DirectoryStore``); the raw readers (``string_chunks``,
 ``moments_cache``, ``fingerprint``) call ``check_path`` before they open a file themselves. A refusal is ``StoreEscapeError``,
 a ``PermissionError`` whose text names neither the target nor its size.
@@ -78,6 +80,15 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
 
 def active() -> bool:
     return _active
+
+
+def state() -> tuple:
+    """What ``configure`` was last given, for ``restore`` (a test puts the module back as it found it)."""
+    return (not _active, _roots_fn, _own_fn)
+
+
+def restore(saved: tuple) -> None:
+    configure(*saved)
 
 
 def _roots() -> Sequence[str]:
@@ -306,6 +317,9 @@ class Confinement:
             try:
                 st = os.lstat(self.root)
                 current = (st.st_dev, st.st_ino, st.st_mode)
+                if stat.S_ISLNK(st.st_mode):         # a link root: what it leads to is part of its identity
+                    followed = os.stat(self.root)
+                    current += (followed.st_dev, followed.st_ino)
             except OSError:
                 pass
         if epoch != _epoch or now >= until or current != ident:
@@ -367,7 +381,7 @@ class Confinement:
             else:
                 real = os.path.join(real, part)
                 if i < last:
-                    if stat.S_ISDIR(st.st_mode):
+                    if stat.S_ISDIR(st.st_mode) and _own_fn is None:
                         if len(_dirs) >= _DIRS_MAX:
                             _dirs.clear()
                         _dirs[path] = (now + DIR_TTL_S, real)
@@ -411,8 +425,9 @@ _H5_SCANNED: dict = {}
 _H5_SCANNED_MAX = 256
 
 
-#: files one .h5ad may lead to through its links before it is refused unjudged (chosen; anndata writes no link at all)
-_H5_FILES_MAX = 64
+#: linked files one .h5ad is walked through (opened, to look for links of their own) before the rest are judged by their paths
+#: alone and not opened (chosen; anndata writes no link at all). No file is refused for being the sixty-fifth.
+_H5_WALK_MAX = 64
 
 
 def _h5_refs(handle, tolerant: bool):
@@ -502,8 +517,8 @@ def _h5_leads(handle, path: str):
                         if kind == "storage" or real in seen:
                             continue
                         seen.add(real)
-                        if len(seen) > _H5_FILES_MAX:
-                            return True, True
+                        if len(seen) > _H5_WALK_MAX:
+                            continue                        # judged by its path above; not opened to look for links of its own
                         try:
                             child = h5py.File(real, "r", locking=False)
                         except (OSError, ValueError, TypeError):
@@ -585,7 +600,7 @@ def _zarr3_class():
 
         async def get_partial_values(self, prototype, key_ranges, *args, **kwargs):
             key_ranges = list(key_ranges)
-            for key, _ in key_ranges:
+            for key in dict.fromkeys(key for key, _ in key_ranges):
                 self._confine.check(key)
             return await super().get_partial_values(prototype, key_ranges, *args, **kwargs)
 
@@ -664,6 +679,18 @@ def _zarr2_class():
         def __delitem__(self, key):
             self._confine.check(key)
             return super().__delitem__(key)
+
+        def __contains__(self, key):
+            self._confine.check(key)
+            return super().__contains__(key)
+
+        def listdir(self, path=""):
+            self._confine.check(path.strip("/"))
+            return super().listdir(path)
+
+        def getsize(self, path=None):
+            self._confine.check((path or "").strip("/"))
+            return super().getsize(path)
 
     _ZARR2_STORE = ConfinedDirectoryStore
     return _ZARR2_STORE

@@ -538,6 +538,18 @@ def test_a_parent_or_a_directory_with_server_state_is_not_added(layout):
     assert overlay.data_roots(app.config) == []
 
 
+def test_a_directory_inside_a_folder_the_server_owns_is_not_added(layout):
+    # the allowed parent holds the users file, so its admin state folder lies below it
+    app = _app(layout, admin_data_roots=[str(layout)])
+    admin = login(app, ADMIN)
+    inner = layout / "users" / "annzarro_admin" / "inner"
+    inner.mkdir(parents=True)
+    response = _add(admin, inner)
+    assert response.status_code == 403, response.get_data()
+    assert response.get_json()["reason"] == "inside_server_state"
+    assert overlay.data_roots(app.config) == []
+
+
 def test_admin_root_entries_carry_no_server_relative_path(layout):
     app = _app(layout)
     admin, alice = login(app, ADMIN), login(app, USER)

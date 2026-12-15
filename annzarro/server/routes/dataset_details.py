@@ -76,7 +76,7 @@ def _local_meta(path):
     from . import data_routes
     from ...core import store_details
     meta = {"name": _basename(path), "remote": False, "error": None}
-    meta.update(dataset_folders.store_meta(path))
+    meta.update(dataset_folders.store_meta(path, whole=True))
     fmt = meta["format"] or ""
     meta["zarr_format"] = 3 if "format 3" in fmt else 2 if "format 2" in fmt else None
     meta["sharded"] = fmt.endswith("sharded")

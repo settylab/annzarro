@@ -824,3 +824,161 @@ def test_datasets_in_a_data_folder_shared_with_own_files_are_served_and_the_own_
     refused = _read(world, other)
     assert refused.status_code >= 400, refused.get_data()[:400]
     _no_trace(refused, arrangement)
+
+
+# -- the second review: a root link, a module-scoped app, listings, details, cost, links beyond a count, admin roots ------------
+
+def _own_of(state, files=()):
+    return lambda: ([str(state)], [str(f) for f in files], [])
+
+
+def test_a_root_link_whose_target_folder_is_swapped_is_seen_at_once(tmp_path):
+    """data/ds.zarr is a link to outside/a/ds; a writer of outside/ swaps ``a`` for a link into the state folder."""
+    data, state, outside = tmp_path / "data", tmp_path / "state", tmp_path / "outside"
+    (outside / "a" / "ds").mkdir(parents=True)
+    (outside / "a" / "ds" / "k").write_bytes(b"data")
+    (state / "ds").mkdir(parents=True)
+    (state / "ds" / "k").write_bytes(MARKER.encode())
+    data.mkdir()
+    os.symlink(outside / "a" / "ds", data / "ds.zarr")
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    confine = store_confine.Confinement(str(data / "ds.zarr"))
+    confine.check("k")
+    os.rename(outside / "a", outside / "a.was")
+    os.symlink(state, outside / "a")
+    with pytest.raises(store_confine.StoreEscapeError):
+        confine.check("k")
+
+
+@pytest.fixture(scope="module")
+def module_app(tmp_path_factory):
+    base = tmp_path_factory.mktemp("modapp")
+    (base / "data").mkdir()
+    return make_app(base)
+
+
+def test_a_module_scoped_app_reads_with_the_own_files_checks(module_app):
+    """A server always keeps its own files out; a test module that builds its app once reads as that server reads."""
+    assert store_confine._own_fn is not None
+
+
+def test_every_folder_the_server_owns_is_left_out_of_a_listing_of_the_folder_it_lies_in(tmp_path, monkeypatch):
+    from annzarro.server import panel_sets
+    world = World(tmp_path, monkeypatch, False, False)
+    admin = os.path.join(os.path.dirname(os.path.dirname(str(world.target("users")))), "annzarro_admin")
+    users = world.data / "users.json"
+    users.write_text("{}")
+    world.config["user_file"] = str(users)
+    world.app.config["user_file"] = str(users)
+    (world.data / "annzarro_admin").mkdir()
+    (world.data / "plain-folder").mkdir()
+    names = panel_sets.state_folders_in(world.app.config, str(world.data))
+    assert "annzarro_admin" in names and "plain-folder" not in names, names
+
+
+def test_the_details_of_a_deeper_link_into_an_own_folder_give_no_time(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch, False, False)
+    os.symlink(world.state, world.data / "lnk")
+    (world.state / "run" / "x.json").write_text(MARKER)
+    response = world.client.get("/api/v1/datasets/details", query_string={"path": str(world.data / "lnk" / "run" / "x.json")})
+    assert response.status_code != 200 or response.get_json().get("modified") is None, response.get_data()[:300]
+    _no_trace(response, "details")
+
+
+def test_a_key_read_costs_a_bounded_number_of_lstat_calls(tmp_path):
+    data, state = tmp_path / "data", tmp_path / "state"
+    deep = data / "ds.zarr" / "a" / "b" / "c"
+    deep.mkdir(parents=True)
+    state.mkdir()
+    (deep / "0").write_bytes(b"x")
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    confine = store_confine.Confinement(str(data / "ds.zarr"))
+    confine.check("a/b/c/0")
+    calls = []
+    real = os.lstat
+
+    def counting(path, *a, **k):
+        calls.append(str(path))
+        return real(path, *a, **k)
+    import unittest.mock as mock
+    with mock.patch("os.lstat", counting):
+        for _ in range(5):
+            confine.check("a/b/c/0")
+    per_key = len(calls) / 5
+    assert per_key <= 4 + 2, calls[:12]                  # one for each component, and at most two for the root
+    assert store_confine._dirs == {}, "with own folders to keep, no directory is remembered as safe"
+
+
+def test_an_h5ad_that_links_to_many_files_still_opens_and_one_that_reaches_an_own_file_among_them_does_not(tmp_path, monkeypatch):
+    import h5py
+    world = World(tmp_path, monkeypatch, False, False)
+    (tmp_path / "outside").mkdir()
+    for i in range(70):
+        _own_h5(tmp_path / "outside" / f"o{i}.h5")
+    path = world.data / "many.h5ad"
+    _h5ad(path)
+    with h5py.File(path, "a") as fh:
+        for i in range(70):
+            fh[f"l{i}"] = h5py.ExternalLink(str(tmp_path / "outside" / f"o{i}.h5"), "/s")
+    ok = world.client.get("/api/v1/data/info", query_string={"dataset_path": str(path)})
+    assert ok.status_code == 200, ok.get_data(as_text=True)[:300]
+    secret = world.state / "kept.h5"
+    _own_h5(secret)
+    with h5py.File(path, "a") as fh:
+        fh["l_own"] = h5py.ExternalLink(str(secret), "/s")
+    refused = world.client.get("/api/v1/data/info", query_string={"dataset_path": str(path)})
+    assert refused.status_code >= 400
+    _no_trace(refused, "many")
+
+
+def test_get_partial_values_checks_each_key_once(tmp_path):
+    zarr = pytest.importorskip("zarr")
+    if int(zarr.__version__.split(".")[0]) < 3:
+        pytest.skip("zarr 3 store")
+    import asyncio
+    data, state = tmp_path / "data", tmp_path / "state"
+    (data / "ds.zarr").mkdir(parents=True)
+    state.mkdir()
+    (data / "ds.zarr" / "shard").write_bytes(b"x" * 100)
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store = store_confine.local_store(data / "ds.zarr")
+    seen = []
+    real = store._confine.check
+    store._confine.check = lambda key: (seen.append(key), real(key))[1]
+    from zarr.abc.store import RangeByteRequest
+    from zarr.core.buffer import default_buffer_prototype
+    ranges = [("shard", RangeByteRequest(i, i + 4)) for i in range(0, 40, 4)]
+    asyncio.run(store.get_partial_values(default_buffer_prototype(), ranges))
+    assert seen.count("shard") == 1, seen
+
+
+def test_a_store_lists_checks_existence_and_size_through_the_same_rule(tmp_path):
+    zarr = pytest.importorskip("zarr")
+    import asyncio
+    data, state = tmp_path / "data", tmp_path / "state"
+    (data / "ds.zarr" / "ok").mkdir(parents=True)
+    (data / "ds.zarr" / "ok" / "k").write_bytes(b"x")
+    state.mkdir()
+    (state / "f").write_bytes(MARKER.encode())
+    os.symlink(state, data / "ds.zarr" / "own")
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    store = store_confine.local_store(data / "ds.zarr")
+    refused = store_confine.StoreEscapeError
+    if int(zarr.__version__.split(".")[0]) >= 3:
+        async def run():
+            with pytest.raises(refused):
+                [k async for k in store.list_dir("own")]
+            with pytest.raises(refused):
+                await store.exists("own/f")
+            with pytest.raises(refused):
+                await store.getsize("own/f")
+            assert await store.exists("ok/k")
+        asyncio.run(run())
+    else:
+        with pytest.raises(refused):
+            store.listdir("own")
+        with pytest.raises(refused):
+            "own/f" in store
+        with pytest.raises(refused):
+            store.getsize("own/f")
+        assert "ok/k" in store and store.listdir("ok") == ["k"]

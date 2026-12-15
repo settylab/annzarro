@@ -110,12 +110,17 @@ def top_level_skip(config) -> tuple:
 
 
 def state_folders_in(config, folder) -> tuple:
-    """Names in ``folder`` that are the state, panel-sets or cache directory, for a listing to
-    leave out when one of them lies inside a data root and is not hidden by its name."""
-    wanted = {os.path.realpath(p) for p in (
-        config.get("state_dir") or paths.user_state_dir(),
-        config.get("panel_sets_dir") or paths.panel_sets_dir(),
-        config.get("cache_dir") or paths.cache_dir())}
+    """Names in ``folder`` that are the state, panel-sets, cache or any other folder the server owns (the admin state, the
+    configuration folders), for a listing to leave out when one of them lies inside a data root and is not hidden by its name."""
+    places = [config.get("state_dir") or paths.user_state_dir(),
+              config.get("panel_sets_dir") or paths.panel_sets_dir(),
+              config.get("cache_dir") or paths.cache_dir()]
+    try:
+        from . import confinement
+        places += confinement.own_places(config)[0]       # every folder the server owns (core/store_confine.py), the admin state too
+    except Exception:
+        pass
+    wanted = {os.path.realpath(p) for p in places}
     base = {os.path.basename(p) for p in wanted}
     try:
         names = os.listdir(folder)

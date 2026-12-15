@@ -948,8 +948,8 @@ class FsCalls:
 def test_a_store_with_nothing_to_index_costs_only_its_signature_and_so_does_a_recheck(world, monkeypatch):
     """The crawl's cost per store in filesystem calls: no text means no reads at all, an unchanged store is
     re-checked by its signature stats alone, and only a store with a README or an attribution is opened."""
-    # the crawl's own cost: the checks of core/store_confine (M2-CONTRACT 3l: a lstat for each component of each file read) are
-    # taken off for this count; tests/server/test_own_files.py holds what they do, and notes/q23-walk-bench.py their cost
+    # the crawl's own cost: the checks of core/store_confine (a lstat for each component of each file read) are taken off for
+    # this count; tests/server/test_own_files.py holds what they do and bounds their cost
     from annzarro.core import store_confine
     store_confine.configure(True, None)
     stores = {name: f"{world.data}/{name}" for name in ("plain.zarr", "liver.zarr")}

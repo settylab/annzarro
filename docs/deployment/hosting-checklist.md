@@ -38,7 +38,9 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
 - **Links in the data directories are followed.** By default a symlink in a data directory or inside a
   store is followed wherever it points, so anyone who can write there can make the server read any file
   its account can read, apart from AnnZarro's own (state, cache and configuration folders, users file,
-  log), which are never read as dataset content. Run it under an account with the least permissions it needs, or set
+  log), which are never read as dataset content (files named individually are caught even through a hard link; any other
+  hard link into those folders relies on the operating system, `protected_hardlinks` on Linux). Run it under an account with
+  the least permissions it needs, or set
   `server.follow_symlinks_outside: false` ({doc}`authentication`).
 - **Threaded workers.** The bundled gunicorn configuration, which `annzarro serve` runs, uses
   `gthread` (`server.threads`, default 4); keep it if you start gunicorn with your own options.
