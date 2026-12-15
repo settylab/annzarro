@@ -182,6 +182,7 @@ def interrupted_write(path: str, state_dir: Optional[str] = None) -> Optional[Di
         from . import store_confine
         store_confine.check_h5_path(path)
         with h5py.File(path, "r", locking=False) as f:
+            store_confine.verify_h5(f, path)
             ok = isinstance(group, str) and group in f and _reads(f[group])
     except Exception:
         ok = False

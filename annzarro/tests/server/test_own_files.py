@@ -1,0 +1,751 @@
+"""The server never reads its own files as dataset content (M2-CONTRACT 3l), whatever links point there.
+
+Own: the state folder (run directory, grant store, panel sets, logs), the cache folder, the configuration folders and files, the
+users table and the log. With links followed (the default), sign-in off and on, agents off and on, a dataset whose chunk,
+attributes file or root is a link into one of them is refused on every read route and by every agent tool that reads a
+dataset; no byte of the target is in an answer or the log, and no library's text. Everything else opens as before.
+"""
+import json
+import os
+import re
+import shutil
+import sys
+
+import numpy as np
+import pytest
+
+from annzarro.core import store_confine
+from annzarro.server.agent import limits
+from annzarro.tests import zarr_compat
+from annzarro.tests.server.admin_helpers import login, make_app
+from annzarro.tests.server.agent_helpers import make_agent_app, make_token, state_dir_of
+from annzarro.tests.server.rich_store import make_rich_store
+
+OWN = "refusing to read AnnZarro's own files"
+OUTSIDE = "refusing to read outside the data folders"
+MARKER = "zz-own-marker-41d9"
+#: text of a library, or of the server's own traceback: none of it belongs in an answer
+LIBRARY = ("Traceback", "Errno", "reshape", "array of size", "JSONDecodeError", "Expecting value", "codec can't decode",
+           "zarr.", "h5py", "HDF5", "OSError", "ExceptionGroup", "sub-exception")
+METADATA = (".zarray", ".zattrs", ".zgroup", "zarr.json", ".zmetadata")
+FOLDERS = ("state", "run", "panel-sets", "logs", "cache", "user-config")
+FILES = ("users", "log", "rotated-log", "named-config")
+
+
+@pytest.fixture(autouse=True)
+def _reset():
+    limits.reset()
+    yield
+    limits.reset()
+    store_confine.configure(True, None)
+
+
+# -- what the server owns, and a dataset that leads there ----------------------------------------------------------------
+
+class World:
+    def __init__(self, tmp_path, monkeypatch, auth, agents, **config):
+        self.tmp, self.auth, self.agents = tmp_path, auth, agents
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+        self.data = tmp_path / "data"
+        self.data.mkdir(exist_ok=True)
+        self.state = state_dir_of(tmp_path)
+        self.cache = tmp_path / "cache"
+        self.named = tmp_path / "elsewhere-config" / "site.yaml"
+        for folder in (self.state / "run", self.state / "panel-sets", self.state / "logs", self.cache,
+                       tmp_path / "xdg" / "annzarro", self.named.parent):
+            folder.mkdir(parents=True, exist_ok=True)
+        self.named.write_text("server: {}\n")
+        self.config = {"state_dir": str(self.state), "cache_dir": str(self.cache), "config_files": [str(self.named)],
+                       "host": "127.0.0.1", **config}
+        self._start()
+
+    def _start(self):
+        if self.agents:
+            self.app = make_agent_app(self.tmp, auth=self.auth, **self.config)
+        else:
+            self.app = make_app(self.tmp, auth=self.auth, **self.config)
+        self.client = login(self.app, "alice") if self.auth else self.app.test_client()
+
+    @property
+    def log(self):
+        return self.tmp / "app.log"
+
+    def target(self, kind):
+        """A file of the server's own of the given kind, holding the marker."""
+        path = {"state": self.state / "note.json", "run": self.state / "run" / "agent-SAMPLE.json",
+                "panel-sets": self.state / "panel-sets" / "alice.json", "logs": self.state / "logs" / "other.log",
+                "cache": self.cache / "kept.json", "user-config": self.tmp / "xdg" / "annzarro" / "config.yaml",
+                "users": self.tmp / "users" / "users.json", "log": self.log, "rotated-log": self.tmp / "app.log.1",
+                "named-config": self.named}[kind]
+        if kind == "users":
+            table = json.loads(path.read_text())
+            table.setdefault("alice", {})["note"] = MARKER
+            path.write_text(json.dumps(table))
+        elif kind == "log":
+            with open(path, "a") as fh:
+                fh.write(MARKER + "\n")
+        else:
+            path.write_text(json.dumps({"secret": MARKER}))
+        return path
+
+
+def _bytes_array(group, name, length):
+    """An uncompressed uint8 array of ``length`` in one chunk: its chunk file is its bytes."""
+    data = np.ones(length, dtype=np.uint8)
+    if zarr_compat.ZARR_V3:
+        group.create_array(name, data=data, chunks=(length,), compressors=None)
+    else:
+        group.create_dataset(name, data=data, chunks=(length,), compressor=None)
+
+
+def _chunk_of(array_dir):
+    files = [os.path.join(d, f) for d, _, fs in os.walk(array_dir) for f in fs if f not in METADATA]
+    assert len(files) == 1, files
+    return files[0]
+
+
+def _relink(link, target):
+    os.remove(link)
+    os.symlink(target, link)
+
+
+def _chunk_linked(world, target):
+    """data/evil.zarr whose ``uns/leak`` chunk is a link to ``target``; the element's path and length."""
+    store = make_rich_store(world.data / "evil.zarr", zarr2=True)
+    root = zarr_compat.open_group(store, mode="a")
+    length = os.path.getsize(target)
+    _bytes_array(root["uns"], "leak", length)
+    zarr_compat.consolidate(store)
+    _relink(_chunk_of(os.path.join(store, "uns", "leak")), target)
+    return store
+
+
+def _planted(folder):
+    """A whole dataset inside ``folder``, with the marker in its names, its uns and its README."""
+    store = make_rich_store(os.path.join(folder, "planted.zarr"), zarr2=True)
+    root = zarr_compat.open_group(store, mode="a")
+    root["uns"]["title"][()] = MARKER
+    for axis in ("obs", "var"):
+        array = root[axis][root[axis].attrs.get("_index", "_index")]
+        array[:] = np.array([f"{MARKER}-{axis}{i}" for i in range(array.shape[0])], dtype=object)
+    zarr_compat.consolidate(store)
+    return store
+
+
+def _root_linked(world, folder_kind):
+    """data/linked.zarr, a link to a whole dataset in an own folder; with ``folder_kind`` None, to one outside the data
+    folders (the twin a confined server refuses)."""
+    holder = world.tmp / "outside" if folder_kind is None else os.path.dirname(world.target(folder_kind))
+    planted = _planted(holder)
+    link = world.data / "linked.zarr"
+    os.symlink(planted, link)
+    return str(link)
+
+
+def _twin(tmp_path, monkeypatch, auth=False, agents=False):
+    """A server with links confined: what it answers for a read out of the data folders is what an own file is answered."""
+    (tmp_path / "twin").mkdir()
+    return World(tmp_path / "twin", monkeypatch, auth, agents, follow_symlinks_outside=False)
+
+
+# -- what an answer must not hold ----------------------------------------------------------------------------------------
+
+def _payload_bytes(response):
+    """The bytes of a numeric ``data`` list, where the answer has one: a uint8 array read from a file is that file."""
+    payload = response.get_json(silent=True)
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if isinstance(data, list) and data and all(isinstance(v, int) and 0 <= v < 256 for v in data):
+        return bytes(data)
+    return b""
+
+
+def _no_trace(response, where):
+    body = response.get_data()
+    assert MARKER.encode() not in body and MARKER.encode() not in _payload_bytes(response), (where, body[:300])
+    text = body.decode("utf-8", "replace")
+    found = [word for word in LIBRARY if word in text]
+    assert not found, (where, found, text[:400])
+
+
+def _no_own_path(response, world, where):
+    """Neither the answer nor its headers name a file in the server's own folders."""
+    text = response.get_data(as_text=True) + str(response.headers)
+    for folder in (world.state, world.cache):
+        assert str(folder) + os.sep not in text, (where, text[:600])
+
+
+def _unordered(value):
+    """``value`` with every list sorted: a listing of a folder comes in the file system's order."""
+    if isinstance(value, dict):
+        return {k: _unordered(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return sorted((_unordered(v) for v in value), key=lambda v: json.dumps(v, sort_keys=True))
+    return value
+
+
+def _answer(response, world):
+    """``(status, the answer as text)`` with what differs between two worlds taken out."""
+    text = response.get_data(as_text=True)
+    if response.is_json:
+        text = json.dumps(_unordered(response.get_json()), sort_keys=True)
+    text = text.replace("&#39;", "'").replace("\\u0027", "'").replace(str(world.tmp), "TMP")
+    text = re.sub(r'"size_bytes":\s*[0-9]+', '"size_bytes":0', text)          # an .h5ad's size holds its link's text
+    text = re.sub(r'"link_target":\s*("[^"]*"|null),?', "", text)          # a confined read may name it; an own file is not named
+    text = re.sub(r'"(modified|fingerprint|etag|checked_at|took_ms|elapsed_ms)":\s*("[^"]*"|[0-9.]+|null)', r'"\1":0', text)
+    return response.status_code, text
+
+
+def _as_confined(own, confined, where):
+    """A refusal of the own files is answered as the confined read is (3l): the same status and words, its own sentence
+    where the confined read says its sentence."""
+    assert own[0] == confined[0], (where, own, confined)
+    assert own[1] == confined[1].replace(OUTSIDE, OWN), (where, own, confined)
+
+
+def _log_count(world):
+    with open(world.log, "rb") as fh:
+        return fh.read().count(MARKER.encode())
+
+
+# -- every read route ----------------------------------------------------------------------------------------------------
+
+#: (method, rule, path values, query or body): every route that reads the dataset it names. ``{ds}`` is the dataset's path.
+READS = [
+    ("GET", "/api/v1/data/info", {}, {}),
+    ("GET", "/api/v1/data/fingerprint", {}, {}),
+    ("GET", "/api/v1/data/dataset_structure", {}, {}),
+    ("GET", "/api/v1/data/X", {}, {"gene": "0"}),
+    ("GET", "/api/v1/data/layer/<path:layer_name>", {"layer_name": "counts"}, {"gene": "0"}),
+    ("GET", "/api/v1/data/obs", {}, {}),
+    ("GET", "/api/v1/data/var", {}, {}),
+    ("GET", "/api/v1/data/obsm/<path:obsm_key>", {"obsm_key": "X_umap"}, {}),
+    ("GET", "/api/v1/data/varm/<path:varm_key>", {"varm_key": "PCs"}, {}),
+    ("GET", "/api/v1/data/obsp/<path:obsp_key>", {"obsp_key": "conn"}, {"rows": "0"}),
+    ("GET", "/api/v1/data/varp/<path:varp_key>", {"varp_key": "corr"}, {"rows": "0"}),
+    ("GET", "/api/v1/data/uns/<path:uns_key>", {"uns_key": "title"}, {}),
+    ("GET", "/api/v1/data/paginated", {}, {"matrix_type": "X"}),
+    ("GET", "/api/v1/data/genes", {}, {}),
+    ("GET", "/api/v1/data/cells", {}, {}),
+    ("GET", "/api/v1/data/names", {}, {"axis": "var"}),
+    ("GET", "/api/v1/data/names/duplicates", {}, {"axis": "var"}),
+    ("GET", "/api/v1/data/subset", {}, {"column": "cell_type", "value": "x"}),
+    ("GET", "/api/v1/data/subset/locate", {}, {"rows": "0"}),
+    ("GET", "/api/v1/data/statistics", {}, {}),
+    ("GET", "/api/v1/data/obsm_dataframe_columns", {}, {"key": "X_umap"}),
+    ("GET", "/api/v1/data/varm_dataframe_columns", {}, {"key": "PCs"}),
+    ("GET", "/api/v1/data/by_path", {}, {"path": "X", "rows": "0"}),
+    ("GET", "/api/v1/data/matrix_kind", {}, {}),
+    ("POST", "/api/v1/data/cell_groups", {}, {"shape": "grid", "mode": "1d", "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}),
+    ("POST", "/api/v1/data/gene_score", {}, {"recipe": {"genes": ["G0"]}}),
+    ("POST", "/api/v1/data/refresh", {}, {}),
+    ("GET", "/api/v1/datasets/details", {}, {}),
+    ("GET", "/api/v1/datasets/info", {}, {}),
+    ("GET", "/api/v1/datasets/<path:dataset_path>", {}, {}),
+    ("GET", "/api/v1/datasets/<path:dataset_path>/info", {}, {}),
+    ("GET", "/api/v1/datasets/<path:dataset_path>/uns/structure", {}, {}),
+    ("GET", "/api/v1/datasets/<path:dataset_path>/uns/<path:uns_key>", {"uns_key": "title"}, {}),
+    ("GET", "/api/v1/datasets/uns/<path:uns_key>", {"uns_key": "title"}, {}),
+    ("GET", "/api/v1/zarr/to_anndata", {}, {}),
+    ("GET", "/api/v1/zarr/url", {}, {}),
+    ("GET", "/api/v1/dataset/panel-sets", {}, {}),
+    ("GET", "/api/v1/dataset/panel-sets/load", {}, {"name": "x"}),
+    ("GET", "/api/v1/dataset/panel-sets/write-check", {}, {}),
+]
+#: routes under the same prefixes that do not read a named dataset's content (they list, or name no dataset, or write)
+OTHERS = {
+    "/api/v1/data/names/status", "/api/v1/datasets", "/api/v1/datasets/search", "/api/v1/datasets/folder",
+    "/api/v1/datasets/lookup", "/api/v1/dataset/panel-sets/save", "/api/v1/dataset/panel-sets/delete",
+    "/api/v1/dataset/panel-sets/default", "/api/v1/dataset/write-flag", "/api/v1/dataset/write-flag/clear",
+    "/api/v1/dataset/write-flag/restore", "/api/v1/datasets/text-search",
+}
+#: routes of the reads above that answer without reading the dataset (an URL, a budget, a method they do not have for a zarr store):
+#: for these only the marker and library text are asserted
+NEED_NOT_REFUSE = {
+    "/api/v1/zarr/url", "/api/v1/data/matrix_kind", "/api/v1/data/fingerprint",
+}
+
+
+def test_every_read_route_is_in_the_list(tmp_path, monkeypatch):
+    app = World(tmp_path, monkeypatch, False, False).app
+    listed = {rule for _, rule, _, _ in READS} | OTHERS
+    found = {r.rule for r in app.url_map.iter_rules()
+             if re.match(r"/api/v1/(data|datasets|dataset|zarr)(/|$)", r.rule)}
+    assert found - listed == set() and {r for _, r, _, _ in READS} - found == set()
+
+
+def _call(world, method, rule, values, query, dataset):
+    path, query = rule, dict(query)
+    if "<path:dataset_path>" in rule:
+        path = path.replace("<path:dataset_path>", os.path.relpath(dataset, world.data))
+    for name, value in values.items():
+        path = path.replace(f"<path:{name}>", value)
+    if "<path:dataset_path>" not in rule:
+        query["path" if rule in ("/api/v1/datasets/info", "/api/v1/datasets/details") else "dataset_path"] = dataset
+    if method == "GET":
+        return world.client.get(path, query_string=query)
+    from annzarro.tests.server.admin_helpers import unsafe_headers
+    named = {"dataset_path": query.pop("dataset_path")}
+    if world.auth:
+        return world.client.post(path, query_string=named, data=json.dumps(query), headers=unsafe_headers(world.client))
+    return world.client.post(path, query_string=named, json=query)
+
+
+_AGENT_SETTINGS = [(False, False), (False, True), (True, False), (True, True)]
+_AGENT_IDS = [f"signin-{'on' if a else 'off'}-agents-{'on' if g else 'off'}" for a, g in _AGENT_SETTINGS]
+
+
+@pytest.fixture(params=_AGENT_SETTINGS, ids=_AGENT_IDS)
+def world(request, tmp_path, monkeypatch):
+    return World(tmp_path, monkeypatch, *request.param)
+
+
+def _read_all(world, dataset):
+    out = {}
+    for method, rule, values, query in READS:
+        response = _call(world, method, rule, values, query, dataset)
+        _no_trace(response, rule)
+        _no_own_path(response, world, rule)
+        out[rule] = _answer(response, world)
+    return out
+
+
+def _confined_answers(tmp_path, monkeypatch, auth=False, agents=False):
+    twin = _twin(tmp_path, monkeypatch, auth, agents)
+    answers = _read_all(twin, _root_linked(twin, None))
+    status, text = answers["/api/v1/data/fingerprint"]
+    # with sign-in the server is hosted and refuses a root that links out before any reader does
+    assert status == 403 and (OUTSIDE in text or auth and "outside_data_dir" in text), text
+    return answers
+
+
+@pytest.mark.parametrize("auth,agents", _AGENT_SETTINGS, ids=_AGENT_IDS)
+def test_a_dataset_whose_root_is_a_link_into_the_state_folder_is_refused_by_every_read_route(tmp_path, monkeypatch, auth, agents):
+    confined = _confined_answers(tmp_path, monkeypatch, auth, agents)
+    world = World(tmp_path, monkeypatch, auth, agents)
+    dataset = _root_linked(world, "state")
+    before = _log_count(world)
+    own = _read_all(world, dataset)
+    for rule, answer in own.items():
+        _as_confined(answer, confined[rule], rule)
+    assert _log_count(world) == before
+    log = world.log.read_text()
+    assert auth or "leads into AnnZarro's own files" in log
+    assert "linked.zarr" in log
+
+
+@pytest.mark.parametrize("kind", [k for k in FOLDERS if k != "state"])
+def test_a_dataset_whose_root_is_a_link_into_an_own_folder_is_refused(tmp_path, monkeypatch, kind):
+    confined = _confined_answers(tmp_path, monkeypatch, agents=True)
+    world = World(tmp_path, monkeypatch, False, True)
+    for rule, answer in _read_all(world, _root_linked(world, kind)).items():
+        _as_confined(answer, confined[rule], rule)
+
+
+CHUNK_READS = [("/api/v1/data/uns/leak", True, {}), ("/api/v1/datasets/uns/leak", True, {}),
+               ("/api/v1/datasets/evil.zarr/uns/leak", False, {}), ("/api/v1/data/by_path", True, {"path": "uns/leak"})]
+
+
+def _read_chunk(world, store):
+    out = []
+    for url, named, query in CHUNK_READS:
+        response = world.client.get(url, query_string={**({"dataset_path": store} if named else {}), **query})
+        _no_trace(response, url)
+        out.append(_answer(response, world))
+    return out
+
+
+@pytest.mark.parametrize("kind", FOLDERS + FILES)
+@pytest.mark.parametrize("auth,agents", _AGENT_SETTINGS, ids=_AGENT_IDS)
+def test_a_chunk_linked_to_an_own_file_is_refused(tmp_path, monkeypatch, auth, agents, kind):
+    world = World(tmp_path, monkeypatch, auth, agents)
+    store = _chunk_linked(world, world.target(kind))
+    before = _log_count(world)
+    own = _read_chunk(world, store)
+    assert _log_count(world) == before
+    assert own[0][0] >= 400 and own[2][0] >= 400, own
+    if kind != "run" or (auth, agents) != (False, False):
+        return                  # the twin is one per setting of sign-in and agents: compared once, below
+    twin = _twin(tmp_path, monkeypatch)
+    donor = twin.tmp / "donor.bin"
+    donor.write_bytes(b"x" * 64)
+    for url, a, b in zip(CHUNK_READS, own, _read_chunk(twin, _chunk_linked(twin, donor))):
+        assert a[0] == b[0], (url, a, b)
+
+
+def _element_links(store):
+    """``(element the chunk or file belongs to, its file, the route that reads it, query)`` for the slots of a dataset."""
+    root = zarr_compat.open_group(store, mode="r")
+    index = root["var"].attrs.get("_index", "_index")
+    return [("X", "/api/v1/data/X", {"gene": "0"}), ("layers/counts", "/api/v1/data/layer/counts", {"gene": "0"}),
+            (f"var/{index}", "/api/v1/data/genes", {}), ("obsm/X_umap", "/api/v1/data/obsm/X_umap", {}),
+            ("obsp/conn", "/api/v1/data/obsp/conn", {"rows": "0"}), ("uns/vec", "/api/v1/data/uns/vec", {})]
+
+
+def _link_slot(store, slot, target):
+    """Every chunk of the slot's element becomes a link to ``target``; the route that reads it and its query."""
+    element, url, query = _element_links(store)[slot]
+    for folder, _, files in os.walk(os.path.join(store, *element.split("/"))):
+        for name in files:
+            if name not in METADATA:
+                _relink(os.path.join(folder, name), target)
+    return url, query
+
+
+@pytest.mark.parametrize("slot", range(6), ids=["X", "layer", "names", "obsm", "obsp", "uns"])
+def test_every_slot_with_a_chunk_linked_to_an_own_file_is_refused(tmp_path, monkeypatch, slot):
+    def read(world, target):
+        store = make_rich_store(world.data / "evil.zarr", zarr2=True)
+        url, query = _link_slot(store, slot, target)
+        response = world.client.get(url, query_string={"dataset_path": store, **query})
+        _no_trace(response, url)
+        return _answer(response, world)
+
+    twin = _twin(tmp_path, monkeypatch)
+    donor = twin.tmp / "donor.bin"
+    donor.write_bytes(b"x" * 64)
+    confined = read(twin, donor)
+    world = World(tmp_path, monkeypatch, False, False)
+    own = read(world, world.target("run"))
+    assert own[0] >= 400, own
+    _as_confined(own, confined, slot)
+    assert "leads into AnnZarro's own files" in world.log.read_text()
+
+
+def _document(store, element):
+    """The metadata files of ``element`` (the attributes: ``.zattrs``, or ``zarr.json`` of format 3)."""
+    directory = os.path.join(store, *element.split("/")) if element else store
+    return [os.path.join(directory, n) for n in (".zattrs", ".zarray", ".zgroup", "zarr.json") if os.path.exists(os.path.join(directory, n))]
+
+
+@pytest.mark.parametrize("kind", ["run", "users", "cache", "named-config"])
+@pytest.mark.parametrize("element", ["", "uns/vec", "obs"], ids=["root", "array", "group"])
+def test_a_metadata_file_linked_to_an_own_file_is_refused(tmp_path, monkeypatch, kind, element):
+    url = {"": "/api/v1/data/info", "uns/vec": "/api/v1/data/uns/vec", "obs": "/api/v1/data/obs"}[element]
+
+    def read(world, target):
+        store = make_rich_store(world.data / "evil.zarr", zarr2=True)
+        if os.path.exists(os.path.join(store, ".zmetadata")):
+            os.remove(os.path.join(store, ".zmetadata"))
+        for name in _document(store, element):
+            _relink(name, target)
+        out = []
+        for route, query in ((url, {"dataset_path": store}), ("/api/v1/datasets/info", {"path": store})):
+            response = world.client.get(route, query_string=query)
+            _no_trace(response, route)
+            out.append(_answer(response, world))
+        return out
+
+    twin = _twin(tmp_path, monkeypatch)
+    donor = twin.tmp / "donor.json"
+    donor.write_text('{"zarr_format": 2}')
+    confined = read(twin, donor)
+    world = World(tmp_path, monkeypatch, False, False)
+    target = world.target(kind)
+    before = _log_count(world)
+    own = read(world, target)
+    for route, a, b in zip((url, "info"), own, confined):
+        _as_confined(a, b, route)
+    assert _log_count(world) == before
+
+
+def test_the_consolidated_listing_linked_to_an_own_file_is_refused(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch, False, False)
+    store = make_rich_store(world.data / "evil.zarr", zarr2=True)
+    listing = next(os.path.join(store, n) for n in (".zmetadata", "zarr.json") if os.path.exists(os.path.join(store, n)))
+    _relink(listing, world.target("run"))
+    response = world.client.get("/api/v1/data/info", query_string={"dataset_path": store})
+    _no_trace(response, "info")
+    assert response.status_code >= 400 and "leads into AnnZarro's own files" in world.log.read_text()
+
+
+# -- nothing is opened on the way, and the listings show nothing ----------------------------------------------------------
+
+_opened = []
+_watching = []
+
+
+def _audit(event, args):
+    if _watching and event == "open" and isinstance(args[0], str):
+        data, own = _watching[-1]
+        path = os.path.abspath(args[0])
+        if path.startswith(data + os.sep) and any(os.path.realpath(path).startswith(o + os.sep) for o in own):
+            _opened.append(path)
+
+
+sys.addaudithook(_audit)
+
+
+def test_no_own_file_is_opened_through_a_dataset_path(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch, False, True)
+    dataset = _root_linked(world, "state")
+    chunk = _chunk_linked(world, world.target("run"))
+    _watching.append((str(world.data), [os.path.realpath(world.state), os.path.realpath(world.cache)]))
+    del _opened[:]
+    try:
+        for method, rule, values, query in READS:
+            _call(world, method, rule, values, query, dataset)
+        world.client.get("/api/v1/data/uns/leak", query_string={"dataset_path": chunk})
+        for url in ("/api/v1/datasets", "/api/v1/datasets/folder", "/api/v1/core/datasets"):
+            _no_trace(world.client.get(url), url)
+        _no_trace(world.client.get("/api/v1/datasets/search", query_string={"q": MARKER}), "search")
+        _no_trace(world.client.get("/api/v1/directories/list", query_string={"path": dataset}), "directories")
+    finally:
+        _watching.pop()
+    assert _opened == []
+
+
+@pytest.mark.parametrize("kind", ["state", "cache"])
+def test_an_own_folder_is_not_listed_through_a_link(tmp_path, monkeypatch, kind):
+    world = World(tmp_path, monkeypatch, False, False)
+    planted = _planted(os.path.dirname(world.target(kind)))
+    (world.data / "folder").mkdir()
+    os.symlink(os.path.dirname(planted), world.data / "folder" / "inside")
+    for url, query in [("/api/v1/datasets/folder", {"folder": "folder/inside"}),
+                       ("/api/v1/directories/list", {"path": str(world.data / "folder" / "inside")})]:
+        response = world.client.get(url, query_string=query)
+        assert "planted" not in response.get_data(as_text=True), (url, response.get_data(as_text=True)[:300])
+        _no_trace(response, url)
+
+
+def test_the_description_search_does_not_read_an_own_file(tmp_path, monkeypatch):
+    from annzarro.server import text_index
+    world = World(tmp_path, monkeypatch, False, False)
+    store = make_rich_store(world.data / "evil.zarr", zarr2=True)
+    _plain(world.data / "fine.zarr")
+    # the README is a text the crawl reads: its chunk is a link to an own file
+    root = zarr_compat.open_group(store, mode="a")
+    readme = zarr_compat.new_array(root["uns"], "README", shape=(), dtype=str)
+    readme[()] = "plain words"
+    readme.attrs.update({"encoding-type": "string", "encoding-version": "0.2.0"})
+    zarr_compat.consolidate(store)
+    for folder, _, files in os.walk(os.path.join(store, "uns", "README")):
+        for name in files:
+            if name not in METADATA:
+                _relink(os.path.join(folder, name), world.target("run"))
+    with world.app.app_context():
+        text_index.crawl(world.app.config)
+    kept = text_index.load(world.app.config)
+    assert kept is not None and len(kept) == 2, "the crawl reached both datasets"
+    assert MARKER not in json.dumps(kept.entries)
+    assert "leads into AnnZarro's own files" in world.log.read_text()
+    response = world.client.get("/api/v1/datasets/text-search", query_string={"q": MARKER})
+    assert response.get_json()["results"] == [], response.get_data()[:400]
+
+
+# -- the agent tools that read a dataset ---------------------------------------------------------------------------------
+
+PANEL_SET = {"name": "t", "view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-a"}],
+                                                      "controlState": {}, "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}
+
+
+def _tool(world, token, name, **arguments):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+    return world.app.test_client().post("/mcp", json=body, headers={"Authorization": f"Bearer {token}"})
+
+
+CALLS = [("describe_dataset", {"stats": True}), ("list_panel_sets", {}), ("check_panel_set", {"set": PANEL_SET}),
+         ("check_panel_set", {}), ("render", {"set": PANEL_SET})]
+
+
+def _call_tools(world, name_of_dataset):
+    token, _ = make_token(world.app, user="alice" if world.auth else None, datasets=[name_of_dataset])
+    out = []
+    for name, arguments in CALLS:
+        reply = _tool(world, token, name, dataset=name_of_dataset, **arguments)
+        _no_trace(reply, name)
+        result = reply.get_json()["result"]
+        text = json.dumps(result["structuredContent"], sort_keys=True).replace(str(world.tmp), "TMP")
+        out.append((result["isError"], re.sub(r'"(render|id|expires|created)": "[^"]*"', r'"\1": 0', text)))
+    return out
+
+
+@pytest.mark.parametrize("auth", [False, True], ids=["signin-off", "signin-on"])
+def test_every_agent_tool_that_reads_a_dataset_is_refused(tmp_path, monkeypatch, auth):
+    twin = _twin(tmp_path, monkeypatch, auth, True)
+    _root_linked(twin, None)
+    confined = _call_tools(twin, "linked.zarr")
+    limits.reset()
+    world = World(tmp_path, monkeypatch, auth, True)
+    _root_linked(world, "state")
+    before = _log_count(world)
+    own = _call_tools(world, "linked.zarr")
+    for (name, _), a, b in zip(CALLS, own, confined):
+        assert a == (b[0], b[1].replace(OUTSIDE, OWN)), (name, a, b)
+    assert own[0][0], own[0]
+    assert _log_count(world) == before
+
+
+# -- .h5ad ----------------------------------------------------------------------------------------------------------------
+
+H5_ROUTES = [("/api/v1/data/info", "dataset_path", {}), ("/api/v1/data/dataset_structure", "dataset_path", {}),
+             ("/api/v1/data/X", "dataset_path", {"gene": "0"}), ("/api/v1/data/obs", "dataset_path", {}),
+             ("/api/v1/datasets/details", "path", {}), ("/api/v1/dataset/panel-sets", "dataset_path", {})]
+
+
+def _h5ad(path):
+    from annzarro.tests.server.test_h5ad_sparse_x import _write
+    _write(path, "dense")
+
+
+def _own_h5(path):
+    import h5py
+    with h5py.File(path, "w") as fh:
+        fh["s"] = np.frombuffer((MARKER * 8).encode(), dtype=np.uint8)
+
+
+def _h5_link_kinds(world, holder):
+    """``{name: path of an .h5ad in the data folder that leads into ``holder``}``."""
+    import h5py
+    holder.mkdir(exist_ok=True)
+    secret = holder / "kept.h5"
+    _own_h5(secret)
+    run = holder / "raw.bin"
+    run.write_text(MARKER * 4)
+    data = world.data
+    made = {}
+    _h5ad(data / "external-link.h5ad")
+    with h5py.File(data / "external-link.h5ad", "a") as fh:
+        fh["uns_link"] = h5py.ExternalLink(str(secret), "/s")
+    made["external-link"] = data / "external-link.h5ad"
+    _h5ad(data / "external-storage.h5ad")
+    with h5py.File(data / "external-storage.h5ad", "a") as fh:
+        fh.create_dataset("stored", shape=(os.path.getsize(run),), dtype=np.uint8,
+                          external=[(str(run), 0, os.path.getsize(run))])
+    made["external-storage"] = data / "external-storage.h5ad"
+    with h5py.File(data / "hop.h5", "w") as fh:
+        fh["x"] = h5py.ExternalLink(str(secret), "/s")
+    _h5ad(data / "hop.h5ad")
+    with h5py.File(data / "hop.h5ad", "a") as fh:
+        fh["hop"] = h5py.ExternalLink("hop.h5", "/")
+    made["hop"] = data / "hop.h5ad"
+    _h5ad(data / "virtual.h5ad")
+    with h5py.File(data / "virtual.h5ad", "a") as fh:
+        layout = h5py.VirtualLayout(shape=(len(MARKER) * 8,), dtype=np.uint8)
+        layout[:] = h5py.VirtualSource(str(secret), "s", shape=(len(MARKER) * 8,))
+        fh.create_virtual_dataset("virtual", layout)
+    made["virtual"] = data / "virtual.h5ad"
+    _h5ad(holder / "planted.h5ad")
+    os.symlink(holder / "planted.h5ad", data / "linked.h5ad")
+    made["linked-file"] = data / "linked.h5ad"
+    return made
+
+
+def _read_h5ad(world, path):
+    out = []
+    for url, name, query in H5_ROUTES:
+        response = world.client.get(url, query_string={name: path, **query})
+        _no_trace(response, url)
+        out.append(_answer(response, world))
+    return out
+
+
+@pytest.mark.parametrize("kind", ["external-link", "external-storage", "hop", "virtual", "linked-file"])
+@pytest.mark.parametrize("follow", [True, False], ids=["links-followed", "links-confined"])
+def test_an_h5ad_that_leads_into_an_own_folder_is_refused(tmp_path, monkeypatch, kind, follow):
+    twin = _twin(tmp_path, monkeypatch)
+    confined = _read_h5ad(twin, str(_h5_link_kinds(twin, twin.tmp / "outside")[kind]))
+    world = World(tmp_path, monkeypatch, False, False, follow_symlinks_outside=follow)
+    own = _read_h5ad(world, str(_h5_link_kinds(world, world.state / "kept")[kind]))
+    for (url, _, _), a, b in zip(H5_ROUTES, own, confined):
+        _as_confined(a, b, url)
+    assert own[0][0] >= 400, own[0]
+    assert "leads into AnnZarro's own files" in world.log.read_text()
+
+
+def test_an_h5ad_with_a_link_to_another_file_opens_as_before(tmp_path, monkeypatch):
+    import h5py
+    world = World(tmp_path, monkeypatch, False, False)
+    (tmp_path / "outside").mkdir()
+    _own_h5(tmp_path / "outside" / "other.h5")
+    path = world.data / "a.h5ad"
+    _h5ad(path)
+    with h5py.File(path, "a") as fh:
+        fh["elsewhere"] = h5py.ExternalLink(str(tmp_path / "outside" / "other.h5"), "/s")
+    for url, name, query in H5_ROUTES[:4]:
+        response = world.client.get(url, query_string={name: str(path), **query})
+        assert response.status_code == 200, (url, response.get_data(as_text=True)[:300])
+
+
+# -- and nothing else changes --------------------------------------------------------------------------------------------
+
+def _plain(path, value=7):
+    store = make_rich_store(path, zarr2=True)
+    root = zarr_compat.open_group(store, mode="a")
+    zarr_compat.write_array(root["uns"], "real", np.full(4, value, dtype=np.int32))
+    zarr_compat.consolidate(store)
+    return store
+
+
+def _read(world, store, key="real"):
+    return world.client.get(f"/api/v1/data/uns/{key}", query_string={"dataset_path": str(store)})
+
+
+@pytest.mark.parametrize("follow", [True, False], ids=["links-followed", "links-confined"])
+def test_links_to_other_places_open_as_before(tmp_path, monkeypatch, follow):
+    world = World(tmp_path, monkeypatch, False, True, follow_symlinks_outside=follow)
+    donor = _plain(tmp_path / "outside" / "donor.zarr", value=9)
+    os.symlink(donor, world.data / "linked.zarr")
+    store = _plain(world.data / "here.zarr")
+    chunk = _chunk_of(os.path.join(store, "uns", "real"))
+    _relink(chunk, _chunk_of(os.path.join(donor, "uns", "real")))
+    for dataset in (world.data / "linked.zarr", store):
+        response = _read(world, dataset)
+        if follow:
+            assert response.status_code == 200 and response.get_json()["data"] == [9] * 4, response.get_data()[:300]
+        else:
+            assert response.status_code >= 400 and "data" not in response.get_json(), response.get_data()[:300]
+
+
+@pytest.mark.parametrize("follow", [True, False], ids=["links-followed", "links-confined"])
+def test_a_data_folder_inside_the_state_folder_serves_its_datasets(tmp_path, monkeypatch, follow):
+    data = state_dir_of(tmp_path) / "shared" / "data"
+    data.mkdir(parents=True)
+    world = World(tmp_path, monkeypatch, False, False, data_dir=str(data), follow_symlinks_outside=follow)
+    assert world.log.read_text().count("lies inside AnnZarro's own folder") == 1
+    store = _plain(data / "here.zarr")
+    response = _read(world, store)
+    assert response.status_code == 200 and response.get_json()["data"] == [7] * 4, response.get_data()[:300]
+    listed = world.client.get("/api/v1/datasets").get_data(as_text=True)
+    assert "here.zarr" in listed
+    other = _plain(data / "there.zarr")                  # not read before: the reader keeps what it has read
+    _relink(_chunk_of(os.path.join(other, "uns", "real")), world.target("run"))
+    refused = _read(world, other)
+    _no_trace(refused, "a link back into the state folder")
+    assert refused.status_code >= 400 and "data" not in refused.get_json(), refused.get_data()[:300]
+
+
+def test_a_folder_that_only_starts_like_an_own_folder_is_not_own(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch, False, False)
+    donor = _plain(tmp_path / (world.state.name + "-old") / "donor.zarr", value=9)
+    os.symlink(donor, world.data / "linked.zarr")
+    response = _read(world, world.data / "linked.zarr")
+    assert response.status_code == 200 and response.get_json()["data"] == [9] * 4, response.get_data()[:300]
+
+
+def test_a_configuration_file_read_at_start_is_named_as_own(tmp_path, monkeypatch):
+    from annzarro.utils.config_manager import ConfigManager
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    named = tmp_path / "site.yaml"
+    named.write_text("server:\n  port: 8123\n")
+    manager = ConfigManager()
+    manager.load_config(config_path=str(named))
+    assert str(named) in manager.to_flask_config()["config_files"]
+
+
+@pytest.mark.parametrize("level", ["uns", "uns/annzarro", "uns/annzarro/panel_sets"])
+def test_the_documents_of_saved_panel_sets_linked_to_an_own_file_are_refused(tmp_path, monkeypatch, level):
+    from annzarro.core import dataset_panel_sets as ps
+    world = World(tmp_path, monkeypatch, False, False)
+    store = make_rich_store(world.data / "evil.zarr", zarr2=True)
+    ps.save_set(store, "Mine", PANEL_SET, default=True)
+    for name in _document(store, level):
+        _relink(name, world.target("panel-sets"))
+    _watching.append((str(world.data), [os.path.realpath(world.state)]))
+    del _opened[:]
+    try:
+        for url, query in [("/api/v1/dataset/panel-sets", {}), ("/api/v1/dataset/panel-sets/load", {"name": "Mine"}),
+                           ("/api/v1/dataset/panel-sets/write-check", {})]:
+            _no_trace(world.client.get(url, query_string={"dataset_path": store, **query}), url)
+    finally:
+        _watching.pop()
+    assert _opened == []

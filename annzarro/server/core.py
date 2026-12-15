@@ -444,7 +444,9 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     confinement.warn_about_escaping_links(app.config)
     from annzarro.core import store_confine
     store_confine.configure(confinement.follows_symlinks_outside(app.config),
-                            lambda: confinement.allowed_roots(app.config))
+                            lambda: confinement.allowed_roots(app.config),
+                            lambda: confinement.own_places(app.config))
+    confinement.note_data_in_own_folders(app.config)
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)

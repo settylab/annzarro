@@ -14,7 +14,7 @@ import { KEY as REMOTE_KEY, renderRemoteDatasets } from './remote-datasets.js';
 
 /** Shown while `server.follow_symlinks_outside` is on (the default). */
 export const FOLLOW_LINKS_NOTICE = 'Links (symlinks) inside the data folders are followed wherever they point, so anyone who can write '
-    + 'into a data folder can make the server read any file the server\'s account can read. Set server.follow_symlinks_outside to false '
+    + 'into a data folder can make the server read any file the server\'s account can read, apart from AnnZarro\'s own. Set server.follow_symlinks_outside to false '
     + 'to keep reads inside the data folders.';
 
 const SOURCE_TEXT = { data_dir: 'data_dir', config: 'config', admin: 'admin' };

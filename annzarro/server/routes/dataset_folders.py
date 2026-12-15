@@ -21,6 +21,7 @@ import time
 
 from flask import current_app as app, jsonify, request
 
+from ...core import store_confine
 from .. import access, confinement, panel_sets, store_walk
 from annzarro.utils.host_words import hw
 
@@ -54,7 +55,7 @@ def _is_sharded(entry_path):
     """Whether X is written with the v3 sharding codec (one small file read)."""
     for rel in ("X", os.path.join("X", "data")):
         try:
-            with open(os.path.join(entry_path, rel, "zarr.json")) as fh:
+            with store_confine.open_checked(os.path.join(entry_path, rel, "zarr.json"), "r") as fh:
                 if "sharding_indexed" in fh.read(65536):
                     return True
         except OSError:
@@ -71,7 +72,7 @@ def store_meta(entry_path):
     try:
         if os.path.isfile(entry_path):
             return {"format": "h5ad" if entry_path.endswith(".h5ad") else None,
-                    "modified": os.stat(entry_path).st_mtime}
+                    "modified": None if store_confine.leads_to_own(entry_path) else os.stat(entry_path).st_mtime}
         if os.path.exists(os.path.join(entry_path, "zarr.json")):
             fmt = "zarr format 3, sharded" if _is_sharded(entry_path) else "zarr format 3"
         elif os.path.exists(os.path.join(entry_path, ".zgroup")):
@@ -79,7 +80,8 @@ def store_meta(entry_path):
         else:
             fmt = None
         marker = next((m for m in ("zarr.json", ".zgroup", ".zattrs") if os.path.exists(os.path.join(entry_path, m))), None)
-        return {"format": fmt, "modified": os.stat(os.path.join(entry_path, marker) if marker else entry_path).st_mtime}
+        read = os.path.join(entry_path, marker) if marker else entry_path
+        return {"format": fmt, "modified": None if store_confine.leads_to_own(read) else os.stat(read).st_mtime}
     except OSError:
         return {"format": None, "modified": None}
 
@@ -97,8 +99,8 @@ def _mtime(entry):
         if entry["kind"] == "store" and os.path.isdir(path):
             marker = next((m for m in _STORE_MARKERS if os.path.exists(os.path.join(path, m))), None)
             if marker:
-                return os.stat(os.path.join(path, marker)).st_mtime
-        return os.stat(path).st_mtime
+                path = os.path.join(path, marker)
+        return 0 if store_confine.leads_to_own(path) else os.stat(path).st_mtime
     except OSError:
         return 0
 
@@ -384,6 +386,9 @@ def _confined_refusal(config, folder):
     user's root is their grants, which access.enforce has checked).
     """
     path = _resolve_folder(config, folder)
+    if store_confine.leads_to_own(path):
+        logger.warning(f"Refused to list {path!r}: it leads into AnnZarro's own files")
+        return jsonify({"error": store_confine.OWN_REFUSAL, "reason": "access_denied"}), 403
     if not access.restricted_user() and confinement.is_confined(config) and not confinement.is_inside(path, confinement.allowed_roots(config)) \
             and not confinement.may_open_any_path(config):
         logger.warning(f"Refused folder listing outside the data directory: {path!r}")

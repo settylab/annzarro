@@ -1,4 +1,9 @@
-"""Keep a local zarr store's reads (and an h5ad file's) inside the data folders, when the server is set to.
+"""What a read for a dataset may reach: never the server's own files, and, when the server is set to, only the data folders.
+
+The server's own folders and files (state, cache and configuration: the run directory, grants, the users table, panel
+sets, logs) are never dataset content. A local read for a dataset whose final real path lies in one of them is refused,
+whatever links point there and whatever ``server.follow_symlinks_outside`` says (``configure``'s ``own_fn``). A data
+folder that itself lies inside one of those folders is data. Everything below about links applies besides.
 
 ``server.follow_symlinks_outside`` (default true) leaves the readers exactly as they always were: a link in a dataset is
 followed wherever it points. Set to false, every local path the server reads for a dataset must resolve (realpath) inside
@@ -6,7 +11,8 @@ one of the data folders (``data_dir``, ``allowed_dirs`` and the folders an admin
 is the one source of truth, handed in by ``configure``). That includes a dataset whose root is a link leading elsewhere.
 
 ``Confinement(root).check(key)`` walks a key's path below the store root with one ``lstat`` per component and resolves only
-a component that is a link; ``check_path`` does the same for a path. ``local_store(path)`` is the one place the server builds a
+a component that is a link (a directory seen to be no link is not looked at again for ``DIR_TTL_S``; the walk runs with
+links followed too, for the own folders); ``check_path`` does the same for a path. ``local_store(path)`` is the one place the server builds a
 store over a local directory (zarr 3 ``LocalStore``, zarr 2 ``DirectoryStore``); the raw readers (``string_chunks``,
 ``moments_cache``, ``fingerprint``) call ``check_path`` before they open a file themselves. A refusal is ``StoreEscapeError``,
 a ``PermissionError`` whose text names neither the target nor its size.
@@ -15,19 +21,30 @@ Limits: between the check and the open a writer of the folder could swap a compo
 themselves, so the descriptor cannot be compared with what was judged; only the readers that open a file here do that
 (``open_checked``). The folders' owners must be trusted writers.
 """
+import glob
+import logging
 import os
+import re
 import stat
+import sys
 import threading
 import time
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence, Tuple
 
 REFUSAL = "refusing to read outside the data folders"
+OWN_REFUSAL = "refusing to read AnnZarro's own files"
+
+logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _active = False
 _roots_fn: Optional[Callable[[], Sequence[str]]] = None
 _roots_cache = (0.0, ())
 ROOTS_TTL_S = 2.0
+_own_fn: Optional[Callable[[], Tuple[Sequence[str], Sequence[str]]]] = None
+_own_cache = None                   # (at, _Own)
+_verdicts: dict = {}                # real directory -> (until, whether it lies in one of the server's own folders)
+_epoch = 0                          # counts configure() calls: a store made before one judges its root again
 #: how long a directory found not to be a link is not looked at again (shard reads open many chunks of one directory)
 DIR_TTL_S = 2.0
 _dirs: dict = {}
@@ -35,21 +52,27 @@ _DIRS_MAX = 50000
 
 
 class StoreEscapeError(PermissionError):
-    """A path the server was about to read resolves outside the data folders."""
+    """A path the server was about to read resolves outside the data folders, or into the server's own folders."""
 
-    def __init__(self):
-        super().__init__(REFUSAL)
+    def __init__(self, text: str = REFUSAL):
+        super().__init__(text)
 
 
-def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Sequence[str]]]) -> None:
+def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Sequence[str]]],
+              own_fn: Optional[Callable[[], Tuple[Sequence[str], Sequence[str]]]] = None) -> None:
     """Switch the confinement on (``follow_symlinks_outside`` false) and say where the data folders are: ``roots_fn()`` is
-    their real paths, asked at most every ``ROOTS_TTL_S`` seconds (an admin may add folders while the server runs)."""
-    global _active, _roots_fn, _roots_cache
+    their real paths, asked at most every ``ROOTS_TTL_S`` seconds (an admin may add folders while the server runs).
+    ``own_fn()`` is ``(folders, files)`` of the server's own, which no dataset read may reach, confinement on or off."""
+    global _active, _roots_fn, _roots_cache, _own_fn, _own_cache, _epoch
     with _lock:
         _active = not follow_symlinks_outside
         _roots_fn = roots_fn
         _roots_cache = (0.0, ())
+        _own_fn = own_fn
+        _own_cache = None
+        _epoch += 1
         _dirs.clear()
+        _verdicts.clear()
         _H5_SCANNED.clear()
 
 
@@ -79,17 +102,156 @@ def inside_data_folders(real: str) -> bool:
     return False
 
 
+def _checking() -> bool:
+    """Whether local reads are judged at all: the confinement is on, or there are own folders to keep out."""
+    return _active or _own_fn is not None
+
+
+def _fold(path: str) -> str:
+    """A file name as macOS and Windows file systems compare it (folders are compared by identity as well)."""
+    return path.casefold() if sys.platform in ("darwin", "win32") else path
+
+
+def _identity(path: str) -> Optional[Tuple[int, int]]:
+    try:
+        st = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return (st.st_dev, st.st_ino) if st.st_ino else None
+
+
+class _Own:
+    """The server's own folders and files as real paths and as (device, inode), and the data folders inside those folders."""
+
+    def __init__(self, folders, files, data_roots):
+        folders = [os.path.realpath(f) for f in folders]
+        self.folders = {_fold(f) for f in folders}
+        self.folder_ids = {i for i in map(_identity, folders) if i}
+        files = [os.path.realpath(f) for f in files]
+        self.files = [(_fold(os.path.dirname(f)), _fold(os.path.basename(f))) for f in files]
+        self.file_ids = {i for i in map(_identity, files) if i}
+        self.data = set()
+        for root in data_roots:
+            parent = os.path.dirname(root)
+            while parent != os.path.dirname(parent):
+                if self.is_folder(parent):              # strictly inside: a data folder that IS an own folder is not data
+                    self.data.add(_fold(root))
+                    break
+                parent = os.path.dirname(parent)
+
+    def is_folder(self, real: str) -> bool:
+        return _fold(real) in self.folders or (bool(self.folder_ids) and _identity(real) in self.folder_ids)
+
+    def is_file(self, real: str) -> bool:
+        """One of the own files, or what is written beside it: ``<name>.lock``, ``<name>.1``, ``.<name>_….tmp``."""
+        if not self.files:
+            return False
+        folder, name = _fold(os.path.dirname(real)), _fold(os.path.basename(real))
+        for own_folder, own in self.files:
+            if folder == own_folder and (name == own or name.startswith(own + ".") or name.startswith("." + own.lstrip(".") + "_")):
+                return True
+        return False
+
+
+def _own() -> _Own:
+    global _own_cache
+    cached = _own_cache
+    now = time.monotonic()
+    if cached is not None and now - cached[0] < ROOTS_TTL_S:
+        return cached[1]
+    try:
+        folders, files = _own_fn()
+        own = _Own(folders, files, _roots())
+    except Exception:
+        logger.exception("Could not name AnnZarro's own folders")
+        if cached is None:
+            raise StoreEscapeError(OWN_REFUSAL) from None       # fail closed: nothing is read that cannot be judged
+        own = cached[1]
+    _own_cache = (now, own)
+    return own
+
+
+def _dir_is_own(real: str, own: _Own) -> bool:
+    """Whether the directory ``real`` lies in an own folder; the nearest data folder or own folder above it decides."""
+    now = time.monotonic()
+    hit = _verdicts.get(real)
+    if hit is not None and hit[0] > now:
+        return hit[1]
+    if _fold(real) in own.data:
+        verdict = False
+    elif own.is_folder(real):
+        verdict = True
+    else:
+        parent = os.path.dirname(real)
+        verdict = False if parent == real else _dir_is_own(parent, own)
+    if len(_verdicts) >= _DIRS_MAX:
+        _verdicts.clear()
+    _verdicts[real] = (now + DIR_TTL_S, verdict)
+    return verdict
+
+
+def is_own(real: str, st: Optional[os.stat_result] = None) -> bool:
+    """Whether the real path ``real`` is one of the server's own files or lies in one of its own folders. ``st`` is its
+    stat where the caller has it (else it is taken here)."""
+    if _own_fn is None:
+        return False
+    own = _own()
+    if st is None:
+        try:
+            st = os.stat(real)
+        except (OSError, ValueError):
+            st = None
+    if st is not None and stat.S_ISDIR(st.st_mode):
+        return _dir_is_own(real, own)
+    if own.is_file(real) or (st is not None and (st.st_dev, st.st_ino) in own.file_ids):
+        return True
+    return _dir_is_own(os.path.dirname(real), own)
+
+
+_said: dict = {}
+
+
+def _refuse_own(path: str) -> StoreEscapeError:
+    """The refusal for ``path`` (as the request named it); the log says which, once in a while, and nothing of the target."""
+    now = time.monotonic()
+    if now - _said.get(path, -60.0) >= 60.0:
+        if len(_said) >= 256:
+            _said.clear()
+        _said[path] = now
+        logger.warning("Refused to read %s: it leads into AnnZarro's own files", path)
+    return StoreEscapeError(OWN_REFUSAL)
+
+
+def refusal_in(exc: BaseException) -> Optional[StoreEscapeError]:
+    """The StoreEscapeError ``exc`` is, or carries (zarr raises the failures of concurrent reads as a group)."""
+    if isinstance(exc, StoreEscapeError):
+        return exc
+    for inner in getattr(exc, "exceptions", ()):
+        found = refusal_in(inner)
+        if found is not None:
+            return found
+    return None
+
+
 def check_real(path) -> str:
-    """The realpath of ``path`` when the confinement is off or it lies inside the data folders; else StoreEscapeError."""
-    real = os.path.realpath(os.fspath(path))
+    """The realpath of ``path`` when a dataset read may reach it; else StoreEscapeError."""
+    path = os.fspath(path)
+    real = os.path.realpath(path)
+    if is_own(real):
+        raise _refuse_own(path)
     if _active and not inside_data_folders(real):
         raise StoreEscapeError()
     return real
 
 
+def leads_to_own(path) -> bool:
+    """Whether ``path`` resolves into the server's own files (for listings, which show no such entry and enter no such folder)."""
+    return _own_fn is not None and is_own(os.path.realpath(os.fspath(path)))
+
+
 def permitted(path) -> bool:
-    """False when the confinement is on and ``path`` resolves outside the data folders (for stat and listing calls)."""
-    if not _active:
+    """False when a dataset read may not reach ``path`` (for stat and listing calls)."""
+    if not _checking():
         return True
     try:
         check_real(path)
@@ -103,68 +265,96 @@ class Confinement:
 
     def __init__(self, root):
         self.root = os.fspath(root)
-        self._root_ok_for = None
+        self._root_ok = (-1, 0.0, "")           # (epoch, until, the root's real path)
 
-    def _root_ok(self) -> None:
-        # the root itself (a link out of the data folders is refused too); decided again when the folders change
-        _roots()
-        stamp = _roots_cache[0]
-        if self._root_ok_for == stamp and stamp:
-            return
-        check_real(self.root)
-        self._root_ok_for = _roots_cache[0]
+    def _root_real(self) -> str:
+        # the root itself (a link into the own folders, or out of the data folders); decided again as the folders may change
+        epoch, until, real = self._root_ok
+        now = time.monotonic()
+        if epoch != _epoch or now >= until:
+            real = check_real(self.root)
+            self._root_ok = (_epoch, now + ROOTS_TTL_S, real)
+        return real
 
     def check(self, key: str) -> None:
-        """Raise StoreEscapeError when, with the confinement on, the file ``key`` (``/``-separated, below the root) resolves
-        outside the data folders. A key that does not exist is fine: the store reports it absent. A key that is not a plain
-        relative path (a leading ``/``, ``..``, an empty component, a backslash or NUL) is refused."""
-        if not _active:
+        """Raise StoreEscapeError when a dataset read of the file ``key`` (``/``-separated, below the root) may not happen: it
+        resolves into the server's own files, or, with the confinement on, outside the data folders. A key that does not
+        exist is fine (the store reports it absent) unless the folder it would be in is one of the server's own. With the
+        confinement on, a key that is not a plain relative path (a leading ``/``, ``..``, an empty component, a backslash
+        or NUL) is refused."""
+        if not _checking():
             return
-        self._root_ok()
+        real = self._root_real()
         if key == "":
             return
         parts = key.split("/")
         if key.startswith("/") or "\\" in key or "\0" in key or "" in parts or ".." in parts:
-            raise StoreEscapeError()
+            if _active:
+                raise StoreEscapeError()
+            if "\0" not in key:
+                check_real(os.path.join(self.root, key))
+            return
         parts = [p for p in parts if p != "."]
+        if not parts:
+            return
         path = self.root
         last = len(parts) - 1
         now = time.monotonic()
         for i, part in enumerate(parts):
             path = os.path.join(path, part)
-            if i < last and _dirs.get(path, 0.0) > now:
-                continue                                     # a real directory a moment ago (DIR_TTL_S)
+            if i < last:
+                hit = _dirs.get(path)
+                if hit is not None and hit[0] > now:
+                    real = hit[1]                            # a real directory a moment ago (DIR_TTL_S)
+                    continue
             try:
-                mode = os.lstat(path).st_mode
+                st = os.lstat(path)
             except (FileNotFoundError, NotADirectoryError):
+                if _own_fn is not None and _dir_is_own(real, _own()):
+                    raise _refuse_own(path) from None
                 return
             except OSError:
-                raise StoreEscapeError() from None
-            if stat.S_ISLNK(mode):
+                if _active:
+                    raise StoreEscapeError() from None
                 check_real(path)
-            elif i < last and stat.S_ISDIR(mode):
-                if len(_dirs) >= _DIRS_MAX:
-                    _dirs.clear()
-                _dirs[path] = now + DIR_TTL_S
+                return
+            if stat.S_ISLNK(st.st_mode):
+                if _active:
+                    real = check_real(path)                  # confined: every link on the way is judged
+                else:
+                    real = os.path.realpath(path)            # followed: the final real path is what is judged
+                if i < last:
+                    continue
+                st = None
+            else:
+                real = os.path.join(real, part)
+                if i < last:
+                    if stat.S_ISDIR(st.st_mode):
+                        if len(_dirs) >= _DIRS_MAX:
+                            _dirs.clear()
+                        _dirs[path] = (now + DIR_TTL_S, real)
+                    continue
+            if is_own(real, st):
+                raise _refuse_own(path)
 
     def check_path(self, path) -> None:
         """``check`` for a path below the root (relative to it, or absolute)."""
-        if not _active:
+        if not _checking():
             return
         path = os.fspath(path)
         rel = os.path.relpath(path, self.root) if os.path.isabs(path) else path
         self.check(rel.replace(os.sep, "/"))
 
 
-def open_checked(path, mode: str = "rb"):
-    """``open(path, mode)`` for a file read or written with the confinement on: the path is resolved and judged, the resolved
+def open_checked(path, mode: str = "rb", **kwargs):
+    """``open(path, mode)`` for a file of a dataset: the path is resolved and judged, the resolved
     path is opened, and then it is resolved again and the descriptor must be the file that resolves now (device and inode), so
     a component swapped for a link between the judgment and the open is refused (the file is closed before anything is read or
     written)."""
-    if not _active:
-        return open(path, mode)
+    if not _checking():
+        return open(path, mode, **kwargs)
     real = check_real(path)
-    fh = open(real, mode)
+    fh = open(real, mode, **kwargs)
     try:
         again = check_real(real)
         a, b = os.fstat(fh.fileno()), os.stat(again)
@@ -183,35 +373,117 @@ _H5_SCANNED: dict = {}
 _H5_SCANNED_MAX = 256
 
 
-def _h5_has_refs(handle) -> bool:
-    """Whether an HDF5 handle holds any link to another file: an external link, an external-storage dataset or a virtual-dataset
-    source. Walks the groups and datasets by hard link, once each; reads no data. anndata writes none of them."""
+#: files one .h5ad may lead to through its links before it is refused unjudged (chosen; anndata writes no link at all)
+_H5_FILES_MAX = 64
+
+
+def _h5_refs(handle, tolerant: bool):
+    """``(kind, file name)`` of every link to another file an HDF5 handle holds: an external link (``"link"``), an
+    external-storage dataset (``"storage"``) or a virtual-dataset source (``"virtual"``). Walks the groups and datasets by
+    hard link, once each; reads no data. anndata writes none of them. ``tolerant``: a member HDF5 cannot read is passed
+    over (the readers cannot read it either)."""
     import h5py
     seen = set()
     stack = [handle]
     while stack:
         group = stack.pop()
-        for name in list(group.keys()):
-            link = group.get(name, getlink=True)
-            if isinstance(link, h5py.ExternalLink):
-                return True
-            if not isinstance(link, h5py.HardLink):
-                continue
-            obj = group[name]
-            addr = h5py.h5o.get_info(obj.id).addr
-            if addr in seen:
-                continue
-            seen.add(addr)
-            if isinstance(obj, h5py.Group):
-                stack.append(obj)
-            elif getattr(obj, "external", None) or getattr(obj, "is_virtual", False):
-                return True
-    return False
+        try:
+            names = list(group.keys())
+        except Exception:
+            if not tolerant:
+                raise
+            continue
+        for name in names:
+            try:
+                link = group.get(name, getlink=True)
+                if isinstance(link, h5py.ExternalLink):
+                    yield "link", link.filename
+                    continue
+                if not isinstance(link, h5py.HardLink):
+                    continue
+                obj = group[name]
+                addr = h5py.h5o.get_info(obj.id).addr
+                if addr in seen:
+                    continue
+                seen.add(addr)
+                if isinstance(obj, h5py.Group):
+                    stack.append(obj)
+                    continue
+                for entry in (getattr(obj, "external", None) or ()):
+                    yield "storage", entry[0]
+                if getattr(obj, "is_virtual", False):
+                    for source in obj.virtual_sources():
+                        if source.file_name != ".":
+                            yield "virtual", source.file_name
+            except Exception:
+                if not tolerant:
+                    raise
+
+
+_H5_PREFIXES = {"link": "HDF5_EXT_PREFIX", "virtual": "HDF5_VDS_PREFIX", "storage": "HDF5_EXTFILE_PREFIX"}
+
+
+def _h5_targets(kind: str, name, holder: str):
+    """The files that exist where HDF5 may look for ``name``, named in the file ``holder``: the name itself, beside the file,
+    in the working directory, under HDF5's prefix variable; an absolute name also by its last part."""
+    name = os.fsdecode(name)
+    beside = {os.path.dirname(os.path.abspath(holder)), os.path.dirname(os.path.realpath(holder))}
+    bases = [*beside, os.getcwd()]
+    for prefix in os.environ.get(_H5_PREFIXES[kind], "").split(os.pathsep):
+        if prefix:
+            bases += [prefix.replace("${ORIGIN}", b) for b in beside]
+    if os.path.isabs(name):
+        candidates = [name] + [os.path.join(b, os.path.basename(name)) for b in bases]
+    else:
+        candidates = [os.path.join(b, name) for b in bases]
+    for candidate in candidates:
+        if kind == "virtual" and "%" in candidate:       # a printf pattern (%<n>b: the block number) names a series of files
+            pattern = "*".join(glob.escape(p.replace("%%", "%")) for p in re.split(r"%\d*b", candidate))
+            yield from glob.iglob(pattern)
+        elif os.path.exists(candidate):
+            yield candidate
+
+
+def _h5_leads(handle, path: str):
+    """``(whether the file links to another file, whether anything it leads to is one of the server's own files)``. The files
+    it leads to are opened and walked in turn (a link may hop)."""
+    import h5py
+    linked = False
+    seen = {os.path.realpath(path)}
+    queue = [(handle, path, None)]
+    try:
+        while queue:
+            current, holder, opened = queue.pop()
+            try:
+                for kind, name in _h5_refs(current, tolerant=not _active):
+                    linked = True
+                    for target in _h5_targets(kind, name, holder):
+                        real = os.path.realpath(target)
+                        if is_own(real):
+                            return True, True
+                        if kind == "storage" or real in seen:
+                            continue
+                        seen.add(real)
+                        if len(seen) > _H5_FILES_MAX:
+                            return True, True
+                        try:
+                            child = h5py.File(real, "r", locking=False)
+                        except (OSError, ValueError, TypeError):
+                            continue                        # not an HDF5 file, or one HDF5 cannot open
+                        queue.append((child, real, child))
+            finally:
+                if opened is not None:
+                    opened.close()
+    finally:
+        for _, _, opened in queue:
+            if opened is not None:
+                opened.close()
+    return linked, False
 
 
 def check_h5_path(path) -> None:
-    """Before an h5ad file is opened: with the confinement on, the file must resolve inside the data folders."""
-    if _active:
+    """Before an h5ad file is opened: it must be a file a dataset read may reach."""
+    if _checking():
         check_real(path)
 
 
@@ -220,11 +492,13 @@ def _stat(path):
 
 
 def verify_h5(handle, path) -> None:
-    """After an h5ad file is opened: with the confinement on, the handle is the file that was judged (device and inode, where
-    the HDF5 driver shows a descriptor) and the file holds no link to any other file (external link, external-storage dataset,
-    virtual-dataset source): such a file is refused, since following one would need every place HDF5 may look judged. A file
-    found clean is remembered by its device, inode, mtime, ctime and size (ctime cannot be set back), so a changed file is scanned again; a file changed within the last few seconds is not remembered at all, because on a file system with coarse timestamps a rewrite in the same tick would look unchanged."""
-    if not _active:
+    """After an h5ad file is opened: the handle is the file that was judged (device and inode, where the HDF5 driver shows a
+    descriptor) and no link of the file (external link, external-storage dataset, virtual-dataset source) leads into the
+    server's own files. With the confinement on, a file that holds any link to another file is refused, since following one
+    would need every place HDF5 may look judged. A file with no link is remembered by its device, inode, mtime, ctime and
+    size (ctime cannot be set back), so a changed file is scanned again; a file changed within the last few seconds is not
+    remembered at all, because on a file system with coarse timestamps a rewrite in the same tick would look unchanged."""
+    if not _checking():
         return
     real = check_real(path)
     st = _stat(real)
@@ -234,12 +508,17 @@ def verify_h5(handle, path) -> None:
     except Exception:
         got = None                       # a driver without a descriptor: the judgment before the open stands
     if got is not None and (got.st_dev, got.st_ino) != (st.st_dev, st.st_ino):
-        raise StoreEscapeError()
+        raise StoreEscapeError() if _active else StoreEscapeError(OWN_REFUSAL)
     key = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
     if key in _H5_SCANNED:
         return
-    if _h5_has_refs(handle):
-        raise StoreEscapeError()
+    linked, own = _h5_leads(handle, os.fspath(path))
+    if own:
+        raise _refuse_own(os.fspath(path))
+    if linked:
+        if _active:
+            raise StoreEscapeError()
+        return                           # what a link leads to can change without this file changing: judged at every open
     if abs(time.time_ns() - st.st_ctime_ns) < RACY_NS:      # racy: scanned again on the next open
         return
     if len(_H5_SCANNED) >= _H5_SCANNED_MAX:
@@ -283,6 +562,11 @@ def _zarr3_class():
         async def exists(self, key):
             self._confine.check(key)
             return await super().exists(key)
+
+        async def get_ranges(self, key, *args, **kwargs):
+            self._confine.check(key)                      # here, not in the group the concurrent reads raise
+            async for batch in super().get_ranges(key, *args, **kwargs):
+                yield batch
 
         def list_dir(self, prefix):
             self._confine.check(prefix.rstrip("/"))
@@ -353,36 +637,36 @@ def _zarr3() -> bool:
 
 
 def store_class():
-    """The local store class to build on: zarr's own (``LocalStore``, ``DirectoryStore``) while the confinement is off, so the
-    default path has none of this module in it; the confined subclass while it is on."""
+    """The local store class to build on: the checking subclass in a server (own folders, and the confinement when on); zarr's
+    own (``LocalStore``, ``DirectoryStore``) where nothing is checked, as in the command-line tools."""
     if _zarr3():
-        if not _active:
+        if not _checking():
             from zarr.storage import LocalStore
             return LocalStore
         return _zarr3_class()
-    if not _active:
+    if not _checking():
         from zarr.storage import DirectoryStore
         return DirectoryStore
     return _zarr2_class()
 
 
 def local_store(path, read_only: bool = True) -> Any:
-    """A store over the local directory ``path``: zarr's own while the confinement is off, else one that refuses a key resolving
-    outside the data folders."""
+    """A store over the local directory ``path`` that refuses a key a dataset read may not reach (zarr's own store where nothing
+    is checked)."""
     cls = store_class()
     return cls(str(path), read_only=read_only) if _zarr3() else cls(str(path))
 
 
 def store_arg(path, read_only: bool = True) -> Any:
-    """What to hand ``zarr.open_group`` for the local store at ``path``: the plain path while the confinement is off (zarr builds
-    its own store, exactly as it always did), the confined store while it is on."""
-    return local_store(path, read_only) if _active else str(path)
+    """What to hand ``zarr.open_group`` for the local store at ``path``: the plain path where nothing is checked (zarr builds
+    its own store), else the checking store."""
+    return local_store(path, read_only) if _checking() else str(path)
 
 
 def open_array(root, array_dir: Optional[str] = None):
     """The zarr array at ``array_dir`` (default: ``root`` itself) of the store at ``root``, read-only, confined to ``root``."""
     import zarr
-    if not _active:
+    if not _checking():
         return zarr.open_array(os.fspath(array_dir if array_dir is not None else root), mode="r")
     store = local_store(root)
     rel = "" if array_dir is None else os.path.relpath(os.fspath(array_dir), os.fspath(root)).replace(os.sep, "/")

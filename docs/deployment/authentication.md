@@ -260,8 +260,11 @@ before any path is looked at.
 - **Links are followed by default.** Datasets are often provided as links, so a symlink in a data
   directory, or inside a store, is followed wherever it points, and the server reads with its own
   account's permissions. Anyone who can write into a data directory can therefore make the server
-  read any file that account can read. Run the server under an account with only the permissions
-  it needs, keep the data directories writable by trusted accounts only, or switch following off:
+  read any file that account can read, apart from AnnZarro's own: whatever links point there, and
+  with this setting on or off, the server never reads its state, cache and configuration folders,
+  its users file, its log, a configuration file it loaded or its TLS certificate and key as dataset
+  content (a data directory that lies inside one of those folders is still data). Run the server under
+  an account with only the permissions it needs, keep the data directories writable by trusted accounts only, or switch following off:
 
   ```yaml
   server:

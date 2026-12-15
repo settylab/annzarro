@@ -38,6 +38,7 @@ import os
 
 from flask import current_app, g, has_request_context, jsonify, request
 
+from ..core import store_confine
 from ..core.remote import is_remote_path
 
 from .permissions import is_shared
@@ -77,6 +78,39 @@ def follows_symlinks_outside(config):
     if isinstance(value, str):
         return value.strip().lower() not in ("false", "no", "off", "0")
     return bool(value)
+
+
+def own_places(config):
+    """``(folders, files)`` of the server's own, which no dataset read may reach (core/store_confine.py): the state, cache,
+    panel-sets, admin-state and configuration folders; the users file, the key beside it, the log, the certificate and its key
+    and every configuration file that was read."""
+    from ..utils import paths
+    from ..utils.config_manager import ConfigManager
+    from . import panel_sets
+    from .admin import state_dir as admin_state_dir
+    from .auth import resolve_user_file
+    from .secret_key import secret_key_path
+
+    def real(p):
+        return os.path.abspath(os.path.expanduser(str(p)))
+
+    folders = [paths.user_state_dir(), paths.cache_dir(), paths.panel_sets_dir(),
+               config.get("state_dir"), config.get("cache_dir"), panel_sets.directory(config), admin_state_dir(config),
+               os.path.dirname(paths.user_config_path()), os.path.dirname(ConfigManager.SYSTEM_CONFIG_PATH)]
+    user_file = resolve_user_file(config.get("user_file") or "users.json")
+    files = [user_file, secret_key_path(user_file), config.get("log_file") or paths.default_log_file(),
+             config.get("cert_file"), config.get("key_file"), *(config.get("config_files") or ())]
+    return [real(f) for f in folders if f], [real(f) for f in files if f]
+
+
+def note_data_in_own_folders(config):
+    """Say once at start when a data folder lies inside one of the server's own folders: it is served as data."""
+    folders = {os.path.realpath(f) for f in own_places(config)[0]}
+    for root in allowed_roots(config):
+        holder = next((f for f in folders if root.startswith(f.rstrip(os.sep) + os.sep)), None)
+        if holder is not None:
+            logger.warning(f"The data directory {root} lies inside AnnZarro's own folder {holder}: what is in it is served "
+                           "as data; a link from it into the rest of that folder is refused.")
 
 
 def may_open_any_path(config):
@@ -276,6 +310,8 @@ def listable(config, path):
     allowed root, so listing it only offers a dataset that fails with 403
     when clicked. Local single-user mode lists everything.
     """
+    if store_confine.leads_to_own(path):
+        return False
     if not is_confined(config):
         return True
     if is_inside(path, allowed_roots(config)):

@@ -38,7 +38,7 @@ import shutil
 import threading
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from . import dataset_info, dataset_schema
+from . import dataset_info, dataset_schema, store_confine
 from .user_error import UserFacingError
 from ..utils.host_words import hw
 from annzarro.utils import private_files
@@ -553,7 +553,7 @@ def _listing_file(path: str, fmt: int) -> Optional[str]:
         name = os.path.join(path, ".zmetadata")
         return name if os.path.isfile(name) else None
     try:
-        with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
+        with store_confine.open_checked(os.path.join(path, "zarr.json"), "r", encoding="utf-8") as fh:
             doc = json.load(fh)
     except (OSError, ValueError):
         return None
@@ -567,14 +567,14 @@ def _read_listing_doc(path: str, fmt: int) -> Tuple[Optional[Dict[str, Any]], Op
     if name is None:
         if fmt == 3:
             try:
-                with open(os.path.join(path, "zarr.json"), encoding="utf-8") as fh:
+                with store_confine.open_checked(os.path.join(path, "zarr.json"), "r", encoding="utf-8") as fh:
                     if not isinstance(json.load(fh), dict):
                         raise ValueError("root document")
             except (OSError, ValueError):
                 raise _refuse("listing_unreadable") from None
         return None, None
     try:
-        with open(name, encoding="utf-8") as fh:
+        with store_confine.open_checked(name, "r", encoding="utf-8") as fh:
             doc = json.load(fh)
         entries = doc["metadata"] if fmt == 2 else doc["consolidated_metadata"]["metadata"]
         if not isinstance(doc, dict) or not isinstance(entries, dict):
@@ -904,7 +904,7 @@ _DOCS_2 = (".zgroup", ".zarray", ".zattrs")
 
 
 def _load(name: str):
-    with open(name, encoding="utf-8") as fh:
+    with store_confine.open_checked(name, "r", encoding="utf-8") as fh:
         return json.load(fh)
 
 

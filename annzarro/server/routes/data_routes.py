@@ -17,7 +17,7 @@ import re
 
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from ...core import zarr_reader
+from ...core import store_confine, zarr_reader
 from ...core.user_error import public_message
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
 from ...core import process_file
@@ -2216,6 +2216,10 @@ def register_data_routes(app, api_version):
             if not os.path.isabs(directory_path) and not directory_path.startswith(data_dir):
                 directory_path = os.path.join(data_dir, directory_path)
             
+            if store_confine.leads_to_own(directory_path):
+                logger.warning(f"Refused to list {directory_path!r}: it leads into AnnZarro's own files")
+                return jsonify({"error": store_confine.OWN_REFUSAL, "reason": "access_denied"}), 403
+
             # Check if the directory exists
             if not os.path.exists(directory_path) or not os.path.isdir(directory_path):
                 return jsonify({"error": f"Directory not found: {request.args.get('path')}"}), 404

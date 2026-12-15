@@ -823,6 +823,9 @@ class ConfigManager:
             # which layer set each key ("defaults:base", "project", "env:..."), so
             # the policy registry can tell the operator's values from the package's
             "config_origins": dict(self.origins),
+            # the files that were read, which are never dataset content (server/confinement.own_places)
+            "config_files": [layer["path"] for layer in self.layers
+                             if layer["path"] and not layer["name"].startswith(("defaults", "env", "cli")) and layer["status"] != "not found"],
         }
         
         # Server section

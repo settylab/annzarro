@@ -68,7 +68,8 @@ server:
   # Follow links (symlinks) in the data folders wherever they point (default).
   # Datasets are often provided as links, so this is on; but then anyone who can
   # write into a data folder can make the server read any file its account can
-  # read. false = every local read for a dataset (store root, metadata, chunks,
+  # read, apart from AnnZarro's own (state, cache and configuration folders, users
+  # file, log), which are never read as dataset content. false = every local read for a dataset (store root, metadata, chunks,
   # .h5ad file) must resolve inside data_dir, allowed_dirs or an admin-added
   # data folder, else it is refused; a dataset that is itself a link to a place
   # outside them is refused too. Restart to change.

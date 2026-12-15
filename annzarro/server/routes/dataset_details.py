@@ -22,6 +22,7 @@ from collections import OrderedDict
 
 from flask import current_app as app, jsonify, request
 
+from ...core import store_confine
 from .. import access
 from . import dataset_folders
 
@@ -179,7 +180,7 @@ def _for_requester(config, path, result):
             "path": None if user else path,
             "rel_path": dataset_folders.rel_path(path, data_dir),
             "is_link": link,
-            "link_target": os.path.realpath(path) if link and not user else None}
+            "link_target": os.path.realpath(path) if link and not user and store_confine.permitted(path) else None}
 
 
 def register_dataset_details_routes(app_, api_version):

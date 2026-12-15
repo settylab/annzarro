@@ -249,7 +249,10 @@ for a link between the check and the read.
 By default the server follows links (symlinks) in the data directories, inside stores too, wherever
 they point, because datasets are often provided as links. The server reads with its own account's
 permissions, so anyone who can write into a data directory can make it read any file that account can
-read. The section says so in a notice while this is on. Run the server under an account with the
+read. The exception, with this setting on or off, is AnnZarro's own: nothing in its state, cache or
+configuration folders, nor its users file or log, is ever read as dataset content; a link that leads
+there is refused. A data directory that lies inside one of those folders is served as data. The
+section says so in a notice while this is on. Run the server under an account with the
 least permissions it needs, or set `server.follow_symlinks_outside: false` and restart: every local
 read for a dataset must then resolve inside `data_dir`, `allowed_dirs` or an added directory, and a
 dataset that is itself a link to somewhere outside them is refused as well
