@@ -2,6 +2,7 @@
 
 Each test first proves that HDF5 really reaches the own bytes (precondition), then that verify_h5 refuses.
 """
+import contextlib
 import json
 import os
 import sys
@@ -35,6 +36,17 @@ def _vds(fh, name, source_name, size, dset="s"):
     layout = h5py.VirtualLayout(shape=(size,), dtype="u1")
     layout[:] = h5py.VirtualSource(source_name, dset, shape=(size,))
     fh.create_virtual_dataset(name, layout)
+
+
+@contextlib.contextmanager
+def _unchecked():
+    """The own-files checks off for a block: a precondition read of an own file by HDF5 itself, in this process."""
+    saved = store_confine.state()
+    store_confine.configure(True, None)
+    try:
+        yield
+    finally:
+        store_confine.restore(saved)
 
 
 def _verify(top):
@@ -118,7 +130,8 @@ def test_route_non_utf8_virtual_source(tmp_path, monkeypatch):
     with h5py.File(path, "a") as fh:
         _vds(fh.require_group("uns"), "z_evil", str(hop), size)
     with h5py.File(path, "r") as fh:
-        assert MARKER.encode() in bytes(fh["uns/z_evil"][()])
+        with _unchecked():
+            assert MARKER.encode() in bytes(fh["uns/z_evil"][()])
     response = world.client.get("/api/v1/data/info", query_string={"dataset_path": str(path)})
     assert response.status_code >= 400, (response.status_code, response.get_data(as_text=True)[:200])
 
@@ -164,7 +177,8 @@ def test_a_swap_between_stat_and_open_poisons_the_cache_for_good(tmp_path, monke
     monkeypatch.setattr(h5py, "File", real_file)
     assert swapped
     with h5py.File(top, "r") as fh:
-        assert MARKER.encode() in bytes(fh["l"][()])             # no race any more: the evil file is in place
+        with _unchecked():
+            assert MARKER.encode() in bytes(fh["l"][()])         # no race any more: the evil file is in place
     with pytest.raises(store_confine.StoreEscapeError):
         _verify(top)                                             # a later open, with nothing racing, must refuse
 
@@ -223,8 +237,9 @@ def test_a_linked_file_that_another_reader_has_open_is_still_walked(tmp_path):
         fh["l"] = h5py.ExternalLink(str(hop), "/d")
     store_confine.configure(True, lambda: [str(data)], _own_of(state))
     with h5py.File(top, "r") as reader:
-        held = reader["l"]                                      # the linked file is open here, with the default locking
-        assert MARKER.encode() in bytes(held[()])
+        with _unchecked():
+            held = reader["l"]                                  # the linked file is open here, with the default locking
+            assert MARKER.encode() in bytes(held[()])
         with pytest.raises(store_confine.StoreEscapeError):
             store_confine.verify_h5(reader, str(top))
 

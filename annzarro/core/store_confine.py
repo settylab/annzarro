@@ -80,6 +80,8 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         _H5_SCANNED.clear()
         _H5_LISTS.clear()
         _h5_lists_total = 0
+    if own_fn is not None or not follow_symlinks_outside:
+        install_h5_guard()
 
 
 def active() -> bool:
@@ -461,60 +463,98 @@ class _Unjudgeable(Exception):
     """A link of an HDF5 file whose name could not be read: what it leads to cannot be judged, so the file is refused."""
 
 
+def _dataset_refs(dataset):
+    """``(kind, name)`` of the files a dataset (an HDF5 ``DatasetID``) is stored in or built from: external storage and virtual
+    sources. A name that cannot be read, or an external-storage name h5py may have cut, raises ``_Unjudgeable``."""
+    import h5py
+    try:
+        plist = dataset.get_create_plist()
+        for i in range(plist.get_external_count()):
+            stored = plist.get_external(i)[0]
+            if len(stored) >= _H5_EXTERNAL_NAME_MAX:
+                raise _Unjudgeable()               # h5py gives at most 256 bytes of it, HDF5 uses all of it
+            yield "storage", os.fsdecode(stored)
+        if plist.get_layout() == h5py.h5d.VIRTUAL:
+            for i in range(plist.get_virtual_count()):
+                source = plist.get_virtual_filename(i)
+                if source != ".":
+                    yield "virtual", source
+    except _Unjudgeable:
+        raise
+    except Exception as exc:
+        raise _Unjudgeable() from exc
+
+
+def _referenced_objects(obj):
+    """The objects an HDF5 object's attributes refer to by object reference or region reference (a legacy categorical keeps the
+    categories of a column this way). A reference that cannot be followed raises ``_Unjudgeable``. Attributes of other types, and
+    references inside compound or variable-length types, are not looked at."""
+    import h5py
+    import numpy as np
+    try:
+        for i in range(h5py.h5a.get_num_attrs(obj)):
+            attr = h5py.h5a.open(obj, index=i)
+            kind = h5py.check_ref_dtype(attr.dtype)
+            if kind is None:
+                continue
+            values = np.empty(attr.shape, dtype=h5py.ref_dtype if kind is h5py.Reference else h5py.regionref_dtype)
+            attr.read(values)
+            for ref in values.reshape(-1):
+                if ref:
+                    yield h5py.h5r.dereference(ref, obj)
+    except Exception as exc:
+        raise _Unjudgeable() from exc
+
+
 def _h5_refs(handle, tolerant: bool):
     """``(kind, file name)`` of every link to another file an HDF5 handle holds: an external link (``"link"``), an
     external-storage dataset (``"storage"``) or a virtual-dataset source (``"virtual"``). Walks the groups and datasets by hard
-    link, once each, with HDF5's own calls (names as bytes, so a name that is not UTF-8 is read as HDF5 reads it); reads no data.
-    anndata writes none of them. A failure to read a link's NAME raises ``_Unjudgeable`` (fail closed, links followed or not:
-    HDF5 may follow what this cannot read). ``tolerant``: a member object HDF5 cannot OPEN is passed over, since HDF5 cannot follow
-    it either."""
+    link and by object reference (an attribute that refers to an object, as a legacy categorical does), once each, with HDF5's
+    own calls (names as bytes, so a name that is not UTF-8 is read as HDF5 reads it); reads no data. anndata writes none of them.
+    A failure to read a link's NAME or to follow a reference raises ``_Unjudgeable`` (fail closed, links followed or not: HDF5 may
+    follow what this cannot read). ``tolerant``: a member object HDF5 cannot OPEN is passed over, since HDF5 cannot follow it
+    either."""
     import h5py
     seen = set()
-    stack = [handle.id]
+    stack = [h5py.h5o.open(handle.id, b"/")]
     while stack:
-        group = stack.pop()
-        try:
-            names = []
-            group.links.iterate(names.append)
-        except Exception as exc:
-            raise _Unjudgeable() from exc
-        for name in names:
+        obj = stack.pop()
+        if isinstance(obj, h5py.h5g.GroupID):
             try:
-                kind = group.links.get_info(name).type
-                if kind == h5py.h5l.TYPE_EXTERNAL:
-                    yield "link", os.fsdecode(group.links.get_val(name)[0])
-                    continue
-                if kind != h5py.h5l.TYPE_HARD:
-                    continue
+                names = []
+                obj.links.iterate(names.append)
             except Exception as exc:
                 raise _Unjudgeable() from exc
-            try:
-                obj = h5py.h5o.open(group, name)
-                addr = h5py.h5o.get_info(obj).addr
-            except Exception:
-                if not tolerant:
-                    raise
-                continue
-            if addr in seen:
-                continue
-            seen.add(addr)
-            if isinstance(obj, h5py.h5g.GroupID):
-                stack.append(obj)
-            elif isinstance(obj, h5py.h5d.DatasetID):
+            for name in names:
                 try:
-                    plist = obj.get_create_plist()
-                    for i in range(plist.get_external_count()):
-                        stored = plist.get_external(i)[0]
-                        if len(stored) >= _H5_EXTERNAL_NAME_MAX:
-                            raise _Unjudgeable()               # h5py gives at most 256 bytes of it, HDF5 uses all of it
-                        yield "storage", os.fsdecode(stored)
-                    if plist.get_layout() == h5py.h5d.VIRTUAL:
-                        for i in range(plist.get_virtual_count()):
-                            source = plist.get_virtual_filename(i)
-                            if source != ".":
-                                yield "virtual", source
+                    kind = obj.links.get_info(name).type
+                    if kind == h5py.h5l.TYPE_EXTERNAL:
+                        yield "link", os.fsdecode(obj.links.get_val(name)[0])
+                        continue
+                    if kind != h5py.h5l.TYPE_HARD:
+                        continue
                 except Exception as exc:
                     raise _Unjudgeable() from exc
+                try:
+                    member = h5py.h5o.open(obj, name)
+                    addr = h5py.h5o.get_info(member).addr
+                except Exception:
+                    if not tolerant:
+                        raise
+                    continue
+                if addr not in seen:
+                    seen.add(addr)
+                    stack.append(member)
+        elif isinstance(obj, h5py.h5d.DatasetID):
+            yield from _dataset_refs(obj)
+        for target in _referenced_objects(obj):
+            try:
+                addr = h5py.h5o.get_info(target).addr
+            except Exception as exc:
+                raise _Unjudgeable() from exc
+            if addr not in seen:
+                seen.add(addr)
+                stack.append(target)
 
 
 _H5_PREFIXES = {"link": "HDF5_EXT_PREFIX", "virtual": "HDF5_VDS_PREFIX", "storage": "HDF5_EXTFILE_PREFIX"}
@@ -557,6 +597,8 @@ def _h5_targets(kind: str, name, holder: str):
     for entry in dict.fromkeys([value, *value.split(os.pathsep)]):      # HDF5 reads the value whole or in parts, by kind
         if entry:
             bases += [entry] + [entry.replace("${ORIGIN}", b) for b in beside]   # as it stands (read literally), and substituted
+            if entry.startswith("${ORIGIN}"):                                    # HDF5 substitutes the first, at the start, only
+                bases += [b + entry[len("${ORIGIN}"):] for b in beside]
     bases = [b for b in dict.fromkeys(bases) if cwd or os.path.isabs(b)]
     absolute = os.path.isabs(name)
     printf = kind == "virtual" and bool(_PRINTF_BLOCK.search(name))
@@ -643,34 +685,101 @@ def _link_list(real: str, handle=None, ident=None):
     return refs
 
 
+def _expand(kind: str, name, holder: str, seen: set, queue: list) -> bool:
+    """Look where HDF5 may find the file ``name`` (of ``kind``), named in ``holder``: True when one is an own file; a file to be
+    walked in turn (not external storage, which is raw bytes) is put on ``queue`` unless seen under that directory."""
+    for target in _h5_targets(kind, name, holder):
+        found = os.path.realpath(target)
+        if is_own(found):
+            return True
+        if kind == "storage":
+            continue
+        named = _h5_holder(target)
+        key = (found, os.path.dirname(named))
+        if key in seen:
+            continue
+        seen.add(key)
+        queue.append((found, named, None, None))
+    return False
+
+
+def _walk_files(queue: list, seen: set) -> bool:
+    """Walk the files on ``queue`` (and the files their links lead to): True when anything leads to an own file."""
+    while queue:
+        real, holder, current, identity = queue.pop()
+        for kind, name in _link_list(real, current, identity):
+            if _expand(kind, name, holder, seen, queue):
+                return True
+    return False
+
+
 def _h5_leads(handle, path: str, ident=None):
     """``(whether the file links to another file, whether anything it leads to is one of the server's own files)``. Every file it
     leads to is walked in turn (a link may hop), none left unjudged, each as HDF5 would open it: the names in a linked file are
     looked for beside the name HDF5 opened it with. Each file's links come from ``_link_list`` (read once, then remembered);
     where they lead is looked at again each time. A file seen again under another directory is walked again: its names resolve
     differently."""
-    linked = False
     top = os.path.realpath(path)
     start = _h5_holder(path)
     seen = {(top, os.path.dirname(start))}
-    queue = [(top, start, handle, ident)]
-    while queue:
-        real, holder, current, identity = queue.pop()
-        for kind, name in _link_list(real, current, identity):
-            linked = True
-            for target in _h5_targets(kind, name, holder):
-                found = os.path.realpath(target)
-                if is_own(found):
-                    return True, True
-                if kind == "storage":
-                    continue
-                named = _h5_holder(target)
-                key = (found, os.path.dirname(named))
-                if key in seen:
-                    continue
-                seen.add(key)
-                queue.append((found, named, None, None))
-    return linked, False
+    refs = _link_list(top, handle, ident)
+    queue = []
+    for kind, name in refs:
+        if _expand(kind, name, start, seen, queue):
+            return True, True
+    return bool(refs), _walk_files(queue, seen)
+
+
+def check_h5_dataset(dataset) -> None:
+    """Before a reader gets an HDF5 dataset: if it is stored in other files (external storage) or built from them (a virtual
+    dataset), what those names lead to is judged now, as HDF5 would open them, hops included; an own file refuses it. This is the
+    one place that judges what is READ, whatever path led to the dataset (a link, a name, an object reference no walk of the
+    links would meet). With the confinement on, such a dataset is refused unless it has no such names. An ordinary dataset costs
+    one property-list read."""
+    if not _checking():
+        return
+    import h5py
+    holder = None
+    try:
+        refs = tuple(dict.fromkeys(_dataset_refs(dataset.id)))
+        if not refs:
+            return
+        holder = os.fsdecode(h5py.h5f.get_name(dataset.id))
+        seen, queue = set(), []
+        for kind, name in refs:
+            if _expand(kind, name, holder, seen, queue):
+                raise _refuse_own(holder)
+        if _walk_files(queue, seen):
+            raise _refuse_own(holder)
+    except StoreEscapeError:
+        raise
+    except Exception:
+        raise (StoreEscapeError() if _active else _refuse_unjudgeable(holder or "an .h5ad file")) from None
+    if _active:
+        raise StoreEscapeError()
+
+
+_H5_GUARD = False
+
+
+def install_h5_guard() -> None:
+    """Make every ``group[name]`` or ``file[reference]`` that returns an h5py dataset judge it first (``check_h5_dataset``), once
+    for the process. It costs one property-list read for each dataset a reader gets; with no checks configured it does nothing."""
+    global _H5_GUARD
+    if _H5_GUARD:
+        return
+    import h5py
+    original = h5py.Group.__getitem__
+
+    def guarded(self, name):
+        found = original(self, name)
+        if isinstance(found, h5py.Dataset):
+            check_h5_dataset(found)
+        return found
+    guarded._annzarro_guard = True
+    guarded.__wrapped__ = original
+    h5py.Group.__getitem__ = guarded
+    _H5_GUARD = True
 
 
 def check_h5_path(path) -> None:
@@ -702,7 +811,7 @@ def verify_h5(handle, path) -> None:
     except Exception:
         got = None                       # a driver without a descriptor: the judgment before the open stands
     if got is not None and (got.st_dev, got.st_ino) != (st.st_dev, st.st_ino):
-        raise StoreEscapeError() if _active else StoreEscapeError(OWN_REFUSAL)
+        raise StoreEscapeError() if _active else _refuse_unjudgeable(os.fspath(path))
     ident = None if got is None else (got.st_dev, got.st_ino, got.st_mtime_ns, got.st_ctime_ns, got.st_size)
     if ident is not None and ident in _H5_SCANNED:
         return

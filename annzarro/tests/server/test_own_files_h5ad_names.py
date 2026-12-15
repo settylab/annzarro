@@ -10,7 +10,7 @@ import pytest
 
 from annzarro.core import store_confine
 from annzarro.tests.server.test_own_files import MARKER, World, _h5ad, _own_h5, _own_of
-from annzarro.tests.server.test_own_files_h5ad import _read_in_a_fresh_process, _secret_json, _vds, _verify
+from annzarro.tests.server.test_own_files_h5ad import _unchecked, _read_in_a_fresh_process, _secret_json, _vds, _verify
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +58,8 @@ def test_route_long_external_storage_name(tmp_path, monkeypatch):
     with h5py.File(path, "a") as fh:
         fh.require_group("uns").create_dataset("z_evil", shape=(size,), dtype="u1", external=[(name.encode(), 0, size)])
     with h5py.File(path, "r") as fh:
-        assert MARKER.encode() in bytes(fh["uns/z_evil"][()]), "precondition: HDF5 reaches the own bytes"
+        with _unchecked():
+            assert MARKER.encode() in bytes(fh["uns/z_evil"][()]), "precondition: HDF5 reaches the own bytes"
     response = world.client.get("/api/v1/data/info", query_string={"dataset_path": str(path)})
     assert response.status_code >= 400, (response.status_code, response.get_data(as_text=True)[:200])
 

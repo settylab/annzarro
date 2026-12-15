@@ -14810,6 +14810,17 @@
   "test_route_long_external_storage_name",
   "test_the_readers_open_an_h5ad_with_the_plain_file_driver"
  ],
+ "annzarro/tests/server/test_own_files_h5ad_refs.py": [
+  "test_a_dataset_reached_by_a_reference_is_judged_when_a_reader_gets_it",
+  "test_a_dataset_reached_only_by_an_object_reference_is_judged",
+  "test_a_dataset_with_external_storage_is_judged_when_a_reader_gets_it",
+  "test_a_file_swapped_between_the_check_and_the_open_is_not_called_an_own_file",
+  "test_a_server_started_with_an_hdf5_environment_says_so_in_its_start_log",
+  "test_origin_twice_in_the_prefix_is_substituted_once_by_hdf5",
+  "test_route_a_legacy_categorical_whose_categories_are_an_own_file",
+  "test_the_readers_get_h5py_datasets_only_through_the_guarded_lookup",
+  "test_the_walk_follows_an_object_reference_to_a_dataset_no_link_reaches"
+ ],
  "annzarro/tests/server/test_page_headers.py": [
   "test_the_app_page_has_the_csp_the_token_and_is_private",
   "test_the_app_page_without_login_has_the_csp_and_an_empty_token",
