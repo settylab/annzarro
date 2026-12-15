@@ -78,7 +78,18 @@ def test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells(pag
     first = page.evaluate("(d) => document.querySelector(d + ' .axis-column-select option').textContent", DRAFT)
     assert focused in first, first                                      # the focused gene stays first
     page.wait_for_selector(f"{DRAFT} input[data-field='gene-search']", state="visible")
+    page.fill(f"{DRAFT} input[data-field='gene-search']", "GENE01")
+    # typing narrows the list: GENE010 to GENE019 (the first list, shown on focus, holds every gene)
+    until(page, "(d) => [...document.querySelectorAll(d + ' .name-picker-option')].length === 10", DRAFT)
+    names = page.eval_on_selector_all(f"{DRAFT} .name-picker-option", "els => els.map(e => e.textContent)")
+    assert names == [gstore.gene(i) for i in range(10, 20)], names
+    # the list is shown in full inside the pop-over, not cut by it (its rows are inside the pop-over's body)
+    box = page.evaluate("""(d) => { const b = document.querySelector(d + ' .name-picker-list').getBoundingClientRect();
+        const body = document.querySelector(d + ' .az-popover-body').getBoundingClientRect();
+        return { listHeight: b.height, scrollable: document.querySelector(d + ' .name-picker-list').scrollHeight, inside: b.bottom <= body.bottom + 1 && b.top >= body.top - 1 }; }""", DRAFT)
+    assert box["inside"] and box["listHeight"] >= min(box["scrollable"], 150), box
     page.fill(f"{DRAFT} input[data-field='gene-search']", other)
+    until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1", DRAFT)
     page.click(f"{DRAFT} .name-picker-option:has-text('{other}')")
     until(page, "([d, g]) => document.querySelector(d + ' .axis-column-select').value === g", [DRAFT, other])
     page.select_option(f"{DRAFT} select[data-field='op']", ">")
