@@ -1,18 +1,20 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-13 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-14 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestones
 
 - **M1 DONE** (`af01279d`).
-- **M2 DONE**: pairing, tokens, `/mcp` read tools, the Agents button and panel, reachability, owner proof, the
+- **M2 DONE**, confirmed by the operator on 2026-12-14 after the evaluation of 2026-12-13 and its 17 items. Item 6's design
+  text follows with Q23 (a). Contents: pairing, tokens, `/mcp` read tools, the Agents button and panel, reachability, owner proof, the
   drawing lane, audit, the security tests, a red-team pass (on Opus 5.5, Q13) and its fixes. Every high and medium
   finding is fixed, each fix fresh-reviewed. Main `5a620ea1` is merged (links followed by default, with
   `server.follow_symlinks_outside`; no library error text to clients). The not-hosted Host rule ships with 0.10.0.
   The gate on the pushed head is in the M2 report on the channel request.
-- **M3 in progress** (M3-CONTRACT.md, Fable design passes 9 and 10): the propose-core, desktop and error-text lanes
-  are merged after fresh reviews; the page lane is in its third review round, the levels lane (with Q17's settings and
-  Q18's Host test) after it.
+- **M3 in progress**, resumed 2026-12-14 after a pause from 2026-12-13 while M2 was evaluated (M3-CONTRACT.md, Fable
+  design passes 9 and 10). The propose-core, desktop and error-text lanes are merged after fresh reviews. The page lane
+  is in its fourth review round. The levels lane (Q17's settings, Q18's Host test) follows it. Alongside: Q23 (a), the
+  review lows, and the merge of main 0.9.4.
 - **M4** not started.
 
 ## Working principles (HANDOVER 9a)
@@ -23,7 +25,7 @@ fail-closed and queues the wording for the next design pass. Red-team and review
 
 ## Last full-suite result
 
-See the M2 report. Known baselines: LQ1 bundle gzip, LQ2 three plots in turn, LQ3 listing signatures (with main's
+See the M2 report. Known baselines: LQ1 bundle gzip, LQ3 listing signatures (with main's
 in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue

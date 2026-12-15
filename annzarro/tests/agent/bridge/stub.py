@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OTHER_INSTANCE = "a81b00000000000000000000000000ff"
 SECRET = bytes(range(32))
-CODE = "K7QF-2MXD"
+CODE = "K7QF-2MXD-9HRT-W4PC"
 
 
 def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=True):
@@ -130,7 +130,9 @@ class _Handler(BaseHTTPRequestHandler):
         hdr = {"X-AnnZarro-Instance": s.header_instance or s.instance}
         if path == "/api/v1/agent/hello" and method == "GET":
             return self._send(200, {"annzarro": True, "instance": s.instance, "mcp": s.prefix + "/mcp",
-                                    "pairing": s.pairing, "protocol": 1}, hdr)
+                                    "pairing": s.pairing, "protocol": 1,
+                                    **({"transport": s.transport} if s.transport else {}),
+                                    **({"transport_reason": s.why} if s.why else {})}, hdr)
         if path == "/api/v1/agent/pair" and method == "POST":
             req = json.loads(body or b"{}")
             if s.pair_429 > 0:  # a flood on loopback: refused before the code is looked at (M2-CONTRACT 3h item 7)
@@ -141,7 +143,9 @@ class _Handler(BaseHTTPRequestHandler):
             if req.get("code") != CODE:
                 return self._send(403, {"error": "bad_code"}, hdr)
             return self._send(200, {"token": s.token, "grant": "g1", "instance": s.pair_instance or s.instance,
-                                    "status": "pending"}, hdr)
+                                    "status": "pending",
+                                    **({"transport": s.transport} if s.transport and not s.pair_without_transport else {}),
+                                    **({"transport_reason": s.why} if s.why else {})}, hdr)
         if path == "/api/v1/agent/local/hello" and method == "POST":
             req = json.loads(body or b"{}")
             sn = s.next_nonce()
@@ -171,7 +175,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return
             if s.mcp_error:
-                return self._send(403, {"error": s.mcp_error}, hdr)
+                return self._send(403, {"error": s.mcp_error, **({"reason": s.why} if s.why else {})}, hdr)
             if self.headers.get("Authorization") != f"Bearer {s.token}":
                 return self._send(401, {"error": "unauthorized"}, hdr)
             msg = json.loads(body)
@@ -199,6 +203,9 @@ class StubAnnZarro:
     def __init__(self, tls=None, instance=INSTANCE, mode="annzarro", pairing="open", prefix="", secret=SECRET, port=0):
         self.instance, self.mode, self.pairing, self.prefix, self.secret = instance, mode, pairing, prefix, secret
         self.header_instance = self.pair_instance = self.proof_instance = None
+        self.transport = None  # ``hello``'s and ``pair``'s ``transport``, where set
+        self.why = None  # ``transport_reason`` in ``hello`` and ``pair``, ``reason`` in a refusal
+        self.pair_without_transport = False  # something on the path takes ``transport`` out of the ``pair`` answer
         self.knows_token = True  # False: a copy of the id that answers ``prove`` without the token's key
         self.pair_429 = 0  # answer this many ``pair`` requests 429 first
         self.retry_after = "2"

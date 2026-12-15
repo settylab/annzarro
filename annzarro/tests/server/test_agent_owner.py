@@ -9,15 +9,24 @@ import json
 import logging
 import os
 import re
+import shutil
 import stat
+import subprocess
+import sys
+import tempfile
 import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
 
 import pytest
 
-from annzarro.server.agent import guard, owner
+from annzarro.server.agent import guard, instance, owner, store
 from annzarro.tests.server import agent_helpers
 from annzarro.tests.server.admin_helpers import make_app
 from annzarro.tests.server.agent_helpers import keep_view, view_of, make_agent_app, state_dir_of
+from annzarro.tests.server.test_agent_desktop_start import REPO, Server
+from annzarro.tests.server.test_listeners import _has_v6_loopback
 from annzarro.tests.server.route_reach import agent_rules, concrete, guard_kind
 
 LOCAL = "/api/v1/agent/local"
@@ -26,7 +35,7 @@ PAGE_OK = {"Origin": "http://localhost"}
 
 @pytest.fixture(autouse=True)
 def _fresh_limits():
-    """The limits are in this process's memory: a test starts with an empty minute (``local/hello`` allows 30 a minute per address)."""
+    """A worker keeps some counts in memory: a test starts with an empty one."""
     from annzarro.server.agent import limits
     limits.reset()
     yield
@@ -94,7 +103,13 @@ def test_a_lax_directory_leaves_agents_off_logs_why_and_is_not_repaired(tmp_path
     if which == "run":
         (state / "run").mkdir(mode=0o700)
     target = state if which == "state" else state / "run"
-    os.chmod(target, 0o750)
+    mode = 0o770
+    os.chmod(target, mode)
+    if which == "run":
+        target.rmdir()
+        (tmp_path / "elsewhere").mkdir()
+        os.chmod(tmp_path / "elsewhere", mode)
+        target.symlink_to(tmp_path / "elsewhere")       # a run/ of your own is tightened; through a link it is not
     seen = []
 
     class Catch(logging.Handler):
@@ -108,8 +123,9 @@ def test_a_lax_directory_leaves_agents_off_logs_why_and_is_not_repaired(tmp_path
     finally:
         logger.removeHandler(handler)
     assert agent_rules(app) == [] and "agent" not in app.blueprints and "annzarro_agent" not in app.extensions
-    assert any("Agent features are off" in m and "0750" in m and "chmod 700" in m for m in seen)
-    assert stat.S_IMODE(target.stat().st_mode) == 0o750, "never loosened or repaired"
+    fix = "chmod go-w" if which == "state" else f"rm {target}"
+    assert any("Agent features are off" in m and "0770" in m and fix in m for m in seen)
+    assert stat.S_IMODE(target.stat().st_mode) == mode, "never changed"
     assert not (state / "instance-id").exists()
     assert app.test_client().get("/api/v1/agent/hello").status_code == 404
 
@@ -185,13 +201,16 @@ def test_hello_refuses_a_malformed_nonce(tmp_path, nonce):
 
 
 def test_hello_keeps_nothing_and_takes_the_same_client_nonce_again(tmp_path):
-    """3h item 7: whoever has proved nothing makes the server write nothing, so it cannot fill anyone's room."""
+    """3h item 7: whoever has proved nothing makes the server write nothing, so it cannot fill anyone's room. And ``local/hello`` has no
+    rate limit (operator, 2026-12-13, item 4): 30 a minute would let any local user lock the owner out."""
     app = make_agent_app(tmp_path, auth=False)
     client = app.test_client()
     run = owner.run_dir(app.config)
     before = {p.name: p.read_bytes() for p in run.iterdir() if p.is_file()}
-    nonces = {client.post(f"{LOCAL}/hello", json={"nonce": "ab" * 16}).get_json()["nonce"] for _ in range(50)}
-    assert len(nonces) == 50 and all(re.fullmatch(r"[0-9a-f]{32}", n) for n in nonces)
+    replies = [client.post(f"{LOCAL}/hello", json={"nonce": "ab" * 16}) for _ in range(100)]
+    assert {r.status_code for r in replies} == {200}
+    nonces = {r.get_json()["nonce"] for r in replies}
+    assert len(nonces) == 100 and all(re.fullmatch(r"[0-9a-f]{32}", n) for n in nonces)
     assert {p.name: p.read_bytes() for p in run.iterdir() if p.is_file()} == before
 
 
@@ -462,11 +481,194 @@ def test_agents_flag_turns_the_switch_on(tmp_path):
     assert agents.enabled(manager.to_flask_config()) is False
 
 
-@pytest.mark.skipif(True, reason="no second operating-system user on the nexus: the laptop queue carries the two-identity test "
-                                  "(start as one user; as another, reading the run file fails, --local fails, the page has no agent "
-                                  "routes and no pairing is possible)")
-def test_two_real_identities():
-    pass
+SECOND_USER = os.environ.get("ANNZARRO_TEST_SECOND_USER")
+#: each runs in a process of the second account with its system-independent standard library only (``-I``)
+READ = "import sys\ntry:\n    open(sys.argv[1], 'rb').read()\nexcept PermissionError:\n    sys.exit(13)"
+ASK = """import sys, urllib.error, urllib.request
+request = urllib.request.Request(sys.argv[2], method=sys.argv[1], data=None if sys.argv[1] == "GET" else b"{}",
+                                 headers={"Content-Type": "application/json"})
+try:
+    reply = urllib.request.urlopen(request, timeout=20)
+except urllib.error.HTTPError as refused:
+    reply = refused
+print(reply.status, reply.read().decode())"""
+BIND = """import errno, socket, sys
+family = socket.AF_INET6 if ":" in sys.argv[1] else socket.AF_INET
+s = socket.socket(family, socket.SOCK_STREAM)
+for name in ("SO_REUSEADDR", "SO_REUSEPORT"):
+    if hasattr(socket, name):
+        s.setsockopt(socket.SOL_SOCKET, getattr(socket, name), 1)
+try:
+    s.bind((sys.argv[1], int(sys.argv[2])))
+    s.listen()
+except OSError as e:
+    print(errno.errorcode[e.errno])
+else:
+    print("bound")"""
+
+#: the ``annzarro`` command with every connection it tries written to stderr: how "nothing was sent" is seen
+WATCHED_CLI = """import runpy, socket, sys
+for name in ("connect", "connect_ex"):
+    def tried(sock, address, real=getattr(socket.socket, name)):
+        sys.stderr.write("TRIED %r\\n" % (address,))
+        return real(sock, address)
+    setattr(socket.socket, name, tried)
+sys.argv[0] = "annzarro"
+runpy.run_module("annzarro.cli", run_name="__main__")"""
+
+
+def as_second(*argv):
+    """``argv`` run as the second account (``sudo`` must not ask for a password), from a folder every account can stand in."""
+    return subprocess.run(["sudo", "-n", "-H", "-u", SECOND_USER, "--", *argv], cwd="/", capture_output=True, text=True, timeout=240)
+
+
+def python_as_second(script, *args):
+    return as_second(sys.executable, "-I", "-c", script, *args)
+
+
+def needs_second_user():
+    """Skip without a second account (fail with ``ANNZARRO_REQUIRE_SECOND_USER=1``); the one named must be another, reachable one."""
+    if not SECOND_USER:
+        stop = pytest.fail if os.environ.get("ANNZARRO_REQUIRE_SECOND_USER") == "1" else pytest.skip
+        stop("ANNZARRO_TEST_SECOND_USER names no second operating-system account (LAPTOP-QUEUE LQ11)")
+    who = as_second("id", "-u")
+    assert who.returncode == 0 and int(who.stdout) != os.getuid(), ("the named account must be another one, reachable by sudo -n", who.stderr)
+
+
+#: a page load in a browser of its own: ``<url> <storage key> [owner token]``. Prints what the Agents button and a click on it show
+PAGE = """import json, sys
+from playwright.sync_api import sync_playwright
+url, key, token = sys.argv[1], sys.argv[2], (sys.argv[3:] or [""])[0]
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page()
+    if token:
+        page.add_init_script("localStorage.setItem(%s, %s)" % (json.dumps(key), json.dumps(token)))
+    page.goto(url)
+    page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
+    page.wait_for_function("(want) => want ? document.querySelector('#btn-agents').dataset.state === 'idle'"
+                           " : document.querySelector('#btn-agents').dataset.state === 'locked'", arg=bool(token), timeout=60000)
+    page.click("#btn-agents")
+    page.wait_for_selector("#agents-panel:not([hidden])" if token else ".agents-dialog.show", timeout=60000)
+    dialog = page.query_selector(".agents-dialog")
+    print(json.dumps({"state": page.get_attribute("#btn-agents", "data-state"),
+                      "panel": page.query_selector("#agents-panel:not([hidden])") is not None,
+                      "dialog": dialog.inner_text() if dialog else ""}))
+    browser.close()"""
+
+
+def test_the_second_users_page_shows_only_the_lock():
+    """Amendment 4, LAPTOP-QUEUE LQ11 item 3: the other account's browser, on this account's port, gets a lock and the unlock dialog, no
+    agent panel. Control: the same page load with this account's owner token gets the panel. The other account needs Playwright and a
+    Chromium it can run (``PLAYWRIGHT_BROWSERS_PATH`` is passed on when set); without Playwright it skips unless
+    ``ANNZARRO_REQUIRE_BROWSER=1``."""
+    needs_second_user()
+    if os.environ.get("ANNZARRO_REQUIRE_BROWSER") != "1":
+        pytest.importorskip("playwright.sync_api")
+    base = Path(tempfile.mkdtemp(prefix="az-two-page-", dir="/tmp"))
+    server = None
+    try:
+        server = Server(base, {}, "agent:\n  connections: true\n")
+        with urllib.request.urlopen(server.url + "/api/v1/agent/hello", timeout=20) as reply:
+            key = "annzarro-agent-owner:" + json.load(reply)["instance"]
+        url = server.url + "/"
+        token = owner.issue_token({"state_dir": str(base / "state")})
+        mine = subprocess.run([sys.executable, "-c", PAGE, url, key, token], capture_output=True, text=True, timeout=240)
+        assert mine.returncode == 0, ("the control", mine.stderr[-3000:])
+        assert json.loads(mine.stdout)["panel"] is True, ("the control", mine.stdout)
+
+        browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+        theirs = as_second("env", *([f"PLAYWRIGHT_BROWSERS_PATH={browsers}"] if browsers else []),
+                           sys.executable, "-I", "-c", PAGE, url, key)
+        assert theirs.returncode == 0, theirs.stderr[-3000:]
+        shown = json.loads(theirs.stdout)
+        assert shown["state"] == "locked" and shown["panel"] is False, shown
+        assert "Agents are locked on this page." in shown["dialog"], shown
+    finally:
+        if server is not None:
+            server.stop()
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_two_real_identities(tmp_path):
+    """Amendment 4, LAPTOP-QUEUE LQ11: AnnZarro runs as this account, login off. The other account reads no file the server or the
+    bridge wrote; ``connect --local`` fails there and nothing of it reaches the server; it gets ``locked`` on every page route and
+    can make and redeem no pairing code; it cannot take the server's loopback ports. Controls: this account connects and walks the
+    same routes as the owner; the other one reads a file left open to it and binds the port once the server is gone.
+    Needs ``sudo -n -u <name>`` without a password, and that account able to run this interpreter and import this checkout.
+    Without a second account it skips; with ``ANNZARRO_REQUIRE_SECOND_USER=1`` (the CI job that exists for it) it fails."""
+    needs_second_user()
+    base = Path(tempfile.mkdtemp(prefix="az-two-", dir="/tmp"))     # pytest's own folders are closed to every other account
+    base.chmod(0o755)
+    server = None
+    try:
+        server = Server(base, {}, "agent:\n  connections: true\n")
+        state, home = base / "state", base / "home"
+        owner_header = {owner.HEADER: owner.issue_token({"state_dir": str(state)})}
+        run_file = next((state / "run").glob("agent-*.json"))
+        port = json.loads(run_file.read_text())["port"]
+        connect = [sys.executable, "-c", WATCHED_CLI, "agent", "connect", "--local", "--state-dir", str(state)]
+        connected = subprocess.run(connect, env=server.env, capture_output=True, text=True, timeout=90)
+        assert connected.returncode == 0 and "TRIED" in connected.stderr, ("the control", connected.stderr[-2000:])
+        grants_before = _page_state(server.url, owner_header)["grants"]
+        assert len(grants_before) == 1, "the control: this account is let in"
+
+        # the helper closed both folders: what keeps the other account out must be the modes of what AnnZarro wrote
+        for folder in (state, home):
+            folder.chmod(0o755)
+        (state / "control").write_text("x")
+        (state / "control").chmod(0o644)
+        assert python_as_second(READ, str(state / "control")).returncode == 0, "the other account reaches the state folder"
+        written = sorted(f for folder in (state, home) for f in folder.rglob("*") if f.is_file() and f.name != "control")
+        names = {f.name for f in written}
+        assert {run_file.name, owner.TOKENS_FILE, store.FILE, instance.FILE_NAME} <= names, names
+        assert len(written) > 4, "the bridge's own token file is among them"
+        assert [str(f) for f in written if python_as_second(READ, str(f)).returncode != 13] == [], "readable by the other account"
+
+        refused = as_second("env", f"PYTHONPATH={REPO}", *connect)
+        assert refused.returncode == 1 and "Traceback" not in refused.stderr, (refused.returncode, refused.stderr[-2000:])
+        assert "TRIED" not in refused.stderr, "nothing of it was sent"
+
+        app = make_agent_app(tmp_path, auth=False)          # only for the list of the page routes
+        pages = [(method, concrete(r)) for r in agent_rules(app) if guard_kind(app, r) == "page"
+                 for method in sorted(r.methods - {"HEAD", "OPTIONS"})]
+        assert len(pages) > 10 and ("POST", "/api/v1/agent/pairing") in pages
+        for method, path in pages:
+            got = python_as_second(ASK, method, server.url + path)
+            status, _, body = got.stdout.partition(" ")
+            assert (status, json.loads(body or "null")) == ("403", {"error": "locked"}), (method, path, got.stderr[-500:])
+        guess = python_as_second(ASK, "POST", server.url + "/api/v1/agent/pair")
+        assert guess.stdout.split(" ")[0] in ("400", "401", "403"), guess.stdout
+
+        hosts = ["127.0.0.1"] + (["::1"] if _has_v6_loopback() else [])
+        for host in hosts:
+            assert python_as_second(BIND, host, str(port)).stdout.strip() == "EADDRINUSE", host
+
+        assert _page_state(server.url, owner_header)["grants"] == grants_before, "nothing of the other account's arrived"
+
+        # the control of the walk: as the owner, the same requests pass the guard (last: they revoke, pause and lock)
+        for method, path in pages:
+            headers = {"Content-Type": "application/json", owner.HEADER: owner.issue_token({"state_dir": str(state)})}
+            request = urllib.request.Request(server.url + path, method=method, headers=headers, data=None if method == "GET" else b"{}")
+            try:
+                with urllib.request.urlopen(request, timeout=20) as reply:
+                    status, body = reply.status, reply.read()
+            except urllib.error.HTTPError as other:
+                status, body = other.code, other.read()
+            assert status not in (401, 403) and status < 500, (method, path, status, body[:200])
+
+        server.stop()
+        for host in hosts:
+            assert python_as_second(BIND, host, str(port)).stdout.strip() == "bound", "the control: free once the server is gone"
+    finally:
+        if server is not None:
+            server.stop()
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def _page_state(url, headers):
+    with urllib.request.urlopen(urllib.request.Request(url + "/api/v1/agent/state", headers=headers), timeout=20) as reply:
+        return json.loads(reply.read())
 
 
 def test_concurrent_exchanges_of_one_key_give_one_token(tmp_path):
@@ -733,7 +935,7 @@ def test_on_exit_with_login_off_removes_the_run_file_the_tokens_and_the_per_star
     monkeypatch.setattr(owner.os, "getppid", lambda: master)          # a worker: its parent is the master
     owner.stop_run(config, instance)
     assert owner.start_run(config, instance) is None and owner.issue_token(config)
-    limits.take(config, "g")
+    limits.take(config, "g", "read")
     keep_view(config, "owner")
     run = owner.run_dir(config)
     assert (run / limits.FILE).exists() and list(run.glob("view-*.json")) and owner.run_file(config, instance).exists()
@@ -752,7 +954,7 @@ def test_on_exit_with_login_on_removes_the_kept_views_the_counts_and_the_decoy_s
     from annzarro.server.agent import limits, views
     app = make_agent_app(tmp_path, auth=True)
     config = app.config
-    limits.take(config, "g")
+    limits.take(config, "g", "read")
     keep_view(config, "user:alice")
     app.test_client().post("/api/v1/agent/prove", json={"grant": "unknown0", "nonce": "ab" * 16})
     run = owner.run_dir(config)

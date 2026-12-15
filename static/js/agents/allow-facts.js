@@ -16,11 +16,19 @@ export function fromWords(address) {
     return isLoopbackHost(address) ? 'this computer' : oneLine(address, 60);
 }
 
-/** "with the pairing code you made at 14:02" or "from this computer, without a code (`connect --local`)"; '' for a grant that says nothing. */
+/** "with the pairing code you made at 14:02" or "without a pairing code" (said after where it came from); '' for a grant that says nothing. */
 export function howWords(grant, now = new Date()) {
     if (grant.via === 'code') return grant.code_made ? `with the pairing code you made at ${clock(grant.code_made, now)}` : 'with a pairing code';
-    if (grant.via === 'local') return 'from this computer, without a code (`connect --local`)';
+    if (grant.via === 'local') return 'without a pairing code';
     return '';
+}
+
+/**
+ * "over plain HTTP" where the grant's record says so (`plain_http`, set by the server when it was made or used over plain HTTP), else ''.
+ * The page's own address says nothing of how the agent reached AnnZarro.
+ */
+export function transportWords(grant) {
+    return grant.plain_http === true ? 'over plain HTTP' : '';
 }
 
 /** What to say of an agent that has this one's name: `{id, status, created}` of it, or null. The names are compared by the server. */

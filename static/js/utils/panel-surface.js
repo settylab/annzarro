@@ -511,8 +511,10 @@ function wireStrips() {
         if (tag) { setOpen(host, s.open === tag.dataset.tag ? null : tag.dataset.tag); return; }
         if (e.target.closest('.ps-summary')) setOpen(host, s.open === 'main' ? null : 'main');
     });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeAll();
+    document.addEventListener('keydown', (e) => {     // an Escape that closes a pop-over is used up: the Agents panel stays
+        if (e.key !== 'Escape') return;
+        if ([...document.querySelectorAll(`.${STRIP_CLASS}`)].some((strip) => strip._host && stateOf(strip._host).open)) e.preventDefault();
+        closeAll();
     });
     // the tick "Don't ask again for this panel", in a strip's pop-over or on a notice over the plot
     document.addEventListener('change', (e) => {

@@ -114,3 +114,85 @@ def test_control_socket_is_disabled_where_gunicorn_has_one(site_yaml):
     for name, value in _settings(module).items():
         cfg.set(name, value)
     assert cfg.control_socket_disable is True
+
+
+# ---- agents: a scheme only an undeclared forwarder says is plain HTTP; the page keeps today's behaviour ----------------------
+
+def _behind_a_forwarder(base):
+    """A browser behind a forwarder on the same machine that terminates TLS, says so, and was never declared."""
+    import http.cookiejar
+    from annzarro.tests.server.multiworker_helpers import Client
+
+    class Behind(Client):
+        def request(self, method, path, body=None, headers=None, form=None):
+            head = {"X-Forwarded-Proto": "https", **(headers or {})}
+            if method != "GET":
+                head.setdefault("Origin", self.base.replace("http://", "https://"))
+            return super().request(method, path, body=body, headers=head, form=form)
+
+    client = Behind(base)
+    client.jar.set_policy(http.cookiejar.DefaultCookiePolicy(secure_protocols=("http", "https")))      # the browser's side is https
+    return client
+
+
+@pytest.mark.parametrize("extra,transport,hours", [("", "http", 24), ("  proxy_count: 1\n", "https", 30 * 24)],
+                         ids=["undeclared", "declared"])
+def test_a_loopback_peer_saying_https_under_gunicorn(tmp_path, monkeypatch, extra, transport, hours):
+    """A real server: the agent's transport and lifetime, and a page change through the same forwarder (CSRF, ``Secure`` cookie)."""
+    import datetime
+    import json
+    import urllib.request
+    from annzarro.tests.server.multiworker_helpers import start_cluster, stop_all
+    monkeypatch.setenv("ANNZARRO_AGENT_CONNECTIONS", "1")          # the master inherits it (test_listeners.py)
+    (tmp_path / "home").mkdir(mode=0o700)      # the cluster's state folder: agents stay off where others can write it
+    procs = []
+    try:
+        cluster = start_cluster(tmp_path, workers=1, extra_server=extra, procs=procs)
+        page = _behind_a_forwarder(cluster.url).sign_in("root", admin_page=True)
+        made = page.post("/api/v1/agent/pairing", {})
+        assert made.status == 200, made.body          # the page's change passes CSRF as before
+        asked = urllib.request.Request(cluster.url + "/api/v1/agent/pair",      # an agent's program: no browser headers
+                                       data=json.dumps({"code": made.json()["code"], "name": "Claude"}).encode(),
+                                       headers={"Content-Type": "application/json", "X-Forwarded-Proto": "https"})
+        told = json.load(urllib.request.urlopen(asked, timeout=30))
+        (row,) = page.get("/api/v1/agent/state").json()["grants"]
+    finally:
+        stop_all(procs)
+    assert told["transport"] == transport and ("transport_note" in told) == (transport == "http")
+    left = datetime.datetime.fromisoformat(row["expires"].replace("Z", "+00:00")) - datetime.datetime.now(datetime.timezone.utc)
+    assert abs(left.total_seconds() - hours * 3600) < 600, row["expires"]
+    assert row.get("plain_http", False) is (transport == "http")
+
+
+def test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say(tmp_path):
+    """gunicorn with a certificate: the connection is TLS, so a forwarded-scheme header does not make the agent's mark plain HTTP."""
+    import ssl
+    import time
+    import urllib.request
+    from annzarro.tests.agent.bridge.stub import make_ca
+    from annzarro.tests.server.multiworker_helpers import REPO, free_port, gunicorn_executable
+    gunicorn = gunicorn_executable()
+    ca, cert, key, _ = make_ca(tmp_path)
+    (tmp_path / "tls_app.py").write_text("from flask import Flask\n"
+                                         "from annzarro.server.agent import guard\n"
+                                         "app = Flask(__name__)\n"
+                                         "app.add_url_rule('/', 'transport', lambda: guard.transport())\n")
+    port, trust = free_port(), ssl.create_default_context(cafile=ca)
+    env = dict(os.environ, PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    with open(tmp_path / "tls.log", "w") as log:
+        proc = subprocess.Popen([gunicorn, "--certfile", cert, "--keyfile", key, "--bind", f"127.0.0.1:{port}",
+                                 "--threads", "2", "tls_app:app"], cwd=tmp_path, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            for _ in range(100):
+                try:
+                    urllib.request.urlopen(f"https://127.0.0.1:{port}/", context=trust, timeout=2)
+                    break
+                except OSError:
+                    assert proc.poll() is None, (tmp_path / "tls.log").read_text()[-2000:]
+                    time.sleep(0.2)
+            said = [urllib.request.urlopen(urllib.request.Request(f"https://127.0.0.1:{port}/", headers=headers),
+                                           context=trust, timeout=10).read() for headers in ({}, {"X-Forwarded-Proto": "https"})]
+        finally:
+            proc.terminate()
+            proc.wait(15)
+    assert said == [b"https", b"https"]

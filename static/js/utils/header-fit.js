@@ -3,11 +3,13 @@
  * breakpoint), only as far as it has to for everything to fit:
  *
  *   1. everything at its natural width, the buttons with their labels;
- *   2. `actions-compact`: the buttons keep their icons (the label is the tooltip);
- *   3. `focus-tight`: the focused gene and cell columns give up as much width as
+ *   2. `agents-compact`: the Agents button (there only with agent connections on) keeps its icon: agents on must not cost the
+ *      other buttons their labels;
+ *   3. `actions-compact`: the buttons keep their icons (the label is the tooltip);
+ *   4. `focus-tight`: the focused gene and cell columns give up as much width as
  *      the row is still short of, down to the minimum that shows an Ensembl ID or
  *      a barcode (a longer value is whole in the tooltip, its end shown);
- *   4. `header-wrapped`: the buttons take a row of their own under the focus
+ *   5. `header-wrapped`: the buttons take a row of their own under the focus
  *      inputs, which keep the tight layout.
  *
  * The dataset is not in the header: it is the button at the left of the dataset
@@ -18,7 +20,7 @@
  * row without overflow is the layout, so the outcome depends on nothing but
  * the window and the content and cannot flip back and forth.
  */
-export const STEPS = ['actions-compact', 'focus-tight'];
+export const STEPS = ['agents-compact', 'actions-compact', 'focus-tight'];
 export const WRAPPED_CLASS = 'header-wrapped';
 const ALL_CLASSES = [...STEPS, WRAPPED_CLASS];
 const ONE_ROW = STEPS.map((_, i) => STEPS.slice(0, i)).concat([STEPS]);

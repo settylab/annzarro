@@ -136,7 +136,8 @@ def test_the_pause_follows_retry_after_within_bounds(stub, tmp_path, header, exp
     ("https://lab.example.org", True, None, True),
     ("http://127.0.0.1:8000", False, None, True),    # Q8 (a) below; see the Q8 (b) test
     ("http://127.0.0.1:8000", True, None, False),    # the run file is readable: --local, no code
-    ("http://lab.example.org:8000", False, None, False),
+    ("http://lab.example.org:8000", False, None, True),     # the server decides: check_reach asks its hello (item 13)
+    ("http://lab.example.org:8000", False, "socks5h://127.0.0.1:1080", True),
     ("http://127.0.0.1:8000", False, "socks5h://127.0.0.1:1080", False),
 ])
 def test_would_send_is_the_rule_connect_with_code_applies(url, readable, proxy, expected):

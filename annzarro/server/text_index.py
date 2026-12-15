@@ -40,6 +40,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from . import atomic_store
 from .limits import LIMITS
+from annzarro.utils import private_files
 
 try:
     import fcntl
@@ -246,14 +247,14 @@ def _record(entry):
 def write_index(config, entries, built_at, complete, capped=False, partial=False, stores_capped=False):
     """Write ``index.json.gz`` atomically, entry by entry: a reader sees the old file or the new one, never half."""
     directory = index_dir(config)
-    directory.mkdir(parents=True, exist_ok=True)
+    private_files.private_dir(directory)
     target = str(directory / "index.json.gz")
     header = {"version": INDEX_VERSION, "built_at": built_at, "written_at": _now(), "complete": complete,
               "partial": partial, "capped": capped, "stores_capped": stores_capped, "count": len(entries)}
     tmp = f"{target}.{os.getpid()}.{threading.get_ident()}.tmp"
     dump = json.JSONEncoder(ensure_ascii=False, separators=(",", ":")).encode
     try:
-        with open(tmp, "wb") as raw:
+        with private_files.open_private(tmp, "wb") as raw:
             with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6, mtime=0) as gz:
                 gz.write((dump(header) + "\n").encode("utf-8"))
                 for entry in entries:
@@ -385,7 +386,7 @@ def load(config):
 
 def _write_status(config, status):
     directory = index_dir(config)
-    directory.mkdir(parents=True, exist_ok=True)
+    private_files.private_dir(directory)
     atomic_store.write_json(str(directory / "status.json"), status, indent=None, durable=False)
 
 
@@ -413,7 +414,7 @@ def invalidate(config):
     """Mark the index stale (the admin's Clear cache): the next search revalidates it; nothing is deleted."""
     directory = index_dir(config)
     if directory.is_dir():
-        with open(directory / "invalidated", "w"):
+        with private_files.open_private(directory / "invalidated", "w"):
             pass
         os.utime(directory / "invalidated", (_now(), _now()))
 
@@ -456,7 +457,7 @@ _thread_locks_guard = threading.Lock()
 def _try_lock(config):
     """Take the crawl lock without waiting: a release callable, or None when a crawl holds it."""
     directory = index_dir(config)
-    directory.mkdir(parents=True, exist_ok=True)
+    private_files.private_dir(directory)
     path = str(directory / "crawl.lock")
     if fcntl is None:
         with _thread_locks_guard:
@@ -1011,6 +1012,11 @@ def hit_fields(entry, extra, terms, matched):
     return out
 
 
+#: how many entries a search goes through between two looks at the clock. A look costs a system call, and for the process CPU
+#: clock one that grows with the number of threads in the process; a few dozen entries take microseconds.
+CLOCK_EVERY = 64
+
+
 def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECONDS, offset=0, current=None):
     """``(hits, more, partial)``: entries of ``loaded`` that contain every term, best first.
 
@@ -1029,7 +1035,7 @@ def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECOND
     for i, (entry, extra, lows) in enumerate(zip(loaded.entries, loaded.folded, loaded.lowered)):
         if lows:
             extra = {**lows, **extra}
-        if i % 256 == 0 and time.monotonic() > deadline:
+        if i % CLOCK_EVERY == 0 and time.monotonic() > deadline:
             partial = True
             break
         if prefix is not None and not entry["real"].startswith(prefix):
@@ -1040,8 +1046,8 @@ def search(loaded, terms, readable, folder=None, limit=50, seconds=SEARCH_SECOND
     scored.sort(key=lambda item: (current is None or current not in (item[1]["path"], item[1]["real"]), -item[0],
                                   df.name_key(item[1])))
     hits, skipped, more = [], 0, 0
-    for score, entry, extra, matched in scored:
-        if time.monotonic() > deadline:
+    for i, (score, entry, extra, matched) in enumerate(scored):
+        if i % CLOCK_EVERY == 0 and time.monotonic() > deadline:
             partial = True
             break
         if not readable(entry):

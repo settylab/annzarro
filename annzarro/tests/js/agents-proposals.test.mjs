@@ -167,8 +167,8 @@ test('the result body the page builds passes the server\'s own validator (propos
     const code = 'import json,sys\nfrom annzarro.server.agent import proposal_form as f\nprint(json.dumps(f.result_body(json.load(sys.stdin))))';
     const { spawnSync } = await import('node:child_process');
     const run = spawnSync(python, ['-c', code], { input: JSON.stringify(body), encoding: 'utf8', cwd: new URL('../../../', import.meta.url).pathname });
-    if (run.status !== 0 && /ModuleNotFoundError|ENOENT/.test(`${run.stderr}${run.error}`)) return;   // held in Python as well (the browser test's mock)
-    assert.equal(run.status, 0, run.stderr);
+    // never skipped: a Python that is missing or too old fails here (set ANNZARRO_PYTHON to the environment that has annzarro)
+    assert.equal(run.status, 0, `${python}: ${run.error || run.stderr}`);
     const taken = JSON.parse(run.stdout);
     assert.equal(taken.panels['cell-plot-a'].state, 'ready');
     assert.deepEqual(Object.keys(taken).sort(), ['page', 'panels', 'phase', 'sha256', 'subset']);
@@ -190,4 +190,22 @@ test('the page asks every 2 seconds while it previews a proposal', async () => {
     const { cadence } = await load('agents/polling.js');
     assert.equal(cadence({ grants: [{ status: 'allowed' }] }, 0, { previewing: true }), 2000);
     assert.equal(cadence({ grants: [{ status: 'allowed' }] }, 0), 20000);
+});
+
+test('the uploader reads only a settled view: in any transition nothing is read or sent', async () => {
+    const { createViewUploader } = await load('agents/view-upload.js');
+    let settled = false;
+    let epoch = 0;
+    let read = 0;
+    const sent = [];
+    const uploader = createViewUploader({
+        send: async (body) => { sent.push(body); }, readDormant: async () => 0, readRecords: async () => [], readDataset: () => 'a.zarr',
+        readView: async () => { read += 1; return { layout: { hierarchy: [] } }; }, settled: () => settled, epoch: () => epoch,
+    });
+    const state = { grants: [{ status: 'allowed', see_view: true }] };
+    await uploader.onState(state);
+    assert.equal(read, 0);
+    settled = true;
+    await uploader.onState(state);
+    assert.equal(sent.length, 1);
 });

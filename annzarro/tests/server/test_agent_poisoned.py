@@ -13,7 +13,8 @@ from annzarro.agent.describe import label
 from annzarro.server.agent import activity, grants, limits
 from annzarro.tests.core.panel_sets_store import _zarr_put, open_rw, sample_set
 from annzarro.tests.server.agent_helpers import Page, make_world
-from annzarro.tests.server.test_agent_mcp import allowed, call
+from annzarro.tests.server.test_agent_mcp import allowed, call, on_disk
+from annzarro.tests.zarr_compat import new_array
 
 MARK = "ZZMARK"
 # within a file name's 255 bytes, and longer than a label's 100 characters
@@ -32,16 +33,16 @@ def _poison(path):
     n_obs, n_var = 200, 20                     # the rich store's
     for axis, rows in (("obs", n_obs), ("var", n_var)):
         group = root[axis]
-        _encode(group.create_array(HOSTILE, data=np.arange(rows, dtype="float32")), "array")
+        _encode(new_array(group, HOSTILE, data=np.arange(rows, dtype="float32")), "array")
         cat = _encode(group.create_group("cat" + HOSTILE), "categorical")
         cat.attrs["ordered"] = False
-        _encode(cat.create_array("codes", data=np.zeros(rows, dtype="int8")), "array")
-        words = cat.create_array("categories", shape=(1,), dtype=str)
+        _encode(new_array(cat, "codes", data=np.zeros(rows, dtype="int8")), "array")
+        words = new_array(cat, "categories", shape=(1,), dtype=str)
         words[:] = np.array([HOSTILE])
         _encode(words, "string-array")
         group.attrs["column-order"] = list(group.attrs["column-order"]) + [HOSTILE, "cat" + HOSTILE]
-    _encode(root["layers"].create_array(HOSTILE, data=np.zeros((n_obs, n_var), dtype="float32")), "array")
-    _encode(root["obsm"].create_array(HOSTILE, data=np.zeros((n_obs, 2), dtype="float32")), "array")
+    _encode(new_array(root["layers"], HOSTILE, data=np.zeros((n_obs, n_var), dtype="float32")), "array")
+    _encode(new_array(root["obsm"], HOSTILE, data=np.zeros((n_obs, 2), dtype="float32")), "array")
     _encode(root["uns"].create_group(HOSTILE), "dict", "0.1.0")
     _zarr_put(path, {"main": sample_set(name=HOSTILE)}, None, "1.0", "1.1")
     import zarr
@@ -74,7 +75,7 @@ def _check(value, where):
 
 
 def test_no_answer_and_no_record_holds_a_name_inside_a_sentence(tmp_path, monkeypatch):
-    monkeypatch.setattr(limits, "take", lambda *a, **k: True)          # the walk makes more calls than a minute allows
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)          # the walk makes more calls than a minute allows
     app = make_world(tmp_path)
     path = str(tmp_path / "data" / "a.zarr")
     _poison(path)
@@ -115,4 +116,4 @@ def test_a_record_names_the_dataset_as_the_grant_does_not_as_the_agent_wrote_it(
     assert not is_error, payload
     records, _ = activity.of(app.config, grants.OWNER, limit=50)
     [record] = [r for r in records if " described " in r["text"]]
-    assert str(tmp_path) not in json.dumps(record) and "a.zarr" in record["text"]
+    assert written not in json.dumps(record) and f"described {label(on_disk(app, 'a.zarr'), 100)}" in record["text"]

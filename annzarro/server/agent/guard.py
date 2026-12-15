@@ -8,20 +8,30 @@ Every agent rule uses exactly one of them, and no rule uses neither (the route-r
 ``agent_guard``  for ``/mcp`` and ``pair``. Only ``Authorization: Bearer azagt_...`` (a code for ``pair``); cookies are ignored; a
                  request a browser made on a page's behalf is refused.
 
-The address a request comes from grants nothing. The one place an address is read is the transport rule: no token and no pairing over
-plain HTTP from beyond loopback.
+The address a request comes from grants nothing. The one place an address is read is the transport rule: a server without sign-in
+takes no token and no pairing over plain HTTP from beyond loopback. A server with sign-in takes them wherever it takes the sign-in
+itself (:func:`accepts_plain_http`), and gives such a grant a shorter lifetime (``grants.mark_plain_http``).
 """
 from __future__ import annotations
 
 import ipaddress
+import json
+import logging
 import re
+import ssl
 from functools import wraps
 from urllib.parse import urlsplit
 
 from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf
+from annzarro.utils.loopback import is_loopback
+from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY, UNDECLARED_PROXY_NOTE
 from . import owner
+
+logger = logging.getLogger(__name__)
+#: the warning about an undeclared proxy is logged once a process
+_warned_undeclared_proxy = False
 from .instance import HEADER as INSTANCE_HEADER
 
 #: ``azagt_`` and 32 bytes in base64url without padding (43 characters).
@@ -29,7 +39,6 @@ BEARER = re.compile(r"^Bearer (azagt_[A-Za-z0-9_-]{43})$")
 SESSION_HEADER = "Mcp-Session-Id"
 SESSION = re.compile(r"^(azmcp_[A-Za-z0-9_-]{43})$")
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1")
-WILDCARDS = ("", "0.0.0.0", "::", "*")
 
 
 def _bearer_sent() -> bool:
@@ -83,13 +92,6 @@ def body(limit=None) -> dict:
     if _unfit(found):
         bad_request()
     return found if isinstance(found, dict) else {}
-
-
-def is_loopback(address) -> bool:
-    try:
-        return ipaddress.ip_address((address or "").split("%")[0]).is_loopback
-    except ValueError:
-        return False
 
 
 def _host_of(text):
@@ -146,18 +148,66 @@ def _proxy_headers() -> bool:
                for h in (k.lower() for k in request.headers.keys()))
 
 
-def _transport_ok() -> bool:
-    """Plain HTTP is allowed from loopback only. A proxy nobody declared (``server.proxy_count`` 0) makes every remote client look like
+def _from_loopback() -> bool:
+    """Whether a request that is not TLS comes from this machine. A proxy nobody declared (``server.proxy_count`` 0) makes every remote client look like
     loopback, so a request that carries proxy headers then is not loopback; and behind a declared proxy a request without
     ``X-Forwarded-For`` does not say who its client is, so it is not loopback either (M2-CONTRACT 3h, L1)."""
-    if request.is_secure:
-        return True
     if current_app.config.get("proxy_count", 0):
         if "X-Forwarded-For" not in request.headers:
             return False
     elif _proxy_headers():
         return False
     return is_loopback(request.remote_addr)
+
+
+#: the headers from which gunicorn, by default, believes a loopback peer that the request came over HTTPS
+_SCHEME_HEADERS = ("X-Forwarded-Proto", "X-Forwarded-Protocol", "X-Forwarded-Ssl")
+
+
+def _https() -> bool:
+    """Whether an agent's request counts as HTTPS: the server terminates TLS itself, or ``server.proxy_count`` declares the proxy
+    that says so. Stricter than the session cookie's ``Secure`` flag, which follows ``request.is_secure`` alone: gunicorn also
+    believes a scheme header from a forwarder on this machine that nobody declared."""
+    if not request.is_secure:
+        return False
+    if current_app.config.get("proxy_count", 0):
+        return True
+    sock = request.environ.get("gunicorn.socket") or request.environ.get("werkzeug.socket")
+    return isinstance(sock, ssl.SSLSocket) or not any(h in request.headers for h in _SCHEME_HEADERS)
+
+
+def transport() -> str:
+    """``https`` (:func:`_https`), ``loopback`` (not TLS, from this machine: an SSH tunnel ends here too) or ``http`` (plain HTTP from
+    anywhere else)."""
+    if _https():
+        return "https"
+    return "loopback" if _from_loopback() else "http"
+
+
+def undeclared_proxy() -> bool:
+    """Whether a proxy that ``server.proxy_count`` does not declare says this request came over HTTPS. **Advice only**: it names the
+    cause in a refusal, in ``hello`` and the pair result, and once in the log; no decision reads it."""
+    global _warned_undeclared_proxy
+    if current_app.config.get("proxy_count", 0) or request.headers.get("X-Forwarded-Proto", "").strip().lower() != "https" or _https():
+        return False
+    if not _warned_undeclared_proxy:
+        _warned_undeclared_proxy = True
+        logger.warning("Agents: a request says X-Forwarded-Proto: https, but server.proxy_count is 0, so it counts as plain HTTP. "
+                       "If a proxy in front of AnnZarro holds the certificate, set server.proxy_count.")
+    return True
+
+
+def accepts_plain_http(config) -> bool:
+    """Agents follow the login's transport rule (operator, 2026-12-13, item 13): a server with sign-in takes pairing and tokens over
+    plain HTTP, unless ``auth.cookie_secure`` is forced on, which refuses the sign-in itself there. Without sign-in: never."""
+    if not config.get("auth_enabled", False):
+        return False
+    return str(config.get("cookie_secure", "auto")).strip().lower() not in ("true", "yes", "1", "on")
+
+
+def _transport_ok() -> bool:
+    """Whether this request's transport may carry a secret here."""
+    return transport() != "http" or accepts_plain_http(current_app.config)
 
 
 _FORWARDED_FOR = re.compile(r'for\s*=\s*"?(\[[0-9A-Fa-f:.%]+\]|[0-9A-Fa-f:.]+)', re.I)
@@ -184,8 +234,11 @@ def _beyond_this_machine(text) -> bool:
 
 
 def exposed() -> bool:
-    """Whether this request crossed a network unprotected: not TLS, and it names a client beyond this machine. Behind a declared proxy
-    a request without ``X-Forwarded-For`` never came through the proxy and is refused only (M2-CONTRACT 3h, L2)."""
+    """Whether this request crossed a network unprotected where the server does not take that: not TLS, and it names a client beyond
+    this machine. Behind a declared proxy a request without ``X-Forwarded-For`` never came through the proxy and is refused only
+    (M2-CONTRACT 3h, L2). A server that accepts plain HTTP (sign-in on) spends nothing."""
+    if accepts_plain_http(current_app.config):
+        return False
     if request.is_secure or (current_app.config.get("proxy_count", 0) and "X-Forwarded-For" not in request.headers):
         return False
     return any(_beyond_this_machine(a) for a in _shown_addresses())
@@ -223,7 +276,7 @@ def spend_exposed() -> None:
     presenting the secret itself does this, so nobody can end another's (M2-CONTRACT 3h, L2)."""
     if not exposed():
         return
-    from . import activity, grants, pairing, store, views
+    from . import activity, grants, limits, pairing, store, views
     config = current_app.config
     for kind, value in list(_sent_secrets()):
         if kind == "agent" and grants.find(store.read(config), value, grants.clock()) is not None:
@@ -243,23 +296,48 @@ def spend_exposed() -> None:
             owner.revoke_token(config, value)
         elif kind == "key" and not config.get("auth_enabled", False):
             owner.forget_key(config, value)
-        elif kind == "code" and pairing.limited(request.remote_addr or "") is None:     # the caller's limit, before any hash
-            seen = store.read(config)
-            found = pairing.presented(seen, value)
-            if found is not None and pairing.holder(seen, found, grants.clock()) is not None:
+        elif kind == "code":
+            try:
+                holder, found, wait = pairing.look(config, store.read(config), value, grants.clock())  # the code's limit, before the hash
+                if holder is None:
+                    found = None
+            except limits.Unavailable:
+                wait = limits.WINDOW_S
+            if wait is not None:        # no try to be had (used up, or not countable): an exposed code is still never left live
+                found = pairing.uncounted(store.read(config), value, grants.clock())
+            if found is not None:
                 def void(data, found=found):
                     user, _ = pairing.redeem(data, found, grants.clock())
                     return user
                 store.update(config, void)
 
 
+def _insecure_transport():
+    """``403 insecure_transport``, with ``reason`` where an undeclared proxy is why."""
+    response = refuse("insecure_transport", 403)
+    if undeclared_proxy():
+        response.set_data(json.dumps({"error": "insecure_transport", "reason": UNDECLARED_PROXY}))
+    return response
+
+
 def _transport_refusal():
     spend_exposed()
-    return refuse("insecure_transport", 403)
+    return _insecure_transport()
+
+
+def transport_fields() -> dict:
+    """What ``hello`` and a pair result say of the transport: ``transport``; where the server takes plain HTTP and this request
+    used it, ``transport_note``, one sentence for the agent to relay; and ``transport_reason`` where an undeclared proxy is why."""
+    found = transport()
+    why = undeclared_proxy()
+    note = found == "http" and accepts_plain_http(current_app.config)
+    return {"transport": found, **({"transport_reason": UNDECLARED_PROXY} if why else {}),
+            **({"transport_note": UNDECLARED_PROXY_NOTE if why else PLAIN_HTTP_NOTE} if note else {})}
 
 
 def pairing_state() -> str:
-    """``hello``'s ``pairing`` field for this request: ``insecure`` when it came over plain HTTP from beyond loopback (said first), else
+    """``hello``'s ``pairing`` field for this request: ``insecure`` when it came over plain HTTP from beyond loopback on a server that
+    does not take that (said first), else
     ``unknown_host`` when its name would be refused on agent routes, else ``open``."""
     if not _transport_ok():
         return "insecure"
@@ -289,7 +367,7 @@ def agent_guard(view=None, *, token=True):
             if not host_known(current_app.config, request.host):
                 return refuse("unknown_host", 403)
             if not _transport_ok():
-                return refuse("insecure_transport", 403)
+                return _insecure_transport()
             _no_cookies()
             g.agent_grant = None
             g.agent_session = None
@@ -301,7 +379,7 @@ def agent_guard(view=None, *, token=True):
                     if not match:
                         return refuse("unauthorized", 401)
                     g.agent_bearer = match.group(1)
-                    g.agent_grant = tokens.authenticate(current_app.config, g.agent_bearer, address)
+                    g.agent_grant = tokens.authenticate(current_app.config, g.agent_bearer, address, plain_http=transport() == "http")
                     if g.agent_grant is None or g.agent_grant.get("session"):
                         return refuse("unauthorized", 401)
                 elif SESSION_HEADER in request.headers:
@@ -310,7 +388,7 @@ def agent_guard(view=None, *, token=True):
                     if not match:
                         return refuse("unauthorized", 401)
                     g.agent_session = match.group(1)
-                    found = tokens.authenticate(current_app.config, g.agent_session, address)
+                    found = tokens.authenticate(current_app.config, g.agent_session, address, plain_http=transport() == "http")
                     if found is not None and found.get("session"):
                         g.agent_grant = found
                 elif token is True:
@@ -339,10 +417,12 @@ def page_guard(view):
                 csrf.log_refusal(session.get("user_id"))
                 return csrf.refuse()
             g.agent_user = session.get("user_id")
+            from . import accounts, grants
+            accounts.purge_strangers(current_app.config, grants.user_key(g.agent_user))
         else:
             # a cookie never substitutes: only the header a page set itself from a key it was given
             if not _transport_ok():
-                return refuse("insecure_transport", 403)     # the owner token is stronger than an agent token
+                return _insecure_transport()     # the owner token is stronger than an agent token
             if not owner.token_valid(current_app.config, request.headers.get(owner.HEADER)):
                 return refuse("locked", 403)
             g.agent_user = None
@@ -369,10 +449,15 @@ def open_route(view, *, proof=False, host=False, browser=True):
         if proof and browser and not csrf.origin_ok():
             return refuse("browser_request", 403)
         if proof and not _transport_ok():
-            return refuse("insecure_transport", 403)
+            return _insecure_transport()
         _no_cookies()
         return view(*args, **kwargs)
     return _mark(guarded, "proof" if proof else "open")
+
+
+def own_checks(view):
+    """Mark a route that makes its checks itself and reads the session (``cannot_start``: open_route would drop the cookies)."""
+    return _mark(view, "open")
 
 
 def _mark(guarded, kind):

@@ -19,6 +19,7 @@ import zarr
 from annzarro.tests.browser.test_escape_titles import _store, _strings, _port, ARRAY, N, REPO  # noqa: F401
 from annzarro.tests.browser.test_escape_titles import browser  # noqa: F401
 from annzarro.tests.browser.test_what_will_change import CARD, P1, UMAP, open_page, toast
+from annzarro.tests.zarr_compat import new_array
 
 STORE = {}
 GRP = {"type": "obs", "key": "grp", "column": ""}
@@ -33,7 +34,7 @@ def _with_leiden(path):
     cat = obs.create_group("leiden")
     cat.attrs.update({"ordered": False, "encoding-type": "categorical", "encoding-version": "0.2.0"})
     _strings(cat, "categories", ["0", "1", "2"])
-    c = cat.create_array("codes", shape=(N,), dtype="int8")
+    c = new_array(cat, "codes", shape=(N,), dtype="int8")
     c[:] = (np.arange(N) % 3).astype("int8")
     c.attrs.update(ARRAY)
     order = list(obs.attrs["column-order"]) + ["leiden"]

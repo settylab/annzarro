@@ -15,8 +15,9 @@ from pathlib import Path
 
 from annzarro.server import atomic_store
 
-from . import datasets, grants, levels, proposal_form as form, store
+from . import datasets, grants, levels, proposal_form as form, store, tokens
 from .instance import state_dir
+from annzarro.utils import private_files
 
 DIR = "agent-proposals"
 INDEX = "index.json"
@@ -90,7 +91,7 @@ def update(config, mutate):
     """``mutate(data)`` under the store's lock, after :func:`sweep`. If it raises, nothing is written."""
     directory = root_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
         os.chmod(directory, 0o700)
     dropped = []
 
@@ -166,7 +167,7 @@ def create(config, row, text, findings) -> "str | None":
     returned), unless the user is looking at it: then nothing is kept (``being_reviewed``)."""
     directory = root_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
         os.chmod(directory, 0o700)
     path = directory / f"{row['id']}.json"
     atomic_store.write_json(str(path), {"document": text, "findings": findings})      # on disk before any page can see the row
@@ -192,6 +193,22 @@ def create(config, row, text, findings) -> "str | None":
     return replaced
 
 
+def forget_user(config, user, which=None) -> None:
+    """Remove the rows and documents of ``user``, or those ``which(row)`` picks: the account they were made for is gone. Creates
+    nothing, and writes nothing when there is none."""
+    def mine(data):
+        return [pid for pid, row in data["proposals"].items() if row["user"] == user and (which is None or which(row))]
+    if not os.path.exists(_path(config)) or not mine(_load(config)):
+        return
+
+    def run(data):
+        gone = mine(data)
+        for pid in gone:
+            del data["proposals"][pid]
+        return gone
+    _remove_documents(config, update(config, run))
+
+
 # ---- access that ended ------------------------------------------------------------------------------------------------------------
 
 def _name(user):
@@ -202,7 +219,8 @@ def _lost(config, row):
     """``grant`` when the row's grant may no longer propose, ``dataset`` when the dataset left its reach, else None. A pause is
     neither: a pending card is the user's to decide."""
     grant = store.read(config)["grants"].get(row["grant"])
-    if grant is None or grant["user"] != row["user"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock()):
+    if (grant is None or grant["user"] != row["user"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock())
+            or not tokens.account_current(config, row["user"], grant.get("account"))):
         return "grant"
     if datasets.in_grant(config, _name(row["user"]), grant, row["dataset"]) is None:
         return "dataset"

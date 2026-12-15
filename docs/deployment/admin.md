@@ -102,8 +102,9 @@ account cannot fill the log).
 The Users section lists the accounts with their last request, last sign-in, number of panel sets
 and any lockouts. An admin can add a user (with a typed password or a generated one, shown once and
 then gone), reset a password, grant or revoke admin, clear a lockout for one address or all, and remove
-a user. Resetting a password or removing a user ends that user's logins, and a running server sees
-every change without a restart.
+a user. Resetting a password or removing a user ends that user's logins and their agents (a user who
+changes their own password ends their agents too), and a running server sees every change without a
+restart.
 
 (admin-user-fields)=
 ### Fields
@@ -574,11 +575,16 @@ ways, and the address a request comes from never counts, loopback included:
 - **Login off:** the *owner*: a page unlocked with a one-time key. `annzarro start --agents` opens the browser at an address that
   carries the key (in the fragment, which no log sees); later, `annzarro agent unlock` on the machine where AnnZarro runs, as the user
   who started it, prints a new one to paste into the page. The proof that the requester is that operating-system user is a per-run
-  secret in `<state_dir>/run/`, a folder only that user may read. If the state directory or `run/` belongs to someone else or is open to
-  group or others, the server logs why (and the `chmod 700` that fixes it) and starts with agent features **off**; it never repairs
-  permissions. An unlocked page stays unlocked for 7 days at most, and 24 hours unused
+  secret in `<state_dir>/run/`, a folder only that user may read: AnnZarro makes it with mode 0700 and closes it again when it is the
+  user's and open. The state directory itself must belong to that user and not be writable by group or others (0755 is fine), and
+  AnnZarro never changes its mode. Otherwise agent features stay **off**: the start says why, and the Agents button shows the reason
+  and the command that fixes it (to an administrator, or to a page opened on the same machine). An unlocked page stays unlocked for 7 days at most, and 24 hours unused
   ({ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`).
 - **The desktop app:** its own window.
+
+**Plain HTTP.** Without login, tokens and pairing codes are refused over plain HTTP from another machine. With login they are
+accepted wherever the sign-in itself is (not with `auth.cookie_secure: true`), with the shorter lifetimes of
+`agent.http_max_age_h` and `agent.http_idle_h` below ({ref}`Agents over plain HTTP <agents-plain-http>`).
 
 A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to
 the machine, not the port on it). On a shared machine use login. The Agents panel says so while login is off.
@@ -592,6 +598,8 @@ The settings below are read at start, like the switch.
 | [`agent.max_level`]{#policy-agent-max-level} | `ask`, `add` or `change`: the most a user may let an agent do without asking ({ref}`agents-levels`). Default `ask` with sign-in, `change` without. A change of the setting needs a restart, which also ends every level. |
 | [`agent.owner_max_age_h`]{#policy-agent-owner-max-age-h} | Without sign-in: hours after an unlock at which a page is locked again, used or not. A whole number from 1 to 2160; default 168 (7 days). A value outside stops the start. |
 | [`agent.owner_idle_h`]{#policy-agent-owner-idle-h} | Without sign-in: hours without a request from the page after which it is locked again. A whole number from 1 to 720, not above `agent.owner_max_age_h`; default 24. A value outside, or above the other, stops the start, so lowering `owner_max_age_h` under 24 means lowering this too. |
+| [`agent.http_max_age_h`]{#policy-agent-http-max-age-h} | With sign-in: hours after its first use over plain HTTP at which an agent has to pair again. A whole number from 1 to 720; default 24. A value outside stops the start. |
+| [`agent.http_idle_h`]{#policy-agent-http-idle-h} | With sign-in: hours without a request after which an agent that used plain HTTP has to pair again. A whole number from 1 to 168, not above `agent.http_max_age_h`; default 2. A value outside, or above the other, stops the start. |
 | [`agent.renders_per_hour`]{#policy-agent-renders-per-hour} | Drawing requests per agent and hour (default 20; plots three times as many). |
 | [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
 | [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |
@@ -602,7 +610,7 @@ The settings below are read at start, like the switch.
 A proxy in front that asks for its own sign-in must let `<prefix>/mcp` and `<prefix>/api/v1/agent/` through: these authenticate
 themselves. (A proxy that sends HTTP Basic credentials is fine: the Agents page ignores a scheme other than `Bearer`.) Behind a proxy, set
 `server.proxy_count` to the number of proxies: a request that carries `Forwarded` or `X-Forwarded-*` headers while it is 0 is not
-treated as coming from this machine, so plain HTTP is refused for it, and the owner's unlock and local pairing with it. Agents' kept
+treated as coming from this machine: without sign-in plain HTTP is then refused for it, and the owner's unlock and local pairing with it; with sign-in it counts as plain HTTP. Agents' kept
 view of the page is a file in the state directory's `run/` folder (private, 30 minutes at most, removed when the server stops).
 
 ### Outbound hosts

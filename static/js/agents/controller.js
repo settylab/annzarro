@@ -17,12 +17,23 @@ import { loadsInFlight } from '../utils/load-scope.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader, newPageId } from './view-upload.js';
-import { createProposals, acceptProposal } from './proposal-apply.js';
-import { proposalCard } from './proposal-card.js';
-import { createProposalNotices } from './proposal-notice.js';
-import { proposalHost } from '../app/proposal-host.js';
 import { createDormantCounter } from './dormant.js';
+import { h } from './dom.js';
 
+
+/**
+ * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
+ * without one. A controller that was not handed them cannot show or apply a proposal, and says so: an error on the console, and a card in
+ * place of each proposal.
+ */
+const NO_PROPOSALS = {
+    proposalHost: () => null,
+    acceptProposal: async () => ({ status: 'unavailable' }),
+    proposalCard: (proposal) => h('div', { class: 'agents-card', data: { proposal: proposal.id } }, h('p', { class: 'small text-danger mb-0', attrs: { role: 'alert' },
+        text: 'An agent proposed a change, but this page cannot show it: a part of AnnZarro did not load. Reload the page.' })),
+    createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
+    createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+};
 
 /**
  * @param {object} env
@@ -53,6 +64,8 @@ export function createController(env) {
         cardShowing: () => (env.cardShowing ? env.cardShowing() : false),
     });
 
+    if (!env.proposalPage) console.error('Agents: the proposal modules were not handed to the controller (env.proposalPage, boot.js); proposals cannot be shown or applied.');
+    const { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal } = env.proposalPage || NO_PROPOSALS;
     const openDataset = () => { const host = proposalHost(); const d = env.openDatasets()[0]; return d && host ? host.dataset() : null; };
     const proposals = createProposals({
         api, page: pageId, host: proposalHost, closePanel: () => panel.close(),
@@ -62,9 +75,10 @@ export function createController(env) {
             poller.kick();
         },
     });
-    const holder = createLevelHolder({ api, page: pageId });
+    const win = globalThis.window || new EventTarget();      // Node tests have no window
+    const holder = createLevelHolder({ api, page: pageId, target: win });
     const auto = createAutoApply({
-        api, page: pageId, holder, gate: createIdleGate({ target: window, loads: loadsInFlight }), state: () => latest, host: proposalHost,
+        api, page: pageId, holder, gate: createIdleGate({ target: win, loads: loadsInFlight }), state: () => latest, host: proposalHost,
         accept: acceptProposal, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it
@@ -96,12 +110,14 @@ export function createController(env) {
         now,
     });
 
-    async function act(grant, call, card) {
+    async function act(grant, call, card, about = grant && grant.id) {
+        const place = about ? panel.placeOf(about) : null;
         try { await call(api); } catch (error) {
             if (card) dialogNote(card, error && error.code === 'locked' ? 'This page is locked.' : 'That did not work. Try again.');
             if (error && error.code === 'locked') { gotLocked(); return; }
         }
         await poller.kick();
+        panel.focusAfter(place);
     }
 
     const panel = createPanel({
@@ -111,18 +127,18 @@ export function createController(env) {
             const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
             if (answer) await act(grant, (a) => a.allow(grant.id, answer));
         },
-        draw: (render, always) => act(null, (a) => a.consent(render.id, { always })),
-        decline: (render) => act(null, (a) => a.decline(render.id)),
+        draw: (render, always) => act(null, (a) => a.consent(render.id, { always }), null, render.id),
+        decline: (render) => act(null, (a) => a.decline(render.id), null, render.id),
         pageId,
         openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
         chooseLevel: (grant, level, card) => act(grant, () => holder.choose(grant.id, level), card),
         addDataset: (grant, dataset, card) => act(grant, (a) => a.addDataset(grant.id, dataset), card),
-        cancel: (render) => act(null, (a) => a.cancelRender(render.id)),
+        cancel: (render) => act(null, (a) => a.cancelRender(render.id), null, render.id),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),
         proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
-            if (await askInCard(host, 'Revoke every agent? Their tokens stop working now.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host);
+            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host, 'all');
         },
         lock: () => lockNow(),
         onChanged: () => poller.kick(),
@@ -162,13 +178,13 @@ export function createController(env) {
     const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
 
     function gotLocked() {
+        const ends = latest && latest.owner && Date.parse(latest.owner.expires);
+        if (ends && now() >= ends - 60000) lockNote = EXPIRED_NOTE;       // a minute's slack for the two clocks
         // a preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3)
         proposals.discard({ tell: false });
         notices.clear();
         cards.clear();
         holder.clear();
-        const ends = latest && latest.owner && Date.parse(latest.owner.expires);
-        if (ends && now() >= ends - 60000) lockNote = EXPIRED_NOTE;       // a minute's slack for the two clocks
         if (ownerStore) ownerStore.clear();
         mode = 'locked';
         latest = null;
@@ -209,8 +225,14 @@ export function createController(env) {
         await poller.kick();
     }
 
+    /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
+    async function unlockAndOpen(key) {
+        await unlock(key);
+        if (mode === 'ready') panel.open();
+    }
+
     button.onOpen(() => {
-        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlock, lockNote); return; }
+        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlockAndOpen, lockNote); return; }
         if (panel.isOpen()) panel.close(); else panel.open();
     });
 

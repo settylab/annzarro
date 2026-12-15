@@ -37,6 +37,11 @@ test('the columns are cell name then group name, one row a cell, in cell order',
     assert.equal(parts.join(''), 'Cell name,Group name\nc0,B\nc1,T\nc2,B\n');
 });
 
+test('a group name is written as the panel shows it: no apostrophe before = + - @; a cell name keeps it', async () => {
+    const parts = await csvOf({ names: ['=cell', 'c1'], codes: Uint8Array.from([0, 1]), groupNames: ['+/+', '-ve'] });
+    assert.equal(parts.join(''), "Cell name,Group name\n'=cell,+/+\nc1,-ve\n");
+});
+
 test('a cell in no group reads "Not in any group" (1-byte missing 255)', async () => {
     const parts = await csvOf({ names: ['a', 'b'], codes: Uint8Array.from([255, 0]), groupNames: ['T'] });
     assert.equal(parts.join(''), 'Cell name,Group name\na,Not in any group\nb,T\n');

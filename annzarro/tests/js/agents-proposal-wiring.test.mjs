@@ -1,0 +1,58 @@
+/**
+ * A controller that was not handed the proposal modules (`env.proposalPage`, boot.js) says so, loudly: an error on the console, and a
+ * card in place of each proposal. It never just shows nothing (M3 page review round 3, M1-inject).
+ *
+ * Run:  node --test annzarro/tests/js/agents-proposal-wiring.test.mjs
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { install } from './agents-minidom.mjs';
+
+const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
+
+async function controllerFor(proposals, env = {}) {
+    globalThis.location = { origin: 'http://127.0.0.1:39487', hostname: '127.0.0.1', pathname: '/', protocol: 'http:' };
+    install();
+    const { createController } = await import('../../../static/js/agents/controller.js');
+    const state = { login: false, grants: [], renders: [], drawn: [], proposals, activity_tail: [], policy: { reach: { desktop: true } } };
+    const button = { lock() {}, hide() {}, show() {}, isLocked: () => false, onOpen: (fn) => { button.open = fn; }, setExpanded() {} };
+    const controller = createController({
+        api: { state: async () => ({ status: 'changed', etag: null, state }), me: async () => null, putView: async () => {}, activity: async () => ({ records: [] }) },
+        button, ownerStore: { get: () => null, clear() {}, watch() {} }, instance: INSTANCE, location: globalThis.location, openDatasets: () => [],
+        desktop: true, later: () => {}, ...env,
+    });
+    await controller.start();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.openPanel();
+    return controller;
+}
+
+function watchErrors(t) {
+    const said = [];
+    const real = console.error;
+    console.error = (...args) => { said.push(args.join(' ')); };
+    t.after(() => { console.error = real; delete globalThis.document; delete globalThis.bootstrap; });
+    return said;
+}
+
+test('without the proposal modules the console has an error and each proposal a card that says so', async (t) => {
+    const said = watchErrors(t);
+    const controller = await controllerFor([{ id: 'a'.repeat(32), agent: 'Claude Code', dataset: 'a.zarr' }]);
+    t.after(() => controller.poller.stop());
+    assert.ok(said.some((line) => line.includes('env.proposalPage')), said.join('|'));
+    const text = globalThis.document.body.textContent;
+    assert.match(text, /An agent proposed a change, but this page cannot show it/);
+    assert.doesNotMatch(text, /Nothing is waiting/);
+});
+
+test('with the modules there is no error', async (t) => {
+    const said = watchErrors(t);
+    const proposalPage = {
+        proposalHost: () => null, proposalCard: () => null,
+        createProposals: () => ({ previewing: () => null, onState() {}, discard: async () => {} }),
+        createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
+    };
+    const controller = await controllerFor([], { proposalPage });
+    t.after(() => controller.poller.stop());
+    assert.deepEqual(said.filter((line) => line.includes('proposalPage')), []);
+});

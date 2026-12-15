@@ -111,6 +111,11 @@ def test_a_poll_is_not_a_write(tmp_path, clock, monkeypatch):
     clock[0] += 301
     assert owner.token_valid(app.config, token)
     assert len(writes) >= 1, "negative control: the use is written after the interval"
+    del writes[:]
+    for _ in range(4000):
+        clock[0] += 0.5                      # 4,000 polls in 2,000 s, past several intervals
+        assert owner.token_valid(app.config, token)
+    assert 6 <= len(writes) <= 7, len(writes)
 
 
 def test_a_token_seen_past_its_end_is_removed_and_a_clock_set_back_does_not_revive_it(tmp_path, clock):

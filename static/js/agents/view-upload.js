@@ -7,6 +7,7 @@
  * would be sent changed, or the server says it holds none (`state.view_held` false, contract 3e item 3), or the last send is old.
  */
 import { collectTileIds } from '../utils/deeplink.js';
+import { viewSettled, viewEpoch } from '../app/preview-entry.js';
 
 /** Whether the user has let an agent see the view: an allowed, unpaused grant that has the tick, and agents are not paused. */
 // export-unused-ok: the guard is unit-tested on its own (agents-view-upload.test.mjs)
@@ -64,18 +65,22 @@ const RESEND_MS = 10 * 60 * 1000;
  * @param {() => Promise<object[]|null>} [env.readRecords] - inspect() of every open tile
  * @param {() => string|null} env.readDataset - the open dataset's path as the listing spells it, null when none is open and restored
  * @param {() => boolean} [env.cardShowing] - whether a link card or a set card (a question to open something) is showing: nothing goes while it is
+ * @param {() => boolean} [env.settled] - whether the screen holds a settled, applied, decided view (app/preview-entry.js)
+ * @param {() => number} [env.epoch] - changes when a transition begins: a view read before it is not sent
  * @param {string} [env.page] - this page load's id (made here when absent)
  * @param {() => number} [env.now] - the clock (a test passes its own)
  * @param {() => boolean} [env.isLocked] - whether this page is locked: a locked page sends nothing, whatever the server holds
  * @param {() => Promise<number>} env.readDormant - the count of the kept filter's parts this dataset lacks (no default: a wrong 0 is worse than no upload)
  */
-export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, isLocked = () => false }) {
+export function createViewUploader({ send, readDormant, readView, readDataset, cardShowing = () => false, settled = viewSettled, epoch = viewEpoch, page = newPageId(), readRecords = defaultReadRecords, now = Date.now, isLocked = () => false }) {
     if (typeof readView !== 'function' || typeof readDataset !== 'function') throw new Error('a wrong view is worse than none: the applied view and the open dataset are required');
     let last = null;
     let heldAnswer = null;
     let lastAt = 0;
     let refused = null;   // a view the server refused (409: no grant holds its dataset): not sent again until the view changes
     let busy = false;
+    // only a settled, applied, decided view is read, and nothing while a card waits (3h item 2): asked on every path, by the uploader itself
+    const waits = () => isLocked() || cardShowing() || !settled();
     return {
         /**
          * Called with each state answer: sends when sharing is on and the view changed, the last send is old, or the server says it holds
@@ -83,9 +88,10 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
          */
         async onState(state) {
             if (!viewSharing(state)) { last = null; lastAt = 0; heldAnswer = null; return false; }
-            if (busy || isLocked() || cardShowing()) return false;
+            if (busy || waits()) return false;
             busy = true;
             let sig = null;
+            const readAt = epoch();
             try {
                 const dataset = readDataset();
                 if (!dataset) return false;
@@ -98,7 +104,8 @@ export function createViewUploader({ send, readDormant, readView, readDataset, c
                 // (an unchanged poll) is not read as "still none held" while the send it caused may be on its way.
                 const noneHeld = state.view_held === false && heldAnswer !== state;
                 if (sig === last && now() - lastAt < RESEND_MS && !noneHeld) return false;
-                if (isLocked() || cardShowing()) return false;
+                // a transition began while this was read: what was read may be neither view
+                if (waits() || epoch() !== readAt) return false;
                 if (noneHeld) heldAnswer = state;
                 await send(body);
                 last = sig;

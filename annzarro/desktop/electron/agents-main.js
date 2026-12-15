@@ -143,13 +143,19 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
         else if (next.action === 'wait') laneTimer = setTimer(reconcile, next.ms);
     }
 
+    /** Agents switched on that the server could not start: the menu item stays, and the page says why. */
+    async function couldNotStart(url) {
+        const reply = await fetch(`${url}/api/v1/agent/cannot-start`, { signal: AbortSignal.timeout(ASK_MS) });
+        return reply.ok && (await reply.json()).cannot_start === true;
+    }
+
     return {
-        /** The server at `url` answers: resolves to whether it has agents on; then the token is there before the page is. */
+        /** The server at `url` answers: resolves to whether it has agents on (started or not); then the token is there before the page is. */
         async start(url) {
             try {
                 const reply = await fetch(`${url}/api/v1/agent/hello`, { signal: AbortSignal.timeout(ASK_MS) });
                 const hello = reply.ok ? await reply.json() : null;
-                if (!hello || !/^[0-9a-f]{32}$/.test(hello.instance)) return false;
+                if (!hello || !/^[0-9a-f]{32}$/.test(hello.instance)) return await couldNotStart(url);
                 origin = url;
                 instance = hello.instance;
             } catch (err) {

@@ -66,17 +66,46 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   address, the page shows no Agents button, and nothing is stored for agents. It is read at start, so check the
   running server's configuration, not the file you meant to deploy. Keep it off on a public site. If you turn it on:
   keep login on (without it only a page unlocked by the owner works, and every user of the machine can still open the
-  server and see its data); serve HTTPS, because tokens and pairing codes are refused over plain HTTP from another
-  machine; set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any other name); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
+  server and see its data); serve HTTPS where you can (agents then keep their normal lifetimes, see
+  {ref}`Agents over plain HTTP <agents-plain-http>`); set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any other name); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
   through any sign-in wall in front; have a declared proxy (`server.proxy_count`) send `X-Forwarded-For`, because a
   request without it is not taken as coming from this machine, and declare any proxy that speaks plain HTTP (one that
-  adds no header at all cannot be seen, and every client behind it looks local); and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
+  adds no header at all cannot be seen, and every client behind it looks local); set `server.proxy_count` behind any proxy, also one
+  on the same machine that holds the certificate, because an agent counts as on HTTPS only where AnnZarro terminates TLS itself
+  or the proxy is declared, and otherwise gets the plain-HTTP lifetimes (without sign-in it is refused); and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
   the server to wherever the agent runs; `agent.values` is off by default); decide `agent.max_level` (with sign-in nothing
   above asking is offered until you raise it). A drawing is made by the user's own browser, one at a
   time, and the server keeps the images only for `agent.render_keep_min` minutes: check `agent.renders_per_hour`,
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
+(agents-plain-http)=
+- **Agents over plain HTTP.** With sign-in, an agent may pair and work over plain HTTP, as your users' browsers already sign
+  in over it. Campus networks often cannot get a trusted certificate, and the login protects against other users. It does not
+  protect against someone who can read the network traffic: they could read an agent's token, as they can already read passwords
+  and session cookies, and the session cookie reaches further than the token. Over plain HTTP, someone on the path can also change
+  what the agent is told, not only read it; HTTPS or a tunnel prevents that. So a token that has gone over plain HTTP lasts a
+  shorter time: 24 hours from its first use over plain HTTP, and 2 hours without a request (`agent.http_max_age_h`,
+  `agent.http_idle_h`), instead of 30 days and 7 days. The panel and the Allow dialog say "over plain HTTP", and the agent is told
+  so. To keep the normal lifetimes:
+  - **Serve HTTPS with your own certificate.** A self-signed one is enough: set `server.https_enabled`, `server.cert_file` and
+    `server.key_file`, and the Connect text carries the certificate's fingerprint (`--cert-sha256`), which `annzarro agent connect`
+    checks before it sends anything. Browsers warn about a self-signed certificate. Where a proxy holds the certificate, give the
+    agent the fingerprint yourself (`openssl x509 -noout -fingerprint -sha256 -in cert.pem`).
+  - **Or use an SSH tunnel** from the agent's computer. `annzarro agent connect` sends no pairing code to plain loopback without
+    the run file, and a server with sign-in writes none, so through a tunnel the agent connects with an MCP client at
+    `http://127.0.0.1:<port>/mcp` and its `pair` tool. The code has to be made in a page opened at the server's network or HTTPS
+    address: a page reached through a tunnel offers none.
+
+  `auth.cookie_secure: true` refuses sign-in over plain HTTP, and agents with it. Without sign-in, nothing changes: tokens and
+  pairing codes are refused over plain HTTP from another machine.
+- **Agent limits and workers.** Limits on agents (calls a minute, waits, drawings, and how often a pairing code may be tried) hold
+  for the whole server, whatever the number of workers. A code can be tried 10 times a minute, only by someone who already holds its
+  first half; a code has 2^80 values and lives ten minutes.
+- **Pairing codes and shared agent computers.** An agent with a file-writing tool hands its code over in a private file
+  (`annzarro agent connect --code-file`). An agent whose only tool is a shell cannot keep it out of the process list: another
+  user of the agent's computer who watches that list can spend the code first, and the owner then sees the request they expect
+  while their own agent reports that the code was not accepted. A file tool that itself runs a shell line is the same case.
 - **Without sign-in, the server's names.** A shared server without sign-in answers only to `localhost`, IP addresses, the machine's own names, `server.host`, `agent.public_url`'s host and `server.allowed_hosts`; a request for any other name is `403 unknown_host`. If a proxy passes its public name on as `Host`, list that name in `server.allowed_hosts`. A server that listens on a loopback address behind a proxy must set `server.hosted: true`; without it only `localhost`, names ending in `.localhost` and IP addresses are answered, so a hosts-file alias, LAN name or tunnel name for such a server is refused until you set it. Agents do not count `server.allowed_hosts`: if they reach the server by a name listed only there, set `agent.public_url` to that address.
 - **A plain-HTTP front adds `X-Forwarded-For` and is declared.** `Forwarded`, `X-Real-IP`, `Via` and `X-Forwarded-*` all count as proxy headers
   (`server.proxy_count` above 0). A front that adds none of them cannot be seen, and a request through it looks like one from the
@@ -124,6 +153,21 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   0`); do not add `--limit-request-line` to the command, as a value of 8190 or less refuses the
   long URLs the web client builds ({doc}`lab-server`).
 
+## Sign-in cookies on a shared host without HTTPS
+
+A browser keeps cookies by host name, not by port: the sign-in cookie of `http://node.example.org:8000` is also sent to
+whatever listens on `http://node.example.org:9000`. On a host where other people can run programs, one of them can
+listen on another port, get your browser to request it (following a link there is enough) and use the cookie it
+receives to act as you, an administrator's rights included.
+
+- **Put HTTPS in front** of a sign-in server on such a host. The cookie is then marked `Secure` and a plain HTTP port
+  never receives it. Set `auth.cookie_secure: true` to refuse sign-in over plain HTTP altogether.
+- **Through an SSH tunnel** the browser's host is `localhost`, so the cookie goes to every port on your own computer
+  that the browser requests, not to the other users of the server.
+- A cookie mounted under a path (`server.url_prefix`) is sent to that path only, on every port.
+- **If a cookie may have been seen**, change the password (`annzarro user passwd`): that ends the user's existing
+  logins. Signing out clears the cookie of your browser, not a copy of it.
+
 ## What users can and cannot do
 
 | A signed-in user can | A signed-in user cannot |
@@ -146,6 +190,8 @@ Things to know:
 - **Access logs show which datasets are opened** (the `dataset_path` query parameter). The view
   in a share link is in the URL fragment and never reaches the server or its logs.
 - **Logs name usernames** of failed and successful sign-ins.
+- **The server log file is private.** `server.log_file` is made with mode 0600, readable by the account that runs AnnZarro
+  only: read it as that account, or through the service manager's journal.
 - **Lockout.** Five wrong passwords from one client address lock that username for that
   address for 15 minutes.
 

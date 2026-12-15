@@ -27,6 +27,25 @@ def _has_v6_loopback():
         return False
 
 
+def _has_address(address):
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind((address, 0))
+        return True
+    except OSError:
+        return False
+
+
+if os.environ.get("ANNZARRO_REQUIRE_LO0_ALIAS") == "1" and not _has_address("127.0.0.2"):
+    # the CI job added the alias to run these tests on 127.0.0.2; without it they would pass on ``::1`` and prove less
+    pytest.fail("ANNZARRO_REQUIRE_LO0_ALIAS=1 and 127.0.0.2 cannot be bound (sudo ifconfig lo0 alias 127.0.0.2)", pytrace=False)
+
+
+#: A ``--host`` that can be listened on and is not ``127.0.0.1``, so that ``127.0.0.1`` has to be held beside it. Linux answers on all
+#: of 127/8; macOS has only 127.0.0.1 on lo0 unless somebody adds an alias, so ``::1`` stands there (LAPTOP-QUEUE LQ12).
+OTHER = "::1" if sys.platform == "darwin" and not _has_address("127.0.0.2") else "127.0.0.2"
+
+
 def _free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -52,7 +71,7 @@ def _close(sockets):
         sock.close()
 
 
-@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "127.0.0.2", "0.0.0.0", "::"])
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", OTHER, "0.0.0.0", "::"])
 def test_whatever_host_names_nobody_else_can_listen_on_the_address_the_run_file_names(host):
     if ":" in host and not _has_v6_loopback():
         pytest.skip("no IPv6 loopback on this machine")
@@ -74,7 +93,7 @@ def test_a_loopback_address_somebody_holds_is_said_to_be_taken():
     other.listen()
     port = other.getsockname()[1]
     try:
-        sockets, declared = listeners.hold("127.0.0.2", port)
+        sockets, declared = listeners.hold(OTHER, port)
         _close(sockets)
         assert declared["taken"] == [f"127.0.0.1:{port}"] and "127.0.0.1" not in declared["addresses"]
     finally:
@@ -94,7 +113,7 @@ def test_a_machine_without_an_ipv6_loopback_is_not_called_taken(monkeypatch):
 
     def none_of_v6(family, sockaddr):
         if family == socket.AF_INET6:
-            raise OSError(99, "Cannot assign requested address")
+            raise OSError(errno.EADDRNOTAVAIL, "Cannot assign requested address")
         return real(family, sockaddr)
     monkeypatch.setattr(listeners, "_listen", none_of_v6)
     sockets, declared = listeners.hold("127.0.0.1", _free_port())
@@ -190,7 +209,7 @@ def _answers(address, port, process, log_path):
     raise AssertionError(log_path.read_text()[-3000:])
 
 
-@pytest.mark.parametrize("host", ["127.0.0.2", "0.0.0.0", "localhost"])
+@pytest.mark.parametrize("host", [OTHER, "0.0.0.0", "localhost"])
 def test_a_start_holds_the_run_files_address(tmp_path, host):
     port = _free_port()
     process, state, log = _start(tmp_path, host, port)
@@ -213,7 +232,7 @@ def test_a_start_with_its_loopback_taken_has_no_agent_features_and_says_so(tmp_p
         other.bind(("127.0.0.1", 0))
         other.listen()
         port = other.getsockname()[1]
-        process, state, log = _start(tmp_path, "127.0.0.2", port)
+        process, state, log = _start(tmp_path, OTHER, port)
         try:
             for _ in range(150):
                 said = (tmp_path / "start.log").read_text()
@@ -232,11 +251,13 @@ def test_a_start_with_its_loopback_taken_has_no_agent_features_and_says_so(tmp_p
 # ---- gunicorn, which binds by itself ------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("host, bound", [("127.0.0.1", ["127.0.0.1:{p}"]), ("0.0.0.0", ["0.0.0.0:{p}"]),
-                                         ("127.0.0.2", ["127.0.0.2:{p}", "127.0.0.1:{p}"])])
+                                         ("127.0.0.2", ["127.0.0.2:{p}", "127.0.0.1:{p}"])])      # names it only: nothing binds it
 def test_gunicorn_is_given_the_loopbacks_to_listen_on(host, bound):
     port = _free_port()
     bind, taken = listeners.with_loopbacks(host, port)
     extra = ["[::1]:{p}"] if _has_v6_loopback() else []
+    if host == "0.0.0.0" and not sys.platform.startswith("linux"):
+        bound = bound + ["127.0.0.1:{p}"]           # only Linux's wildcard is taken to cover the loopback (listeners.py)
     assert bind == [b.format(p=port) for b in bound + extra] and taken == []
 
 
@@ -254,7 +275,7 @@ def test_a_serve_start_holds_the_run_files_address(tmp_path):
     (tmp_path / "state").mkdir(mode=0o700)
     (tmp_path / "data").mkdir()
     env = {**os.environ, "HOME": str(tmp_path / "home"), "ANNZARRO_EXIT_WITH_PARENT": str(os.getpid()),
-           "ANNZARRO_SERVER_HOST": "127.0.0.2", "ANNZARRO_SERVER_PORT": str(port), "ANNZARRO_AUTH_DISABLED": "1",
+           "ANNZARRO_SERVER_HOST": OTHER, "ANNZARRO_SERVER_PORT": str(port), "ANNZARRO_AUTH_DISABLED": "1",
            "ANNZARRO_AGENT_CONNECTIONS": "1", "ANNZARRO_SERVER_STATE_DIR": str(tmp_path / "state"),
            "ANNZARRO_SERVER_DATA_DIR": str(tmp_path / "data")}
     env.pop("ANNZARRO_HOME", None)          # the suite's own state folder; this start names one
@@ -286,10 +307,10 @@ def test_with_the_loopback_taken_the_browser_is_sent_to_an_address_the_server_ho
 
 
 def test_a_page_has_no_agent_script_where_agent_features_are_off(tmp_path):
-    """Configured is not the same as on: a state directory others can read leaves them off, and the page holds none of it."""
+    """Configured is not the same as on: a state directory others can write leaves them off, and the page holds no agent interface."""
     state = tmp_path / "open-state"
     state.mkdir()
-    os.chmod(state, 0o750)
+    os.chmod(state, 0o770)
     app = make_agent_app(tmp_path, state_dir=str(state))
     assert "annzarro_agent" not in app.extensions
     assert "js/agents/boot.js" not in app.test_client().get("/").get_data(as_text=True)

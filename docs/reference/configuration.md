@@ -138,7 +138,7 @@ Three settings of 0.7.2 are gone: `text_index_background` (the server always kee
 | `user_file` | `~/.annzarro/auth/users.json` | Users file. A source checkout that still has `config/auth/users.json` keeps using it. Relative paths are taken from the checkout root, or from `~/.annzarro` for an installed package. |
 | `secret_key` | unset | Key that signs login cookies. Leave unset: a random key is generated once and kept as `annzarro_secret_key` (mode 0600) beside `user_file`. Placeholder values are ignored. |
 | `session_timeout` | `28800` | Seconds without a request after which a login expires; `0` = never. |
-| `cookie_secure` | `auto` | `Secure` flag on the login cookie. `auto`: when the request arrived over HTTPS, directly or per `X-Forwarded-Proto` from the `proxy_count` trusted proxies. `true` always (login over plain HTTP then fails), `false` never. |
+| `cookie_secure` | `auto` | `Secure` flag on the login cookie. `auto`: when the request arrived over HTTPS, directly or per `X-Forwarded-Proto` from the `proxy_count` trusted proxies. `true` always (login over plain HTTP then fails, and so do agent connections over it), `false` never. |
 
 ## `branding`
 
@@ -279,6 +279,8 @@ AI agent connections ({ref}`admin-agent-connections`). Read once, when the serve
 | `max_level` | `ask` with sign-in, `change` without | The most a user may let an agent do without asking: `ask` (every proposal waits), `add` (added panels may arrive closed in the open tab) or `change` (the view may also be replaced there, as one step of Undo) (`agent.max_level`, {ref}`agent.max_level <policy-agent-max-level>`). Every agent still starts at ask. |
 | `owner_max_age_h` | `168` | Without sign-in: hours after an unlock at which a page is locked again, used or not, 1 to 2160 (`agent.owner_max_age_h`, {ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`). A value outside stops the start. |
 | `owner_idle_h` | `24` | Without sign-in: hours without a request from the page after which it is locked again, 1 to 720 and not above `owner_max_age_h` (`agent.owner_idle_h`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`). A value outside stops the start. |
+| `http_max_age_h` | `24` | With sign-in: hours after its first use over plain HTTP at which an agent has to pair again, 1 to 720 (`agent.http_max_age_h`, {ref}`agent.http_max_age_h <policy-agent-http-max-age-h>`). A value outside stops the start. |
+| `http_idle_h` | `2` | With sign-in: hours without a request after which an agent that used plain HTTP has to pair again, 1 to 168 and not above `http_max_age_h` (`agent.http_idle_h`, {ref}`agent.http_idle_h <policy-agent-http-idle-h>`). A value outside stops the start. |
 | `renders_per_hour` | `20` | Drawing requests one agent may make in an hour, 1 to 1000; it may ask for three times as many plots (`agent.renders_per_hour`, {ref}`agent.renders_per_hour <policy-agent-renders-per-hour>`). |
 | `render_plot_s` | `120` | Seconds one plot of a drawing request may take, 10 to 3600; a whole request may take five times as long (`agent.render_plot_s`, {ref}`agent.render_plot_s <policy-agent-render-plot-s>`). |
 | `render_max_mb` | `8` | The largest image a page may upload for one plot, in MB, 1 to 64; a request may carry four times as much (`agent.render_max_mb`, {ref}`agent.render_max_mb <policy-agent-render-max-mb>`). |

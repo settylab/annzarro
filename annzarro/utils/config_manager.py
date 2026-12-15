@@ -111,7 +111,7 @@ class ConfigManager:
     )
 
     # Keys that hold whole numbers only: their environment value is never read as a yes or a no ("1" is one hour, not True).
-    INT_ENV_KEYS = {("agent", "owner_max_age_h"), ("agent", "owner_idle_h")}
+    INT_ENV_KEYS = {("agent", "owner_max_age_h"), ("agent", "owner_idle_h"), ("agent", "http_max_age_h"), ("agent", "http_idle_h")}
 
     # Keys whose environment value is a comma-separated list.
     LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "allowed_hosts"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
@@ -719,8 +719,9 @@ class ConfigManager:
         errors.extend(validate_limits(server_section))
         from ..server.limits import validate_cost_limits
         errors.extend(validate_cost_limits(self.config.get("limits")))
-        from ..server.policy.agents import lifetime_problems
+        from ..server.policy.agents import lifetime_problems, unknown_keys
         errors.extend(lifetime_problems(self.config))
+        warnings.extend(unknown_keys(self.config))
         warnings.extend(deprecated_settings(server_section))
 
         port = self.config.get("server", {}).get("port") if isinstance(self.config.get("server"), dict) else None

@@ -28,8 +28,9 @@ from typing import NamedTuple
 from annzarro.agent.describe import label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, render_images
+from . import datasets, grants, render_images, tokens
 from .instance import state_dir
+from annzarro.utils import private_files
 
 STORE_FILE = "agent-renders.json"
 PAGES_FILE = "agent-render-pages.json"
@@ -101,7 +102,7 @@ def may_draw(config, grant, dataset) -> Verdict:
         return _refused("not_allowed", "The agent ended its session." if live.get("ended_by") == "session" else "The agent was revoked.")
     if live["status"] != "allowed":
         return _refused("not_allowed", "The agent was denied." if live["status"] == "denied" else "The agent is not allowed yet.")
-    if not grants.live(live, grants.clock()):
+    if not grants.live(live, grants.clock()) or not tokens.account_current(config, user, live.get("account")):
         return _refused("not_allowed", "The agent's access ran out.")
     if data["paused"].get(user):
         return _refused("paused", "The user paused all agents.")
@@ -200,7 +201,7 @@ def update(config, mutate):
     """``mutate(data)`` under the store's lock, after the clock-driven changes (expiry, lapsed leases, keeping) have been applied."""
     directory = state_dir(config)
     if not directory.exists():
-        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private_files.makedirs(directory)
     dropped = []
 
     def run(data):
@@ -378,7 +379,8 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             raise RenderError("rate_limited", 429, retry_after=max(1, int(rows[0][0] + 3600 - now)) if rows else 60)
         rows.append([now, len(chosen)])
         data["requests"][rid] = {
-            "id": rid, "user": user, "grant": grant["id"], "agent": grant["name"], "dataset": dataset, "purpose": purpose,
+            "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
+            "purpose": purpose,
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
             "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
@@ -387,7 +389,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             _end(data["requests"][rid], "declined", "The user has turned drawings off for this dataset.", now)
         return dict(data["requests"][rid])
     directory = root_dir(config) / rid
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)      # the document is on disk before the request can be seen or claimed
+    private_files.makedirs(directory)      # the document is on disk before the request can be seen or claimed
     os.chmod(root_dir(config), 0o700)
     _write(directory / "document.json", json.dumps(document, separators=(",", ":")).encode("utf-8"))
     try:
@@ -819,6 +821,29 @@ def cancel_by_user(config, user, rid):
         from . import levels
         levels.sweep(config)               # and so does a level it was given (invariant 8)
     return req, pause
+
+
+def end_user(config, user, why, *, forget=False, which=None) -> None:
+    """End every drawing of ``user`` that is queued or under way, for ``why``; with ``forget`` (the account is gone) remove every
+    request, its document and images, and the note of the user's open page. ``which(request)`` limits it to some of them. Creates
+    nothing, and writes nothing when there is none."""
+    def mine(data):
+        return [r for r in data["requests"].values() if r["user"] == user and (which is None or which(r))]
+    if os.path.exists(_path(config)) and mine(_load(config)):
+        def run(data):
+            found = mine(data)
+            for req in found:
+                if forget:
+                    del data["requests"][req["id"]]
+                elif req["status"] in ("queued", "claimed"):
+                    _end(req, "cancelled", why, clock())
+                    _discard_unuploaded(req)
+            return [r["id"] for r in found] if forget else []
+        for rid in update(config, run):
+            shutil.rmtree(root_dir(config) / rid, ignore_errors=True)
+    pages = str(state_dir(config) / PAGES_FILE)
+    if forget and which is None and os.path.exists(pages):
+        atomic_store.update_json(pages, lambda data: data.pop(user, None), default={})
 
 
 # ---- reading results ------------------------------------------------------------------------------------------------------------

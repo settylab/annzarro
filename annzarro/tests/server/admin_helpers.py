@@ -8,11 +8,22 @@ ADMIN, USER = "root", "alice"
 PASSWORD = "correct horse battery"
 
 
+_HASHES = {}
+
+
+def _once(self, password, _new_hash=AuthManager._new_hash):
+    """A real hash, made once per process: these two users are made again for every app, and scrypt takes 0.1 s each."""
+    if password not in _HASHES:
+        _HASHES[password] = _new_hash(self, password)
+    return _HASHES[password]
+
+
 def make_app(tmp_path, auth=True, probe=False, **config):
     users = tmp_path / "users" / "users.json"
     users.parent.mkdir(exist_ok=True)
     manager = AuthManager(user_file=str(users))
     if not manager.get_users():
+        manager._new_hash = _once.__get__(manager)
         manager.create_user(ADMIN, PASSWORD, is_admin=True)
         manager.create_user(USER, PASSWORD)
     data = tmp_path / "data"

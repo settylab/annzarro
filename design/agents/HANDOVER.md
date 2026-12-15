@@ -128,7 +128,8 @@ Keep the host responsive for the orchestrator and its other services: no runs th
 text-measuring and image tests can differ here. A failure that appears only on the nexus in such a test is a
 "Linux-sensitive" entry in the laptop queue (section 8a). It is not a reason to change code or loosen the test.
 
-GitHub Actions runs only on `main` and PRs, so on this branch the nexus's Slurm runs are the gate.
+GitHub Actions runs only on `main` and PRs, so on this branch the nexus's Slurm runs are the gate. For the tests only a
+GitHub runner can run, push a `ci/targeted-<topic>` branch (`CI.md`).
 - **Per change:** lint (ESLint at most 178 warnings), static, node and Python tests, plus the browser tests tied to the
   change, at `-n 2` per job with no fixed waits.
 - **At least once a day while code changes, and at every milestone end:** the full suite.

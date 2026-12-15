@@ -22,6 +22,15 @@ export function openDialog({ title, body, footer, onHidden = () => {} }) {
                 h('div', { class: 'modal-footer' }, ...footer))));
     document.body.appendChild(el);
     const modal = new globalThis.bootstrap.Modal(el);
-    el.addEventListener('hidden.bs.modal', () => { modal.dispose(); el.remove(); onHidden(); });
-    return { el, show: () => modal.show(), hide: () => modal.hide(), setError: (text) => { error.textContent = text; } };
+    let opener = null;
+    el.addEventListener('hidden.bs.modal', () => {
+        modal.dispose();
+        el.remove();
+        // back to the control that opened the dialog, or to the one a repaint put in its place
+        const key = opener && opener.dataset && opener.dataset.focusKey;
+        const again = opener && document.body.contains(opener) ? opener : key && document.querySelector(`[data-focus-key="${key}"]`);
+        if (again && again.focus) again.focus({ preventScroll: true });
+        onHidden();
+    });
+    return { el, show: () => { opener = document.activeElement; modal.show(); }, hide: () => modal.hide(), setError: (text) => { error.textContent = text; } };
 }

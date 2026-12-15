@@ -18,7 +18,7 @@ import time
 
 from annzarro.server import atomic_store
 
-from . import owner
+from . import owner, tokens
 from .view_form import VIEW_KEYS, normal      # noqa: F401  (the normal form is part of this module's surface)
 
 MAX_BYTES = 1 << 20
@@ -31,18 +31,20 @@ def _path(config, user) -> str:
     return str(owner.run_dir(config) / f"{PREFIX}{hashlib.sha256(user.encode('utf-8')).hexdigest()[:16]}.json")
 
 
-def _live(found, user) -> dict:
-    """The kept views of a store's content, by page: this user's, complete and younger than their 30 minutes."""
+def _live(found, user, mine) -> dict:
+    """The kept views of a store's content, by page: this user's (``mine(account)``), complete and younger than their 30 minutes."""
     if not isinstance(found, dict) or found.get("user") != user or not isinstance(found.get("pages"), dict):
         return {}
     now = time.time()
     return {page: v for page, v in found["pages"].items()
-            if isinstance(v, dict) and {"dataset", "view", "panels", "dormant", "at"} <= set(v) and now - v["at"] <= TTL_S}
+            if isinstance(v, dict) and {"dataset", "view", "panels", "dormant", "at"} <= set(v) and now - v["at"] <= TTL_S
+            and mine(v.get("account"))}
 
 
 def _read(config, user) -> dict:
     try:
-        return _live(atomic_store.read_json(_path(config, user), None), user)
+        return _live(atomic_store.read_json(_path(config, user), None), user,
+                     lambda account: tokens.same_account(config, user, account))
     except (OSError, ValueError):
         return {}                       # a damaged file is no view
 
@@ -71,7 +73,8 @@ def put(config, user, page, dataset, view, panels, dormant=0) -> bool:
         return False
     if size > MAX_BYTES:
         return False
-    entry = {"dataset": dataset, "view": view, "panels": panels, "dormant": dormant, "at": time.time()}
+    entry = {"dataset": dataset, "view": view, "panels": panels, "dormant": dormant, "at": time.time(),
+             "account": tokens.account_of(config, user)}
     _change(config, user, lambda pages: pages.__setitem__(page, entry))
     return True
 

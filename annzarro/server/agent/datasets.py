@@ -8,6 +8,7 @@ and remote stores are not reachable by agents in M2.
 from __future__ import annotations
 
 import os
+import re
 
 from annzarro.agent.describe import label
 
@@ -33,9 +34,85 @@ def resolve(config, user_name, text):
     return real
 
 
+def _data_dir(config) -> str:
+    from annzarro.utils.paths import default_data_dir
+    return os.path.abspath(os.path.expanduser(config.get("data_dir") or str(default_data_dir())))
+
+
+def _below(path, root) -> bool:
+    return path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _top(root) -> bool:
+    """Whether ``root`` is "/" or a folder directly below it: a path cut to what lies below such a root is still the server's layout."""
+    return os.path.dirname(root.rstrip(os.sep) or os.sep) == os.sep
+
+
+def _name(config, user_name, stored) -> str:
+    """What an agent is told the grant's dataset ``stored`` is called: the name the dataset button shows (from the data directory; for a
+    restricted user from the granted folder down). Outside the data directory, where the button shows the whole path, it is named from the
+    allowed root that holds it, or from its own folder where that root is at the top of the file system, so that it is never a server path."""
+    base = _data_dir(config)
+    spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
+    real = os.path.realpath(spelled)
+    if user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name):
+        return access.display_path(user_name, real).replace(os.sep, "/")
+    for path, root in ((spelled, base), (real, os.path.realpath(base))):      # as spelled first: a link in the data directory keeps its name
+        if root != os.sep and _below(path, root):
+            return os.path.relpath(path, root).replace(os.sep, "/")
+    for root in confinement.allowed_roots(config):
+        if _below(real, root):
+            top = os.path.dirname(os.path.dirname(real)) if _top(root) else os.path.dirname(root.rstrip(os.sep))
+            return os.path.relpath(real, top).replace(os.sep, "/")
+    return os.path.basename(real)
+
+
+def names(config, user_name, grant) -> dict:
+    """``{the grant's own entry: the agent's name of it}``, each name once (two roots may hold the same relative path)."""
+    out, taken = {}, set()
+    for stored in grant["datasets"]:
+        name = first = _name(config, user_name, stored)
+        n = 1
+        while name in taken:
+            n += 1
+            name = f"{first} ({n})"
+        taken.add(name)
+        out[stored] = name
+    return out
+
+
+def shown(config, user_name, paths) -> dict:
+    """``{path: what the page calls it}``, the same in any order: the name of :func:`names`; two spellings of one dataset share it, and two
+    datasets that would bear one name take as many of their parent folders as tell them apart. A restricted user's are numbered in the
+    order of their real paths instead: the folders above a grant are not theirs to learn."""
+    base = _data_dir(config)
+    real = {p: os.path.realpath(os.path.join(base, os.path.expanduser(p))) for p in paths}
+    out = {p: _name(config, user_name, p) for p in paths}
+    restricted = user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name)
+    for name in set(out.values()):
+        same = [p for p in out if out[p] == name]
+        apart = sorted({real[p] for p in same})
+        if len(apart) < 2:
+            continue
+        if restricted:
+            for p in same:
+                n = apart.index(real[p])
+                out[p] = f"{name} ({n + 1})" if n else name
+            continue
+        parts = {r: r.split(os.sep) for r in apart}
+        depth = 2
+        while depth < max(map(len, parts.values())) and len({tuple(v[-depth:]) for v in parts.values()}) < len(apart):
+            depth += 1
+        for p in same:
+            out[p] = "/".join(parts[real[p]][-depth:])
+    return out
+
+
 def named_in_grant(config, user_name, grant, text):
-    """The grant's own name of the dataset ``text`` when it is one of the grant's and the user can still read it, else None. Records
-    and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""
+    """The grant's own entry for the dataset ``text`` (the entry, the name an agent was told, or a path) when the user can still read it,
+    else None. Records and answers name a dataset by this, never by what a caller wrote (M2-CONTRACT 3h item 6, C3)."""
+    if text not in grant["datasets"]:
+        text = next((stored for stored, name in names(config, user_name, grant).items() if name == text), text)
     real = resolve(config, user_name, text)
     if real is None:
         return None
@@ -47,13 +124,57 @@ def named_in_grant(config, user_name, grant, text):
 
 def in_grant(config, user_name, grant, text):
     """The real path of ``text`` when it is one of the grant's datasets and the user can still read it, else None."""
-    real = resolve(config, user_name, text)
-    if real is None:
-        return None
-    for named in grant["datasets"]:
-        if resolve(config, user_name, named) == real:
-            return real
-    return None
+    named = named_in_grant(config, user_name, grant, text)
+    return None if named is None else resolve(config, user_name, named)
+
+
+#: a server path begins here: not inside a longer path or a name (a URL's "://" does begin one)
+_STARTS = r"(?:(?<![\w.~/-])|(?<=://))"
+#: a dataset's path ends here: "a.zarr" is not the start of "a.zarr2" or "a.zarr.bak"
+_ENDS = r"(?![\w~-]|\.\w)"
+
+
+def _rewrites(config, user_name, grant) -> dict:
+    """``{a server path: (what an agent reads instead, what the match takes or needs after it)}``."""
+    base = _data_dir(config)
+    out = {}
+    for root in confinement.allowed_roots(config):
+        key = root.rstrip(os.sep) + os.sep
+        if _top(root):      # the folders below go too: only the last part of such a path is kept
+            out[key] = ("", r"(?:[^/\s'\"]+/)*" + (r"(?=[^/\s'\"])" if key == os.sep else ""))
+        else:
+            out[key] = (os.path.basename(root.rstrip(os.sep)) + "/", "")
+    for root in (base, os.path.realpath(base)):
+        if root != os.sep:
+            out[root.rstrip(os.sep) + os.sep] = ("", "")
+    for stored, name in names(config, user_name, grant).items():
+        spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
+        for path in (stored, spelled, os.path.realpath(spelled)):
+            if os.path.isabs(path):
+                out[path] = (name, _ENDS)
+    return out
+
+
+def for_agent(config, user_name, grant, payload):
+    """``payload`` (what a tool is about to answer) with every server path written as the agent's name of the dataset, and any other path
+    below the data directory or an allowed root cut to its part below. The one place a path is taken out of an answer: the grant keeps
+    what the page sent, which is what resolves.
+
+    One pass over each string, the longest path first at every place: nothing written is read again, and a path is taken only where it
+    begins, so a root that recurs inside a name stays there."""
+    rewrites = _rewrites(config, user_name, grant)
+    order = sorted(rewrites, key=len, reverse=True)
+    pattern = re.compile(_STARTS + "(?:" + "|".join(f"({re.escape(path)}){rewrites[path][1]}" for path in order) + ")")
+
+    def walk(value):
+        if isinstance(value, str):
+            return pattern.sub(lambda m: rewrites[order[m.lastindex - 1]][0], value)
+        if isinstance(value, dict):
+            return {walk(k): walk(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [walk(v) for v in value]
+        return value
+    return walk(payload)
 
 
 def values_allowed(config, grant, name) -> bool:

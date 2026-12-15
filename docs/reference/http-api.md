@@ -1016,6 +1016,76 @@ forms `<path>` is relative to the data directory (`/datasets/bm_aging_annzarro.z
 `/datasets/bm_aging_annzarro.zarr/uns/neighbors/params`); a path that does not exist is `404 not_found`,
 one that is not a dataset `400 unsupported_type`.
 
+(http-agents)=
+## Agent routes
+
+These exist only where agent connections are on ({doc}`../agents`); off, every one is `404`. An agent uses `/mcp`, the
+pairing and local routes; the page routes are the Agents panel's, and they refuse a bearer token.
+
+### For an agent
+
+A request with a browser's `Origin` or `Sec-Fetch-Site` is refused (`403` `browser_request`). Without sign-in, so is plain
+HTTP from another machine (`403` `insecure_transport`); with sign-in it is accepted unless `auth.cookie_secure` is `true`, and
+the grant gets the shorter lifetimes ({ref}`Agents over plain HTTP <agents-plain-http>`). Where a proxy that `server.proxy_count`
+does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, and `hello` and the pair result have
+`transport_reason`.
+
+| Route | What it does |
+|---|---|
+| `POST /mcp` | JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/read` ({doc}`mcp-tools`). A token or a paired `Mcp-Session-Id` for everything but the first three and `pair` |
+| `DELETE /mcp` | ends the grant of the `Mcp-Session-Id` sent (`204`) |
+| `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, pairing, protocol, transport}` (`https`, `loopback` or `http`; over plain HTTP where it is accepted also `transport_note`, one sentence for the user): which server this is. Open |
+| `POST /api/v1/agent/prove` | the server proves it holds its secret to a client that reads the run file or the fingerprint |
+| `POST /api/v1/agent/pair` | `{"code", "name"}`: spends a pairing code for a token of a grant that still needs **Allow**; the answer says `transport` (and `transport_note`) as `hello` does |
+| `POST /api/v1/agent/local/hello` | without sign-in only: the handshake of a program that can read the run file |
+| `POST /api/v1/agent/local/connect` | without sign-in only: `agent connect --local`, a pending grant without a code |
+| `POST /api/v1/agent/local/unlock` | without sign-in only: `agent unlock`, a one-time key for a page |
+
+### For the user's page
+
+Each needs the signed-in session (and its CSRF token on a change) or, without sign-in, the token of an unlocked page.
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/agent/owner` | without sign-in only: trades an unlock key for the page's token |
+| `DELETE /api/v1/agent/owner` | without sign-in only: **Lock**, every page's token ends |
+| `GET /api/v1/agent/state` | the agents, pending proposals and drawings the page shows (with an `ETag`) |
+| `POST /api/v1/agent/pairing` | makes a pairing code |
+| `DELETE /api/v1/agent/pairing` | withdraws it |
+| `POST /api/v1/agent/grants/{gid}/allow` | **Allow**, with the datasets |
+| `POST /api/v1/agent/grants/{gid}/deny` | **Deny** |
+| `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
+| `POST /api/v1/agent/grants/{gid}/pause` | **Pause** |
+| `POST /api/v1/agent/grants/{gid}/resume` | **Resume** |
+| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive |
+| `POST /api/v1/agent/pause-all` | pauses every agent of this user |
+| `POST /api/v1/agent/revoke-all` | revokes every agent of this user |
+| `PUT /api/v1/agent/view` | the page's current view, kept for agents the user let see it |
+| `GET /api/v1/agent/activity` | the user's own records of what agents did |
+| `GET /api/v1/agent/proposals/{pid}` | one proposal |
+| `GET /api/v1/agent/proposals/{pid}/image` | the drawing that came with it |
+| `POST /api/v1/agent/proposals/{pid}/accept` | accepts it |
+| `POST /api/v1/agent/proposals/{pid}/decline` | declines it |
+| `POST /api/v1/agent/proposals/{pid}/result` | what the page shows after applying it |
+| `GET /api/v1/agent/renders/{rid}` | one drawing request |
+| `POST /api/v1/agent/renders/{rid}/consent` | the user's **Draw** |
+| `POST /api/v1/agent/renders/{rid}/decline` | the user's refusal |
+| `POST /api/v1/agent/renders/{rid}/claim` | a page takes the request |
+| `POST /api/v1/agent/renders/{rid}/heartbeat` | the page still draws it |
+| `PUT /api/v1/agent/renders/{rid}/panels/{panel}` | the page uploads one plot |
+| `POST /api/v1/agent/renders/{rid}/done` | the page finished |
+| `POST /api/v1/agent/renders/{rid}/cancel` | the user cancels it |
+| `GET /api/v1/agent/renders/{rid}/panels/{panel}/{fmt}` | one image |
+| `GET /agent/stage` | the page an agent's drawing is made in |
+| `GET /agent/lane` | the desktop app only: the hidden page that draws while you work |
+
+### For an administrator
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/admin/agents` | every user's agents |
+| `POST /api/v1/admin/agents/{gid}/revoke` | ends one. An administrator cannot allow an agent or read what it saw |
+
 (http-site)=
 ## Public site pages
 
@@ -1077,7 +1147,7 @@ audit log).
 | `GET /admin/users` | | A list of `{username, is_admin, last_login, password_changed_at, locked: [{address, until, failures}], panel_sets, last_seen}`. `last_seen` is the user's latest request on any worker within the session timeout, else `null` |
 | `POST /admin/users` | `{"username", "password"` or `"generate": true, "is_admin"?}` | `201 {"username", "password"?}`. `400` `invalid_username`, `weak_password`, `bad_request`; `409` `user_exists`. Audited as `user.add` |
 | `DELETE /admin/users/<username>` | `{"reassign_to"?}` | `{"removed", "panel_sets_reassigned"}`. With `reassign_to` the removed user's panel sets pass to that user (audited as `panel_sets.reassign`); without it they keep the removed name as owner, so only an admin can change them. `404` `unknown_user`; `400` `bad_request`; `409` `self`, `last_admin`. Audited as `user.remove`. The user's logins end |
-| `POST /admin/users/<username>/password` | `{"password"` or `"generate": true}` | `{}` or `{"password"}`. The user's other logins end; an admin who resets their own password stays signed in. `400` `weak_password`; `404`. Audited as `user.password` |
+| `POST /admin/users/<username>/password` | `{"password"` or `"generate": true}` | `{}` or `{"password"}`. The user's other logins and their agents end; an admin who resets their own password stays signed in. `400` `weak_password`; `404`. Audited as `user.password` |
 | `POST /admin/users/<username>/admin` | `{"is_admin"}` | `{"is_admin"}`. `409` `self` (you cannot revoke your own right here), `409` `last_admin`. Audited as `user.set_admin` |
 | `POST /admin/users/<username>/unlock` | `{"address"?}` | `{"cleared"}`: how many failed-login records were cleared, for one address or all. Audited as `user.unlock` |
 

@@ -40,6 +40,7 @@ from annzarro.core import dataset_panel_sets, remote
 from annzarro.headless import sources
 from annzarro.headless.errors import ExportError, InputError
 from annzarro.headless.recipe import encode_view_payload
+from annzarro.utils import private_files
 
 __all__ = ["HandoffError", "link", "save", "open", "open_in_browser", "add_parsers"]
 
@@ -265,7 +266,7 @@ def _running(dataset: str, real: Optional[str]) -> Optional[Dict[str, Any]]:
 
 def _private_folder(path: str) -> None:
     """Create ``path`` (and its parents below ``hand-off``) as a folder of yours, mode 0700, or refuse."""
-    os.makedirs(path, mode=0o700, exist_ok=True)
+    private_files.makedirs(path)
     st = os.lstat(path)
     if not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
         raise HandoffError(f"{path} is not a folder of yours; remove it or move your state directory (--state-dir).")
@@ -430,6 +431,7 @@ def add_parsers(sub, overrides=None) -> None:
                        help="The panel set: a file, a name stored in the dataset, a share link or an address "
                             "(as --panel-set of `annzarro export`)")
         p.add_argument("--config", default=None, help="Configuration file (its data directory and port)")
+        p.add_argument("--json", action="store_true", help="Print the result as JSON")
     p = sub.add_parser("link", help="Print the link that opens a panel set on a dataset",
                        description="Print ?dataset_path=...#view=... for SET on DATASET (the person opens it and decides on "
                                    "the link card). With --base, the whole address.")
@@ -466,7 +468,8 @@ def add_parsers(sub, overrides=None) -> None:
 
 def _link_command(args) -> int:
     try:
-        print(link(args.dataset, args.panel_set, base=args.base, config_path=args.config))
+        address = link(args.dataset, args.panel_set, base=args.base, config_path=args.config)
+        print(json.dumps({"link": address}, ensure_ascii=False) if args.json else address)
     except ExportError as exc:
         print(f"annzarro panel-sets link: {exc}", file=sys.stderr)
         return 2
@@ -481,6 +484,9 @@ def _save_command(args) -> int:
         hint = " Use --overwrite to replace it." if exc.reason == "exists" else ""
         print(f"annzarro panel-sets save: {exc}{hint}", file=sys.stderr)
         return 2
+    if args.json:
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
     print(f"Saved panel set {json.dumps(out['name'], ensure_ascii=False)} in {args.dataset} "
           f"(key {json.dumps(out['key'])}, {out['bytes']:,} bytes, {'created' if out['created'] else 'replaced'}"
           + (f", default {json.dumps(out['default'])}" if out["default"] else ", no default") + ").")
@@ -497,6 +503,9 @@ def _open_command(args) -> int:
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"annzarro panel-sets open: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
+    if args.json:
+        print(json.dumps(out, ensure_ascii=False))
+        return 0
     print(out["url"])
     print(out["note"], file=sys.stderr)
     if out["server"] in ("running", "started") and not out["browser_opened"]:

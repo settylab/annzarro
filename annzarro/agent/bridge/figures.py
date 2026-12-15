@@ -21,6 +21,7 @@ from typing import Callable, Optional
 from annzarro.agent.bridge import tokens
 from annzarro.agent.bridge.transport import MAX_BODY
 from annzarro.core.user_error import UserFacingError
+from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
@@ -50,19 +51,29 @@ def _references(node, found: list) -> None:
 
 
 def _write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for part in (path.parent, path.parent.parent):
-        try:
-            os.chmod(part, 0o700)
-        except OSError:
-            pass
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as handle:
+    private_files.makedirs(path.parent)
+    for part in (path.parent.parent.parent, path.parent.parent, path.parent):      # figures, the connection, the request
+        if hasattr(os, "getuid") and os.stat(part).st_uid != os.getuid():       # its owner could swap what is in it
+            raise OSError(f"{part} belongs to another user")
+        private_files.tighten(part)
+    with private_files.open_private(path, "wb") as handle:
         handle.write(data)
+
+
+def _limited(error: dict) -> str:
+    """What the agent is told when the server refused a figure read for its budget: a fixed sentence and, when the server sent a
+    plausible one, the number of seconds. Nothing else of the server's answer is repeated."""
+    data = error.get("data")
+    wait = data.get("retry_after_s") if isinstance(data, dict) else None
+    when = f"in {wait} seconds" if type(wait) is int and 0 < wait <= 120 else "in a minute"
+    return f"The server's limit of figure reads was reached. Call get_render again {when}."
 
 
 def _fetch(read: Callable[[str], Optional[dict]], uri: str) -> bytes:
     answer = read(uri)
+    error = answer.get("error") if isinstance(answer, dict) else None
+    if isinstance(error, dict) and error.get("message") == "rate_limited":
+        raise UserFacingError(_limited(error))
     contents = (answer or {}).get("result", {}).get("contents") if isinstance(answer, dict) else None
     blob = contents[0].get("blob") if isinstance(contents, list) and contents and isinstance(contents[0], dict) else None
     if not isinstance(blob, str):

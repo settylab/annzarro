@@ -42,7 +42,7 @@ Install from PyPI or the desktop app and open your first dataset.
 :::{grid-item-card} User guide
 :link: user-guide/index
 :link-type: doc
-Focus and lock, plots and tables, gene signatures and scores, cell groupings, dot plots and counts, panel sets, share links and export.
+Focus and lock, plots and tables, gene signatures and scores, cell groupings, dot plots and counts, panel sets, share links, export and {doc}`working with an AI agent <user-guide/agents>`.
 :::
 
 :::{grid-item-card} For agents

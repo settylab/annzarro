@@ -240,6 +240,15 @@ body {
     display: none;
 }
 
+.app-header.agents-compact .header-actions .agents-button .btn-label {
+    display: none;
+}
+/* and every header button a little narrower: the extra button must not cost the others their labels at 1366 px */
+.app-header.agents-compact .header-actions .btn {
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
+}
+
 @media (max-width: 767.98px) {
     .header-actions .btn:not(.show-label) .btn-label {
         display: none;

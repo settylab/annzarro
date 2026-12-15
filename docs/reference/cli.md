@@ -94,7 +94,7 @@ annzarro stop [--state-dir STATE_DIR] [--config CONFIG]
 Stop a server started with `--detach`. It reads `server.pid` in the state directory
 (`~/.annzarro` by default) and
 signals that process only if the file is yours and the process is your own `annzarro start`;
-otherwise it refuses and removes the stale file. It sends SIGTERM, waits 5 s, then SIGKILL. A
+otherwise it refuses and removes the stale file. It sends SIGTERM, waits 15 s, then SIGKILL. A
 server started in the foreground has no PID file; stop it with Ctrl+C. Exit status 1 when there
 is nothing to stop. Name the server's state directory with `--state-dir`, `ANNZARRO_SERVER_STATE_DIR`
 (`ANNZARRO_HOME`) or the `--config` file that sets `server.state_dir`.
@@ -137,9 +137,9 @@ can delete the old `sessions` folder. Run it with the same `--config` and {ref}`
 ## `annzarro panel-sets link`, `save` and `open`
 
 ```text
-annzarro panel-sets link DATASET SET [--base URL] [--config FILE]
-annzarro panel-sets save DATASET SET --name NAME [--default] [--overwrite] [--state-dir DIR]
-annzarro panel-sets open DATASET SET [--print | --start] [--config FILE]
+annzarro panel-sets link DATASET SET [--base URL] [--config FILE] [--json]
+annzarro panel-sets save DATASET SET --name NAME [--default] [--overwrite] [--state-dir DIR] [--json]
+annzarro panel-sets open DATASET SET [--print | --start] [--config FILE] [--json]
 ```
 
 Three ways to hand a panel set to a person, for a program or an agent that wrote it. `SET` is anything `--panel-set`
@@ -153,6 +153,9 @@ an `https://` address. What goes into a link or a dataset is cleaned as a pasted
 | `save` | Stores the set in the dataset (`uns/annzarro/panel_sets`) as **Save in dataset** does: same cleaning, limits and atomic write. A name that exists is refused unless `--overwrite`; `--default` makes it the default set. It acts as the owner of the file, so `dataset.panel_sets.write` (what a site lets its visitors do) does not apply. | Running the command on one's own file. The default set is offered when the dataset opens. |
 | `open` | Opens the link in the default browser on your running local AnnZarro: a server whose record (`server.json`) is in your own state directory, whose process is alive and yours, and whose data directory holds the dataset. A program that only answers on the port does not count. With none, nothing is started or opened: it prints the address it would use and the command, and reports `not_running` (exit status 0). `--start` starts one for this one dataset: `127.0.0.1` on a free port the system chooses, **no sign-in** (other users of the computer can open the dataset while it runs), a private folder `<state>/hand-off/<id>/data` holding one link to the dataset as its data directory, stopping after 2 hours without a request (`--idle-stop 120`); a second `--start` for the dataset uses it, and the output says how to stop it (`annzarro stop --state-dir <dir>`). The started server uses none of your configuration or `ANNZARRO_*` variables (the setting that lets visitors write panel sets into a dataset is pinned off); agents are off on it. The browser is given a small private file (mode 0600) that sends it on to the link, so the link is in no program's arguments. `--print` prints the address (the configured port, nothing is probed; a started server takes another, free one) and starts and opens nothing; it cannot be combined with `--start`. | The link card. |
 
+With `--json` each prints one object instead: `link` `{"link"}`, `save` `{"name", "key", "created", "default", "bytes"}`, `open`
+`{"url", "server", "browser_opened", "note"}`; a failure prints none and explains itself on standard error.
+
 Exit status 0, or 2 when the set or dataset cannot be used or the write is refused. From Python:
 `annzarro.agent.handoff.link`, `save` and `open`.
 
@@ -160,7 +163,7 @@ Exit status 0, or 2 when the set or dataset cannot be used or the write is refus
 
 ```text
 annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 HEX]
-annzarro agent connect URL --instance ID --code CODE [--name N] [--proxy P] [--ca FILE | --cert-sha256 HEX]
+annzarro agent connect URL --instance ID [--code-file | --code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 HEX]
 annzarro agent connect --local [--instance ID] [--name N] [--state-dir DIR]
 annzarro agent unlock [--instance ID] [--state-dir DIR]
 annzarro mcp --connect URL [--instance ID] [--proxy P] [--state-dir DIR]
@@ -180,9 +183,13 @@ this computer without a code, after the server and you have proved to each other
   checking off.
 - A token is sent only on a connection whose far end proved, on that connection, that it is the AnnZarro the token
   belongs to: by its certificate (HTTPS), or by the run file where you can read it (plain loopback). Plain loopback
-  without a readable run file, and plain HTTP beyond this computer, send no token. A connection that ended is never
+  without a readable run file sends no token. Plain HTTP beyond this computer sends one only to a server that says it takes
+  agents over it (sign-in on) and proves, on that connection, that it holds it; this does not protect against someone who can
+  read or relay the network traffic. A connection that ended is never
   reopened silently; the next one proves itself again.
-- `connect` with a code is refused, before anything is sent, on plain HTTP beyond this computer or through a proxy, and on plain loopback: where the run file is readable use `--local`; where it is not, the saved token could not be used (no token goes over plain loopback without a run file), so no code is spent and the command says "The code was not sent" and why: run it on the machine where AnnZarro runs, or use the https address. A pin (`--cert-sha256`) or `--ca` with an `http://` address is refused.
+- Over plain HTTP beyond this computer, `connect` sends a code only where `hello` says the request came over plain HTTP and
+  pairing is open, which is a server with sign-in; it then prints the one-sentence note on the shorter lifetime.
+- `connect` with a code is refused, before anything is sent, on a loopback address through a proxy, and on plain loopback: where the run file is readable use `--local`; where it is not, the saved token could not be used (no token goes over plain loopback without a run file), so no code is spent and the command says "The code was not sent" and why: run it on the machine where AnnZarro runs, or use the https address. A pin (`--cert-sha256`) or `--ca` with an `http://` address is refused.
 - The default name shown to the person is `AnnZarro bridge`; `--name` changes it.
 
 ## `annzarro user`
@@ -197,7 +204,7 @@ its users file directly; otherwise pass the file: `annzarro user --config site.y
 |---|---|
 | `user add [--username NAME] [--password PW] [--admin]` | Add a user. Prompts for missing values; the password twice. `--admin` lets the user change any shared panel set, reassign its owner, clear the server's dataset cache and, with the default `server.arbitrary_paths: admins`, open any dataset path the server account can read. No dataset writes. Admins can also manage users in the admin interface ({doc}`/deployment/admin`). To confine admins, set `server.arbitrary_paths: local-only`. Exit 1 if the user exists. |
 | `user list` | Print each username and whether it is an admin. |
-| `user passwd [--username NAME] [--password PW]` | Change a password (prompted for if omitted). Ends the user's existing logins. |
+| `user passwd [--username NAME] [--password PW]` | Change a password (prompted for if omitted). Ends the user's existing logins and their agents. |
 | `user set-admin [--username NAME] [--no-admin] [--force]` | Grant admin, or revoke it with `--no-admin`. Revoking the last admin is refused unless `--force`. |
 | `user remove [--username NAME] [--force]` | Remove a user. Exit 1 if there is no such user, or if it is the last admin (`--force` allows it; the server is then left without an admin). |
 | `user unlock [--username NAME] [--address ADDR]` | Clear a user's failed-login lockouts, for one client address or all of them. |

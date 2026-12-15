@@ -12,7 +12,7 @@ import pytest
 
 from annzarro.server.agent import activity, grants, limits, proposal_form as form, proposal_tools, proposals, renders, store
 from annzarro.tests.server.agent_helpers import Page, make_world, owner_headers
-from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, rpc
+from annzarro.tests.server.test_agent_mcp import allowed, call, new_session, on_disk, rpc
 from annzarro.tests.server.test_agent_renders import CLAIM, Env, document, png
 
 TILE = "cell-plot-a"
@@ -33,10 +33,10 @@ WARNING_DOC = doc(subset={"where": [{"col": "nothing_of_that_name", "op": "==", 
 
 @pytest.fixture(autouse=True)
 def _unmetered(monkeypatch, request):
-    """The tool limit is 6 a minute; every test but those of the limit itself makes more calls than that."""
+    """A grant has 6 proposals a minute; every test but those of the limit itself makes more calls than that."""
     limits.reset()
     if "metered" not in request.keywords:
-        monkeypatch.setattr(limits, "take", lambda *a, **k: True)
+        monkeypatch.setattr(limits, "take", lambda *a, **k: None)
     yield
     limits.reset()
 
@@ -153,7 +153,7 @@ def test_add_with_a_subset_says_it_is_ignored(world):
 
 
 @pytest.mark.parametrize("args,code", [
-    ({"description": None}, "text_required"), ({"reason": ""}, "text_required"), ({"description": "\x07‮ \n "}, "text_required"),
+    ({"description": None}, "bad_arguments"), ({"reason": ""}, "text_required"), ({"description": "\x07‮ \n "}, "text_required"),
     ({"description": "x" * 2001}, "text_too_long"), ({"reason": "x" * 501}, "text_too_long"), ({"description": "a\n" * 21 + "a"}, "text_too_long"),
     ({"mode": "merge"}, "bad_arguments"), ({"set": None}, "bad_arguments"), ({"accept": True}, "bad_arguments"),
     ({"set": "/etc/passwd"}, "source_refused"), ({"set": "https://evil.example/s.json"}, "source_refused"),
@@ -182,11 +182,13 @@ def test_a_pending_or_paused_grant_may_not_propose(world):
 
 
 @pytest.mark.metered
-def test_the_seventh_call_of_a_minute_is_refused_before_anything_is_looked_at(world):
+def test_the_seventh_proposal_of_a_minute_is_refused_before_anything_is_looked_at_while_reads_pass(world):
     for _ in range(6):
         world.refused("bad_arguments", mode="x")
-    reply = rpc(world.client, "tools/call", {"name": "propose_view", "arguments": {"set": "x"}}, world.token)
-    assert reply.status_code == 429
+    arguments = {"dataset": "not-given.zarr", "set": "x", "mode": "x", "description": "d", "reason": "r"}
+    reply = rpc(world.client, "tools/call", {"name": "propose_view", "arguments": arguments}, world.token)
+    assert reply.status_code == 429 and reply.get_json()["result"]["structuredContent"]["budget"] == "propose"
+    assert call(world.client, world.token, "whoami")[1] is False
 
 
 def test_neither_the_users_consent_nor_a_path_is_stored(world):
@@ -195,7 +197,7 @@ def test_neither_the_users_consent_nor_a_path_is_stored(world):
     wanted["view"]["store"] = {"path": "/data/proj-x/a.zarr", "abs": "/data/proj-x/a.zarr", "name": "a.zarr"}
     wanted["dataset"] = wanted["datasetAbs"] = "/data/proj-x/a.zarr"
     world.ok(set=wanted)
-    text = world.stored_text()
+    text = world.stored_text().replace(on_disk(world.app, "a.zarr"), "")     # the grant's own entry of the dataset is kept
     assert "gene-set-a" in text and "consent" not in text and "autoUpdate" not in text and "proj-x" not in text
 
 
@@ -274,7 +276,7 @@ def drawn(world, document_, *, gid=None, dataset="a.zarr", finish=True):
     """A drawing of ``document_`` made through the drawing lane, checked (so it has a layout image), finished unless not."""
     env = Env(world.app, world.page)
     with world.app.app_context():
-        made = env.make(gid or world.gid, document=document_, dataset=dataset, purpose="check", formats=None)
+        made = env.make(gid or world.gid, document=document_, dataset=on_disk(world.app, dataset), purpose="check", formats=None)
         if not finish:
             return made["id"]
         world.page.post(f"renders/{made['id']}/consent", {"always": False})
@@ -316,7 +318,7 @@ def test_a_drawing_that_does_not_show_the_proposal_is_refused_by_the_word_that_f
     if failed == "document":
         wanted["view"]["layout"]["panelConfigs"][TILE]["title"] = "Changed"
     if failed == "images_off":
-        assert world.page.post(f"grants/{world.gid}/scope", {"dataset": "a.zarr", "images": "off"}).status_code == 200
+        assert world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "images": "off"}).status_code == 200
     assert world.refused("render_mismatch", set=wanted, render=rid)["failed"] == failed
     assert world.page.get("state").get_json()["proposals"] == []
 
@@ -532,7 +534,7 @@ def test_the_agent_gets_the_state_and_the_rest_only_where_it_may_see(world):
     pid = world.ok()["proposal"]
     world.result(pid, "preview", panels={TILE: RECORD})
     assert world.get(pid)["result"]["panels"] == {TILE: {"state": "error"}}, "Images is ask and the view is not shared"
-    scope = lambda images: world.page.post(f"grants/{world.gid}/scope", {"dataset": "a.zarr", "images": images})   # noqa: E731
+    scope = lambda images: world.page.post(f"grants/{world.gid}/scope", {"dataset": on_disk(world.app, "a.zarr"), "images": images})   # noqa: E731
     assert scope("on").status_code == 200
     assert set(world.get(pid)["result"]["panels"][TILE]) == {"state", "message", "coverage", "notices"}
     assert scope("off").status_code == 200

@@ -6,9 +6,12 @@ import logging
 from pathlib import Path
 
 import pytest
+import zarr
 
 from annzarro.agent import check as ck
 from annzarro.agent.check import DatasetFacts, check_document
+from annzarro.core.dataset_info import InfoError
+from annzarro.core.zarr_reader import ZARR_LIBRARY_MAJOR
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -95,13 +98,28 @@ def test_the_share_links_of_the_docs_decode_to_checkable_views():
     assert seen >= 10, seen
 
 
-def test_a_valid_small_set_is_clean_on_both_zarr_versions():
+def test_a_valid_small_set_is_clean_on_both_zarr_versions(tmp_path, capsys):
+    """Format 2 is checked everywhere. Format 3 is checked under zarr >= 3; zarr 2 refuses the store with the sentence of
+    docs/data/preparing-a-store.md (what it is, and the two fixes), from Python and from the command (exit status 2)."""
     d = plot(color={"type": "obs", "key": "cell_type"}, x={"type": "obsm", "key": "X_umap", "column": 0},
              y={"type": "obsm", "key": "X_umap", "column": 1})
-    for store in (STORE, STORE_V3):
+    for store in (STORE, STORE_V3) if ZARR_LIBRARY_MAJOR >= 3 else (STORE,):
         findings, result = found(d, DatasetFacts.read(store))
         assert [f for f in findings if f["level"] != "note"] == [], findings
         assert result.exit_code(strict=True) == 0 and result.tiers == [0, 1, 2]
+    if ZARR_LIBRARY_MAJOR >= 3:
+        return
+    said = (f"{STORE_V3} is a zarr format 3 store (it has zarr.json and no .zgroup), and this server's zarr {zarr.__version__} "
+            "reads only format 2. Rewrite it as format 2 -- in an environment with zarr>=3: `import anndata as ad; "
+            "ad.settings.zarr_write_format = 2; ad.read_zarr(src).write_zarr(dst)` -- or run the server with zarr>=3 "
+            "(Python 3.11 or newer).")
+    with pytest.raises(InfoError) as refused:
+        DatasetFacts.read(STORE_V3)
+    assert str(refused.value) == said
+    given = tmp_path / "set.json"
+    given.write_text(json.dumps(d))
+    rc, out = _run([STORE_V3, str(given)], capsys)
+    assert rc == 2 and f"The dataset cannot be read: {said}" in out.err, out
 
 
 # ---------------------------------------------------------------------------- the negative corpus: (name, document, level, code)

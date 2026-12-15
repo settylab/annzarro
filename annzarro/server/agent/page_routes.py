@@ -9,7 +9,7 @@ import re
 
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, levels, owner, pairing, proposals, state as state_module, store, views
+from . import activity, datasets, grants, guard, levels, owner, pairing, proposals, state as state_module, store, tokens, views
 from annzarro.server.policy import agents as settings
 
 BASE = "/api/v1/agent"
@@ -39,6 +39,14 @@ def _event(grant, text, action, **detail):
 
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
 
+def _dataset_names(rows):
+    """``{path: the name the dataset button shows}`` for every dataset these rows carry (``datasets.shown``)."""
+    paths = []
+    for row in rows:
+        paths += row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])
+    return datasets.shown(_config(), g.agent_user, list(dict.fromkeys(paths)))
+
+
 def get_state():
     token = request.headers.get(owner.HEADER)
     tag = state_module.etag(_config(), _user(), _instance(), token)
@@ -46,14 +54,17 @@ def get_state():
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
-        reply = jsonify(state_module.build(_config(), _user(), _instance(), token))
+        body = state_module.build(_config(), _user(), _instance(), token)
+        body["dataset_names"] = _dataset_names([row for key in ("grants", "renders", "drawn", "proposals", "activity_tail") for row in body[key]])
+        reply = jsonify(body)
     reply.headers.update(headers)
     return reply
 
 
 def make_pairing():
     ready = pairing.prepare(store.read(_config()))                     # the slow hash, outside the store lock
-    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock(), ready))
+    account = tokens.account_of(_config(), _user())
+    made = store.update(_config(), lambda data: pairing.make(data, _user(), grants.clock(), ready, account))
     activity.record(_config(), user=_user(), text="You made a pairing code.", action="agent.pairing_made", address=request.remote_addr)
     return jsonify({"code": made["code"], "expires": grants.iso(made["expires_ts"])})
 
@@ -295,7 +306,7 @@ def get_activity():
     except ValueError:
         return guard.refuse("bad_before", 400)
     rows, more = activity.of(_config(), _user(), grant=request.args.get("agent") or None, before=cursor)
-    reply = jsonify({"records": rows, "before": more})
+    reply = jsonify({"records": rows, "before": more, "dataset_names": _dataset_names(rows)})
     reply.headers["Cache-Control"] = "no-store"
     return reply
 

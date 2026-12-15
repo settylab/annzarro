@@ -250,18 +250,29 @@ def test_locked_page_shows_only_a_lock_and_unlocks_with_a_pasted_key(on_server, 
     ctx.close()
 
 
-def test_five_wrong_keys_then_the_page_says_to_wait(on_server, browser):
+def test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks(on_server, browser):
+    """The server keeps no count of wrong keys (M2-CONTRACT 3h item 7): every one is `invalid_key`, and the right one still works."""
     root, _ = on_server
     mock = AgentMock(owner=False)
     ctx, page = _open(browser, root, mock)
     _ready(page)
     page.click("#btn-agents")
     page.wait_for_selector(".agents-dialog.show")
-    for _ in range(6):
-        page.fill("#agents-unlock-key", "a" * 32)
-        with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/owner")):
+    for n in range(12):
+        page.fill("#agents-unlock-key", f"{n:032x}")
+        with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/owner")) as answered:
             page.click(".agents-dialog .btn-primary")
-    page.wait_for_function("() => document.querySelector('.agents-dialog [role=alert]').textContent.includes('Too many')")
+        assert (answered.value.status, answered.value.json()) == (403, {"error": "invalid_key"}), f"wrong key {n + 1}"
+    page.wait_for_function("() => document.querySelector('.agents-dialog [role=alert]').textContent.includes('did not work')")
+    assert "Too many" not in page.inner_text(".agents-dialog")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    assert page.get_attribute("#btn-agents", "data-state") == "locked"
+    page.fill("#agents-unlock-key", OWNER_KEY)
+    page.click(".agents-dialog .btn-primary")
+    _wait_state(page, "idle")
+    page.wait_for_selector(".agents-dialog", state="hidden")
+    assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") == OWNER_TOKEN
+    assert len(mock.count("POST", "owner")) == 13
     ctx.close()
 
 
@@ -306,8 +317,7 @@ def test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token(tls_ser
 
 def test_a_dead_token_is_cleared_and_the_page_is_locked(on_server, browser):
     root, _ = on_server
-    mock = AgentMock(owner=False)
-    mock.token = "azown_current"          # the server holds another token than the page's stored one
+    mock = AgentMock()                    # the server holds another token than the page's stored one
     ctx = _context(browser, mock)
     ctx.add_init_script(f"localStorage.setItem({json.dumps(STORAGE_KEY)}, 'azown_old');")
     page = ctx.new_page()
@@ -365,7 +375,7 @@ def test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_da
     assert page.evaluate("window.__pwned") is None
     assert page.query_selector(".agents-panel img, .agents-panel b, .agents-panel a[href*=evil]") is None, "an agent's name is text, never markup"
     assert "<img" in page.inner_text(".agents-panel")
-    page.click("button:has-text('Review')")
+    page.click("button:has-text('Review…')")
     page.wait_for_selector(".agents-dialog.show")
     dialog = page.inner_text(".agents-dialog")
     assert "Let this agent see my current view" in dialog and "never the values" in dialog
@@ -384,7 +394,7 @@ def test_allow_needs_a_dataset_the_user_has_open(on_server, browser):
     mock.grants = [grant("g2", status="pending", datasets=[], scopes={})]
     ctx, page = _open(browser, root, mock)
     _panel(page)
-    page.click("button:has-text('Review')")
+    page.click("button:has-text('Review…')")
     page.wait_for_selector(".agents-dialog.show")
     assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
     assert "Open a dataset first" in page.inner_text(".agents-dialog")
@@ -408,7 +418,7 @@ def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
     page.click(f"{row} button:has-text('Resume')")
     page.wait_for_selector(f"{row} button:has-text('Pause')")
     page.click(f"{row} button:has-text('Revoke')")
-    assert "Its token stops working now." in page.inner_text(row)
+    assert "It is disconnected at once." in page.inner_text(row)
     assert mock.count("POST", "grants/g1/revoke") == [], "Revoke asks once before it does anything"
     page.click(f"{row} .session-card-ask button:has-text('Cancel')")
     assert mock.count("POST", "grants/g1/revoke") == []
@@ -416,8 +426,9 @@ def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
     page.click(f"{row} .session-card-ask button:has-text('Revoke')")
     page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1]') === null")
     assert len(mock.count("POST", "grants/g1/revoke")) == 1
-    page.click(".agents-row[data-grant=g3] button:has-text('Deny')")
-    page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g3]') === null")
+    assert page.query_selector(".agents-row[data-grant=g3]") is None, "a pending agent is under Waiting for you only"
+    page.click(".agents-card[data-grant=g3] button:has-text('Deny')")
+    page.wait_for_function("() => document.querySelector('.agents-card[data-grant=g3]') === null")
     ctx.close()
 
 
@@ -470,7 +481,7 @@ def test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on
     ctx, page = _open(browser, root, AgentMock())
     _panel(page)
     assert "This AnnZarro has no sign-in. Other users of this machine can open it and see its data." in page.inner_text("#agents-owner-warning")
-    assert "Agents work only on pages you unlocked." in page.inner_text("#agents-owner-warning")
+    assert "Agents work only in a browser tab you unlocked." in page.inner_text("#agents-owner-warning")
     assert page.is_visible(".agents-panel-head button:has-text('Lock')")
     ctx.close()
     ctx, page = _open(browser, root, AgentMock(login=True))
@@ -480,17 +491,34 @@ def test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on
 
 
 def test_lock_ends_the_token_on_the_server_then_forgets_it(on_server, browser):
-    """3b: `DELETE owner` with the header goes first, the server's token is gone after it (the mock refuses a locked one), then the page forgets it."""
+    """3b: `DELETE owner` with the header goes first, the server's tokens are gone after it (every one, 3h item 3 (e)), then the page forgets its own."""
     root, _ = on_server
     mock = AgentMock()
+    other = mock.unlock_elsewhere()
     ctx, page = _open(browser, root, mock)
     _panel(page)
+    assert other != OWNER_TOKEN and mock.live(OWNER_TOKEN) and mock.live(other)
     page.click(".agents-panel-head button:has-text('Lock')")
     _wait_state(page, "locked")
     sent = mock.count("DELETE", "owner")
     assert len(sent) == 1 and sent[0]["headers"]["x-annzarro-owner"] == OWNER_TOKEN
-    assert mock.token is None, "the server ended the token"
+    assert not mock.live(OWNER_TOKEN), "the server ended the token"
+    assert not mock.live(other), "and every other page's"
     assert page.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    ctx.close()
+
+
+def test_a_lock_far_from_the_unlocks_end_does_not_say_that_it_ran_out(on_server, browser):
+    root, _ = on_server
+    mock = AgentMock()
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.wait_for_selector(".agents-unlocked-until")          # the state named an end, days away
+    page.click(".agents-panel-head button:has-text('Lock')")
+    _wait_state(page, "locked")
+    page.click("#btn-agents")
+    page.wait_for_selector(".agents-dialog.show")
+    assert "reached its end" not in page.inner_text(".agents-dialog")
     ctx.close()
 
 
@@ -529,6 +557,36 @@ def test_a_second_tab_locks_when_the_first_locks(on_server, browser):
     _wait_state(second, "locked")
     first.wait_for_function("() => document.querySelector('#btn-agents').dataset.state === 'locked'", timeout=10000)
     ctx.close()
+
+
+def test_lock_locks_an_unlocked_page_of_another_browser_too(on_server, browser):
+    """Two browsers share no storage, so each holds its own token: Lock in one ends both, and the other learns it from its next request."""
+    root, _ = on_server
+    mock = AgentMock()
+    first_ctx, first = _open(browser, root, mock)
+    _ready(first)
+    second_ctx = _context(browser, mock)
+    second = second_ctx.new_page()
+    second.goto(root)
+    _ready(second)
+    second.click("#btn-agents")
+    second.wait_for_selector(".agents-dialog.show")
+    second.fill("#agents-unlock-key", OWNER_KEY)
+    second.click(".agents-dialog .btn-primary")
+    _wait_state(second, "idle")
+    second.wait_for_selector(".agents-dialog", state="hidden")
+    token = second.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})")
+    assert token not in (None, OWNER_TOKEN) and mock.live(token) and mock.live(OWNER_TOKEN)
+    _panel(first)
+    first.click(".agents-panel-head button:has-text('Lock')")
+    _wait_state(first, "locked")
+    assert not mock.live(token), "Lock ended the other browser's token too"
+    second.click("#btn-agents")                    # opening the panel asks at once, and the answer is `locked`
+    _wait_state(second, "locked")
+    second.wait_for_selector("#agents-panel", state="hidden")
+    assert second.evaluate(f"localStorage.getItem({json.dumps(STORAGE_KEY)})") is None
+    first_ctx.close()
+    second_ctx.close()
 
 
 def test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all(on_server, browser):
@@ -659,27 +717,37 @@ def _prompt(page):
 
 
 def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_makes_no_code_the_bridge_would_refuse(on_server, browser):
-    """3h item 8 (M14) while Q8 is (b): the three plain-loopback answers make no code and print no command; the texts say what works."""
+    """3h item 8 (M14) while Q8 is (b): no plain-loopback answer makes a code; a dead end is a notice above an empty box with no Copy."""
     root, port = on_server
     mock = AgentMock(reach={"server_port": port})
     ctx, page = _open(browser, root, mock)
     _panel(page)
     assert "Where does your agent run?" in page.inner_text(".agents-connect")
-    assert page.is_disabled("#agents-make-code"), "no code before the question is answered"
-    assert mock.count("POST", "pairing") == []
+    assert "SSH tunnel" in page.inner_text(".agents-question .text-muted")
+    labels = page.eval_on_selector_all(".agents-question .form-check-label", "l => l.map(x => x.textContent)")
+    assert labels == ["On this computer, as me", "On this computer, as another user", "On another computer or in the cloud"]
+    assert page.query_selector("#agents-make-code") is None, "no code to make before the question is answered"
     for where, sentence in (("server_other_user", "An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS."),
-                            ("here", "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>"),     # no tunnel between: the browser's computer is AnnZarro's (F4)
                             ("elsewhere", "An agent on another computer cannot connect over this address yet")):
         page.check(f"input[name=agents-q-where][value={where}]")
-        text = _prompt(page)
-        assert sentence in text
-        assert "K7QF" not in text and "--code" not in text and "Address:" not in text and "/mcp" not in text and "Without the annzarro package" not in text
-        assert page.query_selector("#agents-make-code") is None, "no code to make"
+        page.wait_for_selector("#agents-dead-end")
+        assert sentence in page.inner_text("#agents-dead-end")
+        assert page.inner_text(".agents-prompt") == ""
+        assert page.query_selector(".agents-connect button") is None, "no Copy and no code"
+        section = page.inner_text(".agents-connect")
+        assert "K7QF" not in section and "--code" not in section and "/mcp" not in section
+    page.check("input[name=agents-q-where][value=server_same_user]")
+    assert "annzarro agent connect --local --instance 3f9c21ab6d0e4c57a1b2c3d4e5f60718 --name <you>" in _prompt(page)
+    assert page.query_selector("#agents-dead-end") is None and page.query_selector("#agents-make-code") is None
     assert mock.count("POST", "pairing") == []
-    # the answer is kept in this browser for the next time
+    # the answer is kept in this browser for the next time, and one kept from before this question's wording still selects a choice
     page.reload()
     _panel(page)
-    assert page.is_checked("input[name=agents-q-where][value=elsewhere]")
+    assert page.is_checked("input[name=agents-q-where][value=server_same_user]")
+    page.evaluate("localStorage.setItem('annzarro-agent-connect-answers', JSON.stringify({where: 'here'}))")
+    page.reload()
+    _panel(page)
+    assert page.is_checked("input[name=agents-q-where][value=server_same_user]")
     ctx.close()
 
 
@@ -700,6 +768,39 @@ def test_connect_same_account_is_not_offered_where_the_server_cannot_do_it(on_se
     ctx, page = _open(browser, root, AgentMock(reach={"local_connect": False}))
     _panel(page)
     assert page.query_selector("input[value=server_same_user]") is None
+    page.check("input[name=agents-q-where][value=here]")
+    page.wait_for_selector("#agents-dead-end")
+    assert "--local" not in page.inner_text(".agents-connect")
+    ctx.close()
+
+
+def test_connect_on_a_tls_loopback_page_makes_a_code_for_another_account(tls_server, browser):
+    """3k item 2: the certificate proves a TLS server on loopback, so the page follows the bridge and makes a code."""
+    root, port = tls_server
+    mock = AgentMock(reach={"server_port": port, "https": True, "cert_sha256": "ab" * 32, "local_connect": False})
+    ctx, page = _open(browser, root.replace("lab.example.org", "localhost"), mock)
+    _panel(page)
+    page.check("input[name=agents-q-where][value=server_other_user]")
+    page.click("#agents-make-code")
+    text = _prompt(page)
+    assert f"https://127.0.0.1:{port}" in text and "--code-file --cert-sha256 " + "ab" * 32 in text
+    assert mock.count("POST", "pairing") != []
+    ctx.close()
+
+
+def test_connect_with_sign_in_over_plain_http_offers_pairing_at_the_pages_own_address(on_server, browser):
+    _, port = on_server
+    root = f"http://lab.example.org:{port}"
+    mock = AgentMock(login=True, reach={"server_port": port, "local_connect": False})
+    ctx, page = _open(browser, root, mock)
+    _panel(page)
+    page.wait_for_selector("input[name=agents-q-reach], #agents-dead-end")
+    assert page.query_selector("#agents-dead-end") is None
+    page.check("input[name=agents-q-reach][value=yes]")
+    page.click("#agents-make-code")
+    text = _prompt(page)
+    assert f"Address: {root}" in text and "--code-file" in text
+    assert "--local" not in text
     ctx.close()
 
 
@@ -719,7 +820,7 @@ def test_connect_on_a_network_address_asks_about_reach_and_the_proxy_field_refus
     page.wait_for_function("() => !document.querySelector('#agents-make-code').disabled")
     page.click("#agents-make-code")
     text = _prompt(page)
-    assert text.count("--proxy socks5h://127.0.0.1:1080") == 2
+    assert text.count("--proxy socks5h://127.0.0.1:1080") == 3      # the file step, the marked fallback and the check
     assert f"Address: {root}" in text
     assert "Note from this site: Agents outside the campus network need the VPN." in text
     assert "secret" not in text and "user:" not in text
@@ -846,7 +947,7 @@ def test_the_panel_sections_are_in_the_order_of_the_design_and_drawn_for_you_has
     mock.drawn = [{"id": "d1", "agent": "Claude Code", "at": "2026-12-11T14:00:00Z", "description": "x", "dataset": "fixture_small.zarr", "thumb_url": "/t.png"}]
     mock.bump()
     page.wait_for_function("() => [...document.querySelectorAll('#agents-panel h3')].some(h => h.textContent === 'Drawn for you')", timeout=30000)
-    assert headings() == ["Waiting for you", "Drawn for you", "Agents", "Connect an agent", "Activity"]
+    assert headings() == ["Waiting for you", "Drawn for you", "Connected agents", "Connect an agent", "Activity"]
     ctx.close()
 
 
@@ -1258,7 +1359,7 @@ def test_the_pairing_code_is_shown_once_and_after_a_reload_the_panel_says_so(tls
     ctx, page = _open(browser, root, mock)
     _panel(page)
     _make_a_code(page)
-    assert "K7QF-2MXD" in _prompt(page), "the page that made the code shows it"
+    assert "K7QF-2MXD-9HRT-W4PC" in _prompt(page), "the page that made the code shows it"
     assert "K7QF" not in json.dumps(mock.state()), "and the state the server answers has none"
     page.reload()
     _panel(page)

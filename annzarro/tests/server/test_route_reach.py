@@ -10,7 +10,7 @@ import types
 import pytest
 
 from annzarro.tests.server.admin_helpers import login, make_app
-from annzarro.tests.server.agent_helpers import make_agent_app
+from annzarro.tests.server.agent_helpers import make_agent_app, make_token
 from annzarro.tests.server.route_reach import AGENT_PREFIX, agent_rules, classify, concrete, guard_kind, rest_rules
 
 
@@ -119,8 +119,8 @@ def test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_worl
                 assert (reply.status_code, reply.get_json()) == expected, (r.rule, method)
                 if auth:    # a signed-in browser's cookie is not a token (nor a code)
                     cookie = getattr(alice, method.lower())(concrete(r), headers={"X-AnnZarro-CSRF": ""}, **body)
-                    if takes_token == "optional":
-                        assert (cookie.status_code, (cookie.get_json() or {}).get("error")) in ((400, {"code": -32600, "message": "Not a JSON-RPC 2.0 request."}), (401, "unauthorized")) or cookie.status_code in (400, 401), (r.rule, method)
+                    if takes_token == "optional":   # /mcp: the cookie changes nothing, the answer is the one to no credential at all
+                        assert (cookie.status_code, cookie.get_json()) == (bare.status_code, bare.get_json()), (r.rule, method)
                     else:
                         assert (cookie.status_code, cookie.get_json()) == expected, (r.rule, method)
             assert reply.headers.get("X-AnnZarro-Instance") == app.extensions["annzarro_agent"].instance
@@ -129,18 +129,24 @@ def test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_worl
 
 @pytest.mark.parametrize("auth", [True, False])
 def test_the_rest_of_the_app_ignores_a_bearer_token_with_agents_on(tmp_path, auth):
-    """The rest of the app answers a request that carries a well-formed agent token as one that does not."""
+    """The rest of the app answers a request that carries a live agent token, of any method, as one that does not. The token is one the
+    agent's own route takes (so a route that honoured it would answer differently), and it belongs to alice where login is on."""
     app = make_agent_app(tmp_path, auth=auth)
+    token, _ = make_token(app, user="alice" if auth else None)
     plain, bearer = app.test_client(), app.test_client()
+    headers = {"Authorization": f"Bearer {token}"}
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    assert bearer.post("/mcp", json=ping, headers=headers).status_code == 200, "the token is live"
     checked = 0
     for r in rest_rules(app):
-        if "GET" not in r.methods:
-            continue
-        without = plain.get(concrete(r))
-        with_token = bearer.get(concrete(r), headers={"Authorization": "Bearer azagt_" + "A" * 43})
-        assert (with_token.status_code, with_token.headers.get("Location")) == (without.status_code, without.headers.get("Location")), r.rule
-        checked += 1
-    assert checked > 50
+        for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
+            body = {"json": {}} if method != "GET" else {}
+            without = getattr(plain, method.lower())(concrete(r), **body)
+            with_token = getattr(bearer, method.lower())(concrete(r), headers=headers, **body)
+            assert (with_token.status_code, with_token.headers.get("Location")) == (without.status_code, without.headers.get("Location")), (r.rule, method)
+            checked += 1
+    assert checked > 100
+    assert bearer.post("/mcp", json=ping, headers=headers).status_code == 200, "and it stayed live through the walk"
 
 
 def test_the_rest_of_the_app_ignores_a_bearer_token(tmp_path):

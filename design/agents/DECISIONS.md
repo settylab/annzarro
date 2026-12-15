@@ -259,3 +259,65 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-13 (M3) Owner-token end (contract 11) versus "a refusal writes nothing" (3h): an expired owner token is refused **and** its row is removed in that step, one write per token end (contract 11); this is the one exception to 3h's rule. A wrong or unknown token never writes. (review-m3levels2 N3)
 - 2026-12-13 (operator, via the laptop) The public branch was rebuilt without the red-team write-up and force-pushed (`ae22f010`, from `e1ac64a1` with the main merge redone; tree equal to `8fd3909a` minus that file). Write-ups stay off GitHub. There is no 0.9.4: the not-hosted Host rule ships with 0.10.0 only, from this branch. Q20 answered: main's `ANNZARRO_ELECTRON_MODE` line replaces the desktop lane's own commit when `dominik/s37-electron-mode` merges; desktop `dataset.panel_sets.write` default stays `all` (corrected the same day; an earlier relay said OFF).
 - 2026-12-13 (operator, via the laptop) Q17 to Q19 answered: lifetimes configurable with the same defaults (keys `agent.owner_max_age_h`, `agent.owner_idle_h`; levels lane); desktop agents on from the first start only with the Host rule in the same release, pinned by a foreign-Host test; history keeps the whole filter.
+- 2026-12-13 (ev-tests) L1 and the agent suites: the pick budgets stay (python 1553, browser 945 worker seconds), so the
+  agent suites do not all fit. L1 lists them security first (annzarro/tests/utils/test_layers_l1.py, AGENT_SUITES and
+  AGENT_PAGE_TESTS; hand-listed, since the coverage map predates them): route reach, off means absent, host rule, guards,
+  owner, account and unknown-key tokens, pairing code, prove, limits, budgets, error text, check, and the token and pairing
+  tests of test_agent_grants.py. Python L3 only: the rest of test_agent_grants.py, may_draw, listeners, owner_settings,
+  exposed, stop_process, state_dir, render_tools, view_form, desktop, desktop_start, names, values_off, poisoned, svg, mcp,
+  proposals, renders, handoff, handoff_start, agent/describe, check_render_cli, handoff_3h, stories, help_pointer,
+  utils/loopback and the whole of agent/bridge. Browser L3 only: most of test_agents_page.py, svg_export, stage, lane,
+  stage_login, stage_calls_nobody, owner_lifetime, cannot_start. The laptop may raise the budget to take them all.
+- 2026-12-13 (ev-l1; operator on eval item 15) L1 holds two tests that use the agent interface end to end:
+  `server/test_agent_flow.py` (pair, Allow, the read tools on the real store, the guards, revoke; with and without sign-in) and
+  `browser/test_agent_flow_page.py` (unlock with the CLI's key, Allow, read, draw, Lock). They replace in L1, not in L3, the
+  five grant happy-path tests and the five page tests of unlock, Allow without a dataset and Lock that they cover (one of
+  those, the two-browser Lock, also showed that opening the panel asks at once: `js/agents-desktop-page.test.mjs` does now). The page
+  tests of agent text as markup, of the header over HTTPS, of off and of a hidden `hello` stay. The browser lane's planned
+  budget in the manifest goes from 753.3 to 760 worker seconds (the pick budgets 1553 and 945 stay).
+- 2026-12-13 (operator's decision on review M2 item 21) L1 on Python 3.13 runs as two parallel CI jobs, A (browser lane)
+  and B (everything else), and a job named `L1 (Python 3.13)` that fails unless both passed, so the required check keeps
+  its name. The 600 s limit is `gate.py`'s own time and holds per job; local `gate L1` runs both lanes. The canary set
+  runs in job B, which is the shorter job without it. Gate times measured on ubuntu-24.04: job A 342 to 392 s
+  (four runs), job B 250 to 377 s (three), one job for both 500 to 799 s (four). `check-l3-green.sh` reads only the full
+  suite and is unchanged. Rule for a new test: `design/agents/CI.md`.
+- 2026-12-13 (ev-l1time, review M2 item 21) L1 time is cut where no coverage is lost. Test stores are built once per run
+  and copied (`annzarro/tests/store_cache.py`), the test apps hash their two passwords once a process, one test parses the
+  config schema once, and the gate's two manifest collections run side by side. Left out of L1: only
+  10 entries of four hygiene files that the static stage already runs. Not taken, after the review of this lane: 29 ids
+  whose behaviour L1 asserts only in part elsewhere (5 layout variants, 23 owner-mode variants of three agent refusal
+  lists, one browser clipboard test) stay listed; and a cut of tests by line coverage (a reading of the assertions found
+  that most of those tests assert something no other L1 test does). The guards of the two jobs and of the store cache
+  run in the static stage (`STATIC_PINS`).
+- 2026-12-13 (M2 eval items 10, 12; review of lane ev-wait) Agents receive dataset names, never server paths: every string of a tool's answer is rewritten at the MCP boundary, in one pass, so a label or agent-supplied text that quotes a server path reaches the agent altered (accepted for the goal). The one shared loopback predicate (`utils/loopback.is_loopback`) also accepts a zone suffix (`127.0.0.1%x`, `::1%`) for every caller and answers False for no address where two callers raised; neither changes a reachable case. Guard and routes core read an IPv4-mapped loopback as not loopback (fail closed), as before.
+- 2026-12-13 (operator, item 4) Three limits that contract 3h dropped stay dropped: the pairing code voided after 5 wrong tries, the unlock key at 5 a minute, and `prove` and `local/hello` at 30 a minute. Why: any unauthenticated caller could trip them to void the owner's code or lock the owner out. Brute force is already hopeless against 128-bit secrets and against a 40-bit code that works once and expires within 10 minutes. The budgets on mass guessing stay; no single local user may be able to exhaust a pairing budget (item 5-L1).
+- 2026-12-13 (operator, item 4) Restored: the tries of a pairing code are counted once for the whole server, so N gunicorn workers give one budget of 10 a minute, not N (supersedes the per-worker count of M2-CONTRACT 3j item 2). How: `limits.code_try` keeps the stamps in `<state_dir>/run/limits.json` under `codes`, keyed by the code's finder, under the file's lock, beside the call budgets. Only a try that finds a live code counts; a try that finds none hashes nothing slowly and writes nothing; a refused try is not counted; a count goes when it is stale or its code is gone; the slow hash runs outside the lock; a try that cannot be counted is refused.
+- 2026-12-13 (operator, item 13) **Agents follow the login's transport rule.** This supersedes amendment 1's transport
+  rule (no pairing and no token over plain HTTP from beyond loopback) for servers with sign-in on, and the interim that
+  refused agents there. Why, in the operator's words relayed: campus networks often cannot get trusted certificates, and
+  admins keep traffic inside the campus readable to themselves only; the login protects against peers; an agent token is
+  no more exposed than the session cookie, which reaches further than the token does. Login off, loopback and `--local`
+  are unchanged. Readings taken by the implementing lane: (a) "where a server accepts sign-in over plain HTTP" means
+  `auth.enabled` and `auth.cookie_secure` not forced on; (b) "plain HTTP" is not HTTPS (as below, behind the declared
+  `server.proxy_count`) and not loopback by the L1 rule, so an undeclared proxy is plain HTTP; a secret sent so is no
+  longer spent on a sign-in server. (c) Lifetimes, chosen: `agent.http_max_age_h` 24 (1 to 720),
+  `agent.http_idle_h` 2 (1 to 168, not above the other), a value outside stops the start (as Q17); otherwise 30 days
+  and 7 days. A grant takes them at its making over plain HTTP, or at its first use over it: from then on, sticky, the
+  absolute time counted from that moment (never later than its old end), the idle time from each use. Counting from the
+  first plain-HTTP use, not from the grant's making, is so that an older grant is not ended by the request that marks
+  it. The setting is re-applied to marked grants at each start. (d) The bridge: beyond loopback over plain HTTP it sends a
+  code or a token only where `hello` says `transport: "http"` and pairing is open (so a server that thinks it sees
+  loopback or HTTPS, behind a port forwarder, is refused), and before the token it asks `prove` on the same connection.
+  (e) Open: Q8 stands, so `agent connect` still sends no code to plain loopback without a run file and the SSH tunnel
+  works for an MCP client's `pair` tool only; a page reached through a tunnel offers no code. The sentence agents relay
+  says so (integrator, after the operator's rule that agents are never told something that does not work).
+  The transport rule (item 13) is in L1 as a covering test, not the two whole plain-HTTP files (about 63 s measured against 7.9 s
+  of room): the server's side is the end of `server/test_agent_flow.py`, the bridge's is four ids of
+  `agent/bridge/test_plain_http.py` (python planned 1548.5 of 1553).
+
+  For agents, "HTTPS" is stricter than the session cookie's `Secure` flag (integrator, after review): a request counts
+  as HTTPS only where the server terminates TLS itself or `server.proxy_count` declares the proxy. gunicorn believes
+  `X-Forwarded-Proto: https` from any peer on the same machine, which would give an agent behind an undeclared forwarder
+  the 30-day lifetimes. The cookie and CSRF keep following `request.is_secure`: distrusting the header there would break
+  a working 0.9 deployment behind an undeclared TLS proxy (every change refused), which item 13 does not ask for.
+- 2026-12-13 (M2 item 17, laptop LQ11) **What AnnZarro writes in the state and cache directories is 0600 (folders 0700), whatever the umask** (`annzarro/utils/private_files.py`; before, the server log was 0664 or 0644, and at umask 002 the log made a fresh state directory group-writable, which turned agents off). Missing parents are made 0700 too. What an earlier version left open in AnnZarro's own folders, the log and its rotated copies is closed at the next start. Never changed: the mode of the state directory (operator's rule), a folder named by `server.log_file`, `server.cache_dir` or `server.panel_sets_dir` itself, a link's target, another user's file, a device. Shared on purpose, keeping the umask: datasets and what is written into them (`uns/annzarro/panel_sets`, `annotate`), panel sets in `<data_dir>/sessions` or a folder a group can enter, the default data folder; output the user names on the command line is as before. A new panel set in a folder closed to others is 0600 (an existing one keeps its mode). Accepted: a log reader under another account loses the file (stderr carries the same lines).

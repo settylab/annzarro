@@ -1,10 +1,11 @@
 /**
  * "Connect an agent" (amendment 1 item 3, amendment 2, amendment 4): the two questions where they change the text, the pairing code
  * with its countdown and Copy, and the text composed by `composePrompt`. The answers are kept in this browser for the next time. The
- * proxy field refuses credentials. Where the case makes no code (plain HTTP beyond loopback, `--local`), none is made.
+ * proxy field refuses credentials. Where the case makes no code (`--local`, the app), none is offered; where no agent can connect
+ * this way, a notice says so and there is nothing to copy.
  */
 import { h, button, repaint } from './dom.js';
-import { ANSWER_WHERE, ANSWER_REACH, composePrompt, questionFor, validateProxy, isAnswered } from './connect-prompt.js';
+import { ANSWER_REACH, composePrompt, questionFor, validateProxy, isAnswered, whereChoices, whereAnswer } from './connect-prompt.js';
 import { reachFacts, DOCS_URL } from './facts.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
@@ -50,7 +51,7 @@ export function createConnectSection(env) {
 
     function render() {
         const state = env.getState() || {};
-        const facts = reachFacts(loc, appRoot(), state.policy, env.instance(), isDesktop(), program);
+        const facts = { ...reachFacts(loc, appRoot(), state.policy, env.instance(), isDesktop(), program), login: state.login === true };
         const live = state.pairing && state.pairing.live === true && Date.parse(state.pairing.expires) > now() ? state.pairing : null;
         // the server no longer holds it (redeemed, voided, expired): the text goes. A code made a moment ago may not be in the state yet: it stays until the state has shown it once
         if (shown && live && live.expires === shown.expires) shown.seen = true;
@@ -59,21 +60,20 @@ export function createConnectSection(env) {
         const pairing = live && shown && shown.expires === live.expires ? { code: shown.code, expires: live.expires } : null;
         const gone = live && !pairing ? live : null;
         const q = questionFor(facts);
+        if (q === 'where') answers = { ...answers, where: whereAnswer(facts, answers.where) };
         const proxy = validateProxy(answers.proxy);
         const parts = [h('h3', { class: 'agents-heading', text: 'Connect an agent' })];
-        if (facts.plainHttpBeyondLoopback || facts.hostUnknown) {
-            const refused = composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL });
-            parts.push(h('p', { class: 'small', text: refused.text }));
+        // no answer changes these: one notice, no question, nothing to copy
+        const always = q === null && !facts.desktop ? composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL }) : null;
+        if (always && always.kind === 'refused') {
+            parts.push(notice(always.text));
             repaint(el, () => parts);
             return;
         }
         if (q === 'where') {
-            const where = facts.machine ? ` (${facts.machine})` : '';
             parts.push(h('fieldset', { class: 'agents-question' }, h('legend', { class: 'fs-6', text: 'Where does your agent run?' }),
-                radio('where', ANSWER_WHERE.here, 'On this computer', answers.where === ANSWER_WHERE.here, pick('where')),
-                ...(facts.localConnect ? [radio('where', ANSWER_WHERE.sameUser, `On the computer where AnnZarro runs${where}, under my account`, answers.where === ANSWER_WHERE.sameUser, pick('where'))] : []),
-                radio('where', ANSWER_WHERE.otherUser, `On the computer where AnnZarro runs${where}, under another account`, answers.where === ANSWER_WHERE.otherUser, pick('where')),
-                radio('where', ANSWER_WHERE.elsewhere, 'Somewhere else (another computer, or a cloud service)', answers.where === ANSWER_WHERE.elsewhere, pick('where'))));
+                h('div', { class: 'small text-muted mb-1', text: 'Through an SSH tunnel, “this computer” is the one AnnZarro runs on; yours counts as another computer.' }),
+                ...whereChoices(facts).map(([value, label]) => radio('where', value, label, answers.where === value, pick('where')))));
         } else if (q === 'reach') {
             const field = h('input', { class: 'form-control form-control-sm', attrs: { type: 'text', id: 'agents-proxy', value: answers.proxy || '', placeholder: 'socks5h://127.0.0.1:1080', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'agents-proxy-msg' }, data: { focusKey: 'proxy' } });
             field.addEventListener('input', () => { answers = { ...answers, proxy: field.value }; save(); showProxyMessage(); });
@@ -91,16 +91,19 @@ export function createConnectSection(env) {
         const syncMake = () => { make.disabled = !settled || !validateProxy(answers.proxy).ok; };
         syncMake();
         try {
-            const needsCodeNow = settled && composePrompt({ facts, answers, dataset: env.dataset(), code: 'AAAA-AAAA', docsUrl: DOCS_URL }).needsCode;
-            if (settled && !needsCodeNow) {
+            const probe = settled ? composePrompt({ facts, answers, dataset: env.dataset(), code: 'AAAA-AAAA-AAAA-AAAA', docsUrl: DOCS_URL }) : null;
+            const needsCodeNow = !!(probe && probe.needsCode);
+            if (probe && probe.kind === 'refused') {
+                parts.push(notice(probe.text), h('pre', { class: 'agents-prompt', attrs: { 'aria-label': 'Text to give your agent: none for this choice' } }));
+            } else if (settled && !needsCodeNow) {
                 const r = composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL });
                 parts.push(promptBlock(r.text, null));
             } else if (pairing && settled && proxy.ok) {
                 const r = composePrompt({ facts, answers, dataset: env.dataset(), code: pairing.code, docsUrl: DOCS_URL });
                 parts.push(promptBlock(r.text, pairing));
             } else {
-                if (gone && settled && needsCodeNow) parts.push(h('p', { class: 'small', attrs: { id: 'agents-code-live', role: 'status' }, text: liveSentence(gone.expires) }));
-                parts.push(make);
+                if (gone && needsCodeNow) parts.push(h('p', { class: 'small', attrs: { id: 'agents-code-live', role: 'status' }, text: liveSentence(gone.expires) }));
+                if (needsCodeNow) parts.push(make);                  // offered only once an answer calls for a code
             }
         } catch {
             // a value from the server has an unexpected form: no text is better than a wrong one (it is placed in commands)
@@ -109,6 +112,12 @@ export function createConnectSection(env) {
         if (message) parts.push(h('div', { class: 'small text-danger mt-1', attrs: { role: 'alert' }, text: message }));
         repaint(el, () => parts);
         startCountdown(pairing);
+    }
+
+    /** Why no agent can connect this way: said to the user, outside any text to copy. */
+    function notice(text) {
+        return h('div', { class: 'alert alert-secondary small mb-1', attrs: { id: 'agents-dead-end', role: 'status' } },
+            ...text.split('\n\n').map((part) => h('div', { text: part })));
     }
 
     function pick(key) {
