@@ -17,6 +17,7 @@ on the UMAP. **d**, A connectome as a cells × cells matrix: *C. elegans* neuron
 their transcriptomes, coloured by the focused class AVA's row of chemical synapses. The tutorial
 {doc}`../tutorials/cell-similarity` builds panels a to c in AnnZarro on `bm_aging_annzarro.zarr`;
 panel d uses its own store ({ref}`cell-by-cell-connectome`).
+For panel a the tutorial colours by diffusion distance in place of the walk and says how the two differ ({ref}`tut-diffusion-distance`); the view of panel a below is the paper's, with the walk.
 
 | Panel | In AnnZarro | Tutorial section |
 |---|---|---|

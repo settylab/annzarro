@@ -38,7 +38,7 @@ once per panel and reused while you click.
 |---|---|---|---|---|
 | `obsm[key]` | cells × k | one column per axis | Cell Plot X, Y, Z; colour; hover | `X_umap`, diffusion components, spatial positions |
 | `obs[col]` | cells | the whole column | Cell Plot colour and hover; Cell Table columns and filters | cell type, condition, Kompot DA z-score |
-| `obsp[key]` | cells × cells | **row of the focused cell** | Cell Plot colour (or an axis) | kNN `connectivities`, `distances`, diffusion kernel, a dense walk |
+| `obsp[key]` | cells × cells | **row of the focused cell** | Cell Plot colour (or an axis) | kNN `connectivities`, `distances`, diffusion kernel, a dense diffusion distance or walk |
 | `layers[key]` | cells × genes | **column of the focused gene** in a Cell Plot; **row of the focused cell** in a Gene Plot | expression or fold change on the embedding; a cell's profile over genes | `logged_counts`, Kompot `*_fold_change`, `*_smoothed` |
 | `var[col]` | genes | the whole column | Gene Plot axes and colour; Gene Table | Kompot `mean_lfc`, `mahalanobis`, `is_de` |
 | `varm[key]` | genes × k | one column per axis | Gene Plot axes; Gene Table | per-group statistics, gene embeddings |
@@ -134,7 +134,8 @@ lock next to it pins one cell or gene. Shown on `bm_aging_annzarro.zarr`:
 :class: screenshot
 :alt: UMAP with all cells grey except a blue neighbourhood around the focused stem cell, coloured by its row of obsp/diffusion_walk_t5.
 
-**obsp row.** Colour = obsp `diffusion_walk_t5`, row of the focused stem cell.
+**obsp row.** Colour = obsp `diffusion_walk_t5`, the five-step walk, row of the focused stem cell. A row of
+`diffusion_distance` is read the same way ({ref}`tut-diffusion-distance`).
 ```
 :::
 

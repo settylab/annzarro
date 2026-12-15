@@ -17,6 +17,7 @@ H2-Q7, the UMAP coloured by H2-Q7's fold change, and a cell table filtered to st
 **c**, A two-condition table filter (HSC and differential abundance z-score above 2; 290 of 8,090
 cells) masks a linked UMAP. All three are app screenshots, so the tutorial {doc}`../tutorials/tour`
 rebuilds them exactly.
+In a and b the tour colours the walk panel by diffusion distance instead and says how the two differ ({ref}`distance or walk <tut-tour-distance-not-walk>`); the views below are the paper's, with the walk.
 
 | Panel | In AnnZarro | Tutorial section |
 |---|---|---|

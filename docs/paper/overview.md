@@ -21,7 +21,7 @@ arrow that ends in a scatter, and moves the focus through it.
 
 | Part of the diagram | In AnnZarro | Tutorial section |
 |---|---|---|
-| focused cell → cells × cells (obsp) → cell scatter | live: `obsp/diffusion_walk_t5` row as colour | {ref}`tut-tour-cell-row` |
+| focused cell → cells × cells (obsp) → cell scatter | live: `obsp/diffusion_walk_t5` row as colour | {ref}`tut-tour-cell-row` (there with `obsp/diffusion_distance`; {ref}`distance or walk <tut-tour-distance-not-walk>`) |
 | focused cell → cells × genes → gene scatter | live: the cell's row of `layers/kompot_de_Young_to_Old_fold_change` | {ref}`tut-tour-four-arrows` |
 | focused gene → cells × genes → cell scatter | live: the gene's column of the same layer | {ref}`tut-tour-four-arrows` |
 | focused gene → genes × genes (varp) → gene scatter | live: `varp/spearman_fold_change` row as colour | {ref}`tut-tour-four-arrows` |

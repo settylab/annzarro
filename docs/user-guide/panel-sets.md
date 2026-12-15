@@ -32,13 +32,14 @@ download is the personal copy.
 
 1. Arrange the panels you want to keep.
 2. Click **Save Panel Set** in the header.
-3. Type a name, for example `HSC walk and H2-Q7 fold change`. If panel sets exist already, their
+3. Type a name, for example `HSC distance and H2-Q7 fold change`. If panel sets exist already, their
    names are listed under the field as you type.
 
+   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/user-guide/panelsets-save.png
    :class: screenshot
    :width: 70%
-   :alt: The Save Panel Set dialog with the name "HSC walk and H2-Q7 fold change" typed in.
+   :alt: The Save Panel Set dialog with the name "HSC distance and H2-Q7 fold change" typed in.
 
    Saving the two panels of {doc}`focus-and-lock`.
    ```
@@ -48,7 +49,7 @@ download is the personal copy.
    **Save on this server**, **Save in dataset** or **Download file**. Press it, or press Enter in the name box.
    A notice then says where the set went and who sees it.
 
-The name is stored with spaces replaced by underscores (`HSC_walk_and_H2-Q7_fold_change`); the
+The name is stored with spaces replaced by underscores (`HSC_distance_and_H2-Q7_fold_change`); the
 server keeps only letters, digits, spaces, `_` and `-`. Saving under a name that exists already
 turns **Save on this server** into **Overwrite** and says so under the name box; press it to replace the set, or
 type another name. On a server with login, if the existing panel set belongs to someone else, the
@@ -132,9 +133,10 @@ restored by looking. **Enter** or **Space** on the strip opens the same list; **
 The welcome list, **Load Saved Panel Set**, offers the same Load button, icons and badge on each
 item, in a compact form.
 
+<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/user-guide/panelsets-opened.png
 :class: screenshot
-:alt: After Load: the two panels side by side as saved, the diffusion walk from the HSC on the left and the H2-Q7 fold change on the right, with H2-Q7 and the HSC in the header.
+:alt: After Load: the two panels side by side as saved, the diffusion distance from the HSC on the left and the H2-Q7 fold change on the right, with H2-Q7 and the HSC in the header.
 
 After **Load**: layout, panels and focus as saved.
 ```
@@ -200,7 +202,7 @@ saved with, and a plot saved on Default stays on Default.
 everything as it is (the open panels, the dataset, the cell subset, the focused cell and gene) and
 only adds the set's panels to **Current panels**, each with its settings and a small
 "from *set name*" tag; a notice says how many were added. A panel whose title is in use already
-gets the set's name after it, for example "Cell Plot 1 (walk_three_panels)". A panel whose id is in
+gets the set's name after it, for example "Cell Plot 1 (distance_three_panels)". A panel whose id is in
 use already gets a new one, and a plot filtered by a table of the same set stays filtered by that
 table. A panel set saved on another dataset is added without switching datasets; its panels are
 tagged "other dataset" and may need other columns than the open dataset has. Nothing is replaced,

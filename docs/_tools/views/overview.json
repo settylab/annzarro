@@ -87,7 +87,7 @@
   "panelConfigs": {
    "cell-plot-O1": {
     "id": "cell-plot-O1",
-    "title": "5-step diffusion walk from the focused cell",
+    "title": "Diffusion distance from the focused cell",
     "x": {
      "type": "obsm",
      "key": "X_umap",
@@ -101,14 +101,13 @@
     "z": null,
     "color": {
      "type": "obsp",
-     "key": "diffusion_walk_t5",
+     "key": "diffusion_distance",
      "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
      "locked": false
     },
     "pointSize": 3,
     "pointOpacity": 0.8,
     "colorScale": "Blues",
-    "colorReversed": true,
     "highlightFocusedCell": true,
     "hoverInfo": [
      {
@@ -119,7 +118,11 @@
       "type": "obs",
       "key": "highres_celltype"
      }
-    ]
+    ],
+    "colorMin": 0,
+    "colorMax": 10,
+    "lockColorRange": true,
+    "sortByColor": false
    },
    "gene-plot-O2": {
     "id": "gene-plot-O2",
