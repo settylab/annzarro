@@ -76,3 +76,22 @@ export function mergeHits(local, remote) {
     const r = remote || { matches: [], truncated: false };
     return { ...r, matches: [...local, ...(r.matches || [])] };
 }
+
+const _named = new WeakMap();   // a row's memory (its history) -> the item picked by name there, this session
+
+/** Remember (or, with no name, forget) that the row's item was picked by name, not as the focused one. */
+export function markNamed(history, name) {
+    if (!history || typeof history !== 'object') return;
+    if (name) _named.set(history, name); else _named.delete(history);
+}
+
+/**
+ * Whether the row's lock button can be used. The lock belongs to the focused item: an unlocked row can lock; a locked one can
+ * unlock only while it still holds the focused item and that was not picked by name. A named item just is that item: the way
+ * back to following is choosing Focused again.
+ */
+export function lockUsable(settings, focus) {
+    if (!settings || !settings.locked) return true;
+    if (!focus || settings.column !== focus) return false;
+    return !(settings.history && _named.get(settings.history) === settings.column);
+}

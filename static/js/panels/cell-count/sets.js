@@ -42,7 +42,7 @@ import { attachFilter } from '../../utils/group-picker.js';
 import { canonKey } from '../../utils/level-id.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { buildFigure } from './draw-sets.js';
-import { settingOf, sourceFromSetting, isNumericSource } from './controls-model.js';
+import { settingOf, sourceFromSetting, isNumericSource, lockUsable } from './controls-model.js';
 import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { setupAxisSelector } from '../plot-utilities/panel-ui-update.js';
@@ -459,7 +459,7 @@ function mount(host, ctx) {
                 setup(); settle();
                 return;
             }
-            s.column = column.value; settle();
+            s.column = column.value; setup(); settle();
         });
         op.addEventListener('change', () => { if (value.value.trim() !== '') take(); });
         value.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
@@ -471,7 +471,7 @@ function mount(host, ctx) {
             e.preventDefault();
             e.stopPropagation();
             const gene = DataManager.getFocusedGene();
-            if (btn.classList.contains('axis-lock-btn')) s.locked = !s.locked;
+            if (btn.classList.contains('axis-lock-btn')) { if (!lockUsable(s, gene || '')) return; s.locked = !s.locked; }
             if (gene && (btn.classList.contains('axis-refocus-btn') || !s.locked)) s.column = gene;
             setup(); settle();
         });

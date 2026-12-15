@@ -26,6 +26,7 @@ import { SCORE_TYPE, sourceInput } from '../../utils/score-source.js';
 import { DEFAULT_INPUT } from '../../utils/signature-options.js';
 import { setText, upsetLabel, UPSET_LABELS } from '../../utils/set-plot-model.js';
 import { followSets } from './set-follow.js';
+export { lockUsable } from '../../ui/item-chooser-model.js';
 import { STATISTIC_INFO, statisticChoices } from '../../utils/group-statistics.js';
 import { menuOptions } from '../../utils/definitions.js';
 

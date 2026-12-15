@@ -18,7 +18,7 @@ works at 100 thousand and at 100 million cells, with no large-plot mode of its o
    the focus, with the lock), the gene the input keeps and the last five you picked, then **Gene signatures**, **Gene tables** and **Cell groupings**, each ending with its
    **New …** entry. A signature or gene table shows one aggregation button after it, its score method (the z-score
    mean unless you change it); a gene and a grouping have none, and the layer select of a grouping is disabled. The **Search genes
-   and sets** field beside the list finds any gene by part of its name; the gene you pick is kept (the lock shows it) until you choose
+   and sets** field beside the list finds any gene by part of its name; the gene you pick is kept as a named gene (its lock is greyed out: only **Focused gene** locks) until you choose
    **Focused gene** again.
 4. Optionally **Color by**, a further input that divides each bar, curve or slice.
 
@@ -377,7 +377,7 @@ In the *Sets* modes, **Sets** replaces X and Y. **Add set ▾** is a button with
 | **Group of a grouping…** | It is in that group of a {doc}`cell-grouping` |
 | **Neighbors of a cell…** | Its value in a cell's row of an obsp matrix is above zero: it is one of that cell's neighbors |
 
-**Condition on a number…** reads a source: obs, obsm, obsp or layer. Under **layer**, the list beside the layer holds the focused gene first, then your gene signatures and gene tables; a gene that is not focused is found with the **Search genes and sets** field under the selects, the same search as the **Focused gene** box in the header (it matches part of a name, and `.*` switches it to a regular expression). Choose **Focused gene** and the set follows the focus, as a plot's axis does: when you focus another gene the set reads that gene and the plot redraws (this is not an undo step), and its row says **Focused gene (GENE003)**. The lock button beside the list pins the gene the set holds; picking a named gene from the search, or from the last picks, pins it too, and unlocking makes the set follow again. A set saved in a link before this existed keeps its gene, and so does a set while no gene is focused.
+**Condition on a number…** reads a source: obs, obsm, obsp or layer. Under **layer**, the list beside the layer holds the focused gene first, then your gene signatures and gene tables; a gene that is not focused is found with the **Search genes and sets** field under the selects, the same search as the **Focused gene** box in the header (it matches part of a name, and `.*` switches it to a regular expression). Choose **Focused gene** and the set follows the focus, as a plot's axis does: when you focus another gene the set reads that gene and the plot redraws (this is not an undo step), and its row says **Focused gene (GENE003)**. The lock button beside the list pins the focused gene; a gene picked by name (from the search or the last picks) is just that gene and its lock is greyed out, and choosing **Focused gene** makes the set follow again. A set saved in a link before this existed keeps its gene, and so does a set while no gene is focused.
 
 **Neighbors of a cell…** takes what a Cell Grouping's factor of the same name takes: an obsp matrix and a cell name, with **Use focused cell**
 to fill the box. The set is the cells that have a value in that cell's row, which for a neighbor graph's connectivities or distances is the

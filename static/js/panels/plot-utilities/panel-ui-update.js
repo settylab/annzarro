@@ -13,7 +13,7 @@ import { fillSections } from '../../utils/group-picker.js';
 import { aggregateProviders, setSections, isAggregate, displayTypeIn, isGroupingSetting, groupingEntry, GROUPING_ENTRY, heldSet, aggregateOf, membersOf } from '../../utils/axis-aggregate.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
-import { chooserEntries, heldItem, recentsOf, installChooser, removeChooser, onRepopulate } from '../../ui/item-chooser.js';
+import { chooserEntries, heldItem, recentsOf, installChooser, removeChooser, onRepopulate, showLockUsable } from '../../ui/item-chooser.js';
 import { itemSearch } from './item-search.js';
 export { relabelLayerItem } from '../../ui/item-chooser.js';
 import { thresholdFields } from '../../utils/threshold-line.js';
@@ -655,6 +655,7 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   onRepopulate(columnSelect, () => populateLayerItems(settings, columnSelect, plotType, use));
   ensureMemberSelect(columnSelect, asSet ? settings : null);
   ensureAggregationButton(columnSelect, asSet ? settings : null);
+  if (!asSet) showLockUsable(columnSelect.closest('.axis-selector')?.querySelector('.axis-lock-btn'), settings, focused, entity);
 }
 
 /**
@@ -899,14 +900,10 @@ export function setupAxisSelector(container, axis, settings, plotType, datasetSt
           // Apply the right classes based on locked state
           $.updateButtonState($lockButton, settings.locked, 'btn-primary active', 'btn-outline-secondary');
           
-          // Update title and icon
-          if (settings.locked) {
-            $lockButton.attr('title', 'Unlock (follow focused element)');
-            $lockButton.html('<i class="fas fa-lock"></i>');
-          } else {
-            $lockButton.attr('title', 'Lock (keep current selection)');
-            $lockButton.html('<i class="fas fa-lock-open"></i>');
-          }
+          // icon; the title and whether it can be used are the item chooser's (only the focused item locks, a named one does not follow)
+          $lockButton.html(settings.locked ? '<i class="fas fa-lock"></i>' : '<i class="fas fa-lock-open"></i>');
+          const genes = settings.type === 'varp' || (settings.type === 'layer' && plotType === 'cells');
+          showLockUsable($lockButton[0], settings, (genes ? DataManager.getFocusedGene() : DataManager.getFocusedCell()) || '', genes ? 'genes' : 'cells');
         }
         
         // Show refocus button if locked and there's a different focus available

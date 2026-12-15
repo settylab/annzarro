@@ -98,12 +98,14 @@ def test_a_set_saved_before_following_keeps_its_gene(page, served):
     assert _first_set(page) == _condition(G3)
 
 
-def test_unlocking_a_condition_follows_the_focused_gene_again(page, served):
+def test_unlocking_a_locked_focused_gene_follows_the_focus_again(page, served):
     _open_with(page, served, _condition(G3, locked=True))
-    _focus_gene(page, G7)
+    _focus_gene(page, G3)
     page.click(f"{S} .ccnt-set[data-set-index='0'] .ccnt-set__letter")
     page.click(f"{POP} .axis-lock-btn")
-    _drawn(page, "venn", f"c.sets[0].source.column === '{G7}' && c.sets[0].follows === true && c.sets[0].locked === undefined")
+    _drawn(page, "venn", "c.sets[0].follows === true && c.sets[0].locked === undefined")
+    _focus_gene(page, G7)
+    _drawn(page, "venn", f"c.sets[0].source.column === '{G7}'")
     until(page, f"(want) => Number(document.querySelector('{S} .ccnt-set__count').textContent.replace(/,/g, '')) === want", _above(G7))
 
 

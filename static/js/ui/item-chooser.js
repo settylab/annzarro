@@ -14,13 +14,23 @@
  */
 import { mountNamePicker } from '../utils/name-picker.js';
 import { ITEM_CHOOSER_WORDS as W } from '../utils/vocabulary-item-chooser.js';
-import { pushRecent, lockOfKind, localHits, mergeHits } from './item-chooser-model.js';
+import { pushRecent, lockOfKind, localHits, mergeHits, markNamed, lockUsable } from './item-chooser-model.js';
 
-export { chooserEntries, heldItem } from './item-chooser-model.js';
+export { chooserEntries, heldItem, lockUsable } from './item-chooser-model.js';
 
 const _made = new WeakMap();        // select -> its search field and the listeners to take away with it
 const _repopulate = new WeakMap();  // select -> how to list it again (the row's lock changed)
 const _recents = new WeakMap();     // the row's memory (settings.history, else the select) -> its last picks
+
+/** Enable or disable the lock button of a row by what it holds (see `lockUsable`), saying why when it cannot be used. */
+export function showLockUsable(button, settings, focus, entity) {
+    if (!button) return;
+    const usable = lockUsable(settings, focus);
+    button.disabled = !usable;
+    button.title = !usable ? W.namedLock(entity) : settings.locked ? 'Unlock (follow focused element)' : 'Lock (keep current selection)';
+}
+
+const lockButtonOf = (select) => { const row = select.closest('.axis-selector'); return row && row.querySelector('.axis-lock-btn'); };
 
 /** The first entry of a layer row's item list after the focus moved: a chooser's focused entry follows the focus by itself. */
 export function relabelLayerItem(select, text) {
@@ -156,6 +166,8 @@ export function installChooser(select, { entity, focusLabel, search, indexState,
         const row = select.__row;
         if (lock !== undefined && row && row.use.follow !== false) row.settings.locked = lock;
         if (kind === 'recent' || kind === 'picked' || kind === 'kept') _recents.set(holderOf(select), pushRecent(recentsOf(select), select.value));
+        // a pick by name is just that item: its lock button is off until Focused is chosen again
+        if (kind === 'recent' || kind === 'picked') markNamed(holderOf(select), select.value); else if (kind === 'focus') markNamed(holderOf(select), '');
     };
     select.addEventListener('change', onChange, true);
     // the focused entry follows the focus in every row, locked or not (the row's own plot skips a locked axis)
@@ -167,6 +179,7 @@ export function installChooser(select, { entity, focusLabel, search, indexState,
         if (typeof name !== 'string' || !name || !first || first.dataset.kind !== 'focus') return;
         first.text = _made.get(select).focusLabel(name);
         first.value = name;
+        if (select.__row) showLockUsable(lockButtonOf(select), select.__row.settings, name, entity);
     };
     document.addEventListener(event, onFocus);
     // the Count Plot's rows and the set editor wrap, so they always have the room; a plot's rows do not
