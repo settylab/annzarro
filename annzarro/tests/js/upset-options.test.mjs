@@ -76,3 +76,20 @@ test('the set-size bars carry their cells at the end, and their hover adds the s
     const narrow = D.buildFigure(plot, PLOT_PALETTES.light, { width: 300 });
     assert.deepEqual(narrow.layout.xaxis2.range[0], 0);
 });
+
+test('a log count axis labels powers of ten over three decades or more and 1, 2, 5 below, never every digit (bars and UpSet alike)', async () => {
+    const { logTicks } = await import('../../../static/js/utils/log-ticks.js');
+    const short = logTicks([3, 90, 175]);
+    assert.deepEqual(short.tickvals.filter((v) => v >= 1 && v <= 1000), [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000], 'under three decades: 1, 2, 5');
+    assert.equal(short.ticktext[short.tickvals.indexOf(200)], '200', 'written in full, not a bare 2');
+    const long = logTicks([1, 12, 1500]);
+    assert.deepEqual(long.tickvals.filter((v) => v >= 1 && v <= 10000), [1, 10, 100, 1000, 10000], 'three decades: powers of ten');
+    assert.equal(long.ticktext[long.tickvals.indexOf(1000)], '1,000');
+    assert.deepEqual(logTicks([0, 5, 400]).tickvals.includes(2), true, 'zeros are no count on a log axis');
+    assert.equal(logTicks([]).tickmode, 'array');
+    const plot = plotOf({ version: 1, mode: 'upset', sets: sets(3) }, COUNTS);
+    const fig = D.buildFigure(plot, PLOT_PALETTES.light, { width: 2000, logCounts: true });
+    assert.ok(fig.layout.yaxis.tickvals.includes(2) && fig.layout.yaxis.tickvals.includes(5), 'the bars: 3 to 900 is under three decades');
+    assert.ok(!fig.layout.xaxis2.tickvals.includes(2), 'the set sizes run from 1 to past 2,000: powers of ten');
+    assert.equal(D.buildFigure(plot, PLOT_PALETTES.light, { width: 2000 }).layout.yaxis.tickmode, undefined, 'a linear axis keeps its own ticks');
+});
