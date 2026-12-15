@@ -1518,6 +1518,21 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   with links confined; a data folder inside the state directory serves its datasets. The fail-before case is the
   first test. Mutants: the own-folder question asked only when confinement is on; asked of the path as written
   and not of its real path; the `.h5ad` path left out.
+- *Names in an `.h5ad`* (measured with h5py 3.16.0 on HDF5 2.0.0, one fresh process for each case). A file may name another
+  file by an external link, a virtual-dataset source or external storage, and HDF5 follows the name wherever it leads, hops
+  included. The walk resolves every name in every place below (a superset, so each place HDF5 reads is covered) and judges the
+  real path of what exists; a file it cannot judge is refused. Where HDF5 looks: the name as it stands (absolute); beside the
+  holder, by the name the holder was opened with, so beside a link, not its target (links and virtual sources; external storage
+  does not look there); the working directory; the prefix variable of the kind (`HDF5_EXT_PREFIX`, `HDF5_VDS_PREFIX`,
+  `HDF5_EXTFILE_PREFIX`) whole, as it stands, as a relative directory from the working directory too. A value with `${ORIGIN}`: external links read
+  it literally and never substitute; virtual sources read both; external storage substitutes it only at the start and does not
+  split on `:`. Links and virtual sources split on `:`; virtual sources and external storage also read the whole value. An
+  absolute name not found is also looked for by its last part beside the holder (links and virtual sources). A virtual source is a
+  printf pattern in the stored name only (`%b` any block number, `%%` a percent sign). Not followed: the property-list prefixes (none is set by the
+  readers), object references with a file name (anndata does not dereference), user-defined links and plugins. The readers open
+  with the plain file driver; a VOL connector or plugin set by the environment is named in the start log. Limits: an
+  external-storage name of 255 bytes or more is unjudgeable (h5py gives 256 bytes of it, HDF5 reads it all); a swap between the walk's
+  type check and its open is the module's one-open race, and for a pipe blocks one thread.
 - *Alternatives, not taken (the operator chose (a)).* **(b)** Confine reads to the data folders whenever agents are on and login is
   off (the setting forced false in that state): closes the same case and more, but changes which datasets open on
   the very servers where the operator decided links stay followed, and leaves the server's files readable as data
