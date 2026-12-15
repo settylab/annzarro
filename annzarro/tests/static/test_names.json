@@ -421,11 +421,14 @@
  ],
  "annzarro/tests/agent/test_schema_stored_settings.py": [
   "test_a_groupings_bins_take_their_edges_from_all_cells_by_default",
+  "test_a_lock_that_is_no_boolean_is_found",
   "test_a_misspelt_key_of_rings_is_still_found",
   "test_a_misspelt_set_order_key_and_an_unknown_bar_order_are_found",
+  "test_the_lock_of_a_count_input_and_of_the_measure_is_declared",
   "test_the_set_order_and_the_upset_options_are_declared",
   "test_the_stored_settings_are_not_unknown_keys",
   "test_the_view_an_agent_reads_keeps_both_parts_of_rings",
+  "test_the_view_an_agent_reads_keeps_the_lock_of_every_count_input",
   "test_the_view_an_agent_reads_keeps_the_new_set_settings"
  ],
  "annzarro/tests/agent/test_stories.py": [
