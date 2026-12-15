@@ -463,7 +463,7 @@ def test_settings_small_groups_keep_collect_hide_and_a_separator_that_asks_for_n
     assert st["small"] == '1 small group (under 10 cells), collected into "Small groups (under 10 cells)"'
     page.check(f"{SETTINGS} input.cgrp-smallmode[value='hide']")
     st = _ready(page, text=f"5 groups · {N - 5:,} of {N:,} cells in a group")
-    assert st["small"] == "1 small group (under 10 cells), hidden: their cells are in no group"
+    assert st["small"] == "1 small group (under 10 cells), hidden: their 5 cells are in no group"
     page.click(f"{A} .cgrp-nogroup")
     assert page.inner_text(f"{A} .cgrp-reasons") == "1 small group (under 10 cells) is hidden"
     # a threshold of 46 makes Dendritic (45) small too
