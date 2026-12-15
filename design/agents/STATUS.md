@@ -1,6 +1,6 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-14 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestones
 
@@ -13,8 +13,8 @@ Updated 2026-12-14 by the nexus integrator (Opus). Integration branch `dominik/v
   The gate on the pushed head is in the M2 report on the channel request.
 - **M3 in progress**, resumed 2026-12-14 after a pause from 2026-12-13 while M2 was evaluated (M3-CONTRACT.md, Fable
   design passes 9 and 10). The propose-core, desktop and error-text lanes are merged after fresh reviews. The page lane
-  is in its fourth review round. The levels lane (Q17's settings, Q18's Host test) follows it. Alongside: Q23 (a), the
-  review lows, and the merge of main 0.9.4.
+  is in its fourth review round. The levels lane (Q17's settings, Q18's Host test) follows it. Q23 (a) is built and pushed
+  (`5546e353a`, eight review rounds); the review lows and main 0.9.4 (tag merge `58640d1ad`) are merged.
 - **M3b plot specification** designed 2026-12-15 (`design-0100-plot-spec.md`; operator requirement of the same day): not started.
   Two characterization tests pin today's loop checks (`21480dabe`): `check` refuses a chain through one table twice that the
   page allows, and misses a true loop through a `group-stat` filter. Q25 to Q31 open, each with a meanwhile.

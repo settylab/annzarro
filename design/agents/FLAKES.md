@@ -54,6 +54,7 @@ a series twice (probes 14032202, 14032204, 14032206), which is what the commit a
 `plot-utilities/large-plot.js` (fixed since, 1b2fc4f2), a path the large-plot case runs through; neither file differed from main,
 and no run that logged Back caught the failure, so no link is shown.
 
+| `annzarro/tests/browser/test_gene_score_plots.py::test_signatures_turned_off_by_the_administrator_says_so_over_the_plot` | int 9145e853 | q23 lane repeats | 2 of 10 fail on int alone | flake suspect, not caused by the own-files work; watch |
 **Ruled out for these tests:** agent polling and agent scripts (agent connections are off on their servers, and the page then
 loads none). The five test files are those of main. A Back swallowed because an address write was only pending: a probe passes
 on both trees (14032087, 14032088), since the `popstate` handler clears that timer first.

@@ -291,6 +291,7 @@ server itself reads for a request. M2-CONTRACT 3l has the design.
 **Meanwhile:** nothing is built; M2-CONTRACT 3h item 1 names the rule as pending. **If answered (a):** one lane
 on `core/store_confine.py`, with 3l's tests.
 **Answered 2026-12-14 (operator): (a).** In the operator's words: "The server never reads its own state, cache and config files (run directory and run file included, owner tokens, the users table, panel-set state, logs) as dataset content, whatever links point there and whatever server.follow_symlinks_outside says. Links stay followed by default otherwise." DECISIONS.md records it.
+**Built 2026-12-15** (`core/store_confine.py`, M2-CONTRACT 3l, pushed `5546e353a`): links in a data folder to the run file, the state, cache and configuration folders, the users file, the log and the TLS files are refused with our own sentence; `.h5ad` links, external storage and object references are judged before they are read. Fresh reviews: eight rounds, the last two APPROVE. Open follow-up on the q23-decision request: should an `.h5ad` holding external links, virtual datasets or external storage be refused by default (with a setting to follow them)? Meanwhile: followed and judged, as built.
 
 ## Q24 (2026-12-13, integrator; the desktop lane's M2 gap) What is "private to this user" on Windows?
 
