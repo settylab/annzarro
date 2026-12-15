@@ -12,6 +12,7 @@ import {
     abortError, isAbort, abortOf, check, commit, commitOrStop, sleep, nextTask, newController,
     pendingPartial, partialsSettled, loadsInFlight, readJson, readText,
 } from '../../../static/js/utils/load-scope.js';
+import { onSettleChange } from '../../../static/js/utils/settle-bus.js';
 
 test('a newer full load aborts the older one, with an AbortError', () => {
     const host = {};
@@ -346,4 +347,22 @@ test('abortAllLoads does not reach a uiController, and loadsInFlight does not co
     assert.equal(panel.signal.aborted, true);
     assert.equal(dialog.signal.aborted, false, 'the dataset changing is not the dialog closing');
     dialog.abort();
+});
+
+test('the end of a controller is told to whoever waits for the page to be quiet', () => {
+    let told = 0;
+    const stop = onSettleChange(() => { told += 1; });
+    try {
+        const released = newController();
+        const aborted = newController();
+        released.release();
+        assert.equal(told, 1, 'release');
+        aborted.abort();
+        assert.equal(told, 2, 'abort');
+        released.release();
+        aborted.release();
+        assert.equal(told, 2, 'nothing changed, nothing told');
+    } finally {
+        stop();
+    }
 });

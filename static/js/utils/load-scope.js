@@ -288,8 +288,9 @@ export function cancelLoads(host, byUser = false) {
 export function newController() {
     const controller = new AbortController();
     _live.add(controller);
-    controller.signal.addEventListener('abort', () => _live.delete(controller), { once: true });
-    controller.release = () => { _live.delete(controller); };
+    const forget = () => { if (_live.delete(controller)) notifySettle(); };     // a waiter for quiet looks again
+    controller.signal.addEventListener('abort', forget, { once: true });
+    controller.release = forget;
     return controller;
 }
 

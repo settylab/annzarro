@@ -10549,6 +10549,7 @@
   "readJson: a TypeError is the fallback without a signal and the abort with an aborted one",
   "readText likewise",
   "sleep resolves, rejects with the signal\\'s reason, and leaves no timer",
+  "the end of a controller is told to whoever waits for the page to be quiet",
   "the update batch that asked for a load also ends it"
  ],
  "annzarro/tests/js/lock-label.test.mjs": [
