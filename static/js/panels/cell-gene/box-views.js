@@ -114,7 +114,8 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
                     : Float64Array.from(raw, (v) => (record.max === record.min ? 0 : record.min + (v - was.min) * ((record.max - record.min) / (was.max - was.min || 1))));
                 at = (k) => cellNameOf(points.rows[k]);
             }
-            items.push({ feature: f, label: row.label, section, row: rows.length, group: null, count: shown, record, unit: 'cells', values: held, drawn: held ? held.length : 0, pointName: at });
+            items.push({ feature: f, label: row.label, section, row: rows.length, group: null, count: shown, record, unit: 'cells', values: held, drawn: held ? held.length : 0, pointName: at,
+                ...(row.kind === 'set' ? { scoredBy: { method: row.method, layer: row.layer } } : {}) });
             rows.push({ kind: row.kind, label: row.label, section });
         }
         const layer = (config().color && config().color.layer) || 'X';

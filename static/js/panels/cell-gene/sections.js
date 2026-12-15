@@ -37,6 +37,7 @@ import { limit } from '../../utils/limits.js';
 import { cleanEntry, axisWithLevels } from './entries.js';
 import { methodShort } from '../../utils/signature-options.js';
 import { definitionOf } from '../../utils/definitions.js';
+import { downDefinition } from '../../utils/gene-signature.js';
 
 const CG = VOCABULARY.cellGene;
 
@@ -329,14 +330,25 @@ function stepName(genes) {
  * genes' means. Size: the fraction of cells expressing at least one gene." With down genes the mean is the signature's score.
  * @param {{color: Object, size: ?Object}} channels
  * @param {number} [down] - the section's down genes in the dataset
+ * @param {string} [colorLabel] - what the mode calls Color (Box, Violin and Swarm call it Value)
  */
-export function rowReading(channels, down = 0) {
+export function rowReading(channels, down = 0, colorLabel = 'Color') {
     const part = (label, channel) => {
         const key = rowRule(channel.stat, { down }).downMean ? 'downMean' : channel.stat;
         // the phrase, then the formula it stands for (aggregation-hover-082.md 2.5)
         return `${label}: ${CG.rowStep.reading[key]}: ${definitionOf('rowStep', key).formula}`;
     };
-    return [part('Color', channels.color), channels.size ? part('Size', channels.size) : null].filter(Boolean).join('. ') + '.';
+    return [part(colorLabel, channels.color), channels.size ? part('Size', channels.size) : null].filter(Boolean).join('. ') + '.';
+}
+
+/**
+ * What one value of a one-row section is over cells (Box, Violin, Swarm): each cell's score by the section's method, with the
+ * sentence on down genes when it has any. "Each cell: mean of 12 genes · logged_counts."
+ * @param {{method: string, layer: string, recipe: Object, total: number}} p - `total` the section's genes in the dataset
+ */
+export function cellReading({ method, layer, recipe, total }) {
+    const down = recipe ? downDefinition(recipe, method) : '';
+    return [CG.rowStep.cellReading(methodShort(method), total, layer), down].filter(Boolean).join(' ');
 }
 
 /** Whether a statistic reads an expression threshold (`detect_above`, CXG-9). */

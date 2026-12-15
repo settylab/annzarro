@@ -21,6 +21,16 @@ const WIRE_STATS = Object.freeze(['n', 'n_no_value', 'n_zero', 'min', 'lower', '
 const WHISKER = 1.5;
 
 /**
+ * The method that scores a one-row section in each cell. Always Mean for now; the one place a per-section choice will be read.
+ * @param {{rows?: string}} [section]
+ * @returns {string} a score method id
+ */
+// eslint-disable-next-line no-unused-vars
+export function cellScoreOf(section) {
+    return 'mean';
+}
+
+/**
  * The features of a plot over cells and the row each one belongs to.
  * @param {{sections: Array<{section: {rows: string}, genes: string[], title: string, empty?: string,
  *   scoreRecipe: (column: string, layer: string) => (Object|null)}>, layer: string}} input - each section with its usable genes now
@@ -41,8 +51,9 @@ export function planBoxFeatures({ sections, layer }) {
             return;
         }
         if (entry.section.rows === 'set') {
-            const recipe = entry.scoreRecipe('mean', layer);
-            rows.push({ kind: 'set', section, title: entry.title, label: entry.title, key: recipe ? feature({ kind: 'score', recipe, column: 'mean', layer }) : null });
+            const method = cellScoreOf(entry.section);
+            const recipe = entry.scoreRecipe(method, layer);
+            rows.push({ kind: 'set', section, title: entry.title, label: entry.title, method, layer, key: recipe ? feature({ kind: 'score', recipe, column: method, layer }) : null });
             return;
         }
         for (const name of entry.genes) rows.push({ kind: 'gene', section, title: entry.title, label: name, key: feature({ kind: 'gene', name, layer }) });

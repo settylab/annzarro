@@ -36,6 +36,7 @@ import { asHex } from '../../utils/grouping-colours.js';
 import { capOutliers, densityOf, OUTLIER_CAP } from '../../utils/box-summary.js';
 import { boxLegendParts } from './draw.js';
 import { swarmTraces } from './draw-swarm.js';
+import { methodShort } from '../../utils/signature-options.js';
 
 const W = VOCABULARY.cellGene.box;
 const W_CSV = W.csv;
@@ -69,12 +70,12 @@ function rgba(css, opacity) {
 // export-unused-ok: the Node test (cell-gene-box-draw.test.mjs) holds it
 export function boxHover(item, drawn, options = {}) {
     const r = item.record;
-    const head = esc(item.section && item.section.title && !item.oneRow ? `${item.label} · ${item.section.title}` : item.label);
+    const head = esc(item.section && item.section.title && !item.oneRow && !item.scoredBy ? `${item.label} · ${item.section.title}` : item.label);
     if (!r || r.n === 0) return `${head}<br>${W.noValue}`;
     const unit = W.unit[item.unit || 'groups'];
     const holds = W.holds(r.n, item.count === undefined ? r.n + r.nNoValue : item.count, unit);
     const range = options.whiskers === 'range';
-    const lines = [head, holds];
+    const lines = [head, ...(item.scoredBy ? [W.oneRow(methodShort(item.scoredBy.method), item.scoredBy.layer)] : []), holds];
     lines.push(range ? `${W.max} ${fmt(r.max)}` : `${W.max} ${fmt(r.max)} · ${W.upperWhisker} ${fmt(r.upper)}`);
     lines.push(`${W.q3} ${fmt(r.q3)} · ${W.median} ${fmt(r.median)} · ${W.q1} ${fmt(r.q1)}`);
     lines.push(range ? `${W.min} ${fmt(r.min)}` : `${W.lowerWhisker} ${fmt(r.lower)} · ${W.min} ${fmt(r.min)}`);
@@ -377,7 +378,7 @@ export function boxCsv(items, withPoints = false) {
     const lines = [[...W_CSV.header, ...(withGroup ? ['group'] : []), ...(withPoints ? ['points drawn'] : [])].join(',')];
     for (const item of items) {
         const r = item.record;
-        lines.push([item.section && item.section.title ? item.section.title : '', item.label, r.n, r.nNoValue, r.min, r.lower, r.q1, r.median, r.q3, r.upper,
+        lines.push([item.section && item.section.title ? item.section.title : '', item.scoredBy ? W_CSV.oneRow(item.label, methodShort(item.scoredBy.method)) : item.label, r.n, r.nNoValue, r.min, r.lower, r.q1, r.median, r.q3, r.upper,
             r.max, r.mean, r.sd, r.nBelow + r.nAbove, ...(withGroup ? [item.groupName] : []), ...(withPoints ? [item.values ? item.values.length : ''] : [])].map(cell).join(','));
     }
     return `${lines.join('\n')}\n`;

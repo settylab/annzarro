@@ -225,6 +225,12 @@ no toggle, **Split** or **Rename**.
 **Color** and **Size** shows it by a fixed rule for the statistic it uses, on the plot's layer and threshold, so its row
 compares with its genes' rows. Hover over the section to read the rule in force.
 
+In **Box**, **Violin** and **Swarm** the line says what is drawn. Over groups (**Gene, over groups**, **Group, over genes**) it reads
+the rule of the statistic under **Value**, in the same words as Dots. Over cells (**Gene, over cells**, **Group, over cells**) the
+statistic does not apply, so the line reads "Each cell: mean of 12 genes · logged_counts.": each cell's score by the mean, on the
+plot's layer, with a sentence on how down genes weigh when the signature has any. The hover of such a box names the method and
+the layer under its title.
+
 | Statistic | A one-row section shows | Scale |
 |---|---|---|
 | Mean | The mean over the genes of each gene's mean. A signature with down genes cannot be combined from its rows (its down genes would count as up genes): it shows the signature's mean score, up minus down. | The gene rows' |
@@ -305,7 +311,7 @@ server for nothing. Box, Violin and Swarm are drawn in 2D (the **3D** button is 
 
 - **Gene, over groups** (the default): one box per gene, holding the gene's value in every group. **Values ▾ ▸ Gene colors** gives each gene its own colour here too, with the **Gene legend**; until you choose a palette all boxes share one **Box color**.
 - **Group, over genes**: one box per group, holding the group's value for every gene of a section; each box is in its group's colour, and a signature shown as one row has one value per group, so its boxes are single lines. With several sections the groups are repeated in a run for each.
-- **Gene, over cells**: one box per gene in each group, holding the gene's value in the single cells of that group. The groups are the ticks and the genes of a section sit side by side in each, every gene in a colour of its own (the colour follows the gene's name, in the order of the genes in the plot, so adding a gene before it shifts later colours; **Values ▾ ▸ Gene colors** picks the palette) with a **Gene legend**. Choose **All cells (no groups)** under **Groups** for the earlier single box per gene over every cell shown, which a link from 0.9.0 still draws. A section shown as one row is the mean score per cell.
+- **Gene, over cells**: one box per gene in each group, holding the gene's value in the single cells of that group. The groups are the ticks and the genes of a section sit side by side in each, every gene in a colour of its own (the colour follows the gene's name, in the order of the genes in the plot, so adding a gene before it shifts later colours; **Values ▾ ▸ Gene colors** picks the palette) with a **Gene legend**. Choose **All cells (no groups)** under **Groups** for the earlier single box per gene over every cell shown, which a link from 0.9.0 still draws. A section shown as one row is the mean score per cell, whatever the genes' number, so a section over the genes a section draws can always be shown as one row here.
 - **Group, over cells**: the genes are the ticks and the groups sit side by side in each, in the grouping's own colours, with the **Group legend** on by default. It needs **Groups** ("Choose Groups first." until then).
 
 In both single-cell entries the server computes every box from all the cells of the group, exactly and with no sampling, and one reply serves both orientations and Box, Violin and Swarm, so switching between them asks nothing. No statistic applies: each cell's own value is drawn, so the statistic of **Value** is greyed ("No statistic: each cell's own value is drawn.") while its layer stays selectable, and so are **Scale**'s 0 to 1 per group and **Cluster**. **Scale** (None, 0 to 1 per gene, z-score per gene) costs no request: a gene's mean, spread and range over all its cells are pooled exactly from its groups. **Points: All values** is greyed; the outliers the server keeps are drawn, and a Swarm draws the cells themselves. The request asks first, or is refused with **Try anyway**, by its estimated seconds as every other plot does; more than 2,000 boxes (genes × groups that are on, `box_count`) is refused with ways out: show a section as one row, remove a section, or turn groups off. A swarm of single cells has its own limit, `box_points` (200,000 points sent in all). The browser asks for at most 100,000 points in all, shared by the boxes, so you meet the `box_points` refusal ("The swarms would hold up to N points … the limit is L. Ask for fewer points per box.") only if an administrator has set it below 100,000 or a script asks for more points per box; the way out is fewer points per box. More than a dozen boxes in one tick say so (**Many genes per group**, **Many groups per gene**) and name the other entry as the usual fix. A link made in 0.9.1 that uses these entries opens in an older version as Gene, over groups. An older version also draws a reference line that a 0.9.1 link has switched off, because it does not know the tick box.
@@ -329,7 +335,7 @@ in Legend draws the groups' colours for Group, over genes. Fields that do not ap
 and **Gene labels** and **Group labels** act only on the axis the boxes stand on.
 
 A click on a box, or on its label, does what the same click does in Dots: it focuses the gene, or offers **Open grouping** for a group. **Download CSV**
-(Plot Options ▸ Export) has one line per box: section, box, values, no value, min, lower whisker, q1, median, q3, upper whisker, max, mean, sd, outliers.
+(Plot Options ▸ Export) has one line per box: section, box, values, no value, min, lower whisker, q1, median, q3, upper whisker, max, mean, sd, outliers. Over cells, the box cell of a one-row section reads "Title · mean", so the file says what the numbers are.
 
 ## 3D
 
