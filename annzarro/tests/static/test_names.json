@@ -14788,6 +14788,17 @@
   "test_the_link_lists_of_unchanged_files_are_not_read_again",
   "test_the_route_refuses_an_h5ad_whose_hop_reaches_an_own_file"
  ],
+ "annzarro/tests/server/test_own_files_h5ad.py": [
+  "test_a_link_to_a_file_that_is_gone_or_broken_does_not_fail_the_open",
+  "test_a_linked_file_that_another_reader_has_open_is_still_walked",
+  "test_a_list_of_repeated_links_is_kept_once_and_a_huge_list_is_not_kept",
+  "test_a_swap_between_stat_and_open_poisons_the_cache_for_good",
+  "test_a_virtual_source_named_in_non_utf8_hides_its_hop",
+  "test_every_place_hdf5_resolves_a_name_is_looked_at",
+  "test_hop_through_a_symlinked_file_resolves_beside_the_link",
+  "test_percent_percent_in_the_folder_hides_a_printf_source",
+  "test_route_non_utf8_virtual_source"
+ ],
  "annzarro/tests/server/test_page_headers.py": [
   "test_the_app_page_has_the_csp_the_token_and_is_private",
   "test_the_app_page_without_login_has_the_csp_and_an_empty_token",

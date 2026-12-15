@@ -920,7 +920,7 @@ def test_an_admin_folder_added_earlier_inside_an_own_folder_is_named_at_start(tm
     import logging
     from annzarro.server import confinement
     from annzarro.server.admin import overlay
-    world = World(tmp_path, monkeypatch, False, False, admin_data_roots=[str(world.data.parent)] if False else [str(tmp_path)])
+    world = World(tmp_path, monkeypatch, False, False, admin_data_roots=[str(tmp_path)])
     inner = world.state / "inner"
     inner.mkdir()
 
