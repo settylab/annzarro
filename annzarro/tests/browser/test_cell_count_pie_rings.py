@@ -204,8 +204,9 @@ def test_the_exported_svg_holds_both_rings_and_the_names(page, served):
     svg = page.evaluate("""async (s) => { const X = await import('/static/js/utils/plot-export.js');
         const raw = String(await X.exportImageData(document.querySelector(s + ' .ccnt-plot'), 'full', { format: 'svg', width: 700, height: 700, scale: 1 }));
         return (raw.startsWith('data:') ? decodeURIComponent(raw.slice(raw.indexOf(',') + 1)) : raw); }""", S)
-    # two traces (the rings) in the pie layer, 6 slices in the core and 12 in the outer ring
-    assert svg.count('class="trace"') == 2 and svg.count('class="slice"') == 18, (svg.count('class="trace"'), svg.count('class="slice"'))
+    # two traces (the rings) in the pie layer, 6 slices in the core and 11 in the outer ring: the 12 groups less the two Platelet groups
+    # (5 cells between them, under the default minimum share of 0.5%), which are drawn together as one slice
+    assert svg.count('class="trace"') == 2 and svg.count('class="slice"') == 17, (svg.count('class="trace"'), svg.count('class="slice"'))
     text = svg.replace("\n", " ")
     for word in ("B cell", "ctrl"):
         assert word in text, word
@@ -253,7 +254,9 @@ def test_the_groups_ring_is_the_third_ring_in_the_groups_colours_with_a_gap_of_t
     # the legend's last section lists the groups under the grouping's title
     names = page.evaluate(LEGEND, S)
     at = names.index("Cell types by condition")
-    assert len(names) - at - 1 == len(data[2]["values"]), names
+    # one entry a group; the slice of the thin groups collected under the minimum share (the two Platelet groups) has none
+    collected = [k for k in data[2]["labels"] if '"collected"' in k]
+    assert len(collected) == 1 and len(names) - at - 1 == len(data[2]["values"]) - 1, names
     # each choice is one undo step: the gap, then the select, then the select again
     page.click(f"{S} .ccnt-undo")
     cc._drawn(page, "pie", "c.rings && c.rings.gap === undefined")
