@@ -184,3 +184,42 @@ reading the other variable, `reach.desktop()` and the `defaults:desktop` layer a
 **Answered 2026-12-13 (operator, via the laptop):** the app sets `ANNZARRO_ELECTRON_MODE=1` on `main` (branch
 `dominik/s37-electron-mode`); 0.10 takes main's line when it merges, in place of its own commit. The desktop default of
 `dataset.panel_sets.write` stays `all` (corrected 2026-12-13: an earlier relay said OFF). Q17 to Q19: interim answers kept while the operator reviews them.
+
+## Q24 to Q30 (2026-12-15, design-0100-plot-spec.md section 10; text by the design agent) The plot specification (M3b)
+
+Numbers 21 to 23 are in use outside this file. Each question below has the design's recommended answer; where no
+meanwhile is given, the recommendation is the meanwhile.
+
+**Q24. Names the design gives.** The `/mcp` tool `plot_spec`, the command `annzarro panel-sets spec`, the function
+`annzarro.agent.plot_spec`, the format name `annzarro.plot-spec` (version `1.0`), the rule ids (`bin.equal_width@1`).
+**Recommended:** these. **If answered otherwise:** renames; the format's `spec` field changes before any agent depends on it.
+
+**Q25. Should `check` allow a chain that passes through one panel twice by different parts?** Today `check`'s loop test
+works on whole panels (`annzarro/agent/check.py:998-1036`): it refuses a Cell Table that shows a grouping made from its
+own rows, which the page opens and computes, and so refuses an agent's proposal of a view the user can build by hand.
+It also misses a true loop through a `group-stat` column a table filters on, which the page reports. Both are pinned by
+`annzarro/tests/agent/test_check_reference_chains.py` and `annzarro/tests/js/reference-chains.test.mjs`.
+Choices: (a) `check` takes its loop finding from the element graph of the plot specification, in 0.10.0 (recommended);
+(b) unchanged: stricter than the page in one case, blind in another; (c) the page is made as strict as `check`, which
+takes a working view away from users. **Meanwhile: (b)**, the built behaviour; the two tests change with (a).
+
+**Q26. Numbers the data decides in the specification?** Bin edges, colour domains and counts could be returned under
+the Values scope. **Recommended:** not in 0.10.0: every such value is given as a rule, and the exported script
+computes it where the data is. **If answered otherwise:** a `resolved` block per node, behind `agent.values` and the
+grant's Values scope, on the `work` budget; a design pass of its own (who computes page-side values).
+
+**Q27. May the exported script import `annzarro`?** **Recommended:** no: it carries its own reference functions
+(`numpy` only), so it runs where AnnZarro is not installed and reads as the definition. **If answered otherwise:**
+shorter scripts that break when AnnZarro's internals move.
+
+**Q28. What "the same numbers" means in the tests.** **Recommended:** integers, row lists, level orders and bin
+indices identical; floats identical after rounding to float32 where the page holds float32, else within 1e-9
+relative; 1e-6 for density (chosen numbers). **If answered otherwise:** bit-equality would need the page's summation
+order rebuilt in Python.
+
+**Q29. Pseudocode where the math is not AnnZarro's or not a number.** Gene Set Analysis (external services), Venn
+area fitting, clustering order, swarm offsets, automatic point size and opacity, a table's free-text search.
+**Recommended:** accept; each is named in the answer with its reason.
+
+**Q30. Python as the one generated language.** **Recommended:** yes; R and others are written by the agent from the
+rules, which are the contract.
