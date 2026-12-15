@@ -239,3 +239,15 @@ def test_the_letters_of_the_list_and_the_plot_agree_when_a_group_set_is_off(page
     notes = page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot').layout.annotations.map(a => a.text)", S)
     for _, letter, name in drawn:
         assert any(t.startswith(f"{letter} \u00b7 ") and name[:8] in t for t in notes), (letter, name, notes)
+
+
+def test_a_click_on_another_sets_letter_closes_an_untouched_draft_and_opens_that_set(page, served):
+    _open_upset(page, served, sets=[LEVELS_SET, COND_SET])
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(".cgrp-add-menu [data-entry='condition']")
+    page.wait_for_selector(DRAFT)
+    page.click(f"{LIST} .ccnt-set:nth-child(2) .ccnt-set__letter")
+    until(page, "([s]) => !document.querySelector(s + ' .ccnt-set--draft')", [S])
+    page.wait_for_selector(f"{DRAFT} .axis-key-select")
+    assert page.locator(f"{LIST} .ccnt-set__letter.az-popover-anchor-open").count() == 1
+    assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-set__letter.az-popover-anchor-open').closest('.ccnt-set').dataset.setIndex", S) == "1"

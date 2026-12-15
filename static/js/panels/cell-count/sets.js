@@ -564,8 +564,11 @@ function mount(host, ctx) {
                 if (reason !== 'api' && popAt === at) popAt = -1;
                 // a draft closed with nothing chosen leaves no row behind
                 if (at === 'draft' && reason !== 'api' && draft && !(draft.source || draft.grouping || (draft.setting && (draft.setting.key || draft.setting.column)))) {
+                    // only the draft's row goes: drawing the list again between a press and its click would take the control pressed from under it
+                    // (a click on another set's letter closes the draft first, and must still open that set)
                     draft = null;
-                    queueMicrotask(() => { if (alive) paint(true); });
+                    const gone = list.querySelector('.ccnt-set--draft');
+                    if (gone) gone.remove();
                 }
             }
         });
