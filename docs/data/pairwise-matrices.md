@@ -12,7 +12,7 @@ A dense float32 matrix over *n* items costs **4n² bytes**. One row costs 4n byt
 
 | n | Dense matrix | One row | Example |
 |---|---|---|---|
-| 8,090 cells | 0.26 GB | 32 kB | demonstration `obsp/diffusion_walk_t5` |
+| 8,090 cells | 0.26 GB | 32 kB | demonstration `obsp/diffusion_distance`, `obsp/diffusion_walk_t5` |
 | 16,285 genes | 1.06 GB | 65 kB | demonstration `varp/spearman_*` |
 | 32,000 cells | 4.1 GB | 128 kB | |
 | 75,000 cells | 22.5 GB | 300 kB | |
@@ -46,6 +46,37 @@ server log names the element.
 Store **cells × cells matrices as CSR** (rows are what a click reads) or dense with whole-row
 chunks. Above roughly 30,000 cells, keep obsp sparse unless you have the disk for 4n².
 
+(pairwise-diffusion-distance)=
+## Cells × cells: diffusion distance
+
+Diffusion distance is the distance between two cells in diffusion map space: two cells are
+close when many short paths through the neighbour graph connect them. It is the measure
+Palantir's pseudotime and fate probabilities and Mellon's densities build on
+{cite:p}`setty2019,otto2024mellon`, and the cells × cells matrix the tutorials start with
+({ref}`tut-diffusion-distance`). After Palantir's `run_diffusion_maps`, scale the
+eigenvectors into the multiscale space and take pairwise Euclidean distances:
+
+```python
+import numpy as np
+from scipy.spatial.distance import cdist
+
+lam = adata.uns["DM_EigenValues"][1:]                           # drop the trivial first component
+ms = adata.obsm["DM_EigenVectors"][:, 1:] * (lam / (1 - lam))   # Palantir's multiscale space
+adata.obsm["X_diffusion"] = ms.astype(np.float32)
+adata.obsp["diffusion_distance"] = cdist(ms, ms).astype(np.float32)
+```
+
+`cdist` returns float64, 8n² bytes (524 MB at 8,090 cells) before the cast. The demonstration
+store `bm_aging_annzarro.zarr` holds the result of exactly this, from 40 diffusion components
+(39 after dropping the first), dense with whole-row chunks (62, 8,090). The matrix is
+symmetric with a zero diagonal. No value but the diagonal is zero, so it has no sparse form:
+a row is always 4n bytes on the wire, and beyond roughly 30,000 cells it is better to store
+`X_diffusion` alone and compute distances for the cells you need.
+
+A distance row is small near the focused cell. Colour it with a map that is dark at the low
+end (Blues as it is, not reversed), fix the range (0 to 10 in the tutorials, where the example stem cell's
+row runs to 48) and turn **Strong on top** off ({ref}`tut-tour-cell-row`).
+
 ## Cells × cells: a diffusion walk
 
 A kNN kernel row covers few cells: in the demonstration data a row of the diffusion kernel
@@ -75,6 +106,18 @@ adata.obsp["diffusion_walk_t5"] = M.astype(np.float32)
 6.8 s and 262 MB at 8,090 cells. From the example haematopoietic stem cell, 90.7 % of the walk's
 mass stays among stem cells.
 
+(pairwise-distance-or-walk)=
+### Distance or walk?
+
+The two are easily confused. `diffusion_distance` is a distance: 0 at the focused cell,
+growing with every cell farther away, symmetric, in one unit for every row, with no step
+count. `diffusion_walk_t5` is a transition probability: where a walker from the focused cell
+is after five steps, highest near the cell, exactly 0 beyond its reach (5,675 of the 8,090
+values in the example stem cell's row), not symmetric, and a different matrix for every
+step count. Use the distance to ask how far apart two cell states are, which is what
+pseudotime, fate and density methods do; use a walk to show how far a few steps of the
+kernel reach from a cell. {ref}`tut-diffusion-distance` shows both for the same cells.
+
 **Sparse alternative for large n.** Multiply sparse and drop tiny entries after each step:
 
 ```python
@@ -94,8 +137,8 @@ result by at most 2.3 × 10⁻⁵. Stored as CSR it is about 75 MB against 262 M
 Any other cells × cells quantity works the same way: kNN `connectivities` and `distances`
 from scanpy {cite:p}`wolf2018`, a kernel at another bandwidth, spatial neighbourhoods. A view
 can colour by any obsp row, so duplicating a Cell Plot and switching its colour from
-`diffusion_walk_t5` to `DM_Kernel` or `distances` compares neighbourhood definitions for the
-same cell.
+`diffusion_distance` to `diffusion_walk_t5`, `DM_Kernel` or `distances` compares neighbourhood
+definitions for the same cell.
 
 ## Genes × genes: Spearman correlation
 

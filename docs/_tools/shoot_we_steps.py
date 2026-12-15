@@ -3,8 +3,8 @@
 Each one starts from a tutorial's view and then does the step as a user would:
 
 - Worked example 1, Steps 16-17 (cell-similarity.md): step the focus back with the history
-  arrows; duplicate the walk panel from "Current panels" and colour the copy by
-  DM_Kernel.
+  arrows; duplicate the diffusion distance panel from "Current panels" and colour the copy by
+  the five-step walk (diffusion_walk_t5), to show the two measures side by side.
 - Worked example 2, Step 21 (gene-similarity.md): fade weak correlations with Blues, Reverse,
   Min 0.3 and the locked range, then move the focus.
 - Worked example 4, Step 26 (cells-and-genes.md): set Color to varp spearman_fold_change,
@@ -17,6 +17,7 @@ Run (bm_aging_annzarro.zarr in ANNZARRO_DOCS_DATA):
     .venv-docs/bin/python docs/_tools/shoot_we_steps.py
 
 Writes docs/_static/screens/tutorials/we*.png and prints what each step showed.
+--out DIR writes them elsewhere, to try a retake.
 """
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ from shots import DATA_DIR, DSF, Session  # noqa: E402
 
 OUT = HERE.parent / "_static" / "screens" / "tutorials"
 PANELSETS = HERE.parent / "_static" / "panelsets" / "paper"
+TUT_PANELSETS = HERE.parent / "_static" / "panelsets" / "tutorials"
 HSC = "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"
 LMPP = "HSPC_Old_2#ACTCTCGCAAACCGGA-1"
 GMP = "HSPC_Old_3#ATTTCACTCGTAGTGT-1"
@@ -44,8 +46,8 @@ def T(tid):
     return f'.tile[data-tile-id="{tid}"]'
 
 
-def view_of(name):
-    d = json.loads((PANELSETS / f"{name}.json").read_text())
+def view_of(name, folder=PANELSETS):
+    d = json.loads((folder / f"{name}.json").read_text())
     return d["view"], d["dataset"]
 
 
@@ -107,11 +109,11 @@ def select_row(page, tid, axis, prefix):
     page.select_option(sel, value)
 
 
-def walk(sh, data):
-    v, ds = view_of("cell-by-cell-walk")
+def path(sh, data):
+    v, ds = view_of("tut-cell-distance-path", TUT_PANELSETS)
     page = sh.open(v, dataset=str(data / ds))
     W = next(k for k in v["layout"]["panelConfigs"] if k.startswith("cell-plot"))
-    # Step 16: walk the focus along the path, then step back with the history arrows
+    # Step 16: move the focus along the path, then step back with the history arrows
     for name in (LMPP, GMP):
         focus_cell(sh, page, name)
     sh.log.append(f"WE1 step 16: focused after typing = {focused(page)}")
@@ -129,14 +131,14 @@ def walk(sh, data):
     page.click("#cell-history-back")
     sh.ready(page)
 
-    # Step 17: duplicate the walk panel and colour the copy by DM_Kernel
+    # Step 17: duplicate the distance panel and colour the copy by the five-step walk
     page.locator(f"{T(W)} .tile-split-h").first.click()
     time.sleep(2)
     sec = page.locator(".split-pane .selection-section", has_text="Current panels").last
     cards = sec.locator(".source-panel-option")
     sh.log.append("WE1 step 17: cards = " + json.dumps(cards.all_inner_texts()))
     # a click on a row only goes to the panel; Duplicate is its own button
-    sec.locator(".source-panel-option", has_text="5-step diffusion walk").first.locator(".panel-duplicate-btn").click()
+    sec.locator(".source-panel-option", has_text="Diffusion distance from the focused cell").first.locator(".panel-duplicate-btn").click()
     time.sleep(2)
     sh.ready(page)
     tids = page.evaluate("[...document.querySelectorAll('.tile[data-tile-id^=\"cell-plot\"]')].map(t => t.dataset.tileId)")
@@ -145,9 +147,30 @@ def walk(sh, data):
                   + page.evaluate(f"(() => {{ const e = document.querySelector('{T(copy)} .tile-header input, {T(copy)} .tile-header .tile-title'); return e ? (e.value || e.textContent) : ''; }})()"))
     if page.locator(f"{T(copy)} .plot-controls").first.is_hidden():
         toggle_controls(sh, page, copy)
-    page.select_option(f"{T(copy)} .axis-key-select[data-axis=color]", "DM_Kernel")
+    # The copy has the distance panel's colour settings. As the tutorial says: let the range
+    # follow the row again, choose the walk, reverse Blues (zero is light grey) and draw the
+    # largest values last.
+    c = T(copy)
+    page.locator(f"{c} [id^=lock-range]").first.click()
+    sh.ready(page)
+    page.select_option(f"{c} .axis-key-select[data-axis=color]", "diffusion_walk_t5")
     time.sleep(1)
     sh.ready(page)
+    page.locator(f"{c} [id^=reverse-colormap]").first.click()
+    sh.ready(page)
+    page.locator(f"{c} [id^=sort-by-color]").first.click()
+    sh.ready(page)
+    title = page.locator(f"{c} .tile-title").first
+    title.fill("5-step diffusion walk from the focused cell")
+    title.press("Enter")
+    title.dispatch_event("change")
+    sh.ready(page)
+    sh.log.append("WE1 step 17: copy colour settings = " + json.dumps(page.evaluate(f"""() => {{
+        const q = s => document.querySelector('{c} ' + s);
+        return {{min: q('[id^=color-min-]:not([id*=slider])').value, max: q('[id^=color-max-]:not([id*=slider])').value,
+                lock: q('[id^=lock-range]').getAttribute('aria-pressed'),
+                reverse: q('[id^=reverse-colormap]').getAttribute('aria-pressed'),
+                strong: q('[id^=sort-by-color]').getAttribute('aria-pressed')}}; }}""")))
     sh.log.append("WE1 step 17: copy colour row = " + page.evaluate(
         f"document.querySelector('{T(copy)} .axis-column-select[data-axis=color]').selectedOptions[0].text"))
     toggle_controls(sh, page, copy)
@@ -288,12 +311,17 @@ def table(sh, data):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8871)
-    ap.add_argument("--only", nargs="*", default=["walk", "fade", "rows", "table"])
+    ap.add_argument("--only", nargs="*", default=["path", "fade", "rows", "table"])
+    ap.add_argument("--out", type=Path, help="write the screenshots here instead of docs/_static/screens/tutorials")
     a = ap.parse_args()
+    global OUT
+    if a.out:
+        OUT = a.out
     OUT.mkdir(parents=True, exist_ok=True)
     with Session(a.port, OUT, data_dir=DATA_DIR) as sh:
         for step in a.only:
-            {"walk": walk, "fade": fade, "rows": rows, "table": table}[step](sh, DATA_DIR)
+            # "walk" is the earlier name of "path"
+            {"path": path, "walk": path, "fade": fade, "rows": rows, "table": table}[step](sh, DATA_DIR)
 
 
 if __name__ == "__main__":

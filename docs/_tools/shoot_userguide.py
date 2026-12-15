@@ -47,7 +47,14 @@ ACCENT = (214, 51, 108)          # one callout colour for every page (#D6336C)
 HSC = "HSPC_Old_1#GAAGCCCGTGGCTCTG-1"           # example HSC (examples.json)
 GMP_CLICK = "HSPC_Old_3#GGGTATTAGGCCGCTT-1"     # a GMP near the HSC (screenshots.py)
 FC = "kompot_de_Young_to_Old_fold_change"
-WALK = "diffusion_walk_t5"
+WALK = "diffusion_walk_t5"       # the colour-scale page's example of a probability row (log scale, zeros)
+DIST = "diffusion_distance"      # every other page's example of a cells x cells row
+# A distance row as the tutorials set it up (shoot_figs13.py DIST_STYLE): Blues runs dark to
+# light, so near cells are dark; one locked range for every focused cell; "Strong on top" off,
+# since the top of the bar is the far cells.
+DIST_STYLE = {"colorScale": "Blues", "colorMin": 0, "colorMax": 10, "lockColorRange": True,
+              "sortByColor": False}
+DIST_TITLE = "Diffusion distance from the focused cell"
 UMAP_X = {"type": "obsm", "key": "X_umap", "column": "0"}
 UMAP_Y = {"type": "obsm", "key": "X_umap", "column": "1"}
 VOLCANO_X = {"type": "var", "key": "kompot_de_Young_to_Old_mean_lfc", "column": ""}
@@ -364,8 +371,8 @@ def shoot_focus(sh, data_dir):
     D = ds("bm_aging_annzarro.zarr", data_dir)
     v = save_view("focus", view(
         split("horizontal", tile("cell-plot-W"), tile("cell-plot-F")),
-        {"cell-plot-W": cell_plot("cell-plot-W", "5-step diffusion walk from the focused cell",
-                                  obsp(WALK, HSC), colorScale="Blues", colorReversed=True,
+        {"cell-plot-W": cell_plot("cell-plot-W", DIST_TITLE,
+                                  obsp(DIST, HSC), **DIST_STYLE,
                                   hoverInfo=[{"type": "obs", "key": "_index"},
                                              {"type": "obs", "key": "highres_celltype"},
                                              {"type": "obs", "key": "Age"}]),
@@ -388,7 +395,7 @@ def shoot_focus(sh, data_dir):
     capture_union(sh, page, "focus-cell-history", ["#cell-history-back", "#focused-cell"],
                   marks=[(1, "#cell-history-back"), (2, "#focused-cell")], pad=14)
 
-    # Back to the HSC with the history arrow, then lock the walk panel's colour
+    # Back to the HSC with the history arrow, then lock the distance panel's colour
     page.click("#cell-history-back")
     sh.ready(page)
     toggle_controls(sh, page, "cell-plot-W")
@@ -682,7 +689,7 @@ def shoot_panelsets(sh, data_dir):
     v = json.loads((VIEWS / "userguide-focus.json").read_text())
     page = sh.open(v, dataset=D)
     page.click("#btn-save-session"); time.sleep(1.2)
-    page.fill("#session-name", "HSC walk and H2-Q7 fold change")
+    page.fill("#session-name", "HSC distance and H2-Q7 fold change")
     time.sleep(0.4)
     capture(sh, page, "panelsets-save", "#session-modal .modal-content")
     page.click("#btn-confirm-session"); time.sleep(2.5)
@@ -692,20 +699,20 @@ def shoot_panelsets(sh, data_dir):
     # panel sets live in the server's state directory (ANNZARRO_HOME/panel-sets), no longer in <data>/sessions
     sessions = Path(os.environ.get("ANNZARRO_HOME") or Path.home() / ".annzarro") / "panel-sets"
     for _ in range(40):
-        saved = sorted(sessions.glob("HSC_walk*.json")) if sessions.exists() else []
+        saved = sorted(sessions.glob("HSC_distance*.json")) if sessions.exists() else []
         if saved:
             break
         time.sleep(0.25)
     lost = json.loads(saved[0].read_text())
-    lost.update(name="Cohort_walk_lost_dataset", dataset="/cohorts/lost_cohort.zarr",
+    lost.update(name="Cohort_distance_lost_dataset", dataset="/cohorts/lost_cohort.zarr",
                 datasetName="lost_cohort", timestamp="2026-01-01T09:00:00.000Z")
     lost.get("view", {}).pop("store", None)
-    (sessions / "Cohort_walk_lost_dataset.json").write_text(json.dumps(lost))
+    (sessions / "Cohort_distance_lost_dataset.json").write_text(json.dumps(lost))
 
     page = open_plain(sh, D)
     page.click("#btn-load-session"); time.sleep(1.5)
     page.locator("#session-grid .load-actions[data-status='ready']").first.wait_for(timeout=30000)
-    page.locator(".session-card[data-session-name='Cohort_walk_lost_dataset'] .load-actions[data-status='ready']") \
+    page.locator(".session-card[data-session-name='Cohort_distance_lost_dataset'] .load-actions[data-status='ready']") \
         .wait_for(timeout=30000)
     time.sleep(0.8)
     first = "#session-grid > .session-card:first-child"
@@ -713,10 +720,10 @@ def shoot_panelsets(sh, data_dir):
         (1, "#session-search"), (2, first),
         (3, f"{first} .session-dataset-badge"), (4, f"{first} .session-load"),
         (5, f"{first} .load-icons"), (6, "#session-help-btn"), (7, "#toggle-upload-btn")])
-    capture(sh, page, "panelsets-load-missing", ".session-card[data-session-name='Cohort_walk_lost_dataset']", marks=[
-        (1, ".session-card[data-session-name='Cohort_walk_lost_dataset'] .session-dataset-badge"),
-        (2, ".session-card[data-session-name='Cohort_walk_lost_dataset'] .session-load"),
-        (3, ".session-card[data-session-name='Cohort_walk_lost_dataset'] .session-load-choose")])
+    capture(sh, page, "panelsets-load-missing", ".session-card[data-session-name='Cohort_distance_lost_dataset']", marks=[
+        (1, ".session-card[data-session-name='Cohort_distance_lost_dataset'] .session-dataset-badge"),
+        (2, ".session-card[data-session-name='Cohort_distance_lost_dataset'] .session-load"),
+        (3, ".session-card[data-session-name='Cohort_distance_lost_dataset'] .session-load-choose")])
     page.locator("#session-help-btn").hover(); time.sleep(0.6)
     capture(sh, page, "panelsets-help", "#session-modal .modal-content")
     page.mouse.move(2, 2); time.sleep(0.3)
@@ -960,13 +967,12 @@ def shoot_subsets(sh, data_dir):
 
 def shoot_focus_outside(sh, data_dir):
     """A focused cell outside the subset: the HSC is in part 2 of {"n": 3000, "seed": 0} on
-    bm_aging_annzarro.zarr; one click on › shows part 3, which does not hold it. The walk from the HSC
+    bm_aging_annzarro.zarr; one click on › shows part 3, which does not hold it. The distance from the HSC
     is coloured over part 3's cells, the ring marks where the HSC lies, the header says it is
     not shown. Then the picker lists a cell of another part, tagged."""
     D = ds("bm_aging_annzarro.zarr", data_dir)
     v = view(split("horizontal", tile("cell-plot-W"), tile("cell-plot-T")),
-             {"cell-plot-W": cell_plot("cell-plot-W", "5-step diffusion walk from the focused cell",
-                                       obsp(WALK, HSC), colorScale="Blues", colorReversed=True),
+             {"cell-plot-W": cell_plot("cell-plot-W", DIST_TITLE, obsp(DIST, HSC), **DIST_STYLE),
               "cell-plot-T": cell_plot("cell-plot-T", "Cell type",
                                        {"type": "obs", "key": "highres_celltype", "column": ""})})
     v["subset"] = {"n": 3000, "seed": 0, "part": 1}

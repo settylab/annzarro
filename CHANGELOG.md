@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Changed
+- The tutorials explain diffusion distance, the measure Palantir and Mellon build on, instead of a diffusion walk, and say how the two differ.
+
 ## 0.9.4 (2026-12-14)
 
 ### Added

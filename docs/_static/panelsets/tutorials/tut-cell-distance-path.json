@@ -1,0 +1,218 @@
+{
+  "name": "tut-cell-distance-path",
+  "timestamp": "2026-12-15T00:01:25+00:00",
+  "dataset": "bm_aging_annzarro.zarr",
+  "datasetName": "bm_aging_annzarro",
+  "constants": {
+    "focusedCell": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+    "focusedGene": "S100a9",
+    "taxonomyId": "10090"
+  },
+  "panelConfigs": {
+    "cell-plot-W1": {
+      "id": "cell-plot-W1",
+      "type": "cell-plot",
+      "title": "Diffusion distance from the focused cell",
+      "config": {
+        "id": "cell-plot-W1",
+        "title": "Diffusion distance from the focused cell",
+        "x": {
+          "type": "obsm",
+          "key": "X_umap",
+          "column": "0"
+        },
+        "y": {
+          "type": "obsm",
+          "key": "X_umap",
+          "column": "1"
+        },
+        "z": null,
+        "color": {
+          "type": "obsp",
+          "key": "diffusion_distance",
+          "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+          "locked": false
+        },
+        "pointSize": 3,
+        "pointOpacity": 0.8,
+        "highlightFocusedCell": true,
+        "hoverInfo": [
+          {
+            "type": "obs",
+            "key": "_index"
+          },
+          {
+            "type": "obs",
+            "key": "highres_celltype"
+          }
+        ],
+        "colorScale": "Blues",
+        "colorMin": 0,
+        "colorMax": 10,
+        "lockColorRange": true,
+        "sortByColor": false
+      },
+      "isSelectionTile": false
+    },
+    "cell-table-W2": {
+      "id": "cell-table-W2",
+      "type": "cell-table",
+      "title": "Cells on the HSC to monocyte diffusion path",
+      "config": {
+        "id": "cell-table-W2",
+        "title": "Cells on the HSC to monocyte diffusion path",
+        "columns": [
+          {
+            "type": "obs",
+            "key": "trajectory_path_step",
+            "column": ""
+          },
+          {
+            "type": "obs",
+            "key": "trajectory_focus_cells",
+            "column": ""
+          },
+          {
+            "type": "obs",
+            "key": "highres_celltype",
+            "column": ""
+          }
+        ],
+        "searchBuilderConfig": {
+          "criteria": [
+            {
+              "condition": "!=",
+              "data": "trajectory_focus_cells",
+              "origData": "obs_trajectory_focus_cells_main",
+              "type": "string",
+              "value": [
+                "not on path"
+              ]
+            }
+          ],
+          "logic": "AND"
+        }
+      },
+      "isSelectionTile": false
+    }
+  },
+  "view": {
+    "v": 1,
+    "constants": {
+      "focusedCell": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+      "focusedGene": "S100a9",
+      "taxonomyId": "10090"
+    },
+    "layout": {
+      "v": 1,
+      "hierarchy": [
+        {
+          "type": "split",
+          "direction": "horizontal",
+          "panes": [
+            {
+              "percentage": 55,
+              "controlsVisible": false
+            },
+            {
+              "percentage": 45,
+              "controlsVisible": false
+            }
+          ],
+          "children": [
+            {
+              "type": "tile",
+              "id": "cell-plot-W1",
+              "controlsVisible": false
+            },
+            {
+              "type": "tile",
+              "id": "cell-table-W2",
+              "controlsVisible": false
+            }
+          ]
+        }
+      ],
+      "controlState": {
+        "cell-plot-W1": false,
+        "cell-table-W2": false
+      },
+      "panelConfigs": {
+        "cell-plot-W1": {
+          "id": "cell-plot-W1",
+          "title": "Diffusion distance from the focused cell",
+          "x": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "0"
+          },
+          "y": {
+            "type": "obsm",
+            "key": "X_umap",
+            "column": "1"
+          },
+          "z": null,
+          "color": {
+            "type": "obsp",
+            "key": "diffusion_distance",
+            "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
+            "locked": false
+          },
+          "pointSize": 3,
+          "pointOpacity": 0.8,
+          "highlightFocusedCell": true,
+          "hoverInfo": [
+            {
+              "type": "obs",
+              "key": "_index"
+            },
+            {
+              "type": "obs",
+              "key": "highres_celltype"
+            }
+          ],
+          "colorScale": "Blues",
+          "colorMin": 0,
+          "colorMax": 10,
+          "lockColorRange": true,
+          "sortByColor": false
+        },
+        "cell-table-W2": {
+          "id": "cell-table-W2",
+          "title": "Cells on the HSC to monocyte diffusion path",
+          "columns": [
+            {
+              "type": "obs",
+              "key": "trajectory_path_step",
+              "column": ""
+            },
+            {
+              "type": "obs",
+              "key": "trajectory_focus_cells",
+              "column": ""
+            },
+            {
+              "type": "obs",
+              "key": "highres_celltype",
+              "column": ""
+            }
+          ],
+          "searchBuilderConfig": {
+            "criteria": [
+              {
+                "condition": "!=",
+                "data": "trajectory_focus_cells",
+                "origData": "obs_trajectory_focus_cells_main",
+                "type": "string",
+                "value": [
+                  "not on path"
+                ]
+              }
+            ],
+            "logic": "AND"
+          }
+        }
+      }
+    }
+  }
+}

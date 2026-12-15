@@ -254,7 +254,7 @@ filtered by a closed table says "Filter not applied yet" until the table is reop
 | Field | Meaning |
 |---|---|
 | `type` | the slot: `obs`, `obsm`, `obsp`, `layer` (Cell Plot); `var`, `varm`, `varp`, `layer` (Gene Plot); `none` for constant colour |
-| `key` | the key in that slot, e.g. `X_umap`, `diffusion_walk_t5`, `kompot_de_Young_to_Old_fold_change` |
+| `key` | the key in that slot, e.g. `X_umap`, `diffusion_distance`, `kompot_de_Young_to_Old_fold_change` |
 | `column` | for obsm/varm the column; for obsp, varp and layer the row or column name, which follows the focused cell or gene |
 | `locked` | `true` pins `column`: the axis keeps that cell or gene instead of following the focus |
 
