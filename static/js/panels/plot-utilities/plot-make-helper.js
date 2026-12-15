@@ -3,6 +3,7 @@ import { plotlyText } from '../../utils/escape-html.js';
 import { RemoteNames } from '../../utils/remote-names.js';
 import { trackHover } from '../../utils/hover-copy.js';
 import { recordCameraOnRelease } from '../../utils/scene-camera.js';
+import { captureSceneDrags } from '../../utils/scene-drag-capture.js';
 import { roundedRange, roundCamera } from '../../utils/view-rounding.js';
 import { greyMarker, styleArea } from '../../utils/point-style.js';
 import { plotArea, startFollowing } from '../../utils/view-point-style.js';
@@ -653,6 +654,7 @@ function redrawHover(plotContainer) {
 export function attachClickHandler(plotContainer, traces, data, settings) {
     cancelDeferredFocus(plotContainer);
     const gesture = trackGesture(plotContainer);
+    captureSceneDrags(plotContainer);
     if (!plotContainer.__pointerMoveTracked && plotContainer.addEventListener) {
       plotContainer.__pointerMoveTracked = true;
       plotContainer.addEventListener('pointermove', (ev) => {
