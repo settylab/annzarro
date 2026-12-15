@@ -402,3 +402,61 @@ them in 0.10.0: they describe one drawing the user allowed, rounded (recommended
 on the `work` budget (12 a minute), within 10 seconds a call, one computation at a time for a grant; what is not
 reached is marked and asked again per panel; lists are cut at 256 entries with a marker. **Recommended:** these.
 **If answered otherwise:** a budget of its own, or numbers only on request.
+
+### Q40 to Q47 (2026-12-15, design-0100-one-source.md section 12; text by the design agent) One source of truth for the agent interface
+
+The operator's requirement of 2026-12-15: the agent interface comes from the definitions of the structures themselves,
+a check fails when a structure changes and its description does not, and a new option works automatically or fails
+such a check. The design extends the pipeline that exists (the panel descriptors and the generated
+`panel-schema.json`), adds two generated files and twelve checks, and has an audit of 114 hand-coded places as its
+appendix. Each question has the design's recommended answer, which is the meanwhile unless one is given.
+
+**Q40. Declared shapes without pydantic?** The requirement's example names "pydantic Field descriptions on option and
+request models". AnnZarro does not depend on pydantic, and the tool table already publishes a JSON-Schema subset that
+its own check reads. Choices: (a) keep that form: each tool and each page route declares its arguments once, with
+bounds and descriptions, and one function enforces them (recommended); (b) add pydantic as a dependency and write
+models. **If answered (b):** a new runtime dependency for every install, and the same lanes at about the same size.
+
+**Q41. One text for the user's hover and the agent's rule?** The page already holds, for every method a menu offers, a
+short line, a formula and notes, and a test keeps that complete. The design makes those words the rule's words in the
+plot specification; a rule adds a `math` line only where an agent needs more than the user's formula (which bin edge
+is closed, which divisor). **Recommended:** yes. **If answered otherwise:** a second set of texts for agents, with a
+check that each exists but none that the two agree.
+
+**Q42. A deliberate "the sentence is still true".** The check for "a schema change must come with a description
+change" keeps a committed snapshot: per key, a hash of its shape and of its words. A change of shape with unchanged
+words fails. Some changes leave the sentence true (a higher maximum, a new allowed value the sentence does not list),
+so the generator has a `--confirm <key>` that records the new shape. **Recommended:** accept the confirm; it is one
+command, visible in the diff as a change of the snapshot. **If answered otherwise:** every change of shape must edit
+the sentence, also when nothing in it is wrong.
+
+**Q43. The page's request mapping stays a port in 0.10.0?** How a stored configuration becomes the request for a grid,
+a grouping or boxes is known only to the page (`planGrid`, `serverRequest`). The numbers of the plot specification need
+the same mapping in Python. Choices: (a) a Python builder held to the page by generated request vectors that must
+cover every mode and method, so a new option fails a test until the builder follows (recommended for 0.10.0); (b) the
+server maps a stored configuration to its own request, and the page and the evaluator share that one mapper: a change
+to the page's data path, with its own design, after 0.10.0. **Meanwhile: (a).** It is the one place where a feature
+costs a second edit.
+
+**Q44. Where a derived `check` is stricter than today's.** Reading the schema instead of hand lists makes `check`
+notice things it passes today: a null on a key that is not nullable, a pane share over 100, a margin's `pad`, eight
+more fields of a data reference, a layer named by a Cell-Gene `height`. Choices: (a) each such new finding is a warning
+in 0.10.0 unless the page itself refuses the value, and an error from the next release (recommended); (b) errors at
+once. **If answered (b):** a set that passes today can be refused as a proposal after the upgrade.
+
+**Q45. The contract between the page and the server in 0.10.0?** Some 15 of the audit's rows are numbers, names and
+body shapes that the page's agent code repeats from the server (leases, id patterns, levels, the upload's keys). They
+are not what an agent sees, but they are where the two built defects of the drawing lane came from. Choices: (a) in
+0.10.0, as a lane beside M3b (3 agent-days; recommended); (b) after 0.10.0. **Meanwhile:** not started.
+
+**Q46. Fix the defects the audit found now?** By reading, not yet by a test: `render` does not count a Cell-Gene Plot
+as a plot, because a hand list names `cell-gene-plot` and the type is `cell-gene` (`annzarro/server/agent/renders.py:311`);
+the drawing lane's tile floor has the same stale name (`static/js/agents/draw-plan.js:25`); its memory guard costs every
+plot as a Cell Plot and takes large mode from 200,000 cells where the page's line is 1,000,000
+(`static/js/agents/draw-guard.js:14, 22`). **Recommended:** a small lane now, each fix with a test that fails first, with
+the check that forbids a panel type as a literal in the agent layer. **Meanwhile: yes**; it changes no design.
+
+**Q47. Order: three lanes before M3b.** The fixes (0.5 agent-days), the descriptors' attributes (3) and the rule
+registry with the form of a rule's output (2) land before M3b starts, because the plot specification reads them; the
+other five lanes (9 days) run beside it. M3b saves about 2 of its 19.5 days. **Recommended:** this order. **If answered
+otherwise:** M3b starts now with its own tables, and converting them later costs about the 2 days twice.
