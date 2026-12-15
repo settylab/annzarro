@@ -4,6 +4,7 @@
 import { DataManager } from '../../data-manager.js';
 import { Config } from '../../config.js';
 import { tabChoices } from './panel-tracker.js';
+import { keepAddChoice } from './add-row-keep.js';
 import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
 import { getColumnDisplayName } from './table-data.js';
 import { isDerived } from '../../utils/line-select.js';
@@ -458,13 +459,8 @@ function buildEntityTab(source, choices, id, settings) {
     note.setAttribute('role', 'status');
     for (const e of choices.entities) item.appendChild(optionOf(e.name, `${e.name} (${e.note})`));
     button.disabled = !choices.entities.length;
-    // the add row's choice stays over a rebuild (the focus moving rebuilds the tab), where it can still be chosen
-    const kept = pane.__keptAdd;
-    pane.__keptAdd = null;
-    if (kept) {
-        if ([...item.options].some(o => o.value === kept.item)) item.value = kept.item;
-        if ([...layer.options].some(o => o.value === kept.layer)) layer.value = kept.layer;
-    }
+    // the add row's choice stays over a rebuild (the focus moving rebuilds the tab), where it can still be chosen: add-row-keep.js
+    const keep = keepAddChoice(item, layer, pane);
     if (!choices.entities.length) note.textContent = `No ${word} is focused or fixed in a plot yet.`;
     button.addEventListener('click', () => {
         if (!item.value) return;
@@ -476,13 +472,14 @@ function buildEntityTab(source, choices, id, settings) {
             box = made.checkbox;
         }
         box.checked = true;
+        keep.reset();                               // the next add starts on the focused one again
         note.textContent = `Added ${column.key}: ${column.column}. Apply Changes to show it in the table.`;
         updateSelectedColumnsList(id, settings);
     });
     for (const part of [item, layer, button]) row.appendChild(part);
     addBox.appendChild(row);
     addBox.appendChild(note);
-    addBox.__state = () => ({ item: item.value, layer: layer.value });
+    addBox.__state = () => ({ item: item.value, layer: layer.value, picked: keep.picked() });
 }
 
 /** The id of a column's checkbox in the chooser. */
