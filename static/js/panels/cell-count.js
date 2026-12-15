@@ -626,17 +626,17 @@ function vennFitTag(fit) {
         }
 
         /** The config `next` makes, from `before`: the view follows the X axis type (a number as X makes a Bar a Histogram, categories make a Histogram a Bar). */
-        function settle(next, before) {
+        function settle(next, before, keepNote) {
             const view = structureRead() ? viewForX(before, normalizeCountPlot(next).config, page.isNumeric) : { config: next, note: '' };
-            _viewNote = view.note;
+            _viewNote = keepNote && !view.note ? _viewNote : view.note;
             return normalizeCountPlot(view.config).config;
         }
 
-        /** One undoable step: the config becomes `next`. */
-        function commit(next, label) {
+        /** One undoable step: the config becomes `next`. `keepNote`: a step the page makes after the user's (the zero bin), which leaves the view note the user's step said. */
+        function commit(next, label, { keepNote = false } = {}) {
             _tx.cancel();
             const before = _config;
-            const now = settle(next, before);
+            const now = settle(next, before, keepNote);
             if (JSON.stringify(now) === JSON.stringify(before)) { paint(); return; }
             _undo.push(label, [JSON.stringify(before)]);
             _config = now;

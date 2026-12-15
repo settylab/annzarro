@@ -1189,7 +1189,7 @@ export function createControls({ D, id, model, on }) {
         undoBtn.disabled = !m.undo;
         undoBtn.title = m.undo ? `Undo: ${m.undo}` : 'Nothing to undo';
         undoBtn.setAttribute('aria-label', m.undo ? `Undo: ${m.undo}` : C.buttons.undo);
-        zero.settle(m, commit, () => model().config);
+        zero.settle(m, (next, label) => commit(next, label, { keepNote: true }), () => model().config);
     }
 
     return {
