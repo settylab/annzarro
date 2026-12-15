@@ -595,10 +595,31 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 - A proposal waits 30 minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
 - What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
 
-An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that. A preview is
+An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that, unless the user chose a level
+that lets this agent act without asking ({ref}`agents-levels`). A preview is
 not the user's view: agents do not see it, and it sets no filter of the user's. A reload or a switch of dataset during a
 preview is a **Discard**: the page lands on (or opens the new dataset with) the view from before it, and the proposal still waits on its
 card.
+
+(agents-levels)=
+### What an agent may do without asking
+
+Every proposal waits for the user unless the user says otherwise, in the agent's row of the Agents panel. **Add panels without
+asking** lets a proposal of mode `add` arrive, closed, in Current panels. **Change this view without asking** also lets a
+`replace` proposal open, as one step of Undo. The administrator caps what can be chosen (`agent.max_level`; with sign-in the
+default is that nothing above asking is offered).
+
+A level is held by the tab it was set in: it applies only there, only while that tab is visible and the user is not at work in it,
+and ends when the tab closes, at Lock, when the agent is paused or revoked, and when the server restarts. Another tab of the same
+user shows it, with **Stop**. Each change says what happened and offers **Undo**; three Undos within an hour set that agent back to
+asking.
+
+Whatever the level, these always wait for the user: another dataset, a question of the page (such as "Load all?"), consent to an
+external service, saving, deleting or renaming, anything about agents or settings, a proposal of more than 24 panels, and a
+`replace` proposal with a `subset` key, which changes the cells shown. So leave `subset` out.
+
+**Another dataset.** An allowed agent works with the datasets the user gave it at **Allow**. In a tab on another dataset its row
+offers **Add this dataset**; nothing else adds one.
 
 ## Why MCP and the command line, not programmatic tool calling
 

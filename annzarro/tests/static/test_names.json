@@ -571,6 +571,17 @@
   "test_the_button_says_agents_could_not_start_and_its_dialog_gives_the_command",
   "test_with_a_0755_state_directory_agents_start_and_the_directory_stays_0755"
  ],
+ "annzarro/tests/browser/test_agents_levels.py": [
+  "test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns",
+  "test_a_hidden_tab_a_busy_page_and_a_filter_keep_the_card",
+  "test_a_second_tab_shows_stop_and_applies_nothing_and_closing_the_holder_ends_the_level",
+  "test_add_this_dataset_asks_and_then_the_agent_may_work_with_it",
+  "test_run_6_a_change_applies_unasked_is_undone_and_recorded_and_a_subset_asks",
+  "test_the_add_level_brings_panels_closed_and_undo_removes_just_those",
+  "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so",
+  "test_the_menu_asks_first_and_a_cancel_leaves_ask",
+  "test_three_undos_set_the_agent_to_ask"
+ ],
  "annzarro/tests/browser/test_agents_owner_lifetime.py": [
   "test_the_foot_says_until_when_and_an_unlock_that_ran_its_life_says_so"
  ],
@@ -6805,6 +6816,22 @@
   "a long name is cut in the middle: its end stays",
   "an activity sentence names the dataset, also where the server cut a long path",
   "which page unlocked is left out of the sentence, and said under Show all"
+ ],
+ "annzarro/tests/js/agents-levels.test.mjs": [
+  "a held level is renewed every 30 seconds with renew, and the choice itself is not a renewal",
+  "a page that goes gives its levels back with keepalive; choosing ask stops the renewals",
+  "a page with input waits until idle, and applies nothing if the tab was hidden or the proposal ended while it waited",
+  "a proposal under a level of this page is accepted with auto, announced with Undo and Review, and the button says so for 3 s",
+  "a refused accept leaves the card and says nothing",
+  "a renewal the server answers with another page or ask ends the holding here",
+  "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
+  "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
+  "one at a time: the second waits for the first",
+  "the button says which agent changed the view, over waiting and paused, and nothing when none did",
+  "the notice’s Undo of a change steps back to before it, and not further once the user has gone there",
+  "the notice’s Undo of added panels removes exactly the ids that arrived",
+  "the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant",
+  "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
  ],
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
@@ -13081,6 +13108,44 @@
   "test_two_workers_starting_together_agree_on_the_instance_id",
   "test_with_several_forwarded_hosts_only_the_one_the_declared_proxy_appended_is_compared"
  ],
+ "annzarro/tests/server/test_agent_levels.py": [
+  "test_a_body_that_is_not_a_level_is_refused",
+  "test_a_change_of_level_is_a_new_state",
+  "test_a_grant_says_its_level_the_holding_page_and_the_cap_everywhere",
+  "test_a_lease_151_seconds_old_is_ask",
+  "test_a_level_above_the_cap_is_refused",
+  "test_a_level_ended_by_pause_says_so",
+  "test_a_paused_agent_with_no_level_is_refused_as_paused",
+  "test_a_proposal_that_names_the_cells_shown_always_asks",
+  "test_a_renewal_creates_no_level",
+  "test_a_renewal_keeps_a_live_lease_alive",
+  "test_a_restart_is_not_undone_by_the_holders_renewal",
+  "test_a_restart_leaves_no_level",
+  "test_a_resume_does_not_bring_back_a_level_whose_pause_nothing_has_swept",
+  "test_a_row_that_does_not_say_how_it_was_counted_asks",
+  "test_a_set_whose_panels_are_not_all_counted_from_the_layout_asks",
+  "test_an_add_with_a_subset_is_not_held_up_by_it",
+  "test_another_tabs_level_is_not_taken_back_by_the_old_holders_renewal",
+  "test_every_change_of_level_is_one_activity_and_one_audit_record",
+  "test_lock_leaves_no_level",
+  "test_login_on_without_the_setting_offers_nothing_above_ask",
+  "test_max_level_is_declared_with_ask_under_sign_in_and_change_without",
+  "test_more_than_24_panels_asks",
+  "test_only_an_allowed_unpaused_grant_of_this_user_takes_a_level",
+  "test_only_the_holding_page_applies",
+  "test_pause_of_the_agent_or_of_all_ends_the_level",
+  "test_pause_then_resume_is_not_undone_by_the_holders_renewal",
+  "test_revoke_and_revoke_all_end_the_level",
+  "test_stop_from_another_tab_is_not_undone_by_the_holders_renewal",
+  "test_the_accept_route_asks_may_apply_before_it_applies_unasked",
+  "test_the_add_level_applies_additions_and_no_replacement",
+  "test_the_cap_is_read_when_the_accept_is_made_not_when_the_level_was_set",
+  "test_the_level_file_is_private_and_the_grant_store_only_ever_says_ask",
+  "test_the_pause_of_a_third_drawing_cancel_ends_the_level_at_once",
+  "test_the_tiles_that_are_never_unasked_are_the_links_own_limit",
+  "test_two_workers_agree_on_the_lease",
+  "test_without_a_level_nothing_is_applied_unasked"
+ ],
  "annzarro/tests/server/test_agent_limits.py": [
   "test_a_count_that_cannot_be_written_refuses_the_request",
   "test_a_mark_31_seconds_old_gives_its_room_back_and_a_wait_that_ends_removes_its_mark",
@@ -13543,6 +13608,20 @@
   "test_under_the_ask_cap_always_is_ignored_and_the_page_does_not_offer_it",
   "test_waiting_for_a_browser_or_for_the_user_ends_after_ten_minutes",
   "test_without_a_page_that_asked_for_the_state_the_request_waits_for_a_browser"
+ ],
+ "annzarro/tests/server/test_agent_scope_add.py": [
+  "test_a_restricted_users_ungranted_dataset_is_not_found",
+  "test_add_gives_the_dataset_with_images_ask_and_values_off",
+  "test_add_is_for_an_allowed_grant_of_this_user",
+  "test_add_of_a_dataset_it_has_changes_nothing",
+  "test_add_refuses_what_the_user_cannot_open",
+  "test_add_under_the_images_cap_off_starts_off",
+  "test_add_writes_one_activity_and_one_audit_record",
+  "test_an_add_sets_nothing_else",
+  "test_an_add_that_names_no_dataset_is_refused",
+  "test_no_other_way_adds_a_dataset",
+  "test_only_add_true_adds_a_dataset_and_no_other_value_is_read_as_anything",
+  "test_without_add_an_unknown_dataset_is_still_refused"
  ],
  "annzarro/tests/server/test_agent_state_dir.py": [
   "test_a_foreign_file_in_a_closed_run_directory_is_removed_too",

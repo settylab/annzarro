@@ -37,8 +37,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         return { Accept: 'application/json', ...extra, ...(owner ? { [OWNER_HEADER]: owner } : {}) };
     }
 
-    async function call(method, path, body, extra = {}) {
-        const init = { method, credentials: 'same-origin', cache: 'no-store', headers: headers({ ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra }) };
+    async function call(method, path, body, extra = {}, more = {}) {
+        const init = { ...more, method, credentials: 'same-origin', cache: 'no-store', headers: headers({ ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra }) };
         if (body !== undefined) init.body = JSON.stringify(body);
         const target = url(`/api/v1/agent/${path}`);
         const response = method === 'GET' ? await fetchImpl(target, init) : await csrfFetch(target, init, { fetchImpl });
@@ -104,6 +104,11 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         revoke: (grant) => post(`grants/${id(grant)}/revoke`),
         pause: (grant) => post(`grants/${id(grant)}/pause`),
         resume: (grant) => post(`grants/${id(grant)}/resume`),
+        /** A level for this page, or keeping the one it holds (`renew`); `keepalive` for the request a closing page sends. */
+        level: async (grant, level, page, { renew = false, keepalive = false } = {}) => json(await call('POST', `grants/${id(grant)}/level`,
+            { level, page, ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
+        /** "Add this dataset": the one way a grant gains a dataset. */
+        addDataset: (grant, dataset) => post(`grants/${id(grant)}/scope`, { dataset, add: true }),
         /** The row's tick after Allow: `{see_view}` alone (contract C9). */
         seeView: (grant, seeView) => post(`grants/${id(grant)}/scope`, { see_view: !!seeView }),
         scope: (grant, { dataset, images, values }) => post(`grants/${id(grant)}/scope`, { dataset, images, ...(values === undefined ? {} : { values }) }),

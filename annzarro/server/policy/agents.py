@@ -43,6 +43,11 @@ _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True:
 _declare("agent.values", Bool(), False, "Values for agents",
          "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
          "Off by default and then not offered to users.")
+_declare("agent.max_level", Enum(["ask", "add", "change"]), lambda config: "ask" if config.get("auth_enabled", False) else "change",
+         "Highest level for agents",
+         "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "
+         "arrive closed in the open tab; change: it may also replace the view there, as one step Undo takes back. Default ask with "
+         "sign-in and change without; every agent still starts at ask.")
 _declare("agent.owner_max_age_h", Int(min=1, max=2160, restrictive="low"), 168, "Hours a page stays unlocked",
          "Without sign-in: the hours after an unlock at which a page is locked again whatever it does. Default 168, which is 7 days.")
 _declare("agent.owner_idle_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an unused unlock lasts",
@@ -70,7 +75,7 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
          "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
          "need the VPN'. Not set by default.")
 
-SETTINGS = ("agent.images", "agent.values", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.http_max_age_h",
+SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.http_max_age_h",
             "agent.http_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note")
 
@@ -96,7 +101,7 @@ def setting(config: Mapping[str, Any], name: str) -> Any:
             return value
         except PolicyValueError as exc:
             logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
-    return key.default
+    return key.default_value(dict(config))
 
 
 #: ``ANNZARRO_AGENT_*`` variables that are the bridge's own and name no key

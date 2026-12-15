@@ -274,6 +274,18 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
     return grant
 
 
+def add_dataset(data, user, gid, dataset, *, images_cap="on", most):
+    """One more dataset for an allowed grant, at what Allow would have given it: Images ask (off under that cap), Values off."""
+    grant = owned(data, user, gid)
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
+    if len(grant["datasets"]) >= most:
+        raise GrantError("too_many_datasets", 403)
+    grant["datasets"].append(dataset)
+    grant["scopes"][dataset] = {"images": default_images(images_cap), "values": False}
+    return grant
+
+
 def set_see_view(data, user, gid, see_view):
     """The row's tick after Allow (``scope`` with ``{"see_view"}`` alone)."""
     grant = owned(data, user, gid)

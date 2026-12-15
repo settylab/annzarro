@@ -4,6 +4,7 @@
  */
 import { h, button, clock, framed, quoted } from './dom.js';
 import { agentName } from './frame.js';
+import { levelLines } from './panel-levels.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { fromWords, transportWords } from './allow-facts.js';
@@ -44,6 +45,7 @@ function row(grant, ctx) {
         tick.addEventListener('change', () => act(grant, (api) => api.seeView(grant.id, tick.checked), card));
         lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
         if (grant.paused || ctx.allPaused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
+        lines.push(...levelLines(grant, ctx, card));
     }
     const actions = [];
     const pauseButton = button(grant.paused ? 'Resume' : 'Pause', () => act(grant, (api) => (grant.paused ? api.resume(grant.id) : api.pause(grant.id)), card), { focusKey: `pause-${grant.id}` });

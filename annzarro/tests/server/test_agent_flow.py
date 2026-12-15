@@ -86,7 +86,7 @@ def test_an_agent_pairs_is_allowed_reads_the_dataset_and_is_revoked(world, tmp_p
     # pending: it may ask who it is, and nothing about the data
     grant = page.get("state").get_json()["grants"][0]
     assert set(grant) == GRANT_KEYS | PENDING_KEYS and grant["id"] == gid and grant["status"] == "pending"
-    assert grant["datasets"] == [] and grant["level"] == "ask" and grant["level_page"] is None and grant["max_level"] == "ask"
+    assert grant["datasets"] == [] and grant["level"] == "ask" and grant["level_page"] is None and grant["max_level"] == ("ask" if login else "change")     # no sign-in: the cap is change (M3 contract 8)
     assert grant["see_view"] is False and grant["scopes"] == {} and grant["paused"] is False
     me, is_error = tool(token, "whoami")
     assert not is_error and me["status"] == "pending" and me["datasets"] == []
