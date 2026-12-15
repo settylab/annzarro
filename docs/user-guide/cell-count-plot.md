@@ -545,3 +545,5 @@ grouping.
 
 **Download CSV**, in Plot Options ▸ Export, saves the plotted numbers (levels, cells, fraction and the statistic; for a pie of rings, a column for each ring). There is no
 table of them in the panel; the CSV is the table.
+
+**The CSV of a Venn or UpSet** has one row for each region, not each cell of the grid: a column for each set, named by the set (1 when the region is in it, 0 when not; a set's letter is added when two sets have the same name), then **Degree** (how many sets), **Cells**, **Fraction** (of the cells shown) and, when the bars are coloured by a statistic, that statistic. **Drawn** says whether the region is a bar or a part of the plot: an UpSet lists the bars drawn first, in the order shown, then the regions that **Show top** and **Minimum size** left out, so the numbers behind a hidden bar are there. After an empty line a second block lists each set with its **Cells** and the cells **Without a value** (counted as out), then **In no set** and **Cells shown**.

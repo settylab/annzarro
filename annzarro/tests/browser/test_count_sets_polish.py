@@ -2,6 +2,7 @@
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import csv
 import os
 
 import pytest
@@ -152,3 +153,30 @@ def test_the_rename_hint_says_empty_restores_the_generated_name(page, served):
     page.fill(f"{LIST} input.ccnt-set__name", "")
     page.press(f"{LIST} input.ccnt-set__name", "Enter")
     until(page, "() => !window.PanelManager.getPanel('%s').getConfig().sets[0].name" % CC)
+
+
+# ------------------------------------------------------------------ 5. the CSV of a Venn or UpSet
+
+def _csv(page):
+    with page.expect_download() as info:
+        page.click(f"{S} .ccnt-toolbar .ccnt-options-btn")
+        page.click("[data-popover='plot-options'] [data-section='export'] .ccnt-csv")
+    return list(csv.reader(open(info.value.path(), encoding="utf-8", newline="")))
+
+
+def test_the_csv_of_an_upset_is_one_row_for_each_region_with_a_column_for_each_set(page, served):
+    from annzarro.tests.browser.test_count_sets import _regions
+    _open_upset(page, served, sets=FOUR[:3], top=4)
+    rows = _csv(page)
+    assert rows[0] == ["cell_type is T cell, NK cell", "pseudotime > 0.5", "is_doublet", "Degree", "Cells", "Fraction", "Drawn"], rows[0]
+    blank = rows.index([])
+    regions = rows[1:blank]
+    brute = _regions(FOUR[:3])
+    got = {tuple(int(x) for x in r[:3]): int(r[4]) for r in regions}
+    assert got == {tuple((code >> s) & 1 for s in range(3)): n for code, n in brute.items() if code and n}, "every region that holds a cell, once"
+    assert [r[6] for r in regions] == ["1"] * 4 + ["0"] * (len(regions) - 4), "the four drawn come first, then the rest"
+    counts = [int(r[4]) for r in regions[:4]]
+    assert counts == sorted(counts, reverse=True)
+    assert rows[blank + 1] == ["Set", "Cells", "Without a value"]
+    assert rows[blank + 2][1:] == ["500", "0"] and rows[blank + 3][2] == "20"
+    assert [r[0] for r in rows[-2:]] == ["In no set", "Cells shown"] and rows[-1][1] == "1200"

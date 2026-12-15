@@ -35,6 +35,7 @@ import { createOrderMenu, createOrderActions, setRowMoves } from './set-order-ui
 import { createUpsetLine } from './upset-line.js';
 import { createGroupWatch } from './set-group-watch.js';
 import { SET_EDIT } from '../../utils/vocabulary-set-order.js';
+import { setsCsv } from '../../utils/set-csv.js';
 import { sourceLineOf } from './set-source-line.js';
 import { keepGroup, referToGroup } from '../../utils/group-reference.js';
 import { attachFilter } from '../../utils/group-picker.js';
@@ -100,7 +101,7 @@ function figure(config, table, opts) {
  * @param {{sets: ?Object, draw: Object}} parts - panels/cell-count.js `PARTS`
  */
 export function installSets(parts) {
-    parts.sets = { mount, memberFor: memberOnWire };
+    parts.sets = { mount, memberFor: memberOnWire, csv: (panelId, config) => { const inst = instances.get(panelId); return inst && inst.plot() && SET_MODES.includes(config.mode) ? setsCsv(inst.plot()) : null; } };
     const part = Object.freeze({ figure });
     for (const mode of SET_MODES) parts.draw[mode] = part;
 }
@@ -752,6 +753,7 @@ function mount(host, ctx) {
     function api() {
         return {
             textContext,
+            plot: () => drawn.plot,
             statesOf: (sets) => setStates(sets, statesCtx),
             /** The drawing of these sets was made: their sizes go in the rows. */
             drew(sets, plot, rowStates) {

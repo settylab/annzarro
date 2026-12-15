@@ -24,6 +24,12 @@ export const SET_ORDER = Object.freeze({
     rowMenu: (name) => `More for ${name}`, editDefinition: 'Edit definition…'
 });
 
+/** The headers of the CSV of a Venn or UpSet (utils/set-csv.js). */
+export const SET_CSV = Object.freeze({
+    degree: 'Degree', cells: 'Cells', share: 'Fraction', drawn: 'Drawn', set: 'Set', noValue: 'Without a value',
+    inNone: 'In no set', shown: 'Cells shown'
+});
+
 /** What a set's row menu and its definition say beyond the order (design-sets-order-ux.md 4: Duplicate, Reset color, the level a set needs). */
 export const SET_EDIT = Object.freeze({
     definition: 'Definition', needsLevel: 'A set needs at least one level.',
