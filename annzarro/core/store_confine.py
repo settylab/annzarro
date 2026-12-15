@@ -301,7 +301,13 @@ class Confinement:
         # the root itself (a link into the own folders, or out of the data folders); decided again as the folders may change
         epoch, until, real, ident = self._root_ok
         now = time.monotonic()
-        current = _identity(self.root) if _own_fn is not None else None      # a root swapped for a link is judged at once
+        current = None
+        if _own_fn is not None:                      # a root swapped for a link (or another folder) is judged at once
+            try:
+                st = os.lstat(self.root)
+                current = (st.st_dev, st.st_ino, st.st_mode)
+            except OSError:
+                pass
         if epoch != _epoch or now >= until or current != ident:
             real = check_real(self.root)
             self._root_ok = (_epoch, now + ROOTS_TTL_S, real, current)

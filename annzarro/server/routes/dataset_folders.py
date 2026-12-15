@@ -63,6 +63,12 @@ def _is_sharded(entry_path):
     return False
 
 
+def _own_link(path):
+    """Whether ``path`` leads into the server's own files (3l). Only a link can: ``path`` or the folder holding it (a
+    store's root, for its marker file), so a plain entry costs no stat."""
+    return (os.path.islink(path) or os.path.islink(os.path.dirname(path))) and store_confine.leads_to_own(path)
+
+
 def store_meta(entry_path):
     """``{"format", "modified"}`` of a store from its root metadata file and its mtime.
 
@@ -72,7 +78,7 @@ def store_meta(entry_path):
     try:
         if os.path.isfile(entry_path):
             return {"format": "h5ad" if entry_path.endswith(".h5ad") else None,
-                    "modified": None if store_confine.leads_to_own(entry_path) else os.stat(entry_path).st_mtime}
+                    "modified": None if _own_link(entry_path) else os.stat(entry_path).st_mtime}
         if os.path.exists(os.path.join(entry_path, "zarr.json")):
             fmt = "zarr format 3, sharded" if _is_sharded(entry_path) else "zarr format 3"
         elif os.path.exists(os.path.join(entry_path, ".zgroup")):
@@ -81,7 +87,7 @@ def store_meta(entry_path):
             fmt = None
         marker = next((m for m in ("zarr.json", ".zgroup", ".zattrs") if os.path.exists(os.path.join(entry_path, m))), None)
         read = os.path.join(entry_path, marker) if marker else entry_path
-        return {"format": fmt, "modified": None if store_confine.leads_to_own(read) else os.stat(read).st_mtime}
+        return {"format": fmt, "modified": None if _own_link(read) else os.stat(read).st_mtime}
     except OSError:
         return {"format": None, "modified": None}
 
@@ -100,7 +106,7 @@ def _mtime(entry):
             marker = next((m for m in _STORE_MARKERS if os.path.exists(os.path.join(path, m))), None)
             if marker:
                 path = os.path.join(path, marker)
-        return 0 if store_confine.leads_to_own(path) else os.stat(path).st_mtime
+        return 0 if _own_link(path) else os.stat(path).st_mtime
     except OSError:
         return 0
 
@@ -164,9 +170,12 @@ def rel_path(path, data_dir):
 def _entry(data_dir, parent, name):
     """One cheap classification: a folder, a store (counts filled later), or None to skip."""
     path = os.path.join(parent, name)
-    if name.startswith(".") or not confinement.listable(app.config, path):
+    if name.startswith("."):
         return None
-    base = {"name": name, "path": path, "is_link": os.path.islink(path),
+    is_link = os.path.islink(path)
+    if not confinement.listable(app.config, path, is_link):
+        return None
+    base = {"name": name, "path": path, "is_link": is_link,
             "rel_path": rel_path(path, data_dir)}
     if name.endswith(".h5ad") and os.path.isfile(path):
         return {**base, "kind": "store", "h5ad": True}

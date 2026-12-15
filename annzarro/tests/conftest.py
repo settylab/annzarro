@@ -247,6 +247,17 @@ def _restore_remote_policy():
 
 
 @pytest.fixture(autouse=True)
+def _restore_store_confinement():
+    """Every app a test builds configures core/store_confine (the server's own folders, the data folders, the setting for
+    links); put the module back as it is without a server, or a later test in the same process reads under the
+    confinement of an app another test built, and its file-system call counts include the checks."""
+    from annzarro.core import store_confine
+    store_confine.configure(True, None)
+    yield
+    store_confine.configure(True, None)
+
+
+@pytest.fixture(autouse=True)
 def _default_cost_limits():
     """A request sets the cost limits of its app in the thread that serves it, the test's own with the test client;
     start and end every test with the defaults, so no test runs under the limits of an app another test built."""

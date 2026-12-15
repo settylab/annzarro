@@ -309,14 +309,14 @@ def enforce():
     return None
 
 
-def listable(config, path):
+def listable(config, path, is_link=None):
     """Whether a directory listing may show ``path``.
 
     A hosted server refuses to open a link whose target is outside every
     allowed root, so listing it only offers a dataset that fails with 403
     when clicked. Local single-user mode lists everything.
     """
-    if store_confine.leads_to_own(path):
+    if (os.path.islink(path) if is_link is None else is_link) and store_confine.leads_to_own(path):    # only a link can lead there
         return False
     if not is_confined(config):
         return True
