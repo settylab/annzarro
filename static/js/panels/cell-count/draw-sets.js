@@ -27,6 +27,7 @@ import { scaleKeys, finiteRange } from './colour.js';
 import { defaultSetColour } from '../../utils/set-colours.js';
 import { eulerLayout, halfExtent, MATCH_AT, APPROX_AT } from '../../utils/venn-euler.js';
 import { shareText } from '../cell-grouping/group-rows.js';
+import { logTicks } from '../../utils/log-ticks.js';
 
 const VENN_MAX_SETS = 3;
 const UPSET_MAX_SETS = 16;
@@ -446,18 +447,18 @@ function upsetFigure(plot, theme, opts) {
     const matrixDomain = [narrow ? frac(rowsPx + GAP_PX) : 0, frac((narrow ? rowsPx + GAP_PX : 0) + rowsPx)];
     const barsDomain = [1 - frac(BARS_PX), 1];
     const rowsAxisBase = (domain) => ({ domain, tickvals: rows, ticktext: tickText, autorange: 'reversed', zeroline: false, showgrid: false, automargin: true, fixedrange: true });
-    const countAxis = (title, extra) => ({
-        title: { text: title }, type: opts.logCounts ? 'log' : 'linear', ...(opts.logCounts ? {} : { rangemode: 'tozero' }),
+    const countAxis = (title, values, extra) => ({
+        title: { text: title }, type: opts.logCounts ? 'log' : 'linear', ...(opts.logCounts ? logTicks(values) : { rangemode: 'tozero' }),
         gridcolor: theme.gridColor, linecolor: theme.axisColor, zerolinecolor: theme.zeroLineColor, ...extra
     });
     const layout = {
         ...themeLayout(theme),
         height: total + 80, margin: { l: 16, r: colored ? 90 : 24, t: 24, b: 56 }, bargap: 0.25, barmode: 'overlay',
         xaxis: { domain: narrow ? [0, 1] : [0.38, 1], anchor: 'y2', visible: false, range: [-0.5, Math.max(m, 1) - 0.5], fixedrange: true },
-        yaxis: { ...countAxis(text.cells), domain: barsDomain, anchor: 'x' },
+        yaxis: { ...countAxis(text.cells, regions.map(r => r.count)), domain: barsDomain, anchor: 'x' },
         yaxis2: { ...rowsAxisBase(matrixDomain), anchor: narrow ? 'x' : 'x2' },
         xaxis2: {
-            ...countAxis(text.setSize), domain: narrow ? [0, 1] : [0, 0.3], anchor: rowsAxis, ...sizeRange(plot, opts.logCounts, narrow)
+            ...countAxis(text.setSize, [1, 2.2 * plot.sets.reduce((a, s) => Math.max(a, s.size), 1)]), domain: narrow ? [0, 1] : [0, 0.3], anchor: rowsAxis, ...sizeRange(plot, opts.logCounts, narrow)
         },
         annotations: []
     };
