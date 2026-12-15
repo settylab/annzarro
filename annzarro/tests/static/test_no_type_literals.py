@@ -10,7 +10,10 @@ Allow-list lines: ``path | literal | reason`` (``#`` starts a comment). One line
 import ast
 import json
 import re
+import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 ALLOW = Path(__file__).with_name("type_literals_allowlist.txt")
@@ -119,6 +122,51 @@ def test_a_type_with_a_word_added_is_named_too():
     names = {"cell-gene", "cell-plot"}
     assert names_a_type("cell-gene-plot", names) and names_a_type("cell-gene", names)
     assert not names_a_type("cell-plot-1", names) and not names_a_type("cell-genes", names) and not names_a_type("x", names)
+
+
+PROBE_NAMES = {"cell-gene", "gene-plot"}
+
+
+def _named(literals):
+    return [(line, value) for line, value in literals if names_a_type(value, PROBE_NAMES)]
+
+
+def test_the_scanner_sees_what_the_agent_layer_writes_around_a_type():
+    """The probes of the review of lane A: a tile id built in a template, a type inside `${}`, an f-string, a prefix."""
+    assert _named(js_literals("const id = `cell-gene-${n}`;")) == [(1, "cell-gene-")], "the static text of a template"
+    assert _named(js_literals("const x = `${a === \"gene-plot\" ? 1 : 0}`;")) == [(1, "gene-plot")], "a string inside ${}"
+    assert _named(js_literals("const x = `a${`b${'cell-gene'}`}`;")) == [(1, "cell-gene")], "a nested template"
+    assert _named(py_literals('x = f"gene-plot-{n}"\n')) == [(1, "gene-plot-")], "an f-string's text"
+    assert _named(py_literals('x = "gene-plot-"\n')) == [(1, "gene-plot-")], "a prefix with nothing after"
+    assert names_a_type("gene-plot-", PROBE_NAMES)
+
+
+def test_a_quote_inside_a_regex_or_template_does_not_shift_the_lines():
+    text = "const r = /['\"]/g;\nconst t = `a ' ${b} \"`;\nconst v = 'gene-plot';\n"
+    assert _named(js_literals(text)) == [(3, "gene-plot")]
+
+
+def test_a_repeated_allow_list_line_fails(tmp_path, monkeypatch):
+    path = tmp_path / "allow.txt"
+    path.write_text("a.py | cell-gene | one reason\na.py | cell-gene | another\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ALLOW", path)
+    with pytest.raises(AssertionError, match="twice"):
+        allowed()
+
+
+def test_every_provider_registered_is_a_provider_type_read():
+    """A sixth provider written another way must not be missed silently: one `registerSource(` call per type read."""
+    calls = 0
+    for path in (ROOT / "static/js").rglob("*.js"):
+        calls += len(re.findall(r"^\s*registerSource\(", path.read_text(encoding="utf-8"), re.M))
+    assert calls == len(provider_types()), f"{calls} registerSource( calls and {sorted(provider_types())} read: teach PROVIDER_TYPE the new one"
+
+
+def test_the_plot_types_of_the_registry_are_the_stage_plan_s():
+    text = (ROOT / "static/js/utils/stage-plan.js").read_text(encoding="utf-8")
+    staged = set(re.findall(r"'([a-z-]+)'", re.search(r"PLOT_TYPES = Object\.freeze\(\[([^\]]*)\]", text).group(1)))
+    entries = json.loads((ROOT / "static/js/panels/panel-types.json").read_text(encoding="utf-8"))
+    assert staged == {e["type"] for e in entries if e.get("plot") is True}
 
 
 def test_the_scanner_sees_a_literal_in_each_language():

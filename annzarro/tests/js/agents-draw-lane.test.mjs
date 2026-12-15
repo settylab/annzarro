@@ -119,6 +119,13 @@ test('the page guard costs a plot as its own kind, and is large above the page\'
     assert.equal(seen.at(-1).large, true, 'a threshold passed in is used');
 });
 
+test('only a Cell Plot is large, as on the page; Cell-Gene and Cell Count are costed by their own kind and never as large', async () => {
+    const seen = [];
+    const guard = createPageGuard({ takeTurn: async (p) => { seen.push(p); return null; }, releaseTurn() {}, drawCheck: () => ({ verdict: 'ok' }) });
+    for (const id of ['gene-plot-a', 'cell-gene-a', 'cell-count-a', 'cell-plot-a']) await guard.admit(id, 2000000);
+    assert.deepEqual(seen.map((p) => [p.kind, p.large]), [['gene-plot', false], ['cell-gene', false], ['cell-count', false], ['cell-plot', true]]);
+});
+
 test('the page guard refuses a plot the page cannot hold, takes a turn first and gives it back', async () => {
     const log = [];
     const make = (verdict) => createPageGuard({ takeTurn: async (p) => { log.push(['take', p.id]); return 'T'; }, releaseTurn: (t) => log.push(['release', t]),

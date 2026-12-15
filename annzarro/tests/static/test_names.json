@@ -7003,6 +7003,7 @@
   "a stack at the top is released into rows with its height shared, nested splits divide only their own row, and a chooser takes no rectangle",
   "a visible tab on the same dataset ranks first, any visible tab next, a hidden tab last",
   "layoutRects: inside a row, shares that do not sum to 100, a missing pane entry and nested splits still tile the row without overlap",
+  "only a Cell Plot is large, as on the page; Cell-Gene and Cell Count are costed by their own kind and never as large",
   "only the page that holds a request shows Draw now, and only while it waits for quiet",
   "rows stand under each other from y = 0 and do not overlap; a row without a height is as tall as the room, a saved one as saved, none under 360",
   "the check layout: each tile gets its rectangle and the canvas is the rows as placed, scaled down as a whole above 8192",
@@ -16579,9 +16580,14 @@
   "test_the_chokepoint_exists_and_defaults_loudly"
  ],
  "annzarro/tests/static/test_no_type_literals.py": [
+  "test_a_quote_inside_a_regex_or_template_does_not_shift_the_lines",
+  "test_a_repeated_allow_list_line_fails",
   "test_a_type_with_a_word_added_is_named_too",
+  "test_every_provider_registered_is_a_provider_type_read",
   "test_no_panel_or_provider_type_literal_outside_the_allow_list",
+  "test_the_plot_types_of_the_registry_are_the_stage_plan_s",
   "test_the_scanner_sees_a_literal_in_each_language",
+  "test_the_scanner_sees_what_the_agent_layer_writes_around_a_type",
   "test_the_type_sets_are_read_whole"
  ],
  "annzarro/tests/static/test_no_unsafe_array_spread.py": [
