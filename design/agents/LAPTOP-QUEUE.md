@@ -198,3 +198,13 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   `test_agent_owner.py`: 200 passed, 1 skipped (`test_two_real_identities`, LQ11), 0 failed.
 - **CI, replaces the laptop step:** job `macos-listeners` runs the three files without the alias, then with
   `127.0.0.2` on `lo0`. The alias part has not run yet: the first full run with this job answers it.
+
+## LQ13 (open) `main`: two test fixes to carry over (CI fails one of them from 2026-12-15 on)
+
+- `annzarro/tests/utils/test_layers_plan.py::test_the_commands_plan_and_map_info` fails on every commit from 2026-12-15 00:00 UTC.
+  Its fixture map is dated 2026-12-01, and `gate.cmd_plan` reads the real clock, so after 14 days the map counts as stale and
+  the plan comes out WIDE. Fix on the 0.10 branch: the test pins `planner.make_plan(now=NOW)` (`74606b95`).
+- `annzarro/tests/headless/test_cdp.py::test_a_deadline_kills_the_browsers_whole_process_tree` fails on slow nodes. Its
+  0.5 s deadline can end before two interpreter starts finish. Fix: the deadline starts once the grandchild exists (`491cc3ce`).
+- Both are test-only and apply to `main` unchanged (cherry-pick). Until then, a red L1/L3 on `main` naming the first test
+  comes from the clock, not from the change under test.

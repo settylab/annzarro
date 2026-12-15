@@ -73,7 +73,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   adds no header at all cannot be seen, and every client behind it looks local); set `server.proxy_count` behind any proxy, also one
   on the same machine that holds the certificate, because an agent counts as on HTTPS only where AnnZarro terminates TLS itself
   or the proxy is declared, and otherwise gets the plain-HTTP lifetimes (without sign-in it is refused); and decide `agent.images` and `agent.values` (drawings and exact coordinates leave
-  the server to wherever the agent runs; `agent.values` is off by default). A drawing is made by the user's own browser, one at a
+  the server to wherever the agent runs; `agent.values` is off by default); decide `agent.max_level` (with sign-in nothing
+  above asking is offered until you raise it). A drawing is made by the user's own browser, one at a
   time, and the server keeps the images only for `agent.render_keep_min` minutes: check `agent.renders_per_hour`,
   `agent.render_plot_s` and `agent.render_max_mb` against the data and the disk of the state directory. An upload carries its image
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay

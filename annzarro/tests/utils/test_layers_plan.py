@@ -1,5 +1,6 @@
 """S5: the L2 planner on a synthetic map in a temporary git repo (every placement rule, every WIDE trigger), the
 ``gate plan`` / ``gate map`` commands, and one end-to-end on a map built from the real collectors."""
+import functools
 import importlib.util
 import os
 import shutil
@@ -304,6 +305,9 @@ def test_the_commands_plan_and_map_info(world, repo, capsys, monkeypatch):
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
     monkeypatch.setenv("ANNZARRO_GATE_LEDGER", str(repo.parent / "ledger.jsonl"))
+    # the fixture's map is dated 2026-12-01 and cmd_plan reads the real clock: unpinned, the map turns stale (older than 14 days)
+    # and the plan WIDE on 2026-12-15, whatever the code does
+    monkeypatch.setattr(planner, "make_plan", functools.partial(planner.make_plan, now=NOW))
     replace_line(repo, "static/js/panel.js", 15, "changed();")
     # the command reads the real clock, so the map it plans from is built now: a map of a fixed date goes stale on its 15th day
     fresh = str(repo.parent / "map-now.sqlite")

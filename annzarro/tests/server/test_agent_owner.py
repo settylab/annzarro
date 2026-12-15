@@ -390,9 +390,15 @@ def test_a_hundred_wrong_keys_cost_the_right_one_nothing_and_write_nothing(tmp_p
     from annzarro.server import atomic_store
     writes, real = [], atomic_store.write_json
     monkeypatch.setattr(atomic_store, "write_json", lambda path, *a, **k: writes.append(str(path)) or real(path, *a, **k))
+    from annzarro.server import snapshots
     for n in range(100):
+        if n == 50:
+            snapshots.of(app).write()       # the health snapshot's timer firing mid-loop
         assert client.post("/api/v1/agent/owner", json={"key": f"{n:032x}"}, headers=PAGE_OK).status_code == 403
-    assert held.read_bytes() == before and not writes, "not even a rewrite of the same content"
+    assert any("health" in w for w in writes), "negative control: the snapshot's tick was counted by the process-wide hook"
+    tick = Path(snapshots.of(app).path).resolve()
+    mine = [w for w in writes if Path(w).resolve() != tick]   # every write but the snapshot's own file
+    assert held.read_bytes() == before and not mine, "not even a rewrite of the same content"
     assert client.post("/api/v1/agent/owner", json={"key": key}, headers=PAGE_OK).status_code == 200
 
 

@@ -1,0 +1,60 @@
+/**
+ * What a row of an allowed agent offers beyond Pause and Revoke (M3 contract 8.1 and 9): the level this tab lets it have, what another
+ * tab lets it have (with Stop), and "Add this dataset". Every choice is the user's press; a wider one is asked once, in AnnZarro's words.
+ */
+import { h, button, framed, quoted } from './dom.js';
+import { oneLine } from './connect-prompt.js';
+import { askInCard } from '../ui/card-dialog.js';
+import { sameDatasetPath } from '../utils/deeplink.js';
+
+const RANK = { ask: 0, add: 1, change: 2 };
+const CHOICES = { ask: 'Ask every time', add: 'Add panels without asking', change: 'Change this view without asking' };
+const ELSEWHERE = { add: 'adds panels without asking, in another tab', change: 'changes the view without asking, in another tab' };
+const TAIL = 'It applies only in this tab, only while the tab is visible, and you can undo each change. It ends when you close the tab.';
+const QUESTION = { add: ' add panels to Current panels without asking? ', change: ' change this view without asking? ' };
+
+// a repaint of the row must not close the menu under the user's pointer
+const opened = new Set();
+
+/** A menu of the levels under the cap: a disclosure of buttons, the one in force in this tab pressed. */
+function levelMenu(grant, ctx, card) {
+    const mine = grant.level_page === ctx.pageId ? grant.level : 'ask';
+    const off = !!(grant.paused || ctx.allPaused);
+    const choices = Object.keys(CHOICES).filter((level) => RANK[level] <= RANK[grant.max_level]).map((level) => {
+        const item = button(CHOICES[level], async () => {
+            opened.delete(grant.id);
+            menu.removeAttribute('open');
+            if (level === mine) return;
+            if (level !== 'ask' && !(await askInCard(card, ['Let ', framed(grant.name), `${QUESTION[level]}${TAIL}`], 'Let it'))) return;
+            await ctx.chooseLevel(grant, level, card);
+        }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(level === mine) } });
+        item.dataset.level = level;
+        item.disabled = off;
+        return item;
+    });
+    const menu = h('details', { class: 'agents-level small', data: { level: mine } },
+        h('summary', { text: CHOICES[mine], attrs: { 'aria-label': `What ${quoted(grant.name)} may do: ${CHOICES[mine]}` } }),
+        h('div', { class: 'd-flex flex-column align-items-start gap-1 mt-1' }, ...choices));
+    if (opened.has(grant.id)) menu.setAttribute('open', '');
+    menu.addEventListener('toggle', () => { if (menu.open) opened.add(grant.id); else opened.delete(grant.id); });
+    return menu;
+}
+
+/** @returns {HTMLElement[]} the extra lines of an allowed agent's row */
+export function levelLines(grant, ctx, card) {
+    const lines = [];
+    if ((RANK[grant.max_level] || 0) > 0) lines.push(levelMenu(grant, ctx, card));
+    if (grant.level !== 'ask' && grant.level_page !== ctx.pageId && ELSEWHERE[grant.level]) {
+        lines.push(h('div', { class: 'small fw-semibold agents-level-elsewhere' }, `${ELSEWHERE[grant.level]} `,
+            button('Stop', () => ctx.chooseLevel(grant, 'ask', card), { focusKey: `stop-${grant.id}` })));
+    }
+    const open = ctx.openPath;
+    if (open && !(grant.datasets || []).some((d) => sameDatasetPath(d, open))) {
+        lines.push(h('div', {}, button('Add this dataset', async () => {
+            const images = ctx.policy.images === 'off' ? '' : ' Images ask each time.';
+            const yes = await askInCard(card, ['Let ', framed(grant.name), ` work with ${oneLine(open, 80)} too? It will see the structure of this dataset.${images}`], 'Add it');
+            if (yes) await ctx.addDataset(grant, open, card);
+        }, { focusKey: `add-dataset-${grant.id}` })));
+    }
+    return lines;
+}
