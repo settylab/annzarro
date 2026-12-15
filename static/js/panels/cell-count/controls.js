@@ -744,7 +744,7 @@ export function createControls({ D, id, model, on }) {
                 commit(next, `labels ${C.venn.labels[labelsSelect.value].toLowerCase()}`);
                 return;
             }
-            if (labelsSelect.value === 'none') delete next.labels; else next.labels = labelsSelect.value;
+            if (labelsSelect.value === (next.mode === 'upset' ? 'count' : 'none')) delete next.labels; else next.labels = labelsSelect.value;
             commit(next, `labels ${C.labels[labelsSelect.value].toLowerCase()}`);
         } } });
     const pressed = (cls, text, field, value) => {

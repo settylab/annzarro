@@ -91,7 +91,7 @@ function figure(config, table, opts) {
     const venn = (opts.options && opts.options.venn) || {};
     const fig = buildFigure(plot, opts.theme, {
         width: inst ? inst.width() : undefined, height: inst ? inst.height() : undefined, colorscale: opts.options && opts.options.colorscale, colour: opts.options && opts.options.colour,
-        ...(config.mode === 'venn' ? { labels: venn.labels, names: venn.names, proportional: venn.proportional } : {})
+        ...(config.mode === 'venn' ? { labels: venn.labels, names: venn.names, proportional: venn.proportional } : { labels: opts.options && opts.options.labels, logCounts: opts.options && opts.options.log })
     });
     return { data: fig.data, layout: fig.layout, ...(fig.fit ? { fit: fig.fit } : {}) };
 }

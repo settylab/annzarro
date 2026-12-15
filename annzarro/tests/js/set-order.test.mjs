@@ -287,7 +287,14 @@ test('a 0.9.4 config draws exactly as before: the SetPlot and the figure of stor
         const plain = JSON.parse(JSON.stringify(plot));
         delete plain.order;
         assert.deepEqual(plain, g.plot, `${name}: the SetPlot`);
-        assert.deepEqual(JSON.parse(JSON.stringify(D.buildFigure(plot, PLOT_PALETTES.light, {}))), g.figure, `${name}: the figure`);
+        // the set-size bars of an UpSet gained their numbers, a hover with the share and room on their axis (0.9.4 polish): everything else is as it was
+        const figure = JSON.parse(JSON.stringify(D.buildFigure(plot, PLOT_PALETTES.light, {})));
+        const bars = figure.data.find((t) => t.name === 'set sizes');
+        if (bars) { for (const key of ['text', 'textposition', 'cliponaxis', 'textfont', 'hovertext']) delete bars[key]; for (const key of ['range', 'autorange']) delete figure.layout.xaxis2[key]; }
+        const was = JSON.parse(JSON.stringify(g.figure));
+        const wasBars = was.data.find((t) => t.name === 'set sizes');
+        if (wasBars) { delete wasBars.hovertext; for (const key of ['range', 'autorange']) delete was.layout.xaxis2[key]; }
+        assert.deepEqual(figure, was, `${name}: the figure`);
     }
 });
 

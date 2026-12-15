@@ -368,6 +368,20 @@ function vennFigure(plot, theme, opts) {
 
 const layoutIsExact = (fitted) => !!(fitted && fitted.layout.exact);
 
+/** What pointing at a set's bar says: its cells and their share of the cells shown, and the cells it counts as out for want of a value. */
+function setHover(set, universe) {
+    const lines = [plotlyText(set.name), `${plain(set.size)} cells (${percent(universe > 0 ? set.size / universe : 0)})`];
+    if (set.noValue > 0) lines.push(VOCABULARY.countSets.noValue(set.noValue));
+    return lines.join('<br>');
+}
+
+/** The range of the set-size axis, with room at the end of the longest bar for its number (beside the matrix the axis runs leftwards). */
+function sizeRange(plot, log, narrow) {
+    const top = plot.sets.reduce((a, s) => Math.max(a, s.size), 1);
+    const end = log ? Math.log10(top) + 0.35 : top * 1.3;
+    return { autorange: false, range: narrow ? [0, end] : [end, 0] };
+}
+
 function upsetFigure(plot, theme, opts) {
     const k = plot.sets.length;
     if (k < 1 || k > UPSET_MAX_SETS) throw new RangeError(`UpSet draws 1 to ${UPSET_MAX_SETS} sets, not ${k}`);
@@ -421,7 +435,8 @@ function upsetFigure(plot, theme, opts) {
         { type: 'scatter', mode: 'lines', name: 'links', xaxis: 'x', yaxis: 'y2', x: linkX, y: linkY, hoverinfo: 'skip', line: { width: 3, color: theme.textColor } },
         { type: 'scatter', mode: 'markers', name: 'in', xaxis: 'x', yaxis: 'y2', x: inX, y: inY, hoverinfo: 'skip', marker: { size: 9, color: theme.textColor } },
         { type: 'bar', orientation: 'h', name: 'set sizes', xaxis: 'x2', yaxis: rowsAxis, x: plot.sets.map(s => s.size), y: rows,
-            hovertext: plot.sets.map(s => `${plotlyText(s.name)}<br>${plain(s.size)} cells`), hoverinfo: 'text', marker: { color: coloursOf(plot), opacity: 0.85 } }
+            text: plot.sets.map(s => plain(s.size)), textposition: 'outside', cliponaxis: false, textfont: { color: theme.textColor },
+            hovertext: plot.sets.map(s => setHover(s, plot.universe)), hoverinfo: 'text', marker: { color: coloursOf(plot), opacity: 0.85 } }
     );
 
     const tickText = plot.sets.map(s => plotlyText(setName(s)));
@@ -442,7 +457,7 @@ function upsetFigure(plot, theme, opts) {
         yaxis: { ...countAxis(text.cells), domain: barsDomain, anchor: 'x' },
         yaxis2: { ...rowsAxisBase(matrixDomain), anchor: narrow ? 'x' : 'x2' },
         xaxis2: {
-            ...countAxis(text.setSize), domain: narrow ? [0, 1] : [0, 0.3], anchor: rowsAxis, ...(narrow ? {} : { autorange: 'reversed' })
+            ...countAxis(text.setSize), domain: narrow ? [0, 1] : [0, 0.3], anchor: rowsAxis, ...sizeRange(plot, opts.logCounts, narrow)
         },
         annotations: []
     };

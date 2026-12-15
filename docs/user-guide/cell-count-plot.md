@@ -447,6 +447,8 @@ its count on the colour scale and shows a colour bar, besides a fraction or a st
 the bars, and the plot states the fraction of cells in the bars not shown. At 16 sets **Add set** is disabled: "UpSet
 shows up to 16 sets."
 
+An UpSet has **Labels** (**Count**, the default, **Percent** or **None**, for the numbers above the bars) and **Log count axis**, which makes both the bars and the set-size bars logarithmic, so that one large intersection does not flatten the rest. Each set-size bar carries its number of cells at its end, and pointing at it also gives its share of the cells shown and the cells it counts as out for want of a value.
+
 **Intersections** is the order of the bars, and by default it does not follow the order of the sets, because the usual reading of an UpSet is "largest first":
 
 | Intersections | Order of the bars | Ties |

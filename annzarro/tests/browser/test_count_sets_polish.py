@@ -20,6 +20,7 @@ from annzarro.tests.browser.test_count_sets import (  # noqa: E402
     LEVELS_SET, COND_SET, BOOL_SET, _drawn, _undo_steps,
 )
 from annzarro.tests.browser.test_count_sets_order import DEPTH_SET, FOUR, LIST, _open_upset  # noqa: E402
+from annzarro.tests.browser.test_count_sets_rows import _grid_requests  # noqa: E402
 
 DRAFT = "[data-popover='set-definition']"
 ONE_LEVEL = {"source": {"type": "obs", "key": "cell_type"}, "member": {"levels": ["c:T cell"]}}
@@ -180,3 +181,41 @@ def test_the_csv_of_an_upset_is_one_row_for_each_region_with_a_column_for_each_s
     assert rows[blank + 1] == ["Set", "Cells", "Without a value"]
     assert rows[blank + 2][1:] == ["500", "0"] and rows[blank + 3][2] == "20"
     assert [r[0] for r in rows[-2:]] == ["In no set", "Cells shown"] and rows[-1][1] == "1200"
+
+
+# ------------------------------------------------------------------ 9, 10. UpSet Labels, Log count axis, set sizes
+
+def _bar_texts(page):
+    return page.evaluate("(s) => Array.from(document.querySelector(s + ' .ccnt-plot').data.find(d => d.name === 'intersections').text).filter(Boolean)", S)
+
+
+def test_an_upset_has_labels_and_a_log_count_axis_and_its_set_bars_carry_numbers(page, served):
+    _open_upset(page, served)
+    labels = f"{S} .ccnt-labels"
+    assert page.is_visible(labels)
+    assert page.eval_on_selector_all(f"{labels} option", "els => els.map(e => e.textContent)") == ["Count", "Percent", "None"]
+    assert page.input_value(labels) == "count" and "labels" not in _config(page)
+    requests = _grid_requests(page)
+    page.select_option(labels, "percent")
+    until(page, "() => window.PanelManager.getPanel('%s').getConfig().labels === 'percent'" % CC)
+    _drawn(page, "upset")
+    assert all(t.endswith("%") for t in _bar_texts(page))
+    page.select_option(labels, "none")
+    until(page, "() => window.PanelManager.getPanel('%s').getConfig().labels === 'none'" % CC)
+    _drawn(page, "upset")
+    assert _bar_texts(page) == []
+    page.select_option(labels, "count")
+    until(page, "() => window.PanelManager.getPanel('%s').getConfig().labels === undefined" % CC)
+    # the log count axis
+    assert page.is_visible(f"{S} .ccnt-log")
+    page.check(f"{S} .ccnt-log")
+    until(page, "() => window.PanelManager.getPanel('%s').getConfig().log === true" % CC)
+    _drawn(page, "upset")
+    types = page.evaluate("(s) => { const l = document.querySelector(s + ' .ccnt-plot').layout; return [l.yaxis.type, l.xaxis2.type]; }", S)
+    assert types == ["log", "log"]
+    assert _grid_requests(page) == requests, "labels and the axis ask the server nothing"
+    # the set-size bars carry their cells, their hover the share and the cells without a value
+    texts = page.evaluate("""(s) => { const b = document.querySelector(s + ' .ccnt-plot').data.find(d => d.name === 'set sizes');
+        return [Array.from(b.text), Array.from(b.hovertext)]; }""", S)
+    assert texts[0] == ["500", "565", "63", "468"]
+    assert any("20 without a value, counted as out" in h for h in texts[1]) and all("%" in h for h in texts[1])

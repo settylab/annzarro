@@ -21,7 +21,7 @@ import { getSource } from '../../utils/source-registry.js';
 import { startSet, encodeSet } from '../../utils/axis-aggregate.js';
 import { SCORE_TYPE, sourceInput } from '../../utils/score-source.js';
 import { DEFAULT_INPUT } from '../../utils/signature-options.js';
-import { setText } from '../../utils/set-plot-model.js';
+import { setText, upsetLabel, UPSET_LABELS } from '../../utils/set-plot-model.js';
 import { STATISTIC_INFO, statisticChoices } from '../../utils/group-statistics.js';
 import { menuOptions } from '../../utils/definitions.js';
 
@@ -42,7 +42,7 @@ const MODE_ROWS = Object.freeze({
     density: { binned: ['split'], density: 1 },
     density2d: { binned: ['split'], density: 2 },
     venn: { venn: true, binned: [] },
-    upset: { value: 'color', binned: [] }
+    upset: { value: 'color', labels: true, log: true, binned: [] }
 });
 
 /**
@@ -558,7 +558,7 @@ export function parseColourLimit(text) {
  */
 export function drawOptions(config) {
     const rows = rowsOf(config.mode);
-    const labels = rows.labels && LABEL_KINDS.includes(config.labels) ? config.labels : 'none';
+    const labels = config.mode === 'upset' ? upsetLabel(config) : rows.labels && LABEL_KINDS.includes(config.labels) ? config.labels : 'none';
     return {
         labels: labels === 'measure' && !config.measure ? 'none' : labels,
         sort: rows.sort && config.sort === 'height' ? 'height' : undefined,
@@ -597,7 +597,7 @@ function colourOf(color) {
 
 /** The label kinds the Labels select offers: a statistic only when one is stored. */
 export function labelChoices(config) {
-    return LABEL_KINDS.filter((k) => k !== 'measure' || !!config.measure).map((k) => ({ value: k, label: C.labels[k] }));
+    return (config.mode === 'upset' ? UPSET_LABELS : LABEL_KINDS).filter((k) => k !== 'measure' || !!config.measure).map((k) => ({ value: k, label: C.labels[k] }));
 }
 
 /** The title of each input of the drawing (draw.js `inputNames`): the source's short name. */

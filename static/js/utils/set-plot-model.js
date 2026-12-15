@@ -203,6 +203,10 @@ export function setStates(sets, ctx) {
 /** A SetPlot state of a set's row state: a group that is gone draws as deleted. */
 const drawnState = (state) => (state === 'gone' ? 'deleted' : state);      // a set that is off is not in the plot at all
 
+/** What an UpSet prints on its bars (Labels): Count (the default, and what a link without the field drew), Percent or None. */
+export const UPSET_LABELS = Object.freeze(['count', 'percent', 'none']);
+export const upsetLabel = (config) => (UPSET_LABELS.includes(config.labels) ? config.labels : 'count');
+
 /**
  * An UpSet's own options, from the config's style fields (`sort`, `top`, `minSize`; defaults not written). A field of
  * another mode's meaning (a bar's `sort: 'height'`) is not this one's.
