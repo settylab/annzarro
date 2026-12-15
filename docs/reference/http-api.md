@@ -1057,7 +1057,8 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
 | `POST /api/v1/agent/grants/{gid}/pause` | **Pause** |
 | `POST /api/v1/agent/grants/{gid}/resume` | **Resume** |
-| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive |
+| `POST /api/v1/agent/grants/{gid}/scope` | what an allowed agent may receive; with `{"dataset", "add": true}`, **Add this dataset** |
+| `POST /api/v1/agent/grants/{gid}/level` | the level the user gives an agent in this page (`ask`, `add`, `change`), and the page keeping it |
 | `POST /api/v1/agent/pause-all` | pauses every agent of this user |
 | `POST /api/v1/agent/revoke-all` | revokes every agent of this user |
 | `PUT /api/v1/agent/view` | the page's current view, kept for agents the user let see it |
