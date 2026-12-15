@@ -278,7 +278,7 @@ Cell plots from four kinds of source.
   focused gene (H2-Q7).
 - **Bottom left**: both axes from `obs` (`n_genes_by_counts`, `pct_counts_mt`); colour = `obs` →
   `Age` (categorical, colours from `uns/Age_colors`).
-- **Bottom right**: x, y and z = `obsm` → `X_pca` → `0`, `1`, `2`. Drag to rotate, scroll to zoom.
+- **Bottom right**: x, y and z = `obsm` → `X_pca` → `0`, `1`, `2`. Drag to rotate, scroll to zoom. A drag that starts in the scene carries on wherever the pointer goes, also outside the panel and the browser window, until you release the button.
 
 Gene plots work the same way. The view
 {download}`userguide-gene-sources.json <../_tools/views/userguide-gene-sources.json>` has two:

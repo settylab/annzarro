@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **A drag on a 3D plot goes on outside the plot.** Turning or panning a 3D scene used to stop when the pointer left the plotting area; now a drag that starts in the scene keeps turning or panning it however far the pointer goes, outside the panel and the browser window, until you release the button. A release the page did not see (outside the window) ends the drag at the next mouse move.
+
 ## 0.9.4 (2026-12-15)
 
 ### Added
