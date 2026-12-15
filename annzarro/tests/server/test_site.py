@@ -456,6 +456,9 @@ STORAGE_KEYS = {
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
     "annzarro-agent-owner:": "static/js/agents/owner.js",
     "annzarro-agent-connect-answers": "static/js/agents/panel-connect.js",
+    "annzarro.previewsKept": "static/js/app/preview-entry.js",
+    "annzarro.noIntentOnce": "static/js/app/preview-entry.js",
+    "annzarro.previewWall": "static/js/app/preview-entry.js",
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events (annzarro:edit-step, annzarro:edit-copy: the desktop Edit menu asks the page to undo, redo or copy), file names, metadata in exported files
 NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
@@ -472,7 +475,8 @@ STORAGE_USERS = {"static/js/theme-init.js", "static/js/session-manager.js", "sta
                  "static/js/utils/link-confirm.js",
                  "static/js/utils/subset-carry.js",   # the kept subset choice of the tab (key annzarro.subsetSize:), already inventoried
                  "static/js/stage/stage-mode.js",     # replaces the stores with memory in the hidden drawing frame: it keeps nothing
-                 "static/js/agents/boot.js", "static/js/agents/dormant.js", "static/js/agents/panel-connect.js"}
+                 "static/js/agents/boot.js", "static/js/agents/dormant.js", "static/js/agents/panel-connect.js",
+                 "static/js/app/preview-entry.js"}   # which previews of a proposal were kept, for the tab
 
 
 def js_files():

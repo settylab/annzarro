@@ -595,6 +595,11 @@ An agent that has been allowed changes nothing on the user's screen by itself. I
 - A proposal waits 30 minutes, longer while the user is previewing it. A newer one for the same dataset replaces it, except while the user is looking at it.
 - What the page reports of each panel is its state. Messages, coverage and notices are told only where the user lets the agent receive drawings of the dataset without asking, or lets it see their view.
 
+An agent's proposal appears in the page as a card that the user previews, accepts or declines; nothing changes before that. A preview is
+not the user's view: agents do not see it, and it sets no filter of the user's. A reload or a switch of dataset during a
+preview is a **Discard**: the page lands on (or opens the new dataset with) the view from before it, and the proposal still waits on its
+card.
+
 ## Why MCP and the command line, not programmatic tool calling
 
 **Programmatic tool calling** is a feature of some AI model APIs: the model writes a script, run in the provider's

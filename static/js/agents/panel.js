@@ -74,7 +74,7 @@ export function createPanel(ctx) {
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));
-        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.dataset_names], () => waitingSection(state, context));
+        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending'), state.renders, state.proposals, ctx.proposalsKey(), state.dataset_names], () => waitingSection(state, context));
         section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names], () => agentsSection(state, context));
         section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
@@ -102,6 +102,12 @@ export function createPanel(ctx) {
         ctx.onOpen && ctx.onOpen(false);
         if (opener && opener.focus) opener.focus();
     }
+    /** Open the panel at a proposal's card (the notice's Review). */
+    function review(proposalId) {
+        open();
+        const card = [...root.querySelectorAll('[data-proposal]')].find((el) => el.dataset.proposal === proposalId);
+        if (card) card.scrollIntoView({ block: 'nearest' });
+    }
     /** Where a decision about to be taken stands: the section and the place of the card or row of `id` (a grant's or a drawing's). */
     function placeOf(id) {
         for (const name of ['waiting', 'agents']) {
@@ -122,5 +128,5 @@ export function createPanel(ctx) {
         const target = row || items[Math.min(place.at, items.length - 1)] || hosts[place.name].querySelector('.agents-heading') || root;
         target.focus({ preventScroll: true });
     }
-    return { el: root, refresh, open, close, placeOf, focusAfter, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
+    return { el: root, refresh, review, open, close, placeOf, focusAfter, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
 }

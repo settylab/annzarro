@@ -5,6 +5,7 @@
  * lasts as long as the page does.
  */
 import { reach } from '../utils/view-steps.js';
+import { redoWall, forgetWall } from './preview-entry.js';
 
 export function createStepLedger() {
     let top = 0;                    // the highest azIdx this page has seen
@@ -19,7 +20,7 @@ export function createStepLedger() {
     return {
         stamp,
         /** An entry was pushed (idx) or rewritten, with its label: the entries ahead of a push are gone. */
-        pushed(idx, label) { navAt = navIndex(); top = idx; for (const k of [...did.keys()]) if (k > idx) did.delete(k); did.set(idx, label); },
+        pushed(idx, label) { forgetWall(idx); navAt = navIndex(); top = idx; for (const k of [...did.keys()]) if (k > idx) did.delete(k); did.set(idx, label); },
         replaced(idx, label) { did.set(idx, label); },
         /** A step landed on idx. */
         landed(idx) { top = Math.max(top, idx); },
@@ -46,6 +47,8 @@ export function createStepLedger() {
             const entries = api ? api.entries().map(e => ({ sameDocument: e.sameDocument, url: e.url })) : null;
             const at = api ? api.currentEntry.index : idx;
             const steps = reach({ entries, at, idx, top });
+            const wall = redoWall(idx);       // no Redo into a preview that was discarded: the step would be taken back at once
+            if (wall !== null) steps.redo = Math.min(steps.redo, wall - 1 - idx);
             const state = history.state || {};
             let ahead = null;
             try { ahead = api ? ((api.entries()[at + 1] && api.entries()[at + 1].getState()) || {}).azDid : did.get(idx + 1); } catch { /* unreadable */ }

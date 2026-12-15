@@ -352,6 +352,27 @@ export function intentAfterView(intent, spec) {
 }
 
 /**
+ * The intent after the user kept or accepted an agent's proposal whose carried subset is `pruned` (null: every cell; filter-intent section 4,
+ * R3): what was applied, plus what this dataset lacks of the intent (`dormantOf`). The size stays the user's. Null when the pruned spec has
+ * neither a filter nor a balance: leave the intent alone.
+ * @param {Object} intent - the intent kept now
+ * @param {Object|null} pruned - the carried spec the page applied
+ * @param {{has: Function, levels: Function}} dataset - `dormantOf`'s
+ * @returns {{size?: number|'all', where?: Object[], balance?: string}|null}
+ */
+export function intentAfterProposal(intent, pruned, dataset) {
+    const applied = filterOf(pruned);
+    if (!applied.where && !applied.balance) return null;
+    const kept = cleanIntent(intent);
+    const where = cleanWhere(mergeDormant(applied.where, dormantOf(kept.where, dataset)));
+    const out = {};
+    if (kept.size !== undefined) out.size = kept.size;
+    if (where) out.where = where;
+    if (applied.balance) out.balance = applied.balance;
+    return out;
+}
+
+/**
  * What a dataset switch asks the server before it loads (`GET /data/subset?carry=1`): the kept size with the kept filter and balance, or null
  * when the intent has neither (the size-only path, `carriedRequest`). `n` is the kept number, null for every cell (a balance needs a number of
  * cells, so it is left out then), the server's default size for a size never chosen.

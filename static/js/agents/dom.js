@@ -3,7 +3,7 @@
  * so text an agent or a dataset chose can never become an element (the page's Agents code has no `innerHTML` at all).
  */
 
-import { oneLine } from './connect-prompt.js';
+import { oneLine, cleanBlock } from './connect-prompt.js';
 
 /**
  * @param {string} tag
@@ -32,6 +32,18 @@ export function framed(text, max = AGENT_LINE_MAX) {
     const clean = oneLine(text, max);
     return h('span', { class: 'agents-frame agents-frame-inline', attrs: { 'aria-label': `Agent text: ${clean}` } },
         h('span', { class: 'agents-frame-tag', text: 'agent' }), h('span', { class: 'agents-frame-text', text: `\u201c${clean}\u201d` }));
+}
+
+/**
+ * A longer text an agent wrote (a proposal's description and reason): the multi-line sibling of `framed` (M3 contract 5.2). Text nodes only,
+ * line breaks kept, no links and no markup, scrolls above 12 lines (chosen, agents.css); the attribution is AnnZarro's and stands outside the
+ * agent's text. The server has already capped the text, so this never cuts it.
+ */
+const BLOCK_MAX = 20000;
+export function framedBlock(text, attribution) {
+    return h('figure', { class: 'agents-frame agents-frame-block', attrs: { role: 'group', 'aria-label': attribution } },
+        h('figcaption', { class: 'agents-frame-label', text: attribution }),
+        h('div', { class: 'agents-frame-text', text: cleanBlock(text, BLOCK_MAX), attrs: { tabindex: '0' } }));
 }
 
 /** A button of the panel. `kind`: primary | secondary | danger | link. */
