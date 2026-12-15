@@ -70,13 +70,19 @@ values, so that zero sits at the neutral middle colour.
 
 ```{figure} ../_static/screens/user-guide/colour-seq-div.png
 :class: screenshot
-:alt: Left, a diffusion walk from an HSC in reversed Blues, light grey at zero and dark blue at the highest value. Right, H2-Q7 fold change in RdBu centred at zero, blue for decrease, red for increase.
+:alt: Left, a five-step diffusion walk from an HSC in reversed Blues, light grey at zero and dark blue at the highest value. Right, H2-Q7 fold change in RdBu centred at zero, blue for decrease, red for increase.
 
-Left: sequential (Blues, reversed, 0 to 0.012). Right: diverging (RdBu, Center at 0, −1.03 to 1.03).
+Left: sequential (Blues, reversed, 0 to 0.012), the HSC's row of the five-step walk `obsp/diffusion_walk_t5`.
+Right: diverging (RdBu, Center at 0, −1.03 to 1.03).
 ```
 
 1. Open the panel's controls.
 2. In **Map**, choose **Blues**. Plotly's Blues runs from dark to light (the drop-down says so), so click **Reverse** to draw zero in the light colour and large values in dark blue. The swatch beside the drop-down turns round with it. Greys, Greens, YlGnBu and YlOrRd run dark to light as well; Reds runs light to dark.
+
+   That suits a value that is large where it matters, such as this walk, a probability that is highest near the
+   focused cell. A distance is the other way round, small where it matters: leave Blues unreversed, so that near
+   cells are dark, fix the range, and turn **Strong on top** off, as the tutorials do for `obsp/diffusion_distance`
+   ({ref}`tut-tour-cell-row`; {ref}`tut-diffusion-distance` says how the distance and the walk differ).
 3. For the fold change, choose **RdBu** and click **Center at 0**. Min and Max become −1.03 and
    1.03 for H2-Q7.
 
@@ -124,7 +130,7 @@ they are saved with the panel in panel sets and share links (`colorMin`, `colorM
 
 ## Log scale
 
-Kernel rows, transition probabilities and counts often span several orders of magnitude; on a
+Kernel rows, transition probabilities such as a diffusion walk, and counts often span several orders of magnitude; on a
 linear scale everything but the top decade is one colour. Click **Log** to colour by log10 of the
 value. Values at or below the **floor** (including zeros) take the floor's colour. Type a floor,
 for example `1e-5`, or leave the box empty to use the smallest positive value.
@@ -139,9 +145,10 @@ switching Log on or off keeps the same data values.
 
 ```{figure} ../_static/screens/user-guide/colour-log.png
 :class: screenshot
-:alt: The HSC's diffusion walk row in Viridis. Left, linear: only a small patch near the HSC is not dark purple. Right, log with floor 1e-5: the walk's reach spreads in green and blue over the progenitor region, the colour bar runs from 1e-5 to 0.01.
+:alt: The HSC's row of the five-step diffusion walk in Viridis. Left, linear: only a small patch near the HSC is not dark purple. Right, log with floor 1e-5: the walk's reach spreads in green and blue over the progenitor region, the colour bar runs from 1e-5 to 0.01.
 
-The same diffusion walk row, linear (left) and log with floor 1e-5 (right). View:
+The same row of the five-step walk `obsp/diffusion_walk_t5`, linear (left) and log with floor 1e-5 (right). A log
+scale shows how far the walk reaches; a distance row needs none. View:
 {download}`userguide-colour-log.json <../_tools/views/userguide-colour-log.json>`.
 ```
 
@@ -182,7 +189,7 @@ Several things can make a point grey, and they mean different things:
 
 | What you see | Why |
 |---|---|
-| Light grey at the bottom of a reversed Blues (or Greys) map | the value is at or below Min, for example a cell the diffusion walk does not reach (5,675 of 8,090 cells in the HSC's row of `diffusion_walk_t5` are exactly 0) |
+| Light grey at the bottom of a reversed Blues (or Greys) map | the value is at or below Min, for example a cell the five-step diffusion walk does not reach (5,675 of 8,090 cells in the HSC's row of `diffusion_walk_t5` are exactly 0) |
 | Grey in the middle of RdBu | the value is near 0 |
 | Flat grey `rgb(180, 180, 180)`, no colour bar entry | the point is not in the linked table ({doc}`tables-and-filters`) |
 | Uniform grey `rgb(150, 150, 150)` | the colour could not be read (a column the dataset lacks); the status line says so |

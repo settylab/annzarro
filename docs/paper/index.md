@@ -4,7 +4,8 @@ Reference pages for the figures of the AnnZarro paper, posted as a preprint on b
 ({cite:p}`otto2026annzarro`, [doi:10.64898/2026.10.10.758158](https://doi.org/10.64898/2026.10.10.758158)). Each page shows the figure, says which parts AnnZarro reproduces, and links to
 the views: share links and panel set files that reopen every view shown in the figure. The
 interface, cell-by-cell, gene-by-gene and cells-and-genes figures are rebuilt step by step in
-the {doc}`../tutorials/index`.
+the {doc}`../tutorials/index`, which colour by diffusion distance where the paper's panels show a
+five-step diffusion walk ({ref}`tut-diffusion-distance`).
 
 The pages are named after what a figure shows, not after its number in the paper, so they
 stay valid when the paper's figures are renumbered.

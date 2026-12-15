@@ -24,7 +24,7 @@ panel sets and access.
 :class: screenshot
 :alt: Four linked AnnZarro panels on the demonstration data
 
-Four linked panels on the demonstration data: a diffusion walk from the focused cell, a
+Four linked panels on the demonstration data: diffusion distance from the focused cell, a
 differential expression volcano coloured by correlation with the focused gene, the gene's
 fold change on the UMAP, and a filtered cell table. The tour builds this layout step by step
 ({ref}`tut-tour-overview`).

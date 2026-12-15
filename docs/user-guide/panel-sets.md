@@ -32,13 +32,13 @@ download is the personal copy.
 
 1. Arrange the panels you want to keep.
 2. Click **Save Panel Set** in the header.
-3. Type a name, for example `HSC walk and H2-Q7 fold change`. If panel sets exist already, their
+3. Type a name, for example `HSC distance and H2-Q7 fold change`. If panel sets exist already, their
    names are listed under the field as you type.
 
    ```{figure} ../_static/screens/user-guide/panelsets-save.png
    :class: screenshot
    :width: 70%
-   :alt: The Save Panel Set dialog with the name "HSC walk and H2-Q7 fold change" typed in.
+   :alt: The Save Panel Set dialog with the name "HSC distance and H2-Q7 fold change" typed in.
 
    Saving the two panels of {doc}`focus-and-lock`.
    ```
@@ -48,7 +48,7 @@ download is the personal copy.
    **Save on this server**, **Save in dataset** or **Download file**. Press it, or press Enter in the name box.
    A notice then says where the set went and who sees it.
 
-The name is stored with spaces replaced by underscores (`HSC_walk_and_H2-Q7_fold_change`); the
+The name is stored with spaces replaced by underscores (`HSC_distance_and_H2-Q7_fold_change`); the
 server keeps only letters, digits, spaces, `_` and `-`. Saving under a name that exists already
 turns **Save on this server** into **Overwrite** and says so under the name box; press it to replace the set, or
 type another name. On a server with login, if the existing panel set belongs to someone else, the
@@ -80,7 +80,7 @@ refusal (for example, no dataset to load onto) appears as a notice.
 
 ```{figure} ../_static/screens/user-guide/panelsets-load.png
 :class: screenshot
-:alt: The Load Panel Set dialog with numbered marks: the search field (1), a card (2), its badge "available here" (3), the blue Load button (4), two small icon buttons (5), the question mark in the header (6) and Upload file (7).
+:alt: The Load Panel Set dialog with numbered marks: the search field (1), a card (2), its badge "available here" (3), the blue Load button (4), the small icon buttons (5), the question mark in the header (6) and Upload file (7).
 
 The Load Panel Set dialog.
 ```
@@ -88,7 +88,7 @@ The Load Panel Set dialog.
 - The search field (1) filters the list by name or dataset.
 - Each card (2) shows the name, the dataset, one icon per panel and the date; on a server with
   login it also shows the owner. The download button exports the panel set as a JSON file; the
-  red bin asks "Delete panel set …?" on the card, with **Delete** and **Cancel**.
+  bin asks "Delete panel set …?" on the card, with **Delete** and **Cancel**.
 - The badge (3) says whether the set's dataset is on this server: **available here**, or **not
   found here** ({ref}`below <panelsets-missing>`). It is found by the store's path or, failing
   that, by a store with the same cells and genes, as for a {doc}`share link <share-links>`.
@@ -96,12 +96,12 @@ The Load Panel Set dialog.
   opens the panels that were open when the set was saved, in their saved layout, exactly as the
   set's share link would. The panels that were open before are closed, but stay in the list under
   **Current panels**, so nothing is lost and nothing asks first.
-- The two icon buttons (5) each do less than Load. Hover one for its tooltip:
+- The small icon buttons (5) after it are, in order, two that do less than Load, then Download and the bin. Hover one for its tooltip:
   - **Load on the current dataset** (pin) keeps the dataset that is open and opens the set's panels
     in their layout there. It is disabled, with the reason in its tooltip, when no dataset is open.
   - **Add panels closed** (folder with a plus) keeps the dataset and the open panels and only adds
     the set's panels to the closed list ({ref}`below <panelsets-add>`).
-- The **?** in the header (6) lists the three ways to load with their icons, on hover or click.
+- The **?** in the header (6) lists what the buttons do, with their icons, on hover or click.
 - The **Download** button on each card saves that stored panel set as a `.json` file, exactly as the
   server holds it. You can download every set you can see, including those that belong to someone
   else and are locked against changes.
@@ -113,7 +113,7 @@ The Load Panel Set dialog.
 ```{figure} ../_static/screens/user-guide/panelsets-help.png
 :class: screenshot
 :width: 80%
-:alt: The Load Panel Set dialog with the help popover open: a list of the three ways to load (Load, the pin and the folder-plus icon) and a line about "not found here".
+:alt: The Load Panel Set dialog with the help popover open: a list of what the buttons do (Load, the pin, the folder-plus icon and Download), a note on Style and Style only, and a line about "not found here".
 
 The help popover.
 ```
@@ -134,7 +134,7 @@ item, in a compact form.
 
 ```{figure} ../_static/screens/user-guide/panelsets-opened.png
 :class: screenshot
-:alt: After Load: the two panels side by side as saved, the diffusion walk from the HSC on the left and the H2-Q7 fold change on the right, with H2-Q7 and the HSC in the header.
+:alt: After Load: the two panels side by side as saved, the diffusion distance from the HSC on the left and the H2-Q7 fold change on the right, with H2-Q7 and the HSC in the header.
 
 After **Load**: layout, panels and focus as saved.
 ```
@@ -152,7 +152,7 @@ each panel, and a notice names them.
 ```{figure} ../_static/screens/user-guide/panelsets-load-missing.png
 :class: screenshot
 :width: 50%
-:alt: A card with the badge "not found here" (1), the blue button "Load on the current dataset" (2), a folder-plus icon and a database icon (3).
+:alt: A card with the badge "not found here" (1), the blue button "Load on the current dataset" (2), and a database icon (3) with a folder-plus, a download and a bin icon after it.
 
 A card whose dataset is not here.
 ```
@@ -200,7 +200,7 @@ saved with, and a plot saved on Default stays on Default.
 everything as it is (the open panels, the dataset, the cell subset, the focused cell and gene) and
 only adds the set's panels to **Current panels**, each with its settings and a small
 "from *set name*" tag; a notice says how many were added. A panel whose title is in use already
-gets the set's name after it, for example "Cell Plot 1 (walk_three_panels)". A panel whose id is in
+gets the set's name after it, for example "Cell Plot 1 (distance_three_panels)". A panel whose id is in
 use already gets a new one, and a plot filtered by a table of the same set stays filtered by that
 table. A panel set saved on another dataset is added without switching datasets; its panels are
 tagged "other dataset" and may need other columns than the open dataset has. Nothing is replaced,

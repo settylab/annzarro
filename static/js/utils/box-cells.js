@@ -13,6 +13,10 @@ import { stableStringify } from './url-history.js';
 import { scaleRecord, BINS, EXTREMES } from './box-summary.js';
 import { groupNeed } from './group-store.js';
 import { SWARM_POINTS } from './box-groups.js';
+import { METHODS, canonicalMethod } from './signature-options.js';
+
+/** The score method of a one-row section over cells until another is chosen (what the plot drew before the choice existed). */
+const DEFAULT_CELL_SCORE = 'mean';
 
 /** The stats' order in the reply's `box_stats` block, as box-summary.js names them. */
 const STATS = Object.freeze(['n', 'nNoValue', 'nZero', 'min', 'lower', 'q1', 'median', 'q3', 'upper', 'max', 'mean', 'sd', 'nBelow', 'nAbove']);
@@ -21,13 +25,29 @@ const WIRE_STATS = Object.freeze(['n', 'n_no_value', 'n_zero', 'min', 'lower', '
 const WHISKER = 1.5;
 
 /**
+ * The method that scores the one-row sections of a plot over cells: the panel's `cellScore` (Value field, next to the layer), Mean when
+ * it is absent. An alias is read as its method; anything that is not a method (or not a string) reads as Mean.
+ * @param {{cellScore?: *}} [config] - the panel's configuration
+ * @returns {string} a score method id
+ */
+export function cellScoreOf(config) {
+    const held = config && config.cellScore;
+    if (typeof held !== 'string') return DEFAULT_CELL_SCORE;
+    const method = canonicalMethod(held);
+    return METHODS.includes(method) ? method : DEFAULT_CELL_SCORE;
+}
+
+/**
  * The features of a plot over cells and the row each one belongs to.
  * @param {{sections: Array<{section: {rows: string}, genes: string[], title: string, empty?: string,
- *   scoreRecipe: (column: string, layer: string) => (Object|null)}>, layer: string}} input - each section with its usable genes now
+ *   scoreRecipe: (column: string, layer: string) => (Object|null)}>, layer: string, method?: string,
+ *   cannot?: (entry: Object, method: string, layer: string) => (string|null)}} input - each section with its usable genes now;
+ *   `method` scores the one-row sections (Mean unless given); `cannot` names why a section's source cannot compute it (a row
+ *   with no feature, labelled with the reason, as for a section with no recipe)
  * @returns {{features: Array<{key: string, wire: Object}>, rows: Array<{kind: 'gene'|'set'|'empty', section: number, label: string, key: (string|null)}>, key: string}}
  *   `key` names the request (the features and their layer), whatever else the plot changes
  */
-export function planBoxFeatures({ sections, layer }) {
+export function planBoxFeatures({ sections, layer, method = DEFAULT_CELL_SCORE, cannot = null }) {
     const features = new Map();
     const feature = (wire) => {
         const key = stableStringify(wire);
@@ -41,8 +61,13 @@ export function planBoxFeatures({ sections, layer }) {
             return;
         }
         if (entry.section.rows === 'set') {
-            const recipe = entry.scoreRecipe('mean', layer);
-            rows.push({ kind: 'set', section, title: entry.title, label: entry.title, key: recipe ? feature({ kind: 'score', recipe, column: 'mean', layer }) : null });
+            const why = cannot ? cannot(entry, method, layer) : null;
+            if (why) {
+                rows.push({ kind: 'empty', section, title: entry.title, label: why, key: null });
+                return;
+            }
+            const recipe = entry.scoreRecipe(method, layer);
+            rows.push({ kind: 'set', section, title: entry.title, label: entry.title, method, layer, key: recipe ? feature({ kind: 'score', recipe, column: method, layer }) : null });
             return;
         }
         for (const name of entry.genes) rows.push({ kind: 'gene', section, title: entry.title, label: name, key: feature({ kind: 'gene', name, layer }) });

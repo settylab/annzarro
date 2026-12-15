@@ -42,7 +42,7 @@
   "panelConfigs": {
    "cell-plot-W": {
     "id": "cell-plot-W",
-    "title": "5-step diffusion walk from the focused cell",
+    "title": "Diffusion distance from the focused cell",
     "x": {
      "type": "obsm",
      "key": "X_umap",
@@ -56,14 +56,13 @@
     "z": null,
     "color": {
      "type": "obsp",
-     "key": "diffusion_walk_t5",
+     "key": "diffusion_distance",
      "column": "HSPC_Old_1#GAAGCCCGTGGCTCTG-1",
      "locked": false
     },
     "pointSize": 3,
     "pointOpacity": 0.8,
     "colorScale": "Blues",
-    "colorReversed": true,
     "hoverInfo": [
      {
       "type": "obs",
@@ -77,7 +76,11 @@
       "type": "obs",
       "key": "Age"
      }
-    ]
+    ],
+    "colorMin": 0,
+    "colorMax": 10,
+    "lockColorRange": true,
+    "sortByColor": false
    },
    "cell-plot-F": {
     "id": "cell-plot-F",

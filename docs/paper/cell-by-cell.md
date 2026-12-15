@@ -17,6 +17,7 @@ on the UMAP. **d**, A connectome as a cells × cells matrix: *C. elegans* neuron
 their transcriptomes, coloured by the focused class AVA's row of chemical synapses. The tutorial
 {doc}`../tutorials/cell-similarity` builds panels a to c in AnnZarro on `bm_aging_annzarro.zarr`;
 panel d uses its own store ({ref}`cell-by-cell-connectome`).
+For panel a the tutorial colours by diffusion distance in place of the walk and says how the two differ ({ref}`tut-diffusion-distance`); the view of panel a below is the paper's, with the walk.
 
 | Panel | In AnnZarro | Tutorial section |
 |---|---|---|
@@ -70,7 +71,7 @@ Panel sets: {download}`cell-by-cell-walk.json <../_static/panelsets/paper/cell-b
 {download}`cell-by-cell-umap-vs-diffusion.json <../_static/panelsets/paper/cell-by-cell-umap-vs-diffusion.json>`.
 View JSON: {download}`cell-by-cell-walk.view.json <../_tools/views/cell-by-cell-walk.json>`,
 {download}`cell-by-cell-umap-vs-diffusion.view.json <../_tools/views/cell-by-cell-umap-vs-diffusion.json>`.
-Loading one restores the dataset, the focus and the split layout, like the links ({ref}`tut-tour-load-file`). To build these views yourself, follow the tutorial sections named in the table at the top of this page: {ref}`tut-cell-walk` for panel a, {ref}`tut-cell-distance-axes` and {ref}`tut-cell-groups-umap` for b and c.
+Loading one restores the dataset, the focus and the split layout, like the links ({ref}`tut-tour-load-file`). To build these views yourself, follow the tutorial sections named in the table at the top of this page: {ref}`tut-cell-walk` for panel a (there coloured by diffusion distance; set **Color** to `diffusion_walk_t5` for the paper's walk), {ref}`tut-cell-distance-axes` and {ref}`tut-cell-groups-umap` for b and c.
 
 Screenshots and views are made by `docs/_tools/shoot_figs13.py`; the paper's numbers are in
 {repro}`figures/numbers/fig2.json` in the {ref}`companion repository <paper-companion>`.

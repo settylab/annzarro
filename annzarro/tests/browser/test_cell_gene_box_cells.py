@@ -118,6 +118,20 @@ def test_a_one_row_section_is_the_mean_score_and_the_link_reopens_it(page, serve
     assert _config(page)["boxes"] == "gene_cells"
 
 
+def test_a_one_row_section_says_what_each_cell_holds_and_its_box_names_the_method(page, served):
+    config = _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "set"}], mode="box", boxes="gene_cells")
+    _open(page, served, {P: config, S1: _sig(S1, "Markers", GENES[:4])}, open_ids=(P, S1))
+    _drawn(page)
+    until(page, "(s) => { const p = document.querySelector(s + ' .cgene-plot'); return !!p && !!p.data && p.data.some((t) => t.name === 'boxes'); }", TP, timeout=60)
+    line = page.get_attribute(f"{TP} .cgene-section .az-card__head", "title")
+    assert re.fullmatch(r"Each cell: mean of 4 genes \u00b7 \w+\.", line), line
+    hover = _hover(page, 0)
+    assert hover[0] == "Markers" and re.fullmatch(r"mean \u00b7 \w+", hover[1]), hover
+    # over groups the same section reads by the Value statistic, called Value
+    page.evaluate("(a) => window.PanelManager.getPanel(a).updateConfig({ boxes: 'gene_groups' })", P)
+    until(page, "(s) => (document.querySelector(s + ' .cgene-section .az-card__head').title || '').startsWith('Value: ')", TP, timeout=30)
+
+
 def test_cluster_and_all_values_say_why_they_do_not_apply(page, served):
     _open_cells(page, served)
     page.click(f"{TP} .cgene-cluster-btn")

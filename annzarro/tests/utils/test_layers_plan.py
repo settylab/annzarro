@@ -305,12 +305,16 @@ def test_the_commands_plan_and_map_info(world, repo, capsys, monkeypatch):
     spec.loader.exec_module(gate)
     monkeypatch.setenv("ANNZARRO_GATE_LEDGER", str(repo.parent / "ledger.jsonl"))
     replace_line(repo, "static/js/panel.js", 15, "changed();")
-    args = SimpleNamespace(map=world.db, base=None, budget=900, declare=None)
+    # the command reads the real clock, so the map it plans from is built now: a map of a fixed date goes stale on its 15th day
+    fresh = str(repo.parent / "map-now.sqlite")
+    _coverage(repo.parent / "rec-now")
+    testmap.build(str(repo.parent / "rec-now"), fresh, str(repo), commit=world.sha)
+    args = SimpleNamespace(map=fresh, base=None, budget=900, declare=None)
     assert gate.cmd_plan(str(repo), args) == 0
     out = capsys.readouterr().out
     assert "L2 SUFFICIENT" in out and "wrote" in out and (Path(repo) / ".gate/L2-plan.txt").exists()
     assert gate.cmd_plan(str(repo), SimpleNamespace(map=str(repo.parent / "none.sqlite"), base=None, budget=900, declare=None)) == 2
-    assert gate.cmd_map(str(repo), SimpleNamespace(action="info", args=[world.db], no_collect=True)) == 0
+    assert gate.cmd_map(str(repo), SimpleNamespace(action="info", args=[fresh], no_collect=True)) == 0
     assert "map commit" in capsys.readouterr().out
 
 

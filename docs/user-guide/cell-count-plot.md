@@ -51,6 +51,14 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 | Export | **PNG**, **SVG**, **JPEG**, **WEBP**, **Copy** (the image to the clipboard, at its size on screen), **Copy at export size**; **Width** and **Height** (empty: the size on screen), **Use the size on screen**, **2x resolution**; **Download CSV**, the plotted table |
 | Apply | **Apply to other Cell Count plots**; **Make this the session default**, **Back to built-in** |
 
+```{figure} ../_static/screens/user-guide/count-pie-options.png
+:class: screenshot
+:width: 30%
+:alt: Plot Options of a pie of cell types with the Text, Background and Axes sections folded and the Pie section open: Hole size and Ring widths and Gap before the groups ring greyed out, Smallest slice 0.5, and Most slices empty.
+
+The Pie section of Plot Options: **Smallest slice** and **Most slices** set which thin slices are drawn together.
+```
+
 A legend with more levels than **Entries, at most** lists the first ones and a last line "+ 3 more"; every level is still
 drawn, and a click on an entry still hides its bars. A pie's slices listed this way are not hidden by a click, and nor are the entries of a pie of rings.
 
@@ -156,9 +164,9 @@ from 2 to 2,000."), and the edges come from the cells of the cell subset (a grou
 ```{figure} ../_static/screens/user-guide/count-bins.png
 :class: screenshot
 :width: 80%
-:alt: The bins line of a histogram, "Bins: equal width · 50 · auto range" (1), and the binning pop-over it opens (2): the method, the number of bins, Zero as its own bin, Edges from, the Range, Bins drawn Evenly or At their values, and Freeze thresholds.
+:alt: The bins line of a histogram, "Bins: equal width · 12 · auto range" (1), and the binning pop-over it opens (2): the method, the number of bins, Zero as its own bin, Edges from, the Range, Bins drawn Evenly or At their values, and Freeze thresholds.
 
-The bins line (1) and the pop-over it opens (2): the binning control, as a grouping's factor has it, with the cell count's own **Bins drawn** switch.
+The bins line (1), set here to 12 bins, and the pop-over it opens (2): the binning control, as a grouping's factor has it, with the cell count's own **Bins drawn** switch.
 ```
 
 **Zero as its own bin.** When you choose a column or a gene for an input of a histogram, 2D histogram, pie or heat map

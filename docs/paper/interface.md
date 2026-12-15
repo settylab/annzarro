@@ -15,13 +15,15 @@ five-step diffusion walk, the Kompot volcano coloured by each gene's fold-change
 H2-Q7, the UMAP coloured by H2-Q7's fold change, and a cell table filtered to stem cells.
 **b**, The walk panel after four clicks from a stem cell through a GMP and a cMoP to a monocyte.
 **c**, A two-condition table filter (HSC and differential abundance z-score above 2; 290 of 8,090
-cells) masks a linked UMAP. All three are app screenshots, so the tutorial {doc}`../tutorials/tour`
-rebuilds them exactly.
+cells) masks a linked UMAP. All three are app screenshots, and the tutorial {doc}`../tutorials/tour`
+rebuilds their layouts. Panels a and b of the paper show the five-step walk; the tour teaches diffusion
+distance, so its views of a and b differ in that panel's colour field ({ref}`tut-diffusion-distance`).
+The views below are the paper's, with the walk.
 
 | Panel | In AnnZarro | Tutorial section |
 |---|---|---|
-| a | live, identical view | {ref}`tut-tour-overview` |
-| b | live, the same four clicks | {ref}`tut-tour-clicks` |
+| a | live, the same layout; the tour colours the walk panel by `obsp/diffusion_distance` | {ref}`tut-tour-overview` |
+| b | live, the same four clicks; the tour colours by `obsp/diffusion_distance` | {ref}`tut-tour-clicks` |
 | c | live, identical filter; 290 of 8,090 cells | {ref}`tut-tour-filter` |
 | saving and sharing the views | Save Panel Set, Load Panel Set, Share Link | {ref}`tut-tour-save` |
 
@@ -69,6 +71,6 @@ Panel sets: {download}`interface-overview.json <../_static/panelsets/paper/inter
 View JSON: {download}`interface-overview.view.json <../_tools/views/interface-overview.json>`,
 {download}`interface-focus-sequence.view.json <../_tools/views/interface-focus-sequence.json>`,
 {download}`interface-table-filter.view.json <../_tools/views/interface-table-filter.json>`.
-Loading one restores the dataset, the focus and the split layout, like the links ({ref}`tut-tour-load-file`). The tour builds each of them step by step: {ref}`tut-tour-overview` (a), {ref}`tut-tour-clicks` (b) and {ref}`tut-tour-filter` (c).
+Loading one restores the dataset, the focus and the split layout, like the links ({ref}`tut-tour-load-file`). The tour builds each of them step by step, a and b with diffusion distance in the walk panel: {ref}`tut-tour-overview` (a), {ref}`tut-tour-clicks` (b) and {ref}`tut-tour-filter` (c).
 
 Screenshots and views are made by `docs/_tools/shoot_figs13.py`.

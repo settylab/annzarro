@@ -108,6 +108,8 @@ import {
 import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene/options.js';
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
+import { cellScoreModel, pickCellScore } from './cell-gene/cell-score.js';
+import { withoutKey } from './cell-gene/entries.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
@@ -587,8 +589,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** Whether a section over `genes_per_section` can be shown as one row: the channels read it as a score, not gene by gene. */
         function oneRowFits(r) {
-            const dots = _config.mode === 'dots';
-            return oneRowReadsNoGenes({ color: _config.color, size: dots && sizeDrawn() ? _config.size : null, height: heightOf(_config), down: r.down || 0 });
+            // over cells (!!cellsKind) a one-row section is one score feature, whatever the hidden statistic
+            return !!cellsKind(_config) || oneRowReadsNoGenes({ color: _config.color, size: _config.mode === 'dots' && sizeDrawn() ? _config.size : null, height: heightOf(_config), down: r.down || 0 });
         }
 
         /** Whether Size can be read on its layer (SHR-27): a size the layer cannot give is drawn as one size, said so. */
@@ -714,13 +716,6 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             if (_zoom.value) cfg.viewport2D = _zoom.value;
             if (_controlsVisible !== undefined) cfg.controlsVisible = _controlsVisible;
             return cfg;
-        }
-
-        /** `obj` without `key` (a copy). */
-        function withoutKey(obj, key) {
-            const out = { ...obj };
-            delete out[key];
-            return out;
         }
 
         /** `next` as a commit makes it, from the configuration `base`. */
@@ -871,6 +866,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 boxes: (boxes) => commit(splitBy({ ..._config, boxes }), VOCABULARY.cellGene.box.undo[boxes] || 'change what a box holds'),
                 cells: (all) => commit(splitBy({ ..._config }, !all), all ? 'no groups' : 'split by groups'),
                 stat: setStat, layer: setLayer, above: setThreshold,
+                cellScore: (method) => pickCellScore(commit, _config, method),
                 scale: (value) => commit({ ..._config, scale: value }, 'scale'),
                 swap: (on) => commit({ ..._config, swap: on }, 'swap axes')
             } });
@@ -1167,7 +1163,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 height: heightModel(),
                 view3d: _config.view === '3d',
                 scale: _config.scale || 'none',
-                swap: !!_config.swap
+                swap: !!_config.swap,
+                cellScore: cellScoreModel({ config: _config, entries: () => currentPlan().entries })
             };
         }
 

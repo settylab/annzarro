@@ -222,6 +222,19 @@ test('newController is reached by abortAllLoads and forgotten after release', ()
     assert.equal(b.signal.aborted, false, 'a released controller is no longer ours to abort');
 });
 
+test('a controller released or aborted tells a waiting headless export, which would otherwise hold its last "load in flight"', () => {
+    let heard = 0;
+    const stop = onSettleChange(() => { heard++; });
+    const released = newController();
+    released.release();
+    assert.equal(heard, 1, 'release tells it');
+    released.release();
+    assert.equal(heard, 1, 'a second release changes nothing, so says nothing');
+    newController().abort(abortError('x'));
+    assert.equal(heard, 2, 'an abort tells it');
+    stop();
+});
+
 test('abortAllLoads aborts loads of several hosts and counts them; loadsInFlight counts across hosts', () => {
     abortAllLoads();
     const hosts = [{}, {}, {}];
@@ -347,22 +360,4 @@ test('abortAllLoads does not reach a uiController, and loadsInFlight does not co
     assert.equal(panel.signal.aborted, true);
     assert.equal(dialog.signal.aborted, false, 'the dataset changing is not the dialog closing');
     dialog.abort();
-});
-
-test('the end of a controller is told to whoever waits for the page to be quiet', () => {
-    let told = 0;
-    const stop = onSettleChange(() => { told += 1; });
-    try {
-        const released = newController();
-        const aborted = newController();
-        released.release();
-        assert.equal(told, 1, 'release');
-        aborted.abort();
-        assert.equal(told, 2, 'abort');
-        released.release();
-        aborted.release();
-        assert.equal(told, 2, 'nothing changed, nothing told');
-    } finally {
-        stop();
-    }
 });

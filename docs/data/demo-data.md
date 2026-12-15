@@ -144,6 +144,13 @@ First what `bm_aging.py` writes, then what `make_annzarro_store.py` adds.
 
 {doc}`pairwise-matrices` explains why both gene x gene matrices exist.
 
+**Distance or walk?** The base store's dense cells x cells matrix is the five-step walk, a
+transition probability, as the paper's Procedure builds it. The tutorials teach diffusion
+distance instead, `obsp/diffusion_distance`, which `make_annzarro_store.py` adds
+({ref}`below <demo-cell-x-cell>`); it can be added to the base store in a few lines
+({ref}`pairwise-diffusion-distance`). The two measure different things
+({ref}`pairwise-distance-or-walk`).
+
 #### Annotations and embeddings
 
 | Key | What it holds |
@@ -164,7 +171,8 @@ The tutorials focus on a few cells and genes, each chosen by a rule:
 - **H2-Q7.** Rank 1. It leads the MHC class I age response.
 - **Monocyte `Mature_Young_2#TCAATTCAGTGAGGCT-1`** (index 4236) and **LMPP `HSPC_Old_2#ACTCTCGCAAACCGGA-1`**
   (index 2335): the two cells whose fold-change rows the tutorials compare.
-- **HSC `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`** (index 2089): the start of the diffusion walks.
+- **HSC `HSPC_Old_1#GAAGCCCGTGGCTCTG-1`** (index 2089): the cell whose diffusion distance row, and in the
+  paper's figures whose five-step walk, the tutorials start from.
 - The paper's figures use these and S100a9 (rank 8); {repro}`data_prep/demo_panelsets/examples.json` in the paper's
   {ref}`companion repository <paper-companion>` records them.
 
@@ -172,28 +180,31 @@ Cell names contain `#`. Deep links encode it; type it URL-encoded if you build a
 
 Where to see these fields in use:
 
-- `obsp/diffusion_walk_t5`, `obsp/DM_Kernel` and the embeddings: {doc}`../tutorials/cell-similarity`
-  (paper figure: {doc}`../paper/cell-by-cell`).
+- `obsp/diffusion_walk_t5`, `obsp/DM_Kernel` and the embeddings: {doc}`../tutorials/cell-similarity`,
+  beside the showcase store's `obsp/diffusion_distance` (paper figure: {doc}`../paper/cell-by-cell`, whose
+  panel a shows the walk).
 - `varp/spearman_fold_change`, `varp/spearman_smoothed` and the Kompot `var` columns:
   {doc}`../tutorials/gene-similarity` (paper figure: {doc}`../paper/gene-by-gene`).
 - The fold-change and smoothed layers: {doc}`../tutorials/cells-and-genes`
   (paper figure: {doc}`../paper/cells-and-genes`).
 - The fold-change layer of one cell against another, coloured by `varp/spearman_fold_change`:
   {doc}`../tutorials/compare-cell-states`.
-- All of them together: {doc}`../tutorials/tour`.
+- The layers and `varp` together, with the showcase store's `obsp/diffusion_distance`:
+  {doc}`../tutorials/tour`.
 
 ### Added by `make_annzarro_store.py`
 
 Fields are named for what they hold, not for a figure of the paper. The full table, with shapes, dtypes, chunking and
 colours, is `FIELDS.md` next to the store (in the Zenodo record), and is also stored in `uns/README`.
 
+(demo-cell-x-cell)=
 #### Cell x cell
 
-Used in {doc}`../tutorials/cell-similarity`; paper figure: {doc}`../paper/cell-by-cell`.
+Used in {doc}`../tutorials/tour` and {doc}`../tutorials/cell-similarity`; paper figure: {doc}`../paper/cell-by-cell`.
 
 | Slot and key | What it is | Use in the app | Checked against the paper |
 |---|---|---|---|
-| `obsp/diffusion_distance` | Dense 8,090 x 8,090 Euclidean distance in Palantir's multiscale diffusion space {cite:p}`setty2019` | Focused cell's row as a colour, or as an axis (cell by cell, b) | Plasma cell row vs `umap_distance` row: Spearman ρ = 0.62 |
+| `obsp/diffusion_distance` | Dense 8,090 x 8,090 Euclidean distance in Palantir's multiscale diffusion space {cite:p}`setty2019`: float32, chunks of whole rows (62, 8,090), symmetric, 0 on the diagonal, largest value 55.5. Row *i* is how far every cell is from cell *i*; it is a distance, not the walk ({ref}`pairwise-distance-or-walk`). | Focused cell's row as a colour (the tutorials' cells x cells example), or as an axis (cell by cell, b) | Plasma cell row vs `umap_distance` row: Spearman ρ = 0.62 |
 | `obsp/umap_distance` | Dense Euclidean distance on `X_umap` | x axis of cell by cell, b | |
 | `obsm/X_diffusion` | The multiscale diffusion space itself, 39 components: `DM_EigenVectors[:, 1:40]` scaled by λ/(1 − λ) | Alternative coordinates | |
 | `obs/plasma_groups` | The focused plasma cell's discordant groups: near in UMAP but far in diffusion (265 cells), and the reverse (392 cells) | Colour (cell by cell, b and c) | 265 / 392 cells. Walk mass 0.09% / 59.2%. |

@@ -5066,6 +5066,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .az-popover-menu .axis-agg-item[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 6px; top: 4px; }
 .az-popover-menu .axis-agg-item:disabled { color: var(--az-muted); cursor: not-allowed; }
 .axis-agg-why { flex: 0 0 100%; padding-left: calc(2rem + 4px); font-size: 0.6875rem; }
+.az-popover-menu .axis-agg-note { padding: 6px 8px 6px 10px; max-width: 22rem; border-bottom: 1px solid var(--az-border); color: var(--az-muted); }
 .az-popover-menu .axis-agg-line { padding: 6px 8px 4px 22px; border-top: 1px solid var(--az-border); color: var(--az-muted); }
 .axis-agg-link { padding: 0 2px; }
 .axis-agg-btn--named { display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; max-width: 16rem; text-align: left;

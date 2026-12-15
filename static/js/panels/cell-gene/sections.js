@@ -327,16 +327,16 @@ function stepName(genes) {
 /**
  * What one value of a one-row section is under each channel, in a sentence (the section's tooltip): "Color: the mean of the
  * genes' means. Size: the fraction of cells expressing at least one gene." With down genes the mean is the signature's score.
- * @param {{color: Object, size: ?Object}} channels
+ * @param {{color: Object, size: ?Object}} channels - `colorLabel` below: what the mode calls Color (Box, Violin and Swarm: Value)
  * @param {number} [down] - the section's down genes in the dataset
  */
-export function rowReading(channels, down = 0) {
+export function rowReading(channels, down = 0, colorLabel = 'Color') {
     const part = (label, channel) => {
         const key = rowRule(channel.stat, { down }).downMean ? 'downMean' : channel.stat;
         // the phrase, then the formula it stands for (aggregation-hover-082.md 2.5)
         return `${label}: ${CG.rowStep.reading[key]}: ${definitionOf('rowStep', key).formula}`;
     };
-    return [part('Color', channels.color), channels.size ? part('Size', channels.size) : null].filter(Boolean).join('. ') + '.';
+    return [part(colorLabel, channels.color), channels.size ? part('Size', channels.size) : null].filter(Boolean).join('. ') + '.';
 }
 
 /** Whether a statistic reads an expression threshold (`detect_above`, CXG-9). */

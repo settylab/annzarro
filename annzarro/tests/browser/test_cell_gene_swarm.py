@@ -130,21 +130,57 @@ def _marker_colours(page):
     return page.evaluate("(s) => [...new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color)]", TP)
 
 
-def test_genes_over_groups_are_one_color_until_a_palette_is_chosen_and_then_have_a_legend(page, served):
+def _has_text(page, pattern):
+    return page.evaluate("([s, p]) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => new RegExp(p).test(a.text || ''))", [TP, pattern])
+
+
+def _legend_drawn(page):
+    return page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)
+
+
+def test_genes_over_groups_dots_are_in_their_groups_colors_with_the_group_legend_and_group_colors_turns_it_off(page, served):
     _open_swarm(page, served, mode="swarm")
     _wait_swarm(page)
-    assert len(_marker_colours(page)) == 1, "one color by default, as Box and Violin"
-    assert not page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => /Genes/.test(a.text || ''))", TP)
-    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setConfig({ ...p.getConfig(), box: { palette: 'tol-bright' } }); }", P)
-    until(page, "(s) => new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color).size === %d" % N_GENES, TP)
-    assert page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').layout.annotations.some((a) => /Genes/.test(a.text || ''))", TP), "a legend says which gene is which"
+    assert len(_marker_colours(page)) == N_GROUPS, "a dot is a group: one colour per group, the same in every gene"
+    assert _legend_drawn(page), "the Group legend says which group is which"
+    assert not _has_text(page, "Genes"), "no Gene legend"
+    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setConfig({ ...p.getConfig(), box: { groupColors: false } }); }", P)
+    until(page, "(s) => new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color).size === 1", TP)
+    assert not _legend_drawn(page), "one colour, no legend"
 
 
-def test_group_over_genes_draws_the_groups_legend_by_default_and_a_link_that_stored_it_off_keeps_it_off(page, served):
-    for mode in ("swarm", "violin"):
-        _open_swarm(page, served, mode=mode, boxes="group_genes")
-        until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return e && e.dataset.state === 'ready' && document.querySelector(s + ' .cgene-plot').data.length > 1; }", TP)
-        until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)
-    _open_swarm(page, served, mode="swarm", boxes="group_genes", legend={"groups": False})
+def test_a_palette_stored_with_genes_over_groups_does_not_colour_it_and_is_no_error(page, served):
+    _open_swarm(page, served, mode="swarm", box={"palette": "tol-bright"})
     _wait_swarm(page)
-    assert not page.evaluate("(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)
+    assert len(_marker_colours(page)) == N_GROUPS, "the palette is ignored here: the dots are the groups'"
+    assert not _has_text(page, "Genes")
+    text = page.evaluate("(s) => document.querySelector(s + ' .cgene-panel').innerText", TP)
+    assert not __import__("re").search(r"problem|not known|could not", text, __import__("re").I), text
+    # the page fixture fails the test on any page error
+
+
+def test_group_over_genes_swarm_has_a_color_per_gene_and_the_gene_legend_and_group_color_restores_the_groups(page, served):
+    _open_swarm(page, served, mode="swarm", boxes="group_genes")
+    _wait_swarm(page)
+    assert len(_marker_colours(page)) == N_GENES, "a dot is a gene: as many colours as genes"
+    assert _legend_drawn(page) and _has_text(page, "Genes"), "the Gene legend (the legend's title says Genes; the Group legend's is the grouping's)"
+    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.setConfig({ ...p.getConfig(), box: { geneColors: false } }); }", P)
+    until(page, "(s) => new Set(document.querySelector(s + ' .cgene-plot').data.find((t) => t.name === 'swarm points').marker.color).size === %d" % N_GROUPS, TP)
+    assert _legend_drawn(page), "Group color: the Group legend as before"
+    assert not _has_text(page, "Genes")
+
+
+def test_group_over_genes_draws_the_gene_legend_in_a_swarm_and_the_group_legend_in_a_violin(page, served):
+    _open_swarm(page, served, mode="swarm", boxes="group_genes")
+    _wait_swarm(page)
+    assert _has_text(page, "Genes") and _legend_drawn(page)
+    _open_swarm(page, served, mode="violin", boxes="group_genes")
+    until(page, "(s) => { const e = document.querySelector(s + ' .cgene-panel'); return e && e.dataset.state === 'ready' && document.querySelector(s + ' .cgene-plot').data.length > 1; }", TP)
+    until(page, "(s) => document.querySelector(s + ' .cgene-plot').data.some((t) => t.name === 'strip legend')", TP)
+    assert not _has_text(page, "Genes"), "a violin has the Group legend"
+
+
+def test_a_link_that_stored_the_gene_legend_off_keeps_a_group_over_genes_swarm_without_a_legend(page, served):
+    _open_swarm(page, served, mode="swarm", boxes="group_genes", legend={"genes": False})
+    _wait_swarm(page)
+    assert not _has_text(page, "Genes") and not _legend_drawn(page)

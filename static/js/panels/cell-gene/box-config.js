@@ -4,14 +4,21 @@
  */
 import { isColourString } from '../../utils/uns-palette.js';
 import { BOX_ARRANGEMENTS, DEFAULT_BOXES, isDistributionMode } from '../../utils/cell-gene-model.js';
+import { cellScoreOf } from '../../utils/box-cells.js';
 
+/** Whether the dots of Gene, over groups are in their groups' colors when the link says nothing (Values ▾ ▸ Group colors); one place, as it may be reversed. */
+// export-unused-ok: options-swarm.js and the Node test read it
+export const GROUP_COLOURS_DEFAULT = true;
+/** Whether the dots of a Swarm of Gene, over groups are in their groups' colors under this `box`. */
+// export-unused-ok: options-swarm.js reads it
+export const groupColoursOn = (box) => (box && typeof box.groupColors === 'boolean' ? box.groupColors : GROUP_COLOURS_DEFAULT);
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
 
 /**
  * `whiskers` 'range', `points` 'all' or 'none', `width` 0.1 to 1, `opacity` 0 to 1, `color` a color, `inner` false, `mean` true (a
  * marker at each mean); of a Swarm: `swarm` 'jitter' (absent is Auto: a beeswarm where it fits), `pointSize` 2 to 10 (4),
- * `pointOpacity` 0.1 to 1 (0.8), `median` false (the median line is on), `palette` the id of the Gene colors palette.
+ * `pointOpacity` 0.1 to 1 (0.8), `median` false (the median line is on), `palette` the id of the Gene colors palette, `groupColors` (Gene, over groups: the dots in their groups' colors) and `geneColors` false (Group, over genes: the dots in their groups' color).
  * Anything else is dropped, with a problem line for a value that is not allowed.
  * @param {*} raw
  * @param {string[]} problems
@@ -44,6 +51,9 @@ export function cleanBox(raw, problems) {
     flag('inner', false);
     flag('mean', true);
     flag('median', false);
+    // Group colors is kept when it is not the default; Group color of Group, over genes (`geneColors`) only as false
+    flag('groupColors', !GROUP_COLOURS_DEFAULT);
+    flag('geneColors', false);
     return Object.keys(out).length ? out : null;
 }
 
@@ -61,6 +71,11 @@ export function cleanArrangement(src, config, problems) {
     if (src.cells !== 'groups') {
         if ('cells' in src && src.cells !== undefined && src.cells !== 'all') problems.push(`cells ${JSON.stringify(src.cells)} is not groups, all cells used`);
         delete config.cells;
+    }
+    // the score method of the one-row sections over cells: written only when it is not Mean, read through its alias, junk dropped
+    if ('cellScore' in src) {
+        const method = cellScoreOf(src);
+        if (method === 'mean') delete config.cellScore; else config.cellScore = method;
     }
 }
 

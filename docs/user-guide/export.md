@@ -16,7 +16,7 @@ recomputed from the store in Python. To make the figures of a whole panel set wi
 ```{figure} ../_static/screens/user-guide/export-modebar.png
 :class: screenshot
 :width: 45%
-:alt: The plot toolbar with the camera button outlined (1), followed by zoom, pan, zoom in, zoom out and reset.
+:alt: The plot toolbar: zoom, pan, zoom in, zoom out and reset, then the camera button outlined (1).
 
 The camera button (1) in a plot's toolbar.
 ```

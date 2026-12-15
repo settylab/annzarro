@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tempfile
 import time
@@ -26,7 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from shots import DATA_DIR, Session, tile  # noqa: E402
+from shots import DATA_DIR, DSF, Session, tile  # noqa: E402
 from shoot_userguide import OUT, VIEWS, capture, capture_union, finish, annotate, ds, T  # noqa: E402
 
 D = "bm_aging_annzarro.zarr"
@@ -259,24 +260,33 @@ def shoot_count(sh, data_dir):
         style = page.add_style_tag(content=".modebar-container { display: none !important; }")
         page.locator(f"{T(CC)} .tile-content").screenshot(path=str(path))
         style.evaluate("e => e.remove()")
+        # keep the plot and its status line, not the empty rest of the tile
+        tc = page.locator(f"{T(CC)} .tile-content").bounding_box()
+        st = page.locator(f"{T(CC)} .plot-status").first.bounding_box() or page.locator(f"{T(CC)} .js-plotly-plot").first.bounding_box()
+        im0 = Image.open(path)
+        im0.crop((0, 0, im0.width, min(im0.height, int((st["y"] + st["height"] - tc["y"] + 6) * DSF)))).save(path)
         tiles.append((title, path))
         page.context.close()
-    # the 3 by 3 grid: each tile is a shot of the plot area, titled with its mode
-    w, h = 800, 520
+    # the 3 by 3 grid: each tile is a shot of the plot area, titled with its mode, cut to its content
+    w = 800
     gap, head = 10, 34
-    sheet = Image.new("RGB", (3 * w + 4 * gap, 3 * (h + head) + 4 * gap), "white")
+    ims = []
+    for _, path in tiles:
+        im = Image.open(path).convert("RGB")
+        ims.append(im.resize((w, int(im.height * w / im.width))))
+    rows = [ims[i:i + 3] for i in range(0, len(ims), 3)]
+    row_h = [max(i.height for i in r) for r in rows]
+    sheet = Image.new("RGB", (3 * w + 4 * gap, sum(row_h) + 3 * head + 4 * gap), "white")
     draw = ImageDraw.Draw(sheet)
     font = _font(24)
-    for i, (title, path) in enumerate(tiles):
-        im = Image.open(path).convert("RGB")
-        im = im.resize((w, int(im.height * w / im.width)))
-        canvas = Image.new("RGB", (w, h), "white")
-        canvas.paste(im.crop((0, 0, w, min(h, im.height))), (0, 0))
-        im = canvas
-        x, y = gap + (i % 3) * (w + gap), gap + (i // 3) * (h + head + gap)
-        draw.text((x + 6, y + 4), title, fill=(20, 20, 20), font=font)
-        sheet.paste(im, (x, y + head))
-        draw.rectangle([x, y + head, x + w - 1, y + head + h - 1], outline=(200, 200, 200))
+    y = gap
+    for r, (row, rh) in enumerate(zip(rows, row_h)):
+        for c, im in enumerate(row):
+            x = gap + c * (w + gap)
+            draw.text((x + 6, y + 4), tiles[3 * r + c][0], fill=(20, 20, 20), font=font)
+            sheet.paste(im, (x, y + head))
+            draw.rectangle([x, y + head, x + w - 1, y + head + rh - 1], outline=(200, 200, 200))
+        y += head + rh + gap
     out = OUT / "count-modes.png"
     sheet.save(out)
     finish(out)
@@ -286,15 +296,18 @@ def shoot_count(sh, data_dir):
 
     ui = {"controls": True}
     # the bins line of a numeric input and its pop-over
-    page = sh.open(count_view({"mode": "histogram", "x": {"source": OBS("total_counts")}}, controls=True, name="count-bins"),
-                   dataset=ds(D, data_dir), viewport={"width": 1200, "height": 760})
+    page = sh.open(count_view({"mode": "histogram", "x": {"source": OBS("total_counts"), "binning": {"method": "equal_width", "bins": 12}}}, controls=True, name="count-bins"),
+                   dataset=ds(D, data_dir), viewport={"width": 1200, "height": 1000})
     page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)
     time.sleep(2.0)
     page.locator(f"{T(CC)} .ccnt-bins").first.click()
     page.wait_for_selector(pop(page, "binning"))
     time.sleep(1.0)
+    # fold "Names and order" so the pop-over ends on Freeze thresholds, not on a cut-off line
+    page.locator(pop(page, "binning")).get_by_text(re.compile(r"^\s*names and order\s*$", re.I)).first.click()
+    time.sleep(0.5)
     capture_union(sh, page, "count-bins", [f"{T(CC)} .ccnt-controls", pop(page, "binning")], pad=10,
-                  marks=[(1, f"{T(CC)} .ccnt-bins"), (2, pop(page, "binning"))])
+                  marks=[(1, f"{T(CC)} .ccnt-bins"), (2, pop(page, "binning"))], badge="tr")
     page.keyboard.press("Escape")
     page.context.close()
     # Values ▾ of a 2D histogram: the colour map, its range and Reset
@@ -306,6 +319,20 @@ def shoot_count(sh, data_dir):
     page.wait_for_selector(pop(page, "color"))
     time.sleep(1.0)
     capture(sh, page, "count-display", pop(page, "color"))
+    page.keyboard.press("Escape")
+    page.context.close()
+    # Plot Options of a pie, opened on its Pie section: Smallest slice and Most slices (the thin-slice rules)
+    page = sh.open(count_view({"mode": "pie", "x": {"source": OBS("highres_celltype")}}, controls=True, name="count-pie-options"),
+                   dataset=ds(D, data_dir), viewport={"width": 1200, "height": 1000})
+    page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)
+    time.sleep(2.0)
+    page.locator(f"{T(CC)} .ccnt-options-btn").click()
+    page.wait_for_selector(pop(page, "plot-options"))
+    time.sleep(1.0)
+    for head in ("Presets", "Text"):   # fold the sections above the Pie section so it fits in view
+        page.locator(f"{pop(page, 'plot-options')} :text-is('{head}')").first.click()
+        time.sleep(0.4)
+    capture(sh, page, "count-pie-options", pop(page, "plot-options"))
     page.keyboard.press("Escape")
     page.context.close()
     # a Venn with its set list, and the same sets as an UpSet are in the grid

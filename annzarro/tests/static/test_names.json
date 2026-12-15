@@ -836,6 +836,7 @@
   "test_log_spaced_bins_of_a_signed_column_get_the_bin_at_or_below_0_in_one_step_and_the_gap_goes",
   "test_make_a_grouping_of_these_bins_opens_a_grouping_beside_the_plot_and_use_it_switches_the_input",
   "test_the_editor_draws_the_distribution_with_the_edges_and_lists_the_bins_with_their_cells",
+  "test_the_tick_labels_under_the_distribution_never_overlap",
   "test_unticking_the_zero_bin_and_reloading_keeps_it_off"
  ],
  "annzarro/tests/browser/test_bottom_selector_restore.py": [
@@ -935,6 +936,7 @@
   "test_the_legend_holds_the_slices_colours_and_follows_plot_options"
  ],
  "annzarro/tests/browser/test_cell_count_pie_rings.py": [
+  "test_a_groups_ring_that_carries_a_collected_node_draws_and_its_hover_names_the_grouping",
   "test_a_link_with_rings_reloads_as_rings_a_one_factor_grouping_refuses_them_and_a_column_has_no_select",
   "test_each_preset_draws_its_figure_and_is_one_undo_step_and_an_edit_leaves_none_pressed",
   "test_ring_widths_and_hole_size_move_the_radii_and_are_greyed_with_their_reason_where_they_do_not_apply",
@@ -1053,6 +1055,7 @@
  "annzarro/tests/browser/test_cell_gene_box_cells.py": [
   "test_a_gene_nobody_expresses_is_a_flat_box_not_an_empty_one",
   "test_a_one_row_section_is_the_mean_score_and_the_link_reopens_it",
+  "test_a_one_row_section_says_what_each_cell_holds_and_its_box_names_the_method",
   "test_a_plot_over_the_ask_first_limit_asks_first_and_draws_once_answered",
   "test_a_plot_over_the_refuse_limit_is_refused_and_try_anyway_draws_it",
   "test_cluster_and_all_values_say_why_they_do_not_apply",
@@ -1080,6 +1083,11 @@
   "test_the_reference_line_is_vertical_with_swap",
   "test_values_in_box_names_the_value_axis_and_not_a_color_range",
   "test_values_is_min_and_max_of_the_value_axis_only"
+ ],
+ "annzarro/tests/browser/test_cell_gene_cell_score.py": [
+  "test_a_method_a_signature_with_down_genes_cannot_give_is_disabled_and_a_held_one_draws_a_note_without_a_failed_request",
+  "test_the_button_is_absent_with_every_section_as_genes_and_over_groups_and_back_with_a_one_row_section",
+  "test_the_score_button_sits_beside_the_layer_and_choosing_a_method_redraws_in_one_undo_step"
  ],
  "annzarro/tests/browser/test_cell_gene_chip.py": [
   "test_a_chip_has_no_toggle_no_split_and_no_rename",
@@ -1134,7 +1142,8 @@
  ],
  "annzarro/tests/browser/test_cell_gene_genes_cap_way_out.py": [
   "test_a_section_over_the_cap_offers_one_row_when_its_color_is_a_score_and_it_draws",
-  "test_no_way_is_offered_when_the_channel_reads_the_genes_one_by_one"
+  "test_no_way_is_offered_when_the_channel_reads_the_genes_one_by_one",
+  "test_over_cells_a_section_over_the_cap_offers_one_row_whatever_the_hidden_statistic_is"
  ],
  "annzarro/tests/browser/test_cell_gene_group_band.py": [
   "test_an_older_links_group_band_off_opens_with_the_factor_strips",
@@ -1362,11 +1371,14 @@
   "test_two_one_row_sections_are_not_stretched_and_the_legend_follows_the_plot"
  ],
  "annzarro/tests/browser/test_cell_gene_swarm.py": [
+  "test_a_link_that_stored_the_gene_legend_off_keeps_a_group_over_genes_swarm_without_a_legend",
+  "test_a_palette_stored_with_genes_over_groups_does_not_colour_it_and_is_no_error",
   "test_a_stored_swarm_draws_again_and_swarm_to_dots_and_back_is_undoable",
   "test_a_swarm_of_single_cells_draws_the_sample_and_all_cells_is_the_old_plot",
   "test_boxes_of_single_cells_in_each_group_in_both_orientations_from_one_request",
-  "test_genes_over_groups_are_one_color_until_a_palette_is_chosen_and_then_have_a_legend",
-  "test_group_over_genes_draws_the_groups_legend_by_default_and_a_link_that_stored_it_off_keeps_it_off",
+  "test_genes_over_groups_dots_are_in_their_groups_colors_with_the_group_legend_and_group_colors_turns_it_off",
+  "test_group_over_genes_draws_the_gene_legend_in_a_swarm_and_the_group_legend_in_a_violin",
+  "test_group_over_genes_swarm_has_a_color_per_gene_and_the_gene_legend_and_group_color_restores_the_groups",
   "test_the_mode_select_lists_swarm_and_it_draws_a_point_per_value_and_a_median_per_swarm"
  ],
  "annzarro/tests/browser/test_cell_gene_swarm_log.py": [
@@ -1722,6 +1734,11 @@
  "annzarro/tests/browser/test_count_density_order.py": [
   "test_the_layers_and_the_legend_follow_a_move_the_order_menu_and_reverse",
   "test_the_points_follow_the_order_each_level_in_its_own_colour"
+ ],
+ "annzarro/tests/browser/test_count_density_wait.py": [
+  "test_a_held_reply_that_then_fails_shows_the_error_and_not_the_empty_prompt",
+  "test_a_y_chosen_while_the_server_is_slow_is_acknowledged_with_the_busy_state_and_draws_when_the_reply_comes",
+  "test_the_first_draw_after_choosing_y_still_asks_first_when_the_estimate_says_so"
  ],
  "annzarro/tests/browser/test_count_factor_to_grouping.py": [
   "test_color_by_is_switched_with_its_message_and_one_undo_step",
@@ -7224,6 +7241,11 @@
   "the count plot\\'s profile follows the mode and the input",
   "the grouping\\'s profile is the grouping\\'s defaults"
  ],
+ "annzarro/tests/js/binning-ticks.test.mjs": [
+  "12 and 50 bins of total_counts: no two drawn labels overlap, and the first and last stay",
+  "labels with room are all kept, and an empty or single list is safe",
+  "the strip of the docs figure (12 bins, 300 px) drops labels, where every label at full width met the next"
+ ],
  "annzarro/tests/js/bool-colors.test.mjs": [
   "a longer uns list and a subset: each category keeps the colour of its place in the full category list (decision 33)",
   "a missing value in a nullable boolean column is not a category",
@@ -7534,6 +7556,14 @@
   "the controls a box cannot act on say why: not drawn, one color, each box has its color, the legend is off",
   "under Gene, over cells All values is greyed in the Points select with its reason, and nothing else is"
  ],
+ "annzarro/tests/js/cell-gene-cell-score.test.mjs": [
+  "a section the method cannot score is a row with no key and the reason as its label; the others are unchanged",
+  "cellScoreOf: absent is Mean, each method is itself, an alias is its method, junk and non-strings are Mean",
+  "planBoxFeatures scores a one-row section by the method given, once per method, genes unchanged",
+  "the button shows over cells with a One-row section, in any half of a Split, and nowhere else",
+  "the combined grade: one source with down genes among two disables Sum, Fraction of genes and % of total, with the title",
+  "the key is written only when it is not Mean, never touches the statistic, and is cleaned on reading"
+ ],
  "annzarro/tests/js/cell-gene-clicks.test.mjs": [
   "a dot of a gene row is that gene, the gaps between sections skipped",
   "a gene's label is that gene, on x or, swapped, on y",
@@ -7551,6 +7581,15 @@
   "the focused gene's positions: each row of it, in every section",
   "the index of a drawing is made once, not per click",
   "with an obs column as the groups, a group's label offers nothing"
+ ],
+ "annzarro/tests/js/cell-gene-dot-colours.test.mjs": [
+  "Gene, over groups: every dot is its group\\'s color in the order drawn, GAP_COLOUR for a group without one, the same in every gene",
+  "Group colors is stored only off its default, and the default is one constant",
+  "Group, over genes: every dot is its gene\\'s color by name, across two sections, and a one-row section has one dot",
+  "dotColours: groups in a Swarm of Gene, over groups, genes in a Swarm of Group, over genes, never over cells or outside a Swarm",
+  "over cells, genesColoured, ownColours and legendOn give what the functions before gave, in every mode and control state",
+  "the aggregated entries: Box color and the legend follow the dots",
+  "with the control off, or over cells, no dot gets a color of its own"
  ],
  "annzarro/tests/js/cell-gene-draw.test.mjs": [
   "Even in value is today\\'s rule; Even in area takes equal steps of the squared diameter, both ends kept",
@@ -7663,6 +7702,14 @@
   "z-score across groups uses the population SD of the groups with a value",
   "z-score against all grouped cells pools the groups\\' moments, and only the groups that count (OD 12)",
   "z_pooled without a reference is refused, not guessed"
+ ],
+ "annzarro/tests/js/cell-gene-one-row-line.test.mjs": [
+  "a one-row section over cells is Mean and its row names the method and layer",
+  "cellReading takes the method as a value",
+  "over cells the line says what each cell holds, whatever the hidden statistic is",
+  "over cells with down genes the line adds the weighting sentence",
+  "over groups Box, Violin and Swarm call the statistic Value; Dots keeps Color and Size",
+  "the hover and the CSV of a one-row box over cells name the method"
  ],
  "annzarro/tests/js/cell-gene-options.test.mjs": [
   "5.3 add_totals: Cells per group draws the totals bar; Sort groups by size is the order\\'s",
@@ -8261,15 +8308,20 @@
   "a label that cannot fit is dropped, the number before the name only when the name fits alone",
   "a large core wedge keeps its name and number at 750 by 730 (the ring takes the label radius that fits the most)",
   "a long name on a narrow slice is cut with an ellipsis or dropped, and no label crosses the plot area",
+  "a merged run of thin bins on the last factor ring: its groups are all thin, so the groups ring draws them as one other and prints the 60 once",
+  "a merged run whose groups-ring node has no room for its number keeps the number on the run",
   "a node that is an arc too short for its ring is left to its hover, an inner ring needing a larger share than the outer",
+  "a number the groups ring cannot fit stays on the factor ring inside it, and no number prints twice",
   "a pie with no legend of its own is not the legend\\'s pie: the single pie still is",
   "a short name that fits is printed whole",
   "a thin band prints one line: the name when names are on, else the number; a wide band, both",
   "at a small size and a large one, every label box lies inside its slice and no two label boxes meet",
   "every ring takes its factor\\'s colours; reserved levels, collected nodes and whole-depth sectors are grey",
+  "hovering the groups ring does not throw when a collected node is carried into it: the ring has no factor, the input names it",
   "one pie per ring, nested by their domains and holes as ringRadii has them, every ring the same total",
   "rings are not drawn unless the config asks for them: the single pie is the same figure",
   "the count plot\\'s legend keeps the headings: plain, capped and in columns",
+  "the groups ring carries the numbers when it repeats the ring inside; a collected node prints once, there",
   "the groups ring: outside the factor rings, in the groups\\' colours and names, its hole after the gap",
   "the hover has the statistic when one is stored, summed from the nodes\\' moments",
   "the hover: each ring\\'s level in the strips\\' \"Title: level\" form, the cells, the fraction, and the share of the parent from ring 2 on",
@@ -8277,7 +8329,8 @@
   "the legend: one section per ring, a bold heading then the levels some node has, in the factor\\'s order; pies list none",
   "the plot\\'s size sets how much a name may take: the same figure in a small plot cuts more",
   "the rows of the plotted table in rings: one per node of the outer ring, a column per ring, then the cells and the fraction",
-  "the table is not collapsed in rings, and is in groups mode (Most slices 12 draws the 12 largest and one other)"
+  "the table is not collapsed in rings, and is in groups mode (Most slices 12 draws the 12 largest and one other)",
+  "without the groups ring nothing changes: the last factor ring prints its numbers"
  ],
  "annzarro/tests/js/count-pie-slices.test.mjs": [
   "50 bins with thin tails: the figure draws each tail as one slice in place, named by its range, not grey; the table keeps 50 rows",
@@ -10585,6 +10638,7 @@
   "the overall line counts panels and the ready ones"
  ],
  "annzarro/tests/js/load-scope.test.mjs": [
+  "a controller released or aborted tells a waiting headless export, which would otherwise hold its last \"load in flight\"",
   "a full load aborts the partial ones; a partial one only its own kind",
   "a load that ended is not aborted by abortAllLoads",
   "a newer full load aborts the older one, with an AbortError",
@@ -10609,7 +10663,6 @@
   "readJson: a TypeError is the fallback without a signal and the abort with an aborted one",
   "readText likewise",
   "sleep resolves, rejects with the signal\\'s reason, and leaves no timer",
-  "the end of a controller is told to whoever waits for the page to be quiet",
   "the update batch that asked for a load also ends it"
  ],
  "annzarro/tests/js/lock-label.test.mjs": [

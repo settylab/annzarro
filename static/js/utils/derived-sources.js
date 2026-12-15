@@ -126,6 +126,9 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     /** Whether the live recipe is a different value from the applied one for any option a consumer of `id` reads. */
     const changesValue = (id, live, was, hash) => optionsUsed(id).some(o => hashOfVariant(variantOf(live, o), () => hash) !== variantFor(was, o).hash);
 
+    /** Whether an applied recipe asks for nothing in every option the consumers of `id` read (a plan that is not ready). */
+    const showsNothing = (id, was) => optionsUsed(id).every((o) => variantFor(was, o).none);
+
     /** The gate of a source for a consumer: the state its input is in, or null when it can be read. */
     function gateOf(src, panelId) {
         return typeof src.gate === 'function' ? src.gate(panelId || null) : null;
@@ -386,6 +389,13 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             pending.delete(id);
             if (editHashOf(live, hash) !== appliedEditHash(was)) applied.set(id, copyOf(live));
             notifySource(id);
+            return;
+        }
+        // nothing is shown for the recipe applied (no input yet, an input a mode cannot use): there is no drawing to keep while an edit
+        // is checked, so it is applied at once and the consumers show its progress, never the empty prompt of the old plan
+        if (showsNothing(id, was)) {
+            if (p && p.timer) clearTimer(p.timer);
+            apply(id);
             return;
         }
         // told again of a recipe it already knows (the page rechecks after panels change): not another edit

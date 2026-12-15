@@ -116,13 +116,14 @@ let tipSerial = 0;
  * @param {() => string} [options.suffix]
  * @param {() => boolean} [options.pressed]
  * @param {() => string} [options.note] - a sentence added to the button's title and name (what the rest of a difference is)
+ * @param {() => string} [options.menuNote] - a muted line at the top of the open menu (visible text, read by screen readers); none by default
  * @param {'symbol'|'named'} [options.look]
  * @param {{set: Function, clear: Function}} [options.timers] - injectable, for tests
  * @param {Element|(() => Element)} [options.parent] - an element of the pop-over this menu is in: the menu opens beside it and the pop-over stays open
  * @returns {{button: HTMLButtonElement, update: () => void, repaintFields: () => void, destroy: () => void, flyout: () => (HTMLElement|null),
  *   isOpen: () => boolean, open: () => void}}
  */
-export function createMethodMenu({ label, axis = '', methods, onPick, fields = null, onField = null, suffix = null, pressed = null, note = null,
+export function createMethodMenu({ label, axis = '', methods, onPick, fields = null, onField = null, suffix = null, pressed = null, note = null, menuNote = null,
     look = 'symbol', timers = defaultTimers(), parent = null }) {
     // a label may be a function: a set's name in it can change while the button stays
     const nameOf = () => (typeof label === 'function' ? label() : label);
@@ -173,6 +174,8 @@ export function createMethodMenu({ label, axis = '', methods, onPick, fields = n
             const held = methods();
             if (!held) return undefined;
             hidden.clear();
+            const said = menuNote ? menuNote() : '';
+            if (said) body.append(Object.assign(document.createElement('div'), { className: 'az-pop-help axis-agg-note', textContent: said }));
             let heading = null;
             for (const o of held.options) {
                 if (o.heading && o.heading !== heading) {
