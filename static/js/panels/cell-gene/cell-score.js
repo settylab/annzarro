@@ -103,10 +103,10 @@ export function pickCellScore(commit, config, method) {
 }
 
 /**
- * The button, in the slot the statistic button leaves over cells. `on(method)` hears a pick.
+ * The button, in the slot the statistic button leaves over cells; attached to `parts` only while it shows. `on(method)` hears a pick.
  * @returns {{button: HTMLButtonElement, paint: (model: Object) => void}}
  */
-export function createCellScoreButton({ on }) {
+export function createCellScoreButton({ on, parts }) {
     let held = null;
     const menu = createMethodMenu({
         label: 'Value: score of One-row sections', axis: 'cell-score',
@@ -117,6 +117,11 @@ export function createCellScoreButton({ on }) {
         menuNote: () => CELL_SCORE_NOTE
     });
     menu.button.classList.add('cgene-cell-score');
-    menu.button.hidden = true;
-    return { button: menu.button, paint(model) { held = model; menu.button.hidden = !model.shown; if (model.shown) menu.update(); } };
+    return { button: menu.button, paint(model) {
+        held = model;
+        // not shown means not in the row: the row is the layer and the statistic until a section is One row
+        if (!model.shown) { menu.button.remove(); return; }
+        if (!parts.contains(menu.button)) parts.appendChild(menu.button);
+        menu.update();
+    } };
 }

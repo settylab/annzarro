@@ -106,11 +106,11 @@ def test_the_score_button_sits_beside_the_layer_and_choosing_a_method_redraws_in
 
 def test_the_button_is_absent_with_every_section_as_genes_and_over_groups_and_back_with_a_one_row_section(page, served):
     _open_cells(page, served, [{"source": S1, "rows": "genes"}])
-    assert not page.locator(BUTTON).is_visible(), "no One-row section: nothing to act on"
+    assert page.locator(BUTTON).count() == 0, "no One-row section: nothing to act on, the button is not in the row"
     page.evaluate("(p) => window.PanelManager.getPanel(p).updateConfig({ sections: [{ source: '%s', rows: 'set' }] })" % S1, P)
-    until(page, "(s) => !document.querySelector(s + ' .cgene-cell-score').hidden", TP)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-cell-score')", TP)
     page.evaluate("(p) => window.PanelManager.getPanel(p).updateConfig({ boxes: 'gene_groups', cellScore: 'sum' })", P)
-    until(page, "(s) => document.querySelector(s + ' .cgene-cell-score').hidden", TP)
+    until(page, "(s) => !document.querySelector(s + ' .cgene-cell-score')", TP)
     assert page.locator(STAT).is_visible(), "Gene, over groups keeps its statistic"
     assert _config(page).get("cellScore") == "sum", "the key survives a switch there and back"
 

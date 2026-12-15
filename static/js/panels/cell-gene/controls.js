@@ -264,8 +264,7 @@ export function createControls({ D, model, on, sections, addGenes, levels }) {
     for (const a of BOX_ARRANGEMENTS) arrangement.appendChild(el('option', { value: a.value, text: CG.box.arrangement.entries[a.value] }));
     const color = measureRow(D, 'color', 'Color', on);
     // over cells the statistic is hidden and this takes its slot: the score method of the One-row sections (cell-score.js)
-    const cellScore = createCellScoreButton({ on: (method) => on.cellScore(method) });
-    color.element.querySelector('.cgene-measure__parts').appendChild(cellScore.button);
+    const cellScore = createCellScoreButton({ on: (method) => on.cellScore(method), parts: color.element.querySelector('.cgene-measure__parts') });
     // Scale is the method menu of the scale family (ui/method-menu.js); this supplies the grading: the two z-scores are disabled
     // under a z-score mean Color, with the reason
     let scaleFor = 'mean';         // the Color statistic the entries are graded for
