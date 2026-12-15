@@ -53,7 +53,7 @@ const NOT_KEPT = {
 
 /** Keys whose value outside the descriptor is neither reported nor dropped by the normaliser. */
 const PASSES_THROUGH = {
-    'cell-count': ['title', 'labels', 'reverse', 'sort', 'horizontal', 'log', 'ring', 'names', 'fade', 'adjust', 'scale', 'style', 'vennLabels', 'vennNames', 'vennArea', 'top', 'minSize'],
+    'cell-count': ['title', 'labels', 'reverse', 'sort', 'horizontal', 'log', 'ring', 'names', 'fade', 'adjust', 'scale', 'style', 'vennLabels', 'vennNames', 'vennArea', 'top', 'minSize', 'sortReverse', 'setOrder'],
     'cell-gene': ['title', 'colorScale', 'reverse', 'limits', 'center', 'printValues', 'printMedians', 'valueScale', 'valueRef', 'dotMin', 'dotMax', 'dotSizes', 'sortGroups', 'heightLimits'],
     'cell-grouping': ['id', 'title', 'controlsVisible', 'detect_above'],
     'gene-signature': ['seed'],
