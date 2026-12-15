@@ -351,3 +351,54 @@ and the one-source-of-truth pass (below) are settled.
 
 Numbers Q32 to Q39 are reserved for the Q27 design pass (page-side values); Q40 to Q59 for the one-source-of-truth design pass.
 
+
+### Q32 to Q39 (2026-12-15, design-0100-plot-spec.md section 11; text by the design agent) The numbers of a plot in its specification (Q27)
+
+The operator answered Q27: the numbers the data decides must be in the specification. Section 11 of the design says who
+computes them (the server, from the document, for everything with a reference function; the page that drew them for
+what depends on pixels or page-only code), under which permission and within which bounds. Each question has the
+design's recommended answer, which is the meanwhile unless one is given.
+
+**Q32. Which permission lets an agent receive these numbers?** They are counts, ranges and means under a filter the
+agent itself writes, so a filter that leaves one cell turns a mean into that cell's value. Choices: (a) the Values
+scope that exists: `agent.values` on and the user's per-dataset tick, reworded "Values (exact coordinates and the
+numbers of plots)" (recommended); (b) a new scope "Plot numbers" beside Values, with its own setting and tick; (c) no
+permission, as for `describe_dataset`'s whole-column statistics. **Meanwhile: (a).** With (a) and today's defaults a
+server gives no number until its administrator turns `agent.values` on: see Q33.
+
+**Q33. Should `agent.values` default to on where sign-in is off?** Today it is off everywhere, so on a laptop and in
+the desktop app the specification has no numbers until the user finds the setting. Choices: (a) on without sign-in, off
+with it, as `agent.max_level` already differs; every grant still starts with the tick off for each dataset
+(recommended); (b) off everywhere. **Meanwhile: (b)**, the built default; (a) is one line and a docs sentence.
+
+**Q34. Numbers that only a page can know come only from a page that drew them.** Automatic point size and opacity,
+axis extents, dot sizes in pixels, Venn areas, a table's live search and sort: the server cannot compute them without
+a window. The design takes them from the user's open view (with "see my current view") or from a `render`, and says
+`needs_page` otherwise. **Recommended:** accept. **If answered otherwise:** a stated standard window (for example 660
+by 332) on the server for the pixel formulae, which gives numbers no user sees.
+
+**Q35. The clustering order of a Cell-Gene plot.** It is deterministic but computed only in the browser
+(`static/js/utils/hclust.js`); the design reports it from the page in 0.10.0. Choices: (a) from the page now, a Python
+reference function in a later release, about 2 agent-days with its equality test (recommended); (b) the reference
+function in 0.10.0, so the order is a server number and the export runs it. **Meanwhile: (a).**
+
+**Q36. A value per cell is never listed.** The rows of a subset or a filter, a grouping's code per cell, a score per
+cell, the cells of a swarm sample and a draw order are given as their length and a SHA-256, so a script can prove it
+computed the same without the tool handing out the dataset. **Recommended:** accept. **If answered otherwise:** a
+separate value tool with its own design (paging, size, audit); not part of `plot_spec`.
+
+**Q37. Small counts are given as they are.** A group of one cell is reported as 1. **Recommended:** yes: Values is the
+permission, and rounding or hiding small counts would break the test that the specification's numbers equal the
+product's. **If answered otherwise:** a site setting for a smallest count, below which a count is "fewer than n" and
+the equality tests compare the rounded form.
+
+**Q38. Facts a drawing already reports without Values.** `get_view` and `get_render` return `drawn.points`,
+`drawn.color_range` and the axis ranges today for any grant that may see the view or receive the drawing
+(`annzarro/server/agent/renders.py:698`). Under Q32 (a) the same numbers in `plot_spec` need Values. Choices: (a) keep
+them in 0.10.0: they describe one drawing the user allowed, rounded (recommended); (b) give them only with Values.
+**Meanwhile: (a)**, the built behaviour.
+
+**Q39. Numbers on by default, and their cost.** `plot_spec` computes the numbers unless called with `numbers: false`,
+on the `work` budget (12 a minute), within 10 seconds a call, one computation at a time for a grant; what is not
+reached is marked and asked again per panel; lists are cut at 256 entries with a marker. **Recommended:** these.
+**If answered otherwise:** a budget of its own, or numbers only on request.
