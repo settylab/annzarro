@@ -1537,12 +1537,12 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   from a dataset's names before the guard asks anything, so a same-file virtual dataset reads with links confined as it
   did before. (2) With the setting off, **no file the `.h5ad` names is opened or parsed**: `verify_h5` and the guard on
   datasets ask only whether a place HDF5 may find a direct link's name is one of the server's own files (a stat of its
-  real path), then refuse with the module's sentence. So **only direct links are asked of the own files**: a hop through
+  real path and, for a printf pattern, a listing of its directory), then refuse with the module's sentence. So **only direct links are asked of the own files**: a hop through
   another file to an own file is refused with the setting's sentence, not the own-files one (still refused, still no target
   named); a linked HDF5 file that cannot be opened gets the setting's sentence too, not "cannot tell where this file's links
-  lead". With the setting on the walk is as before. (3) `configure` takes the setting as a keyword with no default, so a
+  lead". The one exception: a file whose link names cannot be read (a name that is not valid text, an external-storage name of 255 bytes or more) is refused with "cannot tell where this file's links lead", whatever the setting. With the setting on the walk is as before. (3) `configure` takes the setting as a keyword with no default, so a
   new caller that forgets it is a TypeError. (4) The setting is the server's: `create_app` calls `configure`; the
-  command-line tools (`annzarro export`, `annzarro store repair`) never do and read a file you name as before, as they have
+  command-line tools (for example `annzarro export`, `annzarro store repair`, `annzarro panel-sets check`, `annzarro store describe`) never do and read a file you name as before, as they have
   no server's own files to keep either. (5) The check after clearing a write flag (`h5ad_write_flag._reads_after`) now
   judges the file's links like the other readers and answers with the module's own sentence or a fixed one, never a
   library's text.
