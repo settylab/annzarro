@@ -113,7 +113,8 @@ export function createCellScoreButton({ on }) {
         methods: () => (held ? menuOptions('score', { chosen: held.held, grade: (id) => ({ ...held.grade(id), lapsed: held.lapsed && id === held.held }),
             nameOf: (id, name) => (held.lapsed && id === held.held ? `${name} (not available)` : name) }) : null),
         onPick: (value) => on(value),
-        note: () => CELL_SCORE_NOTE
+        note: () => CELL_SCORE_NOTE,
+        menuNote: () => CELL_SCORE_NOTE
     });
     menu.button.classList.add('cgene-cell-score');
     menu.button.hidden = true;

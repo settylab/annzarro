@@ -79,6 +79,8 @@ def test_the_score_button_sits_beside_the_layer_and_choosing_a_method_redraws_in
     stat_before = _config(page)["color"]["stat"]
     page.click(BUTTON)
     assert "Scores sections shown as One row." in page.get_attribute(BUTTON, "aria-label") + (page.get_attribute(BUTTON, "title") or "")
+    shown = page.inner_text("[data-popover='aggregation'] .axis-agg-note, .az-popover-menu .axis-agg-note")
+    assert shown.startswith("Scores sections shown as One row."), "the note is visible text in the open menu"
     page.keyboard.press("Escape")
     _pick(page, "zscore_mean")
     until(page, "(p) => window.PanelManager.getPanel(p).getConfig().cellScore === 'zscore_mean'", P)
