@@ -121,9 +121,11 @@ def _identity(path: str) -> Optional[Tuple[int, int]]:
 
 
 class _Own:
-    """The server's own folders and files as real paths and as (device, inode), and the data folders inside those folders."""
+    """The server's own folders and files as real paths and as (device, inode), the data folders inside those folders, and the
+    own folders that datasets may lie in (``shared``: an own folder that is itself a data folder, or one of ``shared`` inside a
+    data folder). Of a shared folder only a dataset is data: a zarr store or an ``.h5ad`` file."""
 
-    def __init__(self, folders, files, data_roots):
+    def __init__(self, folders, files, data_roots, shared=()):
         folders = [os.path.realpath(f) for f in folders]
         self.folders = {_fold(f) for f in folders}
         self.folder_ids = {i for i in map(_identity, folders) if i}
@@ -131,13 +133,20 @@ class _Own:
         self.files = [(_fold(os.path.dirname(f)), _fold(os.path.basename(f))) for f in files]
         self.file_ids = {i for i in map(_identity, files) if i}
         self.data = set()
+        self.shared = set()
         for root in data_roots:
+            if self.is_folder(root):
+                self.shared.add(_fold(root))
+                continue
             parent = os.path.dirname(root)
             while parent != os.path.dirname(parent):
-                if self.is_folder(parent):              # strictly inside: a data folder that IS an own folder is not data
+                if self.is_folder(parent):              # strictly inside an own folder: the whole subtree is data
                     self.data.add(_fold(root))
                     break
                 parent = os.path.dirname(parent)
+        for folder in map(os.path.realpath, shared):
+            if self.is_folder(folder) and any((folder + os.sep).startswith(r.rstrip(os.sep) + os.sep) for r in data_roots):
+                self.shared.add(_fold(folder))
 
     def is_folder(self, real: str) -> bool:
         return _fold(real) in self.folders or (bool(self.folder_ids) and _identity(real) in self.folder_ids)
@@ -160,8 +169,8 @@ def _own() -> _Own:
     if cached is not None and now - cached[0] < ROOTS_TTL_S:
         return cached[1]
     try:
-        folders, files = _own_fn()
-        own = _Own(folders, files, _roots())
+        folders, files, *shared = _own_fn()
+        own = _Own(folders, files, _roots(), *shared)
     except Exception:
         logger.exception("Could not name AnnZarro's own folders")
         if cached is None:
@@ -171,23 +180,35 @@ def _own() -> _Own:
     return own
 
 
-def _dir_is_own(real: str, own: _Own) -> bool:
-    """Whether the directory ``real`` lies in an own folder; the nearest data folder or own folder above it decides."""
+#: what a directory is: data, AnnZarro's own, or its own but shared with a data folder (datasets may lie directly in it)
+_DATA, _OWN, _SHARED = 0, 1, 2
+_STORE_MARKERS = (".zgroup", ".zarray", "zarr.json", ".zmetadata")
+
+
+def _dir_kind(real: str, own: _Own) -> int:
+    """The kind of the directory ``real``; the nearest data folder or own folder above it decides, and below a shared folder a
+    directory with zarr metadata (a dataset) is data."""
     now = time.monotonic()
     hit = _verdicts.get(real)
     if hit is not None and hit[0] > now:
         return hit[1]
     if _fold(real) in own.data:
-        verdict = False
+        kind = _DATA
     elif own.is_folder(real):
-        verdict = True
+        kind = _SHARED if _fold(real) in own.shared else _OWN
     else:
         parent = os.path.dirname(real)
-        verdict = False if parent == real else _dir_is_own(parent, own)
+        kind = _DATA if parent == real else _dir_kind(parent, own)
+        if kind == _SHARED and any(os.path.lexists(os.path.join(real, m)) for m in _STORE_MARKERS):
+            kind = _DATA
     if len(_verdicts) >= _DIRS_MAX:
         _verdicts.clear()
-    _verdicts[real] = (now + DIR_TTL_S, verdict)
-    return verdict
+    _verdicts[real] = (now + DIR_TTL_S, kind)
+    return kind
+
+
+def _dir_is_own(real: str, own: _Own) -> bool:
+    return _dir_kind(real, own) != _DATA
 
 
 def is_own(real: str, st: Optional[os.stat_result] = None) -> bool:
@@ -205,7 +226,10 @@ def is_own(real: str, st: Optional[os.stat_result] = None) -> bool:
         return _dir_is_own(real, own)
     if own.is_file(real) or (st is not None and (st.st_dev, st.st_ino) in own.file_ids):
         return True
-    return _dir_is_own(os.path.dirname(real), own)
+    kind = _dir_kind(os.path.dirname(real), own)
+    if kind == _SHARED and real.lower().endswith(".h5ad"):
+        return False
+    return kind != _DATA
 
 
 _said: dict = {}
@@ -245,8 +269,14 @@ def check_real(path) -> str:
 
 
 def leads_to_own(path) -> bool:
-    """Whether ``path`` resolves into the server's own files (for listings, which show no such entry and enter no such folder)."""
-    return _own_fn is not None and is_own(os.path.realpath(os.fspath(path)))
+    """Whether ``path`` resolves into the server's own files (for listings, which show no such entry and enter no such folder;
+    an own folder that is also a data folder is listed)."""
+    if _own_fn is None:
+        return False
+    real = os.path.realpath(os.fspath(path))
+    if os.path.isdir(real):
+        return _dir_kind(real, _own()) == _OWN
+    return is_own(real)
 
 
 def permitted(path) -> bool:
@@ -265,15 +295,16 @@ class Confinement:
 
     def __init__(self, root):
         self.root = os.fspath(root)
-        self._root_ok = (-1, 0.0, "")           # (epoch, until, the root's real path)
+        self._root_ok = (-1, 0.0, "", None)     # (epoch, until, the root's real path, its (device, inode))
 
     def _root_real(self) -> str:
         # the root itself (a link into the own folders, or out of the data folders); decided again as the folders may change
-        epoch, until, real = self._root_ok
+        epoch, until, real, ident = self._root_ok
         now = time.monotonic()
-        if epoch != _epoch or now >= until:
+        current = _identity(self.root) if _own_fn is not None else None      # a root swapped for a link is judged at once
+        if epoch != _epoch or now >= until or current != ident:
             real = check_real(self.root)
-            self._root_ok = (_epoch, now + ROOTS_TTL_S, real)
+            self._root_ok = (_epoch, now + ROOTS_TTL_S, real, current)
         return real
 
     def check(self, key: str) -> None:
@@ -303,7 +334,8 @@ class Confinement:
         for i, part in enumerate(parts):
             path = os.path.join(path, part)
             if i < last:
-                hit = _dirs.get(path)
+                # with own folders to keep, every component is looked at every time: a directory swapped for a link is seen
+                hit = _dirs.get(path) if _own_fn is None else None
                 if hit is not None and hit[0] > now:
                     real = hit[1]                            # a real directory a moment ago (DIR_TTL_S)
                     continue

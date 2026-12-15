@@ -81,9 +81,10 @@ def follows_symlinks_outside(config):
 
 
 def own_places(config):
-    """``(folders, files)`` of the server's own, which no dataset read may reach (core/store_confine.py): the state, cache,
+    """``(folders, files, shared)`` of the server's own, which no dataset read may reach (core/store_confine.py): the state, cache,
     panel-sets, admin-state and configuration folders; the users file, the key beside it, the log, the certificate and its key
-    and every configuration file that was read."""
+    and every configuration file that was read. ``shared``: the panel-sets folder, which in the legacy layout lies in the data
+    folder and may hold datasets beside the sets."""
     from ..utils import paths
     from ..utils.config_manager import ConfigManager
     from . import panel_sets
@@ -96,17 +97,22 @@ def own_places(config):
 
     folders = [paths.user_state_dir(), paths.cache_dir(), paths.panel_sets_dir(),
                config.get("state_dir"), config.get("cache_dir"), panel_sets.directory(config), admin_state_dir(config),
-               os.path.dirname(paths.user_config_path()), os.path.dirname(ConfigManager.SYSTEM_CONFIG_PATH)]
+               os.path.dirname(paths.user_config_path()), os.path.dirname(ConfigManager.SYSTEM_CONFIG_PATH),
+               os.path.join("~", ".annzarro")]      # the desktop app and the agent client keep files here wherever state_dir is
     user_file = resolve_user_file(config.get("user_file") or "users.json")
     files = [user_file, secret_key_path(user_file), config.get("log_file") or paths.default_log_file(),
              config.get("cert_file"), config.get("key_file"), *(config.get("config_files") or ())]
-    return [real(f) for f in folders if f], [real(f) for f in files if f]
+    return [real(f) for f in folders if f], [real(f) for f in files if f], [real(panel_sets.directory(config))]
 
 
 def note_data_in_own_folders(config):
-    """Say once at start when a data folder lies inside one of the server's own folders: it is served as data."""
+    """Say once at start when a data folder is, or lies inside, one of the server's own folders."""
     folders = {os.path.realpath(f) for f in own_places(config)[0]}
     for root in allowed_roots(config):
+        if root in folders:
+            logger.warning(f"The data directory {root} is AnnZarro's own folder: only the datasets in it (zarr stores, .h5ad "
+                           "files) are served; a link into its other files is refused.")
+            continue
         holder = next((f for f in folders if root.startswith(f.rstrip(os.sep) + os.sep)), None)
         if holder is not None:
             logger.warning(f"The data directory {root} lies inside AnnZarro's own folder {holder}: what is in it is served "

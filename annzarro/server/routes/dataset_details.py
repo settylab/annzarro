@@ -80,7 +80,7 @@ def _local_meta(path):
     fmt = meta["format"] or ""
     meta["zarr_format"] = 3 if "format 3" in fmt else 2 if "format 2" in fmt else None
     meta["sharded"] = fmt.endswith("sharded")
-    meta["size_bytes"] = os.stat(path).st_size if os.path.isfile(path) else None
+    meta["size_bytes"] = os.stat(path).st_size if os.path.isfile(path) and not store_confine.leads_to_own(path) else None
     entry = {"path": path, "h5ad": os.path.isfile(path)}
     dataset_folders.fill_counts(entry)
     meta.update(cells=entry["cells"], genes=entry["genes"], error=entry.get("error"))

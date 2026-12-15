@@ -189,7 +189,7 @@ def _answer(response, world):
     if response.is_json:
         text = json.dumps(_unordered(response.get_json()), sort_keys=True)
     text = text.replace("&#39;", "'").replace("\\u0027", "'").replace(str(world.tmp), "TMP")
-    text = re.sub(r'"size_bytes":\s*[0-9]+', '"size_bytes":0', text)          # an .h5ad's size holds its link's text
+    text = re.sub(r'"size_bytes":\s*([0-9]+|null)', '"size_bytes":0', text)    # never the target's: asserted on its own
     text = re.sub(r'"link_target":\s*("[^"]*"|null),?', "", text)          # a confined read may name it; an own file is not named
     text = re.sub(r'"(modified|fingerprint|etag|checked_at|took_ms|elapsed_ms)":\s*("[^"]*"|[0-9.]+|null)', r'"\1":0', text)
     return response.status_code, text
@@ -449,13 +449,24 @@ def test_a_metadata_file_linked_to_an_own_file_is_refused(tmp_path, monkeypatch,
 
 
 def test_the_consolidated_listing_linked_to_an_own_file_is_refused(tmp_path, monkeypatch):
+    def read(world, target):
+        store = make_rich_store(world.data / "evil.zarr", zarr2=True)
+        listing = next(os.path.join(store, n) for n in (".zmetadata", "zarr.json") if os.path.exists(os.path.join(store, n)))
+        _relink(listing, target)
+        response = world.client.get("/api/v1/data/info", query_string={"dataset_path": store})
+        _no_trace(response, "info")
+        return _answer(response, world)
+
+    twin = _twin(tmp_path, monkeypatch)
+    donor = twin.tmp / "donor.json"
+    donor.write_text('{"zarr_format": 2}')
+    confined = read(twin, donor)
     world = World(tmp_path, monkeypatch, False, False)
-    store = make_rich_store(world.data / "evil.zarr", zarr2=True)
-    listing = next(os.path.join(store, n) for n in (".zmetadata", "zarr.json") if os.path.exists(os.path.join(store, n)))
-    _relink(listing, world.target("run"))
-    response = world.client.get("/api/v1/data/info", query_string={"dataset_path": store})
-    _no_trace(response, "info")
-    assert response.status_code >= 400 and "leads into AnnZarro's own files" in world.log.read_text()
+    own = read(world, world.target("run"))
+    # as the confined read: an error where the listing is the root's own document (zarr 3); where it is only an index
+    # beside the metadata files (zarr 2) the dataset is read from those files
+    _as_confined(own, confined, "info")
+    assert "leads into AnnZarro's own files" in world.log.read_text()
 
 
 # -- nothing is opened on the way, and the listings show nothing ----------------------------------------------------------
@@ -729,7 +740,7 @@ def test_a_configuration_file_read_at_start_is_named_as_own(tmp_path, monkeypatc
     named.write_text("server:\n  port: 8123\n")
     manager = ConfigManager()
     manager.load_config(config_path=str(named))
-    assert str(named) in manager.to_flask_config()["config_files"]
+    assert str(named) in manager.to_flask_config().get("config_files", [])
 
 
 @pytest.mark.parametrize("level", ["uns", "uns/annzarro", "uns/annzarro/panel_sets"])
@@ -749,3 +760,67 @@ def test_the_documents_of_saved_panel_sets_linked_to_an_own_file_are_refused(tmp
     finally:
         _watching.pop()
     assert _opened == []
+
+
+def test_the_details_of_a_link_to_an_own_file_give_no_size(tmp_path, monkeypatch):
+    world = World(tmp_path, monkeypatch, False, False)
+    os.symlink(world.target("users"), world.data / "x.h5ad")
+    details = world.client.get("/api/v1/datasets/details", query_string={"path": str(world.data / "x.h5ad")})
+    _no_trace(details, "details")
+    assert details.get_json().get("size_bytes") is None, details.get_data()[:400]
+
+
+@pytest.mark.parametrize("level", ["directory", "root"])
+def test_a_directory_swapped_for_a_link_is_seen_at_once(tmp_path, monkeypatch, level):
+    from annzarro.core import store_confine
+    world = World(tmp_path, monkeypatch, False, False)
+    store = world.data / "e.zarr"
+    (store / "a").mkdir(parents=True)
+    (store / "a" / "secret").write_bytes(b"data")
+    name = os.path.basename(world.target("run"))
+    (store / "a" / name).write_bytes(b"data")
+    confine = store_confine.Confinement(store)
+    confine.check("a/" + name)
+    swapped = store / "a" if level == "directory" else store
+    os.rename(swapped, str(swapped) + ".was")
+    if level == "root":
+        holder = world.state / "elsewhere"
+        holder.mkdir()
+        os.symlink(os.path.dirname(world.target("run")), holder / "a")
+        os.symlink(holder, swapped)
+    else:
+        os.symlink(os.path.dirname(world.target("run")), swapped)
+    with pytest.raises(store_confine.StoreEscapeError):
+        confine.check("a/" + name)
+
+
+@pytest.mark.parametrize("arrangement", ["data-is-state", "panel-sets-is-data", "under-legacy-sessions"])
+def test_datasets_in_a_data_folder_shared_with_own_files_are_served_and_the_own_files_are_not(tmp_path, monkeypatch,
+                                                                                             arrangement):
+    data, config = tmp_path / "shared", {}
+    data.mkdir()
+    if arrangement == "data-is-state":
+        config = {"state_dir": str(data)}
+    elif arrangement == "panel-sets-is-data":
+        config = {"panel_sets_dir": str(data)}
+    folder = data
+    if arrangement == "under-legacy-sessions":
+        folder = data / "sessions"
+        folder.mkdir()
+        (folder / "kept.json").write_text("{}")
+    world = World(tmp_path, monkeypatch, False, False, data_dir=str(data), **config)
+    store = _plain(folder / "here.zarr")
+    served = _read(world, store)
+    assert served.status_code == 200, served.get_data()[:400]
+    if arrangement == "data-is-state":
+        (data / "run").mkdir(exist_ok=True)
+        own = str(data / "run" / "server-1.json")          # the run folder of this state folder
+    else:
+        own = str(folder / "mine.json")                    # a saved panel set
+    with open(own, "w") as fh:
+        fh.write(json.dumps({"note": MARKER}))
+    other = _plain(folder / "there.zarr")
+    _relink(_chunk_of(os.path.join(other, "uns", "real")), own)
+    refused = _read(world, other)
+    assert refused.status_code >= 400, refused.get_data()[:400]
+    _no_trace(refused, arrangement)
