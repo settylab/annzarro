@@ -1534,8 +1534,9 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   h5py dataset object made for a file the readers opened or reached (by name, `get`, `values`, `items`, a link, a reference, a
   dimension scale: the guard sits on `Dataset.__init__`, the one place they all pass) is judged at that moment, by its own
   external-storage and virtual-source names, so a path the walk did not predict (a reference in another attribute) still meets a
-  check. The guard applies only to files the readers opened or reached, and only while the checks are on: h5py used for anything else
-  in the same process (a notebook, a library) is untouched. It judges a dataset's own names, not the file that holds it; a dataset in
+  check. The guard applies only to files the readers opened or reached (the file that was opened, by its descriptor; one that cannot be
+  told, such as a file held in memory, is judged), and only while the checks are on: h5py used for anything else in the same
+  process (a notebook, a library) on files named on disk is untouched. It judges a dataset's own names, not the file that holds it; a dataset in
   an own HDF5 file is stopped by the walk, which meets every external link. Not followed: the property-list prefixes (none is set by the
   readers), object references that carry a file name, references inside compound or variable-length types, user-defined links and plugins. The readers open
   with the plain file driver; a VOL connector or plugin set by the environment is named in the start log. Limits: an
