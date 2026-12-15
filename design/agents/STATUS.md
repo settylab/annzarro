@@ -17,7 +17,8 @@ Updated 2026-12-14 by the nexus integrator (Opus). Integration branch `dominik/v
   review lows, and the merge of main 0.9.4.
 - **M3b plot specification** designed 2026-12-15 (`design-0100-plot-spec.md`; operator requirement of the same day): not started.
   Two characterization tests pin today's loop checks (`21480dabe`): `check` refuses a chain through one table twice that the
-  page allows, and misses a true loop through a `group-stat` filter. Q24 to Q30 open, each with a meanwhile.
+  page allows, and misses a true loop through a `group-stat` filter. Q25 to Q31 open, each with a meanwhile.
+  Implementation waits on the operator's review (LQ14).
 - **M4** not started.
 
 ## Working principles (HANDOVER 9a)
@@ -33,4 +34,4 @@ in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue
 
-QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q24 to Q30 open (plot specification). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open.
+QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q25 to Q31 open (plot specification). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).

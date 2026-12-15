@@ -208,3 +208,23 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   0.5 s deadline can end before two interpreter starts finish. Fix: the deadline starts once the grandchild exists (`491cc3ce`).
   Test-only and applies to `main` unchanged (cherry-pick): this half remains for `main`. Until then, a red L1/L3 naming that test
   comes from the start-up race, not from the change under test.
+
+## LQ14 (open) The operator reviews the plot specification design and answers Q25 to Q31
+
+- **Commit:** `21480dabe` (the characterization tests) and the design commits after it on `local/v0100-plotspec-design`.
+- **What to read:** `design/agents/design-0100-plot-spec.md`: section 1 (the decisions in ten lines), section 5 (what the two
+  loop checks do today, the element graph and the table example) and section 10 (the questions). QUESTIONS.md Q25 to Q31
+  holds each question with what changes if answered otherwise.
+- **The recommended defaults:**
+  - Q25: the names `plot_spec`, `annzarro panel-sets spec`, `annzarro.agent.plot_spec`, format `annzarro.plot-spec`.
+  - Q26: yes, `check` takes its loop finding from the element graph in 0.10.0 (meanwhile `check` is unchanged).
+  - Q27: no data-decided numbers in the answer in 0.10.0; rules only.
+  - Q28: the exported script does not import `annzarro`.
+  - Q29: "the same numbers" is identical integers and orders, float32 where the page holds float32, 1e-9 elsewhere,
+    1e-6 for density.
+  - Q30: pseudocode for Gene Set Analysis and for what depends on pixels.
+  - Q31: Python is the one generated language.
+- **Expected:** each answered, or the recommendation confirmed.
+- **Why not on the nexus:** these are operator decisions (a public tool name, a change to what `check` refuses, the scope
+  of a milestone).
+- **Depends on it:** the M3b implementation waits on this review. M3's close-out and M4 do not.

@@ -26,7 +26,7 @@ look: the logic and the math, also across panels that feed each other.
 7. Look is kept apart from data: `look` carries the resolved settings (palette, sizes, fonts) for the agent to keep or
    replace. Nothing in `data` depends on the window.
 8. Off means absent: without `agent.connections` there is no tool, as for every `/mcp` tool. Permission: read.
-9. Today's two loop checks disagree in both directions (section 5); making `check` follow the element graph is Q25.
+9. Today's two loop checks disagree in both directions (section 5); making `check` follow the element graph is Q26.
 10. About 12 agent-days (chosen estimate; section 9).
 
 ## 2. The tool
@@ -261,18 +261,18 @@ If it must be smaller, cut in this order: density to pseudocode, boxes and swarm
 graph or test 3: without them the specification can be silently wrong, which is worse than absent. Lanes: graph and
 builder first; then rules and export in parallel, each rule with its test.
 
-## 10. Open questions for the operator (QUESTIONS.md Q24 to Q30)
+## 10. Open questions for the operator (QUESTIONS.md Q25 to Q31)
 
-Each is taken as recommended meanwhile, except Q25 (a product change).
+Each is taken as recommended meanwhile, except Q26 (a product change).
 
-1. **Q24. Names.** Tool `plot_spec`, command `annzarro panel-sets spec`, function `annzarro.agent.plot_spec`, format
+1. **Q25. Names.** Tool `plot_spec`, command `annzarro panel-sets spec`, function `annzarro.agent.plot_spec`, format
    `annzarro.plot-spec`. Recommended: these.
-2. **Q25. Should `check` allow chains through one panel twice?** Recommended: yes in 0.10.0, by taking its loop finding
+2. **Q26. Should `check` allow chains through one panel twice?** Recommended: yes in 0.10.0, by taking its loop finding
    from the element graph: D1 passes and D2's true loop is caught, both as on the page. Meanwhile `check` is unchanged
    and pinned, and `plot_spec` reports its own `cycles` beside `check`'s finding.
-3. **Q26. Numbers the data decides (bin edges, colour domains, counts) in the answer, under the Values scope?**
+3. **Q27. Numbers the data decides (bin edges, colour domains, counts) in the answer, under the Values scope?**
    Recommended: not in 0.10.0; the rules are complete without them and the export computes them where the data is.
-4. **Q27. May the exported script import `annzarro`?** Recommended: no; it carries its reference functions.
-5. **Q28. What "exactly" means.** Recommended: section 7's rule.
-6. **Q29. Pseudocode for Gene Set Analysis and for what depends on pixels.** Recommended: accept.
-7. **Q30. Python as the one generated language.** Recommended: yes; other languages are the agent's, from the rules.
+4. **Q28. May the exported script import `annzarro`?** Recommended: no; it carries its reference functions.
+5. **Q29. What "exactly" means.** Recommended: section 7's rule.
+6. **Q30. Pseudocode for Gene Set Analysis and for what depends on pixels.** Recommended: accept.
+7. **Q31. Python as the one generated language.** Recommended: yes; other languages are the agent's, from the rules.
