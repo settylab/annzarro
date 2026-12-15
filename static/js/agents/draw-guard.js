@@ -4,8 +4,8 @@
  * functions are passed in so the rule is tested without a browser.
  *
  * Only a Cell Plot and a Gene Plot are costed and queued, as on the page: Cell-Gene and Cell Count have no memory model there (a fixed
- * panel cost), so they never take a turn and are never refused here. A plot is large only when it is a Cell Plot above the page's line
- * (plot-make.js:1526); the lane does not hand the panel's own settings to the guard, so a Cell Plot set to `drawMode: 'normal'` is costed
+ * panel cost), so they never take a turn, and are refused only when the page is already at its ceiling. A plot is large only when it is a Cell Plot above the page's line
+ * (plot-make.js:1527); the lane does not hand the panel's own settings to the guard, so a Cell Plot set to `drawMode: 'normal'` is costed
  * large between the line and the normal-plot maximum, where the page (`drawPathFor`, large-plot-controls.js:58) would keep it regular.
  */
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';

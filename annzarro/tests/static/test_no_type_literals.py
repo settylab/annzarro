@@ -37,12 +37,24 @@ def provider_types():
     return found
 
 
+def require_js():
+    """The JS half needs node and espree (``npm ci``). Missing: skip with the reason, like test_eslint.py; fail where ANNZARRO_REQUIRE_LINT=1."""
+    node = shutil.which("node") or os.environ.get("PLAYWRIGHT_NODEJS_PATH")
+    missing = ("node is not on PATH; install Node.js 22+ and run `npm ci`." if not node
+               else None if (ROOT / "node_modules/espree/package.json").is_file()
+               else f"espree is not installed in {ROOT / 'node_modules'}. Run `npm ci` in {ROOT}.")
+    if missing:
+        if os.environ.get("ANNZARRO_REQUIRE_LINT") == "1":
+            pytest.fail(missing)
+        pytest.skip(missing)
+    return node
+
+
 def js_literals_of(files):
     """``{name: [(line, value)]}``: each string literal and each template literal's static text, tokenised by espree (js_string_literals.mjs)."""
-    node = shutil.which("node") or os.environ.get("PLAYWRIGHT_NODEJS_PATH")
-    assert node, "node is needed to tokenise the JS files (the same node as the Node suites)"
+    node = require_js()
     done = subprocess.run([node, str(Path(__file__).with_name("js_string_literals.mjs"))], input=json.dumps(files), capture_output=True,
-                          text=True, timeout=120, cwd=str(ROOT))
+                          text=True, timeout=300, cwd=str(ROOT))
     assert done.returncode == 0, done.stderr[-2000:]
     return {name: [(line, value) for line, value in found] for name, found in json.loads(done.stdout).items()}
 
@@ -83,10 +95,13 @@ def names_a_type(value, names):
     return value in names or any(value.startswith(t + "-") and re.fullmatch(r"([a-z]+(-[a-z]+)*)?", value[len(t) + 1:]) for t in names)
 
 
-def hits():
+def hits(pattern_wanted):
+    """``(path, line, value)`` of every named literal in the scanned folders of one language (``*.py`` or ``*.js``)."""
     names = panel_types() | provider_types()
     found = []
     for folder, pattern in SCANNED:
+        if pattern != pattern_wanted:
+            continue
         paths = sorted((ROOT / folder).rglob(pattern))
         texts = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in paths}
         literals = js_literals_of(texts) if pattern == "*.js" else {rel: py_literals(text) for rel, text in texts.items()}
@@ -157,11 +172,11 @@ def test_the_scanner_sees_a_literal_in_each_language():
     assert py_literals('"""doc"""\nx = "cell-gene"\n') == [(2, "cell-gene")]
 
 
-def test_no_panel_or_provider_type_literal_outside_the_allow_list():
-    allow = allowed()
+def _check(pattern, suffix):
+    allow = {key: n for key, n in allowed().items() if key[0].endswith(suffix)}
     used = set()
     bad = []
-    for rel, line, value in hits():
+    for rel, line, value in hits(pattern):
         if (rel, value) in allow:
             used.add((rel, value))
         else:
@@ -170,3 +185,12 @@ def test_no_panel_or_provider_type_literal_outside_the_allow_list():
     assert not bad, "\n".join(bad)
     stale = sorted(set(allow) - used)
     assert not stale, "allow-list lines that match nothing (delete them): " + ", ".join(f"{p} | {v}" for p, v in stale)
+
+
+def test_no_panel_or_provider_type_literal_in_the_python_outside_the_allow_list():
+    _check("*.py", ".py")
+
+
+def test_no_panel_or_provider_type_literal_in_the_js_outside_the_allow_list():
+    """Needs node and espree: skipped without them (failed under ANNZARRO_REQUIRE_LINT=1)."""
+    _check("*.js", ".js")

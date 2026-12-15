@@ -5,6 +5,7 @@ import { createIdleGate, QUIET_MS } from '../../../static/js/agents/draw-gate.js
 import { uploadBody, browserName } from '../../../static/js/agents/draw-record.js';
 import { composeLayout } from '../../../static/js/agents/check-layout.js';
 import { layoutRects, planCheck, rowRects, CHECK_ROOM, MAX_SIDE, PLOT_TILE_MIN, plotTileMin } from '../../../static/js/agents/draw-plan.js';
+import { isHeavyDraw, panelCost, readLimits } from '../../../static/js/utils/memory-guard.js';
 import { createPageGuard } from '../../../static/js/agents/draw-guard.js';
 import { statusRows } from '../../../static/js/agents/draw-rows.js';
 import { kindLabel } from '../../../static/js/agents/panel-kinds.js';
@@ -124,6 +125,7 @@ test('only a Cell Plot is large, as on the page; Cell-Gene and Cell Count are co
     const guard = createPageGuard({ takeTurn: async (p) => { seen.push(p); return null; }, releaseTurn() {}, drawCheck: () => ({ verdict: 'ok' }) });
     for (const id of ['gene-plot-a', 'cell-gene-a', 'cell-count-a', 'cell-plot-a']) await guard.admit(id, 2000000);
     assert.deepEqual(seen.map((p) => [p.kind, p.large]), [['gene-plot', false], ['cell-gene', false], ['cell-count', false], ['cell-plot', true]]);
+    for (const kind of ['cell-gene', 'cell-count']) assert.equal(isHeavyDraw(panelCost({ kind, n: 5e7 }).peak, readLimits({}), false), false, `${kind} takes no turn, whatever the cells: the page's memory model has none for it`);
 });
 
 test('the page guard refuses a plot the page cannot hold, takes a turn first and gives it back', async () => {
