@@ -234,7 +234,8 @@ def test_job2_a_histogram_per_sample_with_the_inline_binning(page, served):
 
     page.click(line)
     page.wait_for_selector(f"[data-popover='binning'] .ccnt-binning .pbc")
-    assert page.inner_text(f"[data-popover='binning'] .ccnt-binning .pbc-range-help") == "Values outside are left out and counted."
+    # no range is stored, so nothing is outside it: the Count Plot has no fixed help sentence (its "Values outside" row appears with a range)
+    assert page.is_visible(f"[data-popover='binning'] .ccnt-binning .pbc-range") and not page.query_selector(f"[data-popover='binning'] .ccnt-binning .pbc-range-help")
     assert page.input_value(f"[data-popover='binning'] .ccnt-binning .pbc-bins") == "50"
     page.fill(f"[data-popover='binning'] .ccnt-binning .pbc-bins", "20")
     page.press(f"[data-popover='binning'] .ccnt-binning .pbc-bins", "Enter")
@@ -483,7 +484,7 @@ def test_an_unticked_level_keeps_its_name_in_the_checklist(page, served):
 
 
 def test_the_binning_control_shows_no_empty_preview_when_the_reply_has_no_histogram(page, served):
-    """A count plot's reply carries no histogram: the control must not leave a blank grey field under the range help."""
+    """The editor fetches the distribution when it opens (the grey field holds its place until it arrives): once it has, no blank grey field is left."""
     depth = {"source": {"type": "obs", "key": "depth"}}
     _open(page, served, {CC: _count(mode="histogram", x=depth)})
     _drawn(page, "histogram")
@@ -492,6 +493,7 @@ def test_the_binning_control_shows_no_empty_preview_when_the_reply_has_no_histog
     shot = os.environ.get("FB1B_SHOT")
     if shot:
         page.locator(f"[data-popover='binning'] .ccnt-binning .pbc").screenshot(path=shot)
+    until(page, "() => !!document.querySelector(\"[data-popover='binning'] .ccnt-binning .pbc-hist:not(.is-empty)\")")
     empty = page.evaluate("(s) => [...document.querySelectorAll('[data-popover=binning] .ccnt-binning .pbc-hist.is-empty')].filter(e => e.offsetHeight > 0).length", S)
     assert empty == 0, "an empty preview is drawn as a grey field"
 
