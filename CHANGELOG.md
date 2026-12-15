@@ -9,6 +9,8 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Changed
+- **A Cell Table's add row follows the focus.** In a table's layers, obsp or varp tab, the add row's first entry (the focused gene or cell) now names the current focus after the focus moves, also once a column was added from the earlier one; before, it stayed on the old gene or cell. An item you pick yourself still stays.
+- **A Venn or UpSet set on a number from a layer can use any gene.** Its condition has a **Search all genes…** box beside the list, with the header's gene search, so a gene that is not focused can be chosen; the focused gene stays first in the list.
 - The tutorials explain diffusion distance, the measure Palantir and Mellon build on, instead of a diffusion walk, and say how the two differ.
 
 ## 0.9.4 (2026-12-14)

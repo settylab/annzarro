@@ -200,3 +200,28 @@ def test_layers_add_row_keeps_its_choice_when_the_chooser_is_rebuilt(page, serve
         await T.refreshColumnChooser(window.PanelManager.getPanel(id).getConfig(), rows); }""", [k["tid"], "cells" if kind == "cell" else "genes"])
     kept = page.evaluate("(p) => [document.querySelector(p + ' .az-entity-item').value, document.querySelector(p + ' .az-entity-key').value]", pane)
     assert kept == [b, "counts"], kept
+
+
+@BOTH
+def test_the_focused_entry_of_the_add_row_follows_the_focus_after_a_column_was_added_from_it(page, served, kind):
+    """Operator, 0.9.5: add a column from a layer with the focused gene, then the focus moves: the add row still offered the
+    old gene (the rebuild kept the value the select happened to show, though the user had picked nothing). The first entry
+    is "the focused one": it names the new focus, and the old item, now a column of the table, is listed after it."""
+    k = KINDS[kind]
+    a, b, _ = k["items"]
+    _open(page, served, kind, [], focus=a)
+    pane = _pane(k)
+    row = f"{pane} .az-score-add"
+    assert page.input_value(f"{row} .az-entity-item") == a
+    page.select_option(f"{row} .az-entity-key", "logged")
+    page.click(f"{row} .az-entity-add-btn")
+    page.click(f"#apply-columns-{k['tid']}")
+    until(page, "([id, c]) => (window.PanelManager.getPanel(id).getConfig().columns || []).some(x => x.type === 'layer' && x.column === c)", [k["tid"], a])
+    setter = "setFocusedGene" if kind == "cell" else "setFocusedCell"
+    page.evaluate("async ([f, n]) => { const { DataManager } = await import('/static/js/data-manager.js'); DataManager[f](n); }", [setter, b])
+    until(page, "([p, n]) => { const s = document.querySelector(p + ' .az-entity-item'); return !!s && s.options[0] && s.options[0].value === n; }", [pane, b])
+    options = page.evaluate("(p) => [...document.querySelector(p + ' .az-entity-item').options].map(o => o.textContent)", pane)
+    assert options == [f"{b} (focused)", f"{a} (in this table)"], options
+    assert page.input_value(f"{row} .az-entity-item") == b, "the add row offers the new focused item"
+    # a column already added keeps its own item
+    assert [x["column"] for x in _columns(page, k) if x["type"] == "layer"] == [a]

@@ -27,7 +27,7 @@ import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import {
     SET_KINDS, setKind, setText, neighborsSet, memberOnWire, setStates, setPlotModel, upsetOptions, parseUpsetOption, withUpsetOption,
-    canAddSet, panelChoices, categoryChoices, groupingOfSet, isBooleanColumn, universeLine, setCounts, setColours
+    canAddSet, panelChoices, groupingOfSet, universeLine, setCounts, setColours
 } from '../../utils/set-plot-model.js';
 import { keepGroup, referToGroup } from '../../utils/group-reference.js';
 import { attachFilter } from '../../utils/group-picker.js';
@@ -45,6 +45,8 @@ import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createAddMenu } from '../../ui/add-menu.js';
+import { createSetGeneSearch } from './set-gene-search.js';
+import { categoriesOf, obsColumns, settleCondition } from './set-categories.js';
 
 const W = VOCABULARY.countSets;
 const C = VOCABULARY.countPlot;
@@ -63,49 +65,6 @@ function panelsOfType(type) {
     const pm = globalThis.PanelManager;
     if (!pm) return [];
     return pm.getAllPanels().filter((p) => typeOf(p) === type).map((p) => ({ id: p.getId(), title: p.getTitle() }));
-}
-
-/** The obs columns a kind lists: booleans for a boolean column, the other non-numeric ones for levels. */
-function obsColumns(structure, kind) {
-    const obs = structure && structure.obs;
-    if (!obs) return [];
-    const index = obs.index;
-    return (obs.columns || []).filter((c) => c !== '_index' && c !== index).filter((c) => (kind === 'boolean'
-        ? isBooleanColumn(structure, c) : !isBooleanColumn(structure, c) && !isNumericSource({ type: 'obs', key: c }, structure)));
-}
-
-/** dataset + column -> {ids, labels} | {tooMany} | Promise: the categories a "Levels of a column" set picks from. */
-const categoryCache = new Map();
-
-/**
- * The categories of an obs column as level ids, most frequent first (the obs route's whole-column ranking), or null
- * while they load (`onLoaded` is called once they are in). A column of more categories than a grouping's level limit
- * is not listed: a condition or a grouping is the way there.
- */
-function categoriesOf(structure, column, onLoaded) {
-    const dataset = DataManager.getCurrentDataset();
-    const key = `${dataset}\u0001${column}`;
-    const got = categoryCache.get(key);
-    if (got && !(got instanceof Promise)) return got;
-    if (got) return null;
-    const info = structure.obs.columns_info[column] || {};
-    const n = Number.isInteger(info.n_categories) ? info.n_categories : 0;
-    if (n > GROUPING_LIMITS.levels) {
-        const out = { tooMany: n };
-        categoryCache.set(key, out);
-        return out;
-    }
-    const ranks = Array.from({ length: n }, (_, i) => i);
-    const loading = DataManager.loadCategoryLevels(dataset, column, ranks).then(({ labels, ids }) => {
-        // the server's ids, not ones made from the labels (JSON numbers: a float32 or a 2**53+1 is not what is stored)
-        categoryCache.set(key, categoryChoices(ranks.map((r) => labels.get(r)), ranks.map((r) => ids.get(r))));
-        onLoaded();
-    }, (error) => {
-        categoryCache.delete(key);
-        console.error('Count plot sets:', error);
-    });
-    categoryCache.set(key, loading);
-    return null;
 }
 
 /** What a set reads from, as its row says it: the source's type and its name ("obs cell_type", "table Cell Table 1", "grouping Grouping 1"). */
@@ -511,11 +470,14 @@ function mount(host, ctx) {
         const key = el('select', { class: 'form-select form-select-sm axis-key-select', data: { axis }, disabled: true });
         const column = el('select', { class: 'form-select form-select-sm axis-column-select', data: { axis }, disabled: true });
         const selector = el('div', { class: 'axis-selector' }, type, key, column);
+        // a gene of a layer is searched among every gene: a row's own list holds the focused one and the sets
+        const search = createSetGeneSearch({ el, setting: s, layer: () => key.value, pick: () => { setup(); settle(); } });
         const op = el('select', { class: 'form-select form-select-sm', data: { field: 'op' }, aria: { label: C.rows.above } },
             ...OPS.map((o) => option(o, W.ops[o], { selected: (holder.member ? holder.member.op : '>') === o })));
         const value = el('input', { type: 'text', inputmode: 'decimal', class: 'form-control form-control-sm ccnt-sets__number', data: { field: 'value' },
             value: holder.member && Number.isFinite(holder.member.value) ? String(holder.member.value) : '' });
-        const setup = () => { if (structure) setupAxisSelector(selector, axis, s, 'cells', structure, { consumer: MENU_CONSUMER, roles: ['x'], aggregate: true, numeric: true }); };
+        const setup = () => { if (structure) setupAxisSelector(selector, axis, s, 'cells', structure, { consumer: MENU_CONSUMER, roles: ['x'], aggregate: true, numeric: true }); search.sync(); };
+        const settle = () => settleCondition(s, value, structure, take);   // a new source is stored at once, with the number the set has
         const take = () => {
             const source = sourceFromSetting(s);
             const v = Number(String(value.value).trim());
@@ -533,7 +495,7 @@ function mount(host, ctx) {
         });
         key.addEventListener('change', () => {
             if (column.__aggregate && isAggregate(s)) applyAfter(s, 'layer', key.value); else s.key = key.value;
-            setup();
+            setup(); settle();
         });
         column.addEventListener('change', () => {
             const touched = column.__touched;
@@ -549,16 +511,16 @@ function mount(host, ctx) {
                     if (maker && d.entry === maker.value) { const m = maker.run(id); made = m ? encodeSet(d.type, m.getId()) : ''; }
                     if (made) startSet(s, made, layer);
                 } else startItem(s, layer, picked);
-                setup();
+                setup(); settle();
                 return;
             }
-            s.column = column.value;
+            s.column = column.value; settle();
         });
         op.addEventListener('change', () => { if (value.value.trim() !== '') take(); });
         value.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
         value.addEventListener('change', take);
         queueMicrotask(setup);
-        return [selector, op, value];
+        return [selector, search.element, op, value];
     }
 
     /** Neighbors of a cell: the grouping's Add factor picker (an obsp matrix and a cell), Enter or leaving the cell takes it. */

@@ -127,6 +127,10 @@
 .ccnt-set__note p { margin: 0 0 2px; }
 .ccnt-set__problem[hidden] { display: none; }
 .ccnt-set__pop .ccnt-set__editor { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
+.ccnt-set__gene-box { position: relative; }
+/* the gene search's list is part of the pop-over, which grows to hold it (an absolute menu is cut by the pop-over's body) */
+.ccnt-set__pop .name-picker-menu { position: static; width: 100%; box-shadow: none; }
+.ccnt-set__pop .name-picker-list { max-height: 13rem; }
 .ccnt-set__pop .ccnt-set__levels { max-height: 14rem; overflow-y: auto; }
 
 /* the plot, and what it says when there is nothing to draw (never resizes the plot) */
