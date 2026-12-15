@@ -81,8 +81,20 @@ function takeFound(select, name) {
     option.selected = true;
 }
 
-/** A plot's axis row narrower than this has no room for the field (a grouping's row has 12 px to spare at 350): the list alone there. */
+/** A plot's axis row narrower than this has no room for the field (a grouping's row has 12 px to spare at 350): it is a magnifier button there. */
 const NARROW_ROW = 400;
+
+/** Whether the row is too narrow for the field: it shows as a button then, placed over the end of the select (the width the field would use). */
+function compact(wrap, select, row) {
+    if (!row) return;
+    const narrow = row.clientWidth < NARROW_ROW;
+    wrap.classList.toggle('item-chooser--compact', narrow);
+    if (!narrow) { wrap.classList.remove('item-chooser--open'); return; }
+    const w = wrap.getBoundingClientRect();
+    const s = select.getBoundingClientRect();
+    wrap.style.setProperty('--chooser-x', `${Math.round(s.right - w.left - 48)}px`);
+    wrap.style.setProperty('--chooser-w', `${Math.round(s.width)}px`);
+}
 
 /** A panel's controls clip an absolute list (the panel is a box of its own): the list is placed against the window instead. */
 function placeList(wrap, input) {
@@ -129,6 +141,7 @@ export function installChooser(select, { entity, focusLabel, search, indexState,
         },
         onPick: (name, item) => {
             picker.setValue('');
+            wrap.classList.remove('item-chooser--open');
             if (item && item.tag) select.value = item.value;
             else { rememberCell(name, item); takeFound(select, name); }
             select.__touched = 'gene';
@@ -158,8 +171,19 @@ export function installChooser(select, { entity, focusLabel, search, indexState,
     document.addEventListener(event, onFocus);
     // the Count Plot's rows and the set editor wrap, so they always have the room; a plot's rows do not
     const row = select.closest('.axis-selector');
-    const size = typeof ResizeObserver !== 'undefined' && row && !row.closest('.ccnt-row, .ccnt-set__pop') ? new ResizeObserver(() => { wrap.hidden = row.clientWidth < NARROW_ROW; }) : null;
+    const size = typeof ResizeObserver !== 'undefined' && row && !row.closest('.ccnt-row, .ccnt-set__pop') ? new ResizeObserver(() => compact(wrap, select, row)) : null;
     if (size) size.observe(row);
+    // in a narrow row the field is a magnifier button over the end of the select; it opens the field over the select
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'item-chooser__open';
+    open.title = input.placeholder;
+    open.setAttribute('aria-label', input.placeholder);
+    open.innerHTML = '<i class="fas fa-search" aria-hidden="true"></i>';
+    wrap.append(open);
+    const close = () => wrap.classList.remove('item-chooser--open');
+    open.addEventListener('click', () => { compact(wrap, select, row); wrap.classList.add('item-chooser--open'); input.focus(); });
+    input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 250));
     _made.set(select, { entity, wrap, picker, focusLabel, stop: () => {
         select.removeEventListener('change', onChange, true);
         document.removeEventListener(event, onFocus);

@@ -20,6 +20,7 @@ else:
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser import test_cell_group_plots as base  # noqa: E402
 from annzarro.tests.browser import test_count_set_conditions as cond  # noqa: E402
+from annzarro.tests.browser import test_gene_plot_group_stat as gp  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
@@ -160,3 +161,22 @@ def test_a_set_condition_keeps_its_gene_and_takes_the_focused_gene_as_a_fixed_on
     source = cc._config(page)["sets"][1]["source"]
     assert source["type"] == "layer" and source["column"] == NEAR, source
     assert "locked" not in cc._config(page)["sets"][1]
+
+
+def test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line(page, served):
+    """A grouping's row of a Gene Plot at about 350 px has no room for the field: a magnifier over the end of the item select opens it."""
+    gp._open(page, served, {gp.G: gp._plot(x=gp._stat(), y={"type": "layer", "key": "logged", "column": "CELL0003"}), gp.GA: gp._grouping()})
+    page.wait_for_selector(gp.axis_sets.button(gp.C, "x"), timeout=30000)
+    row = f'{gp.C} .axis-selector:has(select.axis-column-select[data-axis="y"])'
+    until(page, "(r) => !!document.querySelector(r + ' .item-chooser--compact')", row)
+    heights = page.evaluate("""(c) => ['x', 'y'].map((a) => { const r = document.querySelector(c + ` select.axis-type-select[data-axis="${a}"]`).closest('.axis-selector');
+        return [Math.round(r.getBoundingClientRect().height), Math.round(r.querySelector('.axis-type-select').getBoundingClientRect().height)]; })""", gp.C)
+    assert all(h <= one + 6 for h, one in heights), heights
+    assert page.is_visible(f"{row} .item-chooser__open") and not page.is_visible(f"{row} input[data-field='item-search']")
+    page.click(f"{row} .item-chooser__open")
+    page.wait_for_selector(f"{row} input[data-field='item-search']", state="visible")
+    _search(page, row, "CELL001")
+    until(page, "(r) => document.querySelectorAll(r + ' .name-picker-option').length === 10", row)
+    page.click(f"{row} .name-picker-option:has-text('CELL0012')")
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().y; return c.column === 'CELL0012' && c.locked === true; }", gp.G)
+    assert not page.is_visible(f"{row} input[data-field='item-search']"), "the field closes after a pick"
