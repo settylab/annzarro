@@ -2240,11 +2240,12 @@ def register_data_routes(app, api_version):
                         truncated = True
                         break
                     names.append(found.name)
+            owned = set(panel_sets.state_folders_in(app.config, directory_path))      # the folders the server keeps its own files in
             for entry in sorted(names):
                 entry_path = os.path.join(directory_path, entry)
                 
                 # Skip if not a directory
-                if not os.path.isdir(entry_path):
+                if entry in owned or not os.path.isdir(entry_path):
                     continue
 
                 # A link a hosted server would refuse to open is not offered

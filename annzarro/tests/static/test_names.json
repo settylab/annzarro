@@ -6114,6 +6114,9 @@
   "test_nonexistent_api_endpoint",
   "test_static_file_serving"
  ],
+ "annzarro/tests/e2e/test_store_confinement_on.py": [
+  "test_the_shared_app_reads_with_the_own_files_checks"
+ ],
  "annzarro/tests/e2e/test_subset_parts_browser.py": [
   "test_stepping_parts_loads_disjoint_cells_that_cover_the_dataset"
  ],
@@ -14747,6 +14750,7 @@
   "test_the_sparse_reply_is_small_where_the_dense_one_is_a_whole_row"
  ],
  "annzarro/tests/server/test_own_files.py": [
+  "test_a_cached_list_is_resolved_again_at_every_open",
   "test_a_chunk_linked_to_an_own_file_is_refused",
   "test_a_configuration_file_read_at_start_is_named_as_own",
   "test_a_data_folder_inside_the_state_folder_serves_its_datasets",
@@ -14754,12 +14758,17 @@
   "test_a_dataset_whose_root_is_a_link_into_the_state_folder_is_refused_by_every_read_route",
   "test_a_directory_swapped_for_a_link_is_seen_at_once",
   "test_a_folder_that_only_starts_like_an_own_folder_is_not_own",
+  "test_a_hop_through_a_linked_file_reaches_an_own_file_however_many_files_are_linked",
   "test_a_key_read_costs_a_bounded_number_of_lstat_calls",
+  "test_a_linked_file_rewritten_to_lead_to_an_own_file_is_read_again",
   "test_a_metadata_file_linked_to_an_own_file_is_refused",
   "test_a_module_scoped_app_reads_with_the_own_files_checks",
   "test_a_root_link_whose_target_folder_is_swapped_is_seen_at_once",
+  "test_a_server_whose_own_folders_cannot_be_named_says_so_once",
   "test_a_store_lists_checks_existence_and_size_through_the_same_rule",
+  "test_an_admin_folder_added_earlier_inside_an_own_folder_is_named_at_start",
   "test_an_h5ad_that_leads_into_an_own_folder_is_refused",
+  "test_an_h5ad_that_links_to_many_files_opens_and_the_one_that_is_an_own_file_does_not",
   "test_an_h5ad_that_links_to_many_files_still_opens_and_one_that_reaches_an_own_file_among_them_does_not",
   "test_an_h5ad_with_a_link_to_another_file_opens_as_before",
   "test_an_own_folder_is_not_listed_through_a_link",
@@ -14770,12 +14779,15 @@
   "test_every_slot_with_a_chunk_linked_to_an_own_file_is_refused",
   "test_get_partial_values_checks_each_key_once",
   "test_links_to_other_places_open_as_before",
+  "test_naming_the_folders_the_server_owns_costs_the_same_on_every_listing",
   "test_no_own_file_is_opened_through_a_dataset_path",
   "test_the_consolidated_listing_linked_to_an_own_file_is_refused",
   "test_the_description_search_does_not_read_an_own_file",
   "test_the_details_of_a_deeper_link_into_an_own_folder_give_no_time",
   "test_the_details_of_a_link_to_an_own_file_give_no_size",
-  "test_the_documents_of_saved_panel_sets_linked_to_an_own_file_are_refused"
+  "test_the_documents_of_saved_panel_sets_linked_to_an_own_file_are_refused",
+  "test_the_link_lists_of_unchanged_files_are_not_read_again",
+  "test_the_route_refuses_an_h5ad_whose_hop_reaches_an_own_file"
  ],
  "annzarro/tests/server/test_page_headers.py": [
   "test_the_app_page_has_the_csp_the_token_and_is_private",

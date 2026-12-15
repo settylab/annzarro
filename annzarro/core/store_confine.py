@@ -76,6 +76,7 @@ def configure(follow_symlinks_outside: bool, roots_fn: Optional[Callable[[], Seq
         _dirs.clear()
         _verdicts.clear()
         _H5_SCANNED.clear()
+        _H5_LISTS.clear()
 
 
 def active() -> bool:
@@ -425,9 +426,12 @@ _H5_SCANNED: dict = {}
 _H5_SCANNED_MAX = 256
 
 
-#: linked files one .h5ad is walked through (opened, to look for links of their own) before the rest are judged by their paths
-#: alone and not opened (chosen; anndata writes no link at all). No file is refused for being the sixty-fifth.
-_H5_WALK_MAX = 64
+#: the links of each HDF5 file seen, by its identity (device, inode, mtime, ctime, size): the tuple of (kind, name) its objects
+#: hold. A file's links cannot change without changing its identity (ctime cannot be set back), so each file's object tree is read
+#: once however often it is judged; where the names lead is resolved again at every judgment, as that can change without the file.
+#: A file changed within ``RACY_NS`` is not remembered. Bounded: cleared when full (the files are then read again).
+_H5_LISTS: dict = {}
+_H5_LISTS_MAX = 4096
 
 
 def _h5_refs(handle, tolerant: bool):
@@ -497,40 +501,54 @@ def _h5_targets(kind: str, name, holder: str):
             yield candidate
 
 
-def _h5_leads(handle, path: str):
-    """``(whether the file links to another file, whether anything it leads to is one of the server's own files)``. The files
-    it leads to are opened and walked in turn (a link may hop)."""
+def _link_list(real: str, handle=None):
+    """The ``(kind, name)`` links of the HDF5 file at the real path ``real`` (``handle``: the file already open here): from
+    memory when a file of that identity was read before, else read from its object tree and remembered. A file that is not HDF5
+    has none."""
     import h5py
-    linked = False
-    seen = {os.path.realpath(path)}
-    queue = [(handle, path, None)]
+    st = os.stat(real)
+    key = (st.st_dev, st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+    hit = _H5_LISTS.get(key)
+    if hit is not None:
+        return hit
+    opened = None
     try:
-        while queue:
-            current, holder, opened = queue.pop()
+        if handle is None:
             try:
-                for kind, name in _h5_refs(current, tolerant=not _active):
-                    linked = True
-                    for target in _h5_targets(kind, name, holder):
-                        real = os.path.realpath(target)
-                        if is_own(real):
-                            return True, True
-                        if kind == "storage" or real in seen:
-                            continue
-                        seen.add(real)
-                        if len(seen) > _H5_WALK_MAX:
-                            continue                        # judged by its path above; not opened to look for links of its own
-                        try:
-                            child = h5py.File(real, "r", locking=False)
-                        except (OSError, ValueError, TypeError):
-                            continue                        # not an HDF5 file, or one HDF5 cannot open
-                        queue.append((child, real, child))
-            finally:
-                if opened is not None:
-                    opened.close()
+                handle = opened = h5py.File(real, "r", locking=False)
+            except (OSError, ValueError, TypeError):
+                handle = None                              # not an HDF5 file, or one HDF5 cannot open
+        refs = tuple(_h5_refs(handle, tolerant=not _active)) if handle is not None else ()
     finally:
-        for _, _, opened in queue:
-            if opened is not None:
-                opened.close()
+        if opened is not None:
+            opened.close()
+    if abs(time.time_ns() - st.st_ctime_ns) >= RACY_NS:
+        if len(_H5_LISTS) >= _H5_LISTS_MAX:
+            _H5_LISTS.clear()
+        _H5_LISTS[key] = refs
+    return refs
+
+
+def _h5_leads(handle, path: str):
+    """``(whether the file links to another file, whether anything it leads to is one of the server's own files)``. Every file it
+    leads to is walked in turn (a link may hop), none left unjudged: each file's links come from ``_link_list`` (read once, then
+    remembered), and where they lead is looked at again each time."""
+    linked = False
+    top = os.path.realpath(path)
+    seen = {top}
+    queue = [(top, path, handle)]
+    while queue:
+        real, holder, current = queue.pop()
+        for kind, name in _link_list(real, current):
+            linked = True
+            for target in _h5_targets(kind, name, holder):
+                found = os.path.realpath(target)
+                if is_own(found):
+                    return True, True
+                if kind == "storage" or found in seen:
+                    continue
+                seen.add(found)
+                queue.append((found, found, None))
     return linked, False
 
 

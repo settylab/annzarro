@@ -826,7 +826,7 @@ def test_datasets_in_a_data_folder_shared_with_own_files_are_served_and_the_own_
     _no_trace(refused, arrangement)
 
 
-# -- the second review: a root link, a module-scoped app, listings, details, cost, links beyond a count, admin roots ------------
+# -- a root link, a module-scoped app, listings, details, the cost of a read, an .h5ad linked to many files, admin roots -------
 
 def _own_of(state, files=()):
     return lambda: ([str(state)], [str(f) for f in files], [])
@@ -864,16 +864,79 @@ def test_a_module_scoped_app_reads_with_the_own_files_checks(module_app):
 
 def test_every_folder_the_server_owns_is_left_out_of_a_listing_of_the_folder_it_lies_in(tmp_path, monkeypatch):
     from annzarro.server import panel_sets
-    world = World(tmp_path, monkeypatch, False, False)
-    admin = os.path.join(os.path.dirname(os.path.dirname(str(world.target("users")))), "annzarro_admin")
-    users = world.data / "users.json"
+    (tmp_path / "data").mkdir()
+    users = tmp_path / "data" / "users.json"
     users.write_text("{}")
-    world.config["user_file"] = str(users)
-    world.app.config["user_file"] = str(users)
-    (world.data / "annzarro_admin").mkdir()
-    (world.data / "plain-folder").mkdir()
+    world = World(tmp_path, monkeypatch, False, False, user_file=str(users))
+    (world.data / "annzarro_admin").mkdir(exist_ok=True)
+    _plain(world.data / "annzarro_admin" / "p.zarr")
+    _plain(world.data / "okfolder" / "q.zarr")
     names = panel_sets.state_folders_in(world.app.config, str(world.data))
-    assert "annzarro_admin" in names and "plain-folder" not in names, names
+    assert "annzarro_admin" in names and "okfolder" not in names, names
+    for url, query in [("/api/v1/datasets/folder", {}), ("/api/v1/directories/list", {"path": str(world.data)})]:
+        text = world.client.get(url, query_string=query).get_data(as_text=True)
+        assert "okfolder" in text, (url, text[:300])
+        assert "annzarro_admin" not in text, (url, text[:600])
+
+
+def test_naming_the_folders_the_server_owns_costs_the_same_on_every_listing(tmp_path, monkeypatch):
+    from annzarro.server import panel_sets
+    world = World(tmp_path, monkeypatch, False, False)
+    for i in range(3):
+        (world.data / f"f{i}").mkdir()
+    panel_sets.state_folders_in(world.app.config, str(world.data))
+    calls = []
+    real = os.lstat
+
+    def counting(path, *a, **k):
+        calls.append(str(path))
+        return real(path, *a, **k)
+    import unittest.mock as mock
+    with mock.patch("os.lstat", counting):
+        for _ in range(10):
+            panel_sets.state_folders_in(world.app.config, str(world.data))
+    assert len(calls) / 10 <= 8, (len(calls) / 10, calls[:12])
+
+
+def test_a_server_whose_own_folders_cannot_be_named_says_so_once(tmp_path, monkeypatch):
+    import logging
+    from annzarro.server import confinement, panel_sets
+    world = World(tmp_path, monkeypatch, False, False)
+    monkeypatch.setattr(confinement, "own_places", lambda config: 1 / 0)
+    records = []
+    handler = logging.Handler(level=logging.WARNING)
+    handler.emit = records.append
+    log = logging.getLogger("annzarro.server.panel_sets")
+    log.addHandler(handler)
+    try:
+        for _ in range(4):
+            panel_sets.state_folders_in(world.app.config, str(world.data))
+    finally:
+        log.removeHandler(handler)
+    assert len(records) == 1, [r.getMessage() for r in records]
+
+
+def test_an_admin_folder_added_earlier_inside_an_own_folder_is_named_at_start(tmp_path, monkeypatch):
+    import logging
+    from annzarro.server import confinement
+    from annzarro.server.admin import overlay
+    world = World(tmp_path, monkeypatch, False, False, admin_data_roots=[str(world.data.parent)] if False else [str(tmp_path)])
+    inner = world.state / "inner"
+    inner.mkdir()
+
+    def add(data):
+        data.setdefault("data_roots", []).append({"path": str(inner), "added_by": "root", "added_at": "2026-01-01T00:00:00+00:00"})
+    overlay.update(world.app.config, add)
+    records = []
+    handler = logging.Handler(level=logging.WARNING)
+    handler.emit = records.append
+    log = logging.getLogger("annzarro.server.confinement")
+    log.addHandler(handler)
+    try:
+        confinement.note_data_in_own_folders(world.app.config)
+    finally:
+        log.removeHandler(handler)
+    assert any(str(inner) in r.getMessage() for r in records), [r.getMessage() for r in records]
 
 
 def test_the_details_of_a_deeper_link_into_an_own_folder_give_no_time(tmp_path, monkeypatch):
@@ -909,7 +972,7 @@ def test_a_key_read_costs_a_bounded_number_of_lstat_calls(tmp_path):
     assert store_confine._dirs == {}, "with own folders to keep, no directory is remembered as safe"
 
 
-def test_an_h5ad_that_links_to_many_files_still_opens_and_one_that_reaches_an_own_file_among_them_does_not(tmp_path, monkeypatch):
+def test_an_h5ad_that_links_to_many_files_opens_and_the_one_that_is_an_own_file_does_not(tmp_path, monkeypatch):
     import h5py
     world = World(tmp_path, monkeypatch, False, False)
     (tmp_path / "outside").mkdir()
@@ -982,3 +1045,142 @@ def test_a_store_lists_checks_existence_and_size_through_the_same_rule(tmp_path)
         with pytest.raises(refused):
             store.getsize("own/f")
         assert "ok/k" in store and store.listdir("ok") == ["k"]
+
+
+# -- an .h5ad that links to many files: every one is walked, and a hop to an own file is seen wherever it is --------------------
+
+def _hop_files(tmp_path, kind, secret):
+    """``outside/hop.h5``: a file (outside the data folders) that leads to ``secret`` by external storage, an external link or a
+    virtual-dataset source."""
+    import h5py
+    out = tmp_path / "outside"
+    out.mkdir(exist_ok=True)
+    hop = out / "hop.h5"
+    size = os.path.getsize(secret)
+    with h5py.File(hop, "w") as fh:
+        if kind == "storage":
+            fh.create_dataset("d", shape=(size,), dtype="u1", external=[(str(secret), 0, size)])
+        elif kind == "link":
+            fh["d"] = h5py.ExternalLink(str(secret), "/s")
+        else:
+            layout = h5py.VirtualLayout(shape=(size,), dtype="u1")
+            layout[:] = h5py.VirtualSource(str(secret), "s", shape=(size,))
+            fh.create_virtual_dataset("d", layout)
+    return out, hop
+
+
+def _link_many(fh, out, count, hop, where="z_evil"):
+    import h5py
+    for i in range(count):
+        _own_h5(out / f"b{i:03d}.h5")
+        fh[f"a{i:03d}"] = h5py.ExternalLink(str(out / f"b{i:03d}.h5"), "/s")
+    fh[where] = h5py.ExternalLink(str(hop), "/d")
+
+
+def _own_h5_secret(state):
+    state.mkdir(exist_ok=True)
+    path = state / "kept.h5"
+    _own_h5(path)
+    return path
+
+
+@pytest.mark.parametrize("kind", ["storage", "link", "virtual"])
+@pytest.mark.parametrize("count", [3, 63, 70, 200])
+def test_a_hop_through_a_linked_file_reaches_an_own_file_however_many_files_are_linked(tmp_path, count, kind):
+    import h5py
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    secret = state / "note.json" if kind == "storage" else _own_h5_secret(state)
+    state.mkdir(exist_ok=True)
+    if kind == "storage":
+        secret.write_text(json.dumps({"secret": MARKER}))
+    out, hop = _hop_files(tmp_path, kind, secret)
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        _link_many(fh, out, count, hop)
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    with h5py.File(top, "r") as fh:
+        with pytest.raises(store_confine.StoreEscapeError):
+            store_confine.verify_h5(fh, str(top))
+
+
+@pytest.mark.parametrize("count", [3, 70])
+def test_the_route_refuses_an_h5ad_whose_hop_reaches_an_own_file(tmp_path, monkeypatch, count):
+    import h5py
+    world = World(tmp_path, monkeypatch, False, False)
+    out, hop = _hop_files(tmp_path, "storage", world.target("state"))
+    path = world.data / "many.h5ad"
+    _h5ad(path)
+    with h5py.File(path, "a") as fh:
+        _link_many(fh, out, count, hop, where="uns/z_evil")
+    response = world.client.get("/api/v1/data/info", query_string={"dataset_path": str(path)})
+    assert response.status_code >= 400, (response.status_code, response.get_data(as_text=True)[:200])
+    _no_trace(response, "many")
+
+
+def _verified(top):
+    import h5py
+    with h5py.File(top, "r") as fh:
+        store_confine.verify_h5(fh, str(top))
+
+
+def test_the_link_lists_of_unchanged_files_are_not_read_again(tmp_path, monkeypatch):
+    import h5py
+    monkeypatch.setattr(store_confine, "RACY_NS", 0)
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    state.mkdir()
+    out = tmp_path / "outside"
+    out.mkdir()
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        for i in range(20):
+            _own_h5(out / f"b{i}.h5")
+            fh[f"a{i}"] = h5py.ExternalLink(str(out / f"b{i}.h5"), "/s")
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    reads = []
+    real = store_confine._h5_refs
+    monkeypatch.setattr(store_confine, "_h5_refs", lambda handle, tolerant: (reads.append(1), real(handle, tolerant))[1])
+    _verified(top)
+    first = len(reads)
+    assert first == 21                                   # the file and each of the twenty linked files, once
+    _verified(top)
+    assert len(reads) == first, "a second open reads no object tree again"
+
+
+def test_a_cached_list_is_resolved_again_at_every_open(tmp_path, monkeypatch):
+    import h5py
+    monkeypatch.setattr(store_confine, "RACY_NS", 0)
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    secret = _own_h5_secret(state)
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        fh["beside"] = h5py.ExternalLink("beside.h5", "/s")        # not there yet: HDF5 looks beside this file
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    _verified(top)
+    os.symlink(secret, data / "beside.h5")                         # the file's own bytes and identity are the same
+    with pytest.raises(store_confine.StoreEscapeError):
+        _verified(top)
+
+
+def test_a_linked_file_rewritten_to_lead_to_an_own_file_is_read_again(tmp_path, monkeypatch):
+    import h5py
+    monkeypatch.setattr(store_confine, "RACY_NS", 0)
+    data, state = tmp_path / "data", tmp_path / "state"
+    data.mkdir()
+    secret = _own_h5_secret(state)
+    out = tmp_path / "outside"
+    out.mkdir()
+    hop = out / "hop.h5"
+    with h5py.File(hop, "w") as fh:
+        fh["x"] = np.zeros(3)
+    top = data / "t.h5ad"
+    with h5py.File(top, "w") as fh:
+        fh["l"] = h5py.ExternalLink(str(hop), "/x")
+    store_confine.configure(True, lambda: [str(data)], _own_of(state))
+    _verified(top)
+    with h5py.File(hop, "w") as fh:
+        fh["x"] = h5py.ExternalLink(str(secret), "/s")
+    with pytest.raises(store_confine.StoreEscapeError):
+        _verified(top)
