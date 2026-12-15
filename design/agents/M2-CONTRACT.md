@@ -1528,11 +1528,15 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   it literally and never substitute; virtual sources read both; external storage substitutes it only at the start and does not
   split on `:`; wherever it is substituted it is the first one, at the start of the value only. Links and virtual sources split on `:`; virtual sources and external storage also read the whole value. An
   absolute name not found is also looked for by its last part beside the holder (links and virtual sources). A virtual source is a
-  printf pattern in the stored name only (`%b` any block number, `%%` a percent sign). Also followed: an object reference in an
-  attribute (a legacy categorical keeps its categories that way; the readers dereference it), so a dataset no link from the root
-  reaches is walked as well. And what a reader READS is judged as well as what it can reach: every dataset the readers get from an
-  `.h5ad` (by name, link or reference) passes one guard, which judges its external-storage and virtual-source names at that moment,
-  so a path the walk did not predict still meets a check. Not followed: the property-list prefixes (none is set by the
+  printf pattern in the stored name only (`%b` any block number, `%%` a percent sign). Also followed: an object reference in the
+  `categories` attribute (a legacy categorical keeps its categories that way, and it is the one attribute the readers dereference),
+  so a dataset no link from the root reaches is walked as well. And what a reader READS is judged as well as what it can reach: every
+  h5py dataset object made for a file the readers opened or reached (by name, `get`, `values`, `items`, a link, a reference, a
+  dimension scale: the guard sits on `Dataset.__init__`, the one place they all pass) is judged at that moment, by its own
+  external-storage and virtual-source names, so a path the walk did not predict (a reference in another attribute) still meets a
+  check. The guard applies only to files the readers opened or reached, and only while the checks are on: h5py used for anything else
+  in the same process (a notebook, a library) is untouched. It judges a dataset's own names, not the file that holds it; a dataset in
+  an own HDF5 file is stopped by the walk, which meets every external link. Not followed: the property-list prefixes (none is set by the
   readers), object references that carry a file name, references inside compound or variable-length types, user-defined links and plugins. The readers open
   with the plain file driver; a VOL connector or plugin set by the environment is named in the start log. Limits: an
   external-storage name of 255 bytes or more is unjudgeable (h5py gives 256 bytes of it, HDF5 reads it all); a swap between the walk's
