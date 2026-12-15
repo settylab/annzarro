@@ -19,7 +19,7 @@ selected. Press Ctrl+C (Cmd+C on a Mac) to copy it, and close the field with **Ã
 ```{figure} ../_static/screens/user-guide/share-fallback.png
 :class: screenshot
 :width: 70%
-:alt: The header's Share Link button (1) and, below it, a selected text field (2) holding the end of a long link.
+:alt: The header's Share Link button (1) and, below it, a selected text field (2) holding the start of a long link.
 
 Share Link (1) and the copy field (2) shown when the clipboard is not available.
 ```

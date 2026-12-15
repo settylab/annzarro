@@ -460,10 +460,10 @@ views that way ({doc}`../user-guide/panel-sets`).
 
     ```{figure} ../_static/screens/paper/fig2-load-panel-set.png
     :class: screenshot
-    :alt: Load Panel Set dialog with five saved panel sets of bm_aging, each with buttons to load, download and delete, and an Upload file button.
+    :alt: Load Panel Set dialog with three saved panel sets of bm_aging_annzarro under On this server (interface-focus-sequence, interface-overview, interface-table-filter), each card with Load, the pin, the folder-plus icon, Download and delete, and the Upload file and Paste link buttons.
     :width: 60%
 
-    The panel sets on the server used for these screenshots (the paper's five protocol views).
+    The panel sets saved on the server used for these screenshots (the three views of this section).
     ```
 
 A dataset can also carry panel sets of its own. A set saved with **In this dataset** is listed
