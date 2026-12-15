@@ -68,3 +68,29 @@ def test_the_view_an_agent_reads_keeps_the_new_set_settings():
     for key in ("sort", "sortReverse", "setOrder", "labels", "log"):
         assert seen[key] == UPSET[key], key
     assert seen["sets"][0]["follows"] is True and seen["sets"][1]["locked"] is True and seen["sets"][0]["name"] == "high"
+
+
+# -- the lock of a Cell Count input (the item chooser writes it on every pick): kept in the view an agent reads
+LOCKED_SOURCE = {"type": "layer", "key": "X", "column": "GENE1"}
+LOCKED_COUNT = {"mode": "bar", "x": {"source": LOCKED_SOURCE, "locked": True}, "y": {"source": LOCKED_SOURCE, "locked": True},
+                "split": {"source": LOCKED_SOURCE, "locked": True},
+                "value": {"kind": "top_level", "factor": {"source": LOCKED_SOURCE, "locked": True}},
+                "measure": {"source": LOCKED_SOURCE, "stat": "mean", "locked": True}}
+
+
+def test_the_lock_of_a_count_input_and_of_the_measure_is_declared():
+    keys = panel_schema("cell-count")["panelTypes"]["cell-count"]["keys"]
+    assert keys["measure"]["keys"]["locked"]["kind"] == "boolean"
+    assert all("locked?" in keys[k]["doc"] for k in ("x", "y", "split")) and "locked?" in keys["value"]["keys"]["factor"]["doc"]
+
+
+def test_the_view_an_agent_reads_keeps_the_lock_of_every_count_input():
+    seen = view_form._Form().config("cell-count", copy.deepcopy(LOCKED_COUNT))
+    assert [seen[k].get("locked") for k in ("x", "y", "split")] == [True, True, True]
+    assert seen["value"]["factor"].get("locked") is True
+    assert seen["measure"].get("locked") is True
+
+
+def test_a_lock_that_is_no_boolean_is_found():
+    codes = findings({**LOCKED_COUNT, "measure": {**LOCKED_COUNT["measure"], "locked": "yes"}})
+    assert ("wrong_type", "/view/layout/panelConfigs/cell-count-1/measure/locked") in codes
