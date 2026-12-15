@@ -38,7 +38,7 @@ The controls are one row above the plot, in this order: **Groups** (with **Choos
 below the plot holds **3D**, **Swap axes**, **Cluster ▾** and **Values ▾**, then at its right end **Undo** and **Plot
 Options**, in the same places as in every plot panel ({ref}`interface-toolbar`).
 
-- **Groups** is a source: **obs** with a categorical column, or **grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Sort groups by size** orders them.
+- **Groups** is a source: **obs** with a categorical column, or **grouping** with one of your groupings. A group of the grouping that is turned off has no column ({ref}`grouping-off`), and the order of the columns is the grouping's ({ref}`grouping-order`) unless **Cluster** or **Order groups by cells** orders them.
 - **Choose levels ▾**, after the two Groups selects, picks which groups this plot draws ({ref}`cell-gene-levels`).
 - **Mode** is a drop-down with **Dots**, **Heatmap**, **Box**, **Violin** and **Swarm**. A heatmap has no **Size**; Box, Violin and Swarm have none either, and call **Color** **Value** ({ref}`cell-gene-box`).
 - **Color** and **Size** each read their own statistic from their own layer, and each is a layer select followed by one
@@ -270,7 +270,7 @@ Both sections shown as **One row**: each signature is one column, combined by th
   clustered.
 - **Cluster groups**: **Off**, **All**, or, for a grouping of two or more factors, **Within cell_type** (the first
   factor), which keeps that factor's blocks together.
-- **Sort groups by size**, shown while **Cluster groups** is **Off**: the groups in order of their number of cells.
+- **Order groups by cells**, shown while **Cluster groups** is **Off**: the groups in order of their number of cells.
 - **Linkage** and **Distance**: **complete** linkage and **Pearson correlation** by default, as scanpy's
   `sc.tl.dendrogram`; **average** and **Ward (Euclidean distance only)** are offered, and Euclidean distance.
   Choosing Ward while correlation is set switches Distance to Euclidean and says so, with **Undo**.
@@ -289,7 +289,7 @@ unless its **Dendrograms** box is cleared.
 ```{figure} ../_static/screens/user-guide/cellgene-cluster.png
 :class: screenshot
 :width: 40%
-:alt: The Cluster pop-over: Cluster genes Off or Within sections, Cluster groups Off or All, Sort groups by size, Linkage complete, Distance Pearson correlation, and the Dendrograms Genes and Groups check boxes.
+:alt: The Cluster pop-over: Cluster genes Off or Within sections, Cluster groups Off or All, Order groups by cells, Linkage complete, Distance Pearson correlation, and the Dendrograms Genes and Groups check boxes.
 
 The **Cluster ▾** pop-over.
 ```
@@ -564,7 +564,7 @@ How scanpy's options map onto the plot:
 | `cmap`, `vmin`, `vmax`, `vcenter` | **Map**, **Min**, **Max**, **Center** |
 | `dot_min`, `dot_max`, `smallest_dot`, `largest_dot` | **Size min**, **Size max**, **Smallest dot**; the largest dot is a share of its cell (**Largest dot**) rather than a size in px |
 | `swap_axes` | **Swap axes** |
-| `add_totals` | **Cells per group** and **Sort groups by size** |
+| `add_totals` | **Cells per group** and **Order groups by cells** |
 | `dendrogram`, `add_dendrogram` (`sc.tl.dendrogram`'s defaults) | **Cluster ▾** and **Dendrograms**: complete linkage and Pearson correlation by default (see below for the input) |
 | `title`, `colorbar_title`, `size_title`; `legend(show_size_legend, show_colorbar)` | **Plot title**, **Color bar title**, **Size legend title**; **Size legend**, **Color bar** |
 | `show_gene_labels` (heatmap) | **Gene labels**; labels also thin out when they would overlap |

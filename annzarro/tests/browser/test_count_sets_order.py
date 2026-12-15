@@ -7,6 +7,7 @@ the order shown kept. The colours stay with their sets in the list, the figure a
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import re
 
 import pytest
 
@@ -302,3 +303,75 @@ def test_a_set_gets_its_colour_when_it_is_added_and_keeps_it_when_another_goes(p
     after = dict(zip(_keys(page), _swatches(page)))
     for key, colour in after.items():
         assert before.get(key, added) == colour, f"{key} keeps its colour when the first set goes"
+
+
+# ------------------------------------------------------------------ Intersections: the order of the bars
+
+def _bars(page):
+    """The bars of the UpSet left to right: the letters of the sets each holds (from its hover), and its count."""
+    rows = page.evaluate("""(s) => { const t = document.querySelector(s + ' .ccnt-plot').data.find(d => d.name === 'intersections');
+        return t.hovertext.map((h, i) => [h.split('<br>')[0], t.y[i]]); }""", S)
+    return [(frozenset(re.findall(r"\b[A-D]\b", name)), int(count)) for name, count in rows]
+
+
+def _pick_sort(page, value):
+    page.select_option(f"{S} [data-upset='sort']", value)
+    until(page, "([v]) => { const c = window.PanelManager.getPanel('%s').getConfig(); return (c.sort || 'size') === v; }" % CC, [value])
+    _drawn(page, "upset")
+
+
+def test_intersections_is_ordered_by_cells_degree_or_sets_and_reverse_turns_it_round(page, served):
+    _open_upset(page, served)
+    assert page.inner_text(f"{S} .ccnt-sets__upset > label.ctl-label >> nth=0") == "Intersections"
+    assert page.eval_on_selector_all(f"{S} [data-upset='sort'] option", "els => els.map(e => e.textContent)") == ["By cells", "By degree", "By sets"]
+    assert not page.is_checked(f"{S} [data-upset='reverse']")
+    requests = _grid_requests(page)
+    letters = "ABCD"
+
+    # By cells (the default): count, most first
+    counts = [c for _, c in _bars(page)]
+    assert counts == sorted(counts, reverse=True)
+
+    # By sets: the bars that hold A, then those that hold B without A, and so on
+    steps = _undo_steps(page)
+    _pick_sort(page, "sets")
+    assert _config(page)["sort"] == "sets" and _undo_steps(page) == steps + 1
+    keys = [tuple(int(x in held) for x in letters) for held, _ in _bars(page)]
+    assert keys == sorted(keys, reverse=True), keys
+    assert page.get_attribute(f"{S} .ccnt-undo", "aria-label") == "Undo: order intersections by sets"
+
+    # Reverse: last set first; stored as sortReverse, one step
+    page.check(f"{S} [data-upset='reverse']")
+    until(page, "() => window.PanelManager.getPanel('%s').getConfig().sortReverse === true" % CC)
+    _drawn(page, "upset")
+    keys = [tuple(int(x in held) for x in letters) for held, _ in _bars(page)]
+    assert keys == sorted(keys), keys
+    assert page.get_attribute(f"{S} .ccnt-undo", "aria-label") == "Undo: reverse intersections"
+
+    # By degree, reversed: highest degree first
+    _pick_sort(page, "degree")
+    degrees = [len(held) for held, _ in _bars(page)]
+    assert degrees == sorted(degrees, reverse=True)
+    page.uncheck(f"{S} [data-upset='reverse']")
+    until(page, "() => !window.PanelManager.getPanel('%s').getConfig().sortReverse" % CC)
+    _drawn(page, "upset")
+    degrees = [len(held) for held, _ in _bars(page)]
+    assert degrees == sorted(degrees)
+    assert _grid_requests(page) == requests, "the order of the bars asks the server nothing"
+
+
+def test_by_sets_follows_the_set_order_and_a_link_keeps_both(page, served):
+    _open_upset(page, served, sort="sets")
+    # the sets by name, Z to A: the bars read by the order shown, so the first set shown leads
+    page.click(f"{S} .ccnt-sets__order")
+    page.click("[data-popover='set-order'] [data-order='name']")
+    page.click(f"{S} .ccnt-sets__order")
+    page.click("[data-popover='set-order'] [data-order='reverse']")
+    until(page, "() => window.PanelManager.getPanel('%s').getConfig().setOrder.reverse === true" % CC)
+    _drawn(page, "upset")
+    keys = [tuple(int(x in held) for x in "ABCD") for held, _ in _bars(page)]
+    assert keys == sorted(keys, reverse=True), "by place: A is the first set shown"
+    config = _config(page)
+    _open(page, served, {CC: _count(mode="upset", sets=config["sets"], setOrder=config["setOrder"], sort="sets", sortReverse=True)})
+    _drawn(page, "upset")
+    assert page.input_value(f"{S} [data-upset='sort']") == "sets" and page.is_checked(f"{S} [data-upset='reverse']")

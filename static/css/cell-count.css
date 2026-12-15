@@ -198,3 +198,7 @@
 .ccnt-swatch.is-empty { background: none; }
 .cgrp-level.is-merged { opacity: 0.8; }
 .ccnt-bin-list__run { list-style: none; color: var(--az-muted); font-size: 0.85em; border-top: 1px solid var(--az-border-strong); padding-top: 1px; }
+/* the UpSet's Intersections: the order of the bars and its Reverse check, side by side */
+.ccnt-sets__intersections { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.ccnt-sets__intersections > select { flex: 1 1 8rem; min-width: 0; }
+.ccnt-sets__reverse { margin: 0; white-space: nowrap; }

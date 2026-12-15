@@ -4,6 +4,7 @@
  * Every edit is one undoable step through the panel's `commit`. The rules are utils/ring-list.js; this paints them.
  */
 import { createPopover } from '../../ui/popover.js';
+import { stepFromKey } from '../../ui/row-moves.js';
 import { ringRows, tickFactor, tickGroups, moveFactor, applyPreset, presetOf, groupsTicked } from '../../utils/ring-list.js';
 import { RING_LIST_WORDS as W, RING_WORDS } from '../../utils/vocabulary-rings.js';
 import { ringsOf } from '../../utils/factor-hierarchy.js';
@@ -44,9 +45,20 @@ export function createRingList({ el, commit, model }) {
                 return el('button', { type: 'button', class: `btn btn-sm btn-outline-secondary ccnt-ring-move ccnt-ring-move--${step < 0 ? 'in' : 'out'}`, disabled: target === null,
                     aria: { label }, on: { click: () => edit(moveFactor(model().config, views(), row.index, step), W.labels.move(row.title, step)) } }, text);
             };
-            return el('div', { class: 'ccnt-ring-row', data: { factor: String(row.index), ring: String(row.ring || '') } },
+            const line = el('div', { class: 'ccnt-ring-row', data: { factor: String(row.index), ring: String(row.ring || '') } },
                 el('label', { class: 'ccnt-opt' }, box, ` ${row.ring || ''} ${row.title}`.replace(/\s+/g, ' ')),
                 arrow(-1, '▲', W.up(row.title)), arrow(1, '▼', W.down(row.title)));
+            // Alt+Up and Alt+Down do what ▲ and ▼ do, as in every list the user orders; the focus stays on the factor's row
+            line.addEventListener('keydown', (e) => {
+                const step = stepFromKey(e);
+                if (step === null || e.ctrlKey || e.metaKey || !row.ticked) return;
+                const next = moveFactor(model().config, views(), row.index, step);
+                if (next === null) return;
+                e.preventDefault();
+                edit(next, W.labels.move(row.title, step));
+                queueMicrotask(() => { const again = state.body && state.body.querySelector(`.ccnt-ring-row[data-factor="${row.index}"] .ccnt-ring-tick`); if (again) again.focus({ preventScroll: true }); });
+            });
+            return line;
         });
         const groups = el('input', { type: 'checkbox', class: 'ccnt-ring-groups',
             on: { change: () => edit(tickGroups(model().config, views(), groups.checked), W.labels.groups(groups.checked)) } });

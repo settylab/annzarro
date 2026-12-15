@@ -44,10 +44,10 @@ def test_the_section_says_which_order_each_setting_gives_and_which_wins(page, se
     assert _lines(page) == [["This plot", "follows Grouping 1", False], ["Grouping 1", "default order", True]], _lines(page)
     # Sort groups by size
     page.check(f"{POP} [data-option='sortGroups']")
-    until(page, "() => [...document.querySelectorAll(\"[data-popover='cluster'] .az-pop-order__what\")][0].textContent === 'sorted by size'")
-    assert _lines(page)[0] == ["This plot", "sorted by size", True]
+    until(page, "() => [...document.querySelectorAll(\"[data-popover='cluster'] .az-pop-order__what\")][0].textContent === 'sorted by cells'")
+    assert _lines(page)[0] == ["This plot", "sorted by cells", True]
     assert page.text_content(f"{POP} .az-pop-order__sentence") == "This plot's sort wins here. Other panels show the grouping's order."
-    until(page, "(s) => [...document.querySelectorAll(s + ' .ps-tag')].some(t => t.textContent.trim() === 'Order: by size')", TP)
+    until(page, "(s) => [...document.querySelectorAll(s + ' .ps-tag')].some(t => t.textContent.trim() === 'Order: by cells')", TP)
     page.uncheck(f"{POP} [data-option='sortGroups']")
     # Cluster groups: all
     page.check(f"{POP} .cgene-cluster-scope[data-scope='groups'] input[value='all']")

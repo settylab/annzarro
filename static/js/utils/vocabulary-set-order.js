@@ -23,3 +23,10 @@ export const SET_ORDER = Object.freeze({
     now: Object.freeze({ size: 'Order: by cells.', name: 'Order: by name.', manual: 'Order is now manual.', reverse: 'Order turned round.' }),
     rowMenu: (name) => `More for ${name}`, editDefinition: 'Edit definition…'
 });
+
+/** An UpSet's Intersections Reverse check (design-sets-order-ux.md 3.3) and the undo labels of its order. */
+export const UPSET_ORDER = Object.freeze({
+    reverse: 'Reverse',
+    reverseTitle: 'Turn the order of the bars round: fewest cells first, highest degree first, last set first.',
+    undo: Object.freeze({ size: 'order intersections by cells', degree: 'order intersections by degree', sets: 'order intersections by sets', reverse: 'reverse intersections' })
+});

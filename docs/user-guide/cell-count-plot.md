@@ -125,7 +125,7 @@ Slices that are categories take their level colours and are listed in the legend
 Slices that are bins of a number are coloured by the bin's value on the colour map of **Values ▾** (the bin's centre, or its order when the bins are drawn evenly: log, equal-count and manual bins), with a colour bar in place of the legend and **Min**, **Max** and **Center** boxes;
 **Slice colors** in **Values ▾** changes this to the level palette, which brings the legend back.
 
-**A pie of rings.** When the slices are a {doc}`cell-grouping` of two factors or more, **Rings ▾**, after **Choose levels ▾**, opens the one menu of rings. Its three presets are **Groups only** (the pie it always was), **All factors** (one ring for each factor, the first factor in the middle, each next ring cutting every slice of the ring inside it by its own levels) and **All factors, then groups** (the grouping's groups as a last ring outside the factor rings, in the groups' own colours and names, set off by a thin empty band, **Gap before the groups ring**). The preset that matches the list is pressed. Below them each factor is a row: untick it to leave it out (the groups it joins are summed), move it inward or outward with its arrows to change which is the core, and tick **Groups, outermost** for the groups ring. Ticking a factor from **Groups only** gives that ring with the groups outside it; unticking the last factor gives **Groups only** again, and the last ring of all cannot be unticked. Every ring adds up to the same cells, so a slice's arc lies inside its parent's.
+**A pie of rings.** When the slices are a {doc}`cell-grouping` of two factors or more, **Rings ▾**, after **Choose levels ▾**, opens the one menu of rings. Its three presets are **Groups only** (the pie it always was), **All factors** (one ring for each factor, the first factor in the middle, each next ring cutting every slice of the ring inside it by its own levels) and **All factors, then groups** (the grouping's groups as a last ring outside the factor rings, in the groups' own colours and names, set off by a thin empty band, **Gap before the groups ring**). The preset that matches the list is pressed. Below them each factor is a row: untick it to leave it out (the groups it joins are summed), move it inward or outward with its arrows (or **Alt+Up** and **Alt+Down** on the row) to change which is the core, and tick **Groups, outermost** for the groups ring. Ticking a factor from **Groups only** gives that ring with the groups outside it; unticking the last factor gives **Groups only** again, and the last ring of all cannot be unticked. Every ring adds up to the same cells, so a slice's arc lies inside its parent's.
 A grouping of one factor draws the pie it always did, and **Rings ▾** is greyed out with that reason. The **Ring pie** button in the grouping's own panel opens this plot for it ({doc}`cell-grouping`).
 
 - **Order.** Each ring follows its factor's own order in the grouping ("Order: by factor" in the strip), because rings nested in each other cannot follow the grouping's order of its groups. The groups ring is the exception: inside each parent its groups keep the grouping's order. **Sort by height** and **Reverse** act inside every parent, in every ring.
@@ -384,11 +384,12 @@ cell's neighbors; it is named "Neighbors of CELL0005 (connectivities)" until you
 
 Each set is one compact line, laid out like a level of a Cell Grouping: a **color swatch**, its **letter**, its name,
 its cells, its share of the cells shown (the splitting ratio, written as in the group list: "7.6%") and one **Remove**
-button. A muted line under it says what the set reads from, by source type and name ("obs cell_type", "table Cell Table 1",
+button, with a grip, a **⋯** menu and a letter that follow the order of the sets ({ref}`below <count-set-order>`). A muted line under it says what the set reads from, by source type and name ("obs cell_type", "table Cell Table 1",
 "grouping Grouping 1"). Click the swatch to pick a colour for the set; the Venn, the UpSet's set-size bars and the list all use it, and a
-pick is one undo step that asks nothing of the server. Without a pick the sets take the colours of the default palette
-in order (Okabe and Ito first, which tell apart under the common colour-vision differences, then the same colours as every other
-plot). Removing a set keeps the colours of the sets after it (one undo step). Click
+pick is one undo step that asks nothing of the server. A set gets its colour when you add it: the first colour of the default palette
+(Okabe and Ito first, which tell apart under the common colour-vision differences, then the same colours as every other
+plot) that no other set shows. It keeps that colour when sets are moved or removed, in the list, the Venn and the UpSet. A plot made before this takes the colours by place until you
+first move a set, choose an order or remove one, which stores the colours shown. Click
 the **letter** to open the set's definition (the column, the levels, the number or the group it is made from) in a
 pop-over; it stays open while you tick levels, and **Escape** closes it. **Double-click the name**, or click **✎**, to
 rename the set in place: **Enter** or **✓** saves, **Escape** or **✕** cancels, and a click elsewhere saves; the row
@@ -396,6 +397,19 @@ never changes its height. A long name is cut with an ellipsis and in full in its
 cell without a value (a NaN under a condition, a missing category) is out, and the row says how many in a muted second
 line ("312 without a value, counted as out"), which also carries a set's state ("Group changed", "deleted"). Under the
 list: "Universe: the 8,090 cells shown. 3,402 are in no set."
+
+(count-set-order)=
+### The order of the sets
+
+The order of the sets is one thing for the list and the plot: it decides the rows of the list, the letters (A is the set shown first), the rows of the UpSet matrix from top to bottom and the places of a Venn (first on the left, second on the right, third below). A set that is turned off in its grouping has no letter and comes last.
+
+A set moves in three ways, each one undo step that undoes exactly:
+
+- **Drag the grip** (≡) at the left of the row. A line shows where it will land, and releasing outside the list does nothing.
+- Press **Alt+Up**, **Alt+Down**, **Alt+Home** or **Alt+End** on the row, anywhere but in its name field. The focus stays on the same control of the moved row, and the move is announced ("Cd3e moved to position 2 of 5.").
+- Open the row's **⋯** menu (**More for** the set): **Rename**, **Edit definition…**, **Move up**, **Move down**, **Move to top**, **Move to bottom** and **Remove**, with the keys written beside the moves.
+
+**Order ▾**, beside **Add set ▾** and there from two sets on, says the order in its own label ("Order", "Order: by cells", "Order: by cells, fewest first", "Order: by name", "Order: by name, Z to A"). Its menu, **Order of the sets**, offers **Manual** (as listed), **By cells** (most cells first among the cells shown), **By name** (A to Z, `T2` before `T10`) and **Reverse**. By cells follows the cells shown, so the letters can change when the subset changes; names and colours do not. Under **Manual**, **Reverse** turns the list round; under a rule it turns the rule round (fewest first, Z to A). A move by hand while a rule is on writes the order shown into the list and makes it **Manual**, in the same undo step, and says "Order is now manual." Choosing **Manual** from a rule keeps the rows where they are. Choosing a rule, **Reverse** or a move asks the server for nothing: the counts are asked for in a fixed order of the sets, so the order is a matter of display, as a colour or a name is.
 
 ```{figure} ../_static/screens/user-guide/count-venn.png
 :class: screenshot
@@ -430,9 +444,19 @@ Each change is one **Undo** step, a setting is kept in the link only when it is 
 the labels as shown. A link made before these controls draws as it did, with equal circles. **UpSet**
 draws 2 to 16 sets: each bar is an exclusive intersection, so every cell is counted in exactly one bar. The bars are one
 neutral colour; **Color** offers **None** (the default, one colour for every bar) and **Count**, which colours each bar by
-its count on the colour scale and shows a colour bar, besides a fraction or a statistic. **Values ▾** sets the map and range. **Sort** (**By size** or **By degree**), **Show top** (40 by default) and **Minimum size** choose
+its count on the colour scale and shows a colour bar, besides a fraction or a statistic. **Values ▾** sets the map and range. **Intersections**, **Show top** (40 by default) and **Minimum size** choose
 the bars, and the plot states the fraction of cells in the bars not shown. At 16 sets **Add set** is disabled: "UpSet
 shows up to 16 sets."
+
+**Intersections** is the order of the bars, and by default it does not follow the order of the sets, because the usual reading of an UpSet is "largest first":
+
+| Intersections | Order of the bars | Ties |
+|---|---|---|
+| **By cells** (default) | Most cells first | Lower degree, then the order of the sets |
+| **By degree** | Fewest sets first | Most cells, then the order of the sets |
+| **By sets** | By membership read down the matrix: the bars that hold the first set, then those that hold the second without the first, and so on, each group ordered the same way by the next row | None are possible |
+
+**By sets** answers "show me everything about A, then B", and is the reason the order of the sets matters for the bars. **Reverse** beside it turns the order round: fewest cells first, highest degree first (the cells in all the sets), or last set first. **Show top** and **Minimum size** cut after the order. The order of the bars and **Reverse** are kept in the link, and a link that uses **By sets** or **Reverse** shows the bars by cells in a version before 0.9.4.
 
 (count-group-sets)=
 ### A set that names one group
