@@ -176,7 +176,7 @@ def test_a_saved_row_height_is_applied_and_is_a_floor(browser, server):
     assert got["variable"] == "500px" and got["height"] >= 500, got
 
 
-@pytest.mark.parametrize("kind", ["cell-plot-m", "cell-count-m", "cell-gene-plot-m"])
+@pytest.mark.parametrize("kind", ["cell-plot-m", "cell-count-m", "cell-gene-m"])
 def test_the_least_plot_tile_is_PLOT_TILE_MIN_for_each_kind_a_check_draws(browser, server, kind):
     tile = lambda i: {"type": "tile", "id": i}   # noqa: E731
     small = {"type": "split", "direction": "vertical", "panes": [{"percentage": 5}, {"percentage": 95}], "children": [tile(kind), tile("cell-plot-big")]}
