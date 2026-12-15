@@ -41,17 +41,18 @@ function narrow(select, query) {
 
 /**
  * Fill a select with entries in sections: loose entries first (the empty "choose" entry, a note), then each section as an
- * `<optgroup>` with its heading, then the `tail` entries ("New grouping…") loose after the last section. An entry is `{value, text, alt?, disabled?, title?}`; `alt` is another name a filter
+ * `<optgroup>` with its heading, then the `tail` entries ("New grouping…") loose after the last section. An entry is `{value, text, alt?, disabled?, title?, kind?}`; `alt` is another name a filter
  * field finds it by. The chosen value is selected; the select is left alone when it already holds the same entries.
  * @param {HTMLSelectElement} select
- * @param {{loose?: Array<Object>, sections?: Array<{heading: string, entries: Array<Object>}>, tail?: Array<Object>, chosen?: string}} content
+ * @param {{loose?: Array<Object>, sections?: Array<{heading: string, entries: Array<Object>}>, tail?: Array<Object>, chosen?: string, chosenKind?: string}} content
  */
-export function fillSections(select, { loose = [], sections = [], tail = [], chosen = null }) {
+export function fillSections(select, { loose = [], sections = [], tail = [], chosen = null, chosenKind = '' }) {
     const make = (e) => {
         const o = new Option(e.text, e.value);
         o.disabled = !!e.disabled;
         if (e.title) o.title = e.title;
         if (e.alt && e.alt !== e.text) o.dataset.alt = e.alt;
+        if (e.kind) o.dataset.kind = e.kind;      // what the entry is to a handler (ui/item-chooser.js)
         return o;
     };
     const wanted = JSON.stringify([loose, sections.map((g) => [g.heading, g.entries]), tail]);
@@ -67,6 +68,9 @@ export function fillSections(select, { loose = [], sections = [], tail = [], cho
         select.__built = select.firstChild;
     }
     if (chosen !== null) select.value = chosen;
+    // two entries may hold one value ("Focused gene X" and "Locked gene X"): the chosen one is the one of its kind
+    const ofKind = chosenKind && [...select.options].find((o) => o.dataset.kind === chosenKind && o.value === chosen);
+    if (ofKind) ofKind.selected = true;
     const picked = select.selectedOptions && select.selectedOptions[0];
     select.title = picked ? picked.textContent : '';
 }

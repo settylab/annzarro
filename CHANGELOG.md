@@ -10,12 +10,12 @@ with the release after it. Older releases are listed on
 
 ### Changed
 - **A Cell Table's add row follows the focus.** In a table's layers, obsp or varp tab, the add row's first entry (the focused gene or cell) now names the current focus after the focus moves, also once a column was added from the earlier one; before, it stayed on the old gene or cell. An item you pick yourself still stays.
-- **A Venn or UpSet set on a number from a layer can use any gene.** Its condition has a **Search all genes…** box beside the list, with the header's gene search, so a gene that is not focused can be chosen; the focused gene stays first in the list.
 - The tutorials explain diffusion distance, the measure Palantir and Mellon build on, instead of a diffusion walk, and say how the two differ.
 
 ## 0.9.4 (2026-12-14)
 
 ### Added
+- **Search any gene or cell in the item list of a layer row.** Beside the list of every Cell Plot or Gene Plot axis, Cell Count Plot input and Venn or UpSet condition that reads a layer, a **Search genes and sets** field (**Search cells and sets** in a Gene Plot) finds a gene that is not focused by name, with the header's search, and lists matching gene sets with it. The list now shows **Focused gene** first, then the gene the row keeps (**Locked gene**), then the last five you picked in that row, then the sets. A gene you pick stays when the focus moves, and the lock button shows it; choosing **Focused gene** again makes the row follow the focus. A set's condition always keeps its gene. Nothing new is saved in a link, so older links open as before.
 - **Log-spaced bins can keep the cells at or below 0.** Under log-spaced bins, **Zero as its own bin** now takes every value at or below 0 (labeled ≤ 0), also on a column with negative values, and choosing log-spaced turns it on when such cells exist.
 - **A Cell Grouping from one binned input of a Cell Count Plot.** **Make a grouping of these bins…** in the bins editor makes a grouping with the bins the plot shows, to rename, recolor or reuse them; the plot stays as it is and **Use it for X** switches it.
 - **The Cell Count Plot's bins editor matches the Cell Grouping's.** The pop-over of a numeric input now draws the distribution of the values with the bin edges on it, lets you drag the lines of manual thresholds (or move one with the arrow keys), and lists each bin with its cells. It opens without counting the plot again. A column or gene you choose for an input gets **Zero as its own bin** by itself when at least a quarter of its values are 0, as a new grouping factor does; untick it and it stays off.

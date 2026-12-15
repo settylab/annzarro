@@ -18,6 +18,9 @@ import {
 } from '../../utils/count-plot-model.js';
 import { PANEL_SOURCES, TABLE_SOURCE } from '../cell-grouping/factors.js';
 import { getSource } from '../../utils/source-registry.js';
+import { sameSource } from './input-source.js';
+
+export { inputFromSource } from './input-source.js';
 import { startSet, encodeSet } from '../../utils/axis-aggregate.js';
 import { SCORE_TYPE, sourceInput } from '../../utils/score-source.js';
 import { DEFAULT_INPUT } from '../../utils/signature-options.js';
@@ -353,24 +356,6 @@ export function applyValueChoice(config, choice, defaults = {}) {
 export function setMode(config, mode) {
     return { ...config, mode };
 }
-
-/**
- * An input after its source was chosen: the same input when the source is the same; otherwise one of the new source,
- * which keeps only the lock (the levels, renames and binning were of the old source).
- * @param {?Object} p - the input now
- * @param {?Object} source - the new source, or null for none
- * @returns {?Object}
- */
-export function inputFromSource(p, source) {
-    if (!source) return null;
-    if (p && sameSource(p.source, source)) return p;
-    const out = { source };
-    if (p && p.locked) out.locked = true;
-    return out;
-}
-
-const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
-const sameSource = (a, b) => isObject(a) && isObject(b) && SOURCE_FIELDS.every((f) => (a[f] || '') === (b[f] || ''));
 
 /**
  * The stored source of an axis select's setting (the cell plot's `{type, key, column, layer?}`): an empty field left

@@ -151,6 +151,10 @@ crosshair.
    the panel stays locked. To make the panel follow the focus again, click the lock to open it;
    the panel then redraws for the current focused cell.
 
+A gene (or, in a Gene Plot, a cell) that is not focused can be locked without focusing it first: type part of its name into the **Search genes and sets**
+field joined to the drop-down and pick it. The axis keeps it, with the lock closed and the drop-down reading "Locked gene …", while the first entry,
+"Focused gene …", still follows the focus; choose that entry to make the axis follow again.
+
 The red focus marker always marks the focused cell, in locked and unlocked panels alike; the
 locked cell is named in the drop-down and in the colour bar title.
 

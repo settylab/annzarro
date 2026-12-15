@@ -1,0 +1,162 @@
+"""The item chooser (ui/item-chooser.js, UX 7 of design-sets-order-ux.md) in a real browser, once for each kind of consumer:
+a Cell Plot axis, a Count Plot input and a set's condition. Each one picks a gene that is not focused by searching for it,
+checks that typing narrows the list, that the gene stays when the focus moves (locked), and that "Focused gene" follows again
+(a set's condition, which never follows, takes the focused gene as a fixed one).
+
+The wait is for the answer to the typed query (GENE010 to GENE019), never for the list the focus itself asks for: focusing the
+field lists the sets only, and the server is not asked before the first keystroke.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
+"""
+import os
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402,F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
+from annzarro.tests.browser import test_cell_group_plots as base  # noqa: E402
+from annzarro.tests.browser import test_count_set_conditions as cond  # noqa: E402
+from annzarro.tests.browser import waits  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+
+served = cc.served
+page = cc.page
+CC, S, DRAFT = cc.CC, cc.S, cond.DRAFT
+FOCUS, FAR, NEAR = gstore.gene(3), gstore.gene(17), gstore.gene(5)
+
+
+def _focus(page, gene):
+    cc._focus_gene(page, gene)
+
+
+def _search(page, root, gene_query):
+    """Type into the chooser's field and wait for the answer to that query (not for the list the focus asks for)."""
+    box = f"{root} input[data-field='item-search']"
+    page.fill(box, gene_query)
+    return box
+
+
+def _names(page, root):
+    return page.eval_on_selector_all(f"{root} .name-picker-option", "els => els.map(e => e.firstChild.textContent)")
+
+
+def _entries(page, select):
+    """The chooser select's entries as (kind, text), in order."""
+    return page.eval_on_selector_all(f"{select} option", "els => els.map(e => [e.dataset.kind || '', e.textContent])")
+
+
+def _chosen(page, select):
+    return page.evaluate("(s) => { const o = document.querySelector(s).selectedOptions[0]; return [o.dataset.kind || '', o.textContent]; }", select)
+
+
+def _pick_by_search(page, root, gene):
+    box = _search(page, root, gene)
+    until(page, "([r, g]) => [...document.querySelectorAll(r + ' .name-picker-option')].some(o => o.firstChild.textContent === g)", [root, gene])
+    page.click(f"{root} .name-picker-option:has-text('{gene}')")
+    return box
+
+
+def test_a_cell_plot_axis_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again(page, served):
+    color = f'{base.C} select.axis-column-select[data-axis="color"]'
+    root = f'{base.C} .axis-selector:has(select.axis-column-select[data-axis="color"])'
+    base._open(page, served, {base.P: base._plot(color={"type": "layer", "key": "X", "column": ""})})
+    _focus(page, FOCUS)
+    until(page, "(s) => { const e = document.querySelector(s); return !!e && e.options.length > 0 && e.options[0].textContent.includes('%s'); }" % FOCUS, color)
+    assert _entries(page, color)[0] == ["focus", f"Focused gene {FOCUS}"]
+    assert page.locator(f"{root} input[data-field='item-search']").count() == 1
+
+    # typing narrows: GENE010 to GENE019 (the answer to "GENE01", not the whole list)
+    _search(page, root, "GENE01")
+    until(page, "(r) => document.querySelectorAll(r + ' .name-picker-option').length === 10", root)
+    assert _names(page, root) == [gstore.gene(i) for i in range(10, 20)]
+
+    _pick_by_search(page, root, FAR)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && c.locked === true; }" % FAR, base.P)
+    until(page, "(s) => document.querySelector(s).selectedOptions[0].dataset.kind === 'kept'", color)
+    assert _chosen(page, color) == ["kept", f"Locked gene {FAR}"]
+    assert _entries(page, color)[0] == ["focus", f"Focused gene {FOCUS}"], "the focus stays listed, first"
+    assert page.locator(f'{base.C} button.axis-lock-btn[data-axis="color"].active').count() == 1, "the lock button shows the keep"
+
+    # the focus moves elsewhere: the locked gene stays, the focused entry follows the focus
+    _focus(page, NEAR)
+    until(page, "(s) => document.querySelector(s).options[0].textContent.includes('%s')" % NEAR, color)
+    waits.expect_stays(lambda: page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.column", base.P) == FAR,
+                       "a locked gene keeps its place when the focus moves: there is no event to wait for", page=page)
+
+    # "Focused gene" is the way back to following
+    page.select_option(color, index=0)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && !c.locked; }" % NEAR, base.P)
+    _focus(page, FOCUS)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.column === '%s'" % FOCUS, base.P)
+    # this row's last pick is listed, so it is one choice away
+    assert ["recent", FAR] in _entries(page, color)
+
+
+def test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again(page, served):
+    x = {"source": {"type": "layer", "key": "X", "column": FOCUS}}
+    cc._open(page, served, {CC: cc._count(mode="histogram", x=x)})
+    _focus(page, FOCUS)
+    cc._drawn(page, "histogram")
+    row = f"{S} [data-row='x']"
+    select = f"{row} select.axis-column-select"
+    until(page, "(s) => !!document.querySelector(s) && document.querySelector(s).options.length > 0", select)
+    assert _entries(page, select)[0] == ["focus", f"Focused gene {FOCUS}"]
+
+    _search(page, row, "GENE01")
+    until(page, "(r) => document.querySelectorAll(r + ' .name-picker-option').length === 10", row)
+    assert _names(page, row) == [gstore.gene(i) for i in range(10, 20)]
+
+    steps = page.evaluate(f"() => window.PanelManager.getPanel('{CC}')._debugState().undo")
+    _pick_by_search(page, row, FAR)
+    until(page, f"() => {{ const x = window.PanelManager.getPanel('{CC}').getConfig().x; return x.source.column === '{FAR}' && x.locked === true; }}")
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{CC}')._debugState().undo") == steps + 1, "one pick is one undo step"
+    cc._drawn(page, "histogram", f"c.x.source.column === '{FAR}'")
+    until(page, "(s) => document.querySelector(s).selectedOptions[0].dataset.kind === 'kept'", select)
+    assert _chosen(page, select) == ["kept", f"Locked gene {FAR}"]
+
+    _focus(page, NEAR)
+    waits.expect_stays(lambda: cc._config(page)["x"]["source"]["column"] == FAR,
+                       "a locked gene keeps its place when the focus moves: there is no event to wait for", page=page)
+
+    page.select_option(select, index=0)
+    until(page, f"() => {{ const x = window.PanelManager.getPanel('{CC}').getConfig().x; return x.source.column === '{NEAR}' && !x.locked; }}")
+    _focus(page, FOCUS)
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().x.source.column === '{FOCUS}'")
+
+    # an old link (no `locked`, a gene stored) reads as before: it follows the focus
+    assert "locked" not in cc._config(page)["x"]
+
+
+def test_a_set_condition_keeps_its_gene_and_takes_the_focused_gene_as_a_fixed_one(page, served):
+    cond._condition(page, served, [cond.LEVELS])
+    _focus(page, FOCUS)
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    select = f"{DRAFT} .axis-column-select"
+    until(page, "(s) => document.querySelector(s).options.length > 1", select)
+    assert _entries(page, select)[0] == ["focus", f"Focused gene {FOCUS}"]
+
+    _search(page, DRAFT, "GENE01")
+    until(page, "(r) => document.querySelectorAll(r + ' .name-picker-option').length === 10", DRAFT)
+    assert _names(page, DRAFT) == [gstore.gene(i) for i in range(10, 20)]
+    _pick_by_search(page, DRAFT, FAR)
+    until(page, "(s) => document.querySelector(s).value === '%s'" % FAR, select)
+    assert _chosen(page, select) == ["picked", FAR]
+
+    # the focus moves: the condition's gene does not (a set is a definition)
+    _focus(page, NEAR)
+    waits.expect_stays(lambda: page.input_value(select) == FAR, "a set's gene never follows the focus: there is no event to wait for", page=page)
+
+    # "Focused gene" takes the focused gene as a fixed one, and the set stores it without a lock
+    page.select_option(select, index=0)
+    page.select_option(f"{DRAFT} select[data-field='op']", ">")
+    page.fill(f"{DRAFT} input[data-field='value']", "0")
+    page.press(f"{DRAFT} input[data-field='value']", "Enter")
+    until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 2")
+    source = cc._config(page)["sets"][1]["source"]
+    assert source["type"] == "layer" and source["column"] == NEAR, source
+    assert "locked" not in cc._config(page)["sets"][1]
