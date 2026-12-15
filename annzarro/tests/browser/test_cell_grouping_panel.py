@@ -465,7 +465,7 @@ def test_settings_small_groups_keep_collect_hide_and_a_separator_that_asks_for_n
     st = _ready(page, text=f"5 groups · {N - 5:,} of {N:,} cells in a group")
     assert st["small"] == "1 small group (under 10 cells), hidden: their 5 cells are in no group"
     page.click(f"{A} .cgrp-nogroup")
-    assert page.inner_text(f"{A} .cgrp-reasons") == "1 small group (under 10 cells) is hidden"
+    assert page.inner_text(f"{A} .cgrp-reasons") == "1 small group (under 10 cells) is hidden: 5 cells"
     # a threshold of 46 makes Dendritic (45) small too
     page.click(f"{A} .cgrp-settings-btn")      # the click on "in no group" was outside the pop-over: it closed
     page.fill(f"{SETTINGS} input.cgrp-threshold", "46")
