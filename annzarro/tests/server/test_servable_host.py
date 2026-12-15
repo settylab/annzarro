@@ -43,6 +43,7 @@ def test_a_host_that_can_be_served_whole_or_not_at_all_is_left_alone(no_ipv6_loo
     assert listeners.servable("localhost") == "127.0.0.1"
     assert listeners.servable("127.0.0.1") == "127.0.0.1" and listeners.servable("0.0.0.0") == "0.0.0.0"
     assert listeners.servable(GONE) == GONE, "nothing of it can be served: the start fails and says so"
+    assert listeners.servable("a..b") == "a..b", "no host name at all: left to the start to say"
 
     def taken(family, sockaddr):
         raise OSError(errno.EADDRINUSE, "Address already in use")
