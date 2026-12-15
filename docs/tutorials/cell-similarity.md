@@ -25,13 +25,6 @@ The screenshots that show the paper's figures show the interface of the version 
 some controls have changed since, and the steps in the text use today's names.
 ```
 
-<!-- retake: diffusion_distance (remove this note with the retake) -->
-```{note}
-The screenshots of section 1 are being retaken. Until then they show the paper's five-step walk in
-that panel (a blue patch on a light grey UMAP) where the steps, captions and **Start here** links
-give the diffusion distance (dark blue near the focused cell, light grey far from it).
-```
-
 ## What you need
 
 - AnnZarro 0.8.0 or later (the steps use its control names).
@@ -142,7 +135,6 @@ shows which cells each state is close to, and how many.
    entries)". Click the `trajectory_path_step` header to sort the path from 0 (the HSC) to 12 (the
    monocyte). Close both panels' controls.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig3-a-page.png
 :class: screenshot
 :alt: Left, the UMAP coloured by diffusion distance from the HSC on a colour bar from 0 to 10, darkest in the HSC cluster at the lower right, lighter blue through the progenitors to the monocytes at the top, and light grey over the lymphoid cells. Right, a table of the 13 path cells sorted by trajectory_path_step, with HSC (start), LMPP (1/3 of path) and GMP (2/3 of path) labelled.
@@ -164,7 +156,6 @@ LMPP of the path is at 2.918, the GMP at 4.769 and the monocyte at 7.255.
 :gutter: 2
 
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig3-a-1-HSC.png
 :class: screenshot
 :alt: Distance from the HSC, darkest in the HSC cluster, growing lighter up the central cluster towards the monocytes.
@@ -173,7 +164,6 @@ HSC (start)
 ```
 :::
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig3-a-2-LMPP.png
 :class: screenshot
 :alt: Distance from the LMPP, dark over the lower half of the central cluster and the HSC cluster beside it, lighter at the top and bottom.
@@ -182,7 +172,6 @@ LMPP (1/3 of path)
 ```
 :::
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig3-a-3-GMP.png
 :class: screenshot
 :alt: Distance from the GMP, dark from the middle of the central cluster up to the monocytes, lighter in the erythroid lobe at the bottom.
@@ -191,7 +180,6 @@ GMP (2/3 of path)
 ```
 :::
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig3-a-4-Monocyte.png
 :class: screenshot
 :alt: Distance from the monocyte, darkest in the monocyte cluster at the top of the central cluster, growing lighter down to the erythroid lobe.
@@ -241,7 +229,6 @@ five-step walk instead, with a log colour scale and the path as a line
    diffusion walk from the focused cell". The row selector reads "Focused cell"; both panels
    follow the focus. Focus the GMP.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/tutorials/we1-duplicate.png
 :class: screenshot
 :alt: Two UMAPs side by side for the GMP HSPC_Old_3#ATTTCACTCGTAGTGT-1. Left, diffusion distance on a colour bar from 0 to 10, every cell of the central cluster in a shade of blue, darkest around the GMP. Right, the five-step walk in reversed Blues, maximum 0.006, a short blue band around the GMP that fades to light grey within the central cluster.

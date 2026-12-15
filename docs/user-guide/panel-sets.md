@@ -35,7 +35,6 @@ download is the personal copy.
 3. Type a name, for example `HSC distance and H2-Q7 fold change`. If panel sets exist already, their
    names are listed under the field as you type.
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/user-guide/panelsets-save.png
    :class: screenshot
    :width: 70%
@@ -133,7 +132,6 @@ restored by looking. **Enter** or **Space** on the strip opens the same list; **
 The welcome list, **Load Saved Panel Set**, offers the same Load button, icons and badge on each
 item, in a compact form.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/user-guide/panelsets-opened.png
 :class: screenshot
 :alt: After Load: the two panels side by side as saved, the diffusion distance from the HSC on the left and the H2-Q7 fold change on the right, with H2-Q7 and the HSC in the header.

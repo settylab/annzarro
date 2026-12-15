@@ -287,7 +287,7 @@ def shoot_count(sh, data_dir):
     ui = {"controls": True}
     # the bins line of a numeric input and its pop-over
     page = sh.open(count_view({"mode": "histogram", "x": {"source": OBS("total_counts")}}, controls=True, name="count-bins"),
-                   dataset=ds(D, data_dir), viewport={"width": 1200, "height": 760})
+                   dataset=ds(D, data_dir), viewport={"width": 1200, "height": 1000})
     page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)
     time.sleep(2.0)
     page.locator(f"{T(CC)} .ccnt-bins").first.click()
@@ -306,6 +306,20 @@ def shoot_count(sh, data_dir):
     page.wait_for_selector(pop(page, "color"))
     time.sleep(1.0)
     capture(sh, page, "count-display", pop(page, "color"))
+    page.keyboard.press("Escape")
+    page.context.close()
+    # Plot Options of a pie, opened on its Pie section: Smallest slice and Most slices (the thin-slice rules)
+    page = sh.open(count_view({"mode": "pie", "x": {"source": OBS("highres_celltype")}}, controls=True, name="count-pie-options"),
+                   dataset=ds(D, data_dir), viewport={"width": 1200, "height": 1000})
+    page.wait_for_selector(f"{T(CC)} .ccnt-panel[data-state='ready']", timeout=90000)
+    time.sleep(2.0)
+    page.locator(f"{T(CC)} .ccnt-options-btn").click()
+    page.wait_for_selector(pop(page, "plot-options"))
+    time.sleep(1.0)
+    for head in ("Presets", "Text"):   # fold the sections above the Pie section so it fits in view
+        page.locator(f"{pop(page, 'plot-options')} :text-is('{head}')").first.click()
+        time.sleep(0.4)
+    capture(sh, page, "count-pie-options", pop(page, "plot-options"))
     page.keyboard.press("Escape")
     page.context.close()
     # a Venn with its set list, and the same sets as an UpSet are in the grid

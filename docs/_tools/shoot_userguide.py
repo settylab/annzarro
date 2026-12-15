@@ -264,7 +264,7 @@ def open_plain(sh, dataset):
     page.on("pageerror", lambda e: sh.log.append(f"pageerror: {e}"))
     page.goto(f"{sh.base}/?dataset_path={urllib.parse.quote(str(dataset))}")
     page.wait_for_selector(".tile-selector", timeout=60000)
-    page.wait_for_function("document.getElementById('cell-count').textContent.trim() !== '-'", timeout=60000)
+    page.wait_for_function("() => document.getElementById('cell-count').textContent.trim() !== '-'", timeout=60000)
     time.sleep(1.5)
     return page
 
@@ -286,12 +286,12 @@ def shoot_interface(sh, data_dir):
     # The dataset browser: open with the button, as a user does; Recent first, then a store selected for its details
     page.click("#dataset-button")
     page.wait_for_selector("#dataset-browser.show #dsb-table tbody tr", timeout=20000)
-    page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+    page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
     time.sleep(0.8)
     row = page.locator("#dsb-table tbody tr.dsb-row[data-kind='store']").first
     row.locator("td").first.click()
     page.wait_for_selector("#dsb-details .dsb-key", timeout=20000)
-    page.wait_for_function("document.querySelector('#dsb-check') && !/Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=20000)
+    page.wait_for_function("() => document.querySelector('#dsb-check') && !/Checking/.test(document.querySelector('#dsb-check').textContent)", timeout=20000)
     time.sleep(0.6)
     # the paths of this machine are not for a public page: show the ones a user would have
     page.evaluate("""() => document.querySelectorAll('#dsb-details .dsb-details-path').forEach(e => {
@@ -848,7 +848,7 @@ def shoot_remote(sh_unused, data_dir, port, remote_python, log):
             url = f"http://127.0.0.1:{http_port}/bm_aging_annzarro.zarr"
             page.click("#dataset-button")
             page.wait_for_selector("#dataset-browser.show #dsb-table tbody tr", timeout=20000)
-            page.wait_for_function("document.activeElement && document.activeElement.id === 'dsb-search'")
+            page.wait_for_function("() => document.activeElement && document.activeElement.id === 'dsb-search'")
             page.fill("#dsb-search", url)
             time.sleep(0.8)
             capture(sh, page, "remote-typed", "#dataset-browser .modal-content")
@@ -910,7 +910,7 @@ def shoot_subsets(sh, data_dir):
     time.sleep(0.4)
     cond.locator("input").first.fill("1000")
     cond.locator("input").first.press("Tab")
-    page.wait_for_function("document.getElementById('subset-preview').textContent.trim().length > 0"
+    page.wait_for_function("() => document.getElementById('subset-preview').textContent.trim().length > 0"
                            " && !document.getElementById('subset-preview').textContent.includes('Checking')",
                            timeout=20000)
     time.sleep(0.5)
@@ -937,7 +937,7 @@ def shoot_subsets(sh, data_dir):
     capture_union(sh, page, "subsets-parts-view-1", parts_view, pad=4)
     rows1 = page.locator(f"{T('cell-table-ST')} tbody tr td").first.inner_text()
     page.click("#subset-part-next")
-    page.wait_for_function("document.getElementById('subset-part-input').value === '2'", timeout=60000)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '2'", timeout=60000)
     time.sleep(2)
     sh.ready(page)
     page.mouse.move(0, 0)
@@ -952,7 +952,7 @@ def shoot_subsets(sh, data_dir):
                   f"{part2_first!r}")
     sh.log.append("subsets: plot status strip part 2 = " + page.locator(f"{T('cell-plot-SA')} .plot-status").inner_text().replace("\n", " "))
     page.click("#subset-part-prev")
-    page.wait_for_function("document.getElementById('subset-part-input').value === '1'", timeout=60000)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '1'", timeout=60000)
     time.sleep(2)
     sh.ready(page)
     sh.log.append("subsets: table info = " + page.locator(f"{T('cell-table-ST')} .dataTables_info").inner_text())
@@ -979,8 +979,8 @@ def shoot_focus_outside(sh, data_dir):
     save_view("focus-outside", v)
     page = sh.open(v, dataset=D)
     page.click("#subset-part-next")
-    page.wait_for_function("document.getElementById('subset-part-input').value === '3'", timeout=60000)
-    page.wait_for_function("!document.getElementById('focused-cell-outside').hidden", timeout=60000)
+    page.wait_for_function("() => document.getElementById('subset-part-input').value === '3'", timeout=60000)
+    page.wait_for_function("() => !document.getElementById('focused-cell-outside').hidden", timeout=60000)
     time.sleep(2)
     sh.ready(page)
     page.wait_for_function("""() => { const g = document.querySelector('.tile[data-tile-id="cell-plot-W"] .js-plotly-plot');
@@ -999,7 +999,7 @@ def shoot_focus_outside(sh, data_dir):
     # The picker: a cell of part 1, listed after part 3's matches and tagged
     page.click("#focused-cell")
     page.fill("#focused-cell", "HSPC_Young_1#AAAGG")
-    page.wait_for_function("document.querySelector('.name-picker-option.outside') !== null", timeout=60000)
+    page.wait_for_function("() => document.querySelector('.name-picker-option.outside') !== null", timeout=60000)
     time.sleep(0.5)
     capture_union(sh, page, "focus-outside-picker", ["#focused-cell", ".name-picker:has(#focused-cell) .name-picker-menu"],
                   pad=6, hide_modebar=True)

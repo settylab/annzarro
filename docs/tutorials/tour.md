@@ -20,14 +20,6 @@ The screenshots that show the paper's figures show the interface of the version 
 some controls have changed since, and the steps in the text use today's names.
 ```
 
-<!-- retake: diffusion_distance (remove this note with the retake) -->
-```{note}
-The screenshots of sections 2 to 6 and of the loaded panel set in section 8 are being retaken.
-Until then they show the paper's five-step walk in the top-left panel (a blue patch on a light
-grey UMAP) where the steps, captions and **Start here** links give the diffusion distance (dark
-blue near the focused cell, light grey far from it).
-```
-
 ## What you need
 
 - AnnZarro 0.9.1 or later (the steps use its control names, and the Save and Load Panel Set dialogs of section 8 are those of 0.9.1).
@@ -85,7 +77,6 @@ ready for a local server; {ref}`what to change for yours <tut-start-links>`.
    - Click **Strong on top** to turn it off. It draws the top of the colour bar last, here
      the far cells, which would cover near ones.
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/paper/fig1-controls-walk.png
    :class: screenshot
    :alt: Cell plot controls. X obsm X_umap 0, Y obsm X_umap 1, Color obsp diffusion_distance "Focused cell HSPC_Old_1#", Map Blues with Reverse and Strong on top off, Min 0, Max 10 and Lock Range active.
@@ -153,7 +144,6 @@ To see where each click lands, put a cell-type map beside the distance panel.
 :gutter: 2
 
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig2-b-1-HSC.png
 :class: screenshot
 :alt: Distance from the HSC, darkest in the HSC cluster at the lower right of the UMAP and lighter up the central cluster.
@@ -162,7 +152,6 @@ To see where each click lands, put a cell-type map beside the distance panel.
 ```
 :::
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig2-b-2-GMP.png
 :class: screenshot
 :alt: Distance from a GMP, dark over most of the central progenitor cluster, lighter in the erythroid lobe at the bottom.
@@ -171,7 +160,6 @@ To see where each click lands, put a cell-type map beside the distance panel.
 ```
 :::
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig2-b-3-cMoP.png
 :class: screenshot
 :alt: Distance from a cMoP, darkest at the top of the central cluster and lighter below it.
@@ -180,7 +168,6 @@ To see where each click lands, put a cell-type map beside the distance panel.
 ```
 :::
 :::{grid-item}
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig2-b-4-Monocyte.png
 :class: screenshot
 :alt: Distance from a monocyte, darkest in the monocyte cluster at the top of the central cluster, mid blue over the progenitors below, light grey over the lymphoid cells.
@@ -244,7 +231,6 @@ driven by the focused cell and the bottom row by the focused gene.
 
 13. Close all controls.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig1-1-start.png
 :class: screenshot
 :alt: Four panels. Top left, UMAP coloured by diffusion distance from the focused HSC, dark blue around it and light grey over the lymphoid cells. Top right, volcano coloured red and blue by the HSC's fold change per gene. Bottom left, UMAP coloured by H2-Q7's fold change, red in most cells. Bottom right, volcano coloured by Spearman rho with H2-Q7.
@@ -257,9 +243,8 @@ change 0.37, Mahalanobis distance 15.2).
 ```
 
 14. Click a monocyte in the top-left panel, near (10, 7.5). The screenshot below clicked
-    `Mature_Young_1#AGAGAATCACTTCATT-1`.
+    `Mature_Young_2#TCAATTCAGTGAGGCT-1`.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig1-2-cell-click.png
 :class: screenshot
 :alt: After clicking a monocyte. Top left is darkest in the monocyte cluster and lighter towards the HSCs; top right shows a weaker fold-change pattern. The bottom row is unchanged.
@@ -274,7 +259,6 @@ focused gene and did not change.
 15. Click `H2-Aa` in the bottom-right volcano: mean log fold change 0.14, Mahalanobis
     distance 12.6, below and left of H2-Q7. Hover to confirm the name.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig1-3-gene-click.png
 :class: screenshot
 :alt: After clicking H2-Aa. Bottom left shows H2-Aa's fold change, with a blue and a red region at the left; bottom right shows H2-Aa's correlation row. The top row is unchanged.
@@ -308,7 +292,6 @@ following the focus. This is how you compare two cells or two genes side by side
 16. Open the top-left panel's controls and click the padlock right of the third **Color**
     dropdown. It turns blue and its tooltip reads "Unlock (follow focused element)".
 
-    <!-- retake: diffusion_distance -->
     ```{figure} ../_static/screens/paper/fig1-4-lock-button.png
     :class: screenshot
     :alt: The Color selector of the distance panel with the padlock closed and blue.
@@ -317,7 +300,6 @@ following the focus. This is how you compare two cells or two genes side by side
 
 17. Close the controls and focus the HSC again from the header.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig1-4-locked.png
 :class: screenshot
 :alt: Focus is the HSC again. Top left still shows the distances from the monocyte, darkest in the monocyte cluster; top right shows the HSC's fold-change row; bottom left marks the HSC in the bottom right of the UMAP.
@@ -359,7 +341,6 @@ distance), a volcano, a fold-change map and a cell table. From the grid of secti
     `highres_celltype` · `Equals` · `HSC`.
 21. Close all controls.
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/paper/fig2-a-overview.png
 :class: screenshot
 :alt: The AnnZarro window with four panels and the header showing Focused Gene H2-Q7 and Focused Cell HSPC_Old_1#GAAG.
@@ -500,7 +481,6 @@ The tutorials and paper-figure pages offer their views as panel set files. To lo
    or the text of a panel set instead.) A place **From a file or a link** appears with a card for
    the file, with the same buttons as a saved set, and the note "Not stored yet".
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/paper/fig2-upload-panel-set.png
    :class: screenshot
    :alt: Load Panel Set dialog with the card of tut-tour-four-slices.json under From a file or a link.
@@ -514,7 +494,6 @@ The tutorials and paper-figure pages offer their views as panel set files. To lo
    their saved layout, with their settings, exactly as the share link of this view opens them
    ({ref}`tut-tour-share`). Panels that were closed when the set was saved are listed closed.
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/paper/fig2-panel-set-opened.png
    :class: screenshot
    :alt: The four panels of section 4 restored in their 2 x 2 layout, with Focused Gene H2-Q7 and Focused Cell HSPC_Old_1#GAAG.

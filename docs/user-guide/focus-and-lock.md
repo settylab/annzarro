@@ -14,7 +14,6 @@ near; {ref}`tut-diffusion-distance` says what that is); on the right,
 colour = the focused gene's column of `layers/kompot_de_Young_to_Old_fold_change`.
 The view is {download}`userguide-focus.json <../_tools/views/userguide-focus.json>`; the tour builds both panels step by step ({ref}`tut-tour-cell-row`, {ref}`tut-tour-four-arrows`).
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/user-guide/focus-start.png
 :class: screenshot
 :alt: Two UMAPs. Left, diffusion distance from an HSC on a colour bar from 0 to 10, dark blue around the cell and light grey over the far cells. Right, H2-Q7 fold change in red and blue over all cells. A red-ringed dot marks the focused cell in both.
@@ -31,7 +30,6 @@ The focused cell is drawn as a larger red dot with a black ring in every cell pl
    values, its colour value `c`, and the columns listed in the panel's hover settings (here
    `highres_celltype` and `Age`). Numbers are shown to 4 significant digits.
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/user-guide/focus-hover.png
    :class: screenshot
    :width: 70%
@@ -45,7 +43,6 @@ The focused cell is drawn as a larger red dot with a black ring in every cell pl
    range is locked at 0 to 10, so a shade means the same distance for both cells
    ({doc}`colour-scales`); a range that is not locked rescales to each new row.
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/user-guide/focus-after-click.png
    :class: screenshot
    :alt: After the click, the left UMAP is darkest around a GMP higher up in the embedding; the right UMAP is unchanged except that the red focus dot moved to the clicked cell.
@@ -123,7 +120,6 @@ crosshair.
    padlock (2) to the right of it. It turns blue and closed: the panel is now locked to that cell's
    row. The drop-down then names the locked cell, "Locked cell HSPC_Old_1#…", at once.
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/user-guide/focus-lock-button.png
    :class: screenshot
    :alt: The Color row: obsp, diffusion_distance, the focused-cell drop-down (1) and the closed blue lock button (2).
@@ -134,7 +130,6 @@ crosshair.
 3. Click **Next cell** in the header (or click any other cell). The focused cell changes and the
    focus marker moves to the GMP in both panels, but the locked panel keeps the HSC's distances.
 
-   <!-- retake: diffusion_distance -->
    ```{figure} ../_static/screens/user-guide/focus-locked.png
    :class: screenshot
    :alt: Left, the plot stays darkest around the HSC while the focus marker sits on the GMP above it; right, the fold change UMAP with the focus marker on the GMP.
@@ -179,7 +174,6 @@ Here `bm_aging_annzarro.zarr` is shown in parts of 3,000 cells ({download}`userg
 part 3, which does not hold it (the same focus on a cell outside the shown part is built step by step, on a dataset of
 95 million cells, in {ref}`tut-millions-outside`):
 
-<!-- retake: diffusion_distance -->
 ```{figure} ../_static/screens/user-guide/focus-outside.png
 :class: screenshot
 :alt: Part 3 of 3. Left, the diffusion distance from the HSC coloured over part 3's cells, with a small hollow red ring where the HSC lies; right, the same cells by cell type with the ring among the HSCs. Both panels say "Focused cell HSPC_Old_1#GAAGCCCGTGGCTCTG-1 is not among the shown cells".
