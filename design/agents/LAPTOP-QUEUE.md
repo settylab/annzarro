@@ -179,6 +179,10 @@ What a GitHub runner can check is now a job of the full suite (`full-suite.yml`,
   with gunicorn installed so that `test_a_serve_start_holds_the_run_files_address` runs. Then once more after
   `sudo ifconfig lo0 alias 127.0.0.2` (remove with `sudo ifconfig lo0 -alias 127.0.0.2`): the tests then use 127.0.0.2
   as on Linux. Also run `test_agent_owner.py` and send the names and tracebacks of any failures.
+- One failure is unidentified. The first macOS run of the agent tests had eight failures: six in `test_listeners.py`, one in
+  `test_agent_guards.py`, and an eighth that is not identified (noted only as `test_agent_owner.py`, "start tests with
+  127.0.0.2"; no Linux-only assumption was found in that file). The run without the alias at `8cdfa3e4` passed all three
+  files. If a test of `test_agent_owner.py` fails in any run, send its name and full traceback.
 - Expected: all pass, both times; no skip that names this item (there is none). `test_gunicorn_is_given_the_loopbacks_to_listen_on`
   [0.0.0.0] expects `127.0.0.1` to be bound beside the wildcard there.
 - Why not here: the nexus runs Linux only. The macOS branches were simulated by patching the platform and refusing 127.0.0.2;

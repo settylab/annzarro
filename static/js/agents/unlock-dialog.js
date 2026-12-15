@@ -1,6 +1,6 @@
 /**
  * The locked state (amendment 4, "The locked state"): a small lock icon on a loopback page, and the dialog it opens. The key is pasted
- * here or arrives in the address. Wrong keys are limited by the server to 5 a minute per address.
+ * here or arrives in the address. The server keeps no count of wrong keys: each is refused and the right one still works.
  */
 import { h, button } from './dom.js';
 import { openDialog } from './modal.js';
@@ -20,7 +20,6 @@ export const EXPIRED_NOTE = 'This page’s unlock has reached its end, so it is 
 
 /** What to tell the user about a refused key. */
 function unlockProblem(error) {
-    if (error && error.status === 429) return 'Too many wrong keys. Wait a minute and try again.';
     if (error && (error.status === 403 || error.status === 400 || error.status === 401)) return 'That key did not work. A key works once and for 5 minutes: run “annzarro agent unlock” again.';
     return 'Could not unlock. Check that AnnZarro is still running, then try again.';
 }
