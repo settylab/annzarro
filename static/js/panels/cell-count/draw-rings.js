@@ -138,6 +138,19 @@ function legendEntries(m, opts, table) {
     return out;
 }
 
+/**
+ * Whether node `i` of ring `k` is the one group the groups ring draws over it, with the same cells: the number is then printed on the
+ * groups ring, not here. Only the ring just inside a groups ring that repeats it; a node split into several groups (a merged run of
+ * thin bins, groups collected into one other) keeps its number.
+ */
+function repeatedByGroup(m, k, i) {
+    if (!m.repeats || !m.R.groups || k !== m.depth - 2) return false;
+    const node = m.h.rings[k].nodes[i];
+    if (node.kind !== 'level') return false;
+    const kids = m.h.rings[k + 1].nodes.filter((n) => n.parent === i);
+    return kids.length === 1 && kids[0].kind === 'group' && kids[0].n === node.n;
+}
+
 /** The figure of rings, or null when the plot draws none. */
 export function ringsFigure(config, table, opts) {
     const m = ringsModel(config, table, opts);
@@ -169,8 +182,8 @@ export function ringsFigure(config, table, opts) {
         const wanted = [];
         ring.nodes.forEach((node, i) => {
             if ((node.kind === 'whole' || node.kind === 'collected') && k !== depth - 1) return;
-            // the groups ring that repeats the ring inside it prints the name only: the number is the same number twice
-            const number = node.kind === 'group' && m.repeats ? '' : textOf(spec, i);
+            // the number sits on the groups ring; the ring inside, whose node is that one group, prints the name only
+            const number = repeatedByGroup(m, k, i) ? '' : textOf(spec, i);
             const name = names ? sliceName(m.labelOf(k, node)) : '';
             if (name || number) wanted.push({ node, name, number });
         });
