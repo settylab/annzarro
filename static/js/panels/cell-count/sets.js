@@ -27,7 +27,7 @@ import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import {
     SET_KINDS, setKind, setText, neighborsSet, memberOnWire, setStates, setPlotModel, upsetOptions, parseUpsetOption, withUpsetOption,
-    canAddSet, panelChoices, groupingOfSet, isBooleanColumn, universeLine, setCounts, setColours
+    canAddSet, panelChoices, groupingOfSet, universeLine, setCounts, setColours
 } from '../../utils/set-plot-model.js';
 import { keepGroup, referToGroup } from '../../utils/group-reference.js';
 import { attachFilter } from '../../utils/group-picker.js';
@@ -46,7 +46,7 @@ import { createPopover } from '../../ui/popover.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createAddMenu } from '../../ui/add-menu.js';
 import { createSetGeneSearch } from './set-gene-search.js';
-import { categoriesOf } from './set-categories.js';
+import { categoriesOf, obsColumns, settleCondition } from './set-categories.js';
 
 const W = VOCABULARY.countSets;
 const C = VOCABULARY.countPlot;
@@ -65,15 +65,6 @@ function panelsOfType(type) {
     const pm = globalThis.PanelManager;
     if (!pm) return [];
     return pm.getAllPanels().filter((p) => typeOf(p) === type).map((p) => ({ id: p.getId(), title: p.getTitle() }));
-}
-
-/** The obs columns a kind lists: booleans for a boolean column, the other non-numeric ones for levels. */
-function obsColumns(structure, kind) {
-    const obs = structure && structure.obs;
-    if (!obs) return [];
-    const index = obs.index;
-    return (obs.columns || []).filter((c) => c !== '_index' && c !== index).filter((c) => (kind === 'boolean'
-        ? isBooleanColumn(structure, c) : !isBooleanColumn(structure, c) && !isNumericSource({ type: 'obs', key: c }, structure)));
 }
 
 /** What a set reads from, as its row says it: the source's type and its name ("obs cell_type", "table Cell Table 1", "grouping Grouping 1"). */
@@ -480,12 +471,13 @@ function mount(host, ctx) {
         const column = el('select', { class: 'form-select form-select-sm axis-column-select', data: { axis }, disabled: true });
         const selector = el('div', { class: 'axis-selector' }, type, key, column);
         // a gene of a layer is searched among every gene: a row's own list holds the focused one and the sets
-        const search = createSetGeneSearch({ el, setting: s, layer: () => key.value, pick: () => setup() });
+        const search = createSetGeneSearch({ el, setting: s, layer: () => key.value, pick: () => { setup(); settle(); } });
         const op = el('select', { class: 'form-select form-select-sm', data: { field: 'op' }, aria: { label: C.rows.above } },
             ...OPS.map((o) => option(o, W.ops[o], { selected: (holder.member ? holder.member.op : '>') === o })));
         const value = el('input', { type: 'text', inputmode: 'decimal', class: 'form-control form-control-sm ccnt-sets__number', data: { field: 'value' },
             value: holder.member && Number.isFinite(holder.member.value) ? String(holder.member.value) : '' });
         const setup = () => { if (structure) setupAxisSelector(selector, axis, s, 'cells', structure, { consumer: MENU_CONSUMER, roles: ['x'], aggregate: true, numeric: true }); search.sync(); };
+        const settle = () => settleCondition(s, value, structure, take);   // a new source is stored at once, with the number the set has
         const take = () => {
             const source = sourceFromSetting(s);
             const v = Number(String(value.value).trim());
@@ -503,7 +495,7 @@ function mount(host, ctx) {
         });
         key.addEventListener('change', () => {
             if (column.__aggregate && isAggregate(s)) applyAfter(s, 'layer', key.value); else s.key = key.value;
-            setup();
+            setup(); settle();
         });
         column.addEventListener('change', () => {
             const touched = column.__touched;
@@ -519,10 +511,10 @@ function mount(host, ctx) {
                     if (maker && d.entry === maker.value) { const m = maker.run(id); made = m ? encodeSet(d.type, m.getId()) : ''; }
                     if (made) startSet(s, made, layer);
                 } else startItem(s, layer, picked);
-                setup();
+                setup(); settle();
                 return;
             }
-            s.column = column.value;
+            s.column = column.value; settle();
         });
         op.addEventListener('change', () => { if (value.value.trim() !== '') take(); });
         value.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });

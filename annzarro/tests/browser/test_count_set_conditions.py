@@ -104,3 +104,27 @@ def test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells(pag
     assert _count_of(page, 1) == want
     other_focused = int((cc.DATA.layer("X")[:, cc.DATA.var_names.index(focused)].astype("float64") > 0).sum())
     assert other_focused != want, "the fixture tells the two genes apart"
+
+
+def test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step(page, served):
+    """Sets review, polish 3: the number was the only thing that committed; a new column (or a gene from the search) was lost until
+    the number was touched. The pick is stored and the set redrawn at once, as one step."""
+    cond = {"source": {"type": "obs", "key": "pseudotime"}, "member": {"op": ">", "value": 0.5}}
+    _condition(page, served, [LEVELS, cond])
+    page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
+    page.wait_for_selector(f"{DRAFT} .axis-key-select")
+    steps = page.evaluate(f"() => window.PanelManager.getPanel('{CC}')._debugState().undo")
+    page.select_option(f"{DRAFT} .axis-key-select", "score")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.key === 'score'")
+    assert cc._config(page)["sets"][1]["member"] == {"op": ">", "value": 0.5}
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{CC}')._debugState().undo") == steps + 1
+    # a gene found by the search, read on a layer: also stored at once
+    if not page.query_selector(f"{DRAFT} .axis-type-select"):      # the pop-over stays open on the set it edits
+        page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
+    page.wait_for_selector(f"{DRAFT} .axis-type-select")
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    until(page, "(d) => document.querySelector(d + ' .axis-column-select').options.length > 1", DRAFT)
+    page.fill(f"{DRAFT} input[data-field='gene-search']", gstore.gene(17))
+    until(page, "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1", DRAFT)
+    page.click(f"{DRAFT} .name-picker-option")
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[1].source.column === '{gstore.gene(17)}'")

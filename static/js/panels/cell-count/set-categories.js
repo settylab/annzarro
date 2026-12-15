@@ -2,7 +2,8 @@
  * The categories of an obs column a "Levels of a column" set picks from (moved out of sets.js to make room).
  */
 import { DataManager } from '../../data-manager.js';
-import { categoryChoices } from '../../utils/set-plot-model.js';
+import { categoryChoices, isBooleanColumn } from '../../utils/set-plot-model.js';
+import { sourceFromSetting, isNumericSource } from './controls-model.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 
 /** dataset + column -> {ids, labels} | {tooMany} | Promise: the categories a "Levels of a column" set picks from. */
@@ -37,4 +38,27 @@ export function categoriesOf(structure, column, onLoaded) {
     });
     categoryCache.set(key, loading);
     return null;
+}
+
+/** The obs columns a kind lists: booleans for a boolean column, the other non-numeric ones for levels. */
+export function obsColumns(structure, kind) {
+    const obs = structure && structure.obs;
+    if (!obs) return [];
+    const index = obs.index;
+    return (obs.columns || []).filter((c) => c !== '_index' && c !== index).filter((c) => (kind === 'boolean'
+        ? isBooleanColumn(structure, c) : !isBooleanColumn(structure, c) && !isNumericSource({ type: 'obs', key: c }, structure)));
+}
+
+/**
+ * A condition's source was changed: store it, with the number and operator the set has, when it names a number and the
+ * number is there. Until then only the number committed, and a new column was lost unless it was touched.
+ * @param {Object} s - the row's axis setting
+ * @param {HTMLInputElement} value - the number box
+ * @param {Object} structure
+ * @param {() => void} take - the editor's commit
+ */
+export function settleCondition(s, value, structure, take) {
+    const source = sourceFromSetting(s);
+    if (!source || value.value.trim() === '' || (source.type !== 'obs' && !source.column)) return;
+    if (isNumericSource(source, structure)) take();
 }
