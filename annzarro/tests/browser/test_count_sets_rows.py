@@ -44,7 +44,7 @@ def _open_venn(page, served, sets=None, **extra):
     _drawn(page, "venn")
 
 
-def test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_no_more_button(page, served):
+def test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_one_more_button(page, served):
     long = {**COND_SET, "name": "a really quite long name for a set that must be cut short with an ellipsis, not widen the row"}
     _open_venn(page, served, [LEVELS_SET, long, BOOL_SET])
     fit = page.evaluate("""(s) => { const l = document.querySelector(s + ' .ccnt-sets__list');
@@ -58,7 +58,7 @@ def test_each_set_is_one_line_that_fits_the_panel_with_one_remove_and_no_more_bu
                  overflow: rows.map(r => r.scrollWidth > r.clientWidth + 1),
                  titles: rows.map(r => r.querySelector('.ccnt-set__name').title) }; }""", S)
     assert fit["scroll"] <= fit["client"], "no sideways scroll"
-    assert fit["n"] == 3 and fit["more"] == 0
+    assert fit["n"] == 3 and fit["more"] == 3, "each row has its ⋯ menu (set order 3.2)"
     assert fit["removes"] == [1, 1, 1] and fit["swatches"] == [1, 1, 1]
     assert fit["letters"] == ["BUTTON"] * 3, "the letter opens the definition"
     assert all(s.endswith("%") for s in fit["shares"]), fit["shares"]

@@ -26,9 +26,14 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
 import {
-    SET_KINDS, setKind, setText, neighborsSet, memberOnWire, setStates, setPlotModel, upsetOptions, parseUpsetOption, withUpsetOption,
+    SET_KINDS, setKind, setText, neighborsSet, memberOnWire, setStates, setPlotModel,
     canAddSet, panelChoices, groupingOfSet, universeLine, setCounts, setColours
 } from '../../utils/set-plot-model.js';
+import { setOrderOf, displayOrder, lettersOf } from '../../utils/set-order.js';
+import { nextSetColour, pinSetColours } from '../../utils/set-colours.js';
+import { createOrderMenu, createOrderActions, setRowMoves } from './set-order-ui.js';
+import { createUpsetLine } from './upset-line.js';
+import { sourceLineOf } from './set-source-line.js';
 import { keepGroup, referToGroup } from '../../utils/group-reference.js';
 import { attachFilter } from '../../utils/group-picker.js';
 import { canonKey } from '../../utils/level-id.js';
@@ -39,7 +44,7 @@ import { getSource } from '../../utils/source-registry.js';
 import { isAggregate, displayType, clearSetting, applyAfter, decodeSet, encodeSet, startSet, startItem } from '../../utils/axis-aggregate.js';
 import { setupAxisSelector } from '../plot-utilities/panel-ui-update.js';
 import { groupSources, panelOf, typeOf, structureRead, sourceTitleOf, titleOfPanel } from '../../utils/group-host.js';
-import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE, obspKeys } from '../cell-grouping/factors.js';
+import { TABLE_SOURCE, GROUP_SOURCE, obspKeys } from '../cell-grouping/factors.js';
 import { shareText } from '../cell-grouping/group-rows.js';
 import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
@@ -65,19 +70,6 @@ function panelsOfType(type) {
     const pm = globalThis.PanelManager;
     if (!pm) return [];
     return pm.getAllPanels().filter((p) => typeOf(p) === type).map((p) => ({ id: p.getId(), title: p.getTitle() }));
-}
-
-/** What a set reads from, as its row says it: the source's type and its name ("obs cell_type", "table Cell Table 1", "grouping Grouping 1"). */
-function sourceLineOf(set) {
-    const T = W.sourceTypes;
-    const s = set.source || {};
-    if (s.type === TABLE_SOURCE) return W.sourceLine(T.table, sourceTitleOf(s) || s.key);
-    if (s.type === GROUP_SOURCE) return W.sourceLine(T.grouping, sourceTitleOf(s) || s.key);
-    if (s.type === SCORE_SOURCE) return W.sourceLine(T.score, sourceTitleOf(s) || s.key);
-    if (s.type === 'obs') return W.sourceLine(T.obs, s.key);
-    if (s.type === 'obsp') return W.sourceLine(T.obsp, s.column ? `${s.key} (${s.column})` : s.key);
-    if (s.type === 'layer') return W.sourceLine(T.layer, s.column ? `${s.key} (${s.column})` : s.key);
-    return W.sourceLine(s.type || '', s.key || '');
 }
 
 /** Two sets are the same request: the same source and the same member on the wire (a stored name or Keep aside). */
@@ -145,25 +137,31 @@ function mount(host, ctx) {
     let renameDraft;
     /** leaves the name field being edited, saving it (set while one is open) */
     let pendingLeave = null;
-    let problem = '';
     let paintedFrom = null;
     let groupsVersion = 0;
     let pendingSilent = false;
+    /** the control to focus once the rows are drawn again after a move: the set's new place and the `data-ctl` that had the focus */
+    let pendingFocus = null;
+    /** the moves of the rows drawn (a ⋯ menu each), released when the rows are drawn again */
+    let rowMoves = [];
     let alive = true;
 
     // Add set is the grouping's Add factor: one button, one menu, each kind with where it reads from (ui/add-menu.js)
     const addMenu = createAddMenu({ D, id: `${id}-sets`, label: `${W.add} ▾`, className: 'ccnt-sets__add',
         entries: () => SET_KINDS.map((k) => ({ value: k, label: W.kinds[k], source: W.kindSources[k] })),
         onPick: (kind) => { draft = { kind, history: {} }; popAt = 'draft'; paint(true); } });
-    const head = el('div', { class: 'ctl-row ccnt-sets__head' }, el('span', { class: 'ctl-label', text: C.rows.sets }), addMenu.element);
+    // what a move or an order says, for a screen reader: "Cd3 moved to position 2 of 5."
+    const live = el('div', { class: 'visually-hidden', role: 'status', 'aria-live': 'polite', data: { setsLive: '' } });
+    const order = createOrderActions({ ctx, live, shown: (config) => shownNow(config), follow: (placeOf, focus) => followMove(placeOf, focus) });
+    const orderMenu = createOrderMenu({ D, onRule: order.chooseRule, onReverse: order.reverse });
+    const head = el('div', { class: 'ctl-row ccnt-sets__head' }, el('span', { class: 'ctl-label', text: C.rows.sets }),
+        el('div', { class: 'ccnt-sets__head-controls' }, addMenu.element, orderMenu.element));
     const summary = el('div', { class: 'ccnt-sets__summary', role: 'status', hidden: true }, el('p', { class: 'ccnt-sets__summary-text' }),
         el('span', { class: 'ccnt-sets__summary-actions' }));
     const list = el('ol', { class: 'ccnt-sets__list' });
     const universe = el('div', { class: 'ccnt-sets__universe', hidden: true });
-    const upset = el('div', { class: 'ctl-row ccnt-sets__upset', hidden: true });
-    const upsetProblem = el('div', { class: 'ccnt-sets__problem', role: 'alert', hidden: true });
-    host.append(head, summary, list, universe, upset, upsetProblem);
-    buildUpsetLine();
+    const upsetLine = createUpsetLine({ D, ctx, repaint: () => paint(true) });
+    host.append(head, live, summary, list, universe, ...upsetLine.elements);
     instances.set(id, api());
 
     // ---------------------------------------------------------------- the groupings read
@@ -287,7 +285,9 @@ function mount(host, ctx) {
         if (at === 'draft') {
             // the draft's input may report a change once more as its row goes (a blur after Enter)
             if (!draft) return;
-            const sets = [...(ctx.config().sets || []), set];
+            const before = ctx.config().sets || [];
+            // a set gets its colour when it is added, so it keeps it when sets are moved or removed (set order 3.1)
+            const sets = [...before, { ...set, color: nextSetColour(before) }];
             const kind = draft.kind;
             draft = null;
             // a levels set is made by ticking: its pop-over stays open, now on the set
@@ -300,17 +300,36 @@ function mount(host, ctx) {
     }
 
     function remove(i) {
-        const sets = [...(ctx.config().sets || [])];
-        const shown = setColours(sets);
+        // every colour shown is stored first, so no set after the one that goes changes colour
+        const sets = pinSetColours(ctx.config().sets || []);
         const [gone] = sets.splice(i, 1);
-        // a set keeps its colour when one before it goes: those after it that show a default take that colour as their own pick
-        for (let j = i; j < sets.length; j++) {
-            if (!(sets[j] && typeof sets[j].color === 'string' && sets[j].color)) sets[j] = { ...sets[j], color: shown[j + 1] };
-        }
         popAt = -1;
         holders.clear();
         renaming = -1;
         commitSets(sets, `remove ${VOCABULARY.word.set} ${setText(gone, textContext())}`);
+    }
+
+    // ---------------------------------------------------------------- the order of the sets
+
+    /** The order shown now: the display order of the sets (utils/set-order.js) with the sizes drawn, the texts and states it reads. */
+    function shownNow(config = ctx.config()) {
+        const sets = config.sets || [];
+        const rows = setStates(sets, statesCtx).rows;
+        const texts = sets.map((set) => setText(set, textContext()));
+        const sizes = sets.map((set) => { const d = drawnSetOf(set); return d ? d.size : NaN; });
+        const states = rows.map((r) => r.state);
+        const order = displayOrder(config, { names: texts, states, sizes });
+        return { sets, rows, texts, order, letters: lettersOf(order, states) };
+    }
+
+    /** A move carries what belongs to a set (its open pop-over, a rename, an edit under way) to its new place, and the focus to its new row. */
+    function followMove(placeOf, focus) {
+        if (typeof popAt === 'number' && popAt >= 0) popAt = placeOf(popAt);
+        if (renaming >= 0) renaming = placeOf(renaming);
+        const kept = [...holders].map(([at, h]) => [placeOf(at), h]);
+        holders.clear();
+        for (const [at, h] of kept) holders.set(at, h);
+        pendingFocus = focus;
     }
 
     function keep(i) {
@@ -348,41 +367,6 @@ function mount(host, ctx) {
             if (!now.some((r) => r.update)) return;
             ctx.silent({ ...config, sets: config.sets.map((set, i) => (now[i] && now[i].update ? { ...set, member: now[i].update } : set)) });
         });
-    }
-
-    // ---------------------------------------------------------------- the UpSet line
-
-    function buildUpsetLine() {
-        const sort = el('select', { class: 'form-select form-select-sm', data: { upset: 'sort' }, aria: { label: W.sort },
-            on: { change: () => { problem = ''; ctx.commit(withUpsetOption(ctx.config(), 'sort', sort.value), `${W.sort.toLowerCase()} ${W.sortBy[sort.value]}`); } } },
-        ...['size', 'degree'].map((v) => el('option', { value: v, text: W.sortBy[v] })));
-        const number = (field, label) => {
-            const input = el('input', { type: 'text', inputmode: 'numeric', class: 'form-control form-control-sm ccnt-sets__number', data: { upset: field }, aria: { label } });
-            const take = () => {
-                const parsed = parseUpsetOption(field, input.value);
-                if (!parsed.ok) { problem = parsed.message; paint(true); return; }
-                problem = '';
-                ctx.commit(withUpsetOption(ctx.config(), field, parsed.value), `${label.toLowerCase()} ${parsed.value}`);
-                paint(true);
-            };
-            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } });
-            input.addEventListener('change', take);
-            return [el('label', { class: 'ctl-label', text: label }), input];
-        };
-        upset.append(el('label', { class: 'ctl-label', text: W.sort }), sort, ...number('top', W.top), ...number('minSize', W.minSize));
-    }
-
-    function paintUpsetLine(config) {
-        upset.hidden = config.mode !== 'upset';
-        upsetProblem.hidden = upset.hidden || !problem;
-        upsetProblem.textContent = problem;
-        if (upset.hidden) return;
-        const o = upsetOptions(config);
-        upset.querySelector('[data-upset="sort"]').value = o.sort;
-        for (const field of ['top', 'minSize']) {
-            const input = upset.querySelector(`[data-upset="${field}"]`);
-            if (document.activeElement !== input || !problem) input.value = String(o[field]);
-        }
     }
 
     // ---------------------------------------------------------------- the inline row of each kind
@@ -588,7 +572,7 @@ function mount(host, ctx) {
 
     /** The letter of a row: a button that opens the pop-over with the set's definition (what the kind's editor holds). */
     function letterButton(at, letter, kind, row) {
-        const chip = el('button', { type: 'button', class: 'ccnt-set__letter', title: W.buttons.definition, aria: { label: `${W.buttons.definition}: ${letter}` } }, letter);
+        const chip = el('button', { type: 'button', class: 'ccnt-set__letter', data: { ctl: 'letter' }, title: W.buttons.definition, aria: { label: `${W.buttons.definition}: ${letter}` } }, letter);
         const pop = createPopover({
             anchor: chip, name: 'set-definition', title: W.setTitle(letter), wide: true,
             render: (body) => {
@@ -620,7 +604,7 @@ function mount(host, ctx) {
     }
 
     function swatchOf(set, i, colour, name) {
-        const input = el('input', { type: 'color', class: 'ccnt-set__swatch', value: toHex(colour), title: W.buttons.colour(name), aria: { label: W.buttons.colour(name) } });
+        const input = el('input', { type: 'color', class: 'ccnt-set__swatch', data: { ctl: 'swatch' }, value: toHex(colour), title: W.buttons.colour(name), aria: { label: W.buttons.colour(name) } });
         input.addEventListener('change', () => {
             if (input.value === toHex(colour)) return;
             replaceSet(i, { ...ctx.config().sets[i], color: input.value }, `color ${name}`);
@@ -665,7 +649,7 @@ function mount(host, ctx) {
         setTimeout(() => { if (input.isConnected) { input.focus(); input.select(); } }, 0);
     }
 
-    function setRow(set, i, row, showNotes, texts, colours) {
+    function setRow(set, i, place, count, row, showNotes, texts, colours, letter) {
         const kind = setKind(set, structureRead());
         const drawnSet = drawnSetOf(set);
         const counts = drawnSet ? setCounts(drawnSet) : { cells: '', noValue: '' };
@@ -675,20 +659,23 @@ function mount(host, ctx) {
         const tag = row.state === 'deleted' ? W.deleted : (row.note ? row.note.tag : '');
         const share = drawnSet && drawn.plot ? shareText(drawnSet.size / (drawn.plot.universe || 1)) : '';
         const extra = [tag, counts.noValue].filter(Boolean).join('; ');
-        const li = el('li', { class: `ccnt-set${renaming === i ? ' ccnt-set--editing' : ''}`, data: { setIndex: i, state: row.state, kind } });
+        const li = el('li', { class: `ccnt-set${renaming === i ? ' ccnt-set--editing' : ''}`, data: { setIndex: i, place, state: row.state, kind } });
         const cell = el('div', { class: 'ccnt-set__namecell' });
         if (renaming === i) renameCell(set, i, li, cell, name, shown);
         else {
             cell.append(
                 el('span', { class: 'ccnt-set__name', title: `${name}${extra ? ` (${extra})` : ''}\n${W.renameHint}`, on: { dblclick: () => startRename(i) } }, name),
-                el('button', { type: 'button', class: 'ccnt-set__btn ccnt-set__rename', title: W.buttons.rename, aria: { label: `${W.buttons.rename}: ${name}` },
+                el('button', { type: 'button', class: 'ccnt-set__btn ccnt-set__rename', data: { ctl: 'rename' }, title: W.buttons.rename, aria: { label: `${W.buttons.rename}: ${name}` },
                     on: { click: () => startRename(i) } }, '✎'));
         }
-        const remove_ = el('button', { type: 'button', class: 'ccnt-set__btn ccnt-set__remove', title: W.buttons.remove, data: { setAction: 'remove' },
+        const remove_ = el('button', { type: 'button', class: 'ccnt-set__btn ccnt-set__remove', title: W.buttons.remove, data: { setAction: 'remove', ctl: 'remove' },
             aria: { label: `${W.buttons.remove}: ${name}` }, on: { click: () => remove(i) } }, '×');
-        li.append(el('div', { class: 'ccnt-set__line' }, swatchOf(set, i, colours[i], name), letterButton(i, 'ABCDEFGHIJKLMNOP'[i], kind, row), cell,
+        const moves = setRowMoves({ D, li, dragType: `az-set-${id}`, place, count, name: shown, onMove: order.moveRow,
+            onRename: () => startRename(i), onEdit: () => chooseAnother(i), onRemove: () => remove(i) });
+        rowMoves.push(moves);
+        li.append(el('div', { class: 'ccnt-set__line' }, moves.grip, swatchOf(set, i, colours[i], name), letterButton(i, letter || '\u2013', kind, row), cell,
             el('span', { class: 'ccnt-set__count', title: counts.cells, text: drawnSet ? drawnSet.size.toLocaleString('en-US') : '' }),
-            el('span', { class: 'ccnt-set__share', title: W.shareTitle, text: share }), remove_));
+            el('span', { class: 'ccnt-set__share', title: W.shareTitle, text: share }), moves.more, remove_));
         // what the row has to say beyond its line: a tag, the cells without a value, and for a deleted set Choose another
         const sub = el('div', { class: 'ccnt-set__sub', hidden: !(tag || counts.noValue) },
             el('span', { class: 'ccnt-set__tag', text: tag }), el('span', { class: 'ccnt-set__novalue', text: counts.noValue }));
@@ -705,7 +692,7 @@ function mount(host, ctx) {
     function draftRow() {
         const at = (ctx.config().sets || []).length;
         const li = el('li', { class: 'ccnt-set ccnt-set--draft', data: { kind: draft.kind } });
-        li.append(el('div', { class: 'ccnt-set__line' }, el('span', { class: 'ccnt-set__swatch-gap' }), letterButton('draft', 'ABCDEFGHIJKLMNOP'[at], draft.kind, null),
+        li.append(el('div', { class: 'ccnt-set__line' }, el('span', { class: 'ccnt-set__grip-gap' }), el('span', { class: 'ccnt-set__swatch-gap' }), letterButton('draft', 'ABCDEFGHIJKLMNOP'[at], draft.kind, null),
             el('span', { class: 'ccnt-set__kind', text: W.kinds[draft.kind] }),
             el('button', { type: 'button', class: 'ccnt-set__btn ccnt-set__remove', title: W.buttons.remove, data: { setAction: 'cancel' }, aria: { label: W.buttons.remove },
                 on: { click: () => { draft = null; popAt = -1; paint(true); } } }, '×')));
@@ -736,9 +723,10 @@ function mount(host, ctx) {
         const states = setStates(sets, statesCtx);
         storeFollowed(states.rows);
         const texts = sets.map((set) => setText(set, textContext()));
+        const shownOrder = shownNow(config);
         const add = canAddSet(config);
         const from = JSON.stringify([config, states, texts, groupsVersion, [...holders.values()].map((x) => x.holder), drawn.plot && drawn.plot.universe, drawn.plot && drawn.plot.inNone,
-            drawn.plot && drawn.plot.sets.map((s) => s.size), popAt, draft, reviewing, renaming, problem]);
+            drawn.plot && drawn.plot.sets.map((s) => s.size), shownOrder.order, popAt, draft, reviewing, renaming, upsetLine.problem()]);
         if (!force && from === paintedFrom) return;
         paintedFrom = from;
 
@@ -763,10 +751,13 @@ function mount(host, ctx) {
         const focus = open ? focusOf(open.surface) : null;
         for (const pop of pops.values()) pop.destroy();
         pops.clear();
+        for (const m of rowMoves) m.destroy();
+        rowMoves = [];
+        orderMenu.paint(setOrderOf(config), sets.length);
         if (pendingLeave && renaming === -1) pendingLeave = null;
         D.clear(list);
         const colours = setColours(sets);
-        sets.forEach((set, i) => list.append(setRow(set, i, states.rows[i], !many || reviewing, texts, colours)));
+        shownOrder.order.forEach((i, place) => list.append(setRow(sets[i], i, place, sets.length, states.rows[i], !many || reviewing, texts, colours, shownOrder.letters[i])));
         if (draft) list.append(draftRow());
         if (popAt !== -1) {
             const pop = pops.get(popAt);
@@ -776,9 +767,16 @@ function mount(host, ctx) {
                 if (focus && pop.surface) refocus(pop.surface, focus);
             }
         }
+        if (pendingFocus && popAt === -1) {
+            const f = pendingFocus;
+            pendingFocus = null;
+            const row = list.querySelector(`[data-set-index="${f.at}"]`);
+            const target = row && (row.querySelector(`[data-ctl="${f.ctl}"]`) || row.querySelector('[data-ctl="more"]'));
+            if (target) target.focus({ preventScroll: true });
+        }
         universe.hidden = !drawn.plot;
         universe.textContent = drawn.plot ? universeLine(drawn.plot) : '';
-        paintUpsetLine(config);
+        upsetLine.paint(config);
     }
 
     function api() {
@@ -807,6 +805,8 @@ function mount(host, ctx) {
     function destroy() {
         alive = false;
         addMenu.destroy();
+        orderMenu.destroy();
+        for (const m of rowMoves) m.destroy();
         for (const h of watches.values()) h.release();
         watches.clear();
         instances.delete(id);

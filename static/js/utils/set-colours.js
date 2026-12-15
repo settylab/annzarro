@@ -36,7 +36,6 @@ export function setColours(sets) {
  * @param {{color?: string}[]} sets - the sets before the new one
  * @returns {string}
  */
-// export-unused-ok: the set list (panels/cell-count/sets.js) calls it in the next step
 export function nextSetColour(sets) {
     const shown = new Set(setColours(sets).map((c) => c.toLowerCase()));
     for (let i = 0; i < 64; i++) {

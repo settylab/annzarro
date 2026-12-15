@@ -10,6 +10,7 @@
  * Pure, so Node tests cover it.
  */
 import { pinSetColours } from './set-colours.js';
+import { stableStringify } from './url-history.js';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 /** The fixed locale of every name order (utils/grouping-order.js): natural order, `T2` before `T10`, no case. */
@@ -20,7 +21,6 @@ const COLLATOR = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
  * @param {Object} config
  * @returns {{by: (null|'size'|'name'), reverse: boolean}}
  */
-// export-unused-ok: the set list (panels/cell-count/sets.js) calls it in the next step
 export function setOrderOf(config) {
     const o = config && config.setOrder;
     const by = o && typeof o === 'object' && (o.by === 'size' || o.by === 'name') ? o.by : null;
@@ -29,7 +29,7 @@ export function setOrderOf(config) {
 
 /**
  * The sets in display order, as indexes of `config.sets`. Manual: the array. By cells: most cells first among the cells shown
- * (`sizes`, one number per set; while one is missing the array order stands, so rows do not jump twice). By name: the shown
+ * (`sizes`, one number per set; a set with none yet waits after the others, so rows move once, when its drawing arrives). By name: the shown
  * name, natural order. Reverse turns the rule round; ties keep the array order. A set that is off sorts last, array order.
  * @param {Object} config
  * @param {{names?: string[], states?: string[], sizes?: ?number[]}} [ctx]
@@ -46,8 +46,10 @@ export function displayOrder(config, ctx = {}) {
     const sign = reverse ? -1 : 1;
     if (by === 'size') {
         const sizes = ctx.sizes;
-        if (!Array.isArray(sizes) || !live.every((i) => Number.isFinite(sizes[i]))) return all;
-        live.sort((a, b) => sign * (sizes[b] - sizes[a]) || a - b);
+        if (!Array.isArray(sizes)) return all;
+        // a set whose size is not known yet (a set just added, its drawing on the way) waits at the end: the rows move once, when it arrives
+        const known = live.filter((i) => Number.isFinite(sizes[i])).sort((a, b) => sign * (sizes[b] - sizes[a]) || a - b);
+        return [...known, ...live.filter((i) => !Number.isFinite(sizes[i])), ...off];
     } else {
         const names = ctx.names || [];
         live.sort((a, b) => sign * COLLATOR.compare(String(names[a] || ''), String(names[b] || '')) || a - b);
@@ -69,8 +71,7 @@ export function lettersOf(order, states = []) {
 }
 
 /** The config with its sets written in `order` (indexes of `config.sets`), the rule removed and every colour stored. */
-// export-unused-ok: the set list (panels/cell-count/sets.js) calls it in the next step
-export function arrangeSets(config, order) {
+function arrangeSets(config, order) {
     const sets = pinSetColours(config.sets || []);
     const next = { ...config, sets: order.map((i) => sets[i]) };
     delete next.setOrder;
@@ -85,7 +86,6 @@ export function arrangeSets(config, order) {
  * @param {number} from
  * @param {number} to
  */
-// export-unused-ok: the set list (panels/cell-count/sets.js) calls it in the next step
 export function moveSet(config, order, from, to) {
     if (from === to || from < 0 || to < 0 || from >= order.length || to >= order.length) return null;
     const next = [...order];
@@ -97,7 +97,6 @@ export function moveSet(config, order, from, to) {
 /**
  * Choose a rule: `by` 'size' or 'name', or null for Manual. A rule starts unreversed; Manual writes the order shown into the sets, so the list does not jump. Colours are stored.
  */
-// export-unused-ok: the set list (panels/cell-count/sets.js) calls it in the next step
 export function chooseSetRule(config, by, order) {
     if (!by) return arrangeSets(config, order);
     const next = { ...config, sets: pinSetColours(config.sets || []), setOrder: { by } };
@@ -105,10 +104,27 @@ export function chooseSetRule(config, by, order) {
 }
 
 /** Reverse: under a rule it toggles the rule's flag, under Manual it reverses the array (the sets), colours stored. */
-// export-unused-ok: the set list (panels/cell-count/sets.js) calls it in the next step
 export function reverseSets(config, order) {
     const { by, reverse } = setOrderOf(config);
     if (!by) return arrangeSets(config, [...order].reverse());
     const next = { ...config, sets: pinSetColours(config.sets || []), setOrder: reverse ? { by } : { by, reverse: true } };
     return next;
+}
+
+/**
+ * The axes of a sets grid, in a canonical order: by what each set reads (its source and member on the wire), not by the order the
+ * sets are listed. Moving a set, like a rename or a colour, then asks the server nothing and keeps the grid held (3.1). Each axis names
+ * its set (`set`, its index in the config), and the SetPlot finds a set's axis by it.
+ * @param {Object[]} sets
+ * @param {(set: Object) => (Object|undefined)} memberFor - a set's member on the wire
+ * @returns {{state: 'ready', inputs: {input: 'sets', set: number}[], partitionings: {source: Object}[], members: (Object|undefined)[]}}
+ */
+export function setsAxes(sets, memberFor) {
+    const members = sets.map((set) => memberFor(set));
+    const wire = sets.map((set, i) => stableStringify([set.source, members[i] || null]));
+    const canonical = sets.map((_, i) => i).sort((a, b) => (wire[a] < wire[b] ? -1 : wire[a] > wire[b] ? 1 : a - b));
+    return {
+        state: 'ready', inputs: canonical.map((i) => ({ input: 'sets', set: i })),
+        partitionings: canonical.map((i) => ({ source: sets[i].source })), members: canonical.map((i) => members[i])
+    };
 }

@@ -219,8 +219,10 @@ test('the member on the wire: a table none, a group its key only (Keep and follo
     const b = M.planGrid(set({ group: ['bin:1'], groupWas: ['x 0.6 to 1.1'], follow: true }), ctx);
     assert.equal(a.state, 'ready');
     assert.equal(a.key, b.key);
-    assert.deepEqual(a.request.partitionings[1].member, { group: ['bin:1'] });
-    assert.ok(!('member' in a.request.partitionings[0]) || a.request.partitionings[0].member === undefined, 'a table carries no member');
+    // the axes go in a canonical order (set order 3.1), so each is found by its source, not by its place
+    const at = (plan, type) => plan.request.partitionings.find((p) => p.source.type === type);
+    assert.deepEqual(at(a, GROUP).member, { group: ['bin:1'] });
+    assert.ok(!('member' in at(a, 'table')) || at(a, 'table').member === undefined, 'a table carries no member');
 });
 
 test('a set\'s kind and its row text (UX 4.6)', () => {

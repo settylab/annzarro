@@ -64,7 +64,8 @@ def test_a_neighbors_set_in_a_venn_counts_the_cells_of_the_row(page, served):
     steps = _undo_steps(page)
     _add_neighbors(page)
     until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 3")
-    assert _config(page)["sets"][2] == NEIGHBORS
+    # a set gets its colour when it is added: the first default colour the two before it do not show
+    assert _config(page)["sets"][2] == {**NEIGHBORS, "color": "#009E73"}
     assert _undo_steps(page) == steps + 1, "one step"
     _drawn(page, "venn")
     brute, inside = _brute(two)

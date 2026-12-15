@@ -22,6 +22,7 @@ import { groupNeed } from './group-store.js';
 import { csvField } from './csv-format.js';
 import { RESERVED } from './level-id.js';
 import { stableStringify } from './url-history.js';
+import { setsAxes } from './set-order.js';
 import { isColourString } from './uns-palette.js';
 import { limit } from './limits.js';
 import { STATISTIC_INFO } from './group-statistics.js';
@@ -489,10 +490,7 @@ function setsPlan(config, ctx) {
             : { state: 'refused', reason: common.reason, mode: config.mode, inputs: ['sets'], counts: [sets.length], limits: [max], over: ['sets'] };
     }
     if (!ctx.memberFor) throw new Error('A set request needs ctx.memberFor: the wire form of each set\'s member.');
-    return {
-        state: 'ready', inputs: sets.map((set, i) => ({ input: 'sets', set: i })),
-        partitionings: sets.map((set) => ({ source: set.source })), members: sets.map((set) => ctx.memberFor(set))
-    };
+    return setsAxes(sets, ctx.memberFor);
 }
 
 /**

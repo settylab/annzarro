@@ -73,10 +73,11 @@ test('display order: Manual is the array; By cells most first; By name natural; 
     assert.deepEqual(O.displayOrder({ ...config, setOrder: { by: 'name', reverse: true } }, off), [0, 2, 3, 1, 4]);
 });
 
-test('By cells waits for every size: while one is missing the array order stands', () => {
+test('By cells without sizes: the array order; a set whose size is not known yet waits after the others', () => {
     const config = { sets: setsOf(3), setOrder: { by: 'size' } };
     assert.deepEqual(O.displayOrder(config, { sizes: null }), [0, 1, 2]);
-    assert.deepEqual(O.displayOrder(config, { sizes: [1, NaN, 3] }), [0, 1, 2]);
+    assert.deepEqual(O.displayOrder(config, { sizes: [1, NaN, 3] }), [2, 0, 1]);
+    assert.deepEqual(O.displayOrder({ ...config, setOrder: { by: 'size', reverse: true } }, { sizes: [1, NaN, 3] }), [0, 2, 1]);
     assert.deepEqual(O.displayOrder(config, { sizes: [1, 2, 3] }), [2, 1, 0]);
     assert.deepEqual(O.displayOrder({ sets: [] }, {}), []);
 });
@@ -295,4 +296,27 @@ test('a link with a sort 0.9.4 does not know reads as By cells there: sort sets 
     assert.equal(config.sort, 'sets');
     assert.equal(config.sortReverse, true);
     assert.deepEqual(config.setOrder, { by: 'size', reverse: true });
+});
+
+// ------------------------------------------------------------------ the request
+
+test('a move asks the server nothing: the grid request and its key are the same for every order of the sets', () => {
+    const ctx = { isNumeric: () => false, levelCount: () => 2, memberFor: S.memberOnWire };
+    const sets = [
+        { source: { type: 'obs', key: 'cell_type' }, member: { levels: ['c:T cell'] } },
+        { source: { type: 'obs', key: 'pseudotime' }, member: { op: '>', value: 0.5 } },
+        { source: { type: 'table', key: 't' } },
+        { source: { type: 'obs', key: 'is_doublet' }, member: { levels: ['c:true'] } }
+    ];
+    const plan = (list, extra = {}) => M.planGrid({ version: 1, mode: 'upset', sets: list, ...extra }, ctx);
+    const base = plan(sets);
+    assert.equal(base.state, 'ready');
+    for (const perm of [[3, 2, 1, 0], [1, 0, 3, 2], [2, 3, 0, 1]]) {
+        const moved = plan(perm.map((i) => sets[i]));
+        assert.equal(moved.key, base.key, `key ${perm}`);
+        assert.deepEqual(moved.request, base.request, `request ${perm}`);
+        // each axis still names its own set, so the table is read back in the order of the list
+        assert.deepEqual(moved.inputs.map((x) => moved.request.partitionings[moved.inputs.indexOf(x)].source.key), moved.inputs.map((x) => perm.map((i) => sets[i])[x.set].source.key));
+    }
+    assert.equal(plan(sets, { setOrder: { by: 'name' }, sortReverse: true, sort: 'sets' }).key, base.key, 'a rule, Reverse and the bar order are display fields');
 });

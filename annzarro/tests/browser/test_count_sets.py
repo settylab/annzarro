@@ -144,7 +144,8 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     # a commit draws the row again, so the box is clicked, not checked through one element handle
     page.click(f"{draft} .ccnt-set__levels input[value='c:T cell']")
     until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 1")
-    assert _config(page)["sets"] == [{"source": {"type": "obs", "key": "cell_type"}, "member": {"levels": ["c:T cell"]}}]
+    # a set gets its colour when it is added (the first default colour no set shows), so it keeps it when sets move
+    assert _config(page)["sets"] == [{"source": {"type": "obs", "key": "cell_type"}, "member": {"levels": ["c:T cell"]}, "color": "#0072B2"}]
     steps = _undo_steps(page)
     page.click("[data-popover='set-definition'] .ccnt-set__levels input[value='c:NK cell']")
     until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().sets[0].member.levels.length === 2")
@@ -158,7 +159,7 @@ def test_add_set_builds_levels_and_a_condition_in_place_each_one_step(page, serv
     page.fill(f"{draft} input[data-field='value']", "0.25")
     page.press(f"{draft} input[data-field='value']", "Enter")
     until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 2")
-    assert _config(page)["sets"][1] == {"source": {"type": "obs", "key": "pseudotime"}, "member": {"op": ">=", "value": 0.25}}
+    assert _config(page)["sets"][1] == {"source": {"type": "obs", "key": "pseudotime"}, "member": {"op": ">=", "value": 0.25}, "color": "#E69F00"}
     _drawn(page, "venn")
     assert [r["name"] for r in _rows(page)] == ["cell_type is T cell, NK cell", "pseudotime ≥ 0.25"]
 
@@ -245,7 +246,8 @@ def test_a_group_set_says_group_changed_once_and_keep_makes_it_follow_silently(p
     assert row["name"] == "Grouping 1: pseudotime ≥ 0.4"
     # the member on the wire is the key only
     sent = [c for c in page.calls if c.get("shape") == "grid"]
-    assert sent and sent[-1]["partitionings"][1]["member"] == {"group": ["bin:1"]}
+    # the axes go in a canonical order (what each set reads), so the group set is found by its source, not its place
+    assert sent and [p["member"] for p in sent[-1]["partitionings"] if p["source"]["type"] == GROUP_TYPE] == [{"group": ["bin:1"]}]
     # the drawing marks the set
     ticks = page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot').data[0].hovertext.join(' ')", S)
     assert "pseudotime ≥ 0.4" in ticks
