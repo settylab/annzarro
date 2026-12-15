@@ -12,6 +12,7 @@ import {
     abortError, isAbort, abortOf, check, commit, commitOrStop, sleep, nextTask, newController,
     pendingPartial, partialsSettled, loadsInFlight, readJson, readText,
 } from '../../../static/js/utils/load-scope.js';
+import { onSettleChange } from '../../../static/js/utils/settle-bus.js';
 
 test('a newer full load aborts the older one, with an AbortError', () => {
     const host = {};
@@ -219,6 +220,19 @@ test('newController is reached by abortAllLoads and forgotten after release', ()
     assert.equal(a.signal.aborted, true);
     assert.equal(a.signal.reason.message, 'x');
     assert.equal(b.signal.aborted, false, 'a released controller is no longer ours to abort');
+});
+
+test('a controller released or aborted tells a waiting headless export, which would otherwise hold its last "load in flight"', () => {
+    let heard = 0;
+    const stop = onSettleChange(() => { heard++; });
+    const released = newController();
+    released.release();
+    assert.equal(heard, 1, 'release tells it');
+    released.release();
+    assert.equal(heard, 1, 'a second release changes nothing, so says nothing');
+    newController().abort(abortError('x'));
+    assert.equal(heard, 2, 'an abort tells it');
+    stop();
 });
 
 test('abortAllLoads aborts loads of several hosts and counts them; loadsInFlight counts across hosts', () => {

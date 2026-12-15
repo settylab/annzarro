@@ -1152,8 +1152,8 @@ export function createControls({ D, id, model, on }) {
     const element = el('div', { class: 'ccnt-controls', 'data-panel-controls': '' },
         modeRow, xRow.wrap, yRow.wrap, splitRow.wrap, setsSlot, valueRow, measureRow.element, factorRow.element, heightRow, labelsRow, densityRow, kept, toolbar);
 
-    function commit(next, label) {
-        on.commit(next, label);
+    function commit(next, label, how) {
+        on.commit(next, label, how);
     }
 
     let modesFilled = false;
@@ -1189,7 +1189,7 @@ export function createControls({ D, id, model, on }) {
         undoBtn.disabled = !m.undo;
         undoBtn.title = m.undo ? `Undo: ${m.undo}` : 'Nothing to undo';
         undoBtn.setAttribute('aria-label', m.undo ? `Undo: ${m.undo}` : C.buttons.undo);
-        zero.settle(m, commit, () => model().config);
+        zero.settle(m, (next, label) => commit(next, label, { keepNote: true }), () => model().config);
     }
 
     return {
