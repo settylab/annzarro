@@ -6,6 +6,10 @@ import { createEntityCard } from '../../ui/entity-card.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { planEntries, isGeneEntry, resolveGeneEntry, addGene, canAddGene, singleGenesOf, chipsToSection } from './entries.js';
 import { ENTRY_WORDS } from './entry-words.js';
+import { cellsKind } from './box-config.js';
+import { cellReading } from './cell-reading.js';
+import { cellScoreOf } from '../../utils/box-cells.js';
+import { channelLabelOf } from '../../utils/cell-gene-model.js';
 import { sectionTitle, sectionLine, rowReading, withGroupingThreshold, addSection, removeSection, moveSection, setSectionRows } from './sections.js';
 
 const SECTION_OPS = Object.freeze([
@@ -187,6 +191,16 @@ export function createSectionList({ D, model, on }) {
 const KIND_WORD = Object.freeze({ signature: 'signature', table: 'gene table' });
 
 /**
+ * The line a one-row section carries: over cells what each cell's score is (the statistic control is hidden there, so it
+ * says nothing), else the rule of each channel, Box, Violin and Swarm calling Color "Value".
+ */
+function ruleOf(config, section, r, { baseThreshold, sizeDrawn }) {
+    if (cellsKind(config)) return cellReading({ method: cellScoreOf(section), layer: (config.color && config.color.layer) || 'X', recipe: r.recipe, total: r.total });
+    const grouped = withGroupingThreshold(config, baseThreshold());
+    return rowReading({ color: grouped.color, size: config.mode === 'dots' && sizeDrawn() ? grouped.size : null }, r.down || 0, channelLabelOf(config.mode, 'color', 'Color'));
+}
+
+/**
  * The sections' rows the list draws: title, source, count and, for a one-row section, the rule in force as its tooltip.
  * @param {{config: Object, resolveSource: Function, oneRowFits: Function, baseThreshold: Function, sizeDrawn: Function, hasGene: Function}} p - the panel's
  */
@@ -204,7 +218,7 @@ export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThresho
                 note: r.kind && r.empty ? r.empty : null,
                 // a section over the genes a section draws, whose channels need no gene one by one: one row is a way out
                 way: r.over && section.rows !== 'set' && oneRowFits(r) ? { rows: 'set', label: 'Show as one row' } : null,
-                rule: section.rows !== 'genes' ? rowReading({ color: withGroupingThreshold(config, baseThreshold()).color, size: config.mode === 'dots' && sizeDrawn() ? withGroupingThreshold(config, baseThreshold()).size : null }, r.down || 0) : null
+                rule: section.rows === 'genes' ? null : ruleOf(config, section, r, { baseThreshold, sizeDrawn })
             };
         })
     };

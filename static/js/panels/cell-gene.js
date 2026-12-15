@@ -588,8 +588,8 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** Whether a section over `genes_per_section` can be shown as one row: the channels read it as a score, not gene by gene. */
         function oneRowFits(r) {
-            const dots = _config.mode === 'dots';
-            return oneRowReadsNoGenes({ color: _config.color, size: dots && sizeDrawn() ? _config.size : null, height: heightOf(_config), down: r.down || 0 });
+            // over cells (!!cellsKind) a one-row section is one score feature, whatever the hidden statistic
+            return !!cellsKind(_config) || oneRowReadsNoGenes({ color: _config.color, size: _config.mode === 'dots' && sizeDrawn() ? _config.size : null, height: heightOf(_config), down: r.down || 0 });
         }
 
         /** Whether Size can be read on its layer (SHR-27): a size the layer cannot give is drawn as one size, said so. */

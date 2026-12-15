@@ -66,3 +66,11 @@ def test_no_way_is_offered_when_the_channel_reads_the_genes_one_by_one(page, ser
     until(page, "(s) => !!document.querySelector(s + ' .cgene-section .az-card__note')", TP)
     assert "has 6 genes; a section shows up to 3." in page.inner_text(f"{SECTION} .az-card__note")
     assert page.locator(f"{SECTION} .cgene-section__way").count() == 0
+
+
+def test_over_cells_a_section_over_the_cap_offers_one_row_whatever_the_hidden_statistic_is(page, served):
+    config = _plot(cellAxis=OBS, sections=[{"source": S1}], mode="box", boxes="gene_cells", color={"stat": "mean", "layer": "X"})
+    _open(page, served, {P: config, S1: _sig(S1, "Markers", GENES[:6])}, open_ids=(P, S1))
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-section__way')", TP, timeout=60)
+    page.click(f"{SECTION} .cgene-section__way")
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().sections[0].rows === 'set'", P)
