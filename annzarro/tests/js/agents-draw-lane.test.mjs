@@ -337,9 +337,9 @@ test('a plot tile has a floor: a vertical split pane under it takes the floor an
     const plots = new Set(['a', 'b', 'c', 'd', 'e']);
     const nest = split('horizontal', [30, 70], [tile('a'), split('vertical', [35, 65], [tile('c'), split('horizontal', [40, 60], [tile('d'), tile('e')])])]);
     const { rects } = rowRects([nest], CHECK_ROOM, plots);
-    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene': 300 });
+    assert.deepEqual(PLOT_TILE_MIN, { 'cell-plot': 337, 'cell-count': 300, 'cell-gene': 306 });
     assert.equal(plotTileMin('cell-count-x'), 300);
-    assert.equal(plotTileMin('cell-gene-x'), 300, 'a Cell-Gene tile (type cell-gene) has its measured floor');
+    assert.equal(plotTileMin('cell-gene-x'), 306, 'a Cell-Gene tile (type cell-gene) has its measured floor');
     assert.equal(plotTileMin('mystery-x'), 337, 'a kind not measured has the Cell Plot\'s');
     assert.deepEqual([rects.c.height, rects.d.height, rects.e.height], [337, 453, 453], 'c is 35 percent of 790 = 277: under the floor, so it takes 337 and d/e the rest');
     assert.equal(rects.a.height, 790, 'the row stays at the room when the floors fit');
