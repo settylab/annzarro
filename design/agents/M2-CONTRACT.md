@@ -1526,10 +1526,14 @@ operator's decision that links in datasets stay followed (DECISIONS 2026-12-13).
   does not look there); the working directory; the prefix variable of the kind (`HDF5_EXT_PREFIX`, `HDF5_VDS_PREFIX`,
   `HDF5_EXTFILE_PREFIX`) whole, as it stands, as a relative directory from the working directory too. A value with `${ORIGIN}`: external links read
   it literally and never substitute; virtual sources read both; external storage substitutes it only at the start and does not
-  split on `:`. Links and virtual sources split on `:`; virtual sources and external storage also read the whole value. An
+  split on `:`; wherever it is substituted it is the first one, at the start of the value only. Links and virtual sources split on `:`; virtual sources and external storage also read the whole value. An
   absolute name not found is also looked for by its last part beside the holder (links and virtual sources). A virtual source is a
-  printf pattern in the stored name only (`%b` any block number, `%%` a percent sign). Not followed: the property-list prefixes (none is set by the
-  readers), object references with a file name (anndata does not dereference), user-defined links and plugins. The readers open
+  printf pattern in the stored name only (`%b` any block number, `%%` a percent sign). Also followed: an object reference in an
+  attribute (a legacy categorical keeps its categories that way; the readers dereference it), so a dataset no link from the root
+  reaches is walked as well. And what a reader READS is judged as well as what it can reach: every dataset the readers get from an
+  `.h5ad` (by name, link or reference) passes one guard, which judges its external-storage and virtual-source names at that moment,
+  so a path the walk did not predict still meets a check. Not followed: the property-list prefixes (none is set by the
+  readers), object references that carry a file name, references inside compound or variable-length types, user-defined links and plugins. The readers open
   with the plain file driver; a VOL connector or plugin set by the environment is named in the start log. Limits: an
   external-storage name of 255 bytes or more is unjudgeable (h5py gives 256 bytes of it, HDF5 reads it all); a swap between the walk's
   type check and its open is the module's one-open race, and for a pipe blocks one thread.
