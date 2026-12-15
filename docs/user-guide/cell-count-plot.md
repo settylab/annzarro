@@ -400,7 +400,7 @@ list: "Universe: the 8,090 cells shown. 3,402 are in no set."
 (count-set-order)=
 ### The order of the sets
 
-The order of the sets is one thing for the list and the plot: it decides the rows of the list, the letters (A is the set shown first), the rows of the UpSet matrix from top to bottom and the places of a Venn (first on the left, second on the right, third below). A set that is turned off in its grouping has no letter and comes last.
+The order of the sets is one thing for the list and the plot: it decides the rows of the list, the letters (A is the set shown first), the rows of the UpSet matrix from top to bottom and the places of a Venn (first on the left, second on the right, third below). A set that is turned off in its grouping has no letter, and the letters of the others count only the sets drawn (under By cells or By name it comes last).
 
 A set moves in three ways, each one undo step that undoes exactly:
 

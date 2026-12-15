@@ -17,8 +17,9 @@ from annzarro.tests.browser.test_cell_count_panel import (  # noqa: E402,F401  (
     CC, S, served, page, _count, _open, _config,
 )
 from annzarro.tests.browser.test_count_sets import (  # noqa: E402
-    LEVELS_SET, COND_SET, BOOL_SET, _drawn, _undo_steps,
+    LEVELS_SET, COND_SET, BOOL_SET, _drawn, _undo_steps, _grouping,
 )
+from annzarro.tests.browser.test_cell_count_panel import GA  # noqa: E402
 from annzarro.tests.browser.test_count_sets_order import DEPTH_SET, FOUR, LIST, _open_upset  # noqa: E402
 from annzarro.tests.browser.test_count_sets_rows import _grid_requests  # noqa: E402
 
@@ -219,3 +220,22 @@ def test_an_upset_has_labels_and_a_log_count_axis_and_its_set_bars_carry_numbers
         return [Array.from(b.text), Array.from(b.hovertext)]; }""", S)
     assert texts[0] == ["500", "565", "63", "468"]
     assert any("20 without a value, counted as out" in h for h in texts[1]) and all("%" in h for h in texts[1])
+
+
+# ------------------------------------------------------------------ 1. the letters of the list and of the plot
+
+def test_the_letters_of_the_list_and_the_plot_agree_when_a_group_set_is_off(page, served):
+    """Polish item 1: with a set turned off, the row once said C where the Venn said B."""
+    group_set = {"source": {"type": "cell-group", "key": GA}, "member": {"group": ["bin:1"], "groupWas": ["pseudotime ≥ 0.5"]}}
+    grouping = {**_grouping([0.5]), "groupOverrides": [{"name": "bin one", "key": ["bin:1"], "off": True}]}
+    # the set that is off comes first, so every letter after it is one place off if the list counts by its index
+    _open(page, served, {CC: _count(mode="venn", sets=[group_set, LEVELS_SET, COND_SET]), GA: grouping}, open_ids=(CC, GA))
+    _drawn(page, "venn")
+    until(page, "(s) => document.querySelector(s + ' .ccnt-set[data-set-index=\"0\"]').dataset.state === 'off'", S)
+    rows = page.evaluate("(s) => [...document.querySelectorAll(s + ' .ccnt-set')].map(r => [r.dataset.state, r.querySelector('.ccnt-set__letter').textContent, r.querySelector('.ccnt-set__name').textContent])", S)
+    drawn = [r for r in rows if r[0] != "off"]
+    assert [r[1] for r in drawn] == ["A", "B"], rows
+    assert rows[0][:2] == ["off", "\u2013"], "a set that is off has no letter (under Manual it keeps its place)"
+    notes = page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot').layout.annotations.map(a => a.text)", S)
+    for _, letter, name in drawn:
+        assert any(t.startswith(f"{letter} \u00b7 ") and name[:8] in t for t in notes), (letter, name, notes)
