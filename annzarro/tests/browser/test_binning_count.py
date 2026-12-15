@@ -278,3 +278,27 @@ def test_make_a_grouping_of_these_bins_opens_a_grouping_beside_the_plot_and_use_
     assert _undo_label(page) == "Undo: use grouping score bins for X"
     page.click(f"{S} .ccnt-undo")
     _drawn(page, "histogram", "c.x.source.key === 'score'")
+
+
+# ------------------------------------------------------------------ 4. the tick labels under the distribution
+
+TICKS_BOXES = """() => [...document.querySelectorAll("[data-popover='binning'] .pbc-tick")]
+    .filter((t) => !t.hidden).map((t) => { const r = t.getBoundingClientRect(); return [r.left, r.right, t.textContent]; })"""
+
+
+def test_the_tick_labels_under_the_distribution_never_overlap(page, served):
+    for bins in (12, 50):
+        _open(page, served, {CC: _count(mode="histogram", x=obs("score", binning={"method": "equal_width", "bins": bins}))})
+        _drawn(page, "histogram")
+        _open_bins(page)
+        _wait_chart(page)
+        page.set_viewport_size({"width": 1000, "height": 1000})
+        boxes = page.evaluate(TICKS_BOXES)
+        for (_, right, _a), (left, _r, _b) in zip(boxes, boxes[1:]):
+            assert right <= left, (bins, boxes)
+        if bins == 12:
+            assert len(boxes) >= 3, boxes
+            folder = os.environ.get("ANNZARRO_SHOTS")
+            if folder:
+                os.makedirs(folder, exist_ok=True)
+                page.locator("[data-popover='binning']").screenshot(path=os.path.join(folder, "bins-ticks.png"))
