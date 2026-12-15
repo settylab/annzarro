@@ -319,6 +319,26 @@ def test_the_ring_list_unticks_and_reorders_the_factors_one_undo_step_each_and_k
     assert _pressed(page) is None
 
 
+def test_alt_arrows_on_a_ring_row_do_what_the_inward_and_outward_buttons_do(page, served):
+    _open(page, served, rings={"by": "factors"})
+    page.click(f"{S} .ccnt-rings-list")
+    page.wait_for_selector(LIST)
+    page.focus(f"{LIST} .ccnt-ring-row[data-factor='1'] .ccnt-ring-tick")
+    page.keyboard.press("Alt+ArrowUp")           # inward, as the ▲ button
+    cc._drawn(page, "pie", "c.rings && c.rings.factors && c.rings.factors[0].key === 'condition'")
+    assert [f["key"] for f in cc._config(page)["rings"]["factors"]] == ["condition", "cell_type"]
+    # the focus stays on the factor's row
+    until(page, "() => { const a = document.activeElement; return a && a.classList.contains('ccnt-ring-tick') && a.dataset.factor === '1'; }")
+    page.keyboard.press("Alt+ArrowDown")         # outward: back to the grouping's order
+    cc._drawn(page, "pie", "c.rings && (!c.rings.factors || c.rings.factors[0].key === 'cell_type')")
+    # at the inner end Alt+Up does nothing and says nothing
+    page.focus(f"{LIST} .ccnt-ring-row[data-factor='0'] .ccnt-ring-tick")
+    steps = page.evaluate(f"() => window.PanelManager.getPanel('{cc.CC}')._debugState().undo")
+    page.keyboard.press("Alt+ArrowUp")
+    assert page.evaluate(f"() => window.PanelManager.getPanel('{cc.CC}')._debugState().undo") == steps
+    assert page.inner_text(f"{LIST} .ccnt-ring-note") == ""
+
+
 # ------------------------------------------------------------------ the link from the Cell Grouping panel
 
 GROUPING = f".tile[data-tile-id=\"{GA}\"]"

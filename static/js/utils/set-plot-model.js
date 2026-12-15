@@ -22,6 +22,7 @@ import { sourceName } from './cell-grouping.js';
 import { wouldLoop, loopReason } from './panel-references.js';
 import { GROUP_SOURCE, PANEL_SOURCES } from '../panels/cell-grouping/factors.js';
 import { setColours } from './set-colours.js';
+import { displayOrder, lettersOf } from './set-order.js';
 import { limit } from './limits.js';
 
 const W = VOCABULARY.countSets;
@@ -33,9 +34,8 @@ const setsMax = () => limit('grid_sets');
 /** The kinds Add set offers (UX 4.6), in its order. */
 export const SET_KINDS = Object.freeze(['table', 'boolean', 'levels', 'condition', 'group', 'neighbors']);
 /** An UpSet's own options when the config stores none (CNT-12). */
-const UPSET = Object.freeze({ sort: 'size', top: 40, minSize: 0 });
+const UPSET = Object.freeze({ sort: 'size', top: 40, minSize: 0, reverse: false });
 const TOP_MAX = 65535;
-const LETTERS = 'ABCDEFGHIJKLMNOP';
 // the set colours live in their own pure module, which the figure reads too (utils/set-colours.js)
 export { setColours } from './set-colours.js';
 
@@ -206,12 +206,13 @@ const drawnState = (state) => (state === 'gone' ? 'deleted' : state);      // a 
 /**
  * An UpSet's own options, from the config's style fields (`sort`, `top`, `minSize`; defaults not written). A field of
  * another mode's meaning (a bar's `sort: 'height'`) is not this one's.
- * @returns {{sort: 'size'|'degree', top: number, minSize: number}}
+ * `sort` is 'size' (the default), 'degree' or 'sets' (by membership read down the matrix); `sortReverse: true` turns it round.
+ * @returns {{sort: 'size'|'degree'|'sets', top: number, minSize: number, reverse: boolean}}
  */
 export function upsetOptions(config) {
     const top = Number.isInteger(config.top) && config.top >= 1 && config.top <= TOP_MAX ? config.top : UPSET.top;
     const minSize = Number.isInteger(config.minSize) && config.minSize >= 0 ? config.minSize : UPSET.minSize;
-    return { sort: config.sort === 'degree' ? 'degree' : UPSET.sort, top, minSize };
+    return { sort: config.sort === 'degree' || config.sort === 'sets' ? config.sort : UPSET.sort, top, minSize, reverse: config.sortReverse === true };
 }
 
 /**
@@ -231,12 +232,13 @@ export function parseUpsetOption(field, text) {
 /**
  * The config with an UpSet option set, the default left out (plan 1.6: defaults are not written).
  * @param {Object} config
- * @param {'sort'|'top'|'minSize'} field
+ * @param {'sort'|'top'|'minSize'|'reverse'} field - `reverse` is stored as `sortReverse`
  * @param {*} value
  */
 export function withUpsetOption(config, field, value) {
     const next = { ...config };
-    if (value === UPSET[field]) delete next[field]; else next[field] = value;
+    const key = field === 'reverse' ? 'sortReverse' : field;
+    if (value === UPSET[field]) delete next[key]; else next[key] = value;
     return next;
 }
 
@@ -274,9 +276,22 @@ function colorOf(config, table, words) {
     return null;
 }
 
-function compareBy(sort) {
-    if (sort === 'degree') return (a, b) => a.degree - b.degree || b.count - a.count || a.code - b.code;
-    return (a, b) => b.count - a.count || a.degree - b.degree || a.code - b.code;
+/**
+ * The order of an UpSet's bars (design-sets-order-ux.md 3.3). By cells: count, most first, then lower degree, then set order.
+ * By degree: degree, lowest first, then count, then set order. By sets: by membership read down the matrix (the bars that hold
+ * the first set, then those that hold the second without it, and so on). Reverse turns the first part round; ties stay.
+ * A region's `code` has bit j for the set shown at place j, so the code orders ties by the set order.
+ */
+function compareBy(sort, reverse) {
+    const sign = reverse ? -1 : 1;
+    if (sort === 'degree') return (a, b) => sign * (a.degree - b.degree) || b.count - a.count || a.code - b.code;
+    if (sort === 'sets') {
+        return (a, b) => {
+            for (let j = 0; j < a.key.length; j++) if (a.key[j] !== b.key[j]) return sign * (b.key[j] - a.key[j]);
+            return a.code - b.code;
+        };
+    }
+    return (a, b) => sign * (b.count - a.count) || a.degree - b.degree || a.code - b.code;
 }
 
 /**
@@ -292,6 +307,8 @@ function compareBy(sort) {
  */
 export function setPlotModel(config, table, ctx) {
     const kAll = table.axes.length;
+    // the table's axes may be in another order than the config's sets (a request in a canonical order): each axis names its set
+    const axisOf = Array.from({ length: kAll }, (_, s) => { const a = table.axes.findIndex((axis) => axis.set === s); return a >= 0 ? a : s; });
     const inLevel = table.axes.map((axis) => axis.levels.indexOf(RESERVED.in));
     if (inLevel.some((i) => i < 0)) throw new Error('A sets grid has the level @in on every axis.');
     // A set whose group is off in its grouping is left out of the plot (group-off-rev3-082.md 1.1): the regions are summed over it,
@@ -311,7 +328,8 @@ export function setPlotModel(config, table, ctx) {
         let code = 0;
         for (let j = 0; j < k; j++) {
             const s = live[j];
-            if (Math.floor(r / table.stride[s]) % table.dims[s] === inLevel[s]) code |= 1 << j;
+            const a = axisOf[s];
+            if (Math.floor(r / table.stride[a]) % table.dims[a] === inLevel[a]) code |= 1 << j;
         }
         if (code === 0) { inNone += n; continue; }
         for (let j = 0; j < k; j++) if (code & (1 << j)) size[j] += n;
@@ -322,7 +340,15 @@ export function setPlotModel(config, table, ctx) {
         } else if (n > 0 || config.mode === 'venn') byCode.set(code, { code, count: n, row: r });
     }
     if (config.mode === 'venn') for (let code = 1; code < 1 << k; code++) if (!byCode.has(code)) byCode.set(code, { code, count: 0, row: -1 });
-    const regions = [...byCode.values()].filter((x) => x.count > 0 || config.mode === 'venn' || !leftOut).sort((a, b) => a.code - b.code).map(({ code, count, row }) => {
+    // the display order of the sets (utils/set-order.js): bit j of a region's code is the set shown at place j, A the first
+    const sizeOfSet = new Array(kAll);
+    live.forEach((s, j) => { sizeOfSet[s] = size[j]; });
+    const order = displayOrder(config, { names: ctx.names, states: ctx.states, sizes: sizeOfSet });
+    const shownOrder = order.filter((s) => live.includes(s));
+    const letters = lettersOf(order, ctx.states || []);
+    const placeOf = live.map((s) => shownOrder.indexOf(s));
+    const shownCode = (code) => { let c = 0; for (let j = 0; j < k; j++) if (code & (1 << j)) c |= 1 << placeOf[j]; return c; };
+    const regions = [...byCode.values()].map((x) => ({ ...x, code: shownCode(x.code) })).filter((x) => x.count > 0 || config.mode === 'venn' || !leftOut).sort((a, b) => a.code - b.code).map(({ code, count, row }) => {
         const key = new Uint8Array(k);
         let degree = 0;
         for (let s = 0; s < k; s++) if (code & (1 << s)) { key[s] = 1; degree++; }
@@ -332,24 +358,25 @@ export function setPlotModel(config, table, ctx) {
         else if (color && leftOut && color.kind === 'share') value = universe > 0 ? count / universe : 0;
         return { key, degree, count, share: universe > 0 ? count / universe : 0, color: color ? (Number.isFinite(value) ? value : null) : null, code };
     });
-    const sets = live.map((s, j) => ({
-        index: s, letter: LETTERS[j], name: ctx.names[s], size: size[j], colour: colours[s],
-        noValue: Number.isInteger(table.axes[s].info && table.axes[s].info.n_no_value) ? table.axes[s].info.n_no_value : 0,
+    const sets = shownOrder.map((s) => ({
+        index: s, letter: letters[s], name: ctx.names[s], size: sizeOfSet[s], colour: colours[s],
+        noValue: Number.isInteger(table.axes[axisOf[s]].info && table.axes[axisOf[s]].info.n_no_value) ? table.axes[axisOf[s]].info.n_no_value : 0,
         state: drawnState((ctx.states && ctx.states[s]) || 'ok')
     }));
-    const base = { mode: config.mode, universe, inNone, sets, regions: regions.map((r) => ({ key: r.key, degree: r.degree, count: r.count, share: r.share, color: r.color })) };
+    const base = { mode: config.mode, universe, inNone, sets, order, regions: regions.map((r) => ({ key: r.key, degree: r.degree, count: r.count, share: r.share, color: r.color })) };
     if (config.mode !== 'upset') {
         return { ...base, shown: regions.map((_, i) => i), hidden: { regions: 0, cells: 0, share: 0 }, options: null, color: null };
     }
     const options = upsetOptions(config);
-    const order = regions.map((r, i) => ({ ...r, i })).filter((r) => r.count >= options.minSize).sort(compareBy(options.sort)).slice(0, options.top);
-    const shown = order.map((r) => r.i);
+    const barOrder = regions.map((r, i) => ({ ...r, i })).filter((r) => r.count >= options.minSize).sort(compareBy(options.sort, options.reverse)).slice(0, options.top);
+    const shown = barOrder.map((r) => r.i);
     const kept = new Set(shown);
     let cells = 0;
     let hiddenRegions = 0;
     regions.forEach((r, i) => { if (!kept.has(i)) { hiddenRegions++; cells += r.count; } });
     return {
-        ...base, shown, hidden: { regions: hiddenRegions, cells, share: universe > 0 ? cells / universe : 0 }, options,
+        ...base, shown, hidden: { regions: hiddenRegions, cells, share: universe > 0 ? cells / universe : 0 },
+        options: { sort: options.sort, top: options.top, minSize: options.minSize, ...(options.reverse ? { reverse: true } : {}) },
         color: color ? { label: color.label, kind: color.kind } : null
     };
 }

@@ -93,12 +93,21 @@
    the same height (a rename changes none), and the name takes what the fixed columns leave, cut with an ellipsis. */
 .ccnt-sets__list { list-style: none; margin: 0; padding: 0; }
 .ccnt-set { padding: 1px 0; border-radius: 3px; }
-.ccnt-set__line { display: grid; grid-template-columns: 1.4rem 1.5rem minmax(0, 1fr) 4.4rem 2.9rem 1.35rem; align-items: center; gap: 4px; height: 28px; }
-.ccnt-set--draft .ccnt-set__line { grid-template-columns: 1.4rem 1.5rem minmax(0, 1fr) 1.35rem; }
+.ccnt-set__line { display: grid; grid-template-columns: 0.9rem 1.4rem 1.5rem minmax(0, 1fr) 4.4rem 2.9rem 1.35rem 1.35rem; align-items: center; gap: 4px; height: 28px; }
+.ccnt-set--draft .ccnt-set__line { grid-template-columns: 0.9rem 1.4rem 1.5rem minmax(0, 1fr) 1.35rem; }
 .ccnt-set--editing { background: var(--az-accent-bg); box-shadow: inset 3px 0 0 var(--az-link); }
-.ccnt-set--editing .ccnt-set__line { grid-template-columns: 1.4rem 1.5rem minmax(0, 1fr) 1.35rem; padding-left: 4px; }
-.ccnt-set--editing .ccnt-set__count, .ccnt-set--editing .ccnt-set__share { display: none; }
-.ccnt-set--editing .ccnt-set__remove { grid-column: 4; }
+.ccnt-set--editing .ccnt-set__line { grid-template-columns: 0.9rem 1.4rem 1.5rem minmax(0, 1fr) 1.35rem; padding-left: 4px; }
+.ccnt-set--editing .ccnt-set__count, .ccnt-set--editing .ccnt-set__share, .ccnt-set--editing .ccnt-set__more { display: none; }
+.ccnt-set--editing .ccnt-set__remove { grid-column: 5; }
+/* the grip is the only part of a row that drags; a drop line shows where the row lands (ui/row-moves.js) */
+.ccnt-set__grip { width: 0.9rem; color: var(--az-muted); cursor: grab; text-align: center; user-select: none; line-height: 1; }
+.ccnt-set__grip::before { content: '\2261'; }
+.ccnt-set__grip-gap { display: block; }
+.ccnt-set.az-move-before { box-shadow: 0 -2px 0 var(--az-link); }
+.ccnt-set.az-move-after { box-shadow: 0 2px 0 var(--az-link); }
+.ccnt-sets__head-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ccnt-sets__order[hidden] { display: none; }
+.ccnt-sets__order-state { font-weight: 600; }
 .ccnt-set__swatch { width: 1.25rem; height: 1rem; padding: 0; border: 1px solid var(--az-border-strong); border-radius: 2px; background: none; cursor: pointer; }
 .ccnt-set__swatch-gap { display: block; }
 .ccnt-set__letter {
@@ -118,11 +127,11 @@
 }
 .ccnt-set__btn:hover, .ccnt-set__btn:focus-visible { color: var(--az-text); border-color: var(--az-border-strong); }
 .ccnt-set__remove:hover { color: var(--az-danger-text); }
-.ccnt-set__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 1px 3.1rem; font-size: 0.75rem; color: var(--az-muted); }
+.ccnt-set__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 1px 4rem; font-size: 0.75rem; color: var(--az-muted); }
 .ccnt-set__sub[hidden] { display: none; }
 .ccnt-set__tag:empty, .ccnt-set__novalue:empty { display: none; }
 .ccnt-set__action { padding: 0 6px; line-height: 1.4; font-size: 0.75rem; }
-.ccnt-set__note { margin: 0 0 2px 3.1rem; font-size: 0.75rem; }
+.ccnt-set__note { margin: 0 0 2px 4rem; font-size: 0.75rem; }
 .ccnt-set__note[hidden] { display: none; }
 .ccnt-set__note p { margin: 0 0 2px; }
 .ccnt-set__problem[hidden] { display: none; }
@@ -178,7 +187,7 @@
 .ccnt-level--empty .ccnt-level__label { color: var(--az-muted); }
 .ccnt-levels__search { margin-bottom: 4px; }
 /* what a set reads from: its source type and name, under its line */
-.ccnt-set__source { margin: 0 0 1px 3.1rem; font-size: 0.6875rem; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ccnt-set__source { margin: 0 0 1px 4rem; font-size: 0.6875rem; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ccnt-choose--warn { color: var(--bs-warning-text-emphasis, #997404); font-weight: 600; }
 /* the levels a pie collects into other (design-pie-rings 12d): muted, with a tag, in Choose levels and in the bins' list */
 .ccnt-level.is-collected, .cgrp-level.is-collected { opacity: 0.6; }
@@ -189,3 +198,7 @@
 .ccnt-swatch.is-empty { background: none; }
 .cgrp-level.is-merged { opacity: 0.8; }
 .ccnt-bin-list__run { list-style: none; color: var(--az-muted); font-size: 0.85em; border-top: 1px solid var(--az-border-strong); padding-top: 1px; }
+/* the UpSet's Intersections: the order of the bars and its Reverse check, side by side */
+.ccnt-sets__intersections { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.ccnt-sets__intersections > select { flex: 1 1 8rem; min-width: 0; }
+.ccnt-sets__reverse { margin: 0; white-space: nowrap; }

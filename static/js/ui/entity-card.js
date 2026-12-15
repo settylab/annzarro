@@ -12,6 +12,7 @@
  */
 import { createPopover } from './popover.js';
 import { inlineRename } from './inline-rename.js';
+import { stepFromKey, attachDrag } from './row-moves.js';
 
 let descriptions = 0;     // ids of the hidden descriptions
 
@@ -55,10 +56,10 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
                 openTimer = setTimeout(() => { if (!destroyed) onOpen(); }, 250);
             },
             keydown: (e) => {
-                const back = e.key === 'ArrowUp' || (horizontalKeys && e.key === 'ArrowLeft');
-                if (!onMove || !e.altKey || !(back || e.key === 'ArrowDown' || (horizontalKeys && e.key === 'ArrowRight'))) return;
+                const step = onMove ? stepFromKey(e, { horizontal: horizontalKeys }) : null;
+                if (step === null) return;
                 e.preventDefault();
-                onMove(index, index + (back ? -1 : 1));
+                onMove(index, index + step);
             } } },
     el('span', { class: 'az-card__grip', aria: { hidden: 'true' }, text: '≡' }),
     el('span', { class: 'az-card__pos', text: String(index + 1) }),
@@ -67,8 +68,7 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
     el('span', { class: 'az-card__preview', text: preview }));
     const more = el('button', { type: 'button', class: 'btn btn-sm btn-link az-card__more', aria: { label: menu.label } }, '⋯');
     const bar = el('div', { class: 'az-card__bar' }, head, ...controls, el('span', { class: 'az-card__menu-wrap' }, more));
-    const li = el('li', { class: `az-card${missing ? ' is-missing' : ''}${className ? ` ${className}` : ''}`, draggable: 'true',
-        data: { index, ...(kind ? { kind } : {}) } },
+    const li = el('li', { class: `az-card${missing ? ' is-missing' : ''}${className ? ` ${className}` : ''}`,         data: { index, ...(kind ? { kind } : {}) } },
     bar, el('div', { class: 'az-card__note', role: 'note', hidden: !note, text: note }), ...(describedBy ? [el('span', { id: describedBy, class: 'visually-hidden', text: description })] : []));
 
     /** The title edited in place, where the head is: the shared editor (ui/inline-rename.js), saving once. */
@@ -106,14 +106,7 @@ export function createEntityCard({ el, index, title, summary = '', preview = '',
         },
         onClose: () => { if (renameWanted) { renameWanted = false; if (!destroyed) startRename(title, true); } } });
 
-    li.addEventListener('dragstart', (e) => { e.dataTransfer.setData(dragType, String(index)); e.dataTransfer.effectAllowed = 'move'; });
-    li.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes(dragType)) e.preventDefault(); });
-    li.addEventListener('drop', (e) => {
-        const from = Number(e.dataTransfer.getData(dragType));
-        if (!Number.isInteger(from) || from === index) return;
-        e.preventDefault();
-        if (onMove) onMove(from, index);
-    });
+    attachDrag({ row: li, handle: li, index, dragType, onMove });
     if (rename && rename.active !== undefined && rename.active !== null) startRename(rename.active, false);
     return { element: li, head, more, destroy: () => { destroyed = true; clearTimeout(openTimer); pop.destroy(); } };
 }
