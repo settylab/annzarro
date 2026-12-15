@@ -9,7 +9,9 @@ import { currentTheme } from '../../utils/theme.js';
 import { boxesOf } from '../../utils/box-summary.js';
 import { plotOrd } from '../../utils/plot-levels.js';
 import { planBoxFeatures, boxesRecipe, readBoxes, readPoints, scaleBox } from '../../utils/box-cells.js';
-import { cellBoxItems, geneColours } from './cell-boxes.js';
+import { cellBoxItems } from './cell-boxes.js';
+import { setDotColours } from './dot-colours.js';
+import { dotColours } from './options-swarm.js';
 import { refLineOf } from './box-config.js';
 import { narrowGroups } from '../../utils/drawn-groups.js';
 import { offIndexes } from '../../utils/group-shown-codes.js';
@@ -200,17 +202,17 @@ export function createBoxViews({ config, dom, axisId, plan: currentPlan, zoom })
             valueRange: { min: range.min, max: range.max }, valueScale: (config().mode === 'box' || config().mode === 'swarm') && config().valueScale === 'log' ? 'log' : undefined, refLine: refLineOf(config()), printMedians: config().printMedians === true,
             valueTitle: config().titles && typeof config().titles.value === 'string' && config().titles.value.trim() ? config().titles.value.trim() : (bars.length ? bars[0].lines.join(' · ') : ''),
             plotTitle: model.plotTitle, pixels: model.pixels, legendLayout: model.legendLayout };
-        // Group legend (Group, over genes only): the groups in the order drawn, in their colours, by the strip legend's drawer
-        if (arrangement === 'group_genes' && extras.legend && extras.legend.groups === true) {
-            const axis = config().cellAxis;
-            view.groupLegend = { title: axis ? (axis.label || axis.key) : '',
-                entries: model.groups.map((g, j) => ({ label: g.label, colour: own[order.groups[j]] || GAP_COLOUR })) };
-        }
-        // Gene, over groups: one color for every gene unless Values ▾ ▸ Gene colors chooses a palette; then each gene has its color and the Gene legend says which
-        if (arrangement === 'gene_groups' && look.palette) {
-            const colours = geneColours(rows, look.palette);
-            for (const item of items) item.colour = colours.get(item.label);
-            if ((config().legend || {}).genes !== false) view.groupLegend = { title: 'Genes', entries: [...colours].map(([label, colour]) => ({ label, colour })) };
+        // the dots of a Swarm over groups or genes: a dot is a group (Gene, over groups) or a gene (Group, over genes), in its own color
+        const kind = dotColours(config());
+        const geneOf = setDotColours(items, { kind, arrangement, groupColours: model.groups.map((g, j) => own[order.groups[j]]), rows, palette: look.palette });
+        const legend = extras.legend || {};
+        const axis = config().cellAxis;
+        const groupEntries = () => model.groups.map((g, j) => ({ label: g.label, colour: own[order.groups[j]] || GAP_COLOUR }));
+        // one legend slot: the colors of the dots when they say something, else (Group, over genes) the groups' colors of the boxes
+        if (geneOf) {
+            if ((config().legend || {}).genes !== false) view.groupLegend = { title: 'Genes', entries: [...geneOf].map(([label, colour]) => ({ label, colour })) };
+        } else if (kind !== 'genes' && (arrangement === 'group_genes' || kind === 'groups') && legend.groups === true) {
+            view.groupLegend = { title: axis ? (axis.label || axis.key) : '', entries: groupEntries() };
         }
         // what a click finds under it (clicks.js): the item at each position
         view.positions = boxPositions(items, extras.gap).pos;

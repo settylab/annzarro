@@ -4,7 +4,7 @@
  * box (Whiskers, Points, Fill opacity, Inner box) are not shown in a Swarm; Width, Point color and Mean marker are shared.
  */
 import { SWARM_WORDS } from '../../utils/vocabulary-swarm.js';
-import { cellsKind } from './box-config.js';
+import { cellsKind, groupColoursOn, GROUP_COLOURS_DEFAULT } from './box-config.js';
 import { isDistributionMode } from '../../utils/cell-gene-model.js';
 import { PALETTES } from '../../utils/palettes.js';
 
@@ -26,24 +26,88 @@ export { SWARM_WORDS };
 
 /** The palettes the genes of Gene, over cells may take their colors from (the app's categorical ones; the default first). */
 // export-unused-ok: options.js lists them in Values ▾ ▸ Gene colors
-export const GENE_PALETTES = Object.freeze([['one', SWARM_WORDS.oneColor], ...Object.keys(PALETTES).map((id) => [id, id === 'default' ? SWARM_WORDS.paletteDefault : id])]);
+export const GENE_PALETTES = Object.freeze([['one', SWARM_WORDS.groupColor], ...Object.keys(PALETTES).map((id) => [id, id === 'default' ? SWARM_WORDS.paletteDefault : id])]);
 
-/** Where the genes can have colors of their own (Values ▾ ▸ Gene colors): Gene, over cells split by the Groups, always; Gene, over groups by choice. */
+/**
+ * What the dots of a Swarm are coloured by: 'groups' (Gene, over groups: a dot is a group), 'genes' (Group, over genes: a dot is a gene) or null
+ * (not a Swarm, turned off, or over cells, where a dot is a cell and takes its box's color).
+ */
+export const dotColours = (config) => {
+    if (!swarmMode(config)) return null;
+    const box = config.box || {};
+    if (config.boxes === 'group_genes') return box.geneColors === false ? null : 'genes';
+    if ((config.boxes || 'gene_groups') === 'gene_groups') return groupColoursOn(box) ? 'groups' : null;
+    return null;
+};
+
+/** Where the genes can have colors of their own (Values ▾ ▸ Gene colors): Gene, over cells split by the Groups, always; a Swarm of Group, over genes. */
 // export-unused-ok: options.js shows Gene colors only then
-export const genesColoured = (config) => !!config && ((config.boxes === 'gene_cells' && cellsKind(config) === 'groups') || (config.boxes || 'gene_groups') === 'gene_groups');
+export const genesColoured = (config) => !!config && ((config.boxes === 'gene_cells' && cellsKind(config) === 'groups') || (config.boxes === 'group_genes' && swarmMode(config)));
 
-/** Whether each gene is in a color of its own now: split Gene, over cells, or Gene, over groups with a palette chosen. */
-const geneColoursOn = (config) => !!config && ((config.boxes === 'gene_cells' && cellsKind(config) === 'groups') || ((config.boxes || 'gene_groups') === 'gene_groups' && !!(config.box && config.box.palette)));
+/** Whether each gene is in a color of its own now: split Gene, over cells, or the Swarm of Group, over genes with gene colors. */
+const geneColoursOn = (config) => !!config && ((config.boxes === 'gene_cells' && cellsKind(config) === 'groups') || dotColours(config) === 'genes');
 
 /** What the category axis carries: 'genes' or 'groups' (Gene, over cells split by the Groups: the groups; unsplit: the genes). */
 // export-unused-ok: options.js greys the label field of the axis that is not drawn
 export const ticksOf = (config) => (config.boxes === 'group_genes' || (config.boxes === 'gene_cells' && cellsKind(config) === 'groups') ? 'groups' : 'genes');
 
-/** Whether each box has a color of its own (its group's or its gene's), so there is no one Box color. */
+/** Whether each box has a color of its own (its group's or its gene's), so there is no one Box color; in a Swarm of Gene, over groups, the dots have. */
 // export-unused-ok: options.js greys Box color
-export const ownColours = (config) => config.boxes === 'group_genes' || config.boxes === 'group_cells' || geneColoursOn(config);
+export const ownColours = (config) => config.boxes === 'group_genes' || config.boxes === 'group_cells' || geneColoursOn(config) || dotColours(config) === 'groups';
 
-/** Whether the legend of boxes with their own colors is drawn: on unless turned off (a link that stored it off keeps it off). */
+/** Whether the legend of the colors the plot draws is shown: on unless turned off (a link that stored it off keeps it off). */
 // export-unused-ok: options.js greys the legend's layout fields while it is off
-export const legendOn = (config) => (config.boxes === 'group_genes' ? !(config.legend && config.legend.groups === false)
-    : !!ownColours(config) && !(config.legend && (config.boxes === 'group_cells' ? config.legend.groups : config.legend.genes) === false));
+export const legendOn = (config) => {
+    const legend = config.legend || {};
+    if (config.boxes === 'group_genes') return (dotColours(config) === 'genes' ? legend.genes : legend.groups) !== false;
+    if (dotColours(config) === 'groups') return legend.groups !== false;
+    return !!ownColours(config) && (config.boxes === 'group_cells' ? legend.groups : legend.genes) !== false;
+};
+
+const BOX_LEGEND_LAYOUT = new Set(['legendSpace', 'legendColumns', 'legendMax']);
+
+/**
+ * Why Box color, Group legend and the legend column's layout cannot act in Box, Violin and Swarm: '' when the field is live, a reason when it is not,
+ * and undefined when the field is not one of these (the caller's own rules apply).
+ * @param {string} id
+ * @param {Object} config
+ * @param {Object} why - VOCABULARY.cellGene.box.options.why
+ */
+// export-unused-ok: options.js's disabled rule reads it
+export function colourReason(id, config, why) {
+    const arrangement = config.boxes || 'gene_groups';
+    const aggregated = arrangement === 'gene_groups' || arrangement === 'group_genes';
+    const kind = dotColours(config);
+    if (id === 'boxColor') return ownColours(config) ? (swarmMode(config) && aggregated ? SWARM_WORDS.eachPoint : why.eachColor) : undefined;
+    if (BOX_LEGEND_LAYOUT.has(id)) return legendOn(config) ? undefined : why.groupLegendOff;
+    if (id !== 'groupLegend') return undefined;
+    if (kind === 'genes') return SWARM_WORDS.geneLegendShown;
+    return arrangement !== 'group_genes' && arrangement !== 'group_cells' && kind !== 'groups' ? why.oneColor : undefined;
+}
+
+/** The `box` after Values ▾ ▸ Gene colors chooses `id`: a palette ('default' is no key), or in Group, over genes `one` (Group color) as `geneColors: false`. */
+// export-unused-ok: options.js's Gene colors select
+export const geneColorsBox = (box, id) => ({ ...(box || {}), palette: id === 'default' || id === 'one' ? undefined : id, geneColors: id === 'one' ? false : undefined });
+
+/** The `box` after Values ▾ ▸ Group colors is ticked or unticked: stored only off its default. */
+// export-unused-ok: options.js's Group colors tick box
+export const groupColorsBox = (box, on) => ({ ...(box || {}), groupColors: on === GROUP_COLOURS_DEFAULT ? undefined : on });
+
+/**
+ * Show or hide Gene colors and Group colors for the configuration, and set what they read.
+ * @param {{geneColors: HTMLElement, groupColors: HTMLElement, controls: Object}} what - the two fields and the `controls` map holding their inputs
+ */
+// export-unused-ok: options.js's sync of the Values pop-over
+export function syncColourControls({ geneColors, groupColors, controls }, config) {
+    const box = config.box || {};
+    const over = config.boxes === 'group_genes';
+    geneColors.hidden = !genesColoured(config);
+    controls.geneColors.value = over && box.geneColors === false ? 'one' : box.palette || 'default';
+    for (const o of controls.geneColors.options) o.hidden = o.value === 'one' && !over;
+    groupColors.hidden = !(swarmMode(config) && (config.boxes || 'gene_groups') === 'gene_groups');
+    controls.groupColors.checked = groupColoursOn(box);
+}
+
+/** Whether the Group legend is on when a link says nothing: Group, over genes and over cells, and the Swarm of Gene, over groups with group colors. */
+// export-unused-ok: options.js's Group legend field
+export const groupLegendDefault = (config) => config.boxes === 'group_cells' || config.boxes === 'group_genes' || dotColours(config) === 'groups';
