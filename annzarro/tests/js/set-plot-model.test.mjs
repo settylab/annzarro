@@ -158,7 +158,7 @@ test('UpSet: by degree, then size; a minimum size; Show top; defaults are not wr
     const big = S.setPlotModel({ ...base, minSize: min, top: 3 }, tableOf(base, setsGrid(cells, k)), { names: ['a', 'b', 'c', 'd'] });
     assert.ok(big.shown.length <= 3 && big.shown.every((i) => big.regions[i].count >= min));
     assert.deepEqual(big.options, { sort: 'size', top: 3, minSize: min });
-    assert.deepEqual(S.upsetOptions({ sort: 'height', top: 0, minSize: -1 }), { sort: 'size', top: 40, minSize: 0 }, "a bar's sort is not an UpSet's");
+    assert.deepEqual(S.upsetOptions({ sort: 'height', top: 0, minSize: -1 }), { sort: 'size', top: 40, minSize: 0, reverse: false }, "a bar's sort is not an UpSet's");
     assert.deepEqual(S.withUpsetOption({ mode: 'upset', top: 12 }, 'top', 40), { mode: 'upset' });
     assert.deepEqual(S.withUpsetOption({ mode: 'upset' }, 'sort', 'degree'), { mode: 'upset', sort: 'degree' });
     assert.deepEqual(S.parseUpsetOption('top', '25'), { ok: true, value: 25 });
