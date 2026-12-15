@@ -19,7 +19,8 @@ store over a local directory (zarr 3 ``LocalStore``, zarr 2 ``DirectoryStore``);
 ``moments_cache``, ``fingerprint``) call ``check_path`` before they open a file themselves. A refusal is ``StoreEscapeError``,
 a ``PermissionError`` whose text names neither the target nor its size.
 
-Limits: between the check and the open a writer of the folder could swap a component for a link. zarr and HDF5 open the files
+Limits: between the check and the open a writer of the folder could swap a component for a link (and a file the walk found
+regular for a pipe, which blocks one thread opening it: no content is read). zarr and HDF5 open the files
 themselves, so the descriptor cannot be compared with what was judged; only the readers that open a file here do that
 (``open_checked``). The folders' owners must be trusted writers.
 """
@@ -35,6 +36,7 @@ from typing import Any, Callable, Optional, Sequence, Tuple
 
 REFUSAL = "refusing to read outside the data folders"
 OWN_REFUSAL = "refusing to read AnnZarro's own files"
+UNJUDGEABLE_REFUSAL = "refusing to read a file whose links cannot be judged: cannot tell where this file's links lead"
 
 logger = logging.getLogger(__name__)
 
@@ -259,6 +261,18 @@ def _refuse_own(path: str) -> StoreEscapeError:
     return StoreEscapeError(OWN_REFUSAL)
 
 
+def _refuse_unjudgeable(path: str) -> StoreEscapeError:
+    """The refusal for an .h5ad whose links could not be read or followed; the log says which file, once in a while."""
+    now = time.monotonic()
+    key = ("unjudgeable", path)
+    if now - _said.get(key, -60.0) >= 60.0:
+        if len(_said) >= 256:
+            _said.clear()
+        _said[key] = now
+        logger.warning("Refused to read %s: it cannot be judged where the file's links lead", path)
+    return StoreEscapeError(UNJUDGEABLE_REFUSAL)
+
+
 def refusal_in(exc: BaseException) -> Optional[StoreEscapeError]:
     """The StoreEscapeError ``exc`` is, or carries (zarr raises the failures of concurrent reads as a group)."""
     if isinstance(exc, StoreEscapeError):
@@ -439,6 +453,10 @@ _H5_LISTS_TOTAL_MAX = 65536
 _h5_lists_total = 0
 
 
+#: h5py returns at most 256 bytes of an external-storage name (``get_external``); a name that long may have been cut
+_H5_EXTERNAL_NAME_MAX = 255
+
+
 class _Unjudgeable(Exception):
     """A link of an HDF5 file whose name could not be read: what it leads to cannot be judged, so the file is refused."""
 
@@ -486,7 +504,10 @@ def _h5_refs(handle, tolerant: bool):
                 try:
                     plist = obj.get_create_plist()
                     for i in range(plist.get_external_count()):
-                        yield "storage", os.fsdecode(plist.get_external(i)[0])
+                        stored = plist.get_external(i)[0]
+                        if len(stored) >= _H5_EXTERNAL_NAME_MAX:
+                            raise _Unjudgeable()               # h5py gives at most 256 bytes of it, HDF5 uses all of it
+                        yield "storage", os.fsdecode(stored)
                     if plist.get_layout() == h5py.h5d.VIRTUAL:
                         for i in range(plist.get_virtual_count()):
                             source = plist.get_virtual_filename(i)
@@ -505,8 +526,19 @@ def _h5_holder(holder: str) -> str:
     looked for beside it. HDF5 builds the directory from the name the file was opened with (cwd joined to it), links in it
     unresolved and ``..`` left for the kernel, so the directory is resolved physically here and the file's own name is kept
     (a link to a file: the names in the file are looked for beside the LINK)."""
-    joined = os.path.join(os.getcwd(), os.fspath(holder))
+    holder = os.fspath(holder)
+    cwd = None if os.path.isabs(holder) else _cwd()
+    joined = holder if cwd is None else os.path.join(cwd, holder)
     return os.path.join(os.path.realpath(os.path.dirname(joined)), os.path.basename(joined))
+
+
+def _cwd():
+    """The working directory, or None when it is gone (a server started in a folder since removed): HDF5 finds nothing by a
+    relative name there either."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return None
 
 
 def _h5_targets(kind: str, name, holder: str):
@@ -519,10 +551,13 @@ def _h5_targets(kind: str, name, holder: str):
     ``*``), ``%%`` a percent sign; the pattern is the stored name only, the directories it is joined to are literal."""
     name = os.fsdecode(name)
     beside = {os.path.dirname(_h5_holder(holder)), os.path.dirname(os.path.realpath(holder))}
-    bases = [*beside, os.getcwd()]
-    for prefix in os.environ.get(_H5_PREFIXES[kind], "").split(os.pathsep):
-        if prefix:
-            bases += [prefix.replace("${ORIGIN}", b) for b in beside]
+    cwd = _cwd()
+    bases = [*beside] + ([cwd] if cwd else [])
+    value = os.environ.get(_H5_PREFIXES[kind], "")
+    for entry in dict.fromkeys([value, *value.split(os.pathsep)]):      # HDF5 reads the value whole or in parts, by kind
+        if entry:
+            bases += [entry] + [entry.replace("${ORIGIN}", b) for b in beside]   # as it stands (read literally), and substituted
+    bases = [b for b in dict.fromkeys(bases) if cwd or os.path.isabs(b)]
     absolute = os.path.isabs(name)
     printf = kind == "virtual" and bool(_PRINTF_BLOCK.search(name))
     forms = [name]
@@ -549,7 +584,7 @@ def _open_h5(real: str):
     import h5py
     for locking in (False, True):
         try:
-            return h5py.File(real, "r", locking=locking)
+            return h5py.File(real, "r", locking=locking, driver="sec2")
         except (OSError, ValueError, TypeError):
             continue
     try:
@@ -674,7 +709,7 @@ def verify_h5(handle, path) -> None:
     try:
         linked, own = _h5_leads(handle, os.fspath(path), ident)
     except Exception:
-        raise (StoreEscapeError() if _active else _refuse_own(os.fspath(path))) from None
+        raise (StoreEscapeError() if _active else _refuse_unjudgeable(os.fspath(path))) from None
     if own:
         raise _refuse_own(os.fspath(path))
     if linked:

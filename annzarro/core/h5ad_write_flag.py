@@ -291,7 +291,7 @@ def _reads_after(path: str) -> Tuple[bool, Optional[str]]:
     import h5py
     try:
         store_confine.check_h5_path(path)
-        with h5py.File(path, "r", locking=False) as f:
+        with h5py.File(path, "r", locking=False, driver="sec2") as f:
             for name in list(f.keys()):
                 member = f[name]
                 if isinstance(member, h5py.Group):

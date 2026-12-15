@@ -100,7 +100,7 @@ def test_a_virtual_source_named_in_non_utf8_hides_its_hop(tmp_path, follow):
         got = bytes(fh["v"][()])
     assert MARKER.encode() in got, ("precondition: HDF5 reaches the own bytes", got[:60])
     store_confine.configure(follow, lambda: [str(data)], _own_of(state))
-    with pytest.raises(Exception) as caught:                     # any refusal; a pass is the bypass
+    with pytest.raises(Exception) as caught:                     # any refusal; a pass would read the own file
         _verify(top)
     assert not isinstance(caught.value, AssertionError)
 

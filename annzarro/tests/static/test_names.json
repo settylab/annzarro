@@ -14799,6 +14799,17 @@
   "test_percent_percent_in_the_folder_hides_a_printf_source",
   "test_route_non_utf8_virtual_source"
  ],
+ "annzarro/tests/server/test_own_files_h5ad_names.py": [
+  "test_a_broken_link_that_a_printf_source_matches_does_not_fail_the_open",
+  "test_a_file_that_cannot_be_judged_is_refused_with_its_own_words",
+  "test_a_link_free_h5ad_opens_when_the_working_directory_is_gone",
+  "test_a_long_external_storage_name_is_read_cut_short",
+  "test_a_pipe_named_by_a_link_is_not_opened",
+  "test_a_prefix_variable_read_literally_by_hdf5",
+  "test_a_server_started_with_an_hdf5_environment_that_changes_its_files_says_so",
+  "test_route_long_external_storage_name",
+  "test_the_readers_open_an_h5ad_with_the_plain_file_driver"
+ ],
  "annzarro/tests/server/test_page_headers.py": [
   "test_the_app_page_has_the_csp_the_token_and_is_private",
   "test_the_app_page_without_login_has_the_csp_and_an_empty_token",

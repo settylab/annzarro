@@ -181,7 +181,7 @@ def interrupted_write(path: str, state_dir: Optional[str] = None) -> Optional[Di
     try:
         from . import store_confine
         store_confine.check_h5_path(path)
-        with h5py.File(path, "r", locking=False) as f:
+        with h5py.File(path, "r", locking=False, driver="sec2") as f:
             store_confine.verify_h5(f, path)
             ok = isinstance(group, str) and group in f and _reads(f[group])
     except Exception:
@@ -337,9 +337,9 @@ class H5Backend:
         locking = True if self.lock == "free" else "best-effort"
         try:
             try:
-                self.file = h5py.File(self.work, "r+", locking=locking)
+                self.file = h5py.File(self.work, "r+", locking=locking, driver="sec2")
             except TypeError:                         # h5py older than 3.5: HDF5's default (locking on) applies
-                self.file = h5py.File(self.work, "r+")
+                self.file = h5py.File(self.work, "r+", driver="sec2")
         except OSError as exc:
             self._drop_clone()
             if "lock" in str(exc).lower() and self.lock == "free":
@@ -563,7 +563,7 @@ def _copy_around(src: str, dst: str, bad: Tuple[str, ...]) -> None:
     from . import dataset_panel_sets as ps
     if os.path.exists(dst):
         raise ps.PanelSetError("repair_failed", f"{dst} exists already; give a new file name.")
-    with h5py.File(src, "r", locking=False) as s, h5py.File(dst, "w") as d:
+    with h5py.File(src, "r", locking=False, driver="sec2") as s, h5py.File(dst, "w", driver="sec2") as d:
         for key, value in s.attrs.items():
             d.attrs[key] = value
 
@@ -616,9 +616,9 @@ def repair(path: str, state_dir: Optional[str] = None, no_lock_check: bool = Fal
         from . import store_confine
         store_confine.check_h5_path(path)
         try:
-            f = h5py.File(path, "r+", locking=locking)
+            f = h5py.File(path, "r+", locking=locking, driver="sec2")
         except TypeError:
-            f = h5py.File(path, "r+")
+            f = h5py.File(path, "r+", driver="sec2")
         except OSError as exc:
             if "lock" in str(exc).lower():
                 raise ps._refuse("in_use") from exc

@@ -119,6 +119,19 @@ def note_data_in_own_folders(config):
                            "as data; a link from it into the rest of that folder is refused.")
 
 
+#: environment variables that change which files HDF5 opens for a name, or how (the file driver, a VOL connector, plugins)
+_HDF5_ENVIRONMENT = ("HDF5_DRIVER", "HDF5_DRIVER_CONFIG", "HDF5_VOL_CONNECTOR", "HDF5_PLUGIN_PATH")
+
+
+def note_hdf5_environment():
+    """Say once at start when the environment changes how HDF5 opens files: the readers name the plain file driver, but a VOL
+    connector or a plugin can still change which files a name leads to, and the own-files check does not look through them."""
+    found = [name for name in _HDF5_ENVIRONMENT if os.environ.get(name)]
+    if found:
+        logger.warning("The environment sets %s: it changes how HDF5 opens files, and AnnZarro's check of which files an .h5ad "
+                       "leads to does not look through that. Unset it unless you need it.", ", ".join(found))
+
+
 def may_open_any_path(config):
     """Whether the current requester may open paths outside the allowed roots.
 

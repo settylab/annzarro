@@ -66,13 +66,13 @@ def _open(path):
 
     try:
         try:
-            handle = h5py.File(path, "r")
+            handle = h5py.File(path, "r", driver="sec2")
         except OSError as exc:
             refuse_flagged(exc)
             if "lock" not in str(exc).lower():
                 raise
             try:
-                handle = h5py.File(path, "r", locking=False)
+                handle = h5py.File(path, "r", locking=False, driver="sec2")
             except TypeError:  # h5py < 3.5 has no locking argument
                 raise exc
             except OSError as again:
