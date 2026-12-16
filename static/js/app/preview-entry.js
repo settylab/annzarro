@@ -165,8 +165,8 @@ export function leaveUndecidedPreview() {
 /** Whether the view being applied is the one a reload left a preview for; asked once per apply, true once. */
 export function takeNoIntent() {
     try {
-        const was = store().getItem(NO_INTENT) === '1';
+        if (store().getItem(NO_INTENT) !== '1') return false;      // nothing marked: no write (the boot asks once, whatever a stage frame's host is doing)
         store().removeItem(NO_INTENT);
-        return was;
+        return true;
     } catch { return false; }
 }

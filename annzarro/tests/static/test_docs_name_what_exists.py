@@ -49,8 +49,10 @@ def test_every_finding_check_raises_is_in_its_table_at_the_level_it_is_raised_an
     raised = _raised(ROOT / "annzarro/agent/check.py")
     table = {c for row in check.FINDING_ROWS for c in row.codes} | set(check.OTHER_FINDINGS)
     assert sorted(set(raised) - table) == [], "raised in check.py and not in FINDING_ROWS or OTHER_FINDINGS: add a row with its meaning and what to do"
-    wrong = {c: (check.level_of(c), sorted(lv)) for c, lv in raised.items() if lv != {check.level_of(c)}}
+    wrong = {c: (check.level_of(c), sorted(lv)) for c, lv in raised.items() if lv != {check.level_of(c)} | ({"warning"} & lv if c in check.NEWLY_READ else set())}
     assert wrong == {}, f"the table says another level than the raise site: {wrong}"
+    assert sorted(set(check.NEWLY_READ) - set(raised)) == [], "NEWLY_READ names a code that is raised nowhere"
+    assert all(check.level_of(c) != "warning" for c in check.NEWLY_READ), "a NEWLY_READ code has the table's level warning: it is no softening"
     source = (ROOT / "annzarro/agent/check.py").read_text(encoding="utf-8")
     stale = sorted(c for c in table if c not in raised and source.count(f'"{c}"') < 2)
     assert stale == [], f"in the table and raised nowhere (delete the row): {stale}"

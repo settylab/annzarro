@@ -83,7 +83,8 @@ function spanOf(values) {
  * range of a numeric colour. `mode` is the plot's draw path: `large` (utils/draw-mode.js's large-plot mode) or `normal`.
  * @param {HTMLElement} gd
  */
-function drawnFacts(gd) {
+// export-unused-ok: the Node test holds the keys it makes to panels/schema/inspect-record.js
+export function drawnFacts(gd) {
     if (!gd || !gd._fullLayout) return null;
     const layout = gd._fullLayout;
     const traces = Array.isArray(gd.data) ? gd.data : [];

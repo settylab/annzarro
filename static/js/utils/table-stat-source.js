@@ -367,7 +367,7 @@ registerPanelSourceType(TYPE);
 
 registerSource({
     type: TYPE,
-    valueType: 'numerical', names: [TABLE_PANEL],
+    valueType: 'numerical', names: [TABLE_PANEL], readsClosed: true,
     entity: 'genes',
     consumers: ['gene-plot'],
     axes: ['x', 'y', 'z', 'color'],

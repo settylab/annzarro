@@ -738,7 +738,7 @@ const scoreAggregate = {
 
 registerSource({
     type: SCORE_TYPE,
-    valueType: 'numerical', names: ['gene-signature', 'gene-table'],
+    valueType: 'numerical', names: ['gene-signature', 'gene-table'], readsClosed: true,
     entity: 'cells',
     consumers: ['cell-plot', 'cell-table'],
     axes: ['x', 'y', 'z', 'color', 'column'],
