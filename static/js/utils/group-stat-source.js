@@ -911,8 +911,7 @@ const groupTable = {
 
 registerSource({
     type: GROUP_STAT_TYPE,
-    valueType: 'numerical',
-    names: ['cell-grouping'],
+    valueType: 'numerical', names: ['cell-grouping'],
     entity: 'genes',
     consumers: ['gene-plot', 'gene-table'],
     axes: ['x', 'y', 'z', 'color', 'column'],

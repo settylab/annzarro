@@ -195,8 +195,7 @@ actions.register({
 
 registerSource({
     type: TYPE,
-    valueType: 'categorical',
-    names: ['cell-table'],
+    valueType: 'categorical', names: ['cell-table'],
     entity: 'cells',
     consumers: ['cell-plot'],
     axes: ['x', 'y', 'z', 'color'],
