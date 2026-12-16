@@ -1,6 +1,6 @@
 """Reference functions of what the page does to a colour and to the points of a Cell or Gene Plot, and of a Cell-Gene colour bar: the
 definition in Python of the page's own computation, equal to it. The rules are ``color.log10``, ``color.domain``, ``points.drop``,
-``draw.order`` and ``cellgene.range``; ``categorical_colours`` has no rule (nothing in the registry names it) and is not marked.
+``draw.order``, ``cellgene.range`` and (``categorical_colours``) ``colour.categorical``.
 
 They work on plain numpy arrays and lists, which is what the export holds. The page's missing value is NaN (a float array), and where a
 function takes a list it also reads ``None`` as missing. Held to the page by ``tests/js/reference-page-vectors.test.mjs`` and
@@ -295,6 +295,7 @@ def _usable_stored(colours, n):
     return list(colours) if all(isinstance(c, str) and _COLOUR.match(c.strip()) for c in colours[:n]) else None
 
 
+@rule("colour.categorical", 1)
 def categorical_colours(values, categories=None, palette="uns", stored=None, palette_colours=None, default_colours=None, rank_of=None):
     """The levels of a categorical colour column in the order they are drawn, with their cells and colours (processCategories).
 

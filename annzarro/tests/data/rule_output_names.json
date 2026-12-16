@@ -1,0 +1,869 @@
+{
+ "bin.equal_width": {
+  "reference": "bin_edges",
+  "outputs": {
+   "edges": {
+    "kind": "float64[]"
+   },
+   "bins_made": {
+    "kind": "int"
+   },
+   "range": {
+    "kind": "float64[]"
+   },
+   "value": {
+    "kind": "float64"
+   },
+   "edges_n": {
+    "kind": "int"
+   },
+   "n_zero": {
+    "kind": "int"
+   },
+   "n_no_value": {
+    "kind": "int"
+   },
+   "n_below": {
+    "kind": "int"
+   },
+   "n_above": {
+    "kind": "int"
+   },
+   "lo": {
+    "kind": "float64"
+   },
+   "hi": {
+    "kind": "float64"
+   }
+  }
+ },
+ "bin.equal_count": {
+  "reference": "bin_edges",
+  "outputs": {
+   "edges": {
+    "kind": "float64[]"
+   },
+   "bins_made": {
+    "kind": "int"
+   },
+   "value": {
+    "kind": "float64"
+   },
+   "edges_n": {
+    "kind": "int"
+   },
+   "n_zero": {
+    "kind": "int"
+   },
+   "n_no_value": {
+    "kind": "int"
+   },
+   "n_below": {
+    "kind": "int"
+   },
+   "n_above": {
+    "kind": "int"
+   }
+  }
+ },
+ "bin.log": {
+  "reference": "bin_edges",
+  "outputs": {
+   "edges": {
+    "kind": "float64[]"
+   },
+   "bins_made": {
+    "kind": "int"
+   },
+   "range": {
+    "kind": "float64[]"
+   },
+   "value": {
+    "kind": "float64"
+   },
+   "edges_n": {
+    "kind": "int"
+   },
+   "n_zero": {
+    "kind": "int"
+   },
+   "n_no_value": {
+    "kind": "int"
+   },
+   "n_below": {
+    "kind": "int"
+   },
+   "n_above": {
+    "kind": "int"
+   },
+   "lo": {
+    "kind": "float64"
+   },
+   "hi": {
+    "kind": "float64"
+   },
+   "n_not_positive": {
+    "kind": "int"
+   }
+  }
+ },
+ "bin.manual": {
+  "reference": "bin_edges",
+  "outputs": {
+   "edges": {
+    "kind": "float64[]"
+   },
+   "bins_made": {
+    "kind": "int"
+   }
+  }
+ },
+ "bin.categories": {
+  "reference": "bin_edges",
+  "outputs": {
+   "edges": {
+    "kind": "float64[]"
+   },
+   "bins_made": {
+    "kind": "int"
+   },
+   "edges_n": {
+    "kind": "int"
+   },
+   "n_no_value": {
+    "kind": "int"
+   },
+   "n_unmatched": {
+    "kind": "int"
+   }
+  }
+ },
+ "stat.zscore_mean": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "stat.mean": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "stat.mean_vs_rest": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "stat.fraction_of_cells": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "stat.mean_expressing": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "stat.sum": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "stat.sd": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "stat.count": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "score.zscore_mean": {
+  "reference": "gene_score",
+  "outputs": {
+   "score": {
+    "kind": "cells:float32",
+    "approx": true
+   },
+   "genes_found": {
+    "kind": "int"
+   }
+  }
+ },
+ "score.mean": {
+  "reference": "gene_score",
+  "outputs": {
+   "score": {
+    "kind": "cells:float32"
+   },
+   "genes_found": {
+    "kind": "int"
+   }
+  }
+ },
+ "score.sum": {
+  "reference": "gene_score",
+  "outputs": {
+   "score": {
+    "kind": "cells:float32"
+   },
+   "genes_found": {
+    "kind": "int"
+   }
+  }
+ },
+ "score.control_adjusted": {
+  "reference": "gene_score",
+  "outputs": {
+   "score": {
+    "kind": "cells:float32",
+    "approx": true
+   },
+   "genes_found": {
+    "kind": "int"
+   },
+   "controls_used": {
+    "kind": "int"
+   }
+  }
+ },
+ "score.fraction_of_genes": {
+  "reference": "gene_score",
+  "outputs": {
+   "score": {
+    "kind": "cells:float32"
+   },
+   "genes_found": {
+    "kind": "int"
+   }
+  }
+ },
+ "score.fraction_of_total": {
+  "reference": "gene_score",
+  "outputs": {
+   "score": {
+    "kind": "cells:float32"
+   },
+   "genes_found": {
+    "kind": "int"
+   }
+  }
+ },
+ "count.count": {
+  "reference": "cell_grid",
+  "outputs": {
+   "counts": {
+    "kind": "grid"
+   },
+   "shape": {
+    "kind": "int[]"
+   },
+   "cells_counted": {
+    "kind": "int"
+   },
+   "cells_shown": {
+    "kind": "int"
+   }
+  }
+ },
+ "count.stat": {
+  "reference": "count_measure",
+  "outputs": {
+   "values": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.share:all": {
+  "reference": "count_share",
+  "outputs": {
+   "shares": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.share:x": {
+  "reference": "count_share",
+  "outputs": {
+   "shares": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.share:split": {
+  "reference": "count_share",
+  "outputs": {
+   "shares": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.share:row": {
+  "reference": "count_share",
+  "outputs": {
+   "shares": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.share:column": {
+  "reference": "count_share",
+  "outputs": {
+   "shares": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.share:total": {
+  "reference": "count_share",
+  "outputs": {
+   "shares": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.top_level": {
+  "reference": "count_top_level",
+  "outputs": {
+   "levels": {
+    "kind": "text[]"
+   },
+   "level": {
+    "kind": "int[]"
+   },
+   "share": {
+    "kind": "float64[]"
+   },
+   "held": {
+    "kind": "int[]"
+   }
+  }
+ },
+ "count.fraction_of_total": {
+  "reference": "count_measure",
+  "outputs": {
+   "values": {
+    "kind": "grid"
+   }
+  }
+ },
+ "count.zscore": {
+  "reference": "count_measure",
+  "outputs": {
+   "values": {
+    "kind": "grid"
+   }
+  }
+ },
+ "scale.none": {
+  "reference": "group_scaling",
+  "outputs": {}
+ },
+ "scale.var": {
+  "reference": "group_scaling",
+  "outputs": {
+   "lo": {
+    "kind": "float32"
+   },
+   "hi": {
+    "kind": "float32"
+   }
+  }
+ },
+ "scale.group": {
+  "reference": "group_scaling",
+  "outputs": {
+   "lo": {
+    "kind": "float32"
+   },
+   "hi": {
+    "kind": "float32"
+   }
+  }
+ },
+ "scale.z_groups": {
+  "reference": "group_scaling",
+  "outputs": {
+   "lo": {
+    "kind": "float32"
+   },
+   "hi": {
+    "kind": "float32"
+   }
+  }
+ },
+ "scale.z_pooled": {
+  "reference": "group_scaling",
+  "outputs": {
+   "lo": {
+    "kind": "float32"
+   },
+   "hi": {
+    "kind": "float32"
+   },
+   "pooled_mean": {
+    "kind": "float64[]"
+   },
+   "pooled_sd": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.mean": {
+  "reference": "row_step",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.mean_vs_rest": {
+  "reference": "row_step",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.mean_expressing": {
+  "reference": "row_step",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.sum": {
+  "reference": "row_step",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.sd": {
+  "reference": "row_step",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.zscore_mean": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.fraction_of_cells": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.count": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "row.downMean": {
+  "reference": "group_statistic",
+  "outputs": {
+   "values": {
+    "kind": "float64[]"
+   }
+  }
+ },
+ "subset.rank": {
+  "reference": "subset_rows",
+  "outputs": {
+   "eligible": {
+    "kind": "int"
+   },
+   "taken": {
+    "kind": "int"
+   },
+   "rows": {
+    "kind": "cells:int64"
+   }
+  }
+ },
+ "color.log10": {
+  "reference": "log_color_values",
+  "outputs": {
+   "floor": {
+    "kind": "float32"
+   }
+  }
+ },
+ "color.domain": {
+  "reference": "color_domain",
+  "outputs": {
+   "lo": {
+    "kind": "float32"
+   },
+   "hi": {
+    "kind": "float32"
+   }
+  }
+ },
+ "points.drop": {
+  "reference": "drawn_points",
+  "outputs": {
+   "drawn": {
+    "kind": "int"
+   },
+   "no_xyz": {
+    "kind": "int"
+   },
+   "no_color": {
+    "kind": "int"
+   },
+   "outliers": {
+    "kind": "int"
+   },
+   "color_nan": {
+    "kind": "int"
+   },
+   "color_outliers": {
+    "kind": "int"
+   }
+  }
+ },
+ "draw.order": {
+  "reference": "draw_order",
+  "outputs": {
+   "order": {
+    "kind": "cells:int64"
+   }
+  }
+ },
+ "table.filter": {
+  "reference": "table_rows",
+  "outputs": {
+   "passing": {
+    "kind": "int"
+   },
+   "rows": {
+    "kind": "cells:int64"
+   }
+  }
+ },
+ "groups.build": {
+  "reference": "group_cells",
+  "outputs": {
+   "groups": {
+    "kind": "text[]"
+   },
+   "sizes": {
+    "kind": "int[]"
+   },
+   "cells_grouped": {
+    "kind": "int"
+   },
+   "codes": {
+    "kind": "cells:int32"
+   },
+   "n_small": {
+    "kind": "int"
+   },
+   "n_small_cells": {
+    "kind": "int"
+   }
+  }
+ },
+ "signature.genes": {
+  "reference": "resolve_genes",
+  "outputs": {
+   "found": {
+    "kind": "int"
+   },
+   "missing": {
+    "kind": "int"
+   },
+   "duplicated": {
+    "kind": "int"
+   }
+  }
+ },
+ "order.levels": {
+  "reference": "level_order",
+  "outputs": {
+   "order": {
+    "kind": "int[]"
+   },
+   "levels": {
+    "kind": "text[]"
+   }
+  }
+ },
+ "grid.counts": {
+  "reference": "cell_grid",
+  "outputs": {
+   "counts": {
+    "kind": "grid"
+   },
+   "shape": {
+    "kind": "int[]"
+   },
+   "cells_counted": {
+    "kind": "int"
+   },
+   "cells_shown": {
+    "kind": "int"
+   }
+  }
+ },
+ "count.range": {
+  "reference": "count_range",
+  "outputs": {
+   "lo": {
+    "kind": "float64"
+   },
+   "hi": {
+    "kind": "float64"
+   },
+   "mid": {
+    "kind": "float64"
+   }
+  }
+ },
+ "density.kde": {
+  "reference": "density_bandwidth",
+  "outputs": {
+   "n": {
+    "kind": "int"
+   },
+   "sigma": {
+    "kind": "float64"
+   },
+   "scott": {
+    "kind": "float64"
+   },
+   "quantiles": {
+    "kind": "float64[]"
+   },
+   "range": {
+    "kind": "float64[]"
+   },
+   "step": {
+    "kind": "float64"
+   },
+   "bandwidth": {
+    "kind": "float64"
+   },
+   "density": {
+    "kind": "approx"
+   }
+  }
+ },
+ "bar.height": {
+  "reference": "bar_height",
+  "outputs": {
+   "values": {
+    "kind": "grid"
+   }
+  }
+ },
+ "sets.regions": {
+  "reference": "set_regions",
+  "outputs": {
+   "universe": {
+    "kind": "int"
+   },
+   "in_no_set": {
+    "kind": "int"
+   },
+   "order": {
+    "kind": "int[]"
+   },
+   "set_index": {
+    "kind": "int[]"
+   },
+   "set_size": {
+    "kind": "int[]"
+   },
+   "shown": {
+    "kind": "int[]"
+   },
+   "region_sizes": {
+    "kind": "int[]"
+   }
+  }
+ },
+ "cellgene.range": {
+  "reference": "color_range",
+  "outputs": {
+   "lo": {
+    "kind": "float32"
+   },
+   "hi": {
+    "kind": "float32"
+   }
+  }
+ },
+ "cellgene.boxes": {
+  "reference": "box_summary",
+  "outputs": {
+   "n": {
+    "kind": "int"
+   },
+   "n_no_value": {
+    "kind": "int"
+   },
+   "n_zero": {
+    "kind": "int"
+   },
+   "n_below": {
+    "kind": "int"
+   },
+   "n_above": {
+    "kind": "int"
+   },
+   "min": {
+    "kind": "float64"
+   },
+   "lower": {
+    "kind": "float64"
+   },
+   "q1": {
+    "kind": "float64"
+   },
+   "median": {
+    "kind": "float64"
+   },
+   "q3": {
+    "kind": "float64"
+   },
+   "upper": {
+    "kind": "float64"
+   },
+   "max": {
+    "kind": "float64"
+   },
+   "mean": {
+    "kind": "float64"
+   },
+   "sd": {
+    "kind": "float64"
+   },
+   "hist": {
+    "kind": "int[]"
+   },
+   "low": {
+    "kind": "float64[]"
+   },
+   "high": {
+    "kind": "float64[]"
+   },
+   "outliers": {
+    "kind": "float64[]"
+   },
+   "not_drawn": {
+    "kind": "int"
+   }
+  }
+ },
+ "colour.categorical": {
+  "reference": "categorical_colours",
+  "outputs": {
+   "levels": {
+    "kind": "text[]"
+   },
+   "cells": {
+    "kind": "int[]"
+   },
+   "source": {
+    "kind": "text"
+   },
+   "missing": {
+    "kind": "int"
+   },
+   "rank": {
+    "kind": "int[]"
+   },
+   "group": {
+    "kind": "int[]"
+   }
+  }
+ },
+ "pie.slices": {
+  "reference": "pie_slices",
+  "outputs": {
+   "total": {
+    "kind": "float64"
+   },
+   "other": {
+    "kind": "int[]"
+   }
+  }
+ },
+ "swarm.sample": {
+  "reference": "swarm_sample",
+  "outputs": {
+   "positions": {
+    "kind": "cells:int64"
+   },
+   "rows": {
+    "kind": "cells:int64"
+   }
+  }
+ },
+ "count.table": {
+  "reference": "count_table",
+  "outputs": {
+   "rows": {
+    "kind": "int"
+   },
+   "dims": {
+    "kind": "int[]"
+   },
+   "stride": {
+    "kind": "int[]"
+   },
+   "count": {
+    "kind": "grid"
+   },
+   "moments": {
+    "kind": "grid"
+   },
+   "total": {
+    "kind": "float64"
+   },
+   "counted": {
+    "kind": "float64"
+   }
+  }
+ }
+}
