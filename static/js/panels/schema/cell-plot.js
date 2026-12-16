@@ -103,12 +103,12 @@ export const descriptor = {
             { transient: true, default: COLOUR_MODEL }),
         viewport2D: object('The 2D zoom {xrange: [min, max], yrange: [min, max]}. The panel stores it; never write it.',
             { xrange: list('x limits.', number('A limit.'), { maxItems: 2 }), yrange: list('y limits.', number('A limit.'), { maxItems: 2 }) },
-            { transient: true, nullable: true }),
+            { zoom: true, transient: true, nullable: true }),
         viewport3D: object('The 3D camera {eye, up, center}, each {x, y, z}. The panel stores it; never write it.',
             { eye: object('Camera position.', { x: number('x'), y: number('y'), z: number('z') }),
                 up: object('Up direction.', { x: number('x'), y: number('y'), z: number('z') }),
                 center: object('Look-at point.', { x: number('x'), y: number('y'), z: number('z') }) },
-            { transient: true, nullable: true }),
+            { zoom: true, transient: true, nullable: true }),
         id: string('The panel\'s own id, copied into its config. The panel writes it; never write it.', { transient: true })
     }
 };

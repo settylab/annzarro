@@ -15,6 +15,7 @@ import { descriptor as geneSet } from './gene-set.js';
 import { descriptor as cellGrouping } from './cell-grouping.js';
 import { descriptor as cellGene } from './cell-gene.js';
 import { descriptor as cellCount } from './cell-count.js';
+import { documentGrammar } from './document.js';
 
 const BY_TYPE = new Map([cellPlot, genePlot, cellTable, geneTable, geneSignature, geneSet, cellGrouping, cellGene, cellCount].map((d) => [d.type, d]));
 
@@ -74,6 +75,9 @@ export function switchesOf(type) {
     return { follows, switches: [...new Set(Object.values(follows))] };
 }
 
+/** `{ pointSize: 'autoPointSize', ... }` over every type: the keys that follow a switch, by name, for a reader that sees a configuration without its type. */
+export const followsOfAll = () => Object.assign({}, ...TYPES.map((t) => switchesOf(t).follows));
+
 /** The key names (over every type) that carry the attribute: for a reader that classes a key of a type it has no descriptor for. */
 export const keyNamesWith = (attribute) => [...new Set(TYPES.flatMap((t) => keysWith(t, attribute)))];
 
@@ -89,3 +93,16 @@ export function typesNamedVia(via) {
     for (const t of TYPES) Object.values(DESCRIPTORS[t].keys).forEach(walk);
     return [...out];
 }
+
+/** The words of a key of the view or of its focus (`subset`, `focusedGene`, ...): its `label`. */
+export function viewKeyLabel(key) {
+    const view = documentGrammar.view.keys;
+    const found = view[key] || view.constants.keys[key];
+    return (found && found.label) || key;
+}
+
+/** What the page fills a type's omitted references from ('cells' or 'genes'): the entity of a type with `filledAtOpen` keys, else null. */
+export const fillKindOf = (type) => (keysWith(type, 'filledAtOpen').length ? entityOf(type) : null);
+
+/** The panel types a table filter may name (a plot's or a Gene Set's table): every `via: 'filter'` reference. */
+export const tableSourceTypes = () => typesNamedVia('filter');

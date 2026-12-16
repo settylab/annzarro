@@ -1168,6 +1168,7 @@
         "viewport2D": {
           "kind": "object",
           "doc": "The 2D zoom {xrange: [min, max], yrange: [min, max]}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -1194,6 +1195,7 @@
         "viewport3D": {
           "kind": "object",
           "doc": "The 3D camera {eye, up, center}, each {x, y, z}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -2297,6 +2299,7 @@
         "viewport2D": {
           "kind": "object",
           "doc": "The 2D zoom {xrange: [min, max], yrange: [min, max]}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -2323,6 +2326,7 @@
         "viewport3D": {
           "kind": "object",
           "doc": "The 3D camera {eye, up, center}, each {x, y, z}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -4797,6 +4801,7 @@
           "kind": "object",
           "doc": "The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.",
           "open": true,
+          "zoom": true,
           "transient": true,
           "keys": {}
         },
@@ -6768,6 +6773,7 @@
           "kind": "object",
           "doc": "The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.",
           "open": true,
+          "zoom": true,
           "transient": true,
           "keys": {}
         },

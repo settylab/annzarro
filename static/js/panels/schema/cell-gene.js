@@ -98,7 +98,7 @@ export const descriptor = {
         id: string('The panel\'s own id, copied into the stored configuration by the panel manager; the panel ignores it. Not authored.', { transient: true }),
         styleDefault: boolean('The plot follows the session\'s Default look until one of its look options is changed; set by the chooser, not authored.', { transient: true }),
         fontModel: number('Marks a configuration saved since Open Sans became the default font (value 2); written by the loader, not authored.', { integer: true, transient: true }),
-        viewport2D: object('The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.', {}, { open: true, transient: true }),
+        viewport2D: object('The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.', {}, { open: true, zoom: true, transient: true }),
         controlsVisible: boolean('Whether the panel\'s control strip is shown.', { transient: true })
     },
     normalizer: { name: 'normalizeCellGene', file: 'static/js/panels/cell-gene/sections.js' }

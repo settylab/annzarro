@@ -146,7 +146,7 @@ export const descriptor = {
         top: number('UpSet: show at most this many intersections.', { integer: true, min: 1, max: TOP_MAX, default: UPSET.top, label: 'Top intersections' }),
         minSize: number('UpSet: hide intersections with fewer cells than this.', { integer: true, min: 0, default: UPSET.minSize, label: 'Minimum size' }),
         id: string('The panel\'s own id, copied into the stored configuration by the panel manager; the panel ignores it. Not authored.', { transient: true }),
-        viewport2D: object('The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.', {}, { open: true, transient: true }),
+        viewport2D: object('The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.', {}, { open: true, zoom: true, transient: true }),
         controlsVisible: boolean('Whether the panel\'s control strip is shown.', { transient: true })
     },
     normalizer: { name: 'normalizeCountPlot', file: 'static/js/utils/count-plot-model.js' }
