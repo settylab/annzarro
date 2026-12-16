@@ -25,6 +25,8 @@ def nan_matrix():
     for gene in (5, 40, 300, 900, 1000):                      # genes with scattered NaNs, in and out of the signature
         x[rng.random(x.shape[0]) < 0.3, gene] = np.nan
     x[:, 1100] = np.nan                                       # a gene that is NaN everywhere
+    x[3, 900] = np.inf                                        # an infinity is detected (and is no value of a mean)
+    x[4, 901] = -np.inf
     x[[10, 11], :] = np.nan                                   # two cells with nothing
     return x
 
@@ -35,10 +37,10 @@ def suffix(backend):
 
 def ref_detection(x):
     x = np.asarray(x, dtype=np.float64)
-    finite = np.isfinite(x)
-    n = finite.sum(axis=0)
+    has = ~np.isnan(x)
+    n = has.sum(axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
-        return np.where(n > 0, (finite & (x != 0)).sum(axis=0) / np.maximum(n, 1), np.nan)
+        return np.where(n > 0, (has & (x != 0)).sum(axis=0) / np.maximum(n, 1), np.nan)
 
 
 def ref_mean(x):

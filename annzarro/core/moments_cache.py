@@ -3,7 +3,10 @@ caches so the z-score mean of a group (``core/gene_moments.py``) on a CSR or den
 again for every group (design aggregation-unify-080 section 9).
 
 **What is kept.** Per layer, per *block*, per gene: ``n`` (finite stored entries), ``bad`` (non-finite stored entries),
-``mean`` and ``M2`` (over the finite ones, centred), ``lo`` and ``hi``. A block is a run of whole storage chunks:
+``mean`` and ``M2`` (over the finite ones, centred), ``lo`` and ``hi``, and the two counts the detection rate needs,
+``nz`` (stored entries that are not NaN and not zero: an infinity is detected) and ``nan`` (stored NaN entries). The one pass
+that sums the moments counts them too, so a store's values are read once for both (``detection``). A block is a run of
+whole storage chunks:
 
 ======  =====================================================  ==============================================
 layout  block                                                  rows kept
@@ -15,7 +18,7 @@ h5ad    as the above, one signature for the whole file
 ======  =====================================================  ==============================================
 
 ``cpb`` (chunks per block) is fixed by the first build so that a file stays under ``limits.moments_cache_mb``:
-``blocks * n_var * 52 B``. Totals are Chan's pairwise merge of the blocks in ascending order, plus one synthetic
+``blocks * n_var * 68 B``. Totals are Chan's pairwise merge of the blocks in ascending order, plus one synthetic
 partial for the implicit zeros (``n0 = n_obs - sum(n + bad)``, value 0), so a shifted gene (mean 1e6, SD 1) keeps its
 precision and a recomputed block gives the same bits as a full rebuild.
 
@@ -58,9 +61,9 @@ from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
-ALGORITHM_VERSION = 1
-#: Bytes of one row of a file (gene as int32, then six float64).
-ROW_BYTES = 52
+ALGORITHM_VERSION = 2
+#: Bytes of one row of a file (gene as int32, then eight float64).
+ROW_BYTES = 68
 #: Bytes of one block's entry in the file's JSON header (signature, bounds, offsets).
 BLOCK_BYTES = 160
 #: What a file holds besides its blocks: the archive's member headers and the header's fixed fields.
@@ -702,11 +705,13 @@ class Part:
     m2: np.ndarray
     lo: np.ndarray
     hi: np.ndarray
+    nz: np.ndarray           # stored entries that are not NaN and not zero (an infinity is detected)
+    nan: np.ndarray          # stored NaN entries
 
     @staticmethod
     def empty() -> "Part":
         z = np.empty(0, dtype=np.float64)
-        return Part(np.empty(0, dtype=np.int32), z, z, z, z, z, z)
+        return Part(np.empty(0, dtype=np.int32), z, z, z, z, z, z, z, z)
 
     @property
     def rows(self) -> int:
@@ -734,7 +739,10 @@ def _sparse_part(genes: np.ndarray, values: np.ndarray) -> Part:
     m2 = np.add.reduceat(dev * dev, at)
     lo = np.minimum.reduceat(np.where(finite, v, np.inf), at)
     hi = np.maximum.reduceat(np.where(finite, v, -np.inf), at)
-    return Part(genes[at].astype(np.int32), n, bad, mean, m2, lo, hi)
+    isnan = np.isnan(v)
+    nz = np.add.reduceat((~isnan & (v != 0)).astype(np.float64), at)
+    nan = np.add.reduceat(isnan.astype(np.float64), at)
+    return Part(genes[at].astype(np.int32), n, bad, mean, m2, lo, hi, nz, nan)
 
 
 def _dense_part(block: np.ndarray) -> Part:
@@ -749,7 +757,9 @@ def _dense_part(block: np.ndarray) -> Part:
     lo = np.where(finite, v, np.inf).min(axis=0)
     hi = np.where(finite, v, -np.inf).max(axis=0)
     bad = block.shape[0] - n
-    return Part(np.arange(block.shape[1], dtype=np.int32), n, bad, mean, m2, lo, hi)
+    isnan = np.isnan(v)
+    nz = (~isnan & (v != 0)).sum(axis=0).astype(np.float64)
+    return Part(np.arange(block.shape[1], dtype=np.int32), n, bad, mean, m2, lo, hi, nz, isnan.sum(axis=0).astype(np.float64))
 
 
 class _Acc:
@@ -759,6 +769,7 @@ class _Acc:
         z = lambda: np.zeros(n_var, dtype=np.float64)           # noqa: E731
         self.n, self.bad, self.mean, self.m2 = z(), z(), z(), z()
         self.lo, self.hi = np.full(n_var, np.inf), np.full(n_var, -np.inf)
+        self.nz, self.nan = z(), z()
 
     def add(self, p: Part) -> None:
         g = p.genes.astype(np.int64)
@@ -767,11 +778,13 @@ class _Acc:
         self.bad[g] += p.bad
         self.lo[g] = np.minimum(self.lo[g], p.lo)
         self.hi[g] = np.maximum(self.hi[g], p.hi)
+        self.nz[g] += p.nz
+        self.nan[g] += p.nan
 
     def part(self) -> Part:
         present = np.flatnonzero((self.n + self.bad) > 0)
         return Part(present.astype(np.int32), self.n[present], self.bad[present], self.mean[present], self.m2[present],
-                    self.lo[present], self.hi[present])
+                    self.lo[present], self.hi[present], self.nz[present], self.nan[present])
 
 
 class NotCanonical(NotCacheable):
@@ -863,7 +876,7 @@ def _load(path: str) -> Optional[_State]:
             if meta.get("v") != ALGORITHM_VERSION:
                 return None
             off = z["off"]
-            cols = {k: z[k] for k in ("gene", "n", "bad", "mean", "m2", "lo", "hi")}
+            cols = {k: z[k] for k in ("gene", "n", "bad", "mean", "m2", "lo", "hi", "nz", "nan")}
     except FileNotFoundError:
         return None
     except Exception as exc:                  # truncated, CRC-bad, not a zip, wrong members: an unreadable file is an absent one
@@ -878,7 +891,7 @@ def _load(path: str) -> Optional[_State]:
             continue
         s = slice(int(off[i]), int(off[i + 1]))
         parts.append(Part(cols["gene"][s], cols["n"][s], cols["bad"][s], cols["mean"][s], cols["m2"][s],
-                          cols["lo"][s], cols["hi"][s]))
+                          cols["lo"][s], cols["hi"][s], cols["nz"][s], cols["nan"][s]))
     return _State(meta, parts, (st.st_ino, st.st_mtime_ns, st.st_size))
 
 
@@ -906,7 +919,8 @@ def _save(path: str, layer: LayerView, snap: Snapshot, parts: List[Optional[Part
             np.savez(f, meta=np.frombuffer(json.dumps(meta).encode("utf-8"), dtype=np.uint8),
                      off=np.asarray(off, dtype=np.int64), gene=cat("genes", np.int32), n=cat("n", np.float64),
                      bad=cat("bad", np.float64), mean=cat("mean", np.float64), m2=cat("m2", np.float64),
-                     lo=cat("lo", np.float64), hi=cat("hi", np.float64))
+                     lo=cat("lo", np.float64), hi=cat("hi", np.float64), nz=cat("nz", np.float64),
+                     nan=cat("nan", np.float64))
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -964,6 +978,8 @@ class Reference:
     lo: np.ndarray
     hi: np.ndarray
     usable: np.ndarray       # a gene with spread
+    nz: np.ndarray           # cells whose value is stored, not NaN and not zero (an infinity is detected)
+    nan: np.ndarray          # cells whose value is a stored NaN
     cpb: int = 0             # chunks per block of the file it came from
     built: int = 0           # blocks summed for this reference (0: the file held them all)
     changed: int = 0         # blocks of a complete file found changed (a partial write)
@@ -971,7 +987,8 @@ class Reference:
 
 
 def totals(parts: List[Optional[Part]], n_obs: int, n_var: int) -> Tuple[np.ndarray, ...]:
-    """Chan-merge the blocks in ascending order, then the implicit zeros: ``(n, mean, M2, lo, hi)`` per gene."""
+    """Chan-merge the blocks in ascending order, then the implicit zeros: ``(n, mean, M2, lo, hi, nz, nan)`` per gene
+    (the last two are sums: exact)."""
     acc = _Acc(n_var)
     for p in parts:
         if p is not None and p.rows:
@@ -984,15 +1001,15 @@ def totals(parts: List[Optional[Part]], n_obs: int, n_var: int) -> Tuple[np.ndar
     has0 = n0 > 0
     lo = np.where(has0, np.minimum(acc.lo, 0.0), acc.lo)
     hi = np.where(has0, np.maximum(acc.hi, 0.0), acc.hi)
-    return n, mean, m2, lo, hi
+    return n, mean, m2, lo, hi, acc.nz, acc.nan
 
 
 def reference_of(parts: List[Optional[Part]], layer: LayerView, signature: str) -> Reference:
-    n, mean, m2, lo, hi = totals(parts, layer.n_obs, layer.n_var)
+    n, mean, m2, lo, hi, nz, nan = totals(parts, layer.n_obs, layer.n_var)
     with np.errstate(invalid="ignore", divide="ignore"):
         sd = np.sqrt(m2 / np.maximum(n, 1.0))
         usable = (n > 0) & (sd > 0) & np.isfinite(sd) & (lo < hi)
-    return Reference(signature, layer.n_obs, n, mean, sd, lo, hi, usable, blocks=len(parts))
+    return Reference(signature, layer.n_obs, n, mean, sd, lo, hi, usable, nz, nan, blocks=len(parts))
 
 
 _TOTALS: "OrderedDict[str, Tuple[Tuple[int, int, int], str, Reference, str, str]]" = OrderedDict()
@@ -1369,6 +1386,56 @@ def drain(steps: Iterator[Dict[str, Any]]):
             events.append(next(steps))
         except StopIteration as stop:
             return events, stop.value
+
+
+# --------------------------------------------------------------------------------------------------------------
+# Detection rates, from the same pass
+# --------------------------------------------------------------------------------------------------------------
+
+
+def detection_of(ref: Reference) -> np.ndarray:
+    """Each gene's detection rate: the share of cells whose value is not NaN and not zero (an infinity is detected),
+    over the cells that have a value (NaN is left out of the denominator; a value that is not stored is a zero). NaN for a
+    gene that is NaN everywhere. Float64, length ``n_var``."""
+    den = ref.n_obs - ref.nan
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(den > 0, ref.nz / np.maximum(den, 1.0), np.nan)
+
+
+def detection_kept(reader, dataset_path: str, input_name: str) -> Optional[np.ndarray]:
+    """The detection rates of a sparse matrix whose moments file is current, else None. Lists the chunks, reads no value."""
+    try:
+        with open_layer(reader, dataset_path, input_name) as layer:
+            if layer.layout == "dense" or layer.volatile() or assess(layer, fresh=True).state != "valid":
+                return None
+            _, ref = drain(ensure(layer, fresh=True))
+            return detection_of(ref)
+    except Exception as exc:
+        logger.info("moments: no kept detection for %s (%s: %s)", dataset_path, type(exc).__name__, exc)
+        return None
+
+
+def detection_counted(reader, dataset_path: str, input_name: str, count: Callable[[], np.ndarray],
+                      should_stop=None, pause=None) -> np.ndarray:
+    """The detection rates of a sparse matrix from its moments file, made or brought up to date by the one pass that also
+    sums the moments (a z-score of a group needs them: its pass is this one). ``count()`` (a pass of its own) when the
+    matrix cannot have a file (too many genes for the size limit, not canonical, being written) or on any failure of the
+    file: a problem of the cache is never a problem of the score. A stop is a stop."""
+    try:
+        with open_layer(reader, dataset_path, input_name) as layer:
+            if layer.layout == "dense":
+                return count()
+            steps = ensure(layer, should_stop=should_stop, pause=pause)
+            while True:
+                try:
+                    next(steps)
+                except StopIteration as stop:
+                    return detection_of(stop.value)
+    except gs.ScoreCancelled:
+        raise
+    except Exception as exc:
+        logger.info("moments: detection of %s counted without the file (%s: %s)", dataset_path, type(exc).__name__, exc)
+        return count()
 
 
 # --------------------------------------------------------------------------------------------------------------
