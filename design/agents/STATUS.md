@@ -17,8 +17,11 @@ Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v
   (`5546e353a`, eight review rounds); the review lows and main 0.9.4 (tag merge `58640d1ad`) are merged.
 - **M3b plot specification** (`design-0100-plot-spec.md`, plan `M3B-PLAN.md`, fifteen lanes). Preparation lanes 1 to 7:
   graph, cases, the binning, statistics and score references and the export are merged after fresh reviews (their
-  suites run at L3, DECISIONS 2026-12-15); the request vectors (lane 6) are reviewed and held for Q43. Lanes 8 to 15
-  wait for the one-source lane D. Q32 to Q39, Q62 and Q63 open.
+  suites run at L3, DECISIONS 2026-12-15); the request vectors (lane 6) are reviewed and held for Q43. Lanes 8 (the
+  builder), 9 (the page references) and 15 (check's loop finding from the element graph) are merged after fresh reviews
+  (2026-12-16). Lane 10 (numbers; carries lane 6) and lane 11 (the plot_spec tool) are in review round 2 and held for
+  Q32, Q33, Q37, Q39, Q43 and Q65; their join follows as lane 11 round 3. Lane 12 (the export joined to the references)
+  is in review. Lanes 13 and 14 follow lanes 10 and 12. Q32 to Q39, Q62 to Q65 open.
 - **One source of truth** (`design-0100-one-source.md`): lanes A, B, C, D, E, F and H merged after fresh reviews
   (2026-12-16, `0e72bc044`): descriptors with attributes, the rules registry and `page-facts.json`, `check` reading
   the schema (new findings are warnings, Q44 (a)), tool declarations with one shape gate, the docs generated from the
