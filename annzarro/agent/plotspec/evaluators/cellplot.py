@@ -27,6 +27,7 @@ import re
 
 import numpy as np
 
+from annzarro.agent.plotspec import requests
 from annzarro.agent.plotspec.reference import groups as ref_groups, page, rows as ref_rows
 
 _MEMO = "cellplot"
@@ -214,7 +215,7 @@ def _inner_visible(ctx, config, depth=0):
     """Whether a grouping that ``config`` uses (nested) has a ``visible`` field: its off levels turn off groups of this one (``offBy``)."""
     for part in (config or {}).get("partitionings") or []:
         source = part.get("source") or {}
-        if source.get("type") == "cell-group" and depth < 8:
+        if source.get("type") == requests._GROUP and depth < 8:
             inner = ctx.config(source.get("key"))
             if visible_field(inner.get("visible")) is not None or _inner_visible(ctx, inner, depth + 1):
                 return True
