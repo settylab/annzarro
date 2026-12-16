@@ -50,10 +50,10 @@ HANDLER_LIMITS = [
 NOT_REACHED = {
     "pair": {"transport_reason": "only behind an undeclared proxy", "transport_note": "only over plain HTTP"},
     "render": {"findings": "only for a set with errors (``test_agent_render_tools``)"},
-    "get_render": {"results": "only once a page has drawn", "layout": "only once a page has drawn a layout"},
-    "wait_for_render": {"results": "only once a page has drawn", "layout": "only once a page has drawn a layout"},
-    "describe_dataset": {"stats": "only the walk with stats true answers it (it does)", "about_present": "answered; listed for the form"},
-    "propose_view": {},
+    "get_render": {"results": "only once a page has drawn", "layout": "only once a page has drawn a layout",
+                   "next": "only once a page has drawn, or while the server is busy"},
+    "wait_for_render": {"layout": "only once a page has drawn a layout", "next": "only once a page has drawn, or while the server is busy"},
+    "cancel_render": {"next": "only on the answer that follows a render"},
 }
 
 
@@ -81,9 +81,18 @@ def _bad(spec, bound):
     return None
 
 
+def _fit(spec):
+    """Some value that every bound of ``spec`` lets through."""
+    if "enum" in spec:
+        return spec["enum"][0]
+    if spec.get("type") == "string" or "pattern" in spec:
+        return "0" * 16 if "pattern" in spec else "x" * max(1, spec.get("minLength", 0))
+    return {"integer": 1, "number": 1, "array": [], "boolean": True}.get(spec.get("type"), "x")
+
+
 def _refused(name, entry, key, value):
     """The ToolError ``_shape`` raises for ``key: value`` (the other required arguments given something fit), or None."""
-    args = {k: ("a.zarr" if k == "dataset" else "x") for k in entry.required}
+    args = {k: _fit(entry.arguments[k]) for k in entry.required}
     args[key] = value
     try:
         tools._shape(name, entry, args)
@@ -183,6 +192,8 @@ def returns_not_answered(table, seen):
         answered = seen.get(name, set())
         for key in sorted(answered - set(entry.returns)):
             failures.append(f"{name}: answers `{key}` and `returns` does not list it: add a sentence for it to the entry")
+        for key in sorted(answered & set(NOT_REACHED.get(name, {}))):
+            failures.append(f"{name}: NOT_REACHED lists `{key}` and a live call answered it: remove it from NOT_REACHED")
         for key in sorted(set(entry.returns) - answered - set(NOT_REACHED.get(name, {}))):
             failures.append(f"{name}: `returns` lists `{key}` and no live call answered it: remove it, or name it in NOT_REACHED with its reason")
     return failures
