@@ -94,3 +94,19 @@ def test_a_signature_factor_is_sent_with_the_page_cleaned_recipe(path, monkeypat
     monkeypatch.setattr(G, "_recipe_of", lambda config, source: {k: config[k] for k in ("genes", "down", "method", "input", "clip", "version") if k in config})
     with pytest.raises(ev.Refused):
         groups_of(path, {"clip": 0})
+
+
+@pytest.mark.parametrize("stored,sent", [(2 ** 53 + 1, 2 ** 53), (2 ** 63 - 1, 2 ** 63), (7, 7), (2.0, 2), (10 ** 400, None), (-1, None), (1.5, None)])
+def test_a_stored_seed_is_read_as_the_double_the_page_parses(stored, sent):
+    """``JSON.parse`` holds every number as a double: 2^53 + 1 is 2^53, 2^63 - 1 is 2^63 (the route refuses it), a count past the double range is no number."""
+    assert page_recipe.page_recipe({"genes": ["a"], "seed": stored})["seed"] == sent
+
+
+def test_a_whole_number_past_the_double_range_is_the_default_not_an_error():
+    got = page_recipe.page_recipe({"genes": ["a"], "bins": 10 ** 400, "controls": 10 ** 400, "clip": 10 ** 400, "detect_above": 10 ** 400})
+    assert (got["bins"], got["controls"], got["clip"], got["detect_above"]) == (25, 50, 10, 0)
+
+
+def test_a_lone_surrogate_gene_name_is_sorted_by_code_unit():
+    """The page sorts it and sends it; the order is by UTF-16 code unit (a lone high surrogate sorts below U+E000, above 'a')."""
+    assert page_recipe.page_recipe({"genes": ["", "\ud83d", "a"]})["genes"] == ["a", "\ud83d", ""]

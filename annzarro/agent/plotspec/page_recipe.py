@@ -8,7 +8,8 @@ must go through the same rule here: this module ports it, and ``annzarro/tests/j
 table of stored configurations into ``annzarro/tests/data/signature_recipe_vectors.json``, which ``test_signature_recipe.py`` holds this port to.
 
 Not ported, and refused rather than guessed: a configuration made before decision 31 (a stored ``offered`` or ``layers`` list), whose method and
-layer the page finds by a rule of its own; where the caller names the method and the layer, such a list is never read and nothing is refused.
+layer the page finds by a rule of its own (the page ignores a non-list ``offered``/``layers``; this port refuses on the key, since signatures have no
+normaliser in ``_normalize.py``); where the caller names the method and the layer, such a list is never read and nothing is refused.
 """
 import math
 
@@ -20,22 +21,33 @@ METHODS = ("zscore_mean", "mean", "sum", "control_adjusted", "fraction_of_genes"
 DEFAULT_METHOD, DEFAULT_INPUT = "zscore_mean", "X"
 
 
+def _double(v):
+    """What ``JSON.parse`` holds of a stored number: the double (an int past 2^53 rounds; one past the double range is Infinity, no number)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return v
+    try:
+        return float(v)
+    except OverflowError:
+        return None
+
+
 def _is_number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and isinstance(_double(v), float) and math.isfinite(_double(v))
 
 
 def _is_integer(v):
-    """``Number.isInteger``: a whole number, a float with no fraction included (JSON has one number type)."""
-    return _is_number(v) and float(v).is_integer()
+    """``Number.isInteger`` of the parsed double: a whole number, a float with no fraction included (JSON has one number type)."""
+    v = _double(v)
+    return _is_number(v) and v.is_integer()
 
 
 def _names(value):
     """``cleanNames``: text only, no empty name, no duplicate, sorted by UTF-16 code unit (the page's ``<``)."""
-    return sorted({n for n in value if isinstance(n, str) and n} if isinstance(value, list) else (), key=lambda n: n.encode("utf-16-be"))
+    return sorted({n for n in value if isinstance(n, str) and n} if isinstance(value, list) else (), key=lambda n: n.encode("utf-16-be", "surrogatepass"))
 
 
 def _whole(value, fallback, bounds):
-    return int(value) if _is_integer(value) and bounds[0] <= value <= bounds[1] else fallback
+    return int(_double(value)) if _is_integer(value) and bounds[0] <= _double(value) <= bounds[1] else fallback
 
 
 def _unsure(what):
@@ -77,15 +89,15 @@ def page_recipe(config, method=None, step=None, layer=None):
 
     def clean_clip():
         present, value = pick("clip")
-        return DEFAULT_CLIP if not present else None if value is None else value if _is_number(value) and value > 0 else DEFAULT_CLIP
+        return DEFAULT_CLIP if not present else None if value is None else value if _is_number(value) and _double(value) > 0 else DEFAULT_CLIP
 
     def clean_seed():
         value = pick("seed")[1]
-        return int(value) if _is_integer(value) and value >= 0 else None
+        return int(_double(value)) if _is_integer(value) and _double(value) >= 0 else None   # 2^63 - 1 reads as 2^63: the route refuses it (bad_seed)
 
     def clean_threshold():
         value = pick("detect_above")[1]
-        return value if _is_number(value) and value >= 0 else 0
+        return value if _is_number(value) and _double(value) >= 0 else 0
 
     def clean_whole(key, fallback, bounds):
         return _whole(step.get(key, config.get(key)), fallback, bounds)

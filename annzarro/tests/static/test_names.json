@@ -968,9 +968,12 @@
  ],
  "annzarro/tests/agent/plotspec/test_signature_recipe.py": [
   "test_a_configuration_the_port_does_not_derive_is_refused",
+  "test_a_lone_surrogate_gene_name_is_sorted_by_code_unit",
   "test_a_mutation_that_sends_the_raw_value_is_seen",
   "test_a_signature_factor_is_sent_with_the_page_cleaned_recipe",
   "test_a_signature_factor_with_values_the_page_would_clean_groups_as_the_cleaned_one_does",
+  "test_a_stored_seed_is_read_as_the_double_the_page_parses",
+  "test_a_whole_number_past_the_double_range_is_the_default_not_an_error",
   "test_the_recipe_is_what_the_page_sends",
   "test_the_vectors_have_a_case_for_every_cleaning_rule"
  ],
