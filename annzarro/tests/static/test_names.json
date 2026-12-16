@@ -373,6 +373,23 @@
   "test_the_two_fixed_chains_of_section_5",
   "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
+ "annzarro/tests/agent/plotspec/test_plot_spec.py": [
+  "test_a_build_without_the_evaluator_says_unavailable_and_still_answers",
+  "test_a_name_with_quotes_newlines_and_code_is_only_a_cleaned_json_value",
+  "test_a_panel_is_asked_for_after_a_cut_and_fits",
+  "test_a_panel_narrows_the_answer_to_its_elements_and_their_ancestors",
+  "test_an_answer_over_the_limit_is_cut_to_the_graph_the_order_and_a_line_for_each_panel",
+  "test_an_unknown_panel_is_no_such_panel_and_an_input_error",
+  "test_an_unreadable_dataset_or_set_is_an_input_error",
+  "test_findings_of_the_check_come_first_and_errors_before_notes",
+  "test_numbers_status_of_each_gate",
+  "test_the_answer_is_the_builders_and_the_contracts_keys",
+  "test_the_evaluator_gets_no_panel_when_none_was_asked",
+  "test_the_evaluator_is_called_once_with_the_budget_and_its_header_is_the_answers",
+  "test_the_evaluator_is_not_asked_without_numbers_or_without_values",
+  "test_two_views_of_one_set_are_the_whole_and_the_part",
+  "test_without_values_no_number_of_the_data_is_in_the_answer"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
@@ -847,6 +864,13 @@
   "test_not_normal_form_is_seen",
   "test_saved_layout_and_version_match_the_page",
   "test_saved_layout_is_idempotent_and_normal"
+ ],
+ "annzarro/tests/agent/test_plot_spec_cli.py": [
+  "test_a_clean_set_prints_its_specification_as_json_and_exits_0",
+  "test_a_dataset_or_set_that_cannot_be_used_exits_2_with_the_message_on_stderr",
+  "test_an_error_finding_exits_1_and_the_specification_is_still_printed",
+  "test_an_unknown_panel_exits_2",
+  "test_no_numbers_says_off_and_panel_narrows"
  ],
  "annzarro/tests/agent/test_schema.py": [
   "test_a_cell_in_the_markdown_cannot_break_its_table_row",
@@ -14521,6 +14545,22 @@
   "test_without_sign_in_plain_http_from_beyond_loopback_is_refused_as_before",
   "test_without_sign_in_the_refusal_says_the_proxy_is_not_declared"
  ],
+ "annzarro/tests/server/test_agent_plot_spec.py": [
+  "test_a_bad_panel_is_bad_arguments_and_the_library_is_not_asked",
+  "test_a_call_without_a_token_a_pending_a_paused_grant_and_a_dataset_out_of_scope_are_refused_as_for_check_panel_set",
+  "test_a_set_that_is_an_address_or_a_path_is_refused_as_source_refused",
+  "test_an_unknown_panel_is_no_such_panel",
+  "test_an_unknown_stored_set_is_set_not_found_with_the_data_sets_and_no_path",
+  "test_it_answers_an_allowed_agent_with_the_specification",
+  "test_it_spends_the_work_budget_with_check_panel_set",
+  "test_other_bad_arguments_never_reach_the_library",
+  "test_the_audit_line_says_what_was_specified_and_whether_numbers_were_given",
+  "test_the_setting_off_means_not_allowed_even_with_the_tick",
+  "test_the_tool_is_listed_after_check_panel_set_with_its_arguments_and_absent_with_agents_off",
+  "test_two_views_of_one_set_by_panel",
+  "test_with_the_tick_and_the_setting_numbers_are_unavailable_until_the_evaluator_is_built",
+  "test_without_the_values_tick_numbers_are_not_allowed_whatever_the_agent_asks"
+ ],
  "annzarro/tests/server/test_agent_poisoned.py": [
   "test_a_record_names_the_dataset_as_the_grant_does_not_as_the_agent_wrote_it",
   "test_no_answer_and_no_record_holds_a_name_inside_a_sentence"
@@ -17014,6 +17054,13 @@
   "test_write_is_atomic_and_leaves_no_temp_files",
   "test_write_racing_the_reload_is_still_merged"
  ],
+ "annzarro/tests/server/test_values_default.py": [
+  "test_an_explicit_setting_wins_either_way",
+  "test_an_invalid_value_falls_back_to_the_default_per_sign_in",
+  "test_base_yaml_does_not_pin_the_default",
+  "test_default_is_off_with_sign_in_and_on_without",
+  "test_the_panel_label_and_can_read_line_cover_the_numbers_of_plots"
+ ],
  "annzarro/tests/server/test_view_form_id_fullmatch.py": [
   "test_a_plain_id_still_names_its_type",
   "test_an_id_with_a_trailing_newline_names_no_panel"
@@ -17126,6 +17173,7 @@
   "test_no_agent_page_types_a_number_the_code_owns",
   "test_the_agent_pages_name_only_what_exists",
   "test_the_allow_list_holds_no_word_the_pages_no_longer_use",
+  "test_the_answer_limits_are_roles_of_the_code_and_a_whole_float_prints_whole",
   "test_the_budget_table_is_the_servers_one",
   "test_the_check_help_names_the_render_findings_from_the_table",
   "test_the_checker_catches_a_name_that_does_not_exist",

@@ -47,6 +47,8 @@ HANDLER_LIMITS = [
     ("propose_view", "description", "", "minLength"), ("propose_view", "reason", "", "minLength"),
     ("describe_dataset", "dataset", "", "minLength"), ("list_panel_sets", "dataset", "", "minLength"),
     ("check_panel_set", "dataset", "", "minLength"),
+    ("plot_spec", "dataset", "", "minLength"), ("plot_spec", "panel", "", "minLength"),
+    ("plot_spec", "panel", "x" * (tools.MAX_ID + 1), "maxLength"),
 ]
 
 #: Keys of a ``returns`` that the walk of every tool does not reach, each with the reason (the other way, a key answered and not
@@ -58,6 +60,7 @@ NOT_REACHED = {
                    "next": "only once a page has drawn, or while the server is busy"},
     "wait_for_render": {"layout": "only once a page has drawn a layout", "next": "only once a page has drawn, or while the server is busy"},
     "cancel_render": {"next": "only on the answer that follows a render"},
+    "plot_spec": {"panels": "only when the answer was cut to fit the size limit (``plotspec/test_plot_spec.py`` cuts one)"},
 }
 
 

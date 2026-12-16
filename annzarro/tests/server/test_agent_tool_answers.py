@@ -26,6 +26,10 @@ CASES = [
     ("panel_schema", {"panel_type": 5}), ("panel_schema", {"panel_type": "no-such"}),
     *[("check_panel_set", {"dataset": "a.zarr", "set": s}) for s in (LONG, "  " + "x" * 200 + "  ", "", 5, "https://example.org/x.json",
                                                                     "/etc/x", "no-such-set")],
+    *[("plot_spec", {"dataset": "a.zarr", "set": doc(), **more}) for more in (
+        {"panel": ""}, {"panel": "x" * 65}, {"panel": 5}, {"numbers": "yes"}, {"nope": 1}, {"panel": "nothing"}, {"set": "no-such-set"},
+        {"set": "https://example.org/x.json"}, {"set": LONG}, {"dataset": ""}, {"dataset": "b.zarr"})],
+    ("plot_spec", {}), ("plot_spec", {"dataset": 5}),
     ("render", {**RENDER, "dataset": ""}), ("render", {**RENDER, "set": LONG}), ("render", {**RENDER, "set": ""}),
     *[("render", {**RENDER, **more}) for more in (
         {"purpose": "x"}, {"purpose": None}, {"formats": []}, {"formats": ["gif"]}, {"formats": ["png"] * 5}, {"formats": "png"},

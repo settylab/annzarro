@@ -161,6 +161,37 @@
   }
  },
  {
+  "name": "plot_spec",
+  "description": "What the plots of a panel set show, as rules an agent can rebuild in any language: for each element of each plot (rows, axes, colour, drawing) its source, its steps with the parameters resolved, and the rule of each step (its math, in words and formulae). With the user's Values permission for the dataset it adds the numbers the data decides (a range, a count); `numbers: false` leaves them out and reads no data. `panel` narrows the answer to one plot and what it is computed from. The check's findings come first in `findings`. Nothing is drawn. Budget: work, 12 calls a minute.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "dataset": {
+     "type": "string",
+     "description": "One of the dataset names that whoami lists.",
+     "minLength": 1
+    },
+    "set": {
+     "description": "A panel set document (object) or the name of a stored set."
+    },
+    "panel": {
+     "type": "string",
+     "description": "One panel's id: its elements and every element they are computed from.",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "numbers": {
+     "type": "boolean",
+     "description": "False gives the rules alone and reads no data. Default true."
+    }
+   },
+   "required": [
+    "dataset"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "propose_view",
   "description": "Propose a panel set to the user, who decides. Nothing changes on their screen until they accept. `replace` opens it in place of the view; `add` puts its panels, closed, into Current panels. Leave `subset` out of the set unless changing the cells shown is the point. To show a picture with it, draw the same set with render (purpose check) first and pass its id. Budget: propose, 6 calls a minute.",
   "inputSchema": {

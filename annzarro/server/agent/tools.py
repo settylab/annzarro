@@ -314,6 +314,30 @@ def check_panel_set(ctx, args):
     return result.as_dict()
 
 
+def plot_spec(ctx, args):
+    """What the plots of a set show, as rules (and, where the user gave the Values scope, their numbers). The check's tiers 0 to 2 run
+    first and their findings are in the answer. The numbers are asked for unless ``numbers`` is false; Values (``agent.values`` and
+    the grant's tick) decides whether any is given, before any column is read."""
+    _need_allowed(ctx)
+    real = _in_scope(ctx, args)
+    source = resolve_set(ctx.config, ctx.user_name, real, args.get("set"))
+    missing = datasets.missing_set(real, source)
+    if missing is not None:
+        raise ToolError("set_not_found", data={"sets": missing})
+    from annzarro.agent.plotspec.answer import NoSuchPanel, plot_spec as specify
+    from annzarro.headless.errors import InputError
+    try:
+        answer = specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=ctx.dataset,
+                         values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset))
+    except NoSuchPanel:
+        raise ToolError("no_such_panel") from None
+    except InputError:
+        raise ToolError("cannot_check") from None
+    given = answer["numbers"]["status"] in ("ok", "partial")
+    _log(ctx, "specified the plots of a panel set of", ctx.dataset, after=" with their numbers" if given else "")
+    return answer
+
+
 def get_view(ctx, args):
     _need_allowed(ctx)
     if not ctx.grant["see_view"]:
@@ -326,8 +350,8 @@ def get_view(ctx, args):
     return {**found, "note": VIEW_DATA_NOTE}
 
 
-def _log(ctx, what, dataset):
-    text = activity.phrase('"{agent}" {what} {dataset}.', agent=ctx.grant["name"], what=what, dataset=dataset) if dataset else \
+def _log(ctx, what, dataset, after=""):
+    text = activity.phrase('"{agent}" {what} {dataset}' + after + '.', agent=ctx.grant["name"], what=what, dataset=dataset) if dataset else \
         activity.phrase('"{agent}" {what}.', agent=ctx.grant["name"], what=what)
     activity.record(ctx.config, user=ctx.user, text=text, action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=dataset,
                     via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
@@ -414,6 +438,31 @@ TOOLS = {
                              "dataset": "The dataset checked against."},
                             _SCOPE + ("set_not_found", "source_refused", "cannot_check"),
                             "The document `annzarro panel-sets check --json` prints, findings with errors first."),
+    "plot_spec": Tool(plot_spec, "What the plots of a panel set show, as rules an agent can rebuild in any language: for each element of each plot "
+                                "(rows, axes, colour, drawing) its source, its steps with the parameters resolved, and the rule of each step "
+                                "(its math, in words and formulae). With the user's Values permission for the dataset it adds the numbers the data "
+                                "decides (a range, a count); `numbers: false` leaves them out and reads no data. `panel` narrows the answer to one "
+                                "plot and what it is computed from. The check's findings come first in `findings`. Nothing is drawn.",
+                      {"dataset": DATASET, "set": SET,
+                       "panel": {"type": "string", "description": "One panel's id: its elements and every element they are computed from.",
+                                 "minLength": 1, "maxLength": MAX_ID,
+                                 "on": {"minLength": ("bad_arguments", "panel must be the id of a panel of the set."),
+                                        "maxLength": ("bad_arguments", "panel must be the id of a panel of the set.")}},
+                       "numbers": {"type": "boolean", "description": "False gives the rules alone and reads no data. Default true."}},
+                      ("dataset",), "work",
+                      {"spec": "The format: `annzarro.plot-spec`.", "version": "The format's version, MAJOR.MINOR.", "annzarro": "The AnnZarro version.",
+                       "document_sha256": "The hash of the panel set document this answer is of.", "dataset": "The dataset's name, cells and genes.",
+                       "set": "Which set was specified.", "view": "The cells every element reads (`subset`, with the site's defaults) and the focus.",
+                       "nodes": "The elements: one aspect of one panel each, with its `inputs`, `source`, `steps`, `look` and `not_captured`.",
+                       "graph": "The edges `[from, to, what]` between elements.", "order": "The elements in the order they are computed.",
+                       "cycles": "The elements that are computed from each other.", "rules": "Each rule the steps name: its math and where the code is.",
+                       "numbers": "`status` of the numbers: `ok`, `partial`, `not_allowed` (no Values permission), `off` (not asked for), "
+                                  "`busy` or `unavailable` (this version computes none).",
+                       "findings": "The check's findings, then the specification's, errors first.",
+                       "panels": "One line for each panel, only when the answer was cut to fit.",
+                       "truncated": "True when the elements were left out to fit: ask per `panel`."},
+                      _SCOPE + ("set_not_found", "source_refused", "cannot_check", "no_such_panel"),
+                      "The specification `annzarro panel-sets spec` prints: elements, edges, order, rules, `numbers` and the check's findings."),
     "get_view": Tool(get_view, "The view the user has open right now (only when they ticked that agents may see it). " + VIEW_DATA_NOTE + " "
                      + VIEW_NOTE, {}, (), "read",
                      {"dataset": "The dataset of the view; null until the page has sent one.", "age_s": "Seconds since the page sent it.",

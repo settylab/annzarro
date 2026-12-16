@@ -200,6 +200,145 @@
   }
  ],
  [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "panel": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "panel must be the id of a panel of the set."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "panel": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "panel must be the id of a panel of the set."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "panel": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "panel must be of type string."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "numbers": "yes"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "numbers must be of type boolean."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "nope": 1
+  },
+  {
+   "argument": "nope",
+   "error": "bad_arguments",
+   "message": "An argument is not one of this tool's; see its input schema."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "panel": "nothing"
+  },
+  {
+   "error": "no_such_panel",
+   "message": "`panel` is not a panel of the set."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "set": "no-such-set"
+  },
+  {
+   "error": "set_not_found",
+   "message": "The dataset stores no such panel set; `sets` lists the ones it has.",
+   "sets": []
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "set": "https://example.org/x.json"
+  },
+  {
+   "error": "source_refused",
+   "message": "https:// sources are not read by this server. Pass the document itself."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "a.zarr",
+   "set": "xxxxxxxxxxxxxxxxxxxx... (201)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be one of the names whoami lists."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": "b.zarr"
+  },
+  {
+   "error": "not_in_scope",
+   "message": "That dataset is not one this agent was given. whoami lists the datasets it may use."
+  }
+ ],
+ [
+  "plot_spec",
+  {},
+  {
+   "error": "bad_arguments",
+   "message": "dataset is required."
+  }
+ ],
+ [
+  "plot_spec",
+  {
+   "dataset": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be of type string."
+  }
+ ],
+ [
   "render",
   {
    "dataset": "",
