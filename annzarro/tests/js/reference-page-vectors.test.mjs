@@ -382,7 +382,11 @@ const CAT_CASES = [
     { case: '130 levels grouped in a named palette, ties in count by category order', palette: 'Set2', stored: hex(130), values: manyValues(130), categories: many(130) },
     { case: '70 levels, counts all equal (ranks are category order)', palette: 'default', stored: null, values: many(70), categories: many(70) },
     { case: '70 levels ranked over the whole column (server ranks), not the points drawn', palette: 'default', stored: null, values: many(70).slice(0, 66), categories: many(70),
-        rankOf: Object.fromEntries(many(70).map((l, i) => [l, (i * 13) % 70])) }
+        rankOf: Object.fromEntries(many(70).map((l, i) => [l, (i * 13) % 70])) },
+    // the page's `unranked = categories.length` counts up from the number of levels on the plot, not from the number the ranking holds (the ranking
+    // also holds two levels that are not drawn, and lacks the drawn X)
+    { case: 'a drawn value the ranking lacks takes a rank after the levels of the plot, not after the ranked ones (the ranking holds two levels not drawn)', palette: 'default', stored: null,
+        values: [...many(65), 'X'], categories: many(65), rankOf: { ...Object.fromEntries(many(65).map((l, i) => [l, i])), Z1: 65, Z2: 66 } }
 ];
 const catVectors = () => CAT_CASES.map((c) => ({ ...c, out: catOf(c) }));
 

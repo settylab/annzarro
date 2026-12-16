@@ -345,11 +345,15 @@ MUTATIONS = {
         "categorical_colours", "key=lambda i: (-cells[i], i)", "key=lambda i: (-cells[i], -i)"),
     "categorical_colours: stored colours that are too few are used": (
         "categorical_colours", "len(colours) < n or not n > 0", "len(colours) < 1 or not n > 0"),
+    "m1 categorical_colours: an unranked level counts up from the number of ranked levels": (
+        "categorical_colours", "    unranked = n\n    rank, group, present", "    unranked = n if rank_of is None else len(rank_of)\n    rank, group, present"),
 }
 
 
 #: the EXACT name of the case each review mutation must fail on, the first failure of the function's vectors (the failure text starts with it)
 KILLED_BY = {
+    "m1 categorical_colours: an unranked level counts up from the number of ranked levels":
+        "a drawn value the ranking lacks takes a rank after the levels of the plot, not after the ranked ones (the ranking holds two levels not drawn)",
     "p1 color_domain: a centred first load keeps the typed bounds":
         "centred, first load, typed bounds wider than the data: the data's symmetric range, the bounds are not kept",
     "p2 drawn_points: the outlier bounds are taken over points with coordinates only":
@@ -369,7 +373,7 @@ def test_the_case_names_are_unique_and_every_killed_by_names_one_case_exactly():
     for key in ("log", "domain", "drawn", "order", "range", "categorical", "bounds"):
         names = [c["case"] for c in VECTORS[key]]
         assert len(names) == len(set(names)), f"{key}: a case name occurs twice"
-    all_names = {c["case"] for key in ("domain", "drawn", "order", "log") for c in VECTORS[key]}
+    all_names = {c["case"] for key in ("domain", "drawn", "order", "log", "categorical") for c in VECTORS[key]}
     assert all(name in all_names for name in KILLED_BY.values())
 
 
