@@ -60,7 +60,7 @@ function methods(family, common, perId) {
 }
 
 const OUTSIDE = { outside: 'binning.outside' };
-/** The outputs of the edges of a ranged method. `bin_edges` returns edges, bins_made, range, value, edges_n, n_zero and n_no_value; `bin_index` returns the counters n_below, n_above, n_not_positive and n_unmatched. `lo` and `hi` are the two ends of `range`. */
+/** The outputs of the edges of a ranged method. `bin_edges` returns edges, bins_made, range, value, edges_n, n_zero and n_no_value; `bin_index` returns the counters n_below, n_above, n_not_positive and n_unmatched. `n_no_value` is the cells shown with no bin (`bin_index`'s counter and the @na bar, values that are not positive included), not the count of the values the edges came from (`edges_n` is that population less its non-finite values). `lo` and `hi` are the two ends of `range`. */
 const edgesOut = (extra = {}) => ({ edges: out('float64[]'), bins_made: out('int'), range: out('float64[]'), value: out('float64'), edges_n: out('int'), n_zero: out('int'), n_no_value: out('int'), n_below: out('int'), n_above: out('int'), lo: out('float64'), hi: out('float64'), ...extra });
 const BIN = { code: 'annzarro/core/binning.py#edges', reference: 'bin_edges' };
 const BIN_EDGES = { edges_from: 'binning.edges_from', edges_within: 'binning.edges_within', zero_bin: 'binning.zero_bin' };
