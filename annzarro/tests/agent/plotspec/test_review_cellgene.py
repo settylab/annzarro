@@ -90,7 +90,8 @@ def f32(x):
 
 SECTION = UP[:4]
 SINGLE = "gene_25"
-THRESHOLD = 0.5                     # the grouping's own detect_above: the colour's mean of expressing cells takes it
+THRESHOLD = 1.0                     # the grouping's own detect_above: the colour's mean of expressing cells takes it (X is log1p of counts:
+                                    # 1.0 lies between log1p(1) and log1p(2), so it changes which cells express; 0.5 would not)
 
 
 def independent_document():
@@ -166,6 +167,20 @@ def test_page_centres_a_z_scaling_on_zero(path, reader):
     lo, hi = page_range(core.scale(raw, 3, G, "z_groups"), [0, 1, 2], G, None, 1.0, 0.0)
     got = number(answer, "cell-gene-c2#range", "cellgene.range", "lo"), number(answer, "cell-gene-c2#range", "cellgene.range", "hi")
     assert _given_or_why(got[0]) or (got[0]["value"], got[1]["value"]) == (f32(lo), f32(hi))
+
+
+def test_page_drops_a_z_scale_under_zscore_mean(path):
+    """sections.js normalize (scalingGrade): under z-score mean a stored z Scale is deleted, the colour is drawn unscaled, and the signed
+    statistic centres the range on 0 (options.js styleOf). Max 5: the page's range is (-5, 5)."""
+    plots = {"cell-gene-zz": plot("cell-gene-zz", [{"gene": g} for g in UP[:3]], color={"stat": "zscore_mean", "layer": "X"}, scale="z_groups",
+                                  limits=[None, 5])}
+    answer = run(document("review_zz", plots, grouping()), path)
+    raw = np.array(number(answer, "cell-gene-zz#matrix", "stat.zscore_mean", "values")["value"], dtype=np.float64)
+    lo = number(answer, "cell-gene-zz#matrix", "scale.z_groups", "lo")
+    hi = number(answer, "cell-gene-zz#matrix", "scale.z_groups", "hi")
+    assert _given_or_why(lo) or (lo["value"], hi["value"]) == (f32(raw.min()), f32(raw.max())), (lo, hi)
+    got = number(answer, "cell-gene-zz#range", "cellgene.range", "lo"), number(answer, "cell-gene-zz#range", "cellgene.range", "hi")
+    assert _given_or_why(got[0]) or (got[0]["value"], got[1]["value"]) == (-5.0, 5.0), got
 
 
 def _turned_off(path, reader, name, grouping_config, axis):
