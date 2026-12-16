@@ -350,7 +350,44 @@ def test_the_rows_recent_picks_stay_in_memory_and_no_config_link_or_storage_carr
     _pick_by_search(page, row, NEAR)
     until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().x.source.column === '{NEAR}'")
     until(page, "(s) => [...document.querySelector(s).options].some(o => o.dataset.kind === 'recent' && o.value === '%s')" % FAR, select)
-    held = page.evaluate("""() => JSON.stringify([window.PanelManager.getPanel('%s').getConfig(), decodeURIComponent(location.href),
-        Object.entries(localStorage), Object.entries(sessionStorage)])""" % CC)
+    # captureView() is what a link, a saved panel set and a saved session are made of
+    held = page.evaluate("""() => JSON.stringify([window.sessionManager.captureView(), window.PanelManager.getPanel('%s').getConfig(),
+        decodeURIComponent(location.href), Object.entries(localStorage), Object.entries(sessionStorage)])""" % CC)
     assert FAR not in held, "a gene the row only passed through is carried nowhere"
     assert cc._config(page)["x"] == {"source": {"type": "layer", "key": "X", "column": NEAR}, "locked": True}
+    assert cc._captured(page)[CC]["x"] == cc._config(page)["x"], "the captured view carries the row's column and lock, nothing else"
+
+
+def test_a_top_level_factor_row_keeps_a_searched_gene_as_a_named_gene(page, served):
+    """The factor row had the bar-height row's fault: its apply callback dropped the lock, so the pick was stored unlocked."""
+    obs = lambda k: {"source": {"type": "obs", "key": k}}  # noqa: E731
+    cc._open(page, served, {CC: cc._count(mode="hist2d", x=obs("depth"), y=obs("score"), value={"kind": "top_level", "factor": obs("sample")})})
+    _focus(page, FOCUS)
+    row = f"{S} [data-row='factor']"
+    select, button = f"{row} select.axis-column-select", f"{row} button.axis-lock-btn"
+    page.select_option(f"{row} select.axis-type-select", "layer")
+    until(page, "(s) => !!document.querySelector(s) && document.querySelector(s).options.length > 1 && !document.querySelector(s).disabled", select)
+    _pick_by_search(page, row, FAR)
+    until(page, f"() => {{ const f = window.PanelManager.getPanel('{CC}').getConfig().value.factor; return f.source.column === '{FAR}' && f.locked === true; }}")
+    until(page, "(s) => document.querySelector(s).selectedOptions[0].dataset.kind === 'kept'", select)
+    assert _chosen(page, select) == ["kept", f"Locked gene {FAR}"]
+    _unusable(page, button)
+
+
+def test_a_set_condition_stores_a_searched_gene_as_a_locked_one_and_shows_it(page, served):
+    """The condition's apply path takes the lock from the setting the chooser wrote: a named gene is stored `locked`, never `follows`."""
+    cond._condition(page, served, [cond.LEVELS])
+    _focus(page, FOCUS)
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    select = f"{DRAFT} .axis-column-select"
+    until(page, "(s) => document.querySelector(s).options.length > 1", select)
+    _pick_by_search(page, DRAFT, FAR)
+    until(page, "(s) => document.querySelector(s).value === '%s'" % FAR, select)
+    assert _chosen(page, select) == ["kept", f"Locked gene {FAR}"]
+    _unusable(page, f"{DRAFT} button.axis-lock-btn")
+    page.select_option(f"{DRAFT} select[data-field='op']", ">")
+    page.fill(f"{DRAFT} input[data-field='value']", "0")
+    page.press(f"{DRAFT} input[data-field='value']", "Enter")
+    until(page, f"() => (window.PanelManager.getPanel('{CC}').getConfig().sets || []).length === 2")
+    stored = cc._config(page)["sets"][1]
+    assert stored["source"]["column"] == FAR and stored.get("locked") is True and "follows" not in stored, stored
