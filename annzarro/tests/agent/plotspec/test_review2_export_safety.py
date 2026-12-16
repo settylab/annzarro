@@ -275,3 +275,22 @@ def test_a_refused_key_that_holds_a_slash_is_one_unambiguous_path():
 def test_a_layer_or_pairwise_column_is_a_dataset_column_for_the_table_filter(key):
     from annzarro.agent.plotspec.adapters import rows
     assert rows._typed(key, ["a", "b"], "string") == "string"
+
+
+def rows_in_of(nodes, out):
+    """``_rows_in`` of the generated script, run on ``nodes`` and the values ``out``: the template's own text between its markers."""
+    import inspect
+    text = inspect.getsource(export)
+    code = text[text.index("_ROW_ASPECTS = "):text.index("def _cut(")]
+    code = code.replace("_NODES = dict(SPEC[\"nodes\"], **VIRTUAL)", "_NODES = NODES")
+    space = {"NODES": nodes, "SPEC": {"nodes": nodes}, "VIRTUAL": {}, "out": out, "np": __import__("numpy")}
+    exec(compile(code, "template", "exec"), space)
+    return space["_rows_in"], space["_UNSET"]
+
+
+def test_with_two_row_inputs_an_earlier_one_with_no_value_stops_the_node():
+    nodes = {"a#rows": {"aspect": "rows", "inputs": []}, "b#rows": {"aspect": "rows", "inputs": []}, "c#x": {"aspect": "x", "inputs": ["a#rows", "b#rows"]}}
+    rows_in, unset = rows_in_of(nodes, {"a#rows": None, "b#rows": [1, 2, 3]})
+    assert rows_in("c#x") is unset
+    rows_in, unset = rows_in_of(nodes, {"a#rows": [0, 1], "b#rows": [1, 2, 3]})
+    assert rows_in("c#x") == [1, 2, 3]

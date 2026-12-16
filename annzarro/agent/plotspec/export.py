@@ -175,23 +175,30 @@ def _keeps_every_point(name):
                for step in node.get("steps") or [])
 
 
+def _row_inputs(node):
+    """The indexes, among the node's inputs, of those that give its rows: the ones whose aspect holds row indices."""
+    return [i for i, name in enumerate(node.get("inputs") or [])
+            if _aspect_base(name) in _ROW_ASPECTS and not _keeps_every_point(name)]
+
+
 def _row_input(node):
-    """The index, among the node's inputs, of the one that gives its rows: the last whose aspect holds row indices."""
-    found = [i for i, name in enumerate(node.get("inputs") or [])
-             if _aspect_base(name) in _ROW_ASPECTS and not _keeps_every_point(name)]
+    """The index of the input that gives the node's rows: the last of its row inputs."""
+    found = _row_inputs(node)
     return found[-1] if found else None
 
 
 def _rows_in(node_id):
     """The rows a node works on: what its row input holds, else what the first of its inputs works on, else the view's subset.
 
-    None when no row applies (every cell); ``_UNSET`` when they are not computed (a row input, or the subset, that has no value)."""
+    None when no row applies (every cell); ``_UNSET`` when they are not computed (a row input, or the subset, that has no value;
+    with several row inputs, any one of them without a value)."""
     node = _NODES[node_id]
     names = node.get("inputs") or []
     at = _row_input(node)
     if at is not None:
-        rows = out[names[at]]
-        return _UNSET if rows is None else rows
+        if any(out[names[i]] is None for i in _row_inputs(node)):
+            return _UNSET
+        return out[names[at]]
     for name in names:
         if _keeps_every_point(name):
             continue
