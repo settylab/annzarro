@@ -9,7 +9,7 @@ import { greyMarker, styleArea } from '../../utils/point-style.js';
 import { plotArea, startFollowing } from '../../utils/view-point-style.js';
 import { scaleBar, replaceScaleBar, SCALE_BAR } from './plot-options.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
-import { proxyMarkerSize } from '../../utils/legend-options.js';
+import { proxyMarkerSize, proxiesInOrder } from '../../utils/legend-options.js';
 import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
@@ -1124,7 +1124,7 @@ export function keptViewRanges(settings) {
       const table = entryTableFor(info, categories.length, { past: settings.colorsPast, palette: settings.categoryPalette, stored: customColors });
       traces.push(...entryTraces({ table, labels: info && info.labels, categories, slotOf, bySlot, rankOfSlot, ranked,
         groupNames: data.colorGroupNames, makeTrace }));
-      const out = withLegendProxies(traces, settings);
+      const out = withLegendProxies(traces, settings, true);
       if (table.bare) return out;
       const drawn = categoricalColours({ palette: settings.categoryPalette, n: table.nCategories, stored: customColors, many, entries: table });
       out.categoryCount = table.nCategories;   // the stored colours' note counts the column's categories
@@ -1189,7 +1189,7 @@ export function keptViewRanges(settings) {
    * hides and shows the points; double-click isolates them), appended after
    * the point traces so their indices do not change.
    */
-  export function withLegendProxies(traces, settings) {
+  export function withLegendProxies(traces, settings, inLegendOrder = false) {
     const proxies = [];
     for (const t of traces) {
       if (t.showlegend === false) continue;
@@ -1204,5 +1204,5 @@ export function keptViewRanges(settings) {
       if (t.azKey !== undefined) p.azKey = t.azKey;
       proxies.push(p);
     }
-    return traces.concat(proxies);
+    return traces.concat(inLegendOrder ? proxiesInOrder(proxies) : proxies);   // inLegendOrder: the grey `other` of a many-category column is drawn first, listed last
   }
