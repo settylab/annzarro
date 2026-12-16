@@ -92,3 +92,34 @@ def test_a_two_level_categorical_colour_column_is_not_boolean(page, served, colo
         assert not [h for h in hovers if "=" in h], hovers
     else:                   # only a line whose two names are the same is: "leiden=0 \u00d7 twin=0", but "2 \u00d7 1"
         assert {"leiden=0 \u00d7 twin=0", "leiden=1 \u00d7 twin=1", "0 \u00d7 1", "2 \u00d7 1"} <= set(hovers), hovers
+
+
+GROUPING = {"id": cc.GA, "title": "Leiden by twin", "version": 1, "partitionings": [LEIDEN, TWIN]}
+PIES = """(s) => { const p = document.querySelector(s + ' .ccnt-plot');
+    return p.data.filter(t => t.type === 'pie').map(t => ({ labels: Array.from(t.labels), hover: Array.from(t.hovertext || []).map(h => String(h).split('<br>')[0]) })); }"""
+
+
+def test_a_pie_labels_its_slices_with_plain_names_and_qualifies_only_a_joined_hover(page, served):  # noqa: F811
+    cc._open(page, served, {cc.CC: _count(mode="pie", x=LEIDEN, split=TWIN)})
+    cc._drawn(page, "pie")
+    pies = page.evaluate(PIES, S)
+    assert pies
+    labels = {label for t in pies for label in t["labels"]}
+    assert labels and not [x for x in labels if "=" in x], labels
+    assert {"0", "1", "2", "3", "4"} <= labels, labels
+    hovers = {h for t in pies for h in t["hover"]}
+    assert not [h for h in hovers if "=" in h and h.split(" × ")[0].split("=")[-1] != h.split(" × ")[-1].split("=")[-1]], hovers
+    assert all(h.count("=") in (0, 2) for h in hovers), hovers
+
+
+def test_rings_by_factor_name_their_levels_plainly_in_the_hover_and_the_legend(page, served):  # noqa: F811
+    """A ring's slices are keyed by group; what names them is the hover (under the ring's own title) and the legend."""
+    cc._open(page, served, {cc.CC: _count(mode="pie", x={"source": {"type": "cell-group", "key": cc.GA}}, rings={"by": "factors"}),
+                            cc.GA: GROUPING}, open_ids=(cc.CC, cc.GA))
+    cc._drawn(page, "pie", "c.rings && c.rings.by === 'factors'")
+    seen = page.evaluate("""(s) => { const p = document.querySelector(s + ' .ccnt-plot');
+        return { hover: p.data.filter(t => t.type === 'pie').flatMap(t => Array.from(t.hovertext || [])).flatMap(h => String(h).split('<br>')),
+                 legend: p.data.filter(t => t.meta === 'az-legend' || t.showlegend).map(t => String(t.name)) }; }""", S)
+    named = [h for h in seen["hover"] if h.startswith(("leiden: ", "twin: "))]
+    assert {"leiden: 0", "leiden: 1", "leiden: 2", "twin: 0", "twin: 1"} <= set(named), sorted(set(named))
+    assert not [x for x in seen["hover"] + seen["legend"] if "leiden=" in x or "twin=" in x], seen
