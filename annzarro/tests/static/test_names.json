@@ -240,6 +240,7 @@
   "test_every_property_is_needed_by_a_case_and_a_case_names_only_properties",
   "test_the_cases_are_the_nine_of_the_table_then_d1_and_the_sets_of_tests_4_and_11",
   "test_the_categorical_case_counts_the_missing_cells_apart",
+  "test_the_fixture_subset_is_what_the_product_resolves_for_the_cases_subset_on_the_store",
   "test_the_grouping_case_collects_the_one_cell_level_and_leaves_the_cells_with_no_value_in_no_group",
   "test_the_histogram_case_reaches_the_edge_and_the_last_bin",
   "test_the_large_sets_are_what_tests_4_and_11_say",

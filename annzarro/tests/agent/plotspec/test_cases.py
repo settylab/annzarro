@@ -334,6 +334,14 @@ def test_the_large_sets_are_what_tests_4_and_11_say(data):
     assert count["id"].startswith("cell-count") and count["x"]["binning"]["bins"] == count["y"]["binning"]["bins"] == 64
 
 
+def test_the_fixture_subset_is_what_the_product_resolves_for_the_cases_subset_on_the_store(path):
+    from annzarro.core import subset as sb
+    spec = sb.parse_spec(case_named("embedding_gene")["document"]["view"]["subset"])
+    resolved = sb.get_subset(get_reader(path), path, spec).indices
+    assert resolved.size == st.SUBSET_N and np.array_equal(resolved, st.fixture_subset())
+    assert not np.array_equal(resolved, np.sort(np.random.default_rng(st.SUBSET_SEED).choice(st.N_OBS, st.SUBSET_N, replace=False)))
+
+
 def test_the_subset_of_a_case_is_the_stores_seeded_subset():
     case = case_named("embedding_gene")
     assert case["document"]["view"]["subset"] == {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}

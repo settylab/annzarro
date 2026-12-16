@@ -130,8 +130,9 @@ def make_data(seed=SEED):
 
 
 def fixture_subset(n=SUBSET_N, seed=SUBSET_SEED):
-    """The rows of the seeded subset, sorted: ``n`` of the store's cells."""
-    return np.sort(np.random.default_rng(seed).choice(N_OBS, n, replace=False))
+    """The rows of the subset ``{n, seed}`` as the product takes it: the ``n`` rows with the smallest ``subset.rank_keys``, sorted."""
+    from annzarro.core import subset
+    return np.sort(np.argsort(subset.rank_keys(N_OBS, seed), kind="stable")[:n]).astype(np.int64)
 
 
 def _write_store(path, layout, data):
