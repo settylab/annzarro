@@ -5493,6 +5493,27 @@
             "venn",
             "upset"
           ],
+          "numeric": {
+            "bar": [],
+            "histogram": [
+              "x"
+            ],
+            "hist2d": [
+              "x",
+              "y"
+            ],
+            "density": [
+              "x"
+            ],
+            "density2d": [
+              "x",
+              "y"
+            ],
+            "pie": [],
+            "heatmap": [],
+            "venn": [],
+            "upset": []
+          },
           "label": "Mode",
           "default": "bar"
         },

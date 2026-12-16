@@ -9098,6 +9098,7 @@
  ],
  "annzarro/tests/js/descriptor-attributes.test.mjs": [
   "a Cell Count input has the structure of a Cell Grouping factor, its source a data reference",
+  "a Cell Count mode states which inputs it reads as numbers (`numeric`), from the model\\'s own table",
   "a provider that names panels is a panel source of panel-references.js, and the schema states its panel types",
   "every panel reference and every reference to a provider names how it is named (`via`), from the page\\'s own list",
   "names and holds mark the keys that carry dataset names",
@@ -9109,6 +9110,7 @@
   "the type attributes agree with the registry: `plot` is the registry\\'s, and every plot has an entity"
  ],
  "annzarro/tests/js/descriptor-readers.test.mjs": [
+  "Equal aspect is filled at open for a Cell Plot only: the descriptor says so and the opened form reads it",
   "a plot is costed large by the drawing lane only when its type says `largeMode`",
   "a size that follows its switch is the keys that say `followsSwitch`",
   "a zoom is the keys that say `zoom`: the step comparison and the address text drop them",
@@ -11292,6 +11294,7 @@
  "annzarro/tests/js/panel-schema.test.mjs": [
   "a descriptor never declares a key the Plot Options registry already writes",
   "a misspelt key is found",
+  "check 2 covers the constants of the view, whose labels the card reads",
   "check 2 names a key without a label, and says where to put it",
   "description is declared in the document grammar, up to 2000 characters",
   "enum values are lists of distinct values, defaults are inside them, numbers inside their range",

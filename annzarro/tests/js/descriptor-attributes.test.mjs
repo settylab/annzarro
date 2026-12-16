@@ -138,3 +138,14 @@ test('the reserved types and the drift in the generated schema are the index\'s'
         assert.deepEqual(schema.panelTypes[t][a], d[a], `${t}.${a}`);
     }
 });
+
+test('a Cell Count mode states which inputs it reads as numbers (`numeric`), from the model\'s own table', async () => {
+    const { MODES, COUNT_MODES } = await quiet('utils/count-plot-model.js');
+    const NUMERIC_INPUTS = Object.fromEntries(COUNT_MODES.map((m) => [m, MODES[m].numeric || []]));
+    const mode = idx.DESCRIPTORS['cell-count'].keys.mode;
+    assert.deepEqual(Object.keys(mode.numeric), [...COUNT_MODES]);
+    assert.deepEqual(readSchema().panelTypes['cell-count'].keys.mode.numeric, JSON.parse(JSON.stringify(NUMERIC_INPUTS)));
+    assert.deepEqual(mode.numeric.histogram, ['x']);
+    assert.deepEqual(mode.numeric.density2d, ['x', 'y']);
+    assert.deepEqual(mode.numeric.bar, []);
+});
