@@ -479,7 +479,7 @@ def test_an_unknown_share_base_raises_as_stats_does():
 # --- the markers and the imports -------------------------------------------------------------------------------------------------------------
 
 EXPECTED_RULES = {"order.levels": "level_order", "count.top_level": "count_top_level", "bar.height": "bar_height", "count.range": "count_range",
-                  "sets.regions": "set_regions", "density.kde": "density_bandwidth"}
+                  "sets.regions": "set_regions", "density.kde": "density_bandwidth", "pie.slices": "pie_slices", "count.table": "count_table"}
 
 
 def test_every_rule_of_this_module_is_marked_at_version_1_on_its_function():

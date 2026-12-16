@@ -37,7 +37,7 @@ export const descriptor = {
     entity: 'genes',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
     // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
-    aspects: { genes: [], run: [] },
+    aspects: { genes: ['geneset.counts'], run: [] },
     defaultTitle: 'Gene Set Analysis',
     notCaptured: [{ what: 'the snapshot of a run (the genes sent and the result)', why: 'a configuration never holds the genes or a result' }],
     keys: {
