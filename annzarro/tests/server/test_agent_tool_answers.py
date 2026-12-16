@@ -14,8 +14,6 @@ from annzarro.tests.server.test_agent_proposals import doc
 DATA = Path(__file__).resolve().parents[1] / "data"
 LISTING, ANSWERS = DATA / "agent_tools_list.json", DATA / "agent_tool_answers.json"
 WRITE = os.environ.get("ANNZARRO_WRITE_PINS") == "1"
-#: keys of a property that state a bound; the listing pin leaves them out, ``test_tool_declared.py`` holds them
-BOUNDS = ("minimum", "exclusiveMinimum", "maximum", "maxLength", "minLength", "maxItems", "minItems", "pattern", "enum", "on", "maxLines")
 
 LONG = "x" * 201
 RENDER = {"dataset": "a.zarr", "set": doc(), "reason": "To see."}
@@ -51,17 +49,9 @@ def held(path, value):
     assert path.read_text(encoding="utf-8") == text, f"{path.name} changed; read the diff, then rewrite it (see this file's top)"
 
 
-def _bare(spec, nested=False):
-    """A property as it was before bounds were declared: bounds left out (a top-level ``enum`` was published, and stays)."""
-    return {k: (_bare(v, True) if k == "items" else v) for k, v in spec.items() if k not in BOUNDS or (k == "enum" and not nested)}
-
-
 def test_the_listing_is_as_pinned():
-    listed = []
-    for tool in tools.listing():
-        properties = {name: _bare(spec) for name, spec in tool["inputSchema"]["properties"].items()}
-        listed.append({**tool, "inputSchema": {**tool["inputSchema"], "properties": properties}})
-    held(LISTING, sorted(listed, key=lambda tool: tool["name"]))          # the order of registration is not the contract
+    """``tools/list`` byte for byte, the published bounds included; the order of registration is not the contract (tests re-register)."""
+    held(LISTING, sorted(tools.listing(), key=lambda tool: tool["name"]))
 
 
 def test_the_refusals_are_as_pinned(tmp_path, monkeypatch):

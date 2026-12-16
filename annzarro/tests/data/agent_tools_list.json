@@ -6,7 +6,9 @@
    "type": "object",
    "properties": {
     "id": {
-     "type": "string"
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
     }
    },
    "required": [
@@ -23,7 +25,8 @@
    "properties": {
     "dataset": {
      "type": "string",
-     "description": "One of the dataset names that whoami lists."
+     "description": "One of the dataset names that whoami lists.",
+     "minLength": 1
     },
     "set": {
      "description": "A panel set document (object) or the name of a stored set."
@@ -43,7 +46,8 @@
    "properties": {
     "dataset": {
      "type": "string",
-     "description": "One of the dataset names that whoami lists."
+     "description": "One of the dataset names that whoami lists.",
+     "minLength": 1
     },
     "stats": {
      "type": "boolean"
@@ -63,7 +67,9 @@
    "properties": {
     "proposal": {
      "type": "string",
-     "description": "The id propose_view returned."
+     "description": "The id propose_view returned.",
+     "minLength": 1,
+     "maxLength": 64
     }
    },
    "required": [
@@ -79,7 +85,9 @@
    "type": "object",
    "properties": {
     "id": {
-     "type": "string"
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
     }
    },
    "required": [
@@ -106,7 +114,8 @@
    "properties": {
     "dataset": {
      "type": "string",
-     "description": "One of the dataset names that whoami lists."
+     "description": "One of the dataset names that whoami lists.",
+     "minLength": 1
     }
    },
    "required": [
@@ -159,7 +168,8 @@
    "properties": {
     "dataset": {
      "type": "string",
-     "description": "One of the dataset names that whoami lists."
+     "description": "One of the dataset names that whoami lists.",
+     "minLength": 1
     },
     "set": {
      "description": "A panel set document (object) or the name of a stored set."
@@ -173,15 +183,20 @@
     },
     "description": {
      "type": "string",
-     "description": "What it shows, for the user to read. At most 2000 characters, 20 lines."
+     "minLength": 1,
+     "description": "What it shows, for the user to read. At most 2000 characters, 20 lines.",
+     "maxLength": 2000
     },
     "reason": {
      "type": "string",
-     "description": "Why you propose it. At most 500 characters."
+     "minLength": 1,
+     "description": "Why you propose it. At most 500 characters.",
+     "maxLength": 500
     },
     "render": {
      "type": "string",
-     "description": "The id of your own finished drawing of this same set."
+     "description": "The id of your own finished drawing of this same set.",
+     "pattern": "^[0-9a-f]{16}$"
     }
    },
    "required": [
@@ -202,7 +217,8 @@
    "properties": {
     "dataset": {
      "type": "string",
-     "description": "One of the dataset names that whoami lists."
+     "description": "One of the dataset names that whoami lists.",
+     "minLength": 1
     },
     "set": {
      "description": "A panel set document (object) or the name of a stored set."
@@ -223,17 +239,31 @@
     "formats": {
      "type": "array",
      "items": {
-      "type": "string"
-     }
+      "type": "string",
+      "enum": [
+       "png",
+       "jpeg",
+       "webp",
+       "svg"
+      ]
+     },
+     "minItems": 1,
+     "maxItems": 4
     },
     "width": {
-     "type": "integer"
+     "type": "integer",
+     "exclusiveMinimum": 0,
+     "maximum": 8192
     },
     "height": {
-     "type": "integer"
+     "type": "integer",
+     "exclusiveMinimum": 0,
+     "maximum": 8192
     },
     "scale": {
-     "type": "number"
+     "type": "number",
+     "exclusiveMinimum": 0,
+     "maximum": 8
     },
     "reason": {
      "type": "string",
@@ -254,7 +284,9 @@
    "properties": {
     "proposal": {
      "type": "string",
-     "description": "The id propose_view returned."
+     "description": "The id propose_view returned.",
+     "minLength": 1,
+     "maxLength": 64
     }
    },
    "required": [
@@ -270,7 +302,9 @@
    "type": "object",
    "properties": {
     "id": {
-     "type": "string"
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
     }
    },
    "required": [
@@ -297,7 +331,9 @@
    "properties": {
     "proposal": {
      "type": "string",
-     "description": "The id propose_view returned."
+     "description": "The id propose_view returned.",
+     "minLength": 1,
+     "maxLength": 64
     }
    },
    "required": [
