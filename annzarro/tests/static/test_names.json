@@ -291,7 +291,7 @@
   "test_x_y_and_z_are_inputs_of_the_point_mask"
  ],
  "annzarro/tests/agent/plotspec/test_cases.py": [
-  "test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today",
+  "test_a_document_passes_check_with_the_stores_facts_and_only_the_filtered_d1_is_refused",
   "test_a_grid_of_64_by_64_is_one_block_of_4096_counts",
   "test_a_range_inside_the_data_counts_the_finite_values_outside_it_below_and_above",
   "test_bar_split_claims_the_edges_of_its_measure_panels",
