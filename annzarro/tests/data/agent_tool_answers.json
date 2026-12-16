@@ -1,0 +1,955 @@
+[
+ [
+  "nope",
+  {},
+  {
+   "error": "unknown_tool",
+   "message": "No such tool."
+  }
+ ],
+ [
+  "whoami",
+  {
+   "x": 1
+  },
+  {
+   "argument": "x",
+   "error": "bad_arguments",
+   "message": "An argument is not one of this tool's; see its input schema."
+  }
+ ],
+ [
+  "pair",
+  {
+   "name": ""
+  },
+  {
+   "error": "name_required",
+   "message": "name must say what the agent is, for the user to see."
+  }
+ ],
+ [
+  "describe_dataset",
+  {},
+  {
+   "error": "bad_arguments",
+   "message": "dataset is required."
+  }
+ ],
+ [
+  "describe_dataset",
+  {
+   "dataset": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be one of the names whoami lists."
+  }
+ ],
+ [
+  "describe_dataset",
+  {
+   "dataset": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be of type string."
+  }
+ ],
+ [
+  "describe_dataset",
+  {
+   "dataset": "b.zarr"
+  },
+  {
+   "error": "not_in_scope",
+   "message": "That dataset is not one this agent was given. whoami lists the datasets it may use."
+  }
+ ],
+ [
+  "describe_dataset",
+  {
+   "dataset": "a.zarr",
+   "stats": "yes"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "stats must be of type boolean."
+  }
+ ],
+ [
+  "describe_dataset",
+  {
+   "dataset": "a.zarr",
+   "nope": 1
+  },
+  {
+   "argument": "nope",
+   "error": "bad_arguments",
+   "message": "An argument is not one of this tool's; see its input schema."
+  }
+ ],
+ [
+  "panel_schema",
+  {
+   "panel_type": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "panel_type must be of type string."
+  }
+ ],
+ [
+  "panel_schema",
+  {
+   "panel_type": "no-such"
+  },
+  {
+   "error": "unknown_panel_type",
+   "message": "There is no panel type of that name; `panel_types` lists them.",
+   "panel_types": [
+    "cell-count",
+    "cell-gene",
+    "cell-grouping",
+    "cell-plot",
+    "cell-table",
+    "gene-plot",
+    "gene-set",
+    "gene-signature",
+    "gene-table"
+   ]
+  }
+ ],
+ [
+  "check_panel_set",
+  {
+   "dataset": "a.zarr",
+   "set": "xxxxxxxxxxxxxxxxxxxx... (201)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "check_panel_set",
+  {
+   "dataset": "a.zarr",
+   "set": "  xxxxxxxxxxxxxxxxxx... (204)"
+  },
+  {
+   "error": "set_not_found",
+   "message": "The dataset stores no such panel set; `sets` lists the ones it has.",
+   "sets": []
+  }
+ ],
+ [
+  "check_panel_set",
+  {
+   "dataset": "a.zarr",
+   "set": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "check_panel_set",
+  {
+   "dataset": "a.zarr",
+   "set": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "check_panel_set",
+  {
+   "dataset": "a.zarr",
+   "set": "https://example.org/x.json"
+  },
+  {
+   "error": "source_refused",
+   "message": "https:// sources are not read by this server. Pass the document itself."
+  }
+ ],
+ [
+  "check_panel_set",
+  {
+   "dataset": "a.zarr",
+   "set": "/etc/x"
+  },
+  {
+   "error": "source_refused",
+   "message": "Only the name of a set stored in the dataset, or the document itself, is accepted."
+  }
+ ],
+ [
+  "check_panel_set",
+  {
+   "dataset": "a.zarr",
+   "set": "no-such-set"
+  },
+  {
+   "error": "set_not_found",
+   "message": "The dataset stores no such panel set; `sets` lists the ones it has.",
+   "sets": []
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be one of the names whoami lists."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "set": "xxxxxxxxxxxxxxxxxxxx... (201)",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "set": "",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "purpose": "x"
+  },
+  {
+   "error": "bad_purpose",
+   "message": "bad purpose"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "purpose": null
+  },
+  {
+   "error": "bad_purpose",
+   "message": "bad purpose"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "formats": []
+  },
+  {
+   "error": "bad_formats",
+   "message": "bad formats"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "formats": [
+    "gif"
+   ]
+  },
+  {
+   "error": "bad_formats",
+   "message": "bad formats"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "formats": [
+    "png",
+    "png",
+    "png",
+    "png",
+    "png"
+   ]
+  },
+  {
+   "error": "bad_formats",
+   "message": "bad formats"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "formats": "png"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "formats must be of type array."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "formats": [
+    "svg"
+   ]
+  },
+  {
+   "error": "values_scope_needed",
+   "message": "SVG carries exact coordinates and needs the Values scope, which the user has not given for this dataset."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "panels": [
+    1
+   ]
+  },
+  {
+   "error": "bad_panels",
+   "message": "bad panels"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "panels": "x"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "panels must be of type array."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "panels": [
+    "nothing"
+   ]
+  },
+  {
+   "error": "unknown_panel",
+   "message": "A panel named in `panels` is not a plot of the set."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "width": 0
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "width": -1
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "width": 8193
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "width": 1.5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "width must be of type integer."
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "height": 0
+  },
+  {
+   "error": "bad_height",
+   "message": "bad height"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "height": 8193
+  },
+  {
+   "error": "bad_height",
+   "message": "bad height"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "scale": 0
+  },
+  {
+   "error": "bad_scale",
+   "message": "bad scale"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "scale": 9
+  },
+  {
+   "error": "bad_scale",
+   "message": "bad scale"
+  }
+ ],
+ [
+  "render",
+  {
+   "dataset": "a.zarr",
+   "reason": "To see.",
+   "width": 5000,
+   "scale": 2
+  },
+  {
+   "error": "bad_width",
+   "message": "bad width"
+  }
+ ],
+ [
+  "get_render",
+  {
+   "id": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be the id render returned."
+  }
+ ],
+ [
+  "get_render",
+  {
+   "id": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be the id render returned."
+  }
+ ],
+ [
+  "get_render",
+  {
+   "id": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be of type string."
+  }
+ ],
+ [
+  "get_render",
+  {
+   "id": "0000000000000000"
+  },
+  {
+   "error": "not_found",
+   "message": "not found"
+  }
+ ],
+ [
+  "wait_for_render",
+  {
+   "id": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be the id render returned."
+  }
+ ],
+ [
+  "wait_for_render",
+  {
+   "id": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be the id render returned."
+  }
+ ],
+ [
+  "wait_for_render",
+  {
+   "id": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be of type string."
+  }
+ ],
+ [
+  "wait_for_render",
+  {
+   "id": "0000000000000000"
+  },
+  {
+   "error": "not_found",
+   "message": "not found"
+  }
+ ],
+ [
+  "cancel_render",
+  {
+   "id": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be the id render returned."
+  }
+ ],
+ [
+  "cancel_render",
+  {
+   "id": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be the id render returned."
+  }
+ ],
+ [
+  "cancel_render",
+  {
+   "id": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "id must be of type string."
+  }
+ ],
+ [
+  "cancel_render",
+  {
+   "id": "0000000000000000"
+  },
+  {
+   "error": "not_found",
+   "message": "not found"
+  }
+ ],
+ [
+  "get_render",
+  {},
+  {
+   "error": "bad_arguments",
+   "message": "id is required."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "merge",
+   "description": "Two.",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "mode must be \"replace\" or \"add\"."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": null,
+   "description": "Two.",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "mode is required."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "set": "",
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "set": 5,
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "set": "xxxxxxxxxxxxxxxxxxxx... (201)",
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set must be a panel set document (an object) or the name of a set stored in the dataset."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "set": null,
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "set is required."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "To see.",
+   "render": "zz"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "render must be the id the render tool returned."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "To see.",
+   "render": "AAAAAAAAAAAAAAAA"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "render must be the id the render tool returned."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "",
+   "reason": "To see."
+  },
+  {
+   "error": "text_required",
+   "message": "description is required: say what you propose and why."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": null,
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "description is required."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "\u0007 \n ",
+   "reason": "To see."
+  },
+  {
+   "error": "text_required",
+   "message": "description is required: say what you propose and why."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "xxxxxxxxxxxxxxxxxxxx... (2001)",
+   "reason": "To see."
+  },
+  {
+   "error": "text_too_long",
+   "message": "description is too long: at most 2000 characters and 20 lines."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "xxxxxxxxxxxxxxxxxxxx... (8001)",
+   "reason": "To see."
+  },
+  {
+   "error": "text_too_long",
+   "message": "description is too long: at most 2000 characters and 20 lines."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "a\na\na\na\na\na\na\na\na\na\na\na\na\na\na\na\na\na\na\na\na\na",
+   "reason": "To see."
+  },
+  {
+   "error": "text_too_long",
+   "message": "description is too long: at most 2000 characters and 20 lines."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "Two.",
+   "reason": ""
+  },
+  {
+   "error": "text_required",
+   "message": "reason is required: say what you propose and why."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "a.zarr",
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "xxxxxxxxxxxxxxxxxxxx... (501)"
+  },
+  {
+   "error": "text_too_long",
+   "message": "reason is too long: at most 500 characters."
+  }
+ ],
+ [
+  "propose_view",
+  {
+   "dataset": "",
+   "mode": "replace",
+   "description": "Two.",
+   "reason": "To see."
+  },
+  {
+   "error": "bad_arguments",
+   "message": "dataset must be one of the names whoami lists."
+  }
+ ],
+ [
+  "get_proposal",
+  {
+   "proposal": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "get_proposal",
+  {
+   "proposal": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "get_proposal",
+  {
+   "proposal": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be of type string."
+  }
+ ],
+ [
+  "get_proposal",
+  {
+   "proposal": "nothing"
+  },
+  {
+   "error": "not_found",
+   "message": "No such proposal."
+  }
+ ],
+ [
+  "wait_for_decision",
+  {
+   "proposal": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "wait_for_decision",
+  {
+   "proposal": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "wait_for_decision",
+  {
+   "proposal": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be of type string."
+  }
+ ],
+ [
+  "wait_for_decision",
+  {
+   "proposal": "nothing"
+  },
+  {
+   "error": "not_found",
+   "message": "No such proposal."
+  }
+ ],
+ [
+  "withdraw_proposal",
+  {
+   "proposal": ""
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "withdraw_proposal",
+  {
+   "proposal": "xxxxxxxxxxxxxxxxxxxx... (65)"
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be the id propose_view returned."
+  }
+ ],
+ [
+  "withdraw_proposal",
+  {
+   "proposal": 5
+  },
+  {
+   "error": "bad_arguments",
+   "message": "proposal must be of type string."
+  }
+ ],
+ [
+  "withdraw_proposal",
+  {
+   "proposal": "nothing"
+  },
+  {
+   "error": "not_found",
+   "message": "No such proposal."
+  }
+ ]
+]
