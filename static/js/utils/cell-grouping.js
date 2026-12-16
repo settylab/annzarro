@@ -416,8 +416,7 @@ function plainLabel(id, name, info) {
 /**
  * One Map per partitioning: level id to its default label (SHR-9), the same label in two partitionings qualified. A level that
  * is a group of another grouping is called what that group is called (`info.names`); with `generated` it is called by its
- * generated name (`info.generatedNames`), which a rename of that group leaves alone. `qualify: false` keeps a level its own name
- * (a count plot's lists show one axis each; only its joined hover line qualifies, draw-shared.js `hoverLevels`).
+ * generated name (`info.generatedNames`), which a rename of that group leaves alone. `qualify: false`: each level its own name.
  */
 export function defaultLabelMaps(recipe, reply, titleOf, generated = false, { qualify = true } = {}) {
     const maps = recipe.partitionings.map((p, i) => {
@@ -431,9 +430,8 @@ export function defaultLabelMaps(recipe, reply, titleOf, generated = false, { qu
         for (const id of [...(info.levels || []), ...(info.categories || []), ...(Array.isArray(info.order) ? info.order : [])]) if (!map.has(id)) map.set(id, plainLabel(id, name, info));
         return { map, name, info };
     });
-    if (!qualify) return maps.map(({ map }) => map);
     const seen = new Map();
-    for (const { map, info } of maps) {
+    for (const { map, info } of qualify ? maps : []) {
         const texts = new Set();
         for (const id of map.keys()) {
             const level = parseLevelId(id);
