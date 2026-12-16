@@ -426,7 +426,7 @@ open = open_in_browser     # the name of the command; the builtin is not used in
 def add_parsers(sub, overrides=None) -> None:
     """Register ``link``, ``save`` and ``open`` on the ``panel-sets`` sub-parsers ``sub``."""
     def common(p):
-        p.add_argument("dataset", help="The dataset the panel set is for (a zarr store or an .h5ad file)")
+        p.add_argument("dataset", metavar="DATASET", help="The dataset the panel set is for (a zarr store or an .h5ad file)")
         p.add_argument("panel_set", metavar="SET",
                        help="The panel set: a file, a name stored in the dataset, a share link or an address "
                             "(as --panel-set of `annzarro export`)")
