@@ -46,3 +46,15 @@ test('a boolean axis keeps the name the design gives it, and is never qualified'
     assert.deepEqual(LEIDEN.map((id) => x.get(id)), ['0', '1', '2', '3', '4']);
     assert.deepEqual([split.get('c:false'), split.get('c:true')], ['not is_doublet', 'is_doublet']);
 });
+
+test('a categorical column with two levels is not boolean: A and B, and 0 and 1, read as their names, hover included', () => {
+    for (const levels of [['c:A', 'c:B'], ['c:0', 'c:1']]) {
+        const config = norm({ mode: 'bar', x: obs('leiden'), split: obs('two') });
+        const table = tableOf(config, [{ levels: LEIDEN }, { levels }], Array.from({ length: 10 }, (_, i) => i + 1), ['x', 'split']);
+        const [, split] = M.levelLabelsOf(config, table);
+        assert.deepEqual(levels.map((id) => split.get(id)), levels.map((id) => id.slice(2)));
+        const o = { ...opts(), inputNames: { x: 'leiden', split: 'two' } };
+        const hover = D.countFigure(config, table, o).data.flatMap((t) => t.hovertext).map((h) => h.split('<br>')[0]);
+        assert.ok(hover.includes(`2 × ${levels[1].slice(2)}`), hover.join(' | '));
+    }
+});
