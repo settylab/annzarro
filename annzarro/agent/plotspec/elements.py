@@ -232,9 +232,14 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
             if it["present"]:
                 nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": _scope(it["norm"]), "norm": it["norm"]})
         elif _rules_of(spec):
-            nodes[nid]["binds"].append({"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1], "value": it["value"],
-                                        "scope": _scope(it["norm"]), "norm": it["norm"],
-                                        "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"})
+            bind = {"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1], "value": it["value"],
+                    "scope": _scope(it["norm"]), "norm": it["norm"],
+                    "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"}
+            bind["multi"] = sum(any(r in listing for listing in h.aspects.values()) for r in bind["rules"]) > 1    # two rules named by their own ids
+            nodes[nid]["binds"].append(bind)
+            for other in _literal_homes(h, bind["rules"]):             # a key two rules name, listed by two aspects: each element's step carries it
+                if other != aspect:
+                    nodes[node(other)]["binds"].append(bind)
         elif it["present"] and is_container(spec) and spec.get("plots") == "data":
             taken.add(it["norm"])
     if reads is not None:
@@ -243,6 +248,13 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
                if it["norm"] == "columns[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
     return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
+
+
+def _literal_homes(h, rules):
+    """The aspects that list a rule of ``rules`` by its own id (a rule picked by a family value is not one), when two or more rules are named."""
+    if len(rules) < 2:
+        return []
+    return [a for a, listing in h.aspects.items() if a not in INSTANCED and any(r in listing for r in rules)]
 
 
 def _scope(norm):

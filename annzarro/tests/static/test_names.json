@@ -256,6 +256,7 @@
   "test_a_filter_reference_lands_on_the_first_aspect_and_that_aspect_holds_rules",
   "test_a_grouping_statistic_reads_the_groups",
   "test_a_key_of_a_rule_that_does_not_apply_is_no_step",
+  "test_a_key_two_rules_name_binds_to_each_rule_step_once_and_makes_no_extra_step",
   "test_a_measure_statistic_is_the_rule_its_value_names",
   "test_a_plot_coloured_by_a_grouping_reads_its_look_and_the_grouping_look_reads_no_statistic",
   "test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_of_its_key",

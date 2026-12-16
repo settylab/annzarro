@@ -325,6 +325,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads):
     prefix = {name: v["prefix"] for name, v in methods.items()}
     binds, families = node["binds"], node["families"]
     pid = node["panel"]
+    literal = {item for item in aspect_rules if isinstance(item, str)}
     steps, settled = [], set()          # a step: {"rid", "scope", "params", "where"}; settled: indexes of binds placed
 
     def make(rid, scope):
@@ -362,7 +363,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads):
 
     for item in aspect_rules:
         if isinstance(item, str):
-            if item in registry and any(item in b["rules"] and len(b["rules"]) == 1 for b in binds):
+            if item in registry and any(item in b["rules"] and (len(b["rules"]) == 1 or b["multi"]) for b in binds):
                 make(item, None)
         else:
             for fam in families:
@@ -374,6 +375,11 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads):
     def attach():
         for i, b in enumerate(binds):                                   # a key of one rule, or of a list whose value names the rule
             if b["selector"] or i in settled:
+                continue
+            both = [s for s in steps if b["multi"] and s["rid"] in b["rules"] and s["rid"] in literal]
+            if both:                                                    # a key two rules of this element name: each step carries it, once
+                for step in both:
+                    put(step, i)
                 continue
             rid = pick(b, b["scope"])
             mine = [s for s in steps if s["rid"] == rid]

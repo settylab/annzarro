@@ -238,3 +238,29 @@ def test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_o
                             suffixes += 1
                             assert r.rsplit(":", 1)[1] in spec["values"], (r, spec["values"])
     assert seen >= 5 and suffixes >= 6
+
+
+# ------------------------------------------------------------------------------------------------ a key two rules name
+
+def with_probe_keys(monkeypatch, **keys):
+    raw = json.loads(json.dumps(schema_module._load()))
+    raw["panelTypes"]["cell-plot"]["keys"].update(keys)
+    monkeypatch.setattr(schema_module, "_load", lambda: raw)
+
+
+def test_a_key_two_rules_name_binds_to_each_rule_step_once_and_makes_no_extra_step(monkeypatch):
+    """Across two elements (the colour domain and the point mask both name ``hideOutliers``) and within one (the drawing's two sizes)."""
+    with_probe_keys(monkeypatch,
+                    probeAcross={"kind": "boolean", "plots": "data", "rule": ["color.domain", "points.drop"], "param": "probe_flag", "doc": "probe"},
+                    probeWithin={"kind": "number", "plots": "data", "rule": ["point.auto_size", "point.auto_opacity"], "param": "probe_size", "doc": "probe"})
+    plain = build(cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"})}}), site=SITE)
+    probed = build(cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "probeAcross": True,
+                                                        "probeWithin": 9}}), site=SITE)
+    for nid in ("cell-plot-a#color", "cell-plot-a#mask", "cell-plot-a#draw"):
+        assert rules_of(probed["nodes"][nid]) == rules_of(plain["nodes"][nid]), nid           # no extra step
+    by_rule = {s["rule"].split("@")[0]: s for n in probed["nodes"].values() for s in n["steps"]}
+    assert by_rule["color.domain"]["probe_flag"] is True and by_rule["points.drop"]["probe_flag"] is True
+    draw = {s["rule"].split("@")[0]: s for s in probed["nodes"]["cell-plot-a#draw"]["steps"]}
+    assert draw["point.auto_size"]["probe_size"] == 9 and draw["point.auto_opacity"]["probe_size"] == 9
+    assert sum(1 for n in probed["nodes"].values() for s in n["steps"] if s["rule"].startswith("points.drop")) == 1
+    assert "not_applied" not in probed["nodes"]["cell-plot-a#mask"] and "settings" not in probed["nodes"]["cell-plot-a#color"]
