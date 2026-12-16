@@ -190,25 +190,15 @@ class _Plot:
 def _large_points(ctx):
     """The site's ``large_plot_points`` (``ctx.site``, the lines the server serves), else the built-in default."""
     site = getattr(ctx, "site", None) or {}
-    value = site.get("large_plot_points")
-    return value if isinstance(value, int) and not isinstance(value, bool) else LARGE_PLOT_POINTS
-
-
-def visible_field(raw):
-    """``normalizeVisible`` of the page (utils/group-visible.js): ``{"mode", "keys"}`` of the keys that are valid, or None (every group on).
-
-    A mode that is neither ``only`` nor ``except`` drops the field; a key that is not a non-empty list of non-empty strings, and the collected
-    small group's key, are dropped; ``except`` with no key is the same as absent.
-    """
-    if not isinstance(raw, dict) or raw.get("mode") not in ("except", "only"):
-        return None
-    keys = []
-    for k in raw.get("keys") if isinstance(raw.get("keys"), list) else []:
-        if isinstance(k, list) and k and all(isinstance(i, str) and i != "" for i in k) and k != [ref_groups.SMALL_KEY] and k not in keys:
-            keys.append(list(k))                                          # one entry per key, the first wins
-    if raw["mode"] == "except" and not keys:
-        return None
-    return {"mode": raw["mode"], "keys": keys}
+    value = site.get("large_plot_points")                              # the page reads Number(value): an int, a float, a numeric string
+    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+        try:
+            number = float(value)
+        except ValueError:
+            return LARGE_PLOT_POINTS
+        if math.isfinite(number):
+            return int(number) if number == int(number) else number
+    return LARGE_PLOT_POINTS
 
 
 def _inner_visible(ctx, config, depth=0):
@@ -217,7 +207,7 @@ def _inner_visible(ctx, config, depth=0):
         source = part.get("source") or {}
         if source.get("type") == requests._GROUP and depth < 8:
             inner = ctx.config(source.get("key"))
-            if visible_field(inner.get("visible")) is not None or _inner_visible(ctx, inner, depth + 1):
+            if inner.get("visible") or _inner_visible(ctx, inner, depth + 1):
                 return True
     return False
 
@@ -235,7 +225,7 @@ def _group_hidden(ctx, node_id, codes):
     """The cells of the groups the grouping's ``visible`` turns off, as a mask over the shown cells (None when no group is off)."""
     panel = _nodes(ctx)[node_id]["panel"]
     config = ctx.config(panel)
-    visible = visible_field(config.get("visible"))
+    visible = config.get("visible")                                 # the normalised field: valid keys only, or absent
     if _inner_visible(ctx, config):
         raise Refused("groups_off_inner", "A level turned off in a grouping this one uses turns groups off here; not modelled.")
     if visible is None:
@@ -420,9 +410,18 @@ def _domain(m, step):
     low = step.get("min")
     if low is not None and m.log and step.get("units") == "data" and low <= 0 and m.floor:
         low = m.floor                                                  # a Min at or below 0 starts at the floor
+    high, keep = step.get("max"), m.keep
+    if step.get("hide_outliers"):
+        # the page masks outliers on the table's entities only (plot-make.js createFilterMask); the grey points stay in the range it reads
+        if step.get("locked") and m.has_table and not m.remove:
+            raise Refused("decided_at_open", "A locked colour range reads the limits of all points, grey ones past the outlier bounds included.")
+        v = page._floats(m.colour)
+        b_low, b_high = (page._from_data(low, True, "min"), page._from_data(high, True, "max")) if step.get("units") == "data" and m.log else (low, high)
+        cmin, cmax = page._outlier_bounds(v, b_low, b_high)
+        keep = keep & ~(m.in_table & ~(np.isnan(v) | ((v >= cmin) & (v <= cmax))))
     return page.color_domain(
-        m.colour, color_min=low, color_max=step.get("max"), locked=bool(step.get("locked")), center=bool(step.get("center")),
-        hide_outliers=bool(step.get("hide_outliers")), log=m.log, units=step.get("units") or "drawn", first_load=True, keep=m.keep)
+        m.colour, color_min=low, color_max=high, locked=bool(step.get("locked")), center=bool(step.get("center")),
+        hide_outliers=False, log=m.log, units=step.get("units") or "drawn", first_load=True, keep=keep)
 
 
 def color_domain(ctx, node_id, node, step):

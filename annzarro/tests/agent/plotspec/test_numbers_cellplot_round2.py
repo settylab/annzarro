@@ -16,12 +16,13 @@ import numpy as np
 import pytest
 
 from annzarro.agent.plotspec import evaluate as ev
-from annzarro.agent.plotspec.evaluators import cellplot
+from annzarro.agent.plotspec.evaluators import _normalize as normalize, cellplot
 from annzarro.core import get_reader
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import numbers_helpers as nh
 from annzarro.tests.agent.plotspec import store as st
 from annzarro.tests.agent.plotspec import test_numbers_cellplot as lane
+from annzarro.tests.agent.plotspec import test_review2_cellplot as review2
 from annzarro.tests.agent.plotspec import test_review_cellplot as review
 
 FAILS = (AssertionError, pytest.fail.Exception)       # what a test that fails raises
@@ -105,12 +106,13 @@ def test_the_visible_field_is_read_as_the_page_normalises_it():
               "console.log(JSON.stringify(cases.map((c) => { const v = normalizeVisible(c, () => {}); return v && {mode: v.mode, keys: v.keys}; })));\n")
     out = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr[-2000:]
-    assert json.loads(out.stdout) == [cellplot.visible_field(c) for c in VISIBLE_FIELDS]
+    norm = [normalize.normalize_visible(c) for c in VISIBLE_FIELDS]
+    assert json.loads(out.stdout) == [v and {"mode": v["mode"], "keys": v["keys"]} for v in norm]
 
 
 def test_mutation_the_visible_field_not_read_fails(monkeypatch, path, data):
     answer = nh.run(grouped_colour({"mode": "except", "keys": [["c:group_a"]]}), path)
-    mutant(monkeypatch, ('    visible = visible_field(config.get("visible"))\n', "    visible = None\n"))
+    mutant(monkeypatch, ('    visible = config.get("visible")', "    visible = None; _ = config.get(\"visible\")"))
     wrong = nh.run(grouped_colour({"mode": "except", "keys": [["c:group_a"]]}), path)
     assert drawn(wrong) != drawn(answer)
 
@@ -263,3 +265,48 @@ def test_mutation_color_outliers_reported_as_zero_fails(monkeypatch, path, data)
                          'm.counts = {k: (0 if k == "color_outliers" else full[k]) for k in ("drawn", "no_xyz", "no_color", "outliers", "color_nan", "color_outliers")}'))
     with pytest.raises(FAILS):
         review.test_subset_where_balance_feeds_a_log_colour_with_both_hide_rules(path, data)
+
+
+# ------------------------------------------------------------------------------------------------ round 3: the site's line, grey points, locked ranges
+
+def test_the_site_line_is_read_as_the_page_reads_a_number(path):
+    ctx, _ = _plot_ctx(path, st.N_OBS)
+    for given, line in ((500000.0, 500000), (250000.5, 250000.5), ("300000", 300000), (None, 1_000_000), (float("nan"), 1_000_000), (True, 1_000_000)):
+        ctx.site = {"large_plot_points": given}
+        assert cellplot._large_points(ctx) == line, given
+    ctx.site = {}
+    assert cellplot._large_points(ctx) == 1_000_000
+
+
+def test_a_float_line_of_the_site_refuses_a_plot_above_it(path):
+    ctx, nodes = _plot_ctx(path, st.N_OBS, {"large_plot_points": float(st.N_OBS - 1)})
+    with pytest.raises(ev.Refused) as e:
+        ev.EVALUATORS["points.drop"](ctx, "p#mask", nodes["p#mask"], nodes["p#mask"]["steps"][0])
+    assert e.value.reason == "large_plot_mode"
+
+
+def test_a_locked_centred_range_with_hidden_outliers_and_grey_points_is_refused(path):
+    configs = dict(review2.centred_grey_doc()["view"]["layout"]["panelConfigs"])
+    configs["cell-plot-g"] = {**configs["cell-plot-g"], "lockColorRange": True}
+    answer = nh.run(cs.panel_set("r3_locked_grey", configs), path)
+    made = nh.number(answer, "cell-plot-g#colorScale", "color.domain", "hi")
+    assert made.get("by") != "server", made
+    assert nh.number(answer, "cell-plot-g#mask", "points.drop", "drawn")["by"] == "server"
+
+
+def test_mutation_the_grey_points_left_in_the_off_mask_fails(monkeypatch, path, data):
+    mutant(monkeypatch, ('shown = grey["mask"] & ~off[o_idx]', 'shown = grey["mask"]'))
+    with pytest.raises(FAILS):
+        review2.test_a_group_turned_off_hides_its_grey_points_too(path, data)
+
+
+def test_mutation_the_nan_colour_dropped_from_the_table_trace_fails(monkeypatch, path, data):
+    mutant(monkeypatch, ("drawn[np.isnan(c) | ((c >= lo) & (c <= hi))]", "drawn[(c >= lo) & (c <= hi)]"))
+    with pytest.raises(FAILS):
+        review2.test_the_table_trace_keeps_a_nan_colour_under_hide_outliers(path, data)
+
+
+def test_mutation_the_outlier_rule_over_the_grey_points_fails(monkeypatch, path, data):
+    mutant(monkeypatch, ("keep & ~(m.in_table & ~(", "keep & ~(~("))
+    with pytest.raises(FAILS):
+        review2.test_finding_centred_range_holds_the_grey_points_past_the_outlier_bounds(path, data)
