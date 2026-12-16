@@ -1,1 +1,277 @@
-"""Stub: the elements of a plot specification (the builder lane replaces it)."""
+"""One panel's configuration read against its descriptor, as the pieces of an element graph (design-0100-plot-spec.md sections 3 to 5).
+
+Nothing here names a panel type, a configuration key or a rule: the descriptors (``panel-schema.json``: ``aspects``, ``role``, ``via``, ``rule``,
+``param``, ``family``, the providers' ``panelTypes``) and the registry (``page-facts.json``, through ``facts``) say it all. The words that stay are
+the specification's own vocabulary: the flows of an edge (``rows``, ``filter``, ``groups``, ``genes``, ``score``, ``stat``) and the names of the
+``via`` classes, which this module maps to the aspect each reads (``VIA_ASPECT``).
+
+``read_panel`` returns the elements of one panel and what they read from other panels; ``build.py`` joins the panels.
+"""
+import re
+
+# what a reference reads in the panel it names, by the flow of its edge; the first aspect the target's type has wins
+FLOW_ASPECTS = {"filter": ("filter",), "genes": ("genes", "filter"), "groups": ("groups",), "score": ("score",), "stat": ("stat",)}
+# a provider's source type says (entity, value type); the aspect of the target that makes such a value says which flow it is
+SOURCE_FLOWS = {"groups": ("cells", "categorical"), "filter": ("cells", "categorical"), "score": ("cells", "numerical"), "stat": ("genes", "numerical")}
+# the aspect a reference class feeds in the panel that holds it
+VIA_ASPECT = {"partitioning": "factor", "set": "sets", "section": "section", "measure": "measure", "source": "column", "axis": "axis"}
+VIA_FLOW = {"filter": "filter", "section": "genes"}   # what a panel reference reads, when the class says it
+INSTANCED = ("factor", "column", "section")           # aspects with one element for each occurrence: ``<aspect>:<label>``
+
+_SPECIAL = re.compile(r"[.\[\]()\\]")
+
+
+def column_key(ref):
+    """The key a table gives a column, as ``static/js/utils/column-key.js#getColumnKey`` writes it (a filter condition names its column by it)."""
+    text = f"{ref.get('type')}_{ref.get('key')}_{ref.get('column') or 'main'}"
+    text += f"__of_{ref['layer']}" if ref.get("layer") else ""
+    text += f"__as_{ref['stat']}" if ref.get("stat") else ""
+    text = re.sub(r"\s+", "_", text)
+    return _SPECIAL.sub(lambda m: f"␞{ord(m.group(0)):x}␞", text)
+
+
+# ------------------------------------------------------------------------------------------------ walking a configuration
+
+def walk(schema, entry, cfg):
+    """Every key of ``cfg`` that the descriptor knows, and every absent key with a default beside one, as ``[item]``.
+
+    An item is ``{norm, toks, spec, value, present, chain}``: ``norm`` the schema path (``partitionings[].binning.bins``), ``toks`` the concrete path
+    (``("partitionings", 0, "binning", "bins")``), ``chain`` the specs from the outermost key to the item's own.
+    """
+    out = []
+    for key, spec in entry["keys"].items():
+        if key in cfg:
+            _walk(schema, spec, cfg[key], (key,), key, [], out)
+        elif "default" in spec and spec.get("kind") not in ("object", "list"):
+            out.append({"norm": key, "toks": (key,), "spec": spec, "value": spec["default"], "present": False, "chain": [spec]})
+    return out
+
+
+def _walk(schema, spec, value, toks, norm, above, out):
+    chain = above + [spec]
+    out.append({"norm": norm, "toks": toks, "spec": spec, "value": value, "present": True, "chain": chain})
+    kind = spec.get("kind")
+    if kind == "list" and isinstance(value, list) and isinstance(spec.get("items"), dict):
+        for i, item in enumerate(value):
+            _walk(schema, spec["items"], item, toks + (i,), norm + "[]", chain, out)
+    elif kind in ("object", "factor", "dataRef") and isinstance(value, dict):
+        if kind == "dataRef" or (kind == "factor" and "source" not in value and "type" in value):
+            children = schema["dataRef"]["keys"]
+        else:
+            children = spec.get("keys") or {}
+        for key, child in children.items():
+            if key in value:
+                _walk(schema, child, value[key], toks + (key,), f"{norm}.{key}", chain, out)
+            elif "default" in child and child.get("kind") not in ("object", "list"):
+                out.append({"norm": f"{norm}.{key}", "toks": toks + (key,), "spec": child, "value": child["default"], "present": False,
+                            "chain": chain + [child]})
+
+
+def is_container(spec):
+    """A key of a data class that only holds others: its children say what is read."""
+    return spec.get("kind") in ("object", "list") and "rule" not in spec and "family" not in spec
+
+
+# ------------------------------------------------------------------------------------------------ where a key goes
+
+def _prefix_families(facts_methods):
+    return {v["prefix"]: name for name, v in facts_methods.items()}
+
+
+class Home:
+    """The aspects of one panel type, and which rule or family each holds."""
+
+    def __init__(self, entry, methods):
+        self.aspects = entry["aspects"]
+        self.names = list(self.aspects)
+        self.prefix_of_family = {name: v["prefix"] for name, v in methods.items()}
+        self.listed = {}                     # rule id or family prefix -> first aspect that lists it
+        for aspect, listing in self.aspects.items():
+            for item in listing:
+                key = item if isinstance(item, str) else "family:" + self.prefix_of_family[item["family"]]
+                self.listed.setdefault(key, aspect)
+
+    def of_rule(self, rule_ids):
+        for rid in rule_ids:
+            found = self.listed.get(rid) or self.listed.get("family:" + rid.split(".", 1)[0])
+            if found:
+                return found, rid
+        return None, None
+
+    def of_family(self, family):
+        return self.listed.get("family:" + self.prefix_of_family[family])
+
+    def match(self, key):
+        """The aspect a key's name stands for: the same, its plural, or the name followed by a capital (``hoverInfo``)."""
+        for aspect in self.names:
+            if key in (aspect, aspect + "s") or (key.startswith(aspect) and len(key) > len(aspect) and key[len(aspect)].isupper()):
+                return aspect
+        return None
+
+
+def _rules_of(spec):
+    rules = spec.get("rule")
+    return [rules] if isinstance(rules, str) else list(rules or [])
+
+
+def _subtree_via(spec):
+    if spec.get("via"):
+        return spec["via"]
+    for child in list((spec.get("keys") or {}).values()) + ([spec["items"]] if isinstance(spec.get("items"), dict) else []):
+        found = _subtree_via(child)
+        if found:
+            return found
+    return None
+
+
+def home(h, item):
+    """The element an item belongs to: ``(aspect, label)``, label ``None`` for an aspect with one element; ``(None, None)`` where it belongs to none."""
+    toks, chain = item["toks"], item["chain"]
+    top = chain[0]
+    if top.get("kind") == "list":
+        aspect = h.match(toks[0]) or VIA_ASPECT.get(_subtree_via(top))
+        if aspect in h.aspects and aspect in INSTANCED:
+            return (aspect, str(toks[1])) if len(toks) > 1 else (None, None)
+        if aspect in h.aspects:
+            return aspect, None
+    for depth, spec in enumerate(chain):
+        if spec.get("kind") == "factor" and "factor" in h.aspects:
+            return "factor", str(toks[0])
+    aspect = h.match(toks[0])
+    if aspect:
+        return aspect, (str(toks[0]) if aspect in INSTANCED else None)
+    for spec in reversed(chain):
+        if spec.get("family"):
+            found = h.of_family(spec["family"])
+            if found:
+                return found, None
+        found, _ = h.of_rule(_rules_of(spec))
+        if found:
+            return found, None
+    via = next((s["via"] for s in reversed(chain) if s.get("via")), None)
+    if via == "filter":
+        return next(iter(h.names), None), None
+    aspect = VIA_ASPECT.get(via)
+    return (aspect, None) if aspect in h.aspects and aspect not in INSTANCED else (None, None)
+
+
+# ------------------------------------------------------------------------------------------------ one panel
+
+def is_data_spec(spec):
+    """A key of a data class: its own ``plots`` says so, or it names a rule or a family, or it is a reference."""
+    return spec.get("plots") == "data" or "rule" in spec or "family" in spec or spec.get("kind") in ("dataRef", "panelRef", "factor")
+
+
+def read_panel(schema, methods, ptype, pid, cfg, reads=None):
+    """One panel's configuration as elements.
+
+    Returns ``{"nodes", "refs", "look", "columns", "not_captured", "decided_at_open"}``:
+
+    * ``nodes``: ``{element id: {panel, aspect, label, binds, families, sources}}``: every aspect of the type, the instanced ones once for each
+      occurrence; ``binds`` are the keys that name a rule (with the parameter they set), ``families`` the keys that pick a rule by their value;
+    * ``refs``: what an element reads from another panel, by id, not yet resolved: ``{to, kind, target, source_type, via, norm, types}``;
+    * ``columns``: ``{column key: element id}``, for the filter conditions that name a column.
+
+    ``reads`` (a set, optional) receives ``(pid, norm)`` of each present data key this call took into the specification.
+    """
+    entry = schema["panelTypes"][ptype]
+    h = Home(entry, methods)
+    nodes = {}
+
+    def node(aspect, label=None):
+        nid = f"{pid}#{aspect}" + (f":{label}" if label is not None else "")
+        if nid not in nodes:
+            nodes[nid] = {"panel": pid, "aspect": aspect, "label": label, "binds": [], "families": [], "sources": []}
+        return nid
+
+    for aspect in h.names:
+        if aspect not in INSTANCED:
+            node(aspect)
+    items = walk(schema, entry, cfg)
+    labels = _column_labels(items)
+    refs, taken, look = [], set(), {}
+    look_tops = {opt["key"].split(".")[0] for opt in (entry.get("look") or {}).get("options", [])}
+    for key, value in cfg.items():
+        if key not in entry["keys"] and key in look_tops:
+            look[key] = value
+    for it in items:
+        spec = it["spec"]
+        if not it["present"] and not (_rules_of(spec) or spec.get("family")):
+            continue
+        if it["present"] and spec.get("plots") == "look":
+            look[it["norm"]] = it["value"]
+        if it["present"] and (it["value"] is None or (is_container(spec) and spec.get("plots") == "data")):
+            taken.add(it["norm"])                        # a key set to null reads nothing; a container is read through its entries
+        aspect, label = home(h, it)
+        if aspect is None:
+            continue
+        if aspect == "column":
+            label = labels.get(it["toks"][1] if len(it["toks"]) > 1 else None)
+            if label is None:
+                continue
+        nid = node(aspect, label)
+        if it["present"] and spec.get("kind") in ("dataRef", "factor", "panelRef") and not spec.get("transient"):
+            if _take_source(schema, nodes, refs, it, nid):
+                taken.add(it["norm"])
+        if spec.get("family"):
+            if it["present"]:
+                nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": it["norm"].rsplit(".", 1)[0], "norm": it["norm"]})
+                taken.add(it["norm"])
+        elif _rules_of(spec):
+            nodes[nid]["binds"].append({"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1], "value": it["value"],
+                                        "scope": it["norm"].rsplit(".", 1)[0] if "." in it["norm"] else "", "norm": it["norm"],
+                                        "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"})
+            if it["present"]:
+                taken.add(it["norm"])
+        elif it["present"] and is_container(spec) and spec.get("plots") == "data":
+            taken.add(it["norm"])
+    if reads is not None:
+        reads.update((pid, n) for n in taken)
+    columns = {column_key(it["value"]): f"{pid}#column:{labels[it['toks'][1]]}" for it in items
+               if it["norm"] == "columns[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
+    return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
+            "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
+
+
+def _column_labels(items):
+    """The label of each column of a table, by its index: its source's key, or its column key where two columns share the key."""
+    used, labels = {}, {}
+    refs = [it for it in items if it["norm"] == "columns[]" and isinstance(it["value"], dict)]
+    for it in refs:
+        used[str(it["value"].get("key"))] = used.get(str(it["value"].get("key")), 0) + 1
+    for it in refs:
+        key = str(it["value"].get("key"))
+        labels[it["toks"][1]] = key if used[key] == 1 else column_key(it["value"])
+    return labels
+
+
+def _take_source(schema, nodes, refs, it, nid):
+    """Record what a data or panel reference reads: a store source on the element, or a reference to another panel (``refs``). True when read."""
+    spec, value, kind = it["spec"], it["value"], it["spec"]["kind"]
+    via = next((s["via"] for s in reversed(it["chain"]) if s.get("via")), None)
+    if kind == "panelRef":
+        if isinstance(value, str) and value not in ("", "none"):
+            refs.append({"to": nid, "kind": "panel", "target": value, "source_type": None, "via": via, "norm": it["norm"], "types": spec.get("panelTypes") or []})
+        return True
+    if not isinstance(value, dict):
+        return False
+    if kind == "factor" and "source" in value:
+        return True                                      # read through its ``source``, an item of its own
+    if not isinstance(value.get("type"), str):
+        return False
+    slot = value["type"]
+    if slot in schema["sources"]:
+        if isinstance(value.get("key"), str) and value["key"]:
+            refs.append({"to": nid, "kind": "source", "target": value["key"], "source_type": slot, "via": via, "norm": it["norm"], "types": []})
+        return True
+    if slot == "none":
+        return True
+    info = schema["slots"].get(slot) or {}
+    record = {"slot": slot, "key": value.get("key"), "axis": info.get("axis")}
+    if value.get("column") not in (None, ""):
+        record["column"] = value["column"]
+    if info.get("column") == "name" and not value.get("locked"):
+        record["follows"] = "focus"
+        refs.append({"to": nid, "kind": "focus", "target": None, "source_type": slot, "via": None, "norm": it["norm"], "types": []})
+    nodes[nid]["sources"].append(record)
+    return True

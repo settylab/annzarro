@@ -231,6 +231,25 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/plotspec/test_build.py": [
+  "test_a_document_without_panels_builds",
+  "test_a_look_key_is_in_the_look_and_a_family_picks_its_rule",
+  "test_a_panel_of_a_type_nobody_describes_is_left_out_with_a_finding",
+  "test_a_reference_to_a_panel_of_another_type_is_a_finding",
+  "test_a_reference_to_a_panel_the_set_lacks_is_a_finding_and_leaves_the_element_unresolved",
+  "test_d1_filtered_is_a_loop_through_the_table_twice",
+  "test_d1_shown_is_the_line_of_section_5",
+  "test_every_case_gives_a_complete_answer",
+  "test_more_nodes_than_the_limit_are_cut_and_said",
+  "test_no_numbers_are_written_by_the_builder",
+  "test_no_step_is_written_by_a_function_of_the_builder",
+  "test_order_and_graph_are_stable_under_a_reordering_of_json_keys",
+  "test_the_answer_is_json",
+  "test_the_builder_emits_no_rule_the_registry_does_not_know",
+  "test_the_embedding_case_has_its_steps_in_the_order_of_the_code",
+  "test_the_site_default_subset_is_written_in",
+  "test_twenty_four_panels_build_in_well_under_the_time_of_a_tool_call"
+ ],
  "annzarro/tests/agent/plotspec/test_cases.py": [
   "test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today",
   "test_a_grid_of_64_by_64_is_one_block_of_4096_counts",
@@ -306,6 +325,13 @@
   "test_the_vectors_are_not_vacuous",
   "test_ties_are_broken_by_position_not_by_name",
   "test_two_separate_cycles_are_two_entries_each_in_the_order_of_nodes"
+ ],
+ "annzarro/tests/agent/plotspec/test_graph_property.py": [
+  "test_a_panel_the_page_calls_cyclic_has_an_element_that_is_not_ok",
+  "test_every_reference_kind_of_the_vectors_reaches_the_graph",
+  "test_the_element_graph_is_cyclic_exactly_when_the_page_finds_a_loop",
+  "test_the_two_fixed_chains_of_section_5",
+  "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
@@ -395,6 +421,12 @@
   "test_the_statistic_ids_are_the_pages",
   "test_the_statistics_are_those_of_the_cells_with_the_population_sd",
   "test_the_vectors_and_the_module_name_the_same_bases_and_statistics"
+ ],
+ "annzarro/tests/agent/plotspec/test_spec_reads_every_key.py": [
+  "test_a_key_the_builder_cannot_place_is_named",
+  "test_every_data_key_of_every_case_is_read",
+  "test_every_data_key_of_every_document_of_the_docs_is_read",
+  "test_the_corpus_is_not_smaller_than_it_was"
  ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
