@@ -257,3 +257,15 @@ def test_a_colour_over_a_table_that_keeps_every_point_stops_when_the_subset_is_n
     assert done.returncode == 0, done.stderr[-1500:]
     assert numbers["cell-plot-c#color"] is None, "a colour over every cell where the page shows the subset"
     assert 'not computed: "cell-plot-c#color" (rows not computed)' in done.stderr
+
+
+# --- round 3: the NOTEs ------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_refused_key_that_holds_a_slash_is_one_unambiguous_path():
+    spec = build(doc("embedding_gene"), dataset=DS)
+    spec["nodes"]["cell-plot-a#color"]["steps"][0]["a/b"] = float("nan")
+    spec["nodes"]["cell-plot-a#color"]["steps"][0]["a"] = {"b": 1.0}
+    with pytest.raises(export.ExportRefused) as refused:
+        adapters.full_script(spec, limit=10 ** 8)
+    assert refused.value.key == "/nodes/cell-plot-a#color/steps/0/a~1b"

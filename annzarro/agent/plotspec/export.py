@@ -454,7 +454,7 @@ def _non_finite(value, path=""):
         return path or "/"
     if isinstance(value, dict):
         for key in sorted(value, key=str):
-            found = _non_finite(value[key], path + "/" + str(key))
+            found = _non_finite(value[key], path + "/" + str(key).replace("~", "~0").replace("/", "~1"))
             if found:
                 return found
     elif isinstance(value, (list, tuple)):
