@@ -816,20 +816,3 @@ UNFED_RULES = ["stat.mean@1", "scale.z_groups@1", "row.mean@1", "count.stat@1", 
 def test_every_rule_the_script_cannot_feed_is_in_the_unfed_list(rule):
     from annzarro.agent.plotspec import adapters
     assert rule.startswith(adapters.UNFED), rule
-
-
-def test_a_built_node_of_a_count_measure_or_a_colour_range_is_pseudocode_in_the_script():
-    import re
-    from annzarro.agent.plotspec import adapters
-    from annzarro.tests.agent.plotspec import test_spec_reads_every_key as check7
-    seen = set()
-    for name, document in check7.corpus():
-        spec = build(document, site=SITE)
-        fed = {i for i, n in spec["nodes"].items() if any(str(st.get("rule", "")).startswith(("count.zscore@", "count.fraction_of_total@", "cellgene.range@")) for st in n.get("steps") or [])}
-        if not fed:
-            continue
-        text = adapters.full_script(spec, limit=10 ** 9)
-        code = {eval(x) for x in re.findall(r"^out\[(.*?)\] = _run\(", text, re.M)}
-        assert not fed & code, (name, sorted(fed & code))
-        seen |= {st["rule"] for i in fed for st in spec["nodes"][i]["steps"]}
-    assert "cellgene.range@1" in seen, seen

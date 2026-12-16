@@ -144,7 +144,7 @@ def _domain(function, value, step, inputs, ctx):
     if not isinstance(mask, dict):
         return None
     if mask.get("color") is None:
-        ctx.get("quiet", []).append(True)                 # a categorical colour (or none) has no range: not a stop
+        ctx.get("quiet", []).append("the colour is categories or none: it has no range")
         return None
     colour_node = None
     mask_node = _input_node(ctx, im)

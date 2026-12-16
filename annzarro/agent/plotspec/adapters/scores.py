@@ -16,8 +16,8 @@ up and down names are the ``genes`` and ``down`` of the ``signature.genes`` step
 ``ctx["spec"]``), turned into columns by the ``found`` dict of the input (a name that was not found is left out). The
 cells shown are the rows of an input of aspect ``subset``, ``rows`` or ``filter`` when the node has one, else all cells.
 The method is the rule's own name; an older link's ``offered`` list (kept in the node's ``settings``) that gives the page another method is a stop
-(``OfferedNamesAnotherMethod``), and a node with no ``score.*`` step (a method the page reads from an older form, an unknown one, none) is pseudocode in the
-script. The step's ``input`` (the layer) is not read: the caller chose the matrix (the builder gave the step the layer the page reads). The result
+(``OfferedNamesAnotherMethod``), and a node with no ``score.*`` step (a method the page reads from an older form, an unknown one, none) says in the
+script that its method names no scoring rule. The step's ``input`` (the layer) is not read: the caller chose the matrix (the builder gave the step the layer the page reads). The result
 is what ``gene_score`` returns: a float32 array with one score for each cell shown, or None.
 
 THE RECIPE is read as the page reads a stored signature (``normalizeOptions`` of signature-options.js), not as stored: a ``clip`` that is

@@ -299,9 +299,11 @@ def _run(node_id):
     """The value of a node, None when it is not computed; a node of code with no value says why (``_FAILED``)."""
     value = _compute(node_id)
     node = _NODES[node_id]
-    unset = (node.get("source") or {}).get("slot") == "view" or bool(_CTX.get("quiet"))        # no focus set, or a colour scale of a colour that is categories: no value is the answer
-    if value is None and node_id not in _FAILED and not unset and not (_aspect_base(node_id) == "draw" and not node.get("steps")):
-        _FAILED[node_id] = "no value"
+    if value is None and node_id not in _FAILED and not (_aspect_base(node_id) == "draw" and not node.get("steps")):
+        if (node.get("source") or {}).get("slot") == "view":
+            _FAILED[node_id] = "no focus is set"
+        else:
+            _FAILED[node_id] = (_CTX.get("quiet") or ["no value"])[0]            # an adapter that gives None by design says why
     return value
 
 
@@ -327,6 +329,9 @@ def _compute(node_id):
         inputs = _aligned(node_id, [out[name] for name in names])
         value = _start(node, inputs, row_input)
         if not node.get("source") and not node.get("steps"):
+            if _aspect_base(node_id) == "score":
+                _FAILED[node_id] = "its method names no scoring rule"
+                return None
             value = _carry(node_id, inputs)
         if (node.get("source") or STARTS.get((node.get("steps") or [{}])[0].get("rule"))) and value is None:
             return None
@@ -723,8 +728,6 @@ def _classify(spec, by_rule, needs=None, unfed=()):
             why = "an input it needs is supplied by no node here"
         elif node.get("sources"):
             why = "it reads several sources"
-        elif not source and not node.get("steps") and str(node.get("aspect", "")).split(":")[0] == "score":
-            why = "its method names no scoring rule"
         elif not source and not node.get("steps") and not any(_aspect_of(nodes, virtual, n) not in _ROW_ASPECTS for n in node.get("inputs") or []) and \
                 str(node.get("aspect", "")).split(":")[0] != "draw":
             why = "it has nothing to compute"
