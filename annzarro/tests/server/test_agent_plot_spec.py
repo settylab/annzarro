@@ -50,10 +50,17 @@ def spy(monkeypatch):
 
 @pytest.fixture
 def evaluator(monkeypatch):
-    """A stand-in for the numbers evaluator that answers ``ok``: the specification it was given with that header (the seam ``answer._evaluator``)."""
+    """A stand-in for the numbers evaluator (the seam ``answer._evaluator``): with both gates open it answers ``ok`` and one number on ``view.subset``;
+    with a gate shut, as ``plot_spec`` calls it without Values, it answers ``not_allowed`` and no number. Every call's keywords are kept."""
     calls = []
-    fake = types.SimpleNamespace(evaluate=lambda spec, *a, **k: calls.append(k) or {**spec, "numbers": {"status": "ok", "seconds": 0.1}})
-    monkeypatch.setattr(answer_module, "_evaluator", lambda *a, **k: fake, raising=False)
+
+    def evaluate(spec, *a, **k):
+        calls.append(k)
+        if not (k["values_setting"] and k["grant_tick"]):
+            return {**spec, "numbers": {"status": "not_allowed"}}
+        subset = {**spec["view"]["subset"], "numbers": {"subset.rank@1": {"taken": {"value": 1, "type": "int", "by": "server"}}}}
+        return {**spec, "view": {**spec["view"], "subset": subset}, "numbers": {"status": "ok", "seconds": 0.1}}
+    monkeypatch.setattr(answer_module, "_evaluator", lambda *a, **k: types.SimpleNamespace(evaluate=evaluate), raising=False)
     return calls
 
 
@@ -222,9 +229,10 @@ def test_without_the_values_tick_numbers_are_not_allowed_whatever_the_agent_asks
     token, gid = allowed(page)
     answer, is_error = call(client, token, "plot_spec", {**ASK, "numbers": True})
     assert not is_error and answer["numbers"]["status"] == "not_allowed"
-    assert spy[-1].get("values") is False and evaluator == [], "the evaluator is not asked"
+    assert spy[-1].get("values") is False and [(c["values_setting"], c["grant_tick"]) for c in evaluator] == [(False, False)], "asked with both gates shut"
     assert call(client, token, "plot_spec", ASK)[0]["numbers"]["status"] == "not_allowed", "`numbers` defaults to true"
     assert call(client, token, "plot_spec", {**ASK, "numbers": False})[0]["numbers"]["status"] == "off"
+    assert len(evaluator) == 2, "`numbers: false` does not ask"
     assert spy[-1].get("numbers") is False
 
 
