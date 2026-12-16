@@ -82,17 +82,23 @@ def equal_count_and_log():
 
 
 def bar_split():
-    """Shares on a base; ``@other`` and ``@na``; a measure's mean, SD and fraction above a threshold. A column of 300 levels beside them (test 11)."""
+    """Shares on each of the six bases; ``@other`` and ``@na``; a measure's mean, SD and fraction above a threshold. A column of 300 levels beside them (test 11)."""
     def measure(panel_id, stat, **extra):
         return {"id": panel_id, "version": 1, "mode": "bar", "x": source("population"), "value": {"kind": "measure"},
                 "measure": {"source": obs("measure"), "stat": stat, **extra}}
+    def share(panel_id, of):
+        """A bar of the kept level, the rest and the missing, split by population; a heatmap of with_na by population for the bases of a grid."""
+        if of in ("row", "column", "total"):
+            return {"id": panel_id, "version": 1, "mode": "heatmap", "x": source("population"), "y": source("with_na"), "value": {"kind": "share", "of": of}}
+        return {"id": panel_id, "version": 1, "mode": "bar", "x": {"source": {**obs("with_na"), "levels": ["c:group_a"], "rest": "other"}},
+                "split": source("population"), "value": {"kind": "share", "of": of}}
+    bases = {f"cell-count-{k}": share(f"cell-count-{k}", of) for k, of in zip("afghij", ("split", "all", "x", "row", "column", "total"))}
     return case("bar_split", {
-        "cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "bar", "x": {"source": {**obs("with_na"), "levels": ["c:group_a"], "rest": "other"}},
-                         "split": source("population"), "value": {"kind": "share", "of": "split"}},
+        **bases,
         "cell-count-b": measure("cell-count-b", "mean"), "cell-count-c": measure("cell-count-c", "sd"),
         "cell-count-d": measure("cell-count-d", "fraction_of_cells", above=50),
         "cell-count-e": {"id": "cell-count-e", "version": 1, "mode": "bar", "x": source("levels300")}},
-        ["missing_values", "levels_300"])
+        ["missing_values", "share_bases", "levels_300"])
 
 
 def grouping_mixed():

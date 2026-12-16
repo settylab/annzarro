@@ -184,6 +184,22 @@ def prove_max_1234_5(data):
         assert not (arr == 1234.5).any() and not (arr == 7919).any()
 
 
+def prove_share_bases(data):
+    """The six share bases give different shares on the store: x, split and all over a bar's x and split; row, column and total over a heatmap's."""
+    import pandas as pd
+    pop, na = data.obs["population"], data.obs["with_na"]
+    kept = np.where(na.isna(), "@na", np.where(na == "group_a", "group_a", "@other"))        # the x of the bar case: one kept level, the rest, the missing
+    bar = pd.crosstab(kept, pop).to_numpy(float)
+    heat = pd.crosstab(na.astype(object).fillna("@na"), pop).to_numpy(float)
+    for table, shares in ((bar, {"all": bar / bar.sum(), "x": bar / bar.sum(axis=1, keepdims=True), "split": bar / bar.sum(axis=0, keepdims=True)}),
+                          (heat, {"total": heat / heat.sum(), "row": heat / heat.sum(axis=1, keepdims=True), "column": heat / heat.sum(axis=0, keepdims=True)})):
+        names = sorted(shares)
+        assert table.shape[0] >= 3 and table.min() > 0
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                assert not np.allclose(shares[a], shares[b]), (a, b)
+
+
 def prove_gene_zeros(data):
     j = data.var_names.index(st.SIGNATURE["up"][0])
     assert (data.counts[:, j] == 0).mean() > 0.2 and (data.counts[:, j] > 0).any()
@@ -303,6 +319,11 @@ def test_d1_is_the_table_that_shows_a_grouping_of_its_own_rows_and_filtered_it_f
     assert any(col.get("type") == "cell-group" for col in table(shown)["columns"]) and not table(shown).get("searchBuilderConfig")
     assert "cell-group_" in json.dumps(table(filtered)["searchBuilderConfig"])
     assert any(p["partitionings"][0]["source"]["type"] == "table" for k, p in panels(shown).items() if k.startswith("cell-grouping"))
+
+
+def test_bar_split_has_a_panel_for_each_of_the_six_share_bases():
+    bases = sorted(c["value"]["of"] for c in panels(case_named("bar_split")).values() if c.get("value", {}).get("kind") == "share")
+    assert bases == sorted(["all", "x", "split", "row", "column", "total"])
 
 
 def test_the_large_sets_are_what_tests_4_and_11_say(data):

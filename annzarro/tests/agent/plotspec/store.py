@@ -29,7 +29,7 @@ PROPERTIES = (
     "edge_inner", "edge_max", "zeros", "nan", "infinity",       # obs ``measure``
     "log_nonpositive",                                          # obs ``signed``
     "edges_merge",                                              # obs ``ties``
-    "levels_over_palette", "levels_300", "level_one_cell", "missing_values",
+    "levels_over_palette", "levels_300", "level_one_cell", "missing_values", "share_bases",
     "bin_7919", "max_1234_5",                                   # obs ``weights``
     "gene_zeros", "signature_up_down", "signature_constant", "signature_non_finite",
 )
