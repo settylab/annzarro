@@ -162,6 +162,22 @@ def test_the_message_asks_for_a_description_when_the_argument_has_none():
     assert "add a description" not in message("t.a", {"t.a": {"shape": "s", "words": said}})
 
 
+def test_a_whole_tool_removed_fails_at_the_root(monkeypatch):
+    before = current_words()
+    from annzarro.server.agent import tools
+    kept = [t for t in tools.listing() if t["name"] != "render"]
+    monkeypatch.setattr(tools, "listing", lambda: kept)
+    after = current_words()
+    assert "tools" in shape_drift(updated(before, after), after), "removing the render tool went unnoticed after --write"
+
+
+def test_the_message_of_a_tool_entry_does_not_speak_of_its_sentence():
+    import sys
+    message = getattr(sys.modules[__name__], "drift_message")
+    text = message("render", {"render": {"shape": "s", "words": _hash([])}})
+    assert "its sentence did not" not in text and "--confirm render" in text, text
+
+
 def main(argv) -> int:
     current = current_words()
     previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else {}

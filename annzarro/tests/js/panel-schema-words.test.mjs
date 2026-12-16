@@ -5,6 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import * as W from '../../../scripts/panel-words.mjs';
 import { ROOT, readSchema } from './panel-schema-lib.mjs';
 import { currentOf, updated, confirmed, problems, driftText, readSnapshot } from '../../../scripts/panel-words.mjs';
 
@@ -94,4 +96,37 @@ test('--confirm takes several keys, and only keys the snapshot holds (review 3, 
     assert.throws(() => confirmed(snapshot, now, 'cell-plot.fresh'), /no key/);
     const added = structuredClone(base); added.panelTypes['cell-plot'].keys.fresh = { kind: 'string', doc: 'New.', label: 'Fresh' };
     assert.throws(() => confirmed(snapshot, currentOf(added), 'cell-plot.fresh'), /not in the snapshot/);
+});
+
+test('a look option named like a panel key is refused, not merged into it (review 2, 1)', () => {
+    const broken = structuredClone(readSchema());
+    const look = broken.panelTypes['cell-plot'].look;
+    look.options.push({ ...look.options[0], key: 'title' });
+    assert.throws(() => currentOf(broken), /cell-plot\.title/);
+});
+
+test('--confirm-attribute confirms only the entries whose shape differs by exactly those attributes (review 2, 2)', () => {
+    const base = readSchema();
+    const broken = structuredClone(base);
+    const keys = broken.panelTypes['cell-plot'].keys;
+    keys.colorMin.plots = 'look';                      // only the attribute
+    keys.pointSize.plots = 'look'; keys.pointSize.max = 12345; // the attribute and a bound
+    keys.title.maxLength += 1;                         // a bound alone
+    const now = currentOf(broken);
+    const kept = updated(currentOf(base), now);
+    assert.deepEqual(problems(kept, now).drift.sort(), ['cell-plot.colorMin', 'cell-plot.pointSize', 'cell-plot.title']);
+    assert.equal(typeof W.confirmedAttributes, 'function', 'confirmedAttributes(snapshot, schema, attributes) does not exist');
+    const { snapshot, confirmed: done } = W.confirmedAttributes(kept, broken, ['plots']);
+    assert.deepEqual(done, ['cell-plot.colorMin']);
+    assert.deepEqual(problems(snapshot, now).drift.sort(), ['cell-plot.pointSize', 'cell-plot.title']);
+});
+
+test('a removed or renamed panel type fails at the root (review 2, 3)', () => {
+    failsAt(driftAfter((t) => { delete t['cell-table']; }), 'panelTypes');
+    failsAt(driftAfter((t) => { t['cell-table-b'] = t['cell-table']; delete t['cell-table']; }), 'panelTypes');
+});
+
+test('`--confirm` without a key is refused with the usage, and writes nothing (review 2, 4)', () => {
+    const run = spawnSync(process.execPath, [join(ROOT, 'scripts', 'gen-panel-schema.mjs'), '--confirm'], { encoding: 'utf8', timeout: 60000 });
+    assert.equal(run.status, 2, `exit ${run.status}: ${run.stdout}${run.stderr}`);
 });
