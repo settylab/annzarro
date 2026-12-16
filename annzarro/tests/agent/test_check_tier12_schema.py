@@ -516,3 +516,10 @@ def test_a_value_the_page_refuses_stays_an_error():
     """The binning of a Cell Count input: the page's normaliser reports a method it does not know (``normalizeBinning``: `bad_method`)."""
     got = run({"cell-count-a": {"x": {"source": {"type": "obs", "key": "small"}, "binning": {"method": "nope"}}}})
     assert [(f["level"], f["code"]) for f in got] == [("error", "value_not_allowed")]
+
+
+def test_a_group_statistic_reference_names_its_group_as_a_list_of_level_names():
+    """The page stores `groupWas` as one name for each level (utils/group-reference.js); a descriptor that said `string` made 34 sets of the docs warn."""
+    found = run({"gene-plot-a": {"x": {"type": "group-stat", "key": "cell-grouping-a", "stat": "mean", "groupWas": ["T cell"]}},
+                 "cell-grouping-a": {}})
+    assert [f for f in found if f["path"].endswith("groupWas")] == []

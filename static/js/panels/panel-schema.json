@@ -488,8 +488,12 @@
         "doc": "A provider's full label."
       },
       "groupWas": {
-        "kind": "string",
-        "doc": "A group statistic: the group as named when saved."
+        "kind": "list",
+        "doc": "A group statistic: the group as named when saved, one name for each level of the grouping.",
+        "items": {
+          "kind": "string",
+          "doc": "A level name."
+        }
       },
       "history": {
         "kind": "list",
