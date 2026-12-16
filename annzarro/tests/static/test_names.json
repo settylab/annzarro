@@ -250,6 +250,25 @@
   "test_the_site_default_subset_is_written_in",
   "test_twenty_four_panels_build_in_well_under_the_time_of_a_tool_call"
  ],
+ "annzarro/tests/agent/plotspec/test_build_steps.py": [
+  "test_a_corpus_signature_scored_by_zscore_mean_has_no_control_adjusted_step",
+  "test_a_count_colour_range_comes_after_the_values_it_ranges_over",
+  "test_a_filter_reference_lands_on_the_first_aspect_and_that_aspect_holds_rules",
+  "test_a_grouping_statistic_reads_the_groups",
+  "test_a_key_of_a_rule_that_does_not_apply_is_no_step",
+  "test_a_measure_statistic_is_the_rule_its_value_names",
+  "test_a_plot_coloured_by_a_grouping_reads_its_look_and_the_grouping_look_reads_no_statistic",
+  "test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_of_its_key",
+  "test_a_section_gene_is_no_step_of_its_own_and_the_matrix_reads_the_cell_axis",
+  "test_a_share_is_the_rule_of_its_base",
+  "test_a_signature_has_the_one_score_step_its_method_names",
+  "test_check_7_names_a_family_key_and_a_rule_key_that_reach_no_step",
+  "test_every_flow_aspect_the_builder_reads_in_another_panel_exists_and_instanced_aspects_are_aspects",
+  "test_every_via_class_the_builder_maps_names_an_aspect_some_type_has",
+  "test_no_panel_has_more_steps_of_a_family_than_keys_that_name_it",
+  "test_the_aspect_order_of_each_type_puts_what_is_read_before_what_reads",
+  "test_x_y_and_z_are_inputs_of_the_point_mask"
+ ],
  "annzarro/tests/agent/plotspec/test_cases.py": [
   "test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today",
   "test_a_grid_of_64_by_64_is_one_block_of_4096_counts",

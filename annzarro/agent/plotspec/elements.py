@@ -16,6 +16,7 @@ SOURCE_FLOWS = {"groups": ("cells", "categorical"), "filter": ("cells", "categor
 # the aspect a reference class feeds in the panel that holds it
 VIA_ASPECT = {"partitioning": "factor", "set": "sets", "section": "section", "measure": "measure", "source": "column", "axis": "axis"}
 VIA_FLOW = {"filter": "filter", "section": "genes"}   # what a panel reference reads, when the class says it
+LOOK = "look"                                        # the flow and the aspect of a plot restyled by its grouping
 INSTANCED = ("factor", "column", "section")           # aspects with one element for each occurrence: ``<aspect>:<label>``
 
 _SPECIAL = re.compile(r"[.\[\]()\\]")
@@ -98,6 +99,13 @@ class Home:
                 return found, rid
         return None, None
 
+    def applicable(self, rid):
+        """Whether the type applies the rule: its aspects list it, or list its family."""
+        return rid in self.listed or "family:" + rid.split(".", 1)[0] in self.listed
+
+    def by_family(self, rid):
+        return "family:" + rid.split(".", 1)[0] in self.listed and rid not in self.listed
+
     def of_family(self, family):
         return self.listed.get("family:" + self.prefix_of_family[family])
 
@@ -131,6 +139,9 @@ def home(h, item):
     if top.get("kind") == "list":
         aspect = h.match(toks[0]) or VIA_ASPECT.get(_subtree_via(top))
         if aspect in h.aspects and aspect in INSTANCED:
+            found, rid = h.of_rule(_rules_of(item["spec"]))
+            if found and found not in INSTANCED and h.by_family(rid):    # a statistic's gene is the matrix's, not a step of the section
+                return found, None
             return (aspect, str(toks[1])) if len(toks) > 1 else (None, None)
         if aspect in h.aspects:
             return aspect, None
@@ -138,6 +149,10 @@ def home(h, item):
         if spec.get("kind") == "factor" and "factor" in h.aspects:
             return "factor", str(toks[0])
     aspect = h.match(toks[0])
+    if aspect and not h.aspects[aspect]:                       # an aspect that holds no rule: a key that names one goes where the rule is
+        found, _ = h.of_rule(_rules_of(item["spec"]))
+        if found and found not in INSTANCED:
+            return found, None
     if aspect:
         return aspect, (str(toks[0]) if aspect in INSTANCED else None)
     for spec in reversed(chain):
@@ -215,14 +230,11 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
                 taken.add(it["norm"])
         if spec.get("family"):
             if it["present"]:
-                nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": it["norm"].rsplit(".", 1)[0], "norm": it["norm"]})
-                taken.add(it["norm"])
+                nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": _scope(it["norm"]), "norm": it["norm"]})
         elif _rules_of(spec):
             nodes[nid]["binds"].append({"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1], "value": it["value"],
-                                        "scope": it["norm"].rsplit(".", 1)[0] if "." in it["norm"] else "", "norm": it["norm"],
+                                        "scope": _scope(it["norm"]), "norm": it["norm"],
                                         "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"})
-            if it["present"]:
-                taken.add(it["norm"])
         elif it["present"] and is_container(spec) and spec.get("plots") == "data":
             taken.add(it["norm"])
     if reads is not None:
@@ -231,6 +243,11 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
                if it["norm"] == "columns[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
     return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
+
+
+def _scope(norm):
+    """The object a key sits in: its schema path without its own name (empty at the top of the configuration)."""
+    return norm.rsplit(".", 1)[0] if "." in norm else ""
 
 
 def _column_labels(items):

@@ -50,7 +50,7 @@ export const descriptor = {
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
     // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
-    aspects: { factor: [{ family: 'binning' }], sets: [], measure: [], counts: ['grid.counts'], color: ['count.range'], values: [{ family: 'count' }, { family: 'group' }], draw: ['bar.height', 'order.levels', 'density.kde', 'sets.regions', 'venn.fit'] },
+    aspects: { factor: [{ family: 'binning' }], sets: [], counts: ['grid.counts'], measure: [], values: [{ family: 'count' }, { family: 'group' }], color: ['count.range'], draw: ['bar.height', 'order.levels', 'density.kde', 'sets.regions', 'venn.fit'] },
     defaultTitle: 'Cell Count Plot 1',
     tileMinHeight: 300,
     notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],

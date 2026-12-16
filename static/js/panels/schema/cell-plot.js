@@ -38,7 +38,7 @@ export const descriptor = {
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
     // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
-    aspects: { rows: ['table.filter'], mask: ['points.drop'], x: [], y: [], z: [], color: ['color.log10', 'color.domain'], hover: [], draw: ['draw.order', 'point.auto_size', 'point.auto_opacity'] },
+    aspects: { rows: ['table.filter'], x: [], y: [], z: [], mask: ['points.drop'], color: ['color.log10', 'color.domain'], hover: [], draw: ['draw.order', 'point.auto_size', 'point.auto_opacity'] },
     defaultTitle: 'Cell Plot',
     tileMinHeight: 337,
     largeMode: true,

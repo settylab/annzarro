@@ -77,7 +77,10 @@ def test_no_panel_has_more_steps_of_a_family_than_keys_that_name_it():
             keys = {}
             family_keys(SCHEMA["panelTypes"][ptype], cfg, keys)
             steps = [s["rule"] for n in spec["nodes"].values() if n["panel"] == pid for s in n["steps"]]
+            defined = {sp["family"] for sp in _specs(SCHEMA["panelTypes"][ptype]["keys"]) if sp.get("family")}
             for family, pre in prefix.items():
+                if family not in defined:
+                    continue                                   # a family no key of the type names (the Count's values) is picked by other keys
                 have = sum(1 for r in steps if r.startswith(pre + "."))
                 assert have <= keys.get(family, 0), (name, pid, family, steps)
                 checked += have
@@ -168,7 +171,7 @@ def test_the_aspect_order_of_each_type_puts_what_is_read_before_what_reads(ptype
 # ------------------------------------------------------------------------------------------------ 9: look
 
 def test_a_plot_coloured_by_a_grouping_reads_its_look_and_the_grouping_look_reads_no_statistic():
-    doc = cm.panel_set("t", {"cell-grouping-b": {"id": "cell-grouping-b", "partitionings": [{"source": cm.obs("population"), "order": {"by": "count"}}]},
+    doc = cm.panel_set("t", {"cell-grouping-b": {"id": "cell-grouping-b", "partitionings": [{"source": cm.obs("population")}], "order": {"by": "count"}},
                              "cell-plot-c": {"id": "cell-plot-c", **cm.umap(color={"type": "cell-group", "key": "cell-grouping-b"})}})
     spec = build(doc, site=SITE)
     edges = {tuple(e) for e in spec["graph"]}

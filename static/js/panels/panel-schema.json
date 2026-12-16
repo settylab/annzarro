@@ -1345,12 +1345,12 @@
         "rows": [
           "table.filter"
         ],
-        "mask": [
-          "points.drop"
-        ],
         "x": [],
         "y": [],
         "z": [],
+        "mask": [
+          "points.drop"
+        ],
         "color": [
           "color.log10",
           "color.domain"
@@ -2549,12 +2549,12 @@
         "rows": [
           "table.filter"
         ],
-        "mask": [
-          "points.drop"
-        ],
         "x": [],
         "y": [],
         "z": [],
+        "mask": [
+          "points.drop"
+        ],
         "color": [
           "color.log10",
           "color.domain"
@@ -7896,13 +7896,10 @@
           }
         ],
         "sets": [],
-        "measure": [],
         "counts": [
           "grid.counts"
         ],
-        "color": [
-          "count.range"
-        ],
+        "measure": [],
         "values": [
           {
             "family": "count"
@@ -7910,6 +7907,9 @@
           {
             "family": "group"
           }
+        ],
+        "color": [
+          "count.range"
         ],
         "draw": [
           "bar.height",
