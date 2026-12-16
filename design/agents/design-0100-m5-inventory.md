@@ -6,6 +6,10 @@ Fable design agent, 2026-12-15. Source: the operator's decision of 2026-12-15 on
 under `design/agents/m5-tools/`, planted positive and negative controls, and an independent cross-check of its totals;
 I read all six, and checked a sample of their items against the tree myself (A.9).
 
+**Kept current, 2026-12-16** (operator's ruling on ownership): ownership, hot files and the Owner column were recomputed
+at `5c0ca041b` against main `47a814302` (v0.9.5). The result is section A.5a, which replaces A.5's table and its
+coordination paragraph; the measurements of Part B stay as taken at `5c1c5bc92`.
+
 **How to read.** Part A is the result: the ranking, the slice plan, what must be coordinated with main, and the
 questions. Part B (sections 1 to 6) is the measurement behind it, one section per instrument. `DATA/` is the output
 folder of a run (`m5-tools/README.md`); every number names its command there. Net cuts and agent-days are **chosen
@@ -133,11 +137,11 @@ any code is touched, A.5), B = branch only.
 | 1a | Dead exports of `jquery-helpers.js` | `static/js/utils/jquery-helpers.js` | lint, Node suites, `test_new_modules.py`, browser L1 | −142 | 0.25 | M |
 | 1b | Other dead JavaScript bindings (3.3), `temp.js` | `table-ui-make.js`, `plot-make.js`, `legend-options.js`, gene-set services, five more | the same | −82 | 0.25 | M |
 | 1c | Dead CSS rules (3.7, the high rows) | `static/css/styles.css` | `test_layout_css.py`, browser suite | −199 | 0.25 | M |
-| 1d | Dead Python, high (3.6) and the unreachable legacy (5.3 A) | `server/server.py`, `store_confine.py`, `auth.py`, `zarr_reader.py:666-681`, `panel-manager.js:1094-1097`, six more | server and core suites | −104 | 0.5 | M (2 lines B) |
+| 1d | Dead Python, high (3.6) and the unreachable legacy (5.3 A) | `server/server.py`, `store_confine.py`, `auth.py`, `zarr_reader.py:666-681`, `panel-manager.js:1094-1097`, six more | server and core suites | −104 | 0.5 | M (7 lines B, A.5a) |
 | 1e | Dead Python, medium: three `ZarrReader` methods, `validate_session`, `get_output_directory` | `core/zarr_reader.py`, `server/auth.py`, `desktop/builder.py` | core and server suites; each name searched again at the slice's commit | −138 | 0.5 | M |
-| 1f | Guards: tests taken over by `import *` and Node subtests enter the test ratchet; unused top level functions fail lint; stale waivers removed (about 228); stale fixed-wait slack (9) lowered | `tests/static/test_test_ratchet.py`, `test_names.json`, `eslint.config.mjs`, `fixed_waits_legacy.json` | their own positive controls | 0 | 1 | M |
+| 1f | Guards: tests taken over by `import *` and Node subtests enter the test ratchet; unused top level functions fail lint; stale waivers removed (about 228); stale fixed-wait slack (9) lowered | `tests/static/test_test_ratchet.py`, `test_names.json`, `eslint.config.mjs`, `fixed_waits_legacy.json` | their own positive controls | 0 | 1 | M; the test ratchet half B (A.5a) |
 | 1g | Surface: `export` removed from 225 names used only in their own module | 118 in `utils`, 70 in `panels`, 37 elsewhere | lint, Node suites (a test importing one fails at once) | 0 lines, −225 exports | 0.5 | M |
-| 1h | Code only tests keep alive, with its tests (needs Q50; item by item, the waived ones first) | 67 JavaScript files, `zarr_reader.py` (5 methods, 257 lines), others | the rest of each suite | up to −1,212 and the tests | 1.5 | M |
+| 1h | Code only tests keep alive, with its tests (needs Q50; item by item, the waived ones first) | 67 JavaScript files, `zarr_reader.py` (5 methods, 257 lines), others | the rest of each suite | up to −1,212 and the tests | 1.5 | M; `schema/vocabulary.js` B (A.5a) |
 
 **Wave 2: pure twins and test support.** About 8.5 days, −755 product lines, −1,800 to −2,200 test lines.
 
@@ -149,9 +153,9 @@ any code is touched, A.5), B = branch only.
 | 2d | Small twins: remembered lists, range merging, the two `post` clients | `ui/select-filter.js`, `dataset-browser-model.js`, two clients | their Node tests | −60 | 0.5 | M |
 | 2e | `metadata_extraction` obs/var and obsm/varm | `core/metadata_extraction.py` | char. test first (only `test_process_file_cache.py` names the module) | −90, −35 dec | 0.75 | M |
 | 2f | Python small helpers, the two policies, the uns routes' shared handler | `core/group_boxes*.py`, `server/*_policy.py`, `zarr_routes.py`, `atomic_store.py` | server and core suites | −130 | 1 | M |
-| 2g | Test support, self-contained: one module for the Playwright import block, `_free_port`, the `browser` fixture; Node `mkEl` to `fake-dom.mjs`; `_fresh_limits` to a conftest | about 400 browser and e2e files, 19 Node files, 15 server files (B) | every touched test, unchanged | −1,700 tests | 1.5 | M (by script, Q61); `_fresh_limits` B |
+| 2g | Test support, self-contained: one module for the Playwright import block, `_free_port`, the `browser` fixture; Node `mkEl` to `fake-dom.mjs`; `_fresh_limits` to a conftest | about 400 browser and e2e files, 19 Node files, 15 server files (B) | every touched test, unchanged | −1,700 tests | 1.5 | M (by script, Q61); `_fresh_limits` and 26 files B (A.5a) |
 | 2h | The 7 duplicate tests | `tests/agent/test_error_text.py` (B), `tests/js/cell-gene-model.test.mjs`, `tests/server/test_agent_view_form.py` (B) | the kept tests of 6.4 | −67 tests | 0.25 | B, one M |
-| 2i | Parametrising inside one file (13 clusters); the reader contract class after its 8 unread pairs are read | `tests/core/test_h5ad_reader.py`, `test_zarr_reader.py`, seven more | the names merge, none lost | −30 to −400 tests | 1.5 | M |
+| 2i | Parametrising inside one file (13 clusters); the reader contract class after its 8 unread pairs are read | `tests/core/test_h5ad_reader.py`, `test_zarr_reader.py`, seven more | the names merge, none lost | −30 to −400 tests | 1.5 | M; one file B (A.5a) |
 
 **Wave 3: shared modules.** About 17.5 days, −1,390 product lines, −770 test lines. Each is one new module and its first users; a
 second slice may move further users.
@@ -164,9 +168,9 @@ second slice may move further users.
 | 3d | Reader parts: sparse branches, pagination, the uns walk, `reader_common.py` | `core/zarr_reader.py`, `h5ad_reader.py` | `test_zarr_reader.py`, `test_h5ad_reader.py`, `test_h5ad_parity.py`, the zarr 2 lane | −210 | 2 | M |
 | 3e | `group_boxes_common.py` | `core/group_boxes*.py`, `group_features.py` | group boxes suites (bit-for-bit replies) | −110 | 1.5 | M |
 | 3f | Stream shell and error frame | `server/routes/compute_stream.py`, `cell_groups.py`, `gene_score.py` | the two route suites (6.4 lists their shared contract) | −110 | 1.5 | M |
-| 3g | Test fixtures `server`, `page`, `served`, `large_server`, identical forms only | browser files | every touched test | −770 tests | 2 | M |
+| 3g | Test fixtures `server`, `page`, `served`, `large_server`, identical forms only | browser files | every touched test | −770 tests | 2 | M; 10 files B by the script (A.5a) |
 | 3h | Centring sliders; `drawGuarded`; history buttons; panel listeners | `listeners.js`, `cell-gene.js`, `main.js`, the three closure panels | their Node and browser suites | −280 | 3 | M (ch30 121) |
-| 3i | One element builder; `fmt`, `isObject`, escape to one home | `ui/dom.js` (new), five builders, about 50 files by one line each | html-sinks test, Node suites | −130 | 2 | M |
+| 3i | One element builder; `fmt`, `isObject`, escape to one home | `ui/dom.js` (new), five builders, about 50 files by one line each | html-sinks test, Node suites | −130 | 2 | M; `agents/dom.js` B (A.5a) |
 
 **Wave 4: the hottest code.** About 14 days, −1,470 product lines, about −250 decisions. Each begins with a
 characterisation test, and each needs a quiet window on main for its files.
@@ -217,6 +221,65 @@ is all but 2h (two of its three files) and the `_fresh_limits` part of 2g. In or
 `annzarro/server/agent`: 110 modules, 4,735 decisions) and its tests. The measurement found little there that the
 one-source lanes do not already own: 9 dead lines, the duplicate tests of 2h, one shared fixture.
 
+## A.5a Ownership under the ruling of 2026-12-16 (recomputed at `5c0ca041b` against main `47a814302`)
+
+The operator's ruling (2026-12-16, item 4) answers Q48: **a slice on main-owned modules is done by the laptop on main,
+chosen by where bugs recur; the nexus keeps this inventory and `m5-tools/` current and may propose slices, and
+implements only the branch-owned parts.** "M" in A.4 now means "the laptop's, on main"; "B" means "the nexus's, on
+the branch". Measured with `files.py --ref 5c0ca041b --main 47a814302 --base 834817ee2` and `git cat-file -e
+origin/main:<path>` for each module a slice names (control: `files.py` at `5c1c5bc92` against `864cd0ac1` reproduces
+A.5's table).
+
+| Class | Files | Lines | Main-owned | Hot (changed on main since the merge base) |
+|---|---|---|---|---|
+| Product JavaScript | 643 | 153,656 | 553 (145,563 lines) | 30 |
+| Product Python | 246 | 80,785 | 163 (62,433 lines) | 5 |
+| Node tests | 528 | 86,846 | 481 | 2 |
+| Python tests | 542 | 114,677 | 414 | 3 |
+| Browser and e2e tests | 556 | 122,279 | 533 | 10 |
+
+- **Main-owned product modules: 716 of 889** (was 716 of 869): all 20 product files added since are branch-only.
+- **Main moved**: 47 commits since the merge base touch 88 paths (45 product JavaScript, 5 product Python); 26 files
+  are new on main and absent on the branch until v0.9.5 is merged (13 product JavaScript, the `colour-entries` family
+  among them). `files.py` lists only files present at `--ref`, so **a main-owned slice takes its baseline with `--ref`
+  at the main commit**.
+- **18 slices now name a hot module**: 1b, 1c, 1d, 1e, 1h, 2a, 2c, 2d, 2g, 3a, 3c, 3d, 3g, 3h, 4a, 4b, 4c, 4e
+  (`plot-make.js` 2 commits, `main.js` 2, `cell-group-source.js` 4, `zarr_reader.py` 1, `data_routes.py` 1, …). A.5's
+  "no slice names the hot file" no longer holds. churn30 of the files A.5 quotes moved by 0 to 4.
+
+**Owner of each slice.** 23 slices are wholly main-owned; 8 are mixed; none is wholly branch-owned.
+
+| Owner | Slices | Days | Product net | Test net |
+|---|---|---|---|---|
+| Laptop, on main | 1a, 1b, 1c, 1e, 1g, 2a to 2f, 3a to 3f, 3h, 4a to 4e (23) | 34.5 | about −4,050 | 0 |
+| Mixed: the laptop's on main, with a branch part for the nexus | 1d, 1f, 1h, 2g, 2h, 2i, 3g, 3i (8) | 10.25 | −234, and up to −1,212 for 1h | −2,570 to −2,940 |
+
+| Slice | The nexus's part (branch-only) |
+|---|---|
+| 1d | 7 lines in 4 files: `server/agent/guard.py` 3, `agent/render.py` 2, `server/agent/proposal_form.py` and `renders.py` 2 (A.4 said 2 lines) |
+| 1f | `tests/static/test_test_ratchet.py` and `test_names.json` are not on main; `eslint.config.mjs` and `fixed_waits_legacy.json` are |
+| 1h | `panels/schema/vocabulary.js` (`kindsUsed`, `KINDS`, 15 lines) |
+| 2g | `_fresh_limits` (14 files by `^def _fresh_limits\(`; A.4 said 15), and 26 branch-only Python test files that carry the import block, `_free_port` or `browser`: by rerunning the laptop's script on the branch after the merge |
+| 2h | `tests/agent/test_error_text.py`, `tests/server/test_agent_view_form.py` (58 of 67 lines); `cell-gene-model.test.mjs` (9 lines) is main's |
+| 2i | `tests/browser/test_agents_page.py` (about 12 lines) |
+| 3g | 10 of the 221 browser files, by the script |
+| 3i | `static/js/agents/dom.js` (86 lines), one of the five builders |
+
+The nexus's whole implementing share is about 108 product lines, about 130 test lines, the scripted reruns of 2g and
+3g, and the test-ratchet half of 1f.
+
+**The test ratchet is branch-only.** `test_test_ratchet.py` and `test_names.json` do not exist on main, so the
+`--lower <file>` procedure of 4.7, which A.4 requires of every slice that removes a test (1h, 2i, the main part of
+2h), cannot be run on main. Either the ratchet lands on main first (it needs no agent code; proposed in
+`design-0100-main-first.md`), or a main slice that removes a test lists the removed names in its commit message and
+the branch lowers the ratchet at its next merge of main.
+
+**Not re-measured**: 1g's 225 names and the file lists of 1h (`dead_js.mjs`, `dead_py.py` were not rerun); line
+references of section 3.6 in the three branch-only files that moved (`render.py:123`, `proposal_form.py:26`,
+`renders.py:62`) and `schema/vocabulary.js` (`kindsUsed` at 110, `KINDS` at 45) are updated when 1d and 1h are
+baselined. `legacy_register.tsv` row `set-pre04-check` was moved to `check.py:1098-1099,1206-1208,1212-1214` (the
+text is unchanged; `legacy.py --check` passes again).
+
 ## A.6 How a slice is measured
 
 Before and after, at the slice's base commit and its head, with the scripts of `m5-tools/` (`README.md` there):
@@ -237,7 +300,7 @@ The scripts are deterministic (two runs gave byte-identical outputs) and need no
 
 Each has a recommended answer, which is the meanwhile for planning; no code is touched on any of them.
 
-1. **Q48. Where M5 lands.** Recommended: slices on main-owned modules are built from main and land on main, in the
+1. **Q48. Where M5 lands.** Answered by the ruling of 2026-12-16 as recommended (A.5a). Recommended: slices on main-owned modules are built from main and land on main, in the
    laptop's order; the agents branch takes them by its regular merge of main. Branch-only slices land on the branch.
 2. **Q49. How much of M5.** Recommended: waves 1 and 2 now (about 13 agent-days), wave 3 slice by slice as the laptop has
    room, wave 4 only on the laptop's word. Full scope is about 45 days for about 2 % of the product.
