@@ -84,12 +84,13 @@ for _i, (_name, _c) in enumerate(COLUMNS.items()):
         _c["colours_by_code"] = by_code
 
 
-def build(tmp_path):
-    """``(client, dataset path)`` of the store, under ``tmp_path``."""
+def build(tmp_path, genes=False):
+    """``(client, dataset path)`` of the store, under ``tmp_path``. With ``genes`` the store has N_OBS genes whose ``var`` holds
+    the same columns (a Gene Plot coloured by one) and a ``varm/X_gene`` embedding; without, three genes and no var column."""
     path = str(tmp_path / "data" / "colours.zarr")
     root = open_group(path)
     root.attrs.update({"encoding-type": "anndata", "encoding-version": "0.1.0"})
-    x = write_array(root, "X", np.zeros((N_OBS, 3), dtype=np.float32))
+    x = write_array(root, "X", np.zeros((N_OBS, N_OBS if genes else 3), dtype=np.float32))
     x.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
     rng = np.random.default_rng(7)
 
@@ -99,7 +100,10 @@ def build(tmp_path):
             _categorical(g, name, rng.permutation(codes), [f"{name}-{k:03d}" for k in range(c["n"])])
 
     _frame(root, "obs", [f"c{i}" for i in range(N_OBS)], obs)
-    _frame(root, "var", [f"g{i}" for i in range(3)], lambda g: None)
+    _frame(root, "var", [f"g{i}" for i in range(N_OBS)] if genes else [f"g{i}" for i in range(3)], obs if genes else (lambda g: None))
+    write_array(root.require_group("obsm"), "X_umap", rng.normal(size=(N_OBS, 2)).astype(np.float32))
+    if genes:
+        write_array(root.require_group("varm"), "X_gene", np.random.default_rng(3).normal(size=(N_OBS, 2)).astype(np.float32))
     uns = root.require_group("uns")
     for name, c in COLUMNS.items():
         if c["colours"] is not None:

@@ -24,6 +24,8 @@ import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-u
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
+import { colourSeriesFields } from './colour-entries-load.js';
+import { clearColourTags } from '../../utils/colour-entries-table.js';
 import { processCategories, isLegendProxy, keepsOwnMarker, axisTitle, axisChangeRelayout, syncBounds, viewportFitsAxes, orientRange, isFlipped, NOT_IN_TABLE, IN_TABLE, POINTS } from './plot-make-helper.js';
 import { isDrawn, axisLengths, fitExtents, noteExtent, noteFocusPoint, extentsOf } from './axis-fit.js';
 import { greyMarker } from '../../utils/point-style.js';
@@ -462,7 +464,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 
                 // Add new categorical traces
                 Plotly.addTraces(plotContainer, categoricalTraces);
-                notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours);
+                notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours, categoricalTraces.entriesTag || null);
                 if (settings.categoryPalette === "uns" && !data.colorColours) {
                     setStatusTag(plotContainer, UNS_PALETTE_TAG,
                         unsPaletteTag(customColors, categoricalTraces.categoryCount));
@@ -988,7 +990,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
                 return true;
             }
             setStatusTag(plotContainer, 'memory', null);
-            setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
+            clearColourTags(plotContainer);
             return false;
         },
         busy: (role) => {
@@ -1029,19 +1031,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             data.colorType = loaded.type;
             applyLogColor(data, settings);
             data.colorCategories = loaded.categories;
-            // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
-            data.colorColours = loaded.colours || null;
-            data.colorRankOf = loaded.rankOf || null;
-            // each category's place in the legend, a grouping's display order (null: the order the categories came in)
-            data.colorLegendRank = loaded.legendRank || null;
-            data.colorIds = loaded.ids || null;
-            data.colorRanked = !!loaded.ranked;
-            data.colorGroupNames = loaded.groupNames || null;
-            // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
-            data.colorMissingLabel = loaded.missingLabel || null;
-            // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
-            data.colorHide = loaded.hide || null;
-            data.colorHideInfo = loaded.hideInfo || null;
+            Object.assign(data, colourSeriesFields(loaded));
             // Colour DESCRIBES the points (see ROLE). Without this the panel kept announcing the PREVIOUS colour column's
             // coverage -- and, on a refocus, said nothing about a varp/obsp/layer row that came back all blank for the newly
             // focused entity (settylab/annzarro#40).

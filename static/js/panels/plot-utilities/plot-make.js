@@ -24,6 +24,8 @@ import {
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
+import { loadRankInfo, rankedGroupNames, colourSeriesFields } from './colour-entries-load.js';
+import { clearColourTags } from '../../utils/colour-entries-table.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
 import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, dropStaleLargeDraw, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
 import { recordLoad } from '../../utils/subset-presets.js';
@@ -38,7 +40,7 @@ import { plotlyText } from '../../utils/escape-html.js';
 import { sourceKeyMissing } from '../../utils/structure-keys.js';
 import { NO_HOVER } from './hover-columns.js';
 import { getSource, hoverSources, plotSeries } from '../../utils/source-registry.js';
-import { categoryCount, grouped, GROUP_COLOURS, LEGEND_NAMES, groupLegendLabel, hoverOffFor, hoverIsOff } from '../../utils/categories.js';
+import { categoryCount, grouped, hoverOffFor, hoverIsOff } from '../../utils/categories.js';
 import { releasePlot } from '../../utils/release-plot.js';
 import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity } from '../../utils/large-3d-look.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
@@ -247,29 +249,6 @@ if (typeof window !== 'undefined') {
   window.loadingIndicator = loadingIndicator;
 }
 
-/**
- * Each colour group's legend name from ranked codes alone: the group's
- * lowest ranks among the points (its largest categories) by name, and how
- * many more it has. Reads LEGEND_NAMES labels per colour, at most 192.
- * @returns {Promise<string[]>} GROUP_COLOURS names ('' for an empty colour)
- */
-async function rankedGroupNames(datasetPath, key, slot, codes, missing, signal = null) {
-  let top = 0;
-  for (let i = 0; i < codes.length; i++) if (codes[i] !== missing && codes[i] > top) top = codes[i];
-  const present = new Uint8Array(top + 1);
-  for (let i = 0; i < codes.length; i++) if (codes[i] !== missing) present[codes[i]] = 1;
-  const lowest = Array.from({ length: GROUP_COLOURS }, () => []);
-  const total = new Float64Array(GROUP_COLOURS);
-  for (let r = 0; r <= top; r++) {
-    if (!present[r]) continue;
-    const g = r % GROUP_COLOURS;
-    total[g]++;
-    if (lowest[g].length < LEGEND_NAMES) lowest[g].push(r);
-  }
-  const labels = await DataManager.loadCategoryLabels(datasetPath, key, lowest.flat(), slot, signal);
-  return lowest.map((ranks, g) => (total[g] ? groupLegendLabel(ranks.map(r => labels.get(r) ?? String(r)), total[g]) : ''));
-}
-
 /** Below this many labels a hover's labels are not worth a guard check (65,536: a few MB). */
 let HOVER_GUARD_MIN = 65536;
 
@@ -463,6 +442,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
     let data, values, dataType;
     let categories = null;
     let rankOf = null;   // colour groups: category label -> rank over the whole column
+    let rankInfo = null;   // their stored codes and cells (colour-entries-load.js)
     let groupNames = null;   // colour groups read without labels: each colour's legend name
 
     // --- Helper Functions ---
@@ -553,7 +533,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
               values = Array.from(r.codes, c => (c === r.MISSING ? null : c));
               groupNames = await rankedGroupNames(datasetPath, key, type, r.codes, r.MISSING, signal);
               return { values, type: 'categorical', categories: null, coverage: classifyValues({ values, expected, unit, source }),
-                rankOf: null, ranked: true, groupNames };
+                rankOf: null, ranked: true, groupNames, rankInfo: await loadRankInfo(datasetPath, key, type, r.used) };
             }
           }
         } else if (type === 'obs' && (axis === 'x' || axis === 'y' || axis === 'z')) {
@@ -595,6 +575,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
             for (let i = 0; i < values.length; i++) {
               if (r.codes[i] !== r.MISSING && !rankOf.has(values[i])) rankOf.set(values[i], r.codes[i]);
             }
+            rankInfo = await loadRankInfo(datasetPath, key, type, r.used);
           }
         }
         if (data.categories && data.categories[key]) {
@@ -831,7 +812,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
           ? classifyMatrixColumn({ values, expected, unit, source, key: settings.key })
           : classifyValues({ values, expected, unit, source });
     }
-    return { values, type: dataType, categories, coverage, rankOf, ranked: false, groupNames };
+    return { values, type: dataType, categories, coverage, rankOf, rankInfo, ranked: false, groupNames };
   } catch (error) {
     // a load that was stopped is not a failed read
     if (isAbort(error) || (error && error.name === 'SourceUnavailable')) throw error;
@@ -1125,7 +1106,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     setStatusTag(plotContainer, 'normal', !isGenePlot && nPoints > largePlotPoints() ? normalPlotTag(nPoints) : null);
     clearLarge3dLookTags(plotContainer);
     setStatusTag(plotContainer, 'focus', null);
-    setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
+    clearColourTags(plotContainer);
 
     // Reset cached data without changing its reference. Until this load
     // finishes, `data.generation` is null: the series are half-built, and
@@ -1243,19 +1224,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
             data.colorType = colorData.type;
             applyLogColor(data, settings);
             data.colorCategories = colorData.categories;
-            // a provider's own colours, one per category (a grouping's); the dataset's are read from uns at the draw
-            data.colorColours = colorData.colours || null;
-            data.colorRankOf = colorData.rankOf || null;
-            // each category's place in the legend, a grouping's display order (null: the order the categories came in)
-            data.colorLegendRank = colorData.legendRank || null;
-            data.colorIds = colorData.ids || null;
-            data.colorRanked = !!colorData.ranked;
-            data.colorGroupNames = colorData.groupNames || null;
-            // what the legend calls the points without a category: a provider's own words ('Not in any group'), else 'NA'
-            data.colorMissingLabel = colorData.missingLabel || null;
-            // the cells of a group that is turned off in the grouping are not drawn: 1 = leave out (createFilterMask)
-            data.colorHide = colorData.hide || null;
-            data.colorHideInfo = colorData.hideInfo || null;
+            Object.assign(data, colourSeriesFields(colorData));
             data.colorCoverage = colorData.coverage || null;
             // Update any color control UI in the container.
             updateColorControlsVisibility(container, data.colorType, id);
@@ -1876,7 +1845,7 @@ export async function applyHoverInfo(plotContainer, data, settings) {
     const ids = Array.isArray(trace.customdata) ? trace.customdata : trace.text;
     const hovertext = rowOf || labels ? ids.map((name, j) => {
       const r = rowOf ? rowOf.get(name) : undefined;
-      const own = labels ? `<br>${plotlyText(labels[j])}` : '';
+      const own = labels ? `<br>${plotlyText(labels[j])}${trace._azNote ? ` ${plotlyText(trace._azNote)}` : ''}` : '';   // _azNote: how the category's colour entry is drawn
       return own + (r === undefined ? '' : extra.map(e => `<br>${plotlyText(e.label)}: ${plotlyText(formatHoverValue(e.values[r]))}`).join(''));
     }) : null;
     // A restyle recomputes the whole figure (1.3 s at 1M points with a
@@ -3167,7 +3136,7 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         panelCoverage,
         unit
       );
-      notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours);
+      notePaletteSource(plotContainer, categoricalTraces.paletteSource, categoricalTraces.paletteColours, categoricalTraces.entriesTag || null);
       if (settings.categoryPalette === 'uns' && !filteredData.colorColours) {
         setStatusTag(plotContainer, UNS_PALETTE_TAG,
           unsPaletteTag(customColors, categoricalTraces.categoryCount));
