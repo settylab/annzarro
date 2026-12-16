@@ -308,7 +308,12 @@ def _classify(spec, by_rule):
     return ids, kind, reason
 
 
-def script(spec, modules, numbers=None, classes=None):
+def classes_for(spec):
+    """Stub: no class for any node."""
+    return {}
+
+
+def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_SCRIPT_BYTES):
     """The text of the script for ``spec``.
 
     ``numbers`` (node id -> value as ``--numbers`` writes it) adds NUMBERS and ``--check``; ``classes`` (node id ->

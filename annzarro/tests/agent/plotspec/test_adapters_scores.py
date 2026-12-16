@@ -1,0 +1,253 @@
+"""The adapters of a Gene Signature's rules (``annzarro/agent/plotspec/adapters/scores.py``) equal the reference functions called directly."""
+import inspect
+
+import numpy as np
+import pytest
+
+from annzarro.agent import facts
+from annzarro.agent.plotspec import reference
+from annzarro.agent.plotspec.build import build
+from annzarro.tests.agent.plotspec import adapter_util as au
+from annzarro.tests.agent.plotspec.cases import CASES
+
+FAMILY = "scores"
+REF = au.ref_module("scores")
+MODULE = au.load(FAMILY)
+RULES = ["signature.genes@1"] + [f"score.{m}@1" for m in REF.METHODS]
+#: a rule of the family with a reference function that has no adapter, with the reason (none today)
+NOT_ADAPTED = {}
+#: a step param the registry names for a rule and the adapter does not read, with the reason
+NOT_READ = {"input": "the layer is chosen by whoever passes the matrix as the node's value; the adapter cannot read another one"}
+N_CELLS, N_GENES = 120, 80
+NAMES = [f"gene_{i:02d}" for i in range(1, N_GENES + 1)]
+UP = NAMES[:6] + ["gene_not_there"]
+DOWN = NAMES[6:10]
+ROWS = np.arange(0, N_CELLS, 3, dtype=np.int64)
+GENES_NODE, SCORE_NODE, ROWS_NODE = "p#genes", "p#score", "view#subset"
+
+
+def matrix():
+    rng = np.random.default_rng(5)
+    rate = rng.uniform(0.1, 0.9, N_GENES)
+    return (rng.gamma(2.0, 1.0, (N_CELLS, N_GENES)) * (rng.random((N_CELLS, N_GENES)) < rate)).astype(np.float32)
+
+
+X = matrix()
+#: every non-default setting of the params of each rule, as the step names them
+SETTINGS = {
+    "score.zscore_mean@1": {"input": "other", "clip": 0.5, "down_weight": "side"},
+    "score.mean@1": {"input": "other", "down_weight": "side"},
+    "score.sum@1": {"input": "other"},
+    "score.control_adjusted@1": {"input": "other", "bins": 5, "controls": 3, "seed": 3},
+    "score.fraction_of_genes@1": {"input": "other", "detect_above": 1.5},
+    "score.fraction_of_total@1": {"input": "other"},
+}
+NO_DOWN = {"score.sum@1", "score.fraction_of_genes@1", "score.fraction_of_total@1"}
+
+
+def spec_for(up, down):
+    return {"nodes": {GENES_NODE: {"steps": [{"rule": "signature.genes@1", "genes": up, "down": down}]}}}
+
+
+def run_score(module, rule, step_params, up=UP, down=DOWN, rows=None, matrix_value=X, genes=True, with_rows=False):
+    """What the script does for the score node: its value the matrix, its inputs the genes (and the rows) of the signature."""
+    resolved = REF.resolve_genes(NAMES, up, down)
+    inputs, aspects, names = [resolved if genes else None], ["genes"], [GENES_NODE]
+    if with_rows:
+        inputs.append(rows)
+        aspects.append("subset")
+        names.append(ROWS_NODE)
+    step = {"rule": rule, **step_params}
+    node = {"inputs": names, "steps": [step]}
+    ctx = au.make_ctx(REF, node=node, aspects=aspects, flows=[None] * len(inputs), row_input=1 if with_rows else None, spec=spec_for(up, down))
+    return module.ADAPTERS[rule](ctx["refs"]["gene_score"], matrix_value, step, inputs, ctx)
+
+
+def expected(rule, step_params, up=UP, down=DOWN, rows=None):
+    """The reference called directly: the columns resolved, ``gene_score`` with the params the step names."""
+    found, _, _ = REF.resolve_genes(NAMES, up, down)
+    up_cols = [found[n] for n in up if n in found]
+    down_cols = [found[n] for n in down if n in found]
+    options = {k: v for k, v in step_params.items() if k in ("clip", "down_weight", "bins", "controls", "seed", "detect_above")}
+    return REF.gene_score(X, up_cols, down_cols, rule.split("@")[0].split(".")[1], rows=rows, **options)
+
+
+def sides_for(rule):
+    return (UP, []) if rule in NO_DOWN else (UP, DOWN)
+
+
+def checks(module):
+    """The equalities the adapters have to keep, as a list of booleans (the mutation tests turn one of them false)."""
+    out = []
+    found, _, _ = REF.resolve_genes(NAMES, UP, DOWN)
+    out.append(au.same(module.ADAPTERS["signature.genes@1"](REF.resolve_genes, np.array(NAMES), {"rule": "signature.genes@1", "genes": UP, "down": DOWN}, [], au.make_ctx(REF)),
+                       REF.resolve_genes(NAMES, UP, DOWN)))
+    for rule in RULES[1:]:
+        up, down = sides_for(rule)
+        for params in ({}, SETTINGS[rule]):
+            got = run_score(module, rule, params, up, down, rows=ROWS, with_rows=True)
+            out.append(au.same(got, expected(rule, params, up, down, rows=ROWS)))
+    return out
+
+
+def test_the_signature_names_resolve_as_the_reference_resolves_them():
+    step = {"rule": "signature.genes@1", "genes": UP, "down": DOWN}
+    got = au.call(FAMILY, "signature.genes@1", "resolve_genes", REF, np.array(NAMES), step)
+    assert au.same(got, REF.resolve_genes(NAMES, UP, DOWN))
+    assert got[1] == ["gene_not_there"]
+    both = {"rule": "signature.genes@1", "genes": [NAMES[0], NAMES[1]], "down": [NAMES[1], NAMES[2]]}
+    assert au.same(au.call(FAMILY, "signature.genes@1", "resolve_genes", REF, np.array(NAMES), both), REF.resolve_genes(NAMES, both["genes"], both["down"]))
+    twice = np.array(NAMES + [NAMES[0]])
+    assert au.same(au.call(FAMILY, "signature.genes@1", "resolve_genes", REF, twice, step), REF.resolve_genes(list(twice), UP, DOWN))
+    assert au.call(FAMILY, "signature.genes@1", "resolve_genes", REF, twice, step)[2] == [NAMES[0]]
+
+
+def test_a_signature_step_that_sets_nothing_resolves_no_name():
+    step = {"rule": "signature.genes@1", "genes": None, "down": None}
+    assert au.same(au.call(FAMILY, "signature.genes@1", "resolve_genes", REF, np.array(NAMES), step), REF.resolve_genes(NAMES, [], []))
+
+
+def test_a_signature_without_the_variable_names_gives_none():
+    assert au.call(FAMILY, "signature.genes@1", "resolve_genes", REF, None, {"rule": "signature.genes@1", "genes": UP, "down": DOWN}) is None
+
+
+@pytest.mark.parametrize("rule", RULES[1:])
+def test_the_score_equals_the_reference_with_every_param_set(rule):
+    up, down = sides_for(rule)
+    params = SETTINGS[rule]
+    got = run_score(MODULE, rule, params, up, down)
+    assert au.same(got, expected(rule, params, up, down))
+    default = expected(rule, {}, up, down)
+    if len(params) > 1:
+        assert not au.same(got, default), "the settings must change the score, or the test cannot see a param dropped"
+
+
+@pytest.mark.parametrize("rule", RULES[1:])
+def test_a_score_step_that_sets_nothing_equals_the_reference_defaults(rule):
+    up, down = sides_for(rule)
+    nothing = {k: None for k in SETTINGS[rule]}
+    got = run_score(MODULE, rule, nothing, up, down)
+    assert au.same(got, expected(rule, {}, up, down))
+    assert got is not None and au.same(got, run_score(MODULE, rule, {}, up, down))
+
+
+@pytest.mark.parametrize("rule", RULES[1:])
+def test_the_score_of_the_cells_shown_equals_the_reference_with_those_rows(rule):
+    up, down = sides_for(rule)
+    got = run_score(MODULE, rule, {}, up, down, rows=ROWS, with_rows=True)
+    assert got.shape == (len(ROWS),)
+    assert au.same(got, expected(rule, {}, up, down, rows=ROWS))
+    assert not au.same(got, run_score(MODULE, rule, {}, up, down))
+
+
+def test_the_down_genes_are_subtracted_with_the_weight_the_step_names():
+    by_gene = run_score(MODULE, "score.mean@1", {"down_weight": "gene"})
+    by_side = run_score(MODULE, "score.mean@1", {"down_weight": "side"})
+    assert not au.same(by_gene, by_side)
+    assert au.same(by_side, expected("score.mean@1", {"down_weight": "side"}))
+
+
+@pytest.mark.parametrize("rule", RULES[1:])
+def test_a_score_without_its_matrix_or_its_genes_or_its_rows_gives_none(rule):
+    assert run_score(MODULE, rule, {}, matrix_value=None) is None
+    assert run_score(MODULE, rule, {}, matrix_value=X[:, 0]) is None
+    assert run_score(MODULE, rule, {}, genes=False) is None
+    assert run_score(MODULE, rule, {}, rows=None, with_rows=True) is None
+    step = {"rule": rule}
+    ctx = au.make_ctx(REF, node={"inputs": []}, aspects=[], flows=[], spec={})
+    assert MODULE.ADAPTERS[rule](ctx["refs"]["gene_score"], X, step, [], ctx) is None
+    ctx = au.make_ctx(REF, node={"inputs": ["gone#genes"]}, aspects=["genes"], flows=[None], spec={"nodes": {}})
+    assert MODULE.ADAPTERS[rule](ctx["refs"]["gene_score"], X, step, [REF.resolve_genes(NAMES, UP, [])], ctx) is None
+
+
+def test_a_signature_with_no_gene_found_scores_none_as_the_reference_does():
+    assert run_score(MODULE, "score.mean@1", {}, up=["gene_not_there"], down=[]) is None
+
+
+def test_the_results_can_be_written_by_the_script():
+    assert au.encodable(au.call(FAMILY, "signature.genes@1", "resolve_genes", REF, np.array(NAMES), {"rule": "signature.genes@1", "genes": UP, "down": DOWN}))
+    for rule in RULES[1:]:
+        up, down = sides_for(rule)
+        got = run_score(MODULE, rule, SETTINGS[rule], up, down)
+        assert au.encodable(got) and au.encodable(run_score(MODULE, rule, {}, up, down, rows=ROWS, with_rows=True))
+
+
+def test_needs_and_adapters_name_the_same_rules_and_every_reference_rule_is_adapted():
+    assert set(MODULE.NEEDS) == set(MODULE.ADAPTERS)
+    for rule in MODULE.NEEDS:
+        assert all(isinstance(a, str) for a in MODULE.NEEDS[rule])
+    family = {f"{rid}@{version}" for rid, (version, function) in reference.REFERENCES.items() if function.__module__ == REF.__name__}
+    assert family == set(RULES)
+    assert family - set(MODULE.ADAPTERS) == set(NOT_ADAPTED)
+    for rule in RULES[1:]:
+        assert MODULE.NEEDS[rule] == ("genes", "@matrix")         # the genes input, and the dataset's matrix as the node's start
+    assert MODULE.NEEDS["signature.genes@1"] == ("@var_names",)
+
+
+def test_every_step_param_the_registry_names_is_read_by_the_adapter_or_listed_with_a_reason():
+    text = inspect.getsource(MODULE)
+    for rule in RULES:
+        base = rule.split("@")[0]
+        for param in facts.rules()[base]["params"]:
+            assert f'"{param}"' in text or param in NOT_READ, (rule, param)
+    assert all(NOT_READ.values())
+
+
+def test_the_adapter_module_is_plain_python():
+    text = inspect.getsource(MODULE)
+    assert "annzarro" not in text.lower()
+    imports = [line for line in text.splitlines() if line.startswith(("import ", "from "))]
+    assert all(line.split()[1].split(".")[0] in ("numpy", "re", "math") for line in imports)
+    assert text.lstrip().startswith('"""')
+
+
+def test_every_signature_and_score_step_of_the_cases_is_accepted():
+    seen = set()
+    for case in CASES:
+        spec = build(case["document"])
+        for node_id, node in spec["nodes"].items():
+            for step in node.get("steps") or []:
+                rule = step.get("rule")
+                if rule not in RULES:
+                    continue
+                seen.add(rule)
+                if rule == "signature.genes@1":
+                    got = MODULE.ADAPTERS[rule](REF.resolve_genes, np.array(NAMES), step, [], au.make_ctx(REF, node=node))
+                    assert au.same(got, REF.resolve_genes(NAMES, step["genes"], step["down"]))
+                else:
+                    (genes_id,) = node["inputs"]
+                    genes_step = spec["nodes"][genes_id]["steps"][0]
+                    resolved = REF.resolve_genes(NAMES, genes_step["genes"], genes_step["down"])
+                    ctx = au.make_ctx(REF, node=node, aspects=["genes"], flows=[None], spec=spec)
+                    got = MODULE.ADAPTERS[rule](ctx["refs"]["gene_score"], X, step, [resolved], ctx)
+                    assert got is None or got.shape == (N_CELLS,)
+    assert {"signature.genes@1", "score.zscore_mean@1", "score.control_adjusted@1"} <= seen
+
+
+def mutated(old, new):
+    """The module text with ``old`` replaced by ``new`` (it must occur), executed as a module of its own."""
+    text = inspect.getsource(MODULE)
+    assert old in text, old
+    namespace = {}
+    exec(compile(text.replace(old, new), "<mutated scores adapter>", "exec"), namespace)
+    return type("Mutated", (), namespace)
+
+
+def fails(module):
+    """True when the equalities do not all hold for ``module``: one is false, or the reference refuses what the mutated adapter passed."""
+    try:
+        return not all(checks(module))
+    except (ValueError, TypeError, KeyError, IndexError):
+        return True
+
+
+def test_the_equalities_hold_for_the_adapter_and_fail_for_a_mutated_one():
+    assert not fails(MODULE)
+    params = '_PARAMS = ("clip", "down_weight", "bins", "controls", "seed", "detect_above")'
+    assert fails(mutated(params, '_PARAMS = ("down_weight", "bins", "controls", "seed", "detect_above")'))
+    assert fails(mutated('"controls", "seed", "detect_above")', '"controls", "detect_above")'))
+    assert fails(mutated("function(value, up, down, method", "function(value, down, up, method"))
+    assert fails(mutated('.split(".", 1)[1]', '.split(".", 1)[0]'))
+    assert fails(mutated('index = _input_of(ctx, inputs, ("genes",))', 'index = _input_of(ctx, inputs, ("subset",))'))
+    assert fails(mutated("rows = None if rows_at is None else inputs[rows_at]", "rows = None"))
+    assert fails(mutated('down = [found[n] for n in signature.get("down") or [] if n in found]', "down = []"))

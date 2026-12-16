@@ -1,0 +1,338 @@
+"""The adapters of the family ``bins``: each equals the reference called directly with the arguments its step names."""
+import inspect
+import re
+
+import numpy as np
+import pytest
+
+from annzarro.agent import facts
+from annzarro.agent.plotspec import reference
+from annzarro.agent.plotspec.build import build
+from annzarro.tests.agent.plotspec import cases as cm
+from annzarro.tests.agent.plotspec.adapter_util import call, encodable, load, make_ctx, ref_module, same
+
+R = ref_module("bins")
+FAMILY = "bins"
+BIN_RULES = ("bin.equal_width@1", "bin.equal_count@1", "bin.log@1", "bin.manual@1", "bin.categories@1")
+SUBSET = "subset.rank@1"
+#: Marked reference functions of the family with no adapter, with the reason.
+NOT_ADAPTED = {}
+#: Step params the adapter does not read, by rule base id, with the reason.
+NOT_READ = {r: {"lo": "an output filled from the data (@data), not an input of the recipe", "hi": "an output filled from the data (@data), not an input of the recipe"}
+            for r in ("bin.equal_width", "bin.log")}
+SITE = {"subset_threshold": 1, "subset_size": 1}
+
+RNG = np.random.default_rng(5)
+VALUES = np.concatenate([RNG.normal(10, 20, 400), [0.0] * 30, [np.nan] * 5, [np.inf], [-3.5, 250.0, 1.0, 1.0]])
+POSITIVE = np.abs(VALUES)
+COUNTS = np.round(np.abs(RNG.normal(8, 5, 300)))
+N_OBS = 500
+
+
+def bin_step(rule, **params):
+    return {"rule": rule, **params}
+
+
+def run_bin(rule, values, step):
+    return call(FAMILY, rule, "bin_edges", R, values, step)
+
+
+def expected_bin(rule, values, recipe):
+    method = rule.split("@")[0].split(".")[1]
+    recipe = {"method": method, **{k: v for k, v in recipe.items() if v is not None}}
+    found = R.bin_edges(values, recipe)
+    levels, _ = R.bin_index(values, found, recipe)
+    codes = np.where(levels == R.NO_LEVEL, -1, levels.astype(np.int64))
+    return found, codes
+
+
+# (rule, values, step params all set, step params none)
+FULL = {
+    "bin.equal_width@1": (POSITIVE, dict(bins=7, range=[2.0, 120.0], zero_bin=True, outside="exclude", edges_from="shown", edges_within="kept", lo=None, hi=None)),
+    "bin.equal_count@1": (POSITIVE, dict(bins=3, zero_bin=True, outside="exclude", edges_from="shown", edges_within="kept")),
+    "bin.log@1": (POSITIVE, dict(bins=6, range=[0.5, 100.0], zero_bin=True, outside="exclude", edges_from="shown", edges_within="kept", lo=None, hi=None)),
+    "bin.manual@1": (VALUES, dict(thresholds=[0.0, 5.0, 40.0], zero_bin=True)),
+    "bin.categories@1": (COUNTS, {}),
+}
+NONE_PARAMS = {
+    "bin.equal_width@1": ("bins", "range", "zero_bin", "outside", "edges_from", "edges_within", "lo", "hi"),
+    "bin.equal_count@1": ("bins", "zero_bin", "outside", "edges_from", "edges_within"),
+    "bin.log@1": ("bins", "range", "zero_bin", "outside", "edges_from", "edges_within", "lo", "hi"),
+}
+
+
+def check_bin(rule, values, params):
+    got = run_bin(rule, values, bin_step(rule, **params))
+    found, codes = expected_bin(rule, values, params)
+    assert got is not None
+    assert same(got["codes"], codes) and got["codes"].dtype == np.int64
+    assert same(np.asarray(got["edges"]), found["edges"])
+    return got
+
+
+@pytest.mark.parametrize("rule", BIN_RULES)
+def test_the_factor_of_a_bin_rule_with_every_param_set_equals_the_reference(rule):
+    values, params = FULL[rule]
+    got = check_bin(rule, values, params)
+    assert len(got["levels"]) > 1
+    assert got["codes"].max() < len(got["levels"])
+    if rule != "bin.categories@1":
+        assert got["levels"][0] == "@zero" and (got["codes"] == 0).any()
+
+
+@pytest.mark.parametrize("rule", ("bin.equal_width@1", "bin.equal_count@1", "bin.log@1", "bin.manual@1"))
+def test_every_param_of_a_bin_rule_changes_the_result(rule):
+    values, params = FULL[rule]
+    full = run_bin(rule, values, bin_step(rule, **params))
+    for key, value in params.items():
+        if value is None or key in ("edges_from", "edges_within", "lo", "hi"):
+            continue                       # these are validated and carried; they do not move an edge of this arithmetic
+        if key == "outside" and rule == "bin.equal_count@1":
+            continue                       # equal-count edges span the data: no value lies outside them
+        without = {k: v for k, v in params.items() if k != key}
+        if key == "thresholds":
+            without[key] = [1.0]
+        other = run_bin(rule, values, bin_step(rule, **without))
+        assert not same(full, other), (rule, key)
+
+
+@pytest.mark.parametrize("rule", BIN_RULES)
+def test_a_second_setting_of_a_bin_rule_equals_the_reference_and_differs_from_the_first(rule):
+    values, params = FULL[rule]
+    second = {"bins": 5} if "bins" in params else ({"thresholds": [1.0, 2.0]} if rule == "bin.manual@1" else {})
+    a = check_bin(rule, values, second)
+    b = check_bin(rule, values, params)
+    if second:
+        assert not same(a, b)
+
+
+@pytest.mark.parametrize("rule", ("bin.equal_width@1", "bin.equal_count@1", "bin.log@1"))
+def test_a_bin_step_that_sets_nothing_equals_the_reference_with_its_defaults(rule):
+    values = FULL[rule][0]
+    got = run_bin(rule, values, bin_step(rule, **dict.fromkeys(NONE_PARAMS[rule])))
+    found, codes = expected_bin(rule, values, {})
+    assert same(got["codes"], codes) and same(np.asarray(got["edges"]), found["edges"])
+    assert got["codes"].dtype == np.int64
+    assert same(got, run_bin(rule, values, bin_step(rule)))
+
+
+def test_a_manual_step_with_only_thresholds_and_a_categories_step_with_nothing_equal_the_reference():
+    check_bin("bin.manual@1", VALUES, {"thresholds": [1.5, 9.0]})
+    check_bin("bin.categories@1", COUNTS, {"zero_bin": None})
+
+
+def test_the_levels_are_one_label_for_each_code():
+    for rule in BIN_RULES:
+        values, params = FULL[rule]
+        for p in (params, {k: v for k, v in params.items() if k == "thresholds"}):
+            got = run_bin(rule, values, bin_step(rule, **p))
+            assert all(isinstance(x, str) for x in got["levels"])
+            assert len(set(got["levels"])) == len(got["levels"])
+            assert int(got["codes"].max()) < len(got["levels"])
+
+
+def test_a_cell_with_no_value_is_marked_missing_and_a_cell_the_rule_leaves_out_is_not():
+    values = np.array([1.0, np.nan, 2.0, 50.0, 3.0, np.nan])
+    got = run_bin("bin.equal_width@1", values, bin_step("bin.equal_width@1", bins=3, range=[0.0, 3.0], outside="exclude"))
+    assert got["missing"].tolist() == [False, True, False, False, False, True]
+    assert got["codes"].tolist()[3] == -1 and got["codes"].tolist()[1] == -1, "both are in no level here; the grid tells them apart by `missing`"
+    assert not got["missing"][3]
+    infinite = run_bin("bin.equal_width@1", np.array([1.0, np.inf, -np.inf, np.nan]), bin_step("bin.equal_width@1", bins=2, range=[0.0, 3.0]))
+    assert infinite["missing"].tolist() == [False, False, False, True], "an infinity is left out of every level, not counted as missing"
+    low = np.array([-1.0, 0.0, 2.0, 8.0, np.nan])
+    assert run_bin("bin.log@1", low, bin_step("bin.log@1", bins=2))["missing"].tolist() == [True, True, False, False, True]
+    assert run_bin("bin.log@1", low, bin_step("bin.log@1", bins=2, zero_bin=True))["missing"].tolist() == [False, False, False, False, True]
+
+
+def test_a_degenerate_column_has_the_one_level():
+    got = run_bin("bin.equal_width@1", np.full(10, 3.0), bin_step("bin.equal_width@1"))
+    assert got["levels"] == ["all"] or len(got["levels"]) == 1
+    assert (got["codes"] == 0).all()
+    empty = run_bin("bin.equal_count@1", np.full(4, np.nan), bin_step("bin.equal_count@1"))
+    assert len(empty["levels"]) == 1 and (empty["codes"] == -1).all()
+
+
+@pytest.mark.parametrize("rule", BIN_RULES)
+def test_a_bin_step_without_a_column_or_over_a_factor_gives_none(rule):
+    assert run_bin(rule, None, bin_step(rule, thresholds=[1.0])) is None
+    assert run_bin(rule, {"codes": np.array([0]), "levels": ["a"]}, bin_step(rule, thresholds=[1.0])) is None
+
+
+def test_the_reference_refusal_of_a_recipe_propagates():
+    with pytest.raises(ValueError, match="bad_bins"):
+        run_bin("bin.equal_width@1", VALUES, bin_step("bin.equal_width@1", bins=1))
+
+
+@pytest.mark.parametrize("rule", BIN_RULES)
+def test_a_bin_result_is_written_by_the_script(rule):
+    values, params = FULL[rule]
+    assert encodable(run_bin(rule, values, bin_step(rule, **params)))
+
+
+# ---------------------------------------------------------------------------------------------------------------------- the subset
+
+def subset_step(**params):
+    return {"rule": SUBSET, **{"n": None, "seed": 0, "where": [], "balance": None, **params}}
+
+
+def run_subset(step, inputs=(), aspects=(), value=""):
+    value = np.arange(N_OBS, dtype=np.int64) if isinstance(value, str) else value
+    return call(FAMILY, SUBSET, "subset_rows", R, value, step, inputs=inputs, aspects=aspects)
+
+
+BATCH = np.array([f"batch_{i}" for i in RNG.choice(4, N_OBS, p=[.5, .3, .15, .05])], dtype=object)
+PASSING = np.flatnonzero(RNG.normal(0, 1, N_OBS) > -0.3).astype(np.int64)
+
+
+def test_the_rows_of_a_subset_equal_the_reference():
+    got = run_subset(subset_step(n=120, seed=7))
+    assert same(got, R.subset_rows(N_OBS, 120, 7, None)) and got.dtype == np.int64
+    assert not same(got, run_subset(subset_step(n=120, seed=8)))
+    assert not same(got, run_subset(subset_step(n=121, seed=7)))
+
+
+def test_a_subset_with_every_param_set_equals_the_reference():
+    mask = np.zeros(N_OBS, dtype=bool)
+    mask[PASSING] = True
+    step = subset_step(n=60, seed=3, where=[{"col": "x", "op": ">", "value": -0.3}], balance="batch", part=1)
+    got = run_subset(step, inputs=[PASSING, BATCH], aspects=["filter:rows", "column:batch"])
+    assert same(got, R.subset_rows(N_OBS, 60, 3, mask, part=1, balance=BATCH))
+    plain = R.subset_rows(N_OBS, 60, 3, None)
+    assert not same(got, plain)
+    assert not same(got, R.subset_rows(N_OBS, 60, 3, mask, part=0, balance=BATCH))
+    assert not same(got, R.subset_rows(N_OBS, 60, 3, mask, part=1))
+    assert not same(got, R.subset_rows(N_OBS, 60, 3, None, part=1, balance=BATCH))
+
+
+def test_a_subset_that_sets_nothing_is_every_row():
+    step = {"rule": SUBSET, "n": None, "seed": None, "where": None, "balance": None, "part": None}
+    assert same(run_subset(step), R.subset_rows(N_OBS, None, 0, None))
+    assert same(run_subset({"rule": SUBSET}), np.arange(N_OBS, dtype=np.int64))
+
+
+def test_a_subset_that_needs_a_column_it_has_not_gives_none():
+    assert run_subset(subset_step(n=10, balance="batch")) is None
+    assert run_subset(subset_step(n=10, where=[{"col": "x", "op": ">", "value": 0}])) is None
+    assert run_subset(subset_step(n=10, balance="batch"), inputs=[{"codes": np.zeros(N_OBS, dtype=np.int64), "levels": ["a"]}], aspects=["factor:batch"]) is None
+    assert run_subset(subset_step(n=10), value=None) is None
+
+
+def test_a_subset_result_is_written_by_the_script():
+    assert encodable(run_subset(subset_step(n=50, seed=2)))
+
+
+# ---------------------------------------------------------------------------------------------------------------------- the tables
+
+def test_needs_and_adapters_name_the_same_rules_and_every_reference_rule_of_the_family_is_adapted():
+    module = load(FAMILY)
+    assert set(module.NEEDS) == set(module.ADAPTERS) == {*BIN_RULES, SUBSET}
+    for rule_id, (version, function) in reference.REFERENCES.items():
+        if function.__module__ == R.__name__:
+            assert f"{rule_id}@{version}" in module.ADAPTERS or f"{rule_id}@{version}" in NOT_ADAPTED, rule_id
+    assert all(reason for reason in NOT_ADAPTED.values())
+    assert all(isinstance(v, tuple) for v in module.NEEDS.values())
+
+
+def test_every_param_the_registry_names_for_a_rule_is_read_or_has_a_reason():
+    text = inspect.getsource(load(FAMILY))
+    for rule_id in (*BIN_RULES, SUBSET):
+        base = rule_id.split("@")[0]
+        for param in facts.rules()[base]["params"]:
+            reason = NOT_READ.get(base, {}).get(param)
+            assert reason or re.search(r"[\"']%s[\"']" % re.escape(param), text), (base, param)
+
+
+# ---------------------------------------------------------------------------------------------------------------------- the mutations
+
+def exec_module(text):
+    namespace = {"__name__": "mutant"}
+    exec(compile(text, "mutant", "exec"), namespace)
+    return namespace
+
+
+def mutant_call(namespace, rule, reference_name, value, step, inputs=(), aspects=()):
+    ctx = make_ctx(R, aspects=aspects)
+    return namespace["ADAPTERS"][rule](ctx["refs"][reference_name], value, step, list(inputs), ctx)
+
+
+def mutated(old, new):
+    text = inspect.getsource(load(FAMILY))
+    assert text.count(old) == 1, old
+    return exec_module(text.replace(old, new))
+
+
+def bin_equal(namespace, rule):
+    values, params = FULL[rule]
+    got = mutant_call(namespace, rule, "bin_edges", values, bin_step(rule, **params))
+    found, codes = expected_bin(rule, values, params)
+    return same(got["codes"], codes) and same(np.asarray(got["edges"]), found["edges"])
+
+
+def test_the_unmutated_module_passes_the_check_the_mutations_must_fail():
+    ns = exec_module(inspect.getsource(load(FAMILY)))
+    assert all(bin_equal(ns, rule) for rule in BIN_RULES)
+
+
+def test_a_dropped_param_fails_the_equality():
+    ns = mutated('"bins", "thresholds", "zero_bin", "range"', '"thresholds", "zero_bin", "range"')
+    assert not bin_equal(ns, "bin.equal_width@1")
+    ns = mutated('"zero_bin", "range", "outside"', '"range", "outside"')
+    assert not bin_equal(ns, "bin.log@1")
+    ns = mutated('"thresholds", "zero_bin", "range"', '"thresholds", "range"')
+    assert not bin_equal(ns, "bin.equal_count@1")
+
+
+def test_a_wrong_method_fails_the_equality():
+    ns = mutated('step["rule"].split("@")[0].split(".")[1]', '"equal_count"')
+    assert not bin_equal(ns, "bin.equal_width@1")
+
+
+def test_swapped_arguments_of_the_subset_fail_the_equality():
+    ns = mutated('step.get("n"), step.get("seed", 0) if step.get("seed") is not None else 0', 'step.get("seed") or 0, step.get("n")')
+    got = mutant_call(ns, SUBSET, "subset_rows", np.arange(N_OBS, dtype=np.int64), subset_step(n=120, seed=7))
+    assert not same(got, R.subset_rows(N_OBS, 120, 7, None))
+
+
+def test_an_input_picked_by_the_wrong_aspect_fails_the_equality():
+    ns = mutated('("column", "factor")', '("filter",)')
+    mask = np.zeros(N_OBS, dtype=bool)
+    mask[PASSING] = True
+    step = subset_step(n=60, seed=3, where=[{"col": "x", "op": ">", "value": -0.3}], balance="batch", part=1)
+    try:
+        got = mutant_call(ns, SUBSET, "subset_rows", np.arange(N_OBS, dtype=np.int64), step, inputs=[PASSING, BATCH], aspects=["filter:rows", "column:batch"])
+    except IndexError:
+        return                              # the rows read as a column: the mutant fails outright
+    assert not same(got, R.subset_rows(N_OBS, 60, 3, mask, part=1, balance=BATCH))
+
+
+def test_a_dropped_part_fails_the_equality():
+    ns = mutated('part=0 if part is None else part', 'part=0')
+    step = subset_step(n=60, seed=3, part=1)
+    got = mutant_call(ns, SUBSET, "subset_rows", np.arange(N_OBS, dtype=np.int64), step)
+    assert not same(got, R.subset_rows(N_OBS, 60, 3, None, part=1))
+
+
+# ---------------------------------------------------------------------------------------------------------------------- real steps
+
+def test_every_bin_and_subset_step_the_builder_makes_is_accepted_on_a_synthetic_input():
+    seen = set()
+    for case in cm.CASES:
+        spec = build(case["document"], site=SITE)
+        nodes = dict(spec["nodes"])
+        nodes["view#subset"] = {"steps": [spec["view"]["subset"]]}
+        for node_id, node in nodes.items():
+            for step in node["steps"]:
+                rule = step["rule"]
+                if rule == SUBSET:
+                    got = run_subset({k: v for k, v in step.items()})
+                    assert got is not None and encodable(got)
+                    seen.add(rule)
+                elif rule in BIN_RULES:
+                    values = np.concatenate([[0.0, 1.0, 2.0, 5.0, 9.0, np.nan], POSITIVE[:50]])
+                    params = {k: v for k, v in step.items() if k != "rule"}
+                    if rule == "bin.manual@1" and not params.get("thresholds"):
+                        params["thresholds"] = [1.0]
+                    got = run_bin(rule, values, bin_step(rule, **params))
+                    assert encodable(got) and len(got["codes"]) == len(values), (case["name"], node_id)
+                    seen.add(rule)
+    assert {"bin.equal_width@1", "bin.equal_count@1", "bin.log@1", SUBSET} <= seen
