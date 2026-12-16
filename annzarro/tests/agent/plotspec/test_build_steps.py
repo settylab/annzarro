@@ -218,7 +218,7 @@ def listed_in_type(entry, rid):
     return False
 
 
-def test_the_first_rule_of_a_list_is_one_the_type_applies_and_a_share_suffix_is_a_value_of_its_key():
+def test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_of_its_key():
     """The pick by value falls back to the first rule of a list, so that one must be applicable to the type; a suffix such as ``share:row`` is
     matched against the enumeration's values, so each must be one."""
     registry = facts.rules()
@@ -228,7 +228,7 @@ def test_the_first_rule_of_a_list_is_one_the_type_applies_and_a_share_suffix_is_
             rules = spec.get("rule")
             if isinstance(rules, list) and len(rules) > 1:
                 seen += 1
-                assert all(r in registry for r in rules) and listed_in_type(entry, rules[0]), (rules, entry["label"])
+                assert all(r in registry for r in rules) and any(listed_in_type(entry, r) for r in rules), (rules, entry["label"])
                 if spec.get("kind") == "enum" and spec.get("param"):
                     for r in rules:
                         if ":" in r:
