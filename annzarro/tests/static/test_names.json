@@ -517,7 +517,7 @@
   "test_every_rule_of_this_module_is_marked_at_version_1_on_its_function",
   "test_log_color_values_equal_the_page",
   "test_the_case_names_are_unique_and_every_killed_by_names_one_case_exactly",
-  "test_the_categorical_colours_function_is_unmarked_because_no_rule_names_it",
+  "test_the_categorical_colours_function_is_the_reference_of_colour_categorical",
   "test_the_constants_are_the_pages",
   "test_the_module_imports_numpy_and_the_standard_library_only",
   "test_the_outlier_bounds_equal_the_table_branch_of_the_page",
@@ -550,11 +550,11 @@
   "test_the_input_is_not_changed",
   "test_the_module_imports_numpy_and_the_standard_library_only",
   "test_the_numbers_are_written_as_javascript_writes_them",
-  "test_the_rules_of_this_module_are_the_two_named_at_version_1",
+  "test_the_rules_of_this_module_are_the_three_named_at_version_1",
   "test_the_search_text_is_not_a_parameter",
   "test_the_seed_and_the_key_each_change_the_sample",
   "test_the_stored_type_of_a_criterion_is_not_read_the_columns_is",
-  "test_the_swarm_sample_has_no_marker_because_no_rule_exists",
+  "test_the_swarm_sample_is_the_reference_of_swarm_sample",
   "test_the_vectors_cover_every_condition_of_every_type_and_the_functions_know_the_same_keys",
   "test_the_whisker_ends_are_values_of_the_box_never_inside_the_quartiles"
  ],
@@ -637,6 +637,17 @@
   "test_the_vectors_cover_sets_a_split_groups_off_a_subset_and_what_the_page_does_not_send",
   "test_the_vectors_cover_the_groupings",
   "test_the_vectors_hold_each_kind_of_request"
+ ],
+ "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
+  "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",
+  "test_a_rule_with_no_reference_gives_its_numbers_by_page",
+  "test_an_approx_output_is_a_per_cell_kind",
+  "test_every_declared_output_is_a_key_the_reference_returns_and_of_its_kind",
+  "test_every_page_output_has_at_and_no_server_output_has_one",
+  "test_the_approx_outputs_are_the_score_of_zscore_mean_and_of_control_adjusted",
+  "test_the_companions_give_what_they_are_named_for",
+  "test_the_outputs_that_have_a_smoke_call_are_all_the_outputs_of_a_function_that_returns_a_dict",
+  "test_the_score_reference_returns_float32_per_cell_for_every_method"
  ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",
@@ -12383,6 +12394,13 @@
   "a click reveals the open ring pie of the grouping, or opens a new one beside the panel",
   "the button is offered with two factors or more and says why it is not otherwise",
   "the config is a ring pie of the grouping, the groups ring included, and nothing else"
+ ],
+ "annzarro/tests/js/rule-outputs.test.mjs": [
+  "approx: a per-cell output of the tolerance class says so, and no other kind may",
+  "every page output says in `at` what of the window it came from, and no server output does",
+  "every score method has outputs of its own, and the one rule per method keeps its kinds",
+  "the approx outputs are the score of zscore_mean and of control_adjusted, and no other",
+  "the table of output names Python reads is what the registry declares"
  ],
  "annzarro/tests/js/rule-params-descriptors.test.mjs": [
   "every descriptor key that names a rule with a param is the key that rule\\'s param names",
