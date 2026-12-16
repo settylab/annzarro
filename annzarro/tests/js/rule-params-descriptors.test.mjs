@@ -15,6 +15,7 @@ const { documentGrammar } = await quiet('panels/schema/document.js');
 const { RULES, DATA } = await quiet('panels/schema/rules.js');
 const { walkSpecs, ruleIdsOf } = await quiet('panels/schema/plots.js');
 const { ROW_RULE } = await quiet('utils/cell-gene-model.js');
+const { normalizeCellGene, addSection, setSectionRows, planFeatures } = await quiet('panels/cell-gene/sections.js');
 
 /** [path segments, spec] for every key of every descriptor, the data reference keys and the document grammar (as rule-registry.test.mjs). */
 function allSpecs() {
@@ -36,9 +37,9 @@ const contains = (path, want) => path.some((_, i) => want.every((w, j) => path[i
  *    and the switch key names the rule;
  *  - groups.build.partitionings: Cell Grouping's `partitionings` is a list of factors, classed as data by its kind, and names no rule
  *    (a gap in the descriptor, listed here so it is not hidden).
- *  - count.range.mode, .view, .kind, .stat (new with the registry rewrite of the reference lane): the colour range reads the mode, the view, the
- *    value kind and the measure statistic as context. `view` is a look key, and `value.kind` is a selector that has no param; binding them to
- *    the rule is a descriptor decision for the lane that owns them, listed here so it is not hidden (a follow-up).
+ *  - count.range.mode, .view, .kind, .stat: the colour range reads these as context. The plot-spec builder fills any parameter of a rule that no
+ *    key names from the configuration at the key path the registry gives (`annzarro/agent/plotspec/elements.py` `_context`), so the keys stay
+ *    as they are (`view` is a look key, `value.kind` a selector with no param); a Python test holds the filled step.
  * The params of sets.regions name the whole list `sets`, whose nested keys each name the rule with param `sets`: matched anywhere in the path.
  */
 const WHOLE_OBJECT = new Set(['subset.rank']);
@@ -84,8 +85,8 @@ test('the colour range keys of both plots name the colour domain and the point d
 test('the plots list the colour source before the mask and the scale after it', () => {
     for (const t of ['cell-plot', 'gene-plot']) {
         const a = DESCRIPTORS[t].aspects, names = Object.keys(a);
-        assert.deepEqual(a.color, []);
-        assert.deepEqual(a.colorScale, ['color.log10', 'color.domain']);
+        assert.deepEqual(a.color, ['color.log10']);
+        assert.deepEqual(a.colorScale, ['color.domain']);
         assert.ok(names.indexOf('color') < names.indexOf('mask') && names.indexOf('mask') < names.indexOf('colorScale'), names.join());
     }
 });
@@ -94,13 +95,30 @@ test('follows: the Cell Gene section rows follow the Color statistic, with the d
     const rows = DESCRIPTORS['cell-gene'].keys.sections.items.keys.rows;
     const f = rows.follows;
     assert.ok(f, 'sections[].rows says what it follows');
-    assert.ok(DESCRIPTORS['cell-gene'].keys[f.key.split('.')[0]], `${f.key} is a key of cell-gene`);
-    assert.deepEqual(Object.keys(f).sort(), ['key', 'standIn']);
-    assert.deepEqual(Object.keys(f.standIn).sort(), ['for', 'rule', 'whenSourceHas']);
+    for (const c of f.channels) assert.ok(DESCRIPTORS['cell-gene'].keys[c.key.split('.')[0]], `${c.key} is a key of cell-gene`);
+    assert.deepEqual(Object.keys(f).sort(), ['channels', 'standIn']);
+    assert.deepEqual(Object.keys(f.standIn).sort(), ['except', 'for', 'rule', 'whenSourceHas']);
     assert.deepEqual([...f.standIn.for].sort(), Object.keys(ROW_RULE).filter((s) => ROW_RULE[s].downScore).sort());
     assert.ok(RULES[f.standIn.rule] && f.standIn.rule.startsWith('row.'), 'the stand-in is a row rule');
     assert.equal(f.standIn.whenSourceHas, 'down');
     // every row rule the page can choose exists, and the key names them all
     for (const s of Object.keys(ROW_RULE)) assert.ok(RULES[`row.${s}`], `row.${s}`);
     assert.deepEqual([...rows.rule].sort(), [...Object.keys(ROW_RULE).map((s) => `row.${s}`), f.standIn.rule].sort());
+});
+
+test('follows names every channel the page plans for a one-row section: Color, and Size while the plot draws dots', () => {
+    const channels = DESCRIPTORS['cell-gene'].keys.sections.items.keys.rows.follows.channels;
+    const planned = (mode) => {
+        let cfg = normalizeCellGene({ mode, color: { stat: 'mean' }, size: { stat: 'fraction_of_cells' } }).config;
+        cfg = addSection(cfg, 'sig'); cfg = setSectionRows(cfg, 0, 'set');
+        const entry = { section: cfg.sections[0], genes: ['G1', 'G2'], down: 0, title: 'S', scoreRecipe: (c, l) => ({ genes: ['G1'], down: [], method: c, input: l }) };
+        const row = planFeatures({ sections: [entry], color: cfg.color, size: mode === 'dots' ? cfg.size : null }).rows.find((r) => r.kind === 'set');
+        return ['color', 'size'].filter((ch) => row[ch]);
+    };
+    const named = (mode) => channels.filter((c) => !c.when || (c.when.is === mode)).map((c) => c.key.split('.')[0]);
+    for (const mode of ['dots', 'heatmap']) assert.deepEqual(named(mode), planned(mode), mode);
+});
+
+test('the colour range reads its mode, view, value kind and measure statistic as context the builder states (no descriptor key binds them to it)', () => {
+    for (const name of ['mode', 'view', 'kind', 'stat']) assert.ok(RULES['count.range'].params[name], name);
 });

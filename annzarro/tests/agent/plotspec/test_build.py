@@ -103,8 +103,8 @@ def test_the_embedding_case_has_its_steps_in_the_order_of_the_code():
     spec = spec_of("embedding_gene")
     assert spec["view"]["subset"] == {"rule": "subset.rank@1", "n": 3000, "seed": 7, "where": [], "balance": None, "default": False}
     color, scale = spec["nodes"]["cell-plot-a#color"], spec["nodes"]["cell-plot-a#colorScale"]
-    assert color["steps"] == [] and [s["rule"] for s in scale["steps"]] == ["color.log10@1", "color.domain@1"]
-    log, domain = scale["steps"]
+    assert [s["rule"] for s in color["steps"]] == ["color.log10@1"] and [s["rule"] for s in scale["steps"]] == ["color.domain@1"]
+    log, domain = color["steps"][0], scale["steps"][0]
     assert log["on"] is True and log["floor"] == 0.5
     assert domain["min"] == 0.5 and domain["units"] == "data" and domain["locked"] is True and domain["center"] is False and domain["lo"] is None
     assert color["source"]["slot"] == "layer" and color["source"]["follows"] == "focus" and "view#focus.gene" in color["inputs"]

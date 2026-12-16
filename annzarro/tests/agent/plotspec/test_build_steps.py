@@ -269,7 +269,7 @@ def every_node():
 
 def test_no_step_has_a_parameter_its_rule_lacks():                                        # A, probe n1
     bad = {(nid.split("#", 1)[1].split(":")[0], s["rule"].split("@")[0], p) for _, nid, n in every_node() for s in n["steps"]
-           for p in s if p != "rule" and p not in REGISTRY[s["rule"].split("@")[0]].get("params", {})}
+           for p in s if p not in ("rule", *el.STEP_TAGS) and p not in REGISTRY[s["rule"].split("@")[0]].get("params", {})}
     assert bad == set(), sorted(bad)
 
 
@@ -388,6 +388,14 @@ def test_the_point_mask_reads_the_colour_values_it_hides_by():                  
     assert any((nodes[i].get("source") or {}).get("key") == "measure" for i in seen), sorted(seen)
 
 
+def test_the_log_scale_is_before_the_mask_and_the_mask_reads_it():                      # probe r2
+    doc = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure", "log": True}), "hideOutliers": True, "colorMax": 1}})
+    spec = build(doc, site=SITE)
+    assert rules_of(spec["nodes"]["cell-plot-a#color"]) == ["color.log10"] and rules_of(spec["nodes"]["cell-plot-a#colorScale"]) == ["color.domain"]
+    assert "cell-plot-a#color" in spec["nodes"]["cell-plot-a#mask"]["inputs"]
+    assert spec["order"].index("cell-plot-a#color") < spec["order"].index("cell-plot-a#mask") < spec["order"].index("cell-plot-a#colorScale")
+
+
 def test_the_colour_keys_the_mask_names_are_the_mask_step_params_too():                 # H
     doc = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "hideOutliers": True, "colorMin": 0, "colorMax": 5}})
     nodes = build(doc, site=SITE)["nodes"]
@@ -398,11 +406,11 @@ def test_the_colour_keys_the_mask_names_are_the_mask_step_params_too():         
 
 # --- C: a section shown as one row for its set has the row step the page picks
 
-def rows_doc(rows, stat="mean", down=()):
-    return cm.panel_set("t", {"gene-signature-a": cm.signature("gene-signature-a", ["G1", "G2"], down=down),
+def rows_doc(rows, stat="mean", down=(), mode="heatmap", size=None, up=("G1", "G2")):
+    return cm.panel_set("t", {"gene-signature-a": cm.signature("gene-signature-a", list(up), down=down),
                               "cell-grouping-a": {"id": "cell-grouping-a", "partitionings": [{"source": cm.obs("population")}]},
                               "cell-gene-a": {"id": "cell-gene-a", "cellAxis": {"type": "cell-group", "key": "cell-grouping-a"},
-                                              "sections": [{"source": "gene-signature-a", "rows": rows}], "color": {"stat": stat}}})
+                                              "sections": [{"source": "gene-signature-a", "rows": rows}], "mode": mode, "color": {"stat": stat}, **({"size": size} if size else {})}})
 
 
 @pytest.mark.parametrize("rows, stat, down, expected", [("set", "mean", (), ["row.mean"]), ("both", "sum", (), ["row.sum"]), ("set", "zscore_mean", ("G3",), ["row.zscore_mean"]),
@@ -411,3 +419,54 @@ def test_a_section_for_its_set_has_the_row_rule_the_page_picks(rows, stat, down,
     spec = build(rows_doc(rows, stat, down), site=SITE)
     assert rules_of(spec["nodes"]["cell-gene-a#set"]) == expected, spec["nodes"]["cell-gene-a#set"]
     assert not any(line for line in check7.unread("t", rows_doc(rows, stat, down)) if "rows" in line)
+
+
+def row_steps(spec):
+    return [(s["rule"].split("@")[0], s["channel"], s["sections"]) for s in spec["nodes"]["cell-gene-a#set"]["steps"]]
+
+
+def test_a_dots_section_has_a_row_step_for_each_channel_the_page_plans():          # probe r1
+    spec = build(rows_doc("set", "mean", mode="dots", size={"stat": "fraction_of_cells"}), site=SITE)
+    assert row_steps(spec) == [("row.mean", "color", [0]), ("row.fraction_of_cells", "size", [0])]
+    assert row_steps(build(rows_doc("set", "mean", mode="heatmap", size={"stat": "fraction_of_cells"}), site=SITE)) == [("row.mean", "color", [0])]
+    two = build(rows_doc("set", "sum", ("G3",), mode="dots", size={"stat": "mean"}), site=SITE)
+    assert row_steps(two) == [("row.sum", "color", [0]), ("row.downMean", "size", [0])]
+
+
+def test_the_down_genes_are_counted_as_the_page_counts_them():
+    """A gene in both lists counts as up (the signature's own filtering): with no other down gene the set has none."""
+    assert row_steps(build(rows_doc("set", "mean", ("G1",), up=("G1", "G2")), site=SITE)) == [("row.mean", "color", [0])]
+    assert row_steps(build(rows_doc("set", "mean", ("G1", "G3"), up=("G1", "G2")), site=SITE)) == [("row.downMean", "color", [0])]
+
+
+def test_the_channels_of_follows_are_the_channels_the_page_plans():
+    follows = SCHEMA["panelTypes"]["cell-gene"]["keys"]["sections"]["items"]["keys"]["rows"]["follows"]
+    assert [c["key"] for c in follows["channels"]] == ["color.stat", "size.stat"] and follows["channels"][1]["when"] == {"key": "mode", "is": "dots"}
+
+
+# --- the colour range's context, the sets' places, the sibling nit
+
+def test_the_colour_range_states_its_context_and_exists_with_no_colour_key():             # probe r3
+    doc = count_doc(mode="heatmap", y=cm.source("sample"), value={"kind": "measure"}, measure={"source": cm.obs("score"), "stat": "zscore"})
+    node = build(doc, site=SITE)["nodes"]["cell-count-a#color"]
+    step = node["steps"][0]
+    assert step["rule"].startswith("count.range") and (step["mode"], step["kind"], step["stat"]) == ("heatmap", "measure", "zscore"), node
+    plain = build(count_doc(), site=SITE)["nodes"]
+    assert "cell-count-a#color" not in plain, "a plain bar chart has no colour range of its own"
+
+
+def test_every_place_of_the_sets_list_has_its_entry():                                   # probe r4
+    sets = [{"source": cm.obs("sample"), "member": {"levels": ["c:x"]}}, {"source": cm.obs("sample")}, {"source": cm.obs("sample"), "member": {"levels": ["c:z"]}}]
+    spec = build(count_doc(mode="upset", sets=sets), site=SITE)
+    entries = next(s["sets"] for n in spec["nodes"].values() for s in n["steps"] if s["rule"].startswith("sets.regions"))
+    assert entries == [{"member": {"levels": ["c:x"]}}, {}, {"member": {"levels": ["c:z"]}}], entries
+
+
+def test_a_same_prefix_rule_of_no_family_is_no_displaced_sibling(monkeypatch):            # the nit
+    raw = json.loads(json.dumps(schema_module._load()))
+    raw["panelTypes"]["cell-count"]["keys"]["value"]["keys"]["probeRangePad"] = {"kind": "number", "rule": "count.range", "param": "pad", "plots": "data", "doc": "probe"}
+    monkeypatch.setattr(schema_module, "_load", lambda: raw)
+    monkeypatch.setattr(check7, "SCHEMA", schema_module.panel_schema())
+    doc = count_doc(value={"kind": "share", "of": "row", "probeRangePad": 3})
+    assert any("probeRangePad" in line for line in check7.unread("probe", doc))
+    assert not any("probeRangePad" in json.dumps(n.get("not_applied", {})) for n in build(doc, site=SITE)["nodes"].values())

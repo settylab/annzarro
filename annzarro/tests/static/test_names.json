@@ -254,6 +254,7 @@
   "test_a_corpus_signature_scored_by_zscore_mean_has_no_control_adjusted_step",
   "test_a_count_colour_range_comes_after_the_values_it_ranges_over",
   "test_a_count_with_no_factor_key_set_has_no_default_copied_onto_its_step",
+  "test_a_dots_section_has_a_row_step_for_each_channel_the_page_plans",
   "test_a_factor_key_stays_in_its_factor_step",
   "test_a_filter_reference_lands_on_the_first_aspect_and_that_aspect_holds_rules",
   "test_a_grouping_statistic_reads_the_groups",
@@ -264,6 +265,7 @@
   "test_a_plot_coloured_by_a_grouping_reads_its_look_and_the_grouping_look_reads_no_statistic",
   "test_a_rule_has_one_step_in_a_panel_unless_the_scopes_differ",
   "test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_of_its_key",
+  "test_a_same_prefix_rule_of_no_family_is_no_displaced_sibling",
   "test_a_section_for_its_set_has_the_row_rule_the_page_picks",
   "test_a_section_gene_is_no_step_of_its_own_and_the_matrix_reads_the_cell_axis",
   "test_a_share_is_the_rule_of_its_base",
@@ -271,6 +273,7 @@
   "test_check_7_names_a_family_key_and_a_rule_key_that_reach_no_step",
   "test_check_7_names_a_selector_whose_value_names_no_rule",
   "test_every_flow_aspect_the_builder_reads_in_another_panel_exists_and_instanced_aspects_are_aspects",
+  "test_every_place_of_the_sets_list_has_its_entry",
   "test_every_set_of_an_upset_is_an_entry_of_the_one_sets_step",
   "test_every_value_kind_the_descriptor_lists_has_its_step",
   "test_every_via_class_the_builder_maps_names_an_aspect_some_type_has",
@@ -278,7 +281,11 @@
   "test_no_step_has_a_parameter_its_rule_lacks",
   "test_the_aspect_and_key_names_the_builder_holds_are_in_the_descriptors",
   "test_the_aspect_order_of_each_type_puts_what_is_read_before_what_reads",
+  "test_the_channels_of_follows_are_the_channels_the_page_plans",
   "test_the_colour_keys_the_mask_names_are_the_mask_step_params_too",
+  "test_the_colour_range_states_its_context_and_exists_with_no_colour_key",
+  "test_the_down_genes_are_counted_as_the_page_counts_them",
+  "test_the_log_scale_is_before_the_mask_and_the_mask_reads_it",
   "test_the_point_mask_reads_the_colour_values_it_hides_by",
   "test_the_single_genes_of_a_cell_gene_plot_are_a_list_on_each_statistic_in_entry_order",
   "test_x_y_and_z_are_inputs_of_the_point_mask"
@@ -12319,8 +12326,10 @@
  "annzarro/tests/js/rule-params-descriptors.test.mjs": [
   "every descriptor key that names a rule with a param is the key that rule\\'s param names",
   "every key-named rule parameter is named by a descriptor key that names the rule and the parameter",
+  "follows names every channel the page plans for a one-row section: Color, and Size while the plot draws dots",
   "follows: the Cell Gene section rows follow the Color statistic, with the down mean standing in as the page does",
   "the colour range keys of both plots name the colour domain and the point drop",
+  "the colour range reads its mode, view, value kind and measure statistic as context the builder states (no descriptor key binds them to it)",
   "the plots list the colour source before the mask and the scale after it"
  ],
  "annzarro/tests/js/rule-registry.test.mjs": [
