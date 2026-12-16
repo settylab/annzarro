@@ -15,7 +15,7 @@ from annzarro.agent.check import DatasetFacts, check_document
 from annzarro.core import binning as bn
 from annzarro.core import cell_grid as cgr
 from annzarro.core import get_reader
-from annzarro.tests import zarr_compat
+from annzarro.tests import store_cache, zarr_compat
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import store as st
 
@@ -252,12 +252,15 @@ def test_two_builds_of_one_seed_give_the_same_arrays_and_another_seed_does_not()
     assert other["obs/measure"] != one["obs/measure"] and other["x"] != one["x"]
 
 
-def test_two_stores_written_from_one_seed_hold_the_same_bytes(tmp_path):
+def test_two_stores_written_from_one_seed_hold_the_same_bytes(tmp_path, monkeypatch):
+    monkeypatch.delenv(store_cache.ENV, raising=False)           # the run's store cache would hand both paths one build
     def files(p):
         return {str(f.relative_to(p)): f.read_bytes() for f in sorted(p.rglob("*")) if f.is_file()}
-    a, b = tmp_path / "a.zarr", tmp_path / "b.zarr"
+    a, b, c = tmp_path / "a.zarr", tmp_path / "b.zarr", tmp_path / "c.zarr"
     st.make_store(a), st.make_store(b)
+    st._write_store(c, "csc", st.build_data(st.SEED + 1))
     assert files(a) == files(b) and len(files(a)) > 20
+    assert files(a) != files(c)                                  # the comparison can fail
 
 
 def test_the_store_has_the_shape_and_the_invented_names(data, path):
@@ -278,11 +281,12 @@ def test_the_store_opens_with_the_reader_and_holds_the_data(data, path):
     assert np.array_equal(np.asarray(root["obsm"]["X_umap"][:]), data.obsm["X_umap"])
 
 
-def test_the_store_builds_in_under_five_seconds(tmp_path):
+def test_the_store_builds_in_under_five_seconds(tmp_path, monkeypatch):
     import time
+    monkeypatch.delenv(store_cache.ENV, raising=False)           # a build, never a copy of the run's cached one
     st.make_data.cache_clear()
     t0 = time.perf_counter()
-    st.make_store(tmp_path / "t.zarr")                           # a build, or a copy of the run's cached build
+    st.make_store(tmp_path / "t.zarr")
     assert time.perf_counter() - t0 < 5.0
 
 
