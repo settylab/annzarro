@@ -66,3 +66,10 @@ html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) .header-actions {
     min-width: var(--az-win-overlay-w);
     text-align: right;
 }
+
+/* Windows: toasts stack down from the top right of the page, where the window controls are. They
+   start below the controls, so the close button of a toast is never under them (full screen has
+   no controls, so it keeps the browser's place). */
+html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) #notification-container {
+    top: calc(var(--az-win-overlay-h) + 6px);
+}

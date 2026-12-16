@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { cssColorToHex, overlayColors, startDesktopFrame } from '../../../static/js/utils/desktop-frame.js';
+import { compositeLayers, controlsColors, symbolFor, cssColorToHex, overlayColors, startDesktopFrame } from '../../../static/js/utils/desktop-frame.js';
 import { THEME_EVENT } from '../../../static/js/utils/theme.js';
 
 const chrome = createRequire(import.meta.url)('../../desktop/electron/window-chrome.js');
@@ -92,4 +92,75 @@ test('Windows follows the header colours on theme changes; other frames do nothi
         assert.deepEqual(o.sent, []);
     }
     assert.equal(startDesktopFrame(fakeWindow({ frame: 'win', api: false }).win), false, 'a browser has no api');
+});
+
+test('compositeLayers blends a dimming backdrop over the header', () => {
+    // a Bootstrap backdrop: black at 0.5 over a white header
+    assert.equal(compositeLayers([
+        { color: 'rgb(0, 0, 0)', opacity: 0.5 },
+        { color: 'rgb(255, 255, 255)', opacity: 1 },
+    ]), '#808080');
+    // transparent boxes (row, column) are skipped; the first opaque layer ends the walk
+    assert.equal(compositeLayers([
+        { color: 'rgba(0, 0, 0, 0)', opacity: 1 },
+        { color: 'rgb(248, 249, 250)', opacity: 1 },
+        { color: 'rgb(0, 0, 0)', opacity: 1 },
+    ]), '#f8f9fa');
+    // a backdrop that has not started to fade in (opacity 0) is not there
+    assert.equal(compositeLayers([{ color: 'rgb(0, 0, 0)', opacity: 0 }, { color: 'rgb(255, 255, 255)' }]), '#ffffff');
+    // nothing opaque underneath: no colour
+    assert.equal(compositeLayers([{ color: 'rgb(0, 0, 0)', opacity: 0.5 }]), null);
+    assert.equal(compositeLayers([]), null);
+});
+
+test('symbolFor picks the symbols that read on the colour', () => {
+    assert.equal(symbolFor('#ffffff'), '#212529');
+    assert.equal(symbolFor('#14171a'), '#e6e9ec');
+});
+
+test('controlsColors reads what is under the controls, and the header alone when nothing is over it', () => {
+    const styles = new Map();
+    const header = {};
+    styles.set(header, { backgroundColor: 'rgb(248, 249, 250)', color: 'rgb(33, 37, 41)', opacity: '1' });
+    const backdrop = {};
+    styles.set(backdrop, { backgroundColor: 'rgb(0, 0, 0)', color: 'rgb(0, 0, 0)', opacity: '0.5' });
+    let stack = [header];
+    const win = {
+        innerWidth: 1280,
+        document: { getElementById: () => header, elementsFromPoint: () => stack },
+        getComputedStyle: (el) => styles.get(el),
+    };
+    assert.deepEqual(controlsColors(win), { color: '#f8f9fa', symbolColor: '#212529' });
+    stack = [backdrop, header];
+    const dimmed = controlsColors(win);
+    assert.equal(dimmed.color, '#7c7d7d');
+    assert.notEqual(dimmed.color, '#f8f9fa');
+});
+
+test('the overlay is sent again when a backdrop appears and goes', () => {
+    const w = fakeWindow({ frame: 'win' });
+    const backdrop = {};
+    const header = {};
+    let stack = [header];
+    const styles = new Map([
+        [header, { backgroundColor: 'rgb(248, 249, 250)', color: 'rgb(33, 37, 41)', opacity: '1' }],
+        [backdrop, { backgroundColor: 'rgb(0, 0, 0)', color: 'rgb(0, 0, 0)', opacity: '0.5' }],
+    ]);
+    const docListeners = {};
+    w.win.innerWidth = 1280;
+    w.win.document.getElementById = () => header;
+    w.win.document.elementsFromPoint = () => stack;
+    w.win.document.addEventListener = (t, fn) => { docListeners[t] = fn; };
+    w.win.getComputedStyle = (el) => styles.get(el);
+    assert.equal(startDesktopFrame(w.win), true);
+    assert.equal(w.sent.length, 1);
+    stack = [backdrop, header];
+    docListeners['shown.bs.modal']();
+    assert.equal(w.sent.length, 2);
+    assert.notEqual(w.sent[1].color, w.sent[0].color);
+    docListeners['shown.bs.modal']();  // nothing changed: nothing sent
+    assert.equal(w.sent.length, 2);
+    stack = [header];
+    docListeners['hidden.bs.modal']();
+    assert.deepEqual(w.sent[2], w.sent[0]);
 });

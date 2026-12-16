@@ -202,6 +202,70 @@ def test_windows_controls_follow_the_header_colours_through_theme_changes(open_p
     assert not page.errors
 
 
+TOAST = """(kind) => document.dispatchEvent(new CustomEvent('annzarro:notify', {detail: {
+    title: 'Default panel set opened', message: 'Back returns to the view you had.', type: kind, duration: 0}}))"""
+
+
+@pytest.mark.parametrize("width", [800, 1280, 1920])
+@pytest.mark.parametrize("kind", ["info", "error"])
+def test_windows_toasts_stay_out_of_the_window_controls(open_page, width, kind):
+    page = open_page("win", width)
+    page.evaluate(TOAST, kind)
+    page.wait_for_selector("#notification-container .notification")
+    page.wait_for_timeout(400)  # the fade in
+    rect = (width - OVERLAY_W, 0, width, OVERLAY_H)
+    boxes = page.evaluate(BOXES, "#notification-container .notification, #notification-container .notification *")
+    assert boxes and any(b["id"] == "notification-close" or "close" in str(b["id"]) for b in boxes), boxes
+    assert [b["id"] for b in boxes if _hits(b, rect)] == []
+    # full screen has no controls: the toast is where the browser puts it
+    page.evaluate("document.documentElement.setAttribute('data-desktop-fullscreen', '')")
+    assert page.evaluate("document.getElementById('notification-container').getBoundingClientRect().top") == 10
+    assert not page.errors
+
+
+@pytest.mark.parametrize("frame", [None, "mac"])
+def test_toasts_are_unchanged_without_window_controls_at_the_right(open_page, frame):
+    page = open_page(frame)
+    page.evaluate(TOAST, "info")
+    page.wait_for_selector("#notification-container .notification")
+    assert page.evaluate("document.getElementById('notification-container').getBoundingClientRect().top") == 10
+    assert not page.errors
+
+
+def _wait_overlay(page, predicate):
+    page.wait_for_function("(src) => { const o = window.__overlay.at(-1); return (new Function('o', src))(o); }",
+                           arg="return " + predicate, timeout=5000)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_windows_controls_follow_a_modal_backdrop_and_its_going(open_page, scheme):
+    page = open_page("win", scheme=scheme)
+    # the theme the page starts in decides the header colour; the controls have it
+    page.wait_for_function("() => window.__overlay.length > 0")
+    plain = page.evaluate("window.__overlay.at(-1)")
+    count = page.evaluate("window.__overlay.length")
+    page.click("#dataset-button")
+    page.wait_for_selector("#dataset-browser.show")
+    page.wait_for_selector(".modal-backdrop.show")
+    page.wait_for_timeout(500)  # the backdrop's fade
+    dimmed = page.evaluate("window.__overlay.at(-1)")
+    assert dimmed["color"] != plain["color"], (scheme, plain, dimmed)
+    assert page.evaluate("window.__overlay.length") > count
+    # what the page draws at the controls is what the overlay says
+    drawn = page.evaluate("""() => {
+        const op = parseFloat(getComputedStyle(document.querySelector('.modal-backdrop')).opacity);
+        const bd = getComputedStyle(document.querySelector('.modal-backdrop')).backgroundColor.match(/\\d+/g).map(Number);
+        const hd = getComputedStyle(document.getElementById('app-header')).backgroundColor.match(/\\d+/g).map(Number);
+        return '#' + hd.slice(0, 3).map((v, i) => Math.round(v * (1 - op) + bd[i] * op).toString(16).padStart(2, '0')).join('');
+    }""")
+    assert dimmed["color"] == drawn, (dimmed, drawn)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#dataset-browser.show", state="detached")
+    page.wait_for_function("(c) => window.__overlay.at(-1).color === c", arg=plain["color"], timeout=5000)
+    assert page.evaluate("window.__overlay.at(-1)") == plain
+    assert not page.errors
+
+
 @pytest.mark.parametrize("frame", ["mac", "win"])
 def test_header_drags_the_window_and_what_you_use_does_not(open_page, frame):
     page = open_page(frame)
