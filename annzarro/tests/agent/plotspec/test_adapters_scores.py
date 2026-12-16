@@ -399,19 +399,19 @@ def stop_of(rule, params, settings):
     return None
 
 
-@pytest.mark.parametrize("offered", [["sum", "fraction_of_total"], ["fraction_of_total"], ["sum", "mean"]])
+@pytest.mark.parametrize("offered", [["sum", "fraction_of_total"], ["fraction_of_total"], ["zscore_mean", "mean"]])
 def test_an_older_links_offered_list_that_gives_the_page_another_method_is_a_stop(offered):
     assert stop_of("score.mean@1", {}, {"offered": offered}) == "OfferedNamesAnotherMethod"
 
 
-@pytest.mark.parametrize("offered", [["mean"], ["zscore_mean", "mean", "sum"][1:2], ["nonsense", "mean"], [], ["detected"]])
+@pytest.mark.parametrize("offered", [["mean"], ["mean", "sum"], ["nonsense", "mean"], [], ["detected"]])
 def test_an_offered_list_that_gives_the_page_the_steps_method_is_no_stop(offered):
     assert stop_of("score.mean@1", {}, {"offered": offered}) is None
     assert stop_of("score.mean@1", {}, None) is None
 
 
 def test_the_offered_stop_reads_the_page_menu_order_not_the_stored_order():
-    assert stop_of("score.mean@1", {}, {"offered": ["sum", "mean"]}) == "OfferedNamesAnotherMethod"
+    assert stop_of("score.mean@1", {}, {"offered": ["sum", "mean"]}) is None
     assert stop_of("score.sum@1", {}, {"offered": ["sum", "mean"]}) == "OfferedNamesAnotherMethod"
     assert stop_of("score.mean@1", {}, {"offered": ["fraction_of_total", "mean"]}) is None
 
