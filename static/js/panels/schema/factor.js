@@ -15,7 +15,7 @@ import { REST_VALUES } from '../../utils/cell-grouping.js';
  *   the `outside` values (a grouping takes `clamp` only) and their default (the first), the sentence for it, and the default population of the edges
  */
 export const binningOf = ({ outside, outsideDefault = outside[0], outsideDoc, edgesFrom }) => object('How a numeric source is cut into bins. A field at its default is left out when stored.', {
-    method: enumOf('How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).', BINNING_METHODS, { default: DEFAULT_METHOD }),
+    method: enumOf('How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).', BINNING_METHODS, { default: DEFAULT_METHOD, family: 'binning' }),
     bins: number('Number of bins for equal_count (default 4), equal_width (10) or log (10).', { integer: true, min: BINS_MIN, max: BINS_MAX, defaultNote: `${Object.entries(DEFAULT_BINS).map(([m, n]) => `${m} ${n}`).join(', ')}` }),
     thresholds: list('For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).', number('One edge.')),
     zero_bin: boolean('Put exact zeros in their own first bin (level @zero). Ignored for categories.', { default: false }),

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, quiet, readSchema, descriptors, corpus, corpusFiles, panelsOf, undeclared, undeclaredInConfig } from './panel-schema-lib.mjs';
 
-const { render, SCHEMA_PATH } = await import(new URL(`file://${join(ROOT, 'scripts', 'gen-panel-schema.mjs')}`).href);
+const { render, renderFacts, SCHEMA_PATH, FACTS_PATH } = await import(new URL(`file://${join(ROOT, 'scripts', 'gen-panel-schema.mjs')}`).href);
 const { KINDS, kindsUsed } = await quiet('panels/schema/vocabulary.js');
 const { settingsOf } = await quiet('panels/schema/settings.js');
 const { documentGrammar } = await quiet('panels/schema/document.js');
@@ -24,8 +24,14 @@ test('the committed panel-schema.json is what the generator writes now (run: nod
     assert.ok(have === want, 'panel-schema.json differs from the generator output: regenerate and commit it');
 });
 
+test('the committed page-facts.json is what the generator writes now (check 1, generated-current)', async () => {
+    const have = readFileSync(FACTS_PATH, 'utf8');
+    assert.ok(have === await renderFacts(), 'page-facts.json is stale: run `node scripts/gen-panel-schema.mjs`');
+});
+
 test('the generator is deterministic', async () => {
     assert.equal(await render(), await render());
+    assert.equal(await renderFacts(), await renderFacts());
 });
 
 test('every panel type of panel-types.json has a descriptor and an entry in the schema', () => {
