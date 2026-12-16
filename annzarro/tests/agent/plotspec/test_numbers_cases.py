@@ -54,9 +54,30 @@ def test_every_server_output_of_a_rule_that_ran_holds_a_value_or_says_why(answer
 
 
 def test_a_number_missing_is_never_unexplained_and_every_why_is_one_the_design_names(answers):
-    allowed = {"not_allowed", "time", "size", "refused", "needs_page", "loading", "decided_at_open", "no_reference", "busy", "ok", "cyclic", "blocked", "unresolved"}
+    allowed = {"not_allowed", "time", "size", "refused", "needs_page", "loading", "decided_at_open", "no_reference", "not_computed", "busy", "ok", "cyclic", "blocked", "unresolved"}
     seen = {shown["why"] for a in answers.values() for *_, shown in numbers_of(a) if "why" in shown}
     assert seen <= allowed, seen - allowed
+
+
+def test_every_output_a_rule_with_a_function_declares_is_in_the_answer_as_a_value_or_with_why(answers):
+    registry, absent, ran = facts.rules(), [], 0
+    for name, answer in answers.items():
+        holders = [("view#subset", answer["view"]["subset"], [{"rule": answer["view"]["subset"]["rule"]}])]
+        holders += [(nid, node, node.get("steps") or []) for nid, node in answer["nodes"].items()]
+        for element, holder, steps in holders:
+            if holder.get("status", "ok") != "ok":
+                continue
+            for step in steps:
+                rule_id = step["rule"].partition("@")[0]
+                if rule_id not in EVALUATORS or registry[rule_id].get("pseudocode"):
+                    continue
+                for output in registry[rule_id].get("outputs") or {}:
+                    ran += 1
+                    shown = ((holder.get("numbers") or {}).get(step["rule"]) or {}).get(output)
+                    if shown is None or not ("by" in shown or "why" in shown):
+                        absent.append((name, element, step["rule"], output))
+    assert ran > 100
+    assert absent == []
 
 
 def test_no_value_per_cell_and_no_long_list_is_ever_in_an_answer(answers):
