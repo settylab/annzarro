@@ -445,7 +445,9 @@ def test_the_import_walk_finds_an_import_at_any_depth_and_of_any_form():
 
 def test_the_module_imports_numpy_the_standard_library_and_the_marker_only():
     with open(R.__file__, encoding="utf-8") as fh:
-        assert forbidden_imports(fh.read()) == []
+        text = fh.read()
+    assert forbidden_imports(text) == []
+    assert "from . import rule" in text
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -541,3 +543,105 @@ def test_every_recipe_the_product_refuses_is_refused_with_its_reason(raw):
 def test_a_recipe_the_product_accepts_is_not_refused(raw):
     B.parse(raw, numeric=True)
     R.bin_edges(_VALUES, raw)
+
+
+# --------------------------------------------------------------------------------------------------------------
+# The most bins a consumer takes: 1000 for a grouping, 2000 on a 1-D count axis, 512 on a 2-D one
+# --------------------------------------------------------------------------------------------------------------
+
+_CAP_VALUES = np.random.default_rng(77).lognormal(0.0, 1.0, 3000)
+_PROFILES = (512, 1000, 2000)                                # chosen: GRID_LIMITS of cell_grid.py and the grouping's default
+_BIN_COUNTS = (2, 511, 512, 513, 999, 1000, 1001, 1999, 2000, 2001)
+
+
+def _both(raw, max_bins):
+    """The product's outcome for ``raw`` at ``max_bins``: its edges, or its reason."""
+    try:
+        return B.edges(lambda: [_CAP_VALUES], B.parse(raw, numeric=True, max_bins=max_bins)), None
+    except B.BinningError as refusal:
+        return None, refusal.reason
+
+
+@pytest.mark.parametrize("max_bins", _PROFILES, ids=lambda v: f"cap{v}")
+@pytest.mark.parametrize("bins", _BIN_COUNTS, ids=lambda v: f"bins{v}")
+@pytest.mark.parametrize("method", ["equal_width", "equal_count", "log"])
+def test_the_most_bins_is_the_consumers_as_in_the_product(method, bins, max_bins):
+    raw = {"method": method, "bins": bins}
+    e, reason = _both(raw, max_bins)
+    if reason is not None:
+        for call in (lambda: R.bin_edges(_CAP_VALUES, raw, max_bins=max_bins),
+                     lambda: R.bin_index(_CAP_VALUES, np.array([0.0, 1.0, 2.0]), raw, max_bins=max_bins)):
+            with pytest.raises(ValueError) as caught:
+                call()
+            assert str(caught.value).startswith(reason + ":")
+        return
+    ref = R.bin_edges(_CAP_VALUES, raw, max_bins=max_bins)
+    assert same_bytes(ref["edges"], e.edges)
+    codes, counters = product_index(_CAP_VALUES, e)
+    got, got_counters = R.bin_index(_CAP_VALUES, ref, raw, max_bins=max_bins)
+    assert got.tolist() == codes.tolist() and got_counters == counters
+
+
+@pytest.mark.parametrize("max_bins", _PROFILES, ids=lambda v: f"cap{v}")
+@pytest.mark.parametrize("count", (1, 510, 511, 512, 998, 999, 1000, 1001, 1998, 1999, 2000), ids=lambda v: f"thresholds{v}")
+def test_the_most_thresholds_is_one_below_the_consumers_most_bins(count, max_bins):
+    raw = {"method": "manual", "thresholds": [float(i) / 7 for i in range(count)]}
+    e, reason = _both(raw, max_bins)
+    if reason is not None:
+        with pytest.raises(ValueError) as caught:
+            R.bin_edges(_CAP_VALUES, raw, max_bins=max_bins)
+        assert str(caught.value).startswith(reason + ":")
+        return
+    assert same_bytes(R.bin_edges(_CAP_VALUES, raw, max_bins=max_bins)["edges"], e.edges)
+
+
+def test_the_default_is_the_groupings_1000():
+    assert R.BINS_MAX == 1000
+    with pytest.raises(ValueError):
+        R.bin_edges(_CAP_VALUES, {"method": "equal_width", "bins": 1001})
+    assert R.bin_edges(_CAP_VALUES, {"method": "equal_width", "bins": 1000})["bins_made"] == 1000
+
+
+# --------------------------------------------------------------------------------------------------------------
+# No recipe at all, a datetime column, and the text the grouping is made of
+# --------------------------------------------------------------------------------------------------------------
+
+
+def test_no_recipe_is_the_default_recipe_as_in_the_product():
+    e = product_edges(_CAP_VALUES, None)
+    ref = R.bin_edges(_CAP_VALUES, None)
+    assert same_bytes(ref["edges"], e.edges) and ref["bins_made"] == e.n_bins == 4
+    codes, counters = product_index(_CAP_VALUES, e)
+    got, got_counters = R.bin_index(_CAP_VALUES, ref, None)
+    assert got.tolist() == codes.tolist() and got_counters == counters
+
+
+@pytest.mark.parametrize("seed", (1, 7, S.MAX_SEED), ids=lambda v: f"seed{v}")
+def test_a_datetime_balance_column_is_grouped_as_the_product_groups_it(seed):
+    days = np.random.default_rng(5).integers(0, 6, N_OBS)
+    column = (np.datetime64("2020-01-01", "ns") + days.astype("timedelta64[D]")).astype("datetime64[ns]")
+    column[::7] = np.datetime64("NaT")
+    spec = S.parse_spec({"n": 200, "seed": seed, "balance": "g"})
+    expected = S.select_indices(N_OBS, spec, lambda _: column)[0].tolist()
+    assert R.subset_rows(N_OBS, 200, seed, None, balance=column).tolist() == expected
+
+
+def _text_corpus():
+    values = [True, False, np.True_, np.False_, 0, 1, -1, 2**63 - 1, -2**63, 2**64 - 1, np.int8(-128), np.uint8(255),
+              np.int64(2**62), np.uint64(2**64 - 1), 0.0, -0.0, 1.0, 0.1, 1e20, 1e-20, 2.0**60, 1.5, float("inf"),
+              float("-inf"), float("nan"), np.float32("nan"), np.float32(0.1), np.float32("inf"), np.float16(2.5),
+              np.float16("nan"), np.longdouble(1) / 3, np.longdouble("nan"), 5e-324, b"", b"x", b"\xff\xfe", "", "x",
+              "True", "nan", "None", None, complex(1, 2), np.datetime64("2020-01-01"), np.datetime64("NaT"),
+              np.timedelta64(3, "s"), (1, 2), [3], {"a": 1}, object()]
+    try:
+        import pandas as pd
+        values += [pd.NA, pd.NaT, pd.Timestamp("2020-01-01")]
+    except ImportError:
+        pass
+    return values
+
+
+@pytest.mark.parametrize("value", _text_corpus(), ids=lambda v: f"{type(v).__name__}-{str(v)[:20]}")
+def test_the_grouping_text_is_the_products(value):
+    assert R.value_text(value) == S.value_text(value)
+    assert R._is_missing(value) is S._is_missing(value)
