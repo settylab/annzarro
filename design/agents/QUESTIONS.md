@@ -577,3 +577,11 @@ Found by the reference lane's browser test, which runs the page's own `initializ
 a date column (recommended; a product fix, its own small lane with a browser test); (b) keep the behaviour and say so
 in the docs. **Meanwhile:** the reference records the page as it is (every row passes), so the plot specification
 matches the page either way.
+
+### Q65 (2026-12-16, integrator; from the review of M3b lane 11)
+
+**Q65. Is a cell name stored in a panel set a value?** A stored set's locked cell reference names a cell (text the
+dataset's maker wrote; cell names are often sample or patient ids). `check_panel_set` withholds it from an agent without
+Values (Q15 (a), L24), but the plot specification lists it among a node's sources. Choices: (a) it is a value: the plot
+specification drops it without Values, as check does (recommended; lane 11 round 2 builds this); (b) the document's own
+content needs no scope (design-0100-plot-spec.md section 2 as worded). **Meanwhile:** (a); lane 11's merge is held.
