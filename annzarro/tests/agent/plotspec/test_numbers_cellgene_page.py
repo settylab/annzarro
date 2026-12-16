@@ -287,12 +287,15 @@ def test_the_ports_of_the_normaliser_and_the_style_equal_the_page():
     ``barSettings`` make of each configuration."""
     from annzarro.agent.plotspec import evaluate
     from annzarro.agent.plotspec.evaluators import cellgene
+    from annzarro.agent.plotspec.evaluators import _normalize
     cases = json.loads(VECTORS.read_text())["cases"]
-    assert len(cases) == 240
+    assert len(cases) == 350
+    assert any(c["config"].get("colorScale") == "Bluered" and c["center"] is not None for c in cases)
+    assert any(c["config"]["color"]["stat"] == "pct_expressing" and "center" in c["config"] and c["center"] is None for c in cases)
     for case in cases:
-        config = case["config"]
-        color = cellgene._statistic(config.get("color"), cellgene.DEFAULT_COLOR)
-        scaling = cellgene._scaling_of(config, color)
+        config = _normalize.normalize_cell_gene(case["config"])             # the raw stored configuration, normalised as the page does first
+        color = cellgene._statistic(config["color"])
+        scaling = cellgene._scaling_of(config)
         assert (scaling, cellgene._centre_of(config, color, scaling)) == (case["scale"], case["center"]), config
 
 
@@ -376,9 +379,11 @@ def test_a_mutation_fails_a_test(path, reader, monkeypatch):
         fails(test_page_centre_is_ignored_on_a_non_diverging_map, path, reader)
         fails(test_the_ports_of_the_normaliser_and_the_style_equal_the_page)
     with monkeypatch.context() as mp:                                                  # the raw `scale`, a z Scale under zscore_mean kept
-        mp.setattr(cellgene, "_scaling_of", lambda config, color: config.get("scale") if config.get("scale") in cellgene.stats_ref.SCALINGS else "none")
+        mp.setattr(cellgene, "_scaling_of", lambda config: config.get("scale") if config.get("scale") in cellgene.stats_ref.SCALINGS else "none")
         mp.setattr(evaluate._normalize, "config_of", lambda panel, stored: stored)           # the page's normaliser (it deletes that scale) not run
         fails(test_a_z_scale_under_zscore_mean_has_no_drawn_number, path)
+    with monkeypatch.context() as mp:                                                  # Bluered not a diverging map
+        mp.setattr(cellgene, "_DIVERGING", ("RdBu", "Picnic"))
         fails(test_the_ports_of_the_normaliser_and_the_style_equal_the_page)
     with monkeypatch.context() as mp:                                                  # every group of the groups node is drawn
         mp.setattr(cellgene, "_refuse_groups_off", lambda ctx, config, grouping_panel: None)

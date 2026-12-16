@@ -109,6 +109,22 @@ def test_page_centres_an_old_statistic_id_under_a_z_scale_on_zero(path, reader):
     assert given_or_why(lo) or (lo["value"], hi["value"]) == (f32(-half), f32(half)), (lo, hi, -half, half)
 
 
+# ------------------------------------------------------------------------------------------------ the Bluered map is diverging
+
+def test_page_centres_a_range_on_the_bluered_map(path, reader):
+    """options.js ``DIVERGING_SCALES`` holds Bluered with RdBu and Picnic: a stored Center 0.2 on it applies, so the genes' bar is symmetric about
+    0.2 over the mean of three genes on counts."""
+    genes = GENES[20:23]
+    plots = {"cell-gene-b": plot("cell-gene-b", [{"gene": g} for g in genes], color={"stat": "mean", "layer": "counts"}, colorScale="Bluered",
+                                 center=0.2)}
+    answer = run(document("review2_bluered", plots, grouping()), path, strict=False)
+    sizes, m = moments(reader, path, grouping(), [gene(g, "counts") for g in genes])
+    raw = np.ravel([core.statistic_column("mean", m[i], len(sizes), sizes) for i in range(len(genes))])
+    half = max(abs(raw.max() - 0.2), abs(0.2 - raw.min()))
+    lo, hi = pair(answer, "cell-gene-b#range")
+    assert given_or_why(lo) is False and (lo["value"], hi["value"]) == (f32(0.2 - half), f32(0.2 + half)), (lo, hi, raw.min(), raw.max())
+
+
 # ------------------------------------------------------------------------------------------------ an older link's levels beside an empty ticked list
 
 def test_page_reads_levels_when_the_ticked_list_is_empty(path, reader):

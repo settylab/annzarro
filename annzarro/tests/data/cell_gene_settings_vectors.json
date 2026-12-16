@@ -489,6 +489,129 @@
      "stat": "mean",
      "layer": "X"
     },
+    "colorScale": "Bluered"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
     "colorScale": "Viridis"
    },
    "scale": "none",
@@ -1217,6 +1340,129 @@
      "stat": "zscore_mean",
      "layer": "X"
     },
+    "colorScale": "Bluered"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
     "colorScale": "Viridis"
    },
    "scale": "none",
@@ -1945,6 +2191,129 @@
      "stat": "mean_vs_rest",
      "layer": "X"
     },
+    "colorScale": "Bluered"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
     "colorScale": "Viridis"
    },
    "scale": "none",
@@ -2673,6 +3042,129 @@
      "stat": "fraction_of_cells",
      "layer": "X"
     },
+    "colorScale": "Bluered"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": 0.2
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
     "colorScale": "Viridis"
    },
    "scale": "none",
@@ -2904,6 +3396,857 @@
    "config": {
     "color": {
      "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    }
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Reds",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Picnic",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "Viridis",
+    "scale": "var",
+    "center": 0.2
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "none"
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "none",
+    "center": 0.2
+   },
+   "scale": "none",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "z_groups"
+   },
+   "scale": "z_groups",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "z_groups",
+    "center": 0.2
+   },
+   "scale": "z_groups",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "z_pooled"
+   },
+   "scale": "z_pooled",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "z_pooled",
+    "center": 0.2
+   },
+   "scale": "z_pooled",
+   "center": 0
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
+     "layer": "X"
+    },
+    "colorScale": "NoSuchMap",
+    "scale": "var"
+   },
+   "scale": "var",
+   "center": null
+  },
+  {
+   "config": {
+    "color": {
+     "stat": "pct_expressing",
      "layer": "X"
     },
     "colorScale": "NoSuchMap",
