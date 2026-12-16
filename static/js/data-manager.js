@@ -2533,14 +2533,12 @@ const DataManager = (function() {
     }
 
     /**
-     * Labels and level ids of a few ranks of a categorical column's whole-column ranking. The id is the server's
-     * (`c:` and the category's canonical text, made from the stored value): a label that is a number went through
-     * JSON, so a float32 or an integer past 2**53 is not the value stored, and an id built from it names no level.
-     * @returns {Promise<{labels: Map<number, string>, ids: Map<number, string|null>}>} rank -> label, rank -> id
+     * Labels, level ids, stored codes and cells (over the column) of a few ranks of a categorical column's ranking, each by rank. An id is
+     * the server's (`c:` and the category's canonical text, from the stored value): a label that is a number went through JSON and names
+     * no level. The codes (indexes into uns/<column>_colors) and counts make a colour table; null where the server has none.
      */
     async function loadCategoryLevels(datasetPath, column, ranks, slot = 'obs', signal = null) {
-        const labels = new Map();
-        const ids = new Map();
+        const labels = new Map(), ids = new Map(), codes = new Map(), counts = new Map();
         const wanted = [...new Set(ranks)].sort((a, b) => a - b);
         for (let i = 0; i < wanted.length; i += 1000) {
             const part = wanted.slice(i, i + 1000);
@@ -2549,9 +2547,11 @@ const DataManager = (function() {
             (body.ranks || part).forEach((r, k) => {
                 labels.set(Number(r), body.labels[k]);
                 ids.set(Number(r), Array.isArray(body.ids) ? body.ids[k] : null);
+                codes.set(Number(r), Array.isArray(body.codes) ? body.codes[k] : null);
+                counts.set(Number(r), Array.isArray(body.counts) ? body.counts[k] : null);
             });
         }
-        return { labels, ids };
+        return { labels, ids, codes, counts };
     }
 
     /**

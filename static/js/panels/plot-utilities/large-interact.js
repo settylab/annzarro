@@ -213,7 +213,7 @@ function showTip(gd, st, hit, clientX, clientY) {
     rows.push(...lines);
     const value = st.colourAt ? held : info && info.colour;
     if (value !== null && value !== undefined && colour && colour.type !== 'none') {
-      rows.push(`${colourTitleText(colour).replace('<br>', ' · ')}: ${_fmt(value)}`);
+      rows.push(`${colourTitleText(colour).replace('<br>', ' · ')}: ${[_fmt(value), st.colourNote && st.colourNote(hit.row)].filter(Boolean).join(' ')}`);
     }
     tip.replaceChildren(...rows.map((t, i) => {
       const d = document.createElement('div');
@@ -267,13 +267,14 @@ async function focusRow(gd, st, hit) {
  * @param {Object|null} index  from buildPointIndex
  * @param {null|((row: number) => (number|string|null))} [colourAt]  a cell's colour value where the plot holds it
  *   (large-plot.js heldColour): the tooltip reads it there, not from the server
+ * @param {null|((row: number) => (string|null))} [colourNote]  how a cell's category is drawn when it shares a colour, said after its value
  */
-export function attachLargeInteraction(gd, settings, index, colourAt = null) {
+export function attachLargeInteraction(gd, settings, index, colourAt = null, colourNote = null) {
   // a plot that was 3D (its listeners are plotly's events, not the pointer's) is taken off first
   if (gd.__largeState && gd.__largeState.kind === '3d') detachLargeInteraction(gd);
   const old = gd.__largeState;
   const same = old && old.pending && JSON.stringify([old.settings.x, old.settings.y]) === JSON.stringify([settings.x, settings.y]);
-  const st = gd.__largeState = { index, settings, colourAt, hovered: -1, dwell: 0, lastFocus: null, seq: old ? old.seq : 0,
+  const st = gd.__largeState = { index, settings, colourAt, colourNote, hovered: -1, dwell: 0, lastFocus: null, seq: old ? old.seq : 0,
     pending: same ? old.pending : null };
   if (old) clearTimeout(old.dwell);
   if (old && old.pending && !same) showWaiting(gd, false);
@@ -477,10 +478,10 @@ export function pointOfEvent(gd, st, pt) {
  * @param {null|((row: number) => (number|string|null))} [colourAt]  as attachLargeInteraction
  * @returns {Object} the state (`gd.__largeState`)
  */
-export function attachLarge3dInteraction(gd, settings, pts, kept, colourAt = null) {
+export function attachLarge3dInteraction(gd, settings, pts, kept, colourAt = null, colourNote = null) {
   const seq = gd.__largeState ? gd.__largeState.seq : 0;
   detachLargeInteraction(gd);
-  const st = gd.__largeState = { kind: '3d', index: null, settings, colourAt, points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept,
+  const st = gd.__largeState = { kind: '3d', index: null, settings, colourAt, colourNote, points: pts.X, Y: pts.Y, Z: pts.Z, rows: pts.R, kept,
     hovered: -1, dwell: 0, lastFocus: null, seq };
   const off = gd.__largeOff = [];
   const mine = () => gd.__largeState === st;
