@@ -113,7 +113,7 @@ BINS_RANGE = (2, 200)
 CONTROLS_RANGE = (1, 1000)
 #: The seed a control-adjusted recipe without one means.
 DEFAULT_SEED = 0
-#: What genes are binned by: ``detection`` (the share of cells with a stored value, free in a CSC store) or
+#: What genes are binned by: ``detection`` (the share of cells with a non-zero value, on every layout) or
 #: ``mean`` (scanpy's, which reads every stored value). The algorithm version stands for ``detection``.
 BINNINGS = ("detection", "mean")
 #: Stored entries read at a time when counting or summing every gene.
@@ -873,14 +873,15 @@ def _checkpoint(should_stop, pause) -> None:
 
 
 def _sparse_stat(kind: str, n_obs: int, n_var: int, chunks, should_stop, pause=None) -> np.ndarray:
-    """``chunks`` yields ``(gene_of_each_entry, values or None)``; ``values`` only when the mean is asked for."""
+    """``chunks`` yields ``(gene_of_each_entry, values)``. ``detection`` counts the non-zero values (an explicitly stored
+    zero is not detected, as in a dense array, so the layout of the store never changes it); ``mean`` sums the finite ones."""
     counts = np.zeros(n_var, dtype=np.float64)
     sums = np.zeros(n_var, dtype=np.float64)
     missing = np.zeros(n_var, dtype=np.float64)
     for genes, values in chunks:
         _checkpoint(should_stop, pause)
-        if values is None:
-            counts += np.bincount(genes, minlength=n_var)
+        if kind == "detection":
+            counts += np.bincount(genes[np.asarray(values) != 0], minlength=n_var)
             continue
         v = np.asarray(values, dtype=np.float64)
         finite = np.isfinite(v)
@@ -933,7 +934,7 @@ class _CscSource(_Source):
         return int((self.indptr[cols + 1] - self.indptr[cols]).sum())
 
     def stat_entries(self, kind):
-        return 0 if kind == "detection" else int(self.indptr[-1])
+        return int(self.indptr[-1])                  # detection reads every value too: a stored zero is not detected
 
     def sample(self):
         return _sample_stored(self.data)
@@ -954,8 +955,6 @@ class _CscSource(_Source):
         return out
 
     def column_stat(self, kind, should_stop=None, pause=None):
-        if kind == "detection":                      # the length of each gene's range: nothing is read
-            return np.diff(self.indptr).astype(np.float64) / max(self.n_obs, 1)
         total = int(self.indptr[-1])
 
         def chunks():
@@ -1183,7 +1182,7 @@ class _CsrSource(_Source):
             for lo in range(0, self.nnz, STAT_CHUNK):
                 hi = min(lo + STAT_CHUNK, self.nnz)
                 yield (np.asarray(indices[lo:hi], dtype=np.int64),
-                       np.asarray(data[lo:hi]) if kind == "mean" else None)
+                       np.asarray(data[lo:hi]))
         return _sparse_stat(kind, self.n_obs, self.n_var, chunks(), should_stop, pause)
 
     def _chunk(self) -> int:
@@ -1803,7 +1802,7 @@ class Plan:
     down_columns: List[int] = field(default_factory=list)       # the columns of the down genes (a subset of columns)
     down_controls: Optional[List[int]] = None                   # control_adjusted: the down side's own controls
     missing_down: List[str] = field(default_factory=list)       # the down genes not in the dataset
-    stat_entries: int = 0                  # control_adjusted: entries read to bin the genes (0 on a CSC store)
+    stat_entries: int = 0                  # control_adjusted: entries read to bin the genes
 
     @property
     def vectors(self) -> int:
@@ -1856,9 +1855,8 @@ def _resolve_names(var_names: Sequence[str], wanted: Sequence[str]):
 def plan(reader, dataset_path: str, recipe: Recipe, binning: str = "detection") -> Plan:
     """Open the store, resolve the genes and estimate the read. Reads no gene.
 
-    A control-adjusted score also reads its control genes. They are known now when the figure that bins
-    the genes costs nothing (detection on a CSC store); otherwise the estimate counts the pass that
-    bins them and the most controls there can be (``N_BINS`` times ``CTRL_SIZE``), and they are drawn in ``compute``.
+    A control-adjusted score also reads its control genes. They are known now only when binning the genes
+    reads nothing (a matrix with no stored entry); otherwise the estimate counts the pass that bins them and the most controls there can be (``N_BINS`` times ``CTRL_SIZE``), and they are drawn in ``compute``.
     """
     if binning not in BINNINGS:
         raise ValueError(f"binning must be one of {', '.join(BINNINGS)}")
