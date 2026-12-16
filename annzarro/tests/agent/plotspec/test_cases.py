@@ -1,0 +1,361 @@
+"""The fixture store and the panel sets of the plot specification (design-0100-plot-spec.md section 7).
+
+Each property of the store is proved on the data with numpy alone (``PROVERS``), each case's ``exercises`` names only properties that exist,
+each property is needed by some case, every document passes ``check_document`` with the store's facts (D1 as the tool refuses it today), and
+the product is run once for each case kind to show the edge is reached.
+"""
+import json
+import logging
+import re
+
+import numpy as np
+import pytest
+
+from annzarro.agent.check import DatasetFacts, check_document
+from annzarro.core import binning as bn
+from annzarro.core import cell_grid as cgr
+from annzarro.core import get_reader
+from annzarro.tests import zarr_compat
+from annzarro.tests.agent.plotspec import cases as cs
+from annzarro.tests.agent.plotspec import store as st
+
+NINE = ["embedding_gene", "embedding_masked", "histogram_numeric", "equal_count_and_log", "bar_split", "grouping_mixed",
+        "dots_signature", "signature_score", "linked_panels"]
+REFUSED = {"d1_shown": ["reference_loop"], "d1_filtered": ["reference_loop"]}     # what check says of D1 today (section 5)
+
+
+@pytest.fixture(autouse=True)
+def _quiet_readers():
+    previous = logging.root.manager.disable
+    logging.disable(logging.INFO)
+    yield
+    logging.disable(previous)
+
+
+@pytest.fixture(scope="module")
+def data():
+    return st.make_data(st.SEED)
+
+
+@pytest.fixture(scope="module")
+def path(tmp_path_factory):
+    return st.make_store(tmp_path_factory.mktemp("plotspec") / "store.zarr")
+
+
+@pytest.fixture(scope="module")
+def facts(path):
+    return DatasetFacts.read(path)
+
+
+def column(data, name):
+    return data.obs[name].to_numpy(dtype=np.float64)
+
+
+def binning_of(method, bins, **kw):
+    return bn.parse({"method": method, "bins": bins, **kw}, numeric=True)
+
+
+def edges_of(values, method="equal_width", bins=4, **kw):
+    return bn.edges(lambda: [np.asarray(values, dtype=np.float64)], binning_of(method, bins, **kw))
+
+
+def level_of(values, edges, v):
+    """The level ``bn.assign`` gives the first cell holding ``v``."""
+    values = np.asarray(values, dtype=np.float64)
+    return int(bn.assign(values, edges)[np.flatnonzero(values == v)[0]])
+
+
+# ---------------------------------------------------------------------------------------------- the proofs, one for each property
+
+def prove_embedding(data):
+    umap = data.obsm["X_umap"]
+    assert umap.shape == (st.N_OBS, 2) and np.isfinite(umap).all() and umap.std(axis=0).min() > 0
+
+
+def prove_subset(data):
+    rows = st.fixture_subset()
+    assert rows.size == st.SUBSET_N < st.N_OBS and np.array_equal(rows, np.unique(rows)) and rows.min() >= 0 and rows.max() < st.N_OBS
+    assert np.array_equal(rows, st.fixture_subset()) and not np.array_equal(rows, st.fixture_subset(seed=st.SUBSET_SEED + 1))
+
+
+def prove_edge_inner(data):
+    x = column(data, "measure")
+    for zero_bin, want in ((False, [0, 25, 50, 75, 100]), (True, [20, 40, 60, 80, 100])):
+        e = edges_of(x, zero_bin=zero_bin)
+        assert list(e.edges) == want, (zero_bin, e.edges)
+        offset = 1 if zero_bin else 0
+        for v in want[1:-1]:                                    # a value exactly on each inner edge: the upper bin takes it
+            assert (x == v).sum() >= 1
+            here = np.searchsorted(e.edges, v, side="right") - 1
+            assert level_of(x, e, v) == here + offset and here != np.searchsorted(e.edges, v, side="left") - 1
+
+
+def prove_edge_max(data):
+    x = column(data, "measure")
+    for zero_bin in (False, True):
+        e = edges_of(x, zero_bin=zero_bin)
+        top = e.n_levels - 1
+        assert x[np.isfinite(x)].max() == e.edges[-1] == 100.0 and (x == 100.0).sum() >= 2
+        assert level_of(x, e, 100.0) == top                     # the last bin is closed above
+
+
+def prove_zeros(data):
+    x = column(data, "measure")
+    assert (x == 0).sum() >= 0.2 * st.N_OBS and (x > 0).sum() > 0 and x[x > 0].min() == 20.0
+
+
+def prove_nan(data):
+    x = column(data, "measure")
+    assert np.isnan(x).sum() >= 10
+    assert (bn.assign(x, edges_of(x))[np.isnan(x)] == bn.NO_LEVEL).all()
+
+
+def prove_infinity(data):
+    x = column(data, "measure")
+    assert np.isposinf(x).sum() >= 1
+    assert (bn.assign(x, edges_of(x))[np.isinf(x)] == bn.NO_LEVEL).all() and np.isfinite(x).sum() < x.size
+
+
+def prove_log_nonpositive(data):
+    x = column(data, "signed")
+    assert (x < 0).sum() > 100 and (x == 0).sum() >= 1 and (x > 0).sum() > 100
+    e = edges_of(x, "log", 4)
+    assert (bn.assign(x, e)[x <= 0] == bn.NO_LEVEL).all() and (bn.assign(x, e)[x > 0] != bn.NO_LEVEL).all()
+
+
+def prove_edges_merge(data):
+    x = column(data, "ties")
+    brute = np.quantile(x, [i / 4 for i in range(5)])
+    assert len(np.unique(brute)) < len(brute)                   # equal edges
+    e = edges_of(x, "equal_count", 4)
+    assert e.n_bins < 4 and list(e.edges) == sorted(set(brute.tolist()))
+
+
+def counts_of(data, name):
+    col = data.obs[name]
+    return col.value_counts(sort=False)
+
+
+def prove_levels_over_palette(data):
+    col = data.obs["levels70"]
+    assert col.nunique() == len(col.cat.categories) == 70 > st.PALETTE_LEVELS
+
+
+def prove_levels_300(data):
+    col = data.obs["levels300"]
+    assert col.nunique() == len(col.cat.categories) == 300 > st.LEVELS_LISTED
+
+
+def prove_level_one_cell(data):
+    counts = counts_of(data, "rare")
+    assert (counts == 1).sum() == 1 and counts.min() == 1 and counts.sum() == st.N_OBS
+
+
+def prove_missing_values(data):
+    col = data.obs["with_na"]
+    assert 100 <= col.isna().sum() < st.N_OBS // 2 and col.nunique() >= 2
+
+
+def prove_bin_7919(data):
+    x = column(data, "weights")
+    e = edges_of(x)
+    levels = bn.assign(x, e)
+    assert (levels == 0).sum() == 7919 == int(np.histogram(x, bins=e.edges)[0][0])
+    assert (np.diff(e.edges) > 0).all() and (np.histogram(x, bins=e.edges)[0] > 0).all()
+
+
+def prove_max_1234_5(data):
+    x = column(data, "weights")
+    assert x.max() == 1234.5 == edges_of(x).edges[-1] and (x == 1234.5).sum() >= 1
+    # no other number of the store is one of these two, so a reply holding either one came from this column
+    for name in data.obs.columns:
+        col = data.obs[name]
+        if name == "weights":
+            continue
+        if col.dtype.name == "category":
+            assert 7919 not in set(col.value_counts().tolist()), name
+        else:
+            v = col.to_numpy(dtype=np.float64)
+            assert not (v == 1234.5).any() and not (v == 7919).any(), name
+            finite = v[np.isfinite(v)]
+            if finite.size and finite.min() < finite.max():
+                assert 7919 not in set(np.histogram(finite, bins=edges_of(v).edges)[0].tolist()), name
+    for arr in (data.x, data.counts):
+        assert not (arr == 1234.5).any() and not (arr == 7919).any()
+
+
+def prove_gene_zeros(data):
+    j = data.var_names.index(st.SIGNATURE["up"][0])
+    assert (data.counts[:, j] == 0).mean() > 0.2 and (data.counts[:, j] > 0).any()
+    assert (data.x[:, j] == 0).sum() == (data.counts[:, j] == 0).sum()
+
+
+def prove_signature_up_down(data):
+    pop = data.obs["population"].to_numpy()
+    cols = lambda names: [data.var_names.index(g) for g in names]
+    up, down = data.x[:, cols(st.SIGNATURE["up"])], data.x[:, cols(st.SIGNATURE["down"])]
+    a, c = pop == "group_a", pop == "group_c"
+    assert up[a].mean() > 1.5 * up[c].mean() and down[a].mean() * 1.5 < down[c].mean()
+
+
+def prove_signature_constant(data):
+    col = data.x[:, data.var_names.index(st.SIGNATURE["constant"])]
+    assert col.min() == col.max() and np.isfinite(col).all()
+
+
+def prove_signature_non_finite(data):
+    j = data.var_names.index(st.SIGNATURE["non_finite"])
+    assert (~np.isfinite(data.x[:, j])).sum() == 1
+    assert np.isfinite(np.delete(data.x, j, axis=1)).all()
+
+
+PROVERS = {name[len("prove_"):]: fn for name, fn in list(globals().items()) if name.startswith("prove_")}
+
+
+def test_every_property_has_a_proof_and_a_proof_has_a_property():
+    assert set(PROVERS) == set(st.PROPERTIES) and len(st.PROPERTIES) == len(set(st.PROPERTIES))
+
+
+@pytest.mark.parametrize("name", st.PROPERTIES)
+def test_the_store_holds_the_property_by_construction(data, name):
+    PROVERS[name](data)
+
+
+def test_every_property_is_needed_by_a_case_and_a_case_names_only_properties():
+    used = [p for case in cs.CASES for p in case["exercises"]]
+    assert set(used) <= set(st.PROPERTIES), sorted(set(used) - set(st.PROPERTIES))
+    assert set(st.PROPERTIES) <= set(used), sorted(set(st.PROPERTIES) - set(used))
+
+
+# ---------------------------------------------------------------------------------------------- the store
+
+def test_two_builds_of_one_seed_give_the_same_arrays_and_another_seed_does_not():
+    one, two = st.array_hashes(st.build_data(st.SEED)), st.array_hashes(st.build_data(st.SEED))
+    assert one == two and len(one) > 10
+    other = st.array_hashes(st.build_data(st.SEED + 1))
+    assert other["obs/measure"] != one["obs/measure"] and other["x"] != one["x"]
+
+
+def test_two_stores_written_from_one_seed_hold_the_same_bytes(tmp_path):
+    def files(p):
+        return {str(f.relative_to(p)): f.read_bytes() for f in sorted(p.rglob("*")) if f.is_file()}
+    a, b = tmp_path / "a.zarr", tmp_path / "b.zarr"
+    st.make_store(a), st.make_store(b)
+    assert files(a) == files(b) and len(files(a)) > 20
+
+
+def test_the_store_has_the_shape_and_the_invented_names(data, path):
+    assert data.x.shape == data.counts.shape == (9000, 40) and data.obsm["X_umap"].shape == (9000, 2)
+    assert all(re.fullmatch(r"gene_\d\d", g) for g in data.var_names) and len(set(data.var_names)) == 40
+    assert all(re.fullmatch(r"cell_\d{4}", c) for c in data.obs_names)
+    labels = {str(v) for name in data.obs.columns if data.obs[name].dtype.name == "category" for v in data.obs[name].cat.categories}
+    assert all(re.fullmatch(r"group_[a-z]+|singleton|level_\d+", v) for v in labels), sorted(labels)[:5]
+
+
+def test_the_store_opens_with_the_reader_and_holds_the_data(data, path):
+    reader = get_reader(path)
+    assert len(reader.get_cell_gene_names(path, "cells")) == 9000
+    assert list(reader.get_cell_gene_names(path, "genes")) == data.var_names
+    root = zarr_compat.open_group(path, mode="r")
+    stored = np.asarray(root["obs"]["weights"][:])
+    assert np.array_equal(stored, column(data, "weights"))
+    assert np.array_equal(np.asarray(root["obsm"]["X_umap"][:]), data.obsm["X_umap"])
+
+
+def test_the_store_builds_in_under_five_seconds(tmp_path):
+    import time
+    st.make_data.cache_clear()
+    t0 = time.perf_counter()
+    st.make_store(tmp_path / "t.zarr")                           # a build, or a copy of the run's cached build
+    assert time.perf_counter() - t0 < 5.0
+
+
+# ---------------------------------------------------------------------------------------------- the documents
+
+def test_the_cases_are_the_nine_of_the_table_then_d1_and_the_sets_of_tests_4_and_11():
+    names = [c["name"] for c in cs.CASES]
+    assert names[:9] == NINE and names[9:] == ["d1_shown", "d1_filtered", "panels_24", "grid_64"] and len(set(names)) == len(names)
+    assert all(set(c) == {"name", "document", "exercises"} and isinstance(c["exercises"], list) for c in cs.CASES)
+
+
+def errors(case, facts):
+    return [f["code"] for f in check_document(case["document"], facts).findings if f["level"] == "error"]
+
+
+@pytest.mark.parametrize("name", NINE + ["d1_shown", "d1_filtered", "panels_24", "grid_64"])
+def test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today(facts, name):
+    case = next((c for c in cs.CASES if c["name"] == name), None)
+    assert case is not None, name
+    assert errors(case, facts) == REFUSED.get(name, [])
+
+
+def panels(case):
+    return case["document"]["view"]["layout"]["panelConfigs"]
+
+
+def test_d1_is_the_table_that_shows_a_grouping_of_its_own_rows_and_filtered_it_filters_on_that_column():
+    shown, filtered = (next(c for c in cs.CASES if c["name"] == n) for n in ("d1_shown", "d1_filtered"))
+    table = lambda c: next(v for k, v in panels(c).items() if k.startswith("cell-table"))
+    assert any(col.get("type") == "cell-group" for col in table(shown)["columns"]) and not table(shown).get("searchBuilderConfig")
+    assert "cell-group_" in json.dumps(table(filtered)["searchBuilderConfig"])
+    assert any(p["partitionings"][0]["source"]["type"] == "table" for k, p in panels(shown).items() if k.startswith("cell-grouping"))
+
+
+def test_the_large_sets_are_what_tests_4_and_11_say(data):
+    big = next(c for c in cs.CASES if c["name"] == "panels_24")
+    assert len(panels(big)) == 24
+    grid = next(c for c in cs.CASES if c["name"] == "grid_64")
+    (count,) = panels(grid).values()
+    assert count["id"].startswith("cell-count") and count["x"]["binning"]["bins"] == count["y"]["binning"]["bins"] == 64
+
+
+def test_the_subset_of_a_case_is_the_stores_seeded_subset():
+    case = next(c for c in cs.CASES if c["name"] == "embedding_gene")
+    assert case["document"]["view"]["subset"] == {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}
+
+
+# ---------------------------------------------------------------------------------------------- the product, once for each case kind
+
+def grid(path, mode, parts, **kw):
+    request = cgr.parse_request({"shape": "grid", "mode": mode, "partitionings": parts, **kw})
+    events = list(cgr.compute(cgr.plan(get_reader(path), path, request)))
+    assert [e for e, _ in events][-1] == "result" and {e for e, _ in events[:-1]} <= {"progress"}
+    head, blocks = events[-1][1].to_reply()
+    return head, dict(blocks)
+
+
+def width(key, bins, **kw):
+    return {"source": {"type": "obs", "key": key}, "binning": {"method": "equal_width", "bins": bins, "outside": "exclude", **kw}}
+
+
+def test_the_histogram_case_reaches_the_edge_and_the_last_bin(data, path):
+    x = column(data, "measure")
+    head, blocks = grid(path, "1d", [width("measure", 4)])
+    axis = head["axes"][0]
+    assert axis["edges"] == [0.0, 25.0, 50.0, 75.0, 100.0]
+    got = blocks["counts"].tolist()
+    finite = x[np.isfinite(x)]
+    want = np.histogram(finite, bins=axis["edges"])[0].tolist()
+    assert got == want and head["n_counted"] == finite.size
+    lower_closed = np.bincount(np.clip(np.searchsorted(axis["edges"], finite, side="left") - 1, 0, 3), minlength=4).tolist()
+    assert got != lower_closed                                   # the mutation the case exists for: a value on an edge goes up
+    assert got[2] >= (x == 50.0).sum() and got[3] >= (x == 100.0).sum()
+
+
+def test_the_zero_bin_variant_takes_the_zeros_apart_and_edges_come_from_the_rest(data, path):
+    x = column(data, "measure")
+    head, blocks = grid(path, "1d", [width("measure", 4, zero_bin=True)])
+    assert head["axes"][0]["edges"] == [20.0, 40.0, 60.0, 80.0, 100.0]
+    assert head["axes"][0]["levels"][0] == "@zero" and blocks["counts"][0] == (x == 0).sum()
+
+
+def test_a_grid_of_64_by_64_is_one_block_of_4096_counts(path):
+    head, blocks = grid(path, "2d", [width("measure", 64), width("signed", 64)])
+    assert [len(a["levels"]) for a in head["axes"]] == [64, 64] and blocks["counts"].size == 4096
+
+
+def test_the_categorical_case_counts_the_missing_cells_apart(data, path):
+    head, blocks = grid(path, "categorical", [{"source": {"type": "obs", "key": "population"}}, {"source": {"type": "obs", "key": "with_na"}}])
+    assert head["axes"][1]["levels"][-1] == "@na"
+    counts = blocks["counts"].reshape([len(a["levels"]) for a in head["axes"]])
+    assert counts[:, -1].sum() == int(data.obs["with_na"].isna().sum()) and counts.sum() == st.N_OBS
