@@ -75,3 +75,19 @@ def test_the_refusals_are_as_pinned(tmp_path, monkeypatch):
         got.append([name, {k: (v if len(str(v)) < 60 else f"{str(v)[:20]}... ({len(str(v))})") for k, v in args.items() if k != "set" or v != doc()},
                     payload if is_error else "answered"])
     held(ANSWERS, got)
+
+
+def test_the_plot_count_of_a_request_is_of_distinct_panels(tmp_path, monkeypatch):
+    """``render`` counts the distinct plots it is asked for: thirteen times one id is one plot, and a name that is no plot of the set is
+    told before the count (so these answer as they did before the shape gate held bounds)."""
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)
+    app = make_world(tmp_path, auth=False)
+    page, client = Page(app, "alice"), app.test_client()
+    token, _ = allowed(page, datasets=("a.zarr",))
+    tile = "cell-plot-a"
+    drawn, is_error = call(client, token, "render", {**RENDER, "panels": [tile] * 13})
+    assert not is_error and drawn["total"] == 1, drawn
+    refused, is_error = call(client, token, "render", {**RENDER, "panels": [tile, "nothing"] + [tile] * 11})
+    assert is_error and refused["error"] == "unknown_panel", refused
+    refused, is_error = call(client, token, "render", {**RENDER, "panels": [f"nothing-{i}" for i in range(13)]})
+    assert is_error and refused["error"] == "unknown_panel", refused

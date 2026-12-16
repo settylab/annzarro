@@ -593,7 +593,7 @@ def register_drawing():
     render_tools = importlib.import_module(f"{__package__}.render_tools")
     render_tools.resolve_set = resolve_set
     from .render_images import FORMATS, MAX_SIDE
-    from .renders import MAX_FORMATS, MAX_PLOTS, MAX_SCALE
+    from .renders import MAX_FORMATS, MAX_SCALE
     side = lambda name: {"type": "integer", "exclusiveMinimum": 0, "maximum": MAX_SIDE, "on": {"exclusiveMinimum": name, "maximum": name}}
     request = {"id": {"type": "string", "minLength": 1, "maxLength": MAX_ID, "on": {k: ("bad_arguments", "id must be the id render returned.")
                                                                                   for k in ("minLength", "maxLength")}}}
@@ -602,8 +602,8 @@ def register_drawing():
              "asked first. Returns a request id: call wait_for_render or get_render with it. " + getattr(render_tools, "CHECK_SIZE_NOTE", ""),
              {"dataset": DATASET, "set": SET,
               "purpose": {"type": "string", "enum": ["figure", "check"], "on": {"enum": "bad_purpose"}},
-              "panels": {"type": "array", "items": {"type": "string", "on": {"type": "bad_panels"}}, "maxItems": MAX_PLOTS,
-                         "on": {"maxItems": "too_many_plots"}},
+              # the count of plots is of the distinct plots the request selects (the whole set when `panels` is left out): the handler's
+              "panels": {"type": "array", "items": {"type": "string", "on": {"type": "bad_panels"}}},
               "formats": {"type": "array", "items": {"type": "string", "enum": list(FORMATS), "on": {"enum": "bad_formats"}}, "minItems": 1,
                           "maxItems": MAX_FORMATS, "on": {"minItems": "bad_formats", "maxItems": "bad_formats"}},
               "width": side("bad_width"), "height": side("bad_height"),

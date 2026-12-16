@@ -31,7 +31,7 @@ HANDLER_LIMITS = [
     ("render", "scale", renders.MAX_SCALE + 1, "maximum"), ("render", "scale", 0, "exclusiveMinimum"),
     ("render", "purpose", "nothing", "enum"),
     ("render", "formats", [], "minItems"), ("render", "formats", ["png"] * (renders.MAX_FORMATS + 1), "maxItems"),
-    ("render", "formats", ["gif"], "enum"), ("render", "panels", ["a"] * (renders.MAX_PLOTS + 1), "maxItems"),
+    ("render", "formats", ["gif"], "enum"),
     ("render", "dataset", "", "minLength"),
     *[(tool, "id", value, bound) for tool in ("get_render", "wait_for_render", "cancel_render")
       for value, bound in (("", "minLength"), ("x" * (tools.MAX_ID + 1), "maxLength"))],
