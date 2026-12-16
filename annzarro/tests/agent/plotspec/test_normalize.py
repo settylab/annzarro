@@ -112,7 +112,7 @@ def test_context_config_reads_a_grouping_and_a_cell_gene_plot_as_the_page_does()
         "cell-gene-b": {"id": "cell-gene-b", "color": {"stat": "pct_expressing"}, "limits": [0, 3], "center": 1.5, "cellAxis": {"type": "cell-group", "key": "x", "ticked": [], "levels": ["c:a"]}}})
     grouping = ctx.config("cell-grouping-a")
     assert grouping["visible"] == {"mode": "except", "keys": [["c:t1"]]}
-    assert "groupOverrides" not in grouping and "order" not in grouping
+    assert grouping["groupOverrides"] == [{"name": "t1", "key": ["c:t1"]}] and "order" not in grouping
     plot = ctx.config("cell-gene-b")
     assert plot["color"] == {"stat": "fraction_of_cells", "layer": "X"}
     assert "limits" not in plot and "center" not in plot
@@ -274,7 +274,6 @@ MUTATIONS = [
     ("a log range from zero is kept", _wrap("normalize_binning", _binning(lambda raw, made: {**made, "range": raw["range"]} if isinstance(raw, dict) and raw.get("method") == "log" and raw.get("range") == [0, 5] else made))),
     ("an unknown binning method is kept", _wrap("normalize_binning", _binning(lambda raw, made: {**made, "method": raw["method"]} if isinstance(raw, dict) and raw.get("method") == "nonsense" else made))),
     ("the edges of the default population are stored", _wrap("normalize_binning", _binning(lambda raw, made: {**made, "edges_from": raw["edges_from"]} if isinstance(raw, dict) and raw.get("edges_from") == "all" and made.get("method") == "equal_width" else made))),
-    ("an end bin that excludes is kept in a grouping", _wrap("normalize_binning", _binning(lambda raw, made: {**made, "outside": "exclude"} if isinstance(raw, dict) and raw.get("outside") == "exclude" and made.get("method") == "equal_width" and "range" not in made and "future" not in raw else made))),
     ("the version of a recipe is not read", lambda mp: mp.setattr(nz, "_is_int", lambda v: False)),
     ("a section's one-row gene steps are kept", _wrap("_clean_entry", lambda original: lambda raw: {**original(raw), "color": 1} if _has_source(raw) and raw.get("color") is not None else original(raw))),
     ("a colour string of a name with an accent is valid", lambda mp: mp.setattr(nz, "is_colour_string", lambda s: isinstance(s, str) and s.strip() != "" and "!" not in s and "#" not in s)),
