@@ -231,6 +231,23 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/plotspec/test_reference_scores.py": [
+  "test_a_down_gene_is_refused_by_the_methods_that_have_no_signed_score",
+  "test_a_down_only_score_is_the_negative_of_the_up_only_score_of_the_same_genes",
+  "test_a_gene_named_on_both_sides_counts_as_up",
+  "test_a_mutation_of_the_function_makes_its_case_fail",
+  "test_every_method_has_a_mutation_and_a_case",
+  "test_every_method_of_the_product_has_a_marker",
+  "test_gene_weight_and_side_weight_differ_with_down_genes_and_not_without",
+  "test_resolve_genes_reads_the_names_as_the_plan_does",
+  "test_the_clip_bites_and_the_fixture_reaches_it",
+  "test_the_control_genes_equal_choose_controls_for_ties_and_missing_figures",
+  "test_the_control_genes_of_the_reference_are_the_products",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_reference_equals_the_product_on_every_layout",
+  "test_the_reference_of_a_gene_is_the_whole_dataset_not_the_cells_shown",
+  "test_two_seeds_draw_different_controls_and_one_seed_the_same"
+ ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
   "test_a_cell_plot_on_one_embedding_with_no_equal_aspect_gets_a_note_and_a_written_value_does_not",
