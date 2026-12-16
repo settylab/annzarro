@@ -212,7 +212,7 @@ def test_windows_toasts_stay_out_of_the_window_controls(open_page, width, kind):
     page = open_page("win", width)
     page.evaluate(TOAST, kind)
     page.wait_for_selector("#notification-container .notification")
-    page.wait_for_timeout(400)  # the fade in
+    page.wait_for_function("() => getComputedStyle(document.querySelector('#notification-container .notification')).opacity === '1'")
     rect = (width - OVERLAY_W, 0, width, OVERLAY_H)
     boxes = page.evaluate(BOXES, "#notification-container .notification, #notification-container .notification *")
     assert boxes and any(b["id"] == "notification-close" or "close" in str(b["id"]) for b in boxes), boxes
@@ -232,11 +232,6 @@ def test_toasts_are_unchanged_without_window_controls_at_the_right(open_page, fr
     assert not page.errors
 
 
-def _wait_overlay(page, predicate):
-    page.wait_for_function("(src) => { const o = window.__overlay.at(-1); return (new Function('o', src))(o); }",
-                           arg="return " + predicate, timeout=5000)
-
-
 @pytest.mark.parametrize("scheme", ["light", "dark"])
 def test_windows_controls_follow_a_modal_backdrop_and_its_going(open_page, scheme):
     page = open_page("win", scheme=scheme)
@@ -244,20 +239,24 @@ def test_windows_controls_follow_a_modal_backdrop_and_its_going(open_page, schem
     page.wait_for_function("() => window.__overlay.length > 0")
     plain = page.evaluate("window.__overlay.at(-1)")
     count = page.evaluate("window.__overlay.length")
+    page.evaluate("document.addEventListener('shown.bs.modal', () => { window.__shown = true; })")
     page.click("#dataset-button")
-    page.wait_for_selector("#dataset-browser.show")
+    page.wait_for_function("() => window.__shown === true")  # Bootstrap is done with its transitions
     page.wait_for_selector(".modal-backdrop.show")
-    page.wait_for_timeout(500)  # the backdrop's fade
-    dimmed = page.evaluate("window.__overlay.at(-1)")
-    assert dimmed["color"] != plain["color"], (scheme, plain, dimmed)
-    assert page.evaluate("window.__overlay.length") > count
-    # what the page draws at the controls is what the overlay says
-    drawn = page.evaluate("""() => {
+    # what the page draws at the controls once the backdrop has faded in: the overlay says the same
+    page.evaluate("""() => { window.__drawn = () => {
         const op = parseFloat(getComputedStyle(document.querySelector('.modal-backdrop')).opacity);
         const bd = getComputedStyle(document.querySelector('.modal-backdrop')).backgroundColor.match(/\\d+/g).map(Number);
         const hd = getComputedStyle(document.getElementById('app-header')).backgroundColor.match(/\\d+/g).map(Number);
         return '#' + hd.slice(0, 3).map((v, i) => Math.round(v * (1 - op) + bd[i] * op).toString(16).padStart(2, '0')).join('');
-    }""")
+    }; }""")
+    page.wait_for_function("() => parseFloat(getComputedStyle(document.querySelector('.modal-backdrop')).opacity) === 0.5"
+                           " && getComputedStyle(document.getElementById('dataset-browser')).opacity === '1'"
+                           " && window.__overlay.at(-1).color === window.__drawn()", timeout=5000)
+    dimmed = page.evaluate("window.__overlay.at(-1)")
+    drawn = page.evaluate("window.__drawn()")
+    assert dimmed["color"] != plain["color"], (scheme, plain, dimmed)
+    assert page.evaluate("window.__overlay.length") > count
     assert dimmed["color"] == drawn, (dimmed, drawn)
     page.keyboard.press("Escape")
     page.wait_for_selector("#dataset-browser.show", state="detached")
