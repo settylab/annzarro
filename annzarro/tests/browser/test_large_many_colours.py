@@ -47,9 +47,8 @@ def server(tmp_path_factory):
     # a grid of points: every cell has a place of its own, so a hover finds one cell
     root = open_group(path, mode="a")
     obsm = root.require_group("obsm")
-    obsm.attrs.update({"encoding-type": "dict", "encoding-version": "0.1.0"})
     i = np.arange(store.N_OBS)
-    a = write_array(obsm, "X_umap", np.stack([i % COLS, i // COLS], axis=1).astype(np.float32))
+    a = write_array(obsm, "X_grid", np.stack([i % COLS, i // COLS], axis=1).astype(np.float32))
     a.attrs.update({"encoding-type": "array", "encoding-version": "0.2.0"})
     home = tmp_path_factory.mktemp("home")
     cfg = home / "large.yaml"
@@ -79,8 +78,8 @@ def server(tmp_path_factory):
 
 def _link(base, path, column, **settings):
     cfg = {"id": "cell-plot-M", "title": "umap", "z": None,
-           "x": {"type": "obsm", "key": "X_umap", "column": "0"},
-           "y": {"type": "obsm", "key": "X_umap", "column": "1"},
+           "x": {"type": "obsm", "key": "X_grid", "column": "0"},
+           "y": {"type": "obsm", "key": "X_grid", "column": "1"},
            "color": {"type": "obs", "key": column, "column": ""}, "pointSize": 8, "pointOpacity": 1, **settings}
     view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-M", "controlsVisible": True}],
                                "controlState": {"cell-plot-M": True}, "panelConfigs": {"cell-plot-M": cfg}}}
