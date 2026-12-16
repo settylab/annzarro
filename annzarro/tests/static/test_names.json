@@ -390,6 +390,18 @@
   "test_two_views_of_one_set_are_the_whole_and_the_part",
   "test_without_values_no_number_of_the_data_is_in_the_answer"
  ],
+ "annzarro/tests/agent/plotspec/test_plot_spec_bounds.py": [
+  "test_a_hostile_cleaned_panel_id_can_be_asked_for",
+  "test_a_locked_cell_name_is_a_value",
+  "test_a_locked_gene_name_stays_without_values",
+  "test_build_failure_with_panel_returns_the_errors",
+  "test_cut_answer_does_not_claim_numbers",
+  "test_hostile_panel_id",
+  "test_hostile_reference",
+  "test_hostile_table_column_key",
+  "test_ids_that_clean_alike_stay_two_nodes",
+  "test_size_after_cut"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
@@ -16499,6 +16511,10 @@
   "test_the_right_token_is_served_pages_scripts_and_data",
   "test_unsafe_methods_are_refused_without_the_token_before_anything_else_runs",
   "test_without_the_variable_nothing_changes"
+ ],
+ "annzarro/tests/server/test_review_probe_m3b_tool_values.py": [
+  "test_probe_default_values",
+  "test_probe_root_admin_login_cannot_tick_without_setting"
  ],
  "annzarro/tests/server/test_route_reach.py": [
   "test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_world",

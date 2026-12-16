@@ -243,7 +243,7 @@ def test_an_answer_over_the_limit_is_cut_to_the_graph_the_order_and_a_line_for_e
     document = CASES["linked_panels"]["document"]
     whole = plot_spec(store, document)
     assert len(json.dumps(whole)) > 3000
-    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", 3000)
+    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", len(json.dumps(whole, ensure_ascii=False).encode("utf-8")) - 1)   # over by a byte: the elements go, the graph and the order fit
     cut = plot_spec(store, document)
     assert cut["truncated"] is True and cut["nodes"] == {} and cut["rules"] == {}
     assert cut["graph"] == whole["graph"] and cut["order"] == whole["order"]
