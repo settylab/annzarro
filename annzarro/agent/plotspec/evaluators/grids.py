@@ -58,6 +58,8 @@ def _wire_binning(ctx, node, step, method):
 def _bin(method):
     """The function of ``bin.<method>``: it gives what the registry declares of the rule."""
     def evaluate(ctx, node_id, node, step):
+        if not node.get("source"):
+            raise _refused("not_supported", "A binning of a gene score is not computed here: its element has no column source.")
         recipe, limit = _wire_binning(ctx, node, step, method)
         if recipe.get("edges_within") == "kept":
             raise _refused("not_supported", "edges_within kept reads the factors above this one.")
@@ -72,6 +74,11 @@ def _bin(method):
             shown = np.asarray(ctx.read_source(source).values, dtype=np.float64)
             counters = bn.Counts()
             levels = bn.assign(shown, edges, counters)
+            # the grid sends an infinite value beyond the range, not to @na: `no value` is the NaN cells (and a log's non-positive ones)
+            n_up, n_down = int(np.isposinf(shown).sum()), int(np.isneginf(shown).sum())
+            counters.n_no_value -= n_up + (0 if method == "log" else n_down)
+            counters.n_above += n_up
+            counters.n_below += 0 if method == "log" else n_down
         except bn.BinningError as e:
             raise _refused(e.reason, e.message) from e
         except ValueError as e:
