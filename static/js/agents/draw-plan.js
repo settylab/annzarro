@@ -25,7 +25,7 @@ export const CHECK_ROOM = [1440, 790];
 // export-unused-ok: the Node tests read it
 export const PLOT_TILE_MIN = Object.freeze(Object.fromEntries(TYPES.filter((t) => tileMinHeightOf(t)).map((t) => [t, tileMinHeightOf(t)])));
 /** A plot kind with no measured floor takes the tallest measured one (the Cell Plot's), never less than a measured plot has. */
-const DEFAULT_TILE_MIN = Math.max(...Object.values(PLOT_TILE_MIN));
+const DEFAULT_TILE_MIN = Object.values(PLOT_TILE_MIN).reduce((a, b) => Math.max(a, b), 0);
 /** The floor of a plot tile by its id. */
 // export-unused-ok: the browser test holds each measured value
 export const plotTileMin = (id) => tileMinHeightOf(String(id).split('-').slice(0, -1).join('-')) || DEFAULT_TILE_MIN;
