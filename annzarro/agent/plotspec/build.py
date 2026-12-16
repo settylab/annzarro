@@ -55,13 +55,15 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     for p in panels.values():
         for ref in p["read"]["refs"]:
             nodes[ref["to"]]["forced"] = True                                # an element that reads a reference exists, resolved or not
-    ref_touched = {n for e in edges for n in e[:2]}
+    seen = _Seen(edges)
+    ref_touched = set(seen.touched)
     for pid, p in panels.items():
-        _panel_edges(p, nodes, edges, ref_touched)
+        _panel_edges(p, nodes, edges, ref_touched, seen)
+        seen.take(edges)
     for target, to in whole:
-        touched = {n for e in edges for n in e[:2]}
         edges += [(n, to, "rows") for n, v in panels[target]["read"]["nodes"].items()
-                  if (_active(v) or n in touched) and n != to and v["aspect"] not in (el.COLUMN, el.DRAW)]   # a shown column and the drawing are no input
+                  if (_active(v) or n in seen.touched) and n != to and v["aspect"] not in (el.COLUMN, el.DRAW)]   # a shown column and the drawing are no input
+        seen.take(edges)
     incoming = {to for _, to, _ in edges}
     for nid in list(nodes):
         node = nodes[nid]
@@ -70,7 +72,8 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     ids = _element_order(panels, nodes, edges)
     names = [SUBSET] + [FOCUS[k] for k in FOCUS if FOCUS[k] in used_focus] + ids
     edges = _unique(edges)
-    done = order_elements(names, [e for e in edges if e[0] in set(names) and e[1] in set(names)], [u for u in unresolved if u in set(names)])
+    named = set(names)
+    done = order_elements(names, [e for e in edges if e[0] in named and e[1] in named], [u for u in unresolved if u in named])
     for cycle in done["cycles"]:
         findings.append(_finding("error", "loop", cycle[0].split("#")[0], "These elements are computed from each other; none of them can be specified.", elements=cycle))
     inputs = {}
@@ -243,10 +246,25 @@ def _active(node):
     return bool(node["binds"]) and node["aspect"] not in EXPOSED
 
 
-def _panel_edges(p, nodes, edges, ref_touched):
+class _Seen:
+    """What the edges so far touch, indexed once: the elements at either end, and for each element the ones with an edge into it. A scan of
+    every edge for each panel makes the build quadratic in the panels; ``take`` reads the edges added since the last call."""
+    def __init__(self, edges):
+        self.touched, self.into, self.count = set(), {}, 0
+        self.take(edges)
+
+    def take(self, edges):
+        for a, b, *_ in edges[self.count:]:
+            self.touched.update((a, b))
+            self.into.setdefault(b, set()).add(a)
+        self.count = len(edges)
+
+
+def _panel_edges(p, nodes, edges, ref_touched, seen):
     """Inside one panel. An aspect that holds a rule is a producer, and reads the producer before it; one that holds no rule (a source) is an
     input of the next producer; every element feeds ``draw``; the filtered rows feed the producers. Every producer before one that another panel
     reads exists (groups, to make a statistic). The ``look`` aspect is read by others through the look flow and is no step in the chain."""
+    start = len(edges)
     mine = list(p["read"]["nodes"])
     h = p["home"]
     index = {a: i for i, a in enumerate(h.names)}
@@ -257,8 +275,7 @@ def _panel_edges(p, nodes, edges, ref_touched):
     for n in makers:
         if read_by_others and where(n) < max(read_by_others):
             nodes[n]["forced"] = True
-    touched = {n for e in edges for n in e[:2]}
-    active = [n for n in mine if _active(nodes[n]) or n in touched]
+    active = [n for n in mine if _active(nodes[n]) or n in seen.touched]
     draw = next((n for n in mine if nodes[n]["aspect"] == el.DRAW), None)
     chain = [n for n in makers if n in active]
     for before, after in zip(chain, chain[1:]):
@@ -275,8 +292,9 @@ def _panel_edges(p, nodes, edges, ref_touched):
             edges.append((n, draw, "rows"))
     rows = p.get("rows_node")
     if rows:
+        feeding = set(seen.into.get(rows, ())) | {e[0] for e in edges[start:] if e[1] == rows}     # the edges before this panel, and the ones just added
         for n in chain:
-            if n != rows and not any(e[1] == rows and e[0] == n for e in edges):
+            if n != rows and n not in feeding:
                 edges.append((rows, n, "rows"))
 
 

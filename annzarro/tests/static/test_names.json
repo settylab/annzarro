@@ -643,7 +643,9 @@
  ],
  "annzarro/tests/agent/test_check_reference_chains.py": [
   "test_a_group_statistic_column_that_is_only_shown_is_no_loop",
+  "test_a_malformed_document_gives_its_own_finding_and_no_exception",
   "test_a_plot_that_reads_one_table_by_two_ways_is_no_loop",
+  "test_a_ring_of_three_groupings_reads_in_the_direction_each_points",
   "test_a_table_that_only_shows_a_grouping_made_from_its_rows_is_no_loop",
   "test_a_true_loop_through_a_group_statistic_filter_is_refused",
   "test_the_same_table_filtered_on_that_column_is_refused_as_a_loop_of_panels",
@@ -14033,6 +14035,9 @@
   "test_twelve_work_calls_then_the_thirteenth_is_refused_while_reads_pass",
   "test_twenty_waits_that_return_at_once_then_the_twenty_first_is_refused",
   "test_whoami_lists_the_limits_from_the_table"
+ ],
+ "annzarro/tests/server/test_agent_check_malformed.py": [
+  "test_the_check_tool_refuses_a_malformed_set_with_findings"
  ],
  "annzarro/tests/server/test_agent_desktop.py": [
   "test_a_clean_stop_removes_only_its_own_file",

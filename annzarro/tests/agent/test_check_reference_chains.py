@@ -4,6 +4,8 @@ shown column, a grouping's groups and statistic) and an edge exists only where o
 panel twice is a loop only when a part feeds itself. The page's own graph (``static/js/utils/panel-references.js`` ``dependsOn``) is pinned over the
 same four documents by ``annzarro/tests/js/reference-chains.test.mjs``; the two now agree on all four.
 """
+import pytest
+
 from annzarro.agent.check import check_document
 
 
@@ -72,3 +74,28 @@ def test_the_site_defaults_are_public():
     """The builder reads them (the default subset); a private name would be an import across modules."""
     from annzarro.agent import check
     assert check.site_defaults()["subset_threshold"] > 0 and not hasattr(check, "_site_defaults")
+
+
+# A document the first tiers already refuse is not read by the loop test: the builder assumes well-formed values.
+MALFORMED = {
+    "criteria_is_a_number": {"name": "t", "view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-table-a"}],
+                             "panelConfigs": {"cell-table-a": {"searchBuilderConfig": {"criteria": 7}}}}}},
+    "signature_down_holds_an_object": {"name": "t", "view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "gene-signature-s"}, {"type": "tile", "id": "cell-gene-a"}],
+                                       "panelConfigs": {"gene-signature-s": {"down": [{}]}, "cell-gene-a": {"sections": [{"source": "gene-signature-s", "rows": "set"}]}}}}},
+}
+
+
+@pytest.mark.parametrize("name", sorted(MALFORMED))
+def test_a_malformed_document_gives_its_own_finding_and_no_exception(name):
+    result = check_document(MALFORMED[name], None)
+    assert {"wrong_type"} <= {f["code"] for f in result.findings}
+    assert "reference_loop" not in {f["code"] for f in result.findings}
+
+
+def test_a_ring_of_three_groupings_reads_in_the_direction_each_points():
+    """x is partitioned by y, y by z, z by x: the value follows "points at", as the page's findCycle and the earlier check did."""
+    def grouping(me, source):
+        return {"id": me, "partitionings": [{"source": {"type": "cell-group", "key": source}}]}
+    ring = doc({"cell-grouping-x": grouping("cell-grouping-x", "cell-grouping-y"), "cell-grouping-y": grouping("cell-grouping-y", "cell-grouping-z"),
+                "cell-grouping-z": grouping("cell-grouping-z", "cell-grouping-x")})
+    assert loops(ring) == ["cell-grouping-x -> cell-grouping-y -> cell-grouping-z -> cell-grouping-x"]

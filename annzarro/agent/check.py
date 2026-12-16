@@ -1338,11 +1338,17 @@ def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any
 
 
 def _loops(result: CheckResult, document: Dict[str, Any], ids: Dict[str, str]) -> None:
-    """One ``reference_loop`` for each cycle of the plot specification's element graph (design-0100-plot-spec.md section 5): a chain that
-    passes through one panel twice by different parts is no loop, and one through a ``group-stat`` column a table filters on is.
-    The value is the cycle's walk, projected to its panels."""
+    """One ``reference_loop`` for each strongly connected part of the plot specification's element graph (design-0100-plot-spec.md
+    section 5), not for each loop in it: two loops that share an element give one finding, which names one of them, so an agent may need
+    another round to see the next. A chain that passes through one panel twice by different parts is no loop, and one through a
+    ``group-stat`` column a table filters on is. The value is the loop's walk in the direction each panel points at the next, projected
+    to its panels. A document the first tiers refuse for a malformed value may not be read by the builder: it then adds no loop finding,
+    the error already says what is wrong."""
     from annzarro.agent.plotspec.build import build        # lazily: the builder imports this module
-    spec = build(document)
+    try:
+        spec = build(document)
+    except Exception:                                   # noqa: BLE001  (the builder assumes a well-formed document; tiers 0 and 1 explain the rest)
+        return
     reported: Set[str] = set()
     for walk in (_walk(cycle, spec["graph"]) for cycle in spec["cycles"]):
         panels = [element.split("#")[0] for element in walk]
@@ -1357,12 +1363,13 @@ def _loops(result: CheckResult, document: Dict[str, Any], ids: Dict[str, str]) -
 
 
 def _walk(cycle: List[str], graph: List[List[str]]) -> List[str]:
-    """The elements of one cycle in the order a computation walks them, from the element of the panel whose id sorts first (the shortest way round)."""
+    """The elements of one cycle in the order each points at the next (an edge of the graph runs from the element computed first to the one
+    that reads it, so the walk follows it backwards), from the element of the panel whose id sorts first (the shortest way round)."""
     inside = set(cycle)
     after: Dict[str, List[str]] = {}
     for a, b, _ in graph:
         if a in inside and b in inside:
-            after.setdefault(a, []).append(b)
+            after.setdefault(b, []).append(a)
     start = min(cycle, key=lambda e: (e.split("#")[0], cycle.index(e)))
     came: Dict[str, Optional[str]] = {start: None}
     todo = [start]
