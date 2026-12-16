@@ -387,7 +387,8 @@
   "test_score_equals_the_reference",
   "test_score_of_the_cells_shown",
   "test_the_answer_holds_the_score",
-  "test_the_family_holds_every_rule_it_can"
+  "test_the_family_holds_every_rule_it_can",
+  "test_the_variant_without_a_mutation_is_the_score"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",

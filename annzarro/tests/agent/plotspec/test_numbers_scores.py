@@ -292,9 +292,19 @@ def _reference_variant(data, panel, rows, variant):
     return ((su - sd_) / np.maximum(nu + nd, 1)).astype(np.float32)
 
 
+def test_the_variant_without_a_mutation_is_the_score(path, data):
+    """The control of the three below: the hand-made computation with no wrong step agrees, so a disagreement is the step's."""
+    got = called(path, DOCUMENT, "gene-signature-zs", "score", rows=SUBSET_ROWS).get("score")
+    assert got is not None, "no score"
+    with np.errstate(all="ignore"):
+        right = _reference_variant(data, "gene-signature-zs", SUBSET_ROWS, "none")
+    assert agrees(got, right, "score.zscore_mean")
+
+
 @pytest.mark.parametrize("variant", ["shown", "ddof1", "clip_first"])
 def test_mutation_of_the_math_is_seen(path, data, variant):
     got = called(path, DOCUMENT, "gene-signature-zs", "score", rows=SUBSET_ROWS).get("score")
     assert got is not None, "no score"
-    wrong = _reference_variant(data, "gene-signature-zs", SUBSET_ROWS, variant)
+    with np.errstate(all="ignore"):
+        wrong = _reference_variant(data, "gene-signature-zs", SUBSET_ROWS, variant)
     assert not agrees(got, wrong, "score.zscore_mean"), f"the comparison does not see {variant}"
