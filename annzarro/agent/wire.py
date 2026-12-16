@@ -40,4 +40,4 @@ PURPOSE_CONNECT = "connect"
 PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 PAIRING_LENGTH = 16
 #: how long a code lives; the bridge's code file lives as long
-PAIRING_TTL_S = 601
+PAIRING_TTL_S = 600

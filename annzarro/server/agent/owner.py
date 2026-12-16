@@ -288,7 +288,7 @@ def clear_tokens(config) -> None:
 # ---- the run file and the handshake -----------------------------------------------------------------------------------------
 
 NONCE_TTL_S = 30
-KEY_TTL_S = 301
+KEY_TTL_S = 300
 _HEX32 = re.compile(wire.HEX32_PATTERN)
 HANDSHAKE_FILE = "handshake.json"
 _EMPTY = {"nonces": {}, "keys": {}}

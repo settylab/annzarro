@@ -42,7 +42,7 @@ MAX_PLOTS = 12
 QUEUED_PER_AGENT = 1                 # waiting; one more is running
 PER_USER_BYTES = 128 * 1024 * 1024
 WAIT_S = 10 * 60                     # waiting for a browser, or for the user
-HEARTBEAT_S = 11                     # how often the page that draws renews its claim (chosen)
+HEARTBEAT_S = 10                     # how often the page that draws renews its claim (chosen)
 LEASE_S = 35                         # a claim whose heartbeat is older than ``HEARTBEAT_S`` times three and a half has lapsed
 PAGE_SEEN_S = 60                     # a page that asked for the state this recently is "open"
 PLOTS_PER_REQUEST_FACTOR = 3         # plots an hour = this times the requests an hour
