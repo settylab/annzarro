@@ -35,8 +35,18 @@ COMPANIONS = {
 }
 
 
-def kind_ok(kind, value):
-    """Whether ``value`` is of the kind (design-0100-plot-spec.md 11.5); a ``None`` is a number the input did not make."""
+#: references that keep a count as a float64, as the page does (a whole number, 5.0): an ``int`` output of theirs is read as the whole number the float holds
+COUNTS_AS_FLOATS = ("set_regions", "count_table")
+
+
+def whole(value):
+    return isinstance(value, (float, np.floating)) and float(value).is_integer()
+
+
+def kind_ok(kind, value, floats=False):
+    """Whether ``value`` is of the kind (design-0100-plot-spec.md 11.5); a ``None`` is a number the input did not make; ``floats``: a whole float is an integer."""
+    if floats and kind in ("int", "int[]"):
+        value = int(value) if kind == "int" and whole(value) else [int(v) if whole(v) else v for v in value] if kind == "int[]" else value
     if value is None:
         return True
     scalar = (int, np.integer)
@@ -125,7 +135,7 @@ def test_every_declared_output_is_a_key_the_reference_returns_and_of_its_kind(ru
                 continue
             if name not in result:
                 problems.append(f"{rule_id}.{name} is no key of the result: {sorted(result)}")
-            elif not kind_ok(spec["kind"], result[name]):
+            elif not kind_ok(spec["kind"], result[name], TABLE[rule_id]["reference"] in COUNTS_AS_FLOATS):
                 problems.append(f"{rule_id}.{name} is declared {spec['kind']} and the function gave {type(result[name]).__name__}: {result[name]!r:.80}")
     assert not problems, "\n".join(problems)
 

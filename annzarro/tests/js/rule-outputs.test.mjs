@@ -41,7 +41,7 @@ test('approx: a per-cell output of the tolerance class says so, and no other kin
     assert.equal('approx' in out('cells:float32'), false, 'an exact output carries no approx at all');
     assert.equal('approx' in out('cells:float32', { approx: false }), false);
     for (const kind of ['int', 'float64', 'float32', 'approx', 'text', 'grid', 'int[]', 'text[]', 'float64[]']) {
-        assert.throws(() => out(kind, { approx: true }), /approx.*cells:/, `${kind} cannot be approx`);
+        assert.throws(() => out(kind, { approx: true }), /cells: kind can be approx/, `${kind} cannot be approx`);
     }
     assert.throws(() => out('cells:int64', { approx: 'yes' }), /approx.*true or false/);
 });
