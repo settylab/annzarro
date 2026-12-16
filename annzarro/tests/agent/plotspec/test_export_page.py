@@ -180,8 +180,9 @@ def test_a_centred_range_that_hides_outliers_beside_a_table_that_keeps_the_other
     outside = data.obs["population"].astype(str).to_numpy() != "group_b"
     assert ((signed[outside] > 0.5) | (signed[outside] < -0.5)).any()
     (tmp_path / "grey").mkdir()
-    _, numbers, _ = numbers_of(document(), tmp_path / "grey", store_path)
+    _, numbers, done = numbers_of(document(), tmp_path / "grey", store_path, strict=False)       # a named stop: --strict would raise it
     assert numbers["cell-plot-a#mask"] is None and numbers["cell-plot-a#colorScale"] is None
+    assert 'not computed: "cell-plot-a#mask" (GreyPointWouldBeHidden)' in done.stderr
     (tmp_path / "removed").mkdir()
     _, numbers, _ = numbers_of(document(removeNonTableEntries=True), tmp_path / "removed", store_path)
     assert numbers["cell-plot-a#mask"] is not None and numbers["cell-plot-a#colorScale"] is not None
