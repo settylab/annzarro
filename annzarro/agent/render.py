@@ -32,6 +32,8 @@ from annzarro.agent import filter_intent
 __all__ = ["render_check", "parse_window", "findings_of", "join_render", "subset_record", "subset_not_applied", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS", "FINDING_TABLE", "RenderFinding"]
 
 DEFAULT_WINDOW = "1440x900"
+#: Seconds the page may take to apply a set and to settle (``--timeout``).
+DEFAULT_TIMEOUT_S = 600
 #: Below this share of the cells shown, a plot is "mostly hidden".
 MOSTLY_HIDDEN_BELOW = 0.10
 
@@ -166,7 +168,7 @@ def findings_of(record: Dict[str, Any], window: Tuple[int, int]) -> List[str]:
 
 
 def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir: Union[str, "os.PathLike[str]"],
-                 window: Union[str, Tuple[int, int]] = DEFAULT_WINDOW, yes: bool = False, *, timeout: float = 600,
+                 window: Union[str, Tuple[int, int]] = DEFAULT_WINDOW, yes: bool = False, *, timeout: float = DEFAULT_TIMEOUT_S,
                  browser: Optional[str] = None, gpu: bool = False, sandbox: bool = True, config: Optional[str] = None,
                  verbose: bool = False, log: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """Open ``document`` (a panel set) on ``dataset`` once, at ``window``, and write ``layout.png`` and one image per open tile to ``out_dir``.

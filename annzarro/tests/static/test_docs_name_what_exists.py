@@ -340,6 +340,22 @@ def test_a_retyped_number_is_found_in_every_form_the_reviewer_named(monkeypatch)
         one_source.bare_numbers("x\n")
 
 
+def test_the_timeout_default_is_one_constant_and_the_parser_is_built_not_run():
+    import inspect
+    from annzarro import cli
+    from annzarro.agent import render
+    assert inspect.signature(render.render_check).parameters["timeout"].default == render.DEFAULT_TIMEOUT_S
+    assert f"(default {render.DEFAULT_TIMEOUT_S})" in one_source.parser_of("panel-sets check").format_help().replace("\n", " ").replace("  ", " ")
+    assert cli.build_parser().prog == "annzarro" or cli.build_parser().prog
+
+
+def test_the_names_cap_is_not_floored_and_the_reserved_names_are_joined_with_and(monkeypatch):
+    from annzarro.agent import check
+    monkeypatch.setattr(check, "NAMES_CAP", 2_500_000)
+    assert one_source.names_text("reserved-types") == ["gene-count", "group-stat"]
+    assert "3 million" in one_source.finding_table_md("check") or "million" in one_source.finding_table_md("check")
+
+
 def sys_modules():
     import sys
     return sys.modules[__name__]

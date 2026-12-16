@@ -174,7 +174,7 @@ $ annzarro panel-sets check data.zarr story.json --render out/ --json
 starts only when tiers 0 to 2 found no error, because a set that cannot open is not worth a browser. It then applies the
 set once in the real app, in a headless browser (the Chrome, Chromium or Edge already on the computer), at a window of
 `--window WxH` (default {limit}`render.DEFAULT_WINDOW`), and writes `DIR/layout.png` (the page as the user gets it after **Open**) and one
-`DIR/<panel id>.png` per open panel. `--timeout SECONDS` bounds how long the page may take (default 600). Nothing is
+`DIR/<panel id>.png` per open panel. `--timeout SECONDS` bounds how long the page may take (default {limit}`render.DEFAULT_TIMEOUT_S`). Nothing is
 answered for the user: a "Load all N cells?" question is reported as asked, unless you pass `--yes`, which is the user's
 to give ({ref}`rule 2 <agents-rules>`).
 

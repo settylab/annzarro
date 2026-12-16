@@ -43,6 +43,7 @@ def add_parser(subparsers, overrides) -> None:
     form.add_argument("--json", action="store_true", help="Print JSON (the default)")
     form.add_argument("--markdown", action="store_true", help="Print compact Markdown, for a model's context")
     schema.set_defaults(func=schema_command)
+    from annzarro.agent.render import DEFAULT_TIMEOUT_S
     check = sub.add_parser("check", help="Check a panel set against the schema and a dataset, without drawing it",
                            description=check_help(), formatter_class=argparse.RawDescriptionHelpFormatter)
     check.add_argument("dataset", metavar="DATASET", help="The dataset (a zarr store or an .h5ad file)")
@@ -54,7 +55,7 @@ def add_parser(subparsers, overrides) -> None:
     check.add_argument("--window", metavar="WxH", help="With --render: the browser window in pixels (default 1440x900)")
     check.add_argument("--yes", action="store_true", help='With --render: answer yes to "Load all N cells?" (nothing else is ever answered)')
     check.add_argument("--timeout", metavar="SECONDS", type=float, default=None,
-                       help="With --render: seconds the page may take to apply the set and to settle (default 600)")
+                       help=f"With --render: seconds the page may take to apply the set and to settle (default {DEFAULT_TIMEOUT_S})")
     check.set_defaults(func=check_command)
     from annzarro.agent import handoff
     handoff.add_parsers(sub)

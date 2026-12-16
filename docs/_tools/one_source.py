@@ -97,6 +97,7 @@ REGISTERED: Tuple[Tuple[str, str], ...] = (
     ("pairing.LENGTH", r"{n} letters"),
     ("pairing.LENGTH|words", r"{n} letters"),
     ("render.DEFAULT_WINDOW", r"{n}"),
+    ("render.DEFAULT_TIMEOUT_S", r"default {n}\b"),
 )
 
 
