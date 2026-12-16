@@ -159,25 +159,69 @@ def budgets_and_codes(table):
     return failures
 
 
-def _literal_codes(tree, in_functions=None):
-    """``[(line, code)]`` of the string codes raised as ``ToolError("x")``, ``ToolRefusal("x")``, ``FormError("x")``, ``RenderError("x")``."""
-    found = []
+RAISES = ("ToolError", "ToolRefusal", "FormError", "RenderError", "ProposalError", "GrantError")
 
-    def strings(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            yield node.value
-        elif isinstance(node, ast.IfExp):
-            yield from strings(node.body)
-            yield from strings(node.orelse)
-        elif isinstance(node, ast.JoinedStr) and node.values and isinstance(node.values[0], ast.Constant) and node.values[0].value == "bad_":
-            yield from ("bad_width", "bad_height")          # f"bad_{name}" of the two sides
+
+def _loop_names(fn):
+    """``{name: the literal strings it takes}`` for the ``for a, b in ((x, "w"), ...)`` loops of a function (what an f-string reads)."""
+    names = {}
+    for loop in (n for n in ast.walk(fn) if isinstance(n, ast.For)):
+        if isinstance(loop.target, ast.Tuple) and isinstance(loop.iter, ast.Tuple):
+            for i, target in enumerate(loop.target.elts):
+                for row in loop.iter.elts:
+                    if (isinstance(target, ast.Name) and isinstance(row, ast.Tuple) and i < len(row.elts)
+                            and isinstance(row.elts[i], ast.Constant) and isinstance(row.elts[i].value, str)):
+                        names.setdefault(target.id, set()).add(row.elts[i].value)
+    return names
+
+
+def _strings(node, names):
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        yield node.value
+    elif isinstance(node, ast.IfExp):
+        yield from _strings(node.body, names)
+        yield from _strings(node.orelse, names)
+    elif isinstance(node, ast.JoinedStr):          # f"bad_{name}": one code for each string the loop gives the name
+        parts = [[v.value] if isinstance(v, ast.Constant) else sorted(names.get(getattr(v.value, "id", ""), ())) for v in node.values]
+        if all(parts):
+            codes = [""]
+            for options in parts:
+                codes = [c + o for c in codes for o in options]
+            yield from codes
+
+
+def _raised(node, names):
+    """The literal codes of one raising call (``ToolError("x")``, ``_refused("x", ...)``, ``RenderError(f"bad_{name}")``), or ()."""
+    func = node.func
+    if getattr(func, "attr", getattr(func, "id", "")) in RAISES and node.args:
+        return tuple(_strings(node.args[0], names))
+    return ()
+
+
+def _verdicts(fn):
+    """The literal codes of the ``_refused("x", ...)`` verdicts a function makes (a verdict is returned, not raised)."""
+    return {code for node in ast.walk(fn) if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_refused" and node.args
+            for code in _strings(node.args[0], {})}
+
+
+def _passes_verdict(fn):
+    """Whether a function raises a code it reads off a verdict (``ToolRefusal(verdict.code, ...)``): the codes of the verdicts then reach the agent."""
+    return any(isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) in RAISES and node.args
+               and any(isinstance(x, ast.Attribute) and x.attr == "code" and getattr(x.value, "id", "") == "verdict" for x in ast.walk(node.args[0])) for node in ast.walk(fn))
+
+
+#: a verdict code that is told to the agent as another (``_need_may_draw``: access taken away reads as a dataset outside the grant)
+TOLD_AS = {"unreadable": "not_in_scope"}
+
+
+def _literal_codes(tree, in_functions=None):
+    """``[(line, code)]`` of the literal codes raised in a module (in the named functions only, when given)."""
+    found = []
     for fn in ast.walk(tree):
-        if in_functions is not None and not (isinstance(fn, ast.FunctionDef) and fn.name in in_functions):
+        if not isinstance(fn, ast.FunctionDef) or (in_functions is not None and fn.name not in in_functions):
             continue
-        for node in ast.walk(fn):
-            if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) in (
-                    "ToolError", "ToolRefusal", "FormError", "RenderError", "ProposalError") and node.args:
-                found.extend((node.lineno, code) for code in strings(node.args[0]))
+        names = _loop_names(fn)
+        found.extend((node.lineno, code) for node in ast.walk(fn) if isinstance(node, ast.Call) for code in _raised(node, names))
     return sorted(set(found))
 
 
@@ -189,59 +233,95 @@ HANDLERS = {"pair": ("tools", "pair"), "whoami": ("tools", "whoami"), "describe_
             "wait_for_decision": ("proposal_tools", "wait_for_decision"), "withdraw_proposal": ("proposal_tools", "withdraw_proposal")}
 #: a call on a parameter of this name goes to this module (``tools._drawing`` hands the drawing module to its functions as ``module``)
 PARAMETER_MODULES = {"module": "render_tools"}
-RAISES = ("ToolError", "ToolRefusal", "FormError", "RenderError", "ProposalError")
 #: ``(tool, code)`` a handler reaches and never tells the agent as such, with why
-CAUGHT = {("propose_view", "not_found"): "``renders.find`` is caught by ``_render_failed``, which tells it as ``render_mismatch``"}
+CAUGHT = {("render", "images_off"): "``renders.create`` lets the request through with images off: the drawing is made and held back (``may_draw``)",
+          ("propose_view", "not_found"): "``renders.find`` is caught by ``_render_failed``, which tells it as ``render_mismatch``"}
+
+
+#: a function the walk cannot find under its name: the drawing module's ``resolve_set`` is ``tools.resolve_set``, put there when it registers
+ALIASED = {("render_tools", "resolve_set"): ("tools", "resolve_set")}
+#: ``(tool, code)`` the tool answers through a code held in a variable (``verdict.code``, ``failure``, ``error.code``), which no walk reads:
+#: each is listed by the tool's entry, and this table says where it comes from. THE LIMIT OF THE WALK: a code that no call names as a literal
+#: is not found, so it is written here by hand and held only in the direction "listed".
+DYNAMIC = {
+    ("get_render", "images_off"): "``renders.may_draw`` verdicts, raised by ``render_tools._need_may_draw`` as ``ToolRefusal(verdict.code)``",
+    ("wait_for_render", "images_off"): "the same verdicts",
+    ("pair", "invalid_code"): "``pair.redeem`` failures, raised by ``tools.pair`` as ``ToolError(failure)``",
+    ("pair", "too_many_agents"): "``grants.GrantError`` through ``pair.redeem`` and ``tools.pair``",
+}
 
 
 def _functions(root):
-    """``{(module, function): (the literal codes it raises, the (module, function) it calls)}`` over every module of the agent package."""
+    """``{(module, function): (the literal codes it raises, the (module, function) it calls)}`` over every module of the agent package.
+
+    Calls are followed by name: a function of the same module, ``module.f`` of a module imported with ``from . import module`` (at the top
+    or inside a function), ``f`` imported with ``from .module import f``, and the drawing module's functions handed in as ``module``."""
     table, trees = {}, {}
     for path in sorted(root.glob("*.py")):
         trees[path.stem] = ast.parse(path.read_text(encoding="utf-8"))
     for module, tree in trees.items():
-        aliases = {}
-        for node in tree.body:
-            if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module is None:
-                aliases.update({(a.asname or a.name): a.name for a in node.names if a.name in trees})
+        modules, names = dict(), dict()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 1:
+                for a in node.names:
+                    if node.module is None and a.name in trees:
+                        modules[a.asname or a.name] = a.name
+                    elif node.module in trees:
+                        names[a.asname or a.name] = (node.module, a.name)
         for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
-            codes, calls = set(), set()
+            codes, calls, loops = set(), set(), _loop_names(fn)
+            verdicts = _verdicts(fn)
             for node in ast.walk(fn):
                 if not isinstance(node, ast.Call):
                     continue
+                codes.update(_raised(node, loops))
                 func = node.func
-                if getattr(func, "attr", getattr(func, "id", "")) in RAISES and node.args:
-                    codes.update(code for _, code in _literal_codes(ast.Module([ast.Expr(node)], []), None))
-                elif isinstance(func, ast.Name):
-                    calls.add((module, func.id))
+                if isinstance(func, ast.Name):
+                    calls.add(names.get(func.id, (module, func.id)))
                 elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-                    target = aliases.get(func.value.id) or PARAMETER_MODULES.get(func.value.id)
+                    target = modules.get(func.value.id) or PARAMETER_MODULES.get(func.value.id)
                     if target:
                         calls.add((target, func.attr))
-            table[(module, fn.name)] = (codes, calls)
+            table[(module, fn.name)] = (codes, {ALIASED.get(c, c) for c in calls}, verdicts, _passes_verdict(fn))
     return table
 
 
 def raised_under_handlers(table, root=AGENT):
-    """Part 4: every literal code raised in what a tool's handler reaches (by name, through the package's own functions) is in that tool's
-    ``errors`` or ``errors.COMMON``: the page lists what an agent can be told."""
+    """Part 4: every code raised in what a tool's handler reaches is in that tool's ``errors`` or ``errors.COMMON``: the page lists what an
+    agent can be told. The walk follows calls by name through the package (a function of the module, ``module.f`` and ``from .module import f``,
+    at the top of a module or inside a function), reads the literal first argument of the raising constructors (``RAISES``; an f-string from
+    the literals of its loop), takes the codes of ``_refused`` verdicts where a function raises ``verdict.code``, and names the handler of a
+    tool by hand (``HANDLERS``).
+
+    LIMITS. A code held in any other variable (``failure``, ``error.code``) is not read: ``DYNAMIC`` writes those by hand and holds them in
+    one direction only (listed). The walk finds what a handler can raise, not what it surely does: a code the old page listed for a tool
+    whose handler has no literal raise of it (``get_render``: ``images_not_offered``, ``values_scope_needed``; ``cancel_render``:
+    ``not_in_scope``; ``render``: ``not_found``) is not held in the direction "raised", so the check cannot take it out of an entry."""
     functions = _functions(root)
     failures = []
     for name, entry in table.items():
         if name not in HANDLERS:
             continue
-        seen, todo, found = set(), [HANDLERS[name]], {}
+        seen, todo, found, passed = set(), [HANDLERS[name]], {}, set()
         while todo:
             key = todo.pop()
             if key in seen or key not in functions:
                 continue
             seen.add(key)
-            codes, calls = functions[key]
+            codes, calls, verdicts, passes = functions[key]
             found.update({code: key for code in codes})
+            if passes:
+                passed.add(key)
             todo.extend(calls)
+        if passed:          # what ``ToolRefusal(verdict.code)`` can say is every code of the verdicts the handler reaches
+            for key in seen:
+                found.update({TOLD_AS.get(code, code): key for code in functions[key][2]})
         for code, where in sorted(found.items()):
             if code not in set(entry.errors) | set(errors.COMMON) and (name, code) not in CAUGHT:
                 failures.append(f"{name}: raises `{code}` (in {where[0]}.{where[1]}) and its `errors` does not list it: add it to the entry")
+    for (name, code), why in DYNAMIC.items():
+        if name in table and code not in set(table[name].errors) | set(errors.COMMON):
+            failures.append(f"{name}: raises `{code}` (dynamic: {why}) and its `errors` does not list it: add it to the entry")
     return failures
 
 
@@ -362,3 +442,17 @@ def test_control_a_typo_inside_items_is_found():
     items = {**entry.arguments["formats"]["items"], "maxLenght": 3}
     table = {**tools.TOOLS, "render": entry._replace(arguments={**entry.arguments, "formats": {**entry.arguments["formats"], "items": items}})}
     assert any("`formats` items has the key `maxLenght`" in line for line in undeclared_or_unenforced(table))
+
+
+#: codes the first walk missed when an entry dropped them: each is raised by a tool through a verdict, a variable, an alias or an f-string
+WAS_MISSED = [("get_render", "images_off"), ("wait_for_render", "images_off"), ("pair", "invalid_code"), ("pair", "too_many_agents"),
+              ("render", "source_refused"), ("render", "bad_scale"), ("render", "bad_width"), ("render", "bad_height"),
+              ("render", "not_in_scope"), ("render", "values_scope_needed"), ("render", "images_not_offered")]
+
+
+@pytest.mark.parametrize("name,code", WAS_MISSED)
+def test_control_a_code_the_first_walk_missed_is_found_when_an_entry_drops_it(name, code):
+    entry = tools.TOOLS[name]
+    assert code in entry.errors, "the entry no longer lists it: take it out of WAS_MISSED"
+    table = {**tools.TOOLS, name: entry._replace(errors=tuple(c for c in entry.errors if c != code))}
+    assert any(f"{name}: raises `{code}`" in line for line in raised_under_handlers(table))
