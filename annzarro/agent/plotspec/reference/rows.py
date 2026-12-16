@@ -63,11 +63,11 @@ from . import rule
 # ---------------------------------------------------------------------------------------------------------------------------
 
 #: What JavaScript's ``String.prototype.trim`` and the number reading of a string strip (WhiteSpace and LineTerminator).
-_JS_SPACE = "\t\n\v\f\r                  　﻿"
+_JS_SPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", re.ASCII)
 _HEX, _BINARY, _OCTAL = (re.compile(p, re.ASCII) for p in (r"0[xX][0-9a-fA-F]+", r"0[bB][01]+", r"0[oO][0-7]+"))
 _TAGS = re.compile(r"<[^>]+>")
-_NEWLINES = re.compile("[\r\n ]")
+_NEWLINES = re.compile("[\r\n\u2028]")
 _NOT_NUMBER_PART = re.compile(r"(?!^-)[^0-9.]")
 
 

@@ -592,6 +592,20 @@
   "test_the_view_nodes_are_made_from_the_view_and_a_source_reads_only_the_rows_it_is_given",
   "test_two_adapter_modules_that_serve_one_rule_are_refused"
  ],
+ "annzarro/tests/agent/plotspec/test_export_core.py": [
+  "test_a_code_node_with_no_value_is_named_on_stderr_unless_the_run_is_strict",
+  "test_a_node_whose_statistics_no_node_supplies_is_pseudocode_and_not_counted_as_code",
+  "test_a_non_finite_number_names_its_key_in_the_refusal",
+  "test_a_score_is_over_the_subset_rows_and_not_over_every_cell",
+  "test_a_stored_subset_part_is_the_part_the_script_reads",
+  "test_a_subset_the_script_cannot_make_stops_every_node_that_works_on_its_rows_and_says_so",
+  "test_above_the_large_plot_line_a_store_of_a_million_and_one_cells_gives_no_colour_range",
+  "test_above_the_large_plot_line_the_nodes_of_a_cell_plot_are_a_stop_and_below_it_they_are_not",
+  "test_the_builder_carries_a_stored_part_of_the_subset_and_writes_none_for_part_zero",
+  "test_the_score_node_reads_the_subset_as_its_row_input",
+  "test_the_script_names_the_site_line_and_the_panels_of_the_large_plot_mode",
+  "test_the_statistics_of_a_cell_count_and_the_colour_bar_of_a_cell_gene_panel_are_pseudocode_in_a_built_specification"
+ ],
  "annzarro/tests/agent/plotspec/test_export_grids.py": [
   "test_a_categorical_axis_is_counted_in_its_category_order",
   "test_a_category_with_no_shown_cell_is_a_level_of_the_grid",
@@ -622,6 +636,28 @@
   "test_a_stored_clip_not_above_0_is_the_pages_clip_of_10",
   "test_a_stored_clip_of_null_is_not_clipped",
   "test_independent_a_score_under_a_subset_equals_the_products_for_the_shown_rows"
+ ],
+ "annzarro/tests/agent/plotspec/test_export_script_safety.py": [
+  "test_a_docstring_read_at_runtime_is_not_altered_silently",
+  "test_a_hostile_script_runs_and_its_stderr_lines_are_single_ascii_lines",
+  "test_a_module_whose_code_changes_when_indented_is_still_refused",
+  "test_a_non_finite_number_in_a_configuration_is_refused_with_its_key",
+  "test_every_case_gives_the_same_bytes_under_three_hash_seeds_and_reversed_keys",
+  "test_every_copied_module_of_every_case_keeps_every_name_it_loads",
+  "test_every_reference_function_alone_keeps_every_name_it_loads",
+  "test_hostile_names_built_from_a_panel_set_stay_inside_the_literals",
+  "test_hostile_rule_math_rule_ids_numbers_and_classes_cannot_inject_or_make_the_header_lie",
+  "test_indenting_keeps_what_tabs_continuations_and_strings_over_lines_say",
+  "test_no_real_module_reads_a_docstring_and_each_changes_only_in_docstrings_and_comments",
+  "test_pruning_keeps_a_function_that_a_decorator_registers",
+  "test_pruning_keeps_an_assignment_whose_value_has_a_side_effect",
+  "test_the_comment_loop_cannot_eat_a_string_line_in_the_real_modules",
+  "test_the_comment_loop_keeps_the_last_line_of_a_kept_string",
+  "test_the_free_name_audit_sees_a_dropped_helper",
+  "test_the_limit_is_read_when_the_script_is_made_and_counts_utf8_bytes",
+  "test_the_marker_import_is_taken_out_only_where_it_is_code",
+  "test_the_product_word_in_bytes_an_f_string_or_a_non_docstring_string_is_refused",
+  "test_the_script_of_every_case_is_ascii_through_the_copied_reference_code"
  ],
  "annzarro/tests/agent/plotspec/test_graph.py": [
   "test_24_panels_of_8_aspects_order_in_under_50_ms",

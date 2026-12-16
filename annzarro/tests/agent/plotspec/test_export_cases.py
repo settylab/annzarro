@@ -272,9 +272,7 @@ OVER_THE_LIMIT = {"bar_split"}
 NO_VALUE = {
     "embedding_gene": ["view#focus.gene"],
     "embedding_masked": ["cell-plot-c#colorScale"],
-    "bar_split": ["cell-count-b#values", "cell-count-c#values", "cell-count-d#values"],
-    "dots_signature": ["cell-grouping-g#factor:0", "cell-grouping-g#groups", "cell-gene-a#axis", "cell-gene-a#matrix", "cell-gene-a#set", "cell-gene-a#order",
-                       "cell-gene-b#axis", "cell-gene-b#matrix", "cell-gene-b#set", "cell-gene-b#order"],
+    "dots_signature": ["cell-grouping-g#factor:0", "cell-grouping-g#groups", "cell-gene-a#axis", "cell-gene-b#axis"],
 }
 
 
