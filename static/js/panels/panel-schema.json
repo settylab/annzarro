@@ -1010,7 +1010,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "min",
           "label": "Range minimum",
           "default": null
@@ -1021,7 +1024,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "max",
           "label": "Range maximum",
           "default": null
@@ -1091,7 +1097,10 @@
           "kind": "boolean",
           "doc": "Ignores the extreme tails of the color values when fitting the color range.",
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "hide_outliers",
           "label": "Hide outliers",
           "default": false
@@ -1345,13 +1354,19 @@
         "rows": [
           "table.filter"
         ],
+        "color": [
+          "color.log10"
+        ],
+        "x": [],
+        "y": [],
+        "z": [],
         "mask": [
           "points.drop"
         ],
-        "color": [
-          "color.log10",
+        "colorScale": [
           "color.domain"
         ],
+        "hover": [],
         "draw": [
           "draw.order",
           "point.auto_size",
@@ -2213,7 +2228,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "min",
           "label": "Range minimum",
           "default": null
@@ -2224,7 +2242,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "max",
           "label": "Range maximum",
           "default": null
@@ -2294,7 +2315,10 @@
           "kind": "boolean",
           "doc": "Ignores the extreme tails of the color values when fitting the color range.",
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "hide_outliers",
           "label": "Hide outliers",
           "default": false
@@ -2545,13 +2569,19 @@
         "rows": [
           "table.filter"
         ],
+        "color": [
+          "color.log10"
+        ],
+        "x": [],
+        "y": [],
+        "z": [],
         "mask": [
           "points.drop"
         ],
-        "color": [
-          "color.log10",
+        "colorScale": [
           "color.domain"
         ],
+        "hover": [],
         "draw": [
           "draw.order",
           "point.auto_size",
@@ -3288,7 +3318,9 @@
           {
             "family": "group"
           }
-        ]
+        ],
+        "column": [],
+        "draw": []
       },
       "providers": {
         "x": [
@@ -3593,7 +3625,9 @@
           {
             "family": "score"
           }
-        ]
+        ],
+        "column": [],
+        "draw": []
       },
       "providers": {
         "x": [
@@ -3996,7 +4030,10 @@
           "why": "a configuration never holds the genes or a result"
         }
       ],
-      "aspects": {},
+      "aspects": {
+        "genes": [],
+        "run": []
+      },
       "normalizer": {
         "name": "normalizeConfig",
         "file": "static/js/panels/gene-set-utilities/state.js"
@@ -4731,18 +4768,21 @@
       "entity": "cells",
       "defaultTitle": "Grouping 1",
       "aspects": {
-        "groups": [
-          "groups.build"
-        ],
         "factor": [
           {
             "family": "binning"
           }
         ],
+        "groups": [
+          "groups.build"
+        ],
         "stat": [
           {
             "family": "group"
           }
+        ],
+        "look": [
+          "order.levels"
         ]
       },
       "normalizer": {
@@ -4829,6 +4869,29 @@
                   "both"
                 ],
                 "plots": "data",
+                "follows": {
+                  "channels": [
+                    {
+                      "key": "color.stat"
+                    },
+                    {
+                      "key": "size.stat",
+                      "when": {
+                        "key": "mode",
+                        "is": "dots"
+                      }
+                    }
+                  ],
+                  "standIn": {
+                    "rule": "row.downMean",
+                    "for": [
+                      "mean",
+                      "mean_vs_rest"
+                    ],
+                    "whenSourceHas": "down",
+                    "except": "genes"
+                  }
+                },
                 "rule": [
                   "row.mean",
                   "row.mean_vs_rest",
@@ -5409,6 +5472,8 @@
         }
       ],
       "aspects": {
+        "axis": [],
+        "section": [],
         "matrix": [
           {
             "family": "group"
@@ -5431,7 +5496,8 @@
         ],
         "boxes": [
           "cellgene.boxes"
-        ]
+        ],
+        "draw": []
       },
       "look": {
         "kind": "cell-gene",
@@ -7874,12 +7940,11 @@
             "family": "binning"
           }
         ],
+        "sets": [],
         "counts": [
           "grid.counts"
         ],
-        "color": [
-          "count.range"
-        ],
+        "measure": [],
         "values": [
           {
             "family": "count"
@@ -7887,6 +7952,9 @@
           {
             "family": "group"
           }
+        ],
+        "color": [
+          "count.range"
         ],
         "draw": [
           "bar.height",

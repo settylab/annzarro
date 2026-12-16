@@ -231,6 +231,65 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/plotspec/test_build.py": [
+  "test_a_document_without_panels_builds",
+  "test_a_look_key_is_in_the_look_and_a_family_picks_its_rule",
+  "test_a_panel_of_a_type_nobody_describes_is_left_out_with_a_finding",
+  "test_a_reference_to_a_panel_of_another_type_is_a_finding",
+  "test_a_reference_to_a_panel_the_set_lacks_is_a_finding_and_leaves_the_element_unresolved",
+  "test_d1_filtered_is_a_loop_through_the_table_twice",
+  "test_d1_shown_is_the_line_of_section_5",
+  "test_every_case_gives_a_complete_answer",
+  "test_more_nodes_than_the_limit_are_cut_and_said",
+  "test_no_numbers_are_written_by_the_builder",
+  "test_no_step_is_written_by_a_function_of_the_builder",
+  "test_order_and_graph_are_stable_under_a_reordering_of_json_keys",
+  "test_the_answer_is_json",
+  "test_the_builder_emits_no_rule_the_registry_does_not_know",
+  "test_the_embedding_case_has_its_steps_in_the_order_of_the_code",
+  "test_the_site_default_subset_is_written_in",
+  "test_twenty_four_panels_build_in_well_under_the_time_of_a_tool_call"
+ ],
+ "annzarro/tests/agent/plotspec/test_build_steps.py": [
+  "test_a_corpus_signature_scored_by_zscore_mean_has_no_control_adjusted_step",
+  "test_a_count_colour_range_comes_after_the_values_it_ranges_over",
+  "test_a_count_with_no_factor_key_set_has_no_default_copied_onto_its_step",
+  "test_a_dots_section_has_a_row_step_for_each_channel_the_page_plans",
+  "test_a_factor_key_stays_in_its_factor_step",
+  "test_a_filter_reference_lands_on_the_first_aspect_and_that_aspect_holds_rules",
+  "test_a_grouping_statistic_reads_the_groups",
+  "test_a_key_of_a_rule_that_does_not_apply_is_no_step",
+  "test_a_key_two_rules_name_binds_to_each_rule_step_once_and_makes_no_extra_step",
+  "test_a_measure_statistic_is_the_rule_its_value_names",
+  "test_a_not_applied_key_has_a_sibling_step_of_its_family_in_the_same_element",
+  "test_a_plot_coloured_by_a_grouping_reads_its_look_and_the_grouping_look_reads_no_statistic",
+  "test_a_rule_has_one_step_in_a_panel_unless_the_scopes_differ",
+  "test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_of_its_key",
+  "test_a_same_prefix_rule_of_no_family_is_no_displaced_sibling",
+  "test_a_section_for_its_set_has_the_row_rule_the_page_picks",
+  "test_a_section_gene_is_no_step_of_its_own_and_the_matrix_reads_the_cell_axis",
+  "test_a_share_is_the_rule_of_its_base",
+  "test_a_signature_has_the_one_score_step_its_method_names",
+  "test_check_7_names_a_family_key_and_a_rule_key_that_reach_no_step",
+  "test_check_7_names_a_selector_whose_value_names_no_rule",
+  "test_every_flow_aspect_the_builder_reads_in_another_panel_exists_and_instanced_aspects_are_aspects",
+  "test_every_place_of_the_sets_list_has_its_entry",
+  "test_every_set_of_an_upset_is_an_entry_of_the_one_sets_step",
+  "test_every_value_kind_the_descriptor_lists_has_its_step",
+  "test_every_via_class_the_builder_maps_names_an_aspect_some_type_has",
+  "test_no_panel_has_more_steps_of_a_family_than_keys_that_name_it",
+  "test_no_step_has_a_parameter_its_rule_lacks",
+  "test_the_aspect_and_key_names_the_builder_holds_are_in_the_descriptors",
+  "test_the_aspect_order_of_each_type_puts_what_is_read_before_what_reads",
+  "test_the_channels_of_follows_are_the_channels_the_page_plans",
+  "test_the_colour_keys_the_mask_names_are_the_mask_step_params_too",
+  "test_the_colour_range_states_its_context_and_exists_with_no_colour_key",
+  "test_the_down_genes_are_counted_as_the_page_counts_them",
+  "test_the_log_scale_is_before_the_mask_and_the_mask_reads_it",
+  "test_the_point_mask_reads_the_colour_values_it_hides_by",
+  "test_the_single_genes_of_a_cell_gene_plot_are_a_list_on_each_statistic_in_entry_order",
+  "test_x_y_and_z_are_inputs_of_the_point_mask"
+ ],
  "annzarro/tests/agent/plotspec/test_cases.py": [
   "test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today",
   "test_a_grid_of_64_by_64_is_one_block_of_4096_counts",
@@ -306,6 +365,13 @@
   "test_the_vectors_are_not_vacuous",
   "test_ties_are_broken_by_position_not_by_name",
   "test_two_separate_cycles_are_two_entries_each_in_the_order_of_nodes"
+ ],
+ "annzarro/tests/agent/plotspec/test_graph_property.py": [
+  "test_a_panel_the_page_calls_cyclic_has_an_element_that_is_not_ok",
+  "test_every_reference_kind_of_the_vectors_reaches_the_graph",
+  "test_the_element_graph_is_cyclic_exactly_when_the_page_finds_a_loop",
+  "test_the_two_fixed_chains_of_section_5",
+  "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
@@ -522,6 +588,12 @@
   "test_every_rule_has_its_reference_function_or_says_pseudocode_and_every_marker_names_a_rule",
   "test_the_check_reports_the_registry_as_it_is_when_nothing_is_broken",
   "test_the_registry_and_the_package_are_not_empty_and_the_check_reads_both"
+ ],
+ "annzarro/tests/agent/plotspec/test_spec_reads_every_key.py": [
+  "test_a_key_the_builder_cannot_place_is_named",
+  "test_every_data_key_of_every_case_is_read",
+  "test_every_data_key_of_every_document_of_the_docs_is_read",
+  "test_the_corpus_is_not_smaller_than_it_was"
  ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
@@ -12250,6 +12322,15 @@
   "a click reveals the open ring pie of the grouping, or opens a new one beside the panel",
   "the button is offered with two factors or more and says why it is not otherwise",
   "the config is a ring pie of the grouping, the groups ring included, and nothing else"
+ ],
+ "annzarro/tests/js/rule-params-descriptors.test.mjs": [
+  "every descriptor key that names a rule with a param is the key that rule\\'s param names",
+  "every key-named rule parameter is named by a descriptor key that names the rule and the parameter",
+  "follows names every channel the page plans for a one-row section: Color, and Size while the plot draws dots",
+  "follows: the Cell Gene section rows follow the Color statistic, with the down mean standing in as the page does",
+  "the colour range keys of both plots name the colour domain and the point drop",
+  "the colour range reads its mode, view, value kind and measure statistic as context the builder states (no descriptor key binds them to it)",
+  "the plots list the colour source before the mask and the scale after it"
  ],
  "annzarro/tests/js/rule-registry.test.mjs": [
   "F10: every parameter that is a key path is a key some descriptor or the document has",

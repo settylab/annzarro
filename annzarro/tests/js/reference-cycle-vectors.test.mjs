@@ -115,11 +115,7 @@ function generate(rand, index) {
             }
             config.columns.push({ type: 'obs', key: 'celltype' });
             if (criteria.length) config.searchBuilderConfig = { logic: 'AND', criteria };
-            if (chance(0.12)) {
-                const key = pick([...tables, ...scorers].filter((s) => s !== id || chance(0.1)));
-                config.tableFilter = key;
-                tag(id, key, 'filter', { field: 'tableFilter' });
-            } else if (chance(0.3)) config.tableFilter = 'none';
+            // no `tableFilter` on a table: nothing computes from it (plots and Gene Set below do carry one)
         } else if (type === 'cell-grouping') {
             config.partitionings = [];
             for (let k = 0, n = 1 + Math.floor(rand() * 3); k < n; k++) {

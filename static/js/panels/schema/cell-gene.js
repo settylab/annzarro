@@ -40,7 +40,8 @@ export const descriptor = {
     // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
-    aspects: { matrix: [{ family: 'group' }, { family: 'scale' }], set: [{ family: 'rowStep' }], range: ['cellgene.range'], order: ['order.levels', 'cellgene.cluster'], boxes: ['cellgene.boxes'] },
+    // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
+    aspects: { axis: [], section: [], matrix: [{ family: 'group' }, { family: 'scale' }], set: [{ family: 'rowStep' }], range: ['cellgene.range'], order: ['order.levels', 'cellgene.cluster'], boxes: ['cellgene.boxes'], draw: [] },
     defaultTitle: 'Cell-Gene Plot 1',
     tileMinHeight: 306,
     notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],
@@ -54,7 +55,7 @@ export const descriptor = {
         sections: list('The rows of the plot, in order: each entry is a Gene Signature or Gene Table panel shown as its genes, as one row for the whole set, or as both; or a single gene.',
             object('One entry: a section {source, rows, title?} or a single gene {gene}.', {
                 source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table'], { via: 'section' }),
-                rows: enumOf('How the section is shown: "genes" one row per gene, "set" one row for the whole set, "both" the genes then the set.', ROWS, { default: 'genes' , plots: 'data', rule: ['row.mean', 'row.mean_vs_rest', 'row.mean_expressing', 'row.sum', 'row.sd', 'row.zscore_mean', 'row.fraction_of_cells', 'row.count', 'row.downMean'] }),
+                rows: enumOf('How the section is shown: "genes" one row per gene, "set" one row for the whole set, "both" the genes then the set.', ROWS, { default: 'genes' , plots: 'data', follows: { channels: [{ key: 'color.stat' }, { key: 'size.stat', when: { key: 'mode', is: 'dots' } }], standIn: { rule: 'row.downMean', for: ['mean', 'mean_vs_rest'], whenSourceHas: 'down', except: 'genes' } }, rule: ['row.mean', 'row.mean_vs_rest', 'row.mean_expressing', 'row.sum', 'row.sd', 'row.zscore_mean', 'row.fraction_of_cells', 'row.count', 'row.downMean'] }),
                 title: string('Section title; absent is the source panel\'s title.', { plots: 'look' }),
                 gene: string('A single gene by name, as an entry of its own (no source, rows or title).', { names: 'var', plots: 'data', rule: ['stat.zscore_mean', 'stat.mean', 'stat.mean_vs_rest', 'stat.fraction_of_cells', 'stat.mean_expressing', 'stat.sum', 'stat.sd'], param: 'gene' })
             }, { open: true }), { default: [], plots: 'data', label: 'Sections' }),
