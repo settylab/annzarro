@@ -192,6 +192,8 @@ def _carry(node_id, inputs):
 
     A grouping (``groups`` and ``codes``) is carried as a factor (``codes`` and ``levels``)."""
     node = _NODES[node_id]
+    if _aspect_base(node_id) == "draw":
+        return None                                  # a draw node is made by its steps; with none there is nothing to show
     row_input = _row_input(node)
     for i, name in enumerate(node.get("inputs") or []):
         if i == row_input or _aspect_base(name) in _ROW_ASPECTS or inputs[i] is None:
@@ -626,14 +628,14 @@ def classes_for(spec):
     return classes
 
 
-def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_SCRIPT_BYTES):
+def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None):
     """The text of the script for ``spec``.
 
     ``numbers`` (node id -> value as ``--numbers`` writes it) adds NUMBERS and ``--check``; ``classes`` (node id ->
     one of ``exact``, ``float32``, ``float``, ``tolerance``) says how ``--check`` compares a node's floats, and a
     node it does not name is ``float``. ``adapters`` (``{name: source text}``, see the module's docstring) joins the rules
     to reference functions that have signatures of their own; without it a function is called as ``function(value, step, inputs)``.
-    ``limit`` is the size (in bytes) over which ``ExportTooLarge`` is raised; the tool's own is ``MAX_SCRIPT_BYTES``.
+    ``limit`` is the size (in bytes) over which ``ExportTooLarge`` is raised; ``None`` is the tool's own, ``MAX_SCRIPT_BYTES``.
     """
     classes = {} if classes is None else classes
     if not all(value in _CLASSES for value in classes.values()):
@@ -726,6 +728,7 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_S
         lines.append(_SHOW)
     text = "\n".join(lines).rstrip("\n") + "\n"
     size = len(text.encode("utf-8"))
+    limit = MAX_SCRIPT_BYTES if limit is None else limit
     if size > limit:
         raise ExportTooLarge("The script is %d bytes and the limit is %d." % (size, limit))
     return text

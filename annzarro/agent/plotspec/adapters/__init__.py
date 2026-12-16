@@ -28,6 +28,6 @@ def adapter_modules():
     return {path.stem: path.read_text(encoding="utf-8") for path in sorted(Path(__file__).parent.glob("*.py")) if path.stem != "__init__"}
 
 
-def full_script(spec, numbers=None, classes=None, limit=export.MAX_SCRIPT_BYTES):
+def full_script(spec, numbers=None, classes=None, limit=None):
     """The export of ``spec`` with every reference function and adapter this version has."""
     return export.script(spec, reference_modules(), numbers=numbers, classes=classes, adapters=adapter_modules(), limit=limit)
