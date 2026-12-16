@@ -570,7 +570,7 @@ def register_drawing():
     render_tools.resolve_set = resolve_set
     from .render_images import FORMATS, MAX_SIDE
     from .renders import MAX_FORMATS, MAX_PLOTS, MAX_SCALE
-    side = lambda name: {"type": "integer", "exclusiveMinimum": 0, "maximum": MAX_SIDE, "on": {"exclusiveMinimum": name, "maximum": name}}
+    side = lambda name: {"type": "integer", "exclusiveMinimum": 0, "on": {"exclusiveMinimum": name, "maximum": name}}
     request = {"id": {"type": "string", "minLength": 1, "maxLength": MAX_ID, "on": {k: ("bad_arguments", "id must be the id render returned.")
                                                                                   for k in ("minLength", "maxLength")}}}
     drawing = dict(budget="read", returns=render_tools.RETURNS_STATE, errors=render_tools.DRAW_ERRORS)
