@@ -12,8 +12,9 @@
  * Pure apart from the wrapped fetch, the listeners and the bar, so the pieces run under `node --test`.
  */
 
+import { hw } from './host-words.js';
+
 const HEADER = 'X-AnnZarro-Build';
-const MESSAGE = 'AnnZarro on the server was updated; reload to continue.';
 const DYNAMIC_IMPORT_FAILURE = /dynamically imported module|Importing a module script failed/i;
 
 /**
@@ -45,7 +46,7 @@ export function createBuildWatch({ ownBuild, fetchImpl, checkUrl, onMismatch }) 
         if (fired) return;
         try {
             observe(await fetchImpl(checkUrl, { cache: 'no-store' }));
-        } catch (e) {
+        } catch {
             // a network blip or a blocked file is not evidence of a new build
         }
     }
@@ -63,7 +64,7 @@ export function showUpdateNotice(doc, onReload) {
     bar.setAttribute('role', 'status');
     bar.setAttribute('aria-live', 'polite');
     const text = doc.createElement('span');
-    text.textContent = MESSAGE;
+    text.textContent = hw.buildUpdated;
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-sm btn-primary';
@@ -81,7 +82,7 @@ export function isOwnStaticUrl(url, origin, root) {
     try {
         const parsed = new URL(url, origin);
         return parsed.origin === origin && parsed.pathname.startsWith(`${root}/static/`);
-    } catch (e) {
+    } catch {
         return false;
     }
 }
@@ -91,7 +92,7 @@ function sameOrigin(url, origin) {
     if (!url) return true;
     try {
         return new URL(url, origin).origin === origin;
-    } catch (e) {
+    } catch {
         return false;
     }
 }

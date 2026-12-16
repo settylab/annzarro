@@ -366,6 +366,53 @@ def _a_test_may_ask_for_the_link_question(request):
     _link_confirm["seed"] = True
 
 
+# ---- an init script that imports a module by its plain name waits for the page's import map -----------------------------------------
+#
+# The app page names every module under its build token (/static/v-<build>/js/...) and carries an import map that sends the plain names
+# (/static/js/...) there, so `import('/static/js/config.js')` from a test is the module the app loaded (static_versions.py). An init
+# script runs before the document is parsed, so before the map exists: an import it makes then loads the plain URL as a second,
+# stateless copy, and the map that follows is refused by the browser. So an init script that calls import() is run once the map is
+# registered (or, on a page without one, when the document has loaded). Others run as they always did.
+_IMPORTS = re.compile(r"\bimport\(")
+_AFTER_THE_MAP = """(() => {
+  let ran = false;
+  const go = () => { if (ran) return; ran = true;
+%s
+  };
+  const mapReady = () => { const m = document.querySelector('script[type="importmap"]'); if (!m || !m.textContent) return false;
+    try { JSON.parse(m.textContent); return true; } catch (e) { return false; } };
+  if (mapReady()) return go();
+  if (document.readyState !== 'loading') return go();
+  const watch = new MutationObserver(() => { if (mapReady()) { watch.disconnect(); setTimeout(go, 0); } });
+  watch.observe(document, { childList: true, subtree: true, characterData: true });
+  document.addEventListener('DOMContentLoaded', () => { watch.disconnect(); go(); });
+})();"""
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _init_scripts_that_import_wait_for_the_import_map():
+    try:
+        from playwright._impl._browser_context import BrowserContext
+        from playwright._impl._page import Page
+    except ImportError:
+        yield
+        return
+    originals = []
+    for cls in (Page, BrowserContext):
+        original = cls.add_init_script
+        originals.append((cls, original))
+
+        async def add_init_script(self, script=None, path=None, _original=original):
+            if isinstance(script, str) and _IMPORTS.search(script):
+                script = _AFTER_THE_MAP % script
+            return await _original(self, script=script, path=path)
+
+        cls.add_init_script = add_init_script
+    yield
+    for cls, original in originals:
+        cls.add_init_script = original
+
+
 # ---- wait_for_function under the app page's script-src 'self' (no 'unsafe-eval') ----------------------------------------------
 #
 # Playwright checks a wait_for_function predicate once through the protocol, which the page's policy does not govern, and then
