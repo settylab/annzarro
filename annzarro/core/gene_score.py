@@ -1170,8 +1170,9 @@ class _CsrSource(_Source):
             if hi > lo:
                 v = np.asarray(data[lo:hi], dtype=np.float64)
                 v[~np.isfinite(v)] = 0.0
-                csum = np.concatenate(([0.0], np.cumsum(v)))
-                out[r0:r1] = csum[ptr[r0 + 1:r1 + 1] - lo] - csum[ptr[r0:r1] - lo]
+                # a sum per row: a running sum's differences lose every small row after one huge value
+                row = np.repeat(np.arange(r1 - r0), np.diff(ptr[r0:r1 + 1]))
+                out[r0:r1] = np.bincount(row, weights=v, minlength=r1 - r0)
             r0 = r1
         return out
 

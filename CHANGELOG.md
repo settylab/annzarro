@@ -10,6 +10,7 @@ with the release after it. Older releases are listed on
 
 ### Fixed
 - **A signature score adjusted by control genes no longer depends on whether the data stores explicit zeros.** The control genes are chosen by how many cells express each gene. A sparse matrix that keeps zeros it was given (as tools that zero out ambient background leave) counted those zeros as expressed, so it chose other controls and gave other scores than the same data stored densely or without the zeros; now every layout counts only non-zero values. A control-adjusted score on a column-ordered (CSC) matrix now reads the stored values to count them, so its estimate and its first read are a little larger than before.
+- **The share of the total on a row-ordered (CSR) matrix is right for every cell.** One very large value in a cell used to push the totals of the cells after it to zero or garbage, so "Fraction of total" showed NaN for some of them while the same data stored another way did not. Each cell's total is now summed on its own.
 
 ## 0.9.5 (2026-12-16)
 
