@@ -4448,7 +4448,7 @@
                   },
                   "zero_bin": {
                     "kind": "boolean",
-                    "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                    "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                     "plots": "data",
                     "rule": [
                       "bin.equal_width",
@@ -6376,7 +6376,7 @@
                 },
                 "zero_bin": {
                   "kind": "boolean",
-                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                   "plots": "data",
                   "rule": [
                     "bin.equal_width",
@@ -6635,7 +6635,7 @@
                 },
                 "zero_bin": {
                   "kind": "boolean",
-                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                   "plots": "data",
                   "rule": [
                     "bin.equal_width",
@@ -6894,7 +6894,7 @@
                 },
                 "zero_bin": {
                   "kind": "boolean",
-                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                   "plots": "data",
                   "rule": [
                     "bin.equal_width",
@@ -7331,7 +7331,7 @@
                     },
                     "zero_bin": {
                       "kind": "boolean",
-                      "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                      "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                       "plots": "data",
                       "rule": [
                         "bin.equal_width",
