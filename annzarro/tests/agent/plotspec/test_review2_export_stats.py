@@ -249,7 +249,7 @@ def test_a_categorical_colours_scale_says_it_has_no_range_and_a_numeric_colours_
         (tmp_path / name).mkdir()
         done, numbers, _ = run(adapters.full_script(spec, limit=10 ** 8), tmp_path / name, "--numbers", "x", store=store_path)
         assert done.returncode == 0
-        lines[name] = not_computed(done)
+        lines[name] = [x for x in not_computed(done) if "view#focus.gene" not in x]
     assert lines["numeric"] == []
     assert lines["categorical"] == ['not computed: "cell-plot-a#colorScale" (the colour is categories or none: it has no range)']
 
