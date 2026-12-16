@@ -1125,7 +1125,6 @@ export function keptViewRanges(settings) {
       traces.push(...entryTraces({ table, labels: info && info.labels, categories, slotOf, bySlot, rankOfSlot, ranked,
         groupNames: data.colorGroupNames, makeTrace }));
       const out = withLegendProxies(traces, settings, true);
-      if (table.bare) return out;
       const drawn = categoricalColours({ palette: settings.categoryPalette, n: table.nCategories, stored: customColors, many, entries: table });
       out.categoryCount = table.nCategories;   // the stored colours' note counts the column's categories
       out.paletteSource = drawn.source;

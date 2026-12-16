@@ -26,7 +26,7 @@ const NONE = {};
  * @param {number} usedHint  the categories the plot knows of, when there is no info
  * @param {{past?: string, palette?: string, stored?: *}} q  `settings.colorsPast`, `settings.categoryPalette`, the stored colours
  * @returns {Object} colourEntries' table, plus `entryIndex(rank)` (any rank, whatever the column's size), `used`,
- *   `nCategories` and `bare` (no info: nothing to say about it)
+ *   `nCategories` and `bare` (no info: the colours repeat, and the tag says so)
  */
 export function entryTableFor(info, usedHint, q) {
     let { past, palette, stored } = q;
@@ -93,9 +93,21 @@ function entriesPopData(table) {
     return { kinds, list, unlisted };
 }
 
-/** The strip's tag for a table, or null: nothing is combined, or nothing is known of the column. */
+/**
+ * The strip's tag of a column whose sizes are unknown (`bare`): the colours repeat, and the pop-over says so and that the other
+ * choices need the category sizes. No choice is offered, and `drawn` is null, so the palette menu and Plot Options offer none.
+ */
+function bareStatusTag(table) {
+    const W = COLOUR_ENTRY_WORDS;
+    const help = W.pastHelp.repeat;
+    return { text: entriesTag(table, table.nCategories), title: help, severity: 'info',
+        pop: { text: `${W.summary(table.nCategories, table.entries.length)} ${help} ${W.needsSizes}`, actions: [] }, drawn: null };
+}
+
+/** The strip's tag for a table, or null: nothing is combined. A column of unknown sizes says its colours repeat. */
 export function entriesStatusTag(table) {
-    const text = !table || table.bare ? null : entriesTag(table, table.used);
+    if (table && table.bare) return bareStatusTag(table);
+    const text = !table ? null : entriesTag(table, table.used);
     if (!text) return null;
     const W = COLOUR_ENTRY_WORDS;
     const why = table.reason ? W.fellBack[table.reason] : null;
