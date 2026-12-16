@@ -373,6 +373,26 @@
   "test_the_two_fixed_chains_of_section_5",
   "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
+ "annzarro/tests/agent/plotspec/test_numbers_groups.py": [
+  "test_a_factor_from_a_signature_score",
+  "test_a_factor_from_a_table_the_rows_passing",
+  "test_a_factor_from_another_grouping",
+  "test_a_factor_step_of_the_rule_holds_no_numbers",
+  "test_a_grouping_the_product_would_refuse_is_refused",
+  "test_a_mutation_of_the_reference_fails_the_comparison",
+  "test_a_table_that_was_not_evaluated_is_refused",
+  "test_a_threshold_off_by_one_fails",
+  "test_codes_left_as_the_product_narrows_them_fail",
+  "test_embedding_masked_the_grouping_of_two_factors",
+  "test_grouping_mixed_the_groups_of_a_categorical_and_a_binned_factor",
+  "test_hide_leaves_the_cells_of_small_groups_in_no_group",
+  "test_small_groups_in_each_mode",
+  "test_the_answer_holds_every_output_the_rule_declares",
+  "test_the_function_of_a_factor_gives_nothing",
+  "test_the_groups_of_the_cells_shown",
+  "test_the_reference_equals_the_product_on_the_fixture_store",
+  "test_the_subset_left_out_fails"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
