@@ -213,37 +213,21 @@ def settings_table_md() -> str:
 
 # ------------------------------------------------------------------------------------------------ the command line
 
-class _Stop(Exception):
-    pass
-
-
 _PARSER: Optional[argparse.ArgumentParser] = None
 
 
 def cli_parser() -> argparse.ArgumentParser:
-    """The real parser tree of ``annzarro`` (the one ``annzarro.cli.main`` builds), got without running a command."""
+    """The real parser tree of ``annzarro`` (``annzarro.cli.build_parser``): built, never run."""
     global _PARSER
-    if _PARSER is not None:
-        return _PARSER
-    from annzarro import cli
-    held: List[argparse.ArgumentParser] = []
-    real, argv = argparse.ArgumentParser.parse_args, sys.argv
-
-    def grab(self, *args, **kwargs):
-        held.append(self)
-        raise _Stop
-
-    argparse.ArgumentParser.parse_args = grab          # type: ignore[assignment]
-    sys.argv = ["annzarro"]
-    try:
+    if _PARSER is None:
+        import os
+        saved = sys.argv
+        sys.argv = ["annzarro"]                  # the parser's prog is taken from it
         try:
-            cli.main([])
-        except _Stop:
-            pass
-    finally:
-        argparse.ArgumentParser.parse_args = real      # type: ignore[assignment]
-        sys.argv = argv
-    _PARSER = held[0]
+            from annzarro import cli
+            _PARSER = cli.build_parser()
+        finally:
+            sys.argv = saved
     return _PARSER
 
 
