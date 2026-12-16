@@ -1,0 +1,2792 @@
+{
+ "_comment": "Written by annzarro/tests/js/review3-norm-cases.test.mjs from the page's own code.",
+ "cases": [
+  {
+   "name": "off with a key but no name",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with a key and an empty name",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"\",\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with a key and a numeric name",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":3,\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with a name and no key, a colour",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"a\",\"off\":true,\"color\":\"red\"}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "color": "red"
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off beside an only list with no keys",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"only\"},\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "key": [
+       "c:a"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "only",
+     "keys": []
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off removes the only key it names: every group off",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"only\",\"keys\":[[\"c:a\"]]},\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "key": [
+       "c:a"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "only",
+     "keys": []
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off then the same key on (the later entry wins the map, the switch stays)",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":true},{\"name\":\"a2\",\"key\":[\"c:a\"],\"off\":false,\"label\":\"A\"}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a2",
+      "label": "A",
+      "key": [
+       "c:a"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off 1 and off \"true\"",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":1},{\"name\":\"b\",\"key\":[\"c:b\"],\"off\":\"true\"}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "key": [
+       "c:a"
+      ]
+     },
+     {
+      "name": "b",
+      "key": [
+       "c:b"
+      ]
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with a key holding a number",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\",3],\"off\":true,\"label\":\"A\"}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "label": "A"
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with a two-factor key and keep",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"a | x\",\"key\":[\"c:a\",\"c:x\"],\"off\":true,\"keep\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a | x",
+      "key": [
+       "c:a",
+       "c:x"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "c:a",
+       "c:x"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with a small key beside other levels",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"s\",\"key\":[\"@small\",\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "s",
+      "key": [
+       "@small",
+       "c:a"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "@small",
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with the key duplicated across entries, except list naming another",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"except\",\"keys\":[[\"c:z\"]]},\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":true},{\"name\":\"b\",\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "b",
+      "key": [
+       "c:a"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "c:z"
+      ],
+      [
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with visible not an object",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":\"none\",\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "key": [
+       "c:a"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off with an unknown visible mode",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"ONLY\",\"keys\":[[\"c:b\"]]},\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "key": [
+       "c:a"
+      ]
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "off null",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"a\",\"key\":[\"c:a\"],\"off\":null,\"label\":\"L\"}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "label": "L",
+      "key": [
+       "c:a"
+      ]
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "label null and colour with spaces",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"groupOverrides\":[{\"name\":\"a\",\"label\":null,\"color\":\" #ABC \"},{\"name\":\"b\",\"label\":\"B\",\"color\":\" red﻿\"},{\"name\":\"c\",\"color\":\"red\"},{\"name\":\"d\",\"color\":\"᠎red\"},{\"name\":\"e\",\"color\":\"réd\"},{\"name\":\"f\",\"color\":\"rgb(1,\\n2,3)\"}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "groupOverrides": [
+     {
+      "name": "a",
+      "color": " #ABC "
+     },
+     {
+      "name": "b",
+      "label": "B",
+      "color": " red﻿"
+     },
+     {
+      "name": "f",
+      "color": "rgb(1,\n2,3)"
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "only with keys null",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"only\",\"keys\":null}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "visible": {
+     "mode": "only",
+     "keys": []
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "except with duplicates and an extra field",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"except\",\"keys\":[[\"c:a\"],[\"c:a\"],[\"c:b\"]],\"extra\":{\"k\":1}}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "visible": {
+     "mode": "except",
+     "keys": [
+      [
+       "c:a"
+      ],
+      [
+       "c:b"
+      ]
+     ],
+     "extra": {
+      "k": 1
+     }
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "only with a key holding @small beside a level",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"only\",\"keys\":[[\"@small\",\"c:a\"],[\"@small\"]]}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "visible": {
+     "mode": "only",
+     "keys": [
+      [
+       "@small",
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "only with an object as a key",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"visible\":{\"mode\":\"only\",\"keys\":[{\"0\":\"c:a\"},\"c:a\",[[\"c:a\"]]]}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "visible": {
+     "mode": "only",
+     "keys": []
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "order keys not a list beside by and reverse",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"keys\":\"x\",\"by\":\"size\",\"reverse\":true}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "by": "size",
+     "reverse": true
+    }
+   },
+   "rule": {
+    "rule": "size",
+    "reverse": true,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "unknown by, reverse and a manual anchor",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"by\":\"count\",\"reverse\":true,\"mode\":\"manual\",\"anchors\":[{\"key\":[\"c:a\"],\"after\":null}]}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "by": "count",
+     "reverse": true,
+     "anchors": [
+      {
+       "key": [
+        "c:a"
+       ],
+       "after": null
+      }
+     ],
+     "mode": "manual"
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": false
+   },
+   "newer": false
+  },
+  {
+   "name": "by a number",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"by\":3,\"reverse\":true}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "reverse": true
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": true,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "by name with reverse 1",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"by\":\"name\",\"reverse\":1}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "by": "name"
+    }
+   },
+   "rule": {
+    "rule": "name",
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "keys beside an unknown by",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"keys\":[[\"c:a\"]],\"by\":\"count\",\"reverse\":true}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "keys": [
+      [
+       "c:a"
+      ]
+     ]
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "anchors pin null and last false",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"mode\":\"manual\",\"anchors\":[{\"key\":[\"c:a\"],\"after\":null,\"pin\":null},{\"key\":[\"c:b\"],\"last\":true,\"pin\":false}]}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "anchors": [
+      {
+       "key": [
+        "c:b"
+       ],
+       "last": true
+      }
+     ],
+     "mode": "manual"
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "anchors null with mode manual",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"mode\":\"manual\",\"anchors\":null,\"by\":\"size\"}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "order": {
+     "by": "size"
+    }
+   },
+   "rule": {
+    "rule": "size",
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "order with by null and reverse null",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"order\":{\"by\":null,\"reverse\":null}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "factor order unknown by with reverse",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"order\":{\"by\":\"count\",\"reverse\":true}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "order": {
+       "by": "count",
+       "reverse": true
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "factor order mode manual only",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"order\":{\"mode\":\"manual\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "factor order keys and a by",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"order\":{\"keys\":[[\"c:a\"]],\"by\":\"size\",\"reverse\":true}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "order": {
+       "by": "size",
+       "reverse": true
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "factor order on a binning of null",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":null,\"order\":{\"by\":\"size\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "equal_count"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "version 1.0",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "version \"2\"",
+   "kind": "grouping",
+   "text": "{\"version\":\"2\",\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "version true",
+   "kind": "grouping",
+   "text": "{\"version\":true,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "version 2",
+   "kind": "grouping",
+   "text": "{\"version\":2,\"partitionings\":\"x\",\"visible\":{\"mode\":\"only\"}}",
+   "recipe": {
+    "version": 2,
+    "partitionings": "x",
+    "visible": {
+     "mode": "only"
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": true
+  },
+  {
+   "name": "version -3",
+   "kind": "grouping",
+   "text": "{\"version\":-3,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "offered constructor, toString, __proto__ and aliases",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"offered\":[\"constructor\",\"toString\",\"__proto__\",\"pct_expressing\",\"fraction_of_cells\",\"mean\"]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "offered": [
+     "fraction_of_cells",
+     "mean"
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "layers null, X twice",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"layers\":[null,\"X\",\"X\",\"\"]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "layers": [
+     "X"
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "detect_above -1 and clip -5",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"detect_above\":-1,\"clip\":-5}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "detect_above": -1
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "detect_above true and clip 10.0",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"detect_above\":true,\"clip\":10}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "colors by 1.5, -1, \"0\"",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"colors\":{\"by\":1.5}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "small threshold 10.0 keep, and 1",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"small\":{\"threshold\":10,\"mode\":\"keep\"}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "small threshold 1 hide",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"small\":{\"threshold\":1,\"mode\":\"hide\"}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "small": {
+     "threshold": 1,
+     "mode": "hide"
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "source column null and layer \"\"",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"layer\",\"key\":\"g\",\"column\":null,\"layer\":\"\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "layer",
+       "key": "g"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "source with a label field",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\",\"label\":\"P\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p",
+       "label": "P"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "labels null values",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"labels\":{\"c:a\":null,\"c:b\":\"B\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "labels": {
+       "c:b": "B"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "levels [] and ticked []",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"levels\":[],\"ticked\":[]}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "levels beside ticked null",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"levels\":[\"c:a\"],\"ticked\":null}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "levels [] alone",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"levels\":[]}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "levels": []
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "levels of mixed with \"\" alone",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"levels\":[\"\",\"c:a\"]}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "levels": [
+       "",
+       "c:a"
+      ]
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "ticked of \"\" and unticked of \"\" with fixed",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"ticked\":[\"\"],\"unticked\":[\"\"],\"fixed\":true}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "fixed": true
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "unticked of all ticked",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"ticked\":[\"c:a\",\"c:b\"],\"unticked\":[\"c:b\",\"c:a\"]}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "unticked": [
+       "c:b",
+       "c:a"
+      ]
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning log range tiny low",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"log\",\"range\":[1e-300,null]}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "log",
+       "range": [
+        1e-300,
+        null
+       ]
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning bins 2.5",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"equal_width\",\"bins\":2.5}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "equal_width"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning bins true",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"equal_width\",\"bins\":true}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "equal_width"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning bins 1000 and 1000.0",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"equal_count\",\"bins\":1000}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "equal_count",
+       "bins": 1000
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning thresholds with true",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"manual\",\"thresholds\":[true,1,null]}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "manual",
+       "thresholds": [
+        1
+       ]
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning range with true",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"equal_width\",\"range\":[true,5]}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "equal_width"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning outside exclude on log in a grouping",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"log\",\"outside\":\"exclude\",\"range\":[1,10]}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "log",
+       "range": [
+        1,
+        10
+       ]
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning edges_from shown on categories",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"categories\",\"edges_from\":\"shown\",\"zero_bin\":false}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "categories"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning method a list",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":[\"manual\"],\"thresholds\":[1]}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "equal_count"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning a string",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":\"equal_width\"}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "equal_count"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning zero_bin true on log",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"log\",\"zero_bin\":true}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "log",
+       "zero_bin": true
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "binning edges_within kept on manual and population on count",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"manual\",\"thresholds\":[1],\"edges_within\":\"kept\"}},{\"source\":{\"type\":\"obs\",\"key\":\"q\"},\"binning\":{\"method\":\"equal_count\",\"edges_within\":\"population\"}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "manual",
+       "thresholds": [
+        1
+       ]
+      }
+     },
+     {
+      "source": {
+       "type": "obs",
+       "key": "q"
+      },
+      "binning": {
+       "method": "equal_count"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "colour stat constructor",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"constructor\",\"layer\":\"counts\"}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "counts"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "colour stat __proto__",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"__proto__\"}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "colour stat a list",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":[\"mean\"],\"layer\":\"X\"}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "colour pct_expressing with layer \"\" and limits, center",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"pct_expressing\",\"layer\":\"\"},\"limits\":[0,50],\"center\":25,\"colorScale\":\"RdBu\"}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "size pct_expressing, colour mean: limits kept",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"size\":{\"stat\":\"pct_expressing\"},\"color\":{\"stat\":\"mean\"},\"limits\":[0,3],\"dotMin\":0.1,\"dotMax\":0.9}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "limits": [
+     0,
+     3
+    ],
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {
+    "min": 0,
+    "max": 3
+   }
+  },
+  {
+   "name": "height PCT_EXPRESSING is no alias",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"view\":\"3d\",\"height\":{\"stat\":\"PCT_EXPRESSING\"},\"heightLimits\":[0,4]}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "view": "3d",
+    "height": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "heightLimits": [
+     0,
+     4
+    ],
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "colour pct with a height object: heightLimits kept",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"view\":\"3d\",\"color\":{\"stat\":\"pct_expressing\"},\"height\":{\"stat\":\"mean\"},\"heightLimits\":[0,4],\"limits\":[0,1]}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "view": "3d",
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "height": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "heightLimits": [
+     0,
+     4
+    ],
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "colour pct with height null: heightLimits dropped",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"pct_expressing\"},\"height\":null,\"heightLimits\":[0,4]}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "size zscore_mean, colour zscore_mean, z_groups",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"zscore_mean\"},\"size\":{\"stat\":\"zscore_mean\"},\"scale\":\"z_groups\"}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": 0,
+   "bar": {
+    "center": 0
+   }
+  },
+  {
+   "name": "size pct_expressing to fraction, colour pct + z_pooled",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"pct_expressing\"},\"size\":{\"stat\":\"pct_expressing\",\"layer\":\"counts\"},\"scale\":\"z_pooled\",\"center\":1}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "counts"
+    },
+    "scale": "z_pooled",
+    "sections": []
+   },
+   "scale": "z_pooled",
+   "center": 0,
+   "bar": {
+    "center": 0
+   }
+  },
+  {
+   "name": "count colour with a bad detect_above",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"count\",\"layer\":\"counts\",\"detect_above\":\"x\"}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "count"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "detect_above null",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"mean\",\"detect_above\":null},\"size\":{\"stat\":\"fraction_of_cells\",\"detect_above\":-1}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "detect_above": -1,
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "cell axis levels with an empty id",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"g\",\"levels\":[\"c:a\",\"\"]}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "cell axis ticked, unticked and levels all one id",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"obs\",\"key\":\"g\",\"ticked\":[\"c:a\"],\"unticked\":[\"c:a\"],\"levels\":[\"c:b\"]}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "obs",
+     "key": "g",
+     "unticked": [
+      "c:a"
+     ]
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "cell axis fixed \"true\"",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"g\",\"fixed\":\"true\",\"ticked\":[\"c:a\"]}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "g",
+     "ticked": [
+      "c:a"
+     ]
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "cell axis key a number",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":5}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "cell axis type cell-grouping",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-grouping\",\"key\":\"g\"}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "sections with titles null, gene and source \"\"",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"sections\":[{\"source\":\"s\",\"rows\":\"both\",\"gene\":\"X\",\"genes\":[\"Y\"],\"title\":null},{\"gene\":\"A\",\"source\":\"\"},{\"gene\":\"B\",\"extra\":1},{\"source\":\"t\",\"rows\":\"SET\",\"title\":\"T\"}]}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "sections": [
+     {
+      "source": "s",
+      "rows": "both"
+     },
+     {
+      "gene": "A"
+     },
+     {
+      "gene": "B"
+     },
+     {
+      "source": "t",
+      "rows": "genes",
+      "title": "T"
+     }
+    ],
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    }
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "mode violin boxes group_cells cells groups",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"violin\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"boxes\":\"group_cells\",\"cells\":\"groups\"}",
+   "config": {
+    "version": 1,
+    "mode": "violin",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "boxes": "group_cells",
+    "cells": "groups",
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "mode swarm scale z_pooled colour mean",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"swarm\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"scale\":\"z_pooled\",\"color\":{\"stat\":\"mean\"}}",
+   "config": {
+    "version": 1,
+    "mode": "swarm",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "scale": "z_pooled",
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "z_pooled",
+   "center": 0,
+   "bar": {
+    "center": 0
+   }
+  },
+  {
+   "name": "scale none and swap false",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"scale\":\"none\",\"swap\":false,\"color\":{\"stat\":\"zscore_mean\"}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "zscore_mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": 0,
+   "bar": {
+    "center": 0
+   }
+  },
+  {
+   "name": "legacy dot sizes",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"dotSizes\":[2,10]}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "dotSizes": [
+     2,
+     10
+    ],
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": [],
+    "dotSmallest": 2
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "value reference off with no value",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"valueRefOff\":true}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "cell score alias",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"cellScore\":\"zscore\"}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "box whiskers range with a bad width, and a string box",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"box\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"box\":{\"whiskers\":\"range\",\"width\":5}}",
+   "config": {
+    "version": 1,
+    "mode": "box",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "box": {
+     "whiskers": "range"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "box a string",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"box\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"box\":\"range\"}",
+   "config": {
+    "version": 1,
+    "mode": "box",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "camera without eye and labels3d junk",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"view\":\"3d\",\"camera\":{\"up\":{\"x\":1,\"y\":0,\"z\":0}},\"labels3d\":\"x\"}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "view": "3d",
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "version 7 and an extra colour field",
+   "kind": "cell-gene",
+   "text": "{\"version\":7,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"mean\",\"layer\":\"X\",\"extra\":5}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X",
+     "extra": 5
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "limits strings and center string on RdBu, mean_vs_rest",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"mean_vs_rest\"},\"colorScale\":\"RdBu\",\"limits\":[\"a\",3],\"center\":\"1\"}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean_vs_rest",
+     "layer": "X"
+    },
+    "colorScale": "RdBu",
+    "limits": [
+     "a",
+     3
+    ],
+    "center": "1",
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {
+    "max": 3
+   }
+  },
+  {
+   "name": "colour pct_expressing on Bluered with center",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"},\"color\":{\"stat\":\"pct_expressing\"},\"colorScale\":\"Bluered\",\"center\":0.5}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "colorScale": "Bluered",
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "empty configuration",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"cellAxis\":{\"type\":\"cell-group\",\"key\":\"cell-grouping-g\"}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "cellAxis": {
+     "type": "cell-group",
+     "key": "cell-grouping-g"
+    },
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  },
+  {
+   "name": "small threshold above 2^53",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"small\":{\"threshold\":9007199254740993}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ],
+    "small": {
+     "threshold": 9007199254740992
+    }
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "detect_above -0 and clip 1e309",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"detect_above\":-0,\"clip\":1e309}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "detect_above 1e309",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"detect_above\":1e309}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "a __proto__ own field",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}],\"__proto__\":{\"x\":1}}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "version 9007199254740993",
+   "kind": "grouping",
+   "text": "{\"version\":9007199254740993,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"}}]}",
+   "recipe": {
+    "version": 9007199254740992,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": true
+  },
+  {
+   "name": "manual thresholds with 1, 1.0, -0, 0",
+   "kind": "grouping",
+   "text": "{\"version\":1,\"partitionings\":[{\"source\":{\"type\":\"obs\",\"key\":\"p\"},\"binning\":{\"method\":\"manual\",\"thresholds\":[1,1.0,-0,0,2e0]}}]}",
+   "recipe": {
+    "version": 1,
+    "partitionings": [
+     {
+      "source": {
+       "type": "obs",
+       "key": "p"
+      },
+      "binning": {
+       "method": "manual",
+       "thresholds": [
+        0,
+        1,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "rule": {
+    "rule": null,
+    "reverse": false,
+    "known": true
+   },
+   "newer": false
+  },
+  {
+   "name": "colour detect_above 1e309",
+   "kind": "cell-gene",
+   "text": "{\"version\":1,\"mode\":\"dots\",\"color\":{\"stat\":\"mean\",\"layer\":\"X\",\"detect_above\":1e309}}",
+   "config": {
+    "version": 1,
+    "mode": "dots",
+    "color": {
+     "stat": "mean",
+     "layer": "X"
+    },
+    "size": {
+     "stat": "fraction_of_cells",
+     "layer": "X"
+    },
+    "sections": []
+   },
+   "scale": "none",
+   "center": null,
+   "bar": {}
+  }
+ ]
+}
