@@ -179,7 +179,7 @@ def test_a_density_over_the_cells_shown_counts_the_finite_values_and_their_sampl
     assert density["type"] == "approx" and "sha256" not in density["value"] and density["value"]["shape"] == [1, 512]     # one line: no split
 
 
-# ------------------------------------------------------------------------------------------------------------------------ findings (xfail strict)
+# ------------------------------------------------------------------------------------------------------------------------ findings (fixed in round 2)
 
 def _grouping(**extra):
     return {"id": "cell-grouping-g", "version": 1, "partitionings": [{"source": cs.obs("population")}], **extra}
@@ -190,7 +190,6 @@ def _measured_count(**extra):
                  measure={"source": {"type": "layer", "key": "X", "column": "gene_01"}, "stat": "fraction_of_cells"}, **extra)
 
 
-@pytest.mark.xfail(strict=True, reason="review finding 1: the grouping's stored detect_above (Expressed above) is not sent as the measure's threshold")
 def test_finding_a_gene_measure_over_a_grouping_counts_above_the_groupings_threshold(path, data):
     answered = answer(path, {"cell-grouping-g": _grouping(detect_above=1.0), "cell-count-c": _measured_count()})
     x, p = gene(data, "gene_01"), data.obs["population"].cat.codes.to_numpy()
@@ -199,7 +198,6 @@ def test_finding_a_gene_measure_over_a_grouping_counts_above_the_groupings_thres
     assert got["by"] == "server" and np.allclose(got["value"], expected, rtol=1e-12, atol=0), got
 
 
-@pytest.mark.xfail(strict=True, reason="review finding 2: the grouping's stored visible (groups turned off) does not leave the table")
 def test_finding_a_group_turned_off_in_the_grouping_is_no_bar_of_the_count(path, data):
     answered = answer(path, {"cell-grouping-g": _grouping(visible={"mode": "except", "keys": [["c:group_a"]]}), "cell-count-c": _measured_count()})
     x, p = gene(data, "gene_01"), data.obs["population"].cat.codes.to_numpy()
@@ -208,7 +206,6 @@ def test_finding_a_group_turned_off_in_the_grouping_is_no_bar_of_the_count(path,
     assert got["by"] == "server" and got["value"] == pytest.approx(expected, rel=1e-12), got
 
 
-@pytest.mark.xfail(strict=True, reason="review finding 3: the grouping's stored display order is not the base order of a Count axis that is a grouping")
 def test_finding_a_count_axis_that_is_a_grouping_comes_in_the_groupings_order(path):
     answered = answer(path, {"cell-grouping-g": _grouping(order={"by": "size", "reverse": True}),
                              "cell-count-c": panel("cell-count-c", mode="bar", x={"source": {"type": "cell-group", "key": "cell-grouping-g"}})})
