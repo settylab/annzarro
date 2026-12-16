@@ -256,8 +256,8 @@ def test_mean_expressing_is_0_where_a_group_has_cells_and_none_is_above():
 def test_a_constant_gene_has_no_spread_whatever_its_offset_and_scales_to_zero():
     m = moments_of([[2.5] * 7, [2.5] * 3, [1e6 + 0.5] * 11], 0.0)
     assert stats.group_statistic("sd", m).tolist() == [0.0, 0.0, 0.0]
-    mean, sd = stats.pooled_reference(m)
-    assert sd == 0.0 and mean > 0
+    assert stats.pooled_reference(m, [1, 1, 0]) == (2.5, 0.0), "the pool of two groups at one value is a constant too"
+    assert stats.pooled_reference(m[2:])[1] == 0.0, "whatever its offset"
     row = np.array([2.5, 2.5, 2.5])
     for scaling, refs in (("var", None), ("z_groups", None), ("z_pooled", [(2.5, 0.0)])):
         assert stats.group_scaling(row, 1, 3, scaling, refs).tolist() == [0.0, 0.0, 0.0], scaling
