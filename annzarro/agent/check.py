@@ -159,6 +159,12 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
 }
 
 
+#: Codes that are also raised as a ``warning``, for a key that ``check`` began to read from the schema in 0.10.0 (Q44: a derived check
+#: that is stricter than the one before is a warning first, unless the page itself refuses the value). The table's level is the level
+#: the code had before; a test reads the raise sites against both. The set shrinks to nothing when these become the table's level.
+NEWLY_READ: Dict[str, str] = {}
+
+
 def level_of(code: str) -> Optional[str]:
     """The level a code is raised at, or None for a code that is not in the table (the first level of a row that has one for each code)."""
     for row in FINDING_ROWS:
