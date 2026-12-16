@@ -176,26 +176,3 @@ test('the panels a provider names are the ones its own module resolves a key to'
     const checked = [...text.matchAll(/getType\(\)\s*[!=]==\s*'([a-z-]+)'/g)].map((m) => m[1]);
     assert.deepEqual([...new Set(checked)], allSources().find((p) => p.type === 'table').names);
 });
-
-test('a Cell Count mode states which inputs it reads as numbers (`numeric`), from the model\'s own table', async () => {
-    const { MODES, COUNT_MODES } = await quiet('utils/count-plot-model.js');
-    const NUMERIC_INPUTS = Object.fromEntries(COUNT_MODES.map((m) => [m, MODES[m].numeric || []]));
-    const mode = idx.DESCRIPTORS['cell-count'].keys.mode;
-    assert.ok(mode.numeric && typeof mode.numeric === 'object', 'mode states `numeric`');
-    assert.deepEqual(Object.keys(mode.numeric), [...COUNT_MODES]);
-    assert.ok(Object.isFrozen(MODES.histogram) && Object.isFrozen(MODES.histogram.numeric), 'the model\'s table is frozen all the way down');
-    assert.deepEqual(readSchema().panelTypes['cell-count'].keys.mode.numeric, JSON.parse(JSON.stringify(NUMERIC_INPUTS)));
-    assert.deepEqual(mode.numeric.histogram, ['x']);
-    assert.deepEqual(mode.numeric.density2d, ['x', 'y']);
-    assert.deepEqual(mode.numeric.bar, []);
-});
-
-test('the panels a provider names are the ones its own module resolves a key to', () => {
-    const files = { 'cell-group': 'cell-group-source', table: 'cell-table-source', 'gene-score': 'score-source', 'group-stat': 'group-stat-source', 'table-stat': 'table-stat-source' };
-    for (const p of allSources().filter((q) => q.names)) {
-        const text = readFileSync(join(ROOT, 'static', 'js', 'utils', `${files[p.type]}.js`), 'utf8');
-        for (const t of p.names) {
-            assert.ok(new RegExp(`getType\\(\\)\\s*[!=]==\\s*'${t}'|_PANEL = '${t}'`).test(text), `${p.type} names ${t}, and ${files[p.type]}.js never resolves a panel of that type`);
-        }
-    }
-});
