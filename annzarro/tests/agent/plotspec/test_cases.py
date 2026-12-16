@@ -278,15 +278,19 @@ def test_the_cases_are_the_nine_of_the_table_then_d1_and_the_sets_of_tests_4_and
     assert all(set(c) == {"name", "document", "exercises"} and isinstance(c["exercises"], list) for c in cs.CASES)
 
 
+def case_named(name):
+    found = [c for c in cs.CASES if c["name"] == name]
+    assert len(found) == 1, f"no case {name!r}"
+    return found[0]
+
+
 def errors(case, facts):
     return [f["code"] for f in check_document(case["document"], facts).findings if f["level"] == "error"]
 
 
 @pytest.mark.parametrize("name", NINE + ["d1_shown", "d1_filtered", "panels_24", "grid_64"])
 def test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today(facts, name):
-    case = next((c for c in cs.CASES if c["name"] == name), None)
-    assert case is not None, name
-    assert errors(case, facts) == REFUSED.get(name, [])
+    assert errors(case_named(name), facts) == REFUSED.get(name, [])
 
 
 def panels(case):
@@ -294,7 +298,7 @@ def panels(case):
 
 
 def test_d1_is_the_table_that_shows_a_grouping_of_its_own_rows_and_filtered_it_filters_on_that_column():
-    shown, filtered = (next(c for c in cs.CASES if c["name"] == n) for n in ("d1_shown", "d1_filtered"))
+    shown, filtered = (case_named(n) for n in ("d1_shown", "d1_filtered"))
     table = lambda c: next(v for k, v in panels(c).items() if k.startswith("cell-table"))
     assert any(col.get("type") == "cell-group" for col in table(shown)["columns"]) and not table(shown).get("searchBuilderConfig")
     assert "cell-group_" in json.dumps(table(filtered)["searchBuilderConfig"])
@@ -302,15 +306,15 @@ def test_d1_is_the_table_that_shows_a_grouping_of_its_own_rows_and_filtered_it_f
 
 
 def test_the_large_sets_are_what_tests_4_and_11_say(data):
-    big = next(c for c in cs.CASES if c["name"] == "panels_24")
+    big = case_named("panels_24")
     assert len(panels(big)) == 24
-    grid = next(c for c in cs.CASES if c["name"] == "grid_64")
+    grid = case_named("grid_64")
     (count,) = panels(grid).values()
     assert count["id"].startswith("cell-count") and count["x"]["binning"]["bins"] == count["y"]["binning"]["bins"] == 64
 
 
 def test_the_subset_of_a_case_is_the_stores_seeded_subset():
-    case = next(c for c in cs.CASES if c["name"] == "embedding_gene")
+    case = case_named("embedding_gene")
     assert case["document"]["view"]["subset"] == {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}
 
 
@@ -333,10 +337,15 @@ def test_the_histogram_case_reaches_the_edge_and_the_last_bin(data, path):
     head, blocks = grid(path, "1d", [width("measure", 4)])
     axis = head["axes"][0]
     assert axis["edges"] == [0.0, 25.0, 50.0, 75.0, 100.0]
+    assert axis["levels"][-1] == "@na" and len(axis["levels"]) == 5          # the NaN cells have a level of their own, last
     got = blocks["counts"].tolist()
     finite = x[np.isfinite(x)]
+    assert got.pop() == int(np.isnan(x).sum())
     want = np.histogram(finite, bins=axis["edges"])[0].tolist()
-    assert got == want and head["n_counted"] == finite.size
+    assert got == want and head["n_counted"] == finite.size + np.isnan(x).sum()
+    # what the reply says of the cells with no value: NaN and the infinities (counted outside the range, above), and the zeros
+    assert axis["n_no_value"] == int((~np.isfinite(x)).sum()) == 43 and axis["n_outside"] == [0, int(np.isposinf(x).sum())]
+    assert axis["n_zero"] == int((x == 0).sum()) and axis["edges_n"] == finite.size
     lower_closed = np.bincount(np.clip(np.searchsorted(axis["edges"], finite, side="left") - 1, 0, 3), minlength=4).tolist()
     assert got != lower_closed                                   # the mutation the case exists for: a value on an edge goes up
     assert got[2] >= (x == 50.0).sum() and got[3] >= (x == 100.0).sum()
@@ -350,7 +359,7 @@ def test_the_zero_bin_variant_takes_the_zeros_apart_and_edges_come_from_the_rest
 
 
 def test_a_grid_of_64_by_64_is_one_block_of_4096_counts(path):
-    head, blocks = grid(path, "2d", [width("measure", 64), width("signed", 64)])
+    head, blocks = grid(path, "2d", [width("ties", 64), width("signed", 64)])
     assert [len(a["levels"]) for a in head["axes"]] == [64, 64] and blocks["counts"].size == 4096
 
 
@@ -359,3 +368,22 @@ def test_the_categorical_case_counts_the_missing_cells_apart(data, path):
     assert head["axes"][1]["levels"][-1] == "@na"
     counts = blocks["counts"].reshape([len(a["levels"]) for a in head["axes"]])
     assert counts[:, -1].sum() == int(data.obs["with_na"].isna().sum()) and counts.sum() == st.N_OBS
+
+
+def test_the_grouping_case_collects_the_one_cell_level_and_leaves_the_cells_with_no_value_in_no_group(data, path):
+    from annzarro.core import cell_groups as cg
+    parts = [{"source": {"type": "obs", "key": "rare"}},
+             {"source": {"type": "obs", "key": "measure"}, "binning": {"method": "equal_width", "bins": 3, "zero_bin": True}, "rest": "exclude"}]
+    request = cg.parse_request({"shape": "grouping", "partitionings": parts, "small": {"threshold": 10, "mode": "collect"}})
+    events = list(cg.compute(cg.plan(get_reader(path), path, request), None))
+    assert [e for e, _ in events][-1] == "result"
+    result = events[-1][1]
+    assert result.refused is None
+    x = column(data, "measure")
+    one = np.flatnonzero(data.obs["rare"].to_numpy() == "singleton")
+    assert one.size == 1 and np.isfinite(x[one[0]])               # its group is the smallest there is, so it is collected
+    keys = {tuple(g["key"]): g for g in result.groups}
+    assert [g["n"] for g in result.groups if g["key"] == ["@small"]] == [1]
+    assert not any("c:singleton" in k for k in keys)
+    assert int((result.codes == 0xFF).sum()) == int((~np.isfinite(x)).sum()) == 43 and result.n_grouped == st.N_OBS - 43
+    assert len(result.groups) == 13                                # 3 levels x (the zero bin and 3 bins), then @small
