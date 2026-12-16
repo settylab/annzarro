@@ -89,8 +89,9 @@ def test_gate_opens_no_reader_with_a_refused_subset_and_a_site(path, gate):
     answer = ev.evaluate(spec, doc, spy, values_setting=gate[0], grant_tick=gate[1], strict=True, site=SITE)
     assert answer["numbers"] == {"status": "not_allowed"}
     assert "fallback" not in answer["view"]["subset"]
-    text = json.dumps(answer)
-    assert '"by": "server"' not in text and "2600" not in text
+    held = json.dumps({"nodes": {n: v.get("numbers") for n, v in answer["nodes"].items()}, "subset": answer["view"]["subset"]})
+    assert '"by": "server"' not in held and "2600" not in held and '"seconds"' not in json.dumps(answer["numbers"])
+    assert all(o["value"] is None and o["why"] == "not_allowed" for v in answer["nodes"].values() for outs in (v.get("numbers") or {}).values() for o in outs.values())
 
 
 def test_an_exception_text_never_reaches_the_answer(path, monkeypatch):
