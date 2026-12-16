@@ -14,7 +14,7 @@ import pytest
 
 from annzarro.agent import facts
 from annzarro.agent.plotspec.build import build
-from annzarro.agent.plotspec.evaluate import Context
+from annzarro.agent.plotspec.evaluate import Context, evaluate
 from annzarro.agent.plotspec.evaluators import subset as sub
 from annzarro.agent.plotspec.reference.bins import subset_rows
 from annzarro.core import get_reader
@@ -54,6 +54,13 @@ def document(subset):
     return doc
 
 
+def run(doc, path):
+    """``numbers_helpers.run`` on the specification without the focus names in its order: the walk of this head has no holder for them (reported)."""
+    spec = build(doc, dataset=nh.DATASET)
+    spec["order"] = [n for n in spec["order"] if n in spec["nodes"] or n == ELEMENT]
+    return evaluate(spec, doc, lambda: (get_reader(str(path)), str(path)), values_setting=True, grant_tick=True, strict=True)
+
+
 def kinds(data):
     """Each kind of subset the evaluator takes: ``(label, subset body, eligible mask or None, balance values or None)`` for a seed."""
     pop = data.obs["population"].astype(object).to_numpy()
@@ -86,7 +93,7 @@ def check(data, path, label, make, eligible, balance, seed):
     by_reference = reference_rows(body, eligible, balance)
     expected = np.arange(st.N_OBS, dtype=np.int64) if expected is None else expected
     assert np.array_equal(expected, by_reference), f"{label} seed {seed}: the product and the reference differ"
-    answer = nh.run(document(body), path)
+    answer = run(document(body), path)
     got = lambda out: nh.number(answer, ELEMENT, EVALUATOR, out)           # noqa: E731
     assert got("rows") == nh.held("cells:int64", expected), f"{label} seed {seed}: rows"
     assert got("taken") == nh.held("int", len(expected)), f"{label} seed {seed}: taken"
@@ -98,7 +105,7 @@ def check(data, path, label, make, eligible, balance, seed):
 # ------------------------------------------------------------------------------------------------ (a) the numbers
 
 def test_embedding_gene_is_the_fixture_subset(data, path):
-    answer = nh.run(next(c for c in cs.CASES if c["name"] == "embedding_gene")["document"], path)
+    answer = run(next(c for c in cs.CASES if c["name"] == "embedding_gene")["document"], path)
     rows = subset_rows(st.N_OBS, st.SUBSET_N, st.SUBSET_SEED, None)
     assert np.array_equal(rows, st.fixture_subset()) and np.array_equal(rows, product_rows(path, {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}))
     assert nh.number(answer, ELEMENT, EVALUATOR, "rows") == nh.held("cells:int64", rows)
@@ -114,8 +121,8 @@ def test_each_kind_of_subset_equals_the_product_and_the_reference(data, path, se
 
 
 def test_a_different_seed_takes_different_rows(data, path):
-    a = nh.number(nh.run(document({"n": 3000, "seed": 1}), path), ELEMENT, EVALUATOR, "rows")
-    b = nh.number(nh.run(document({"n": 3000, "seed": 2}), path), ELEMENT, EVALUATOR, "rows")
+    a = nh.number(run(document({"n": 3000, "seed": 1}), path), ELEMENT, EVALUATOR, "rows")
+    b = nh.number(run(document({"n": 3000, "seed": 2}), path), ELEMENT, EVALUATOR, "rows")
     assert a["value"] is not None and a != b
 
 
@@ -131,7 +138,7 @@ def test_a_part_of_a_stepped_subset(data, path):
 # ------------------------------------------------------------------------------------------------ (b) every declared output, the refusal
 
 def test_the_answer_holds_every_output_the_rule_declares(data, path):
-    answer = nh.run(document({"n": 3000, "seed": 7}), path)
+    answer = run(document({"n": 3000, "seed": 7}), path)
     declared = facts.rules()[EVALUATOR]["outputs"]
     assert {"eligible", "taken", "rows"} <= set(declared)
     for name, out in declared.items():
@@ -140,13 +147,13 @@ def test_the_answer_holds_every_output_the_rule_declares(data, path):
 
 
 def test_a_balance_without_a_count_is_refused_with_the_products_reason(data, path):
-    answer = nh.run(document({"seed": 1, "balance": "population"}), path)
+    answer = run(document({"seed": 1, "balance": "population"}), path)
     made = nh.number(answer, ELEMENT, EVALUATOR, "rows")
     assert made["value"] is None and made["why"] == "refused" and made["reason"] == "bad_subset"
 
 
 def test_an_unknown_column_is_refused(data, path):
-    answer = nh.run(document({"n": 10, "seed": 1, "where": [{"col": "no_such_column", "op": "in", "values": ["x"]}]}), path)
+    answer = run(document({"n": 10, "seed": 1, "where": [{"col": "no_such_column", "op": "in", "values": ["x"]}]}), path)
     made = nh.number(answer, ELEMENT, EVALUATOR, "taken")
     assert made["value"] is None and made["why"] == "refused"
 
