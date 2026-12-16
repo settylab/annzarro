@@ -62,15 +62,35 @@ def numbers_allowed(values_setting, grant_tick):
     return bool(values_setting) and bool(grant_tick)
 
 
+_UNSET, _FAILED = object(), object()
+
+
 class Context:
     """What an evaluator may use: the reader (opened on first use), the shown rows, the document, and what earlier nodes made."""
 
-    def __init__(self, spec, document, open_reader, clock):
+    def __init__(self, spec, document, open_reader, clock, site=None):
         self.spec, self.document, self.clock = spec, document, clock
+        self.site = site                       # {"subset_threshold", "subset_size"} of the server, or None for the built-in lines
         self._open, self._opened = open_reader, None
-        self.rows = None                       # the cells shown: sorted dataset rows, None for every cell
+        self._rows = _UNSET                    # the cells shown: sorted dataset rows, None for every cell, unset until ``view#subset`` has run
         self.raw = {}                          # node id -> {rule id: what its function returned}
         self.columns = {}
+
+    @property
+    def rows(self):
+        """The cells shown (sorted dataset rows; None is every cell). Reading it before the subset was resolved is a bug, not "every cell"."""
+        if self._rows is _UNSET:
+            raise RuntimeError("the cells shown are read before view#subset was evaluated")
+        if self._rows is _FAILED:
+            raise Refused("subset_not_resolved", "the subset could not be resolved, nor the default for this dataset")
+        return self._rows
+
+    @rows.setter
+    def rows(self, value):
+        self._rows = value
+
+    def rows_failed(self):
+        self._rows = _FAILED
 
     @property
     def reader(self):
@@ -126,7 +146,7 @@ class Context:
 # ------------------------------------------------------------------------------------------------ one answer
 
 def evaluate(spec, document, open_reader, *, values_setting, grant_tick, numbers=True, panel=None, holder="", clock=time.monotonic,
-             budget_s=TIME_BUDGET_S, max_bytes=ANSWER_MAX_BYTES, page_numbers=None, strict=False):
+             budget_s=TIME_BUDGET_S, max_bytes=ANSWER_MAX_BYTES, page_numbers=None, strict=False, site=None):
     """The specification with its numbers (a copy; ``spec`` is not changed).
 
     Args:
@@ -140,6 +160,8 @@ def evaluate(spec, document, open_reader, *, values_setting, grant_tick, numbers
         clock: A monotonic clock in seconds (tests move it). budget_s: the time budget. max_bytes: the answer's size limit.
         page_numbers: ``{node id: {rule id@version: {output: {"value", "by": "page", "at"}}}}`` of the page's upload whose document hash equals this one.
         strict: Raise what an evaluator raises that is not a refusal (tests); otherwise it is ``refused`` with the reason ``failed``.
+        site: ``{"subset_threshold", "subset_size"}``, the server's lines for the default subset (None: the built-in ones). A subset that is
+            refused or fails is replaced by the default, as the page does, and ``view.subset.fallback`` says so.
 
     Returns:
         The specification with ``numbers: {"status", "seconds", ...}`` and, where numbers are given, ``numbers`` on its nodes and on ``view.subset``.
@@ -160,7 +182,7 @@ def evaluate(spec, document, open_reader, *, values_setting, grant_tick, numbers
             _fill_why(answer, registry, "busy", [SUBSET] + list(answer["nodes"]))
             return answer
         started = clock()
-        ctx = Context(answer, document, open_reader, clock)
+        ctx = Context(answer, document, open_reader, clock, site)
         wanted = _wanted(answer, panel)
         todo = [n for n in answer.get("order", []) if n in wanted]
         status, subset_key = "ok", None
@@ -213,6 +235,12 @@ def _wanted(answer, panel):
     order = answer.get("order", [])
     if panel is None:
         return set(order)
+    if SUBSET in order:                                                        # the cells shown are the subset's, whichever panel is asked
+        return _closure(answer, panel) | {SUBSET}
+    return _closure(answer, panel)
+
+
+def _closure(answer, panel):
     nodes, inputs = answer["nodes"], {}
     for src, to, _ in answer.get("graph", []):
         inputs.setdefault(to, []).append(src)
@@ -237,7 +265,7 @@ def _holder_of(answer, node_id):
 def _steps_of(answer, node_id):
     if node_id == SUBSET:
         s = answer["view"]["subset"]
-        return [{"rule": s["rule"], **{k: s.get(k) for k in ("n", "seed", "where", "balance")}}]
+        return [{"rule": s["rule"], **{k: s.get(k) for k in ("n", "seed", "where", "balance", "part")}}]
     return (answer["nodes"].get(node_id) or {}).get("steps") or []
 
 
@@ -270,6 +298,7 @@ def _node(ctx, answer, registry, node_id, page_numbers, strict, shown):
         return None
     node = holder if node_id != SUBSET else {"steps": _steps_of(answer, node_id), "status": "ok", "inputs": []}
     written = {}
+    refused = False
     status = node.get("status", "ok")
     for step in node.get("steps") or []:
         rule_at = step["rule"]
@@ -279,46 +308,80 @@ def _node(ctx, answer, registry, node_id, page_numbers, strict, shown):
         if not outputs:
             continue
         mine = {}
-        raw = None
         if status != "ok":
             mine = _why(registry, rule_at, status)
-        elif rule.get("pseudocode") or rule_id not in EVALUATORS:
-            raw = {}                                                           # no function: every server output says so below
         else:
             try:
-                raw = EVALUATORS[rule_id](ctx, node_id, node, step) or {}
+                mine = _run_step(ctx, registry, node_id, node, step, rule, page_numbers)
             except Refused as e:
                 mine = _why(registry, rule_at, "refused", reason=e.reason, **({"limit": e.limit} if e.limit is not None else {}))
+                refused = True
             except Exception as e:                                             # a bug is never an answer; tests run strict
                 if strict:
                     raise
                 log.exception("plot specification: %s of %s failed", rule_at, node_id)
                 mine = _why(registry, rule_at, "refused", reason="failed")
-        if raw is not None:
-            ctx.raw.setdefault(node_id, {})[rule_id] = raw
-            unknown = set(raw) - set(outputs)
-            if unknown and not rule.get("pseudocode"):
-                raise ValueError(f"{rule_id} returned {sorted(unknown)}, which the registry does not declare for it")
-            for name, out in outputs.items():
-                if out.get("by") == "page":
-                    given = (page_numbers.get(node_id) or {}).get(rule_at, {}).get(name)
-                    mine[name] = given if given is not None else {"value": None, "why": "needs_page"}
-                elif name in raw:
-                    mine[name] = {**bounds.present(out["kind"], raw[name], approx=bool(out.get("approx"))), "by": "server"}
-                elif rule.get("pseudocode") or rule_id not in EVALUATORS:
-                    mine[name] = {"value": None, "why": "no_reference"}
+                refused = True
         written[rule_at] = mine
     if shown and written:
         holder["numbers"] = {rule: outs for rule, outs in written.items() if outs}
     if node_id == SUBSET:
+        if refused:
+            _fall_back_to_auto(ctx, answer, strict)
         return _subset_key(answer["view"]["subset"], ctx)
     return None
 
 
+def _run_step(ctx, registry, node_id, node, step, rule, page_numbers):
+    """The function of one step and the bounded form of each output it declares; raises what the function raises, or what bounds refuse."""
+    rule_at = step["rule"]
+    rule_id, _ = _split(rule_at)
+    outputs = rule.get("outputs") or {}
+    ownerless = rule.get("pseudocode") or rule_id not in EVALUATORS               # no function: every server output says so below
+    raw = {} if ownerless else (EVALUATORS[rule_id](ctx, node_id, node, step) or {})
+    ctx.raw.setdefault(node_id, {})[rule_id] = raw
+    unknown = set(raw) - set(outputs)
+    if unknown and not rule.get("pseudocode"):
+        raise ValueError(f"{rule_id} returned {sorted(unknown)}, which the registry does not declare for it")
+    mine = {}
+    for name, out in outputs.items():
+        approx = bool(out.get("approx"))
+        if out.get("by") == "page":
+            given = (page_numbers.get(node_id) or {}).get(rule_at, {}).get(name)
+            if isinstance(given, dict) and given.get("value") is not None:      # the page's number is bounded and cleaned as a server's is
+                mine[name] = {**bounds.present(out["kind"], given["value"], approx=approx), "by": "page", "at": given.get("at")}
+            else:
+                mine[name] = {"value": None, "why": "needs_page"}
+        elif name in raw:
+            mine[name] = {**bounds.present(out["kind"], raw[name], approx=approx), "by": "server"}
+        elif ownerless:
+            mine[name] = {"value": None, "why": "no_reference"}
+        else:                                                                   # the function ran and gave no value for a name it declares
+            mine[name] = {"value": None, "why": "not_computed"}
+    return mine
+
+
+def _fall_back_to_auto(ctx, answer, strict):
+    """A subset the product refuses (or that failed) is replaced by the default for the dataset, as the page does; ``view.subset.fallback`` says so."""
+    from annzarro.agent.plotspec.evaluators import subset as subset_evaluator
+    fallback = {"to": "auto"}
+    try:
+        rows = subset_evaluator.auto_rows(ctx)
+        ctx.rows = rows
+        fallback["n"] = None if rows is None else int(len(rows))
+    except Exception as e:                                                      # not even the default resolves: no later number reads the cells
+        if strict and not isinstance(e, Refused):
+            raise
+        ctx.rows_failed()
+        fallback["failed"] = True
+    answer["view"]["subset"]["fallback"] = fallback
+
+
 def _subset_key(subset, ctx):
     """A short name for the subset in force: the same name, the same cells."""
-    body = {k: subset.get(k) for k in ("n", "seed", "where", "balance")}
-    body["rows"] = None if ctx.rows is None else hashlib.sha256(np.ascontiguousarray(ctx.rows, dtype="<i8").tobytes()).hexdigest()
+    body = {k: subset.get(k) for k in ("n", "seed", "where", "balance", "part")}
+    rows = ctx._rows                                                           # a subset with no function leaves them unset: the key says so
+    body["rows"] = "unset" if rows is _UNSET or rows is _FAILED else None if rows is None else hashlib.sha256(np.ascontiguousarray(rows, dtype="<i8").tobytes()).hexdigest()
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
