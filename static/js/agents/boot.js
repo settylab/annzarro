@@ -34,7 +34,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     if (inStage(doc)) return null;
     const anchor = doc.getElementById('btn-open-link');
     if (!anchor) return null;
-    // the unlock key leaves the address at once, before anything is awaited: it must not stay for the 5 minutes of its life in an address
+    // the unlock key leaves the address at once, before anything is awaited: it must not stay for the life of the key in an address
     // the app copies into every history entry, whatever `hello` answers; it is kept in this variable for the exchange
     let key = ownerKeyFromFragment(loc.hash);
     // the desktop app holds the owner token itself and adds it to this page's requests: the page takes no key and stores nothing

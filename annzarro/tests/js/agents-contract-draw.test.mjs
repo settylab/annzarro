@@ -4,17 +4,17 @@
 // Run: `node --test annzarro/tests/js/agents-contract-draw.test.mjs`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 const { headers, patterns, enums, limits, ms, bodyOf, refusal } = await import('../../../static/js/agents/contract.js');
 const { HEARTBEAT_MS, createDrawer } = await import('../../../static/js/agents/draw-run.js');
 const { claimKind } = await import('../../../static/js/agents/draw-pick.js');
 const { MAX_SIDE } = await import('../../../static/js/agents/draw-plan.js');
-const { CLAIM_HEADER } = await import('../../../static/js/agents/draw-api.js');
-const { RESEND_MS, PAGE_SHAPE, viewBody, newPageId } = await import('../../../static/js/agents/view-upload.js');
+const { createDrawApi } = await import('../../../static/js/agents/draw-api.js');
+const { viewBody, newPageId } = await import('../../../static/js/agents/view-upload.js');
 
 test('S19: the heartbeat and the resend interval are the contract\'s', () => {
     assert.equal(HEARTBEAT_MS, ms('drawHeartbeatS'), 'draw-run.js HEARTBEAT_MS differs from limits.drawHeartbeatS: read the contract');
-    assert.equal(RESEND_MS, ms('viewResendS'), 'view-upload.js RESEND_MS differs from limits.viewResendS: read the contract');
 });
 
 test('S20: claimKind answers members of claimKinds and every member is answered', () => {
@@ -32,8 +32,11 @@ test('J19: the largest plot side is the upload limit', () => {
     assert.equal(MAX_SIDE, limits.imageSide, 'draw-plan.js MAX_SIDE differs from limits.imageSide: read the contract');
 });
 
-test('the claim header is the contract\'s', () => {
-    assert.equal(CLAIM_HEADER, headers.claim, 'draw-api.js CLAIM_HEADER differs from headers.claim: read the contract');
+test('the claim header is the contract\'s', async () => {
+    let sent;
+    const api = createDrawApi({ fetchImpl: async (url, init) => { sent = init.headers; return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => '{}' }; }, url: (p) => p });
+    await api.done('r1', 'tok').catch(() => {});
+    assert.equal(sent && sent[headers.claim], 'tok', 'draw-api.js sends the claim token under a name other than headers.claim: read the contract');
 });
 
 test('the phases the heartbeat sends are exactly drawPhases', async () => {
@@ -50,7 +53,7 @@ test('the phases the heartbeat sends are exactly drawPhases', async () => {
 });
 
 test('S18: the page id pattern and the body of PUT view are the contract\'s', () => {
-    assert.equal(PAGE_SHAPE.source, new RegExp(patterns.page).source, 'view-upload.js PAGE_SHAPE differs from patterns.page: read the contract');
+    assert.ok(new RegExp(patterns.page).test(newPageId()), 'newPageId makes an id patterns.page refuses: change view-upload.js');
     const page = newPageId();
     const ids = ['cell-plot-1'];
     const body = viewBody({ v: 1 }, ids, null, 0, page, 'data/a.zarr');
@@ -63,4 +66,13 @@ test('S18: the page id pattern and the body of PUT view are the contract\'s', ()
     assert.equal(refusal(bodyOf('view_put'), { ...base, dormant: -1 }), 'dormant');
     assert.equal(refusal(bodyOf('view_put'), { ...base, dormant: 1.5 }), 'dormant');
     assert.throws(() => viewBody({ v: 1 }, ids, null, 0, 'xyz', 'data/a.zarr'), /the page id is 16 hex characters/);
+});
+
+test('no module retypes a value of the contract', () => {
+    const read = (f) => fs.readFileSync(new URL(`../../../static/js/agents/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(read('draw-run.js'), /\b10000\b/, 'draw-run.js retypes the heartbeat');
+    assert.doesNotMatch(read('draw-api.js'), /'X-AnnZarro-Claim'/, 'draw-api.js retypes the claim header');
+    assert.doesNotMatch(read('draw-plan.js'), /\b8192\b/, 'draw-plan.js retypes the image side');
+    assert.doesNotMatch(read('view-upload.js'), /\{16\}|10 \* 60 \* 1000/, 'view-upload.js retypes the page pattern or the resend interval');
+    assert.doesNotMatch(read('draw-pick.js') + read('draw-record.js'), /8192|'X-AnnZarro/, 'draw-pick.js or draw-record.js retypes a contract value');
 });

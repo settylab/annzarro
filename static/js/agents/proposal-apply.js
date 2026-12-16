@@ -4,6 +4,7 @@
  * names the hash. `acceptProposal(proposal, {auto})` is the function behind Accept (and the seam of the levels above Ask).
  */
 import { quoted } from './dom.js';
+import { enums, wordsFor } from './contract.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds } from './proposal-check.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
@@ -18,13 +19,13 @@ import { DatasetState } from '../utils/dataset-state.js';
 const SETTLE_MS = 60000;
 
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const ENDED_WORDS = {
+export const ENDED_WORDS = wordsFor(enums.proposalEnded, {
     withdrawn: 'The agent withdrew this proposal, so the preview was closed.',
     expired: 'This proposal expired, so the preview was closed.',
     declined: 'This proposal was declined in another tab, so the preview was closed.',
     superseded: 'The agent replaced this proposal with a newer one, so the preview was closed.',
     accepted: 'This proposal was accepted in another tab, so the preview was closed.',
-};
+});
 const CLOSED_WORDS = 'AnnZarro did not take this proposal, so the preview was closed.';
 const LEFT_WORDS = 'AnnZarro had not answered yet, so the dataset was switched without waiting. The proposal is not opened here.';
 /** How long a dataset switch waits for an answer of the agents' server (chosen: the other waits of the interface). */

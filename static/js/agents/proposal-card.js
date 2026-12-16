@@ -12,16 +12,17 @@ import { panelIconStrip, savedSetPanels } from '../ui/panel-entry.js';
 import { savedSummaries } from '../utils/panel-summary.js';
 import { referencesWithin } from '../utils/panel-references.js';
 import { STATUS_WORDS } from '../ui/change-card.js';
+import { enums, limits, wordsFor } from './contract.js';
 
 /** A proposal with more tiles than this opens with its panels closed (the link's own rule, app/open-view.js). */
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const MANY = 24;
+export const MANY = limits.unaskedPanels;
 const INSECURE = 'This page cannot check proposals over an unprotected connection. Open AnnZarro over HTTPS.';
 const NOT_INTACT = 'This proposal did not arrive intact and cannot be opened.';
 const NOT_FETCHED = 'This proposal could not be read. It may have ended.';
 
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const MODE_WORDS = { replace: 'Replaces this view', add: 'Adds panels, closed' };
+export const MODE_WORDS = wordsFor(enums.proposalModes, { replace: 'Replaces this view', add: 'Adds panels, closed' });
 
 /** The panels a comparison lists, each an icon with AnnZarro's word for what happens to it. */
 function strip(diff) {
@@ -83,7 +84,7 @@ export function proposalCard(proposal, ctx) {
     const card = h('div', { class: 'agents-card agents-proposal', data: { proposal: proposal.id, mode: proposal.mode } },
         h('div', {}, framed(proposal.agent), ` proposes · ${MODE_WORDS[proposal.mode] || MODE_WORDS.replace}`),
         h('div', { class: 'small text-muted', text: clock(proposal.created) }),
-        framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, `${oneLine(proposal.agent, 40)} wrote`));
+        framedBlock(`${proposal.description}\n\nWhy: ${proposal.reason}`, `${oneLine(proposal.agent, limits.nameChars)} wrote`));
     const decline = button('Decline', () => proposals.decline(proposal), { focusKey: `decline-p-${proposal.id}` });
     if (!here) {
         card.append(h('p', { class: 'small agents-proposal-elsewhere', text: `For ${oneLine(proposal.dataset, 80)}, which is not open in this tab.` }), decline);

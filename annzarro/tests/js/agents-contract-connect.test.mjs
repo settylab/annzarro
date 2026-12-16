@@ -5,6 +5,7 @@
 // api.js ID_SHAPE, KEY_SHAPE and CODE_SHAPE are the page's own lenient guards, not the server's patterns, so they are not compared.
 // Run: `node --test annzarro/tests/js/agents-contract-connect.test.mjs`.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import { commands, headers, limits, patterns } from '../../../static/js/agents/contract.js';
 import * as connect from '../../../static/js/agents/connect-prompt.js';
@@ -48,4 +49,19 @@ test('J12: the unlock dialog names the command and the key lifetime as the contr
     assert.equal(unlockProblem({ status: 403 }),
         `That key did not work. A key works once and for ${minutes(limits.unlockKeyS)}: run “${commands.unlock}” again.`,
         'unlock-dialog.js differs from commands.unlock or limits.unlockKeyS');
+});
+
+test('the modules read the contract and do not retype its values', () => {
+    const src = (f) => fs.readFileSync(new URL(`../../../static/js/agents/${f}`, import.meta.url), 'utf8');
+    const retyped = {
+        'connect-prompt.js': [/\{32\}|\{64\}/, /annzarro agent (connect|check)/, /valid 10 minutes/, /\/mcp\b/, /tool pair\b/],
+        'unlock-dialog.js': [/annzarro agent unlock/, /\d+ minutes/],
+        'owner.js': [/\{32\}/, /X-AnnZarro-Owner/],
+        'api.js': [/X-AnnZarro-Instance/],
+    };
+    for (const [file, patternsOf] of Object.entries(retyped)) {
+        // text of comments is not a value of the page: only code lines are read
+        const code = src(file).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+        for (const p of patternsOf) assert.doesNotMatch(code, p, `${file} types ${p} again: read it from contract.js`);
+    }
 });

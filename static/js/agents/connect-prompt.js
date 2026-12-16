@@ -10,6 +10,8 @@
  * (the dataset name) or from the administrator (the site note) is cleaned to one short line.
  */
 
+import { commands, limits, pattern } from './contract.js';
+
 const ANSWER_WHERE = Object.freeze({
     here: 'here',
     sameUser: 'server_same_user',
@@ -19,8 +21,12 @@ const ANSWER_WHERE = Object.freeze({
 export const ANSWER_REACH = Object.freeze({ yes: 'yes', proxy: 'proxy', unsure: 'unsure' });
 
 const CODE_SHAPE = /^[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}$/;
-export const INSTANCE_SHAPE = /^[0-9a-f]{32}$/; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
-export const PIN_SHAPE = /^[0-9a-f]{64}$/; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+export const INSTANCE_SHAPE = pattern('instance'); // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+export const PIN_SHAPE = pattern('sha256'); // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+
+/** A lifetime of the contract, in words ("10 minutes"). */
+export const minutes = (seconds) => `${seconds / 60} minute${seconds / 60 === 1 ? '' : 's'}`;
+const LOCAL_COMMAND = `${commands.connect} --local`;
 const PREFIX_SHAPE = /^(?:\/[A-Za-z0-9._~-]+)*$/;
 const MACHINE_SHAPE = /^[A-Za-z0-9._-]{1,100}$/;
 const PROXY_SHAPE = /^(socks5h?|socks4a?|https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?$/;
@@ -31,7 +37,7 @@ const PROXY_SHAPE_MESSAGE = 'Use the form socks5h://127.0.0.1:1080 (scheme, addr
 const refusedPlainHttp = (facts) => !!(facts.plainHttpBeyondLoopback && !facts.login);
 
 const PLAIN_HTTP_SENTENCE = (address) => `This AnnZarro is reached over plain HTTP at ${address}. An agent's token would cross the network `
-    + 'unprotected, so agents cannot connect this way. Run the agent on the computer AnnZarro runs on (`annzarro agent connect --local`, '
+    + 'unprotected, so agents cannot connect this way. Run the agent on the computer AnnZarro runs on (`' + LOCAL_COMMAND + '`, '
     + 'with this page opened through an SSH tunnel), or ask for HTTPS.';
 
 /** A network address AnnZarro would refuse agents under (the name is not one it accepts and no address for agents is set): no code, no prompt (contract 3c). */
@@ -183,13 +189,13 @@ function loopbackNoCode(which, facts, machine, note) {
     const https = 'Reach AnnZarro over HTTPS.';
     const body = {
         loopback_here: local
-            ? 'An agent on this computer cannot use the tunnel yet. Run the agent on the machine where AnnZarro runs (`annzarro agent connect --local`), or reach AnnZarro over HTTPS.'
+            ? 'An agent on this computer cannot use the tunnel yet. Run the agent on the machine where AnnZarro runs (`' + LOCAL_COMMAND + '`), or reach AnnZarro over HTTPS.'
             : `An agent cannot connect over this address yet. ${https}`,
         loopback_server_other_user: local
             ? 'An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS. Under your account, choose “On this computer, as me”.'
             : `An agent under another account cannot connect over this address yet. ${https}`,
         loopback_elsewhere: `An agent on another computer cannot connect over this address yet${machine ? `: AnnZarro runs on ${machine}` : ''}. `
-            + (local ? `Run the agent ${machine ? 'there' : 'on the computer where AnnZarro runs'} (\`annzarro agent connect --local\`), or reach AnnZarro over HTTPS.` : https),
+            + (local ? `Run the agent ${machine ? 'there' : 'on the computer where AnnZarro runs'} (\`${LOCAL_COMMAND}\`), or reach AnnZarro over HTTPS.` : https),
     }[which];
     return note ? `${body}\n\nNote from this site: ${note}` : body;
 }
@@ -226,7 +232,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
     if (which === 'loopback_server_same_user' || (!proveOnLoopback && which === 'loopback_here' && !tunnelHint(facts) && facts.localConnect)) {
         return { kind: 'prompt', case: which, needsCode: false, text: [
             intro, '',
-            `Run \`annzarro agent connect --local --instance ${checked(facts.instance, INSTANCE_SHAPE, 'the instance id')} --name <you>\` on ${machine || 'the computer where AnnZarro runs'}. It needs no code: it proves that you run under my account.`,
+            `Run \`${LOCAL_COMMAND} --instance ${checked(facts.instance, INSTANCE_SHAPE, 'the instance id')} --name <you>\` on ${machine || 'the computer where AnnZarro runs'}. It needs no code: it proves that you run under my account.`,
             ...closing,
         ].join('\n') };
     }
@@ -299,12 +305,12 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
     // a certificate fingerprint belongs to an https address: the bridge refuses it with http:// (sign-in over plain HTTP from the network)
     const shownPin = which.startsWith('network_') && url.startsWith('http://') ? null : pin;
     const certFlag = shownPin ? ` --cert-sha256 ${shownPin}` : '';
-    const connect = `annzarro agent connect ${url} --instance ${instance}`;
+    const connect = `${commands.connect} ${url} --instance ${instance}`;
     const lines = [
         intro, '',
         `Address: ${url}`,
         `Instance: ${instance}`,
-        `One-time pairing code: ${codeText} (valid 10 minutes, works once)`,
+        `One-time pairing code: ${codeText} (valid ${minutes(limits.pairingCodeS)}, works once)`,
         ...(shownPin ? [`Certificate SHA-256: ${shownPin}`] : []),
         ...(paragraph ? ['', paragraph] : []),
         '',
@@ -315,11 +321,11 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
         '',
         // printf is a builtin of the shell, but a shell started with the whole line shows it: the fallback says so. CODE_SHAPE has nothing a shell reads
         `If you have no file-writing tool: \`printf '%s\\n' ${codeText} | ${connect} --code-stdin${proxyFlag}${certFlag}\`. Other users of your computer can then read the code while the command runs.`,
-        `Check first, if in doubt:  annzarro agent check ${url} --instance ${instance}${proxyFlag}${certFlag}`,
+        `Check first, if in doubt:  ${commands.check} ${url} --instance ${instance}${proxyFlag}${certFlag}`,
         // A client that is not the bridge proves the server by its certificate, with the computer's own authorities: no plain HTTP,
         // no loopback address (no certificate names it), no pinned fingerprint (it cannot compare one)
         ...(url.startsWith('https://') && !pin && !isLoopbackHost(/^https:\/\/(\[[^\]]*\]|[^/:]*)/.exec(url)[1])
-            ? [`Without the annzarro package: add ${url}/mcp as an MCP server and call its tool pair with the code. Your MCP client must verify the server's certificate; never turn that off.`] : []),
+            ? [`Without the annzarro package: add ${url}${commands.mcp} as an MCP server and call its tool ${commands.pairTool} with the code. Your MCP client must verify the server's certificate; never turn that off.`] : []),
         ...tail,
     ];
     if (which === 'network_unsure') {

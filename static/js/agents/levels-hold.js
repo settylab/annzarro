@@ -1,9 +1,11 @@
 /**
  * The levels this page holds (M3 contract 8.1): which agents may apply a proposal here without asking. The server keeps the lease and
- * decides; this module keeps it alive every 30 seconds, gives it back when the page goes, and forgets it the moment the server says it is
+ * decides; this module keeps it alive at the server's renewal interval, gives it back when the page goes, and forgets it the moment the server says it is
  * no longer this page's. A renewal says `renew`, which creates nothing: a Stop in another tab, a Pause or a restart stays.
  */
-export const RENEW_MS = 30000; // export-unused-ok: the Node test counts renewals against it, and agents-contract-levels.test.mjs holds it to the contract
+import { ms } from './contract.js';
+
+export const RENEW_MS = ms('levelRenewS'); // export-unused-ok: the Node test counts renewals against it, and agents-contract-levels.test.mjs holds it to the contract
 
 /**
  * @param {object} env - {api, page (16 hex), target (where `pagehide` is heard), setTimer, clearTimer}

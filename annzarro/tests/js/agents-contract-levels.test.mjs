@@ -4,6 +4,7 @@
 // nameChars = the server's NAME_CHARS (instance.py). A value changed there must fail here until the page follows.
 // Run: `node --test annzarro/tests/js/agents-contract-levels.test.mjs`.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import { install } from './agents-minidom.mjs';
 import { enums, limits, ms } from '../../../static/js/agents/contract.js';
@@ -58,3 +59,21 @@ test('J15: ENDED_WORDS names the five endings of the server, the words as before
         accepted: 'This proposal was accepted in another tab, so the preview was closed.',
     });
 });
+
+// The page reads the contract; none of these modules types the value again.
+const source = (rel) => fs.readFileSync(new URL(`../../../static/js/agents/${rel}`, import.meta.url), 'utf8');
+const RETYPED = {
+    'panel-levels.js': [/\{\s*ask:\s*0/, /ask:\s*'Ask every time'.*\}\s*;/, /^export const (CHOICES|ELSEWHERE|QUESTION) = \{/m],
+    'levels-hold.js': [/RENEW_MS\s*=\s*\d/],
+    'proposal-card.js': [/MANY\s*=\s*\d/, /MODE_WORDS\s*=\s*\{/, /oneLine\(proposal\.agent,\s*\d/],
+    'proposal-apply.js': [/ENDED_WORDS\s*=\s*\{/],
+    'proposal-auto.js': [/UNDO_WINDOW_MS\s*=\s*[\d(]/, /UNDOS\s*=\s*\d/],
+    'dom.js': [/AGENT_LINE_MAX\s*=\s*\d/],
+};
+for (const [file, patterns] of Object.entries(RETYPED)) {
+    test(`${file} reads the contract and does not retype its values`, () => {
+        const text = source(file);
+        assert.match(text, /from '\.\/contract\.js'/, `${file} must import ./contract.js`);
+        for (const re of patterns) assert.doesNotMatch(text, re, `${file} retypes a value of the contract (${re}): read it from contract.js`);
+    });
+}

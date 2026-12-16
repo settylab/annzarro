@@ -6,16 +6,19 @@ import { h, button, framed, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
+import { enums, wordsFor } from './contract.js';
 
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const RANK = { ask: 0, add: 1, change: 2 };
+export const RANK = Object.freeze(Object.fromEntries(enums.levels.map((level, i) => [level, i])));
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const CHOICES = { ask: 'Ask every time', add: 'Add panels without asking', change: 'Change this view without asking' };
+export const CHOICES = wordsFor(enums.levels, { ask: 'Ask every time', add: 'Add panels without asking', change: 'Change this view without asking' });
+// the levels that need a word of their own: every one above the lowest, which is what Ask means
+const ABOVE_ASK = enums.levels.filter((level) => level !== 'ask');
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const ELSEWHERE = { add: 'adds panels without asking, in another tab', change: 'changes the view without asking, in another tab' };
+export const ELSEWHERE = wordsFor(ABOVE_ASK, { add: 'adds panels without asking, in another tab', change: 'changes the view without asking, in another tab' });
 const TAIL = 'It applies only in this tab, only while the tab is visible, and you can undo each change. It ends when you close the tab.';
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const QUESTION = { add: ' add panels to Current panels without asking? ', change: ' change this view without asking? ' };
+export const QUESTION = wordsFor(ABOVE_ASK, { add: ' add panels to Current panels without asking? ', change: ' change this view without asking? ' });
 
 // a repaint of the row must not close the menu under the user's pointer
 const opened = new Set();

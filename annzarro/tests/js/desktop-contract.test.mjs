@@ -42,6 +42,15 @@ test('the handshake paths, labels and separator are the contract\'s', () => {
     assert.equal(logic.PURPOSE_UNLOCK, handshake.purposeUnlock);
 });
 
+test('agents-logic.js does not retype what the contract holds', () => {
+    // comments may name the routes; only code is held
+    const source = fs.readFileSync(`${ELECTRON}/agents-logic.js`, 'utf8').split('\n').filter((l) => !/^\s*(\/?\*|\/\/)/.test(l)).join('\n');
+    const retyped = [/X-AnnZarro-Owner/, /\/api\/v1\/agent/, /\/agent\/(stage|lane)/, /\[0-9a-f\]\{(32|64)\}/, /local\/(hello|unlock)/,
+        /'(server|client|unlock)'/, /'\\0'/];
+    for (const re of retyped) assert.doesNotMatch(source, re, `agents-logic.js retypes ${re}: read it from ./contract`);
+    assert.match(source, /require\('\.\/contract'\)/, 'agents-logic.js does not read ./contract');
+});
+
 test('contract.js resolves to the contract', () => {
     assert.deepEqual(require(`${ELECTRON}/contract.js`), contract, 'contract.js reads another file than static/js/agents/contract.json');
 });

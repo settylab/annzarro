@@ -13,19 +13,22 @@
 const crypto = require('crypto');
 const http = require('http');
 
-const HEADER = 'X-AnnZarro-Owner';
-const API = '/api/v1/agent/';
-const DOCUMENTS = ['/agent/stage', '/agent/lane'];
-const HEX32 = /^[0-9a-f]{32}$/;
-const HEX64 = /^[0-9a-f]{64}$/;
-/** The handshake's paths and MAC labels, one constant each so the test can hold them to the contract. */
-const HELLO_PATH = `${API}local/hello`;
-const UNLOCK_PATH = `${API}local/unlock`;
-const OWNER_PATH = `${API}owner`;
-const FIELD_SEP = '\0';
-const LABEL_SERVER = 'server';
-const LABEL_CLIENT = 'client';
-const PURPOSE_UNLOCK = 'unlock';
+const contract = require('./contract');
+
+const { handshake } = contract;
+const HEADER = contract.headers.owner;
+const API = `${contract.api}/`;
+const DOCUMENTS = contract.documents;
+const HEX32 = new RegExp(contract.patterns.instance);
+const HEX64 = new RegExp(contract.patterns.sha256);
+/** The handshake's paths and MAC labels, as the server's contract names them. */
+const HELLO_PATH = handshake.localHello;
+const UNLOCK_PATH = handshake.localUnlock;
+const OWNER_PATH = handshake.owner;
+const FIELD_SEP = handshake.fieldSep;
+const LABEL_SERVER = handshake.labelServer;
+const LABEL_CLIENT = handshake.labelClient;
+const PURPOSE_UNLOCK = handshake.purposeUnlock;
 const NOT_THE_SERVER = 'This is not the AnnZarro that wrote the run file.';
 /** One request of the handshake, ms (chosen: the server is on this computer). */
 const REQUEST_MS = 5000;

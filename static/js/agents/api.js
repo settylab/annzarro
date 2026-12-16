@@ -9,8 +9,9 @@ import { appUrl } from '../utils/app-url.js';
 import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { OWNER_HEADER } from './owner.js';
+import { headers } from './contract.js';
 
-export const INSTANCE_HEADER = 'X-AnnZarro-Instance'; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 
 class AgentApiError extends Error {

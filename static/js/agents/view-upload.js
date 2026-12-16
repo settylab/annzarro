@@ -7,6 +7,7 @@
  * would be sent changed, or the server says it holds none (`state.view_held` false, contract 3e item 3), or the last send is old.
  */
 import { collectTileIds } from '../utils/deeplink.js';
+import { pattern, ms, bodyOf, refusal } from './contract.js';
 import { viewSettled, viewEpoch } from '../app/preview-entry.js';
 
 /** Whether the user has let an agent see the view: an allowed, unpaused grant that has the tick, and agents are not paused. */
@@ -23,11 +24,18 @@ export function viewSharing(state) {
  */
 // export-unused-ok: the body's shape is unit-tested on its own
 export function viewBody(view, ids, records, dormant, page, dataset) {
-    if (!PAGE_SHAPE.test(String(page))) throw new Error('the page id is 16 hex characters');
-    if (typeof dataset !== 'string' || !dataset) throw new Error('the dataset is the open dataset\'s path');
-    if (!Number.isInteger(dormant) || dormant < 0) throw new Error('the dormant count is a whole number');
-    return { page, dataset, view, panels: panelRecords(ids, records), dormant };
+    const body = { page, dataset, view, panels: panelRecords(ids, records), dormant };
+    // the contract's shape judges the body; a refused key keeps the sentence of the check it replaced, and the first failing key stays the same
+    const refused = REFUSED[refusal(bodyOf('view_put'), { ...body, page: String(page) })];
+    if (refused) throw new Error(refused);
+    return body;
 }
+
+const REFUSED = {
+    page: 'the page id is 16 hex characters',
+    dataset: 'the dataset is the open dataset\'s path',
+    dormant: 'the dormant count is a whole number',
+};
 
 /** The panel records a body carries (`PUT view`, a proposal's result): for each tile what `inspect()` says of it, null when it says nothing. */
 export function panelRecords(ids, records) {
@@ -41,8 +49,7 @@ export function panelRecords(ids, records) {
     return ids.length ? panels : null;
 }
 
-// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-draw.test.mjs
-export const PAGE_SHAPE = /^[0-9a-f]{16}$/;
+const PAGE_SHAPE = pattern('page');
 
 /** This page load's id: 16 hex, made once (the server keeps the newest upload of each page, M2-CONTRACT 3h L16). */
 // export-unused-ok: unit-tested on its own
@@ -57,8 +64,7 @@ export function newPageId(random = globalThis.crypto) {
 export const panelIdsOf = (view) => (view && view.layout && Array.isArray(view.layout.hierarchy) ? collectTileIds(view.layout.hierarchy) : []);
 
 /** The server forgets an upload after 30 minutes (C5): an unchanged view is sent again after this long (chosen: well under that, 10 minutes). */
-// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-draw.test.mjs
-export const RESEND_MS = 10 * 60 * 1000;
+const RESEND_MS = ms('viewResendS');
 
 /**
  * @param {object} env

@@ -1,3 +1,4 @@
+import { limits } from './contract.js';
 import { savedLayout, defaultRowHeight, MIN_ROW } from '../utils/layout-tree.js';
 
 /**
@@ -29,7 +30,7 @@ const DEFAULT_TILE_MIN = 337;
 export const plotTileMin = (id) => PLOT_TILE_MIN[String(id).split('-').slice(0, -1).join('-')] || DEFAULT_TILE_MIN;
 /** A row taller than this is drawn at this (the upload's limit). */
 // export-unused-ok: the Node tests read it
-export const MAX_SIDE = 8192;
+export const MAX_SIDE = limits.imageSide;
 
 /**
  * @param {object} hierarchy - `view.layout.hierarchy`: an array of nodes
