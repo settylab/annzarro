@@ -586,6 +586,21 @@ def _wrapped(index, body, names):
     return text
 
 
+_DOC_READERS = {"getdoc", "getcomments", "getsource", "getsourcelines", "getmodule", "__dict__"}
+
+
+def _reads_docs_by_library(node):
+    """True for a node through which a module may read a docstring without the name ``__doc__``: the inspect or pydoc modules, their readers, or getattr with a computed name."""
+    if isinstance(node, ast.Import):
+        return any(a.name.split(".")[0] in ("inspect", "pydoc") for a in node.names)
+    if isinstance(node, ast.ImportFrom):
+        return (node.module or "").split(".")[0] in ("inspect", "pydoc")
+    if isinstance(node, ast.Attribute) and node.attr in _DOC_READERS or isinstance(node, ast.Name) and node.id in _DOC_READERS:
+        return True
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("getattr", "vars", "__import__") and not (
+        node.func.id == "getattr" and len(node.args) > 1 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
+
+
 @functools.lru_cache(maxsize=128)
 def _without_product_word(text):
     """The text with the product's name taken out of docstrings and comments; refused when code would change."""
@@ -598,7 +613,7 @@ def _without_product_word(text):
         if changed:
             raise ValueError("A reference module names the product in code.")
         if any((isinstance(n, ast.Name) and n.id == "__doc__") or (isinstance(n, ast.Attribute) and n.attr == "__doc__") or
-               (isinstance(n, ast.Constant) and n.value == "__doc__") for n in ast.walk(ast.parse(text))):
+               (isinstance(n, ast.Constant) and n.value == "__doc__") or _reads_docs_by_library(n) for n in ast.walk(ast.parse(text))):
             raise ValueError("A reference module reads a docstring and names the product in it.")
     return clean
 

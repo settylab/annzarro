@@ -179,7 +179,6 @@ def test_pruning_keeps_the_shapes_round_two_fixed():
     'import inspect\n\n\ndef used(value, step, inputs):\n    """annzarro"""\n    return inspect.getdoc(used)\n',
     'import pydoc\n\n\ndef used(value, step, inputs):\n    """annzarro"""\n    return pydoc.getdoc(used)\n',
 ], ids=["inspect.getdoc", "pydoc.getdoc"])
-@pytest.mark.xfail(strict=True, reason="review r2 safety N2: a docstring read without the name __doc__ is changed silently")
 def test_a_docstring_read_through_a_library_is_not_altered_silently(body):
     with pytest.raises(ValueError):
         export._without_product_word(body)
